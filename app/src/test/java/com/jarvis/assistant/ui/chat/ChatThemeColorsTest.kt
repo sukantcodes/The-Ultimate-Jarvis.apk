@@ -1,16 +1,15 @@
 package com.jarvis.assistant.ui.chat
 
-import android.content.Context
 import android.graphics.Color
 import android.view.ContextThemeWrapper
 import androidx.core.graphics.ColorUtils
-import androidx.test.core.app.ApplicationProvider
 import com.jarvis.assistant.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -38,7 +37,7 @@ class ChatThemeColorsTest {
 
     @Test
     fun readableInkOverTint_maintains_high_contrast_on_translucent_user_bubbles() {
-        val app = ApplicationProvider.getApplicationContext<Context>()
+        val app = RuntimeEnvironment.getApplication()
         val themes = listOf(
             R.style.Theme_JarvisAssistant_Light,
             R.style.Theme_JarvisAssistant_Dark,
@@ -63,7 +62,7 @@ class ChatThemeColorsTest {
 
     @Test
     fun all_builtin_themes_resolve_semantic_chat_tokens() {
-        val app = ApplicationProvider.getApplicationContext<Context>()
+        val app = RuntimeEnvironment.getApplication()
         val themes = listOf(
             R.style.Theme_JarvisAssistant_Light,
             R.style.Theme_JarvisAssistant_Dark,
@@ -86,7 +85,7 @@ class ChatThemeColorsTest {
 
     @Test
     fun syntax_highlighter_themed_palette_preserves_code_text() {
-        val app = ContextThemeWrapper(ApplicationProvider.getApplicationContext(), R.style.Theme_JarvisAssistant_Dark)
+        val app = ContextThemeWrapper(RuntimeEnvironment.getApplication(), R.style.Theme_JarvisAssistant_Dark)
         val palette = CodeSyntaxHighlighter.themePalette(app)
         val snippet = "fun greet(name: String) {\n    println(\"Hello \$name\")\n}"
         val highlighted = CodeSyntaxHighlighter.highlight(snippet, "kotlin", palette)

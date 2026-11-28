@@ -172,7 +172,12 @@ internal object ChatThemeColors {
         val opaqueBg = ColorUtils.setAlphaComponent(backgroundColor, 255)
         val contrastLight = ColorUtils.calculateContrast(lightInk, opaqueBg)
         val contrastDark = ColorUtils.calculateContrast(darkInk, opaqueBg)
-        return if (contrastLight >= contrastDark) lightInk else darkInk
+        if (contrastLight >= 4.5 || contrastDark >= 4.5) {
+            return if (contrastLight >= contrastDark) lightInk else darkInk
+        }
+        val pureLight = ColorUtils.calculateContrast(Color.WHITE, opaqueBg)
+        val pureDark = ColorUtils.calculateContrast(Color.BLACK, opaqueBg)
+        return if (pureLight >= pureDark) Color.WHITE else Color.BLACK
     }
 
     /** Computes a readable text color on top of a translucent tinted fill composited over [backdropColor]. */
@@ -189,8 +194,7 @@ internal object ChatThemeColors {
             alphaFraction.coerceIn(0f, 1f)
         )
         val primary = textPrimary(context)
-        val opaquePrimary = ColorUtils.setAlphaComponent(primary, 255)
-        if (ColorUtils.calculateContrast(opaquePrimary, composited) >= 4.5) {
+        if (ColorUtils.calculateContrast(primary, composited) >= 4.5) {
             return primary
         }
         return onColor(composited)
