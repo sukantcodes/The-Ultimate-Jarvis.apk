@@ -120,7 +120,7 @@ object MarkdownRenderer {
                 val s = out.length
                 out.append(raw)
                 out.setSpan(com.jarvis.assistant.util.JarvisTypefaceSpan(com.jarvis.assistant.util.JarvisFonts.mono), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                out.setSpan(BackgroundColorSpan(CODE_BG), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                out.setSpan(BackgroundColorSpan(codeBgColor()), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 out.setSpan(RelativeSizeSpan(0.92f), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 i++; continue
             }
