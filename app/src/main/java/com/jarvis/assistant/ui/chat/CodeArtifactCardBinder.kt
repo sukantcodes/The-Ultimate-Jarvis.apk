@@ -3,33 +3,42 @@ package com.jarvis.assistant.ui.chat
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Color
-import android.view.View
+import android.graphics.drawable.InsetDrawable
 import android.os.Handler
 import android.os.Looper
-import android.view.animation.AlphaAnimation
-import android.view.animation.Animation
+import android.view.View
 import android.widget.Toast
+import androidx.core.graphics.ColorUtils
 import com.jarvis.assistant.R
 import com.jarvis.assistant.databinding.LayoutCodeArtifactCardBinding
-import com.jarvis.assistant.ui.chat.liquid.LiquidMotion
 import com.jarvis.assistant.ui.chat.liquid.LiquidPane
+import com.jarvis.assistant.ui.glass.DockPods
+import com.jarvis.assistant.ui.glass.GlassMode
 import java.util.Locale
 
 object CodeArtifactCardBinder {
 
-    /** Per-card state kept on the view so recycled cards animate correctly and typing replays never leak. */
     private class CardState {
         var shown = 0
         var lastCode = ""
         var wasWriting = false
         var userToggled = false
-        var entered = false
         var ticker: Runnable? = null
         var glint: LiquidPane.GlintHandle? = null
     }
 
+    private const val POD_KEY = 0x4A434450 // "JCDP"
     private val ui = Handler(Looper.getMainLooper())
+
+    fun release(binding: LayoutCodeArtifactCardBinding) {
+        val state = binding.root.tag as? CardState ?: return
+        state.ticker?.let { ui.removeCallbacks(it) }
+        state.ticker = null
+        state.glint?.stop()
+        state.glint = null
+    }
 
     fun bind(
         binding: LayoutCodeArtifactCardBinding,
@@ -38,14 +47,37 @@ object CodeArtifactCardBinder {
         isWriting: Boolean
     ) {
         val context = binding.root.context
-        // The file card spans the answer panel and sits on its own frosted-glass sheet; its buttons are glass chips.
+        val res = context.resources
+        val density = res.displayMetrics.density
+
         LiquidPane.ensure(binding.root, LiquidPane.Kind.INSET, 22f)
-        LiquidPane.ensure(binding.btnToggleMiniTerminal, LiquidPane.Kind.PILL, 14f)
-        LiquidPane.ensure(binding.btnCardCopy, LiquidPane.Kind.PILL, 14f)
-        LiquidPane.ensure(binding.btnCardExpand, LiquidPane.Kind.PILL, 14f)
         LiquidPane.ensure(binding.layoutMiniTerminal, LiquidPane.Kind.WINDOW, 16f)
-        listOf(binding.btnToggleMiniTerminal, binding.btnCardCopy, binding.btnCardExpand).forEach { LiquidMotion.pressFeel(it) }
-        val halfWidthPx = (context.resources.displayMetrics.widthPixels - 96f * context.resources.displayMetrics.density).toInt()
+
+        val actionViews = listOf(binding.btnToggleMiniTerminal, binding.btnCardCopy, binding.btnCardExpand)
+        val sig = ChatThemeColors.signature()
+        for (v in actionViews) {
+            if (GlassMode.plain()) {
+                if (v.getTag(POD_KEY) != sig) {
+                    val insetPx = (6f * density).toInt()
+                    val pill = ChatThemeColors.circleDrawable(
+                        context = context,
+                        fillColor = ChatThemeColors.chipBg(context),
+                        strokeColor = ChatThemeColors.cardBorder(context),
+                        strokeWidthDp = 1f
+                    )
+                    v.background = InsetDrawable(pill, insetPx)
+                    v.setTag(POD_KEY, sig)
+                }
+            } else if (v.getTag(POD_KEY) != "pod") {
+                DockPods.install(v, heightDp = 32f, maxWidthDp = 44f, circle = true, group = "codeCard")
+                v.setTag(POD_KEY, "pod")
+            }
+        }
+
+        val maxColPx = runCatching { res.getDimensionPixelSize(R.dimen.chat_content_max_width) }.getOrDefault(res.displayMetrics.widthPixels)
+        val effectiveContainerPx = minOf(res.displayMetrics.widthPixels, maxColPx)
+        val halfWidthPx = (effectiveContainerPx - 96f * density).toInt().coerceAtLeast((160f * density).toInt())
+
         val hasTarget = language.contains(':')
         val baseLang = if (hasTarget) language.substringBefore(':').trim() else language.trim()
         val targetName = if (hasTarget) language.substringAfter(':').trim() else ""
@@ -57,8 +89,22 @@ object CodeArtifactCardBinder {
             else -> "CODE"
         }
         binding.tvCardLanguage.text = displayTitle
+        binding.tvCardLanguage.setTextColor(ChatThemeColors.textPrimary(context))
+        binding.tvToggleTagText.setTextColor(ChatThemeColors.textMuted(context))
+        binding.btnCardCopy.imageTintList = ColorStateList.valueOf(ChatThemeColors.textMuted(context))
+        binding.btnCardExpand.setTextColor(ChatThemeColors.accent(context))
 
-        // Apply Claude-style reactive icon animation
+        // Theme-synchronized dark terminal palette & header dots
+        val palette = CodeSyntaxHighlighter.themePalette(context)
+        val headerBg = ColorUtils.blendARGB(palette.bgColor, Color.BLACK, 0.25f)
+        binding.layoutTerminalHeaderBar.setBackgroundColor(headerBg)
+        binding.dotTerminal1.backgroundTintList = ColorStateList.valueOf(ChatThemeColors.error(context))
+        binding.dotTerminal2.backgroundTintList = ColorStateList.valueOf(ChatThemeColors.warning(context))
+        binding.dotTerminal3.backgroundTintList = ColorStateList.valueOf(ChatThemeColors.success(context))
+        binding.tvTerminalTitle.setTextColor(palette.commentColor)
+        binding.tvPreviewLineNumbers.setTextColor(ColorUtils.setAlphaComponent(palette.commentColor, 195))
+
+        // Reactive icon animation
         WorkIconAnimator.applyWorkAnimation(
             iconView = binding.ivCardIcon,
             frameView = binding.flCardIconContainer,
@@ -66,7 +112,6 @@ object CodeArtifactCardBinder {
             isWriting = isWriting
         )
 
-        // Terminal or File Title
         if (workType == WorkActionType.TERMINAL) {
             binding.tvTerminalTitle.text = if (targetName.isNotBlank()) "terminal: ~/workspace $ $targetName" else "terminal ~/workspace"
         } else {
@@ -75,22 +120,31 @@ object CodeArtifactCardBinder {
 
         // Live status badge
         if (isWriting) {
+            val activeColor = workType.getDynamicColor(context)
             binding.tvWritingStatus.visibility = View.VISIBLE
-            val label = workType.activeBadgeText(targetName.ifBlank { baseLang })
-            binding.tvWritingStatus.text = label
-            binding.tvWritingStatus.setTextColor(workType.getDynamicColor())
-            LiquidPane.ensure(binding.tvWritingStatus, LiquidPane.Kind.PILL, 12f)
+            binding.tvWritingStatus.text = workType.activeBadgeText(targetName.ifBlank { baseLang })
+            binding.tvWritingStatus.setTextColor(activeColor)
+            binding.tvWritingStatus.background = ChatThemeColors.pillDrawable(
+                context = context,
+                startColor = ColorUtils.setAlphaComponent(activeColor, 30),
+                strokeColor = ColorUtils.setAlphaComponent(activeColor, 110),
+                cornerRadiusDp = 10f
+            )
             binding.tvWritingStatus.clearAnimation()
             GlassMotion.breathe(binding.tvWritingStatus)
         } else {
             binding.tvWritingStatus.clearAnimation()
             GlassMotion.stopBreathe(binding.tvWritingStatus)
             binding.tvWritingStatus.visibility = View.VISIBLE
-            val statusDone = workType.doneBadgeText(targetName.ifBlank { baseLang })
-            binding.tvWritingStatus.text = statusDone
-            val successColor = try { com.jarvis.assistant.util.ThemeManager.getThemeSuccessColor() } catch (_: Exception) { Color.parseColor("#00E676") }
+            binding.tvWritingStatus.text = workType.doneBadgeText(targetName.ifBlank { baseLang })
+            val successColor = ChatThemeColors.success(context)
             binding.tvWritingStatus.setTextColor(successColor)
-            LiquidPane.ensure(binding.tvWritingStatus, LiquidPane.Kind.PILL, 12f)
+            binding.tvWritingStatus.background = ChatThemeColors.pillDrawable(
+                context = context,
+                startColor = ColorUtils.setAlphaComponent(successColor, 28),
+                strokeColor = ColorUtils.setAlphaComponent(successColor, 100),
+                cornerRadiusDp = 10f
+            )
         }
 
         val tagPrefix = when (workType) {
@@ -103,15 +157,12 @@ object CodeArtifactCardBinder {
         state.ticker?.let { ui.removeCallbacks(it) }
         state.ticker = null
 
-        val res = context.resources
         val windowLines = res.getInteger(R.integer.chat_code_window_lines)
         val lines = code.split('\n')
         val total = lines.size
         binding.tvTerminalTitle.append(" · $total lines")
         binding.tvCardBottomHint.visibility = View.GONE
 
-        // Lines are cut to what fits so every code line stays one row and the window never grows.
-        val density = res.displayMetrics.density
         val charW = binding.tvPreviewCode.paint.measureText("M").coerceAtLeast(1f)
         val columnPx = halfWidthPx.toFloat()
         val maxChars = ((columnPx - 64f * density) / charW).toInt().coerceIn(12, 140)
@@ -122,7 +173,7 @@ object CodeArtifactCardBinder {
             val nums = StringBuilder()
             for (n in (from + 1)..maxOf(end, from + 1)) { nums.append(n).append('\n') }
             binding.tvPreviewLineNumbers.text = nums.toString().trimEnd()
-            binding.tvPreviewCode.text = CodeSyntaxHighlighter.highlight(slice, baseLang)
+            binding.tvPreviewCode.text = CodeSyntaxHighlighter.highlight(slice, baseLang, palette)
         }
 
         fun updateToggleText() {
@@ -143,16 +194,10 @@ object CodeArtifactCardBinder {
         }
 
         if (isWriting) {
-            // Live: a small fixed window that follows the newest lines, typed in with a cursor (like Claude).
             binding.tvPreviewCode.minLines = windowLines
             binding.tvPreviewLineNumbers.minLines = windowLines
             binding.tvPreviewCode.maxLines = windowLines
-            if (!state.userToggled) GlassMotion.setExpanded(binding.layoutMiniTerminal, true, animate = state.entered)
-            if (!state.entered) {
-                state.entered = true
-                LiquidMotion.arrive(binding.root, fade = true, riseDp = 16f)
-            }
-            // While code is being written, a slow band of light keeps travelling across the glass card.
+            if (!state.userToggled) GlassMotion.setExpanded(binding.layoutMiniTerminal, true, animate = state.wasWriting)
             if (state.glint == null) binding.root.post {
                 if (binding.root.tag === state && state.glint == null && state.wasWriting) {
                     state.glint = LiquidPane.glintLoop(binding.root)
@@ -163,7 +208,7 @@ object CodeArtifactCardBinder {
             state.wasWriting = true
             val tick = object : Runnable {
                 override fun run() {
-                    if (binding.root.tag !== state) return
+                    if (binding.root.tag !== state || !binding.root.isAttachedToWindow) return
                     val step = maxOf(1, (total - state.shown) / 18)
                     state.shown = minOf(total, state.shown + step)
                     render(maxOf(0, state.shown - windowLines), state.shown, cursor = true)
@@ -183,21 +228,17 @@ object CodeArtifactCardBinder {
             state.glint?.stop()
             state.glint = null
             if (justFinished) {
-                // Done: one bright sweep over the card and the badge pops, then the window folds away.
                 LiquidPane.glint(binding.root)
                 GlassMotion.pop(binding.tvWritingStatus)
             }
-            // Finished work collapses to a one-line header so the conversation stays compact; tap to reopen.
             if (!state.userToggled) GlassMotion.setExpanded(binding.layoutMiniTerminal, false, animate = justFinished)
             state.wasWriting = false
         }
         updateToggleText()
 
-        val openViewer = {
+        binding.btnCardExpand.setOnClickListener {
             CodeViewerBottomSheet.show(context, baseLang, code, isWriting)
         }
-
-        binding.btnCardExpand.setOnClickListener { openViewer() }
 
         binding.btnCardCopy.setOnClickListener {
             try {

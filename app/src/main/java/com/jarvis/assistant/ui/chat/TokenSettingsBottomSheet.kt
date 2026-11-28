@@ -2,11 +2,11 @@ package com.jarvis.assistant.ui.chat
 
 import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.Color
 import android.view.LayoutInflater
 import android.widget.Toast
 import androidx.core.graphics.ColorUtils
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.jarvis.assistant.R
 import com.jarvis.assistant.databinding.SheetTokenSettingsBinding
 import com.jarvis.assistant.provider.TokenMode
 import com.jarvis.assistant.provider.TokenModeStore
@@ -20,69 +20,100 @@ object TokenSettingsBottomSheet {
         currentTokensUsed: Int = 0,
         onModeChanged: ((TokenMode) -> Unit)? = null
     ) {
-        val dialog = BottomSheetDialog(context)
+        val dialog = BottomSheetDialog(context, R.style.ThemeOverlay_Jarvis_BottomSheet)
         val binding = SheetTokenSettingsBinding.inflate(LayoutInflater.from(context))
         dialog.setContentView(binding.root)
+        ChatThemeColors.applyBottomSheetSurface(dialog, binding.root)
 
         var selected = TokenModeStore.get(context)
-        var autoApprove = PermissionPreferences.isAutoApproveAll(context)
+        val initialAutoApprove = PermissionPreferences.isAutoApproveAll(context)
+        var autoApprove = initialAutoApprove
+        var saved = false
 
-        val themeAccent = try { ThemeManager.getThemeAccentColor() } catch (_: Exception) { Color.parseColor("#2F6BFF") }
-        val themeSecondary = try { ThemeManager.getThemeSecondaryColor() } catch (_: Exception) { Color.parseColor("#8B5CF6") }
-        val themeSuccess = try { ThemeManager.getThemeSuccessColor() } catch (_: Exception) { Color.parseColor("#00E676") }
-        val themeWarning = try { ThemeManager.getThemeWarningColor() } catch (_: Exception) { Color.parseColor("#FFD700") }
+        val themeAccent = ChatThemeColors.accent(context)
+        val themeSecondary = ChatThemeColors.secondary(context)
+        val themeSuccess = ChatThemeColors.success(context)
+        val themeWarning = ChatThemeColors.warning(context)
+        val textPrimary = ChatThemeColors.textPrimary(context)
+        val textSecondary = ChatThemeColors.textSecondary(context)
+        val textMuted = ChatThemeColors.textMuted(context)
+        val cardFill = ChatThemeColors.sheetCardFillColor(context)
+        val subtleFill = ChatThemeColors.sheetSubtleFillColor(context)
+        val cardBorder = ChatThemeColors.cardBorder(context)
+        val isLight = ChatThemeColors.isLight(context)
 
         binding.tvTokensUsedSubtitle.text = "Current conversation: $currentTokensUsed tokens used"
 
         // Dynamic theme bindings
         ThemeManager.tintSwitch(binding.switchAutoApproveAll, themeAccent)
-        binding.btnApplyTokenSettings.background = ThemeManager.createDynamicBadgeDrawable(themeAccent, themeSecondary, 12f, context)
+        val applyBg = ThemeManager.createDynamicBadgeDrawable(themeAccent, themeSecondary, 14f, context)
+        binding.btnApplyTokenSettings.background = applyBg
+        binding.btnApplyTokenSettings.backgroundTintList = null
+        binding.btnApplyTokenSettings.setTextColor(ChatThemeColors.onColor(ColorUtils.blendARGB(themeAccent, themeSecondary, 0.5f)))
+
+        binding.cardTierBar.background = ChatThemeColors.cardDrawable(context, subtleFill, cardBorder, 12f, 1f)
+        binding.cardOptimizationBanner.background = ChatThemeColors.cardDrawable(context, subtleFill, cardBorder, 12f, 1f)
+        binding.tvOptimizationCheck.setTextColor(themeSuccess)
+
+        val chipBg = ChatThemeColors.cardDrawable(context, subtleFill, cardBorder, 8f, 1f)
+        listOf(binding.chipPermTerminal, binding.chipPermFiles, binding.chipPermWeb, binding.chipPermDestructive).forEach { chip ->
+            chip.background = chipBg.constantState?.newDrawable()?.mutate() ?: chipBg
+        }
+        binding.chipPermTerminal.setTextColor(themeAccent)
+        binding.chipPermFiles.setTextColor(themeAccent)
+        binding.chipPermWeb.setTextColor(themeAccent)
+        binding.chipPermDestructive.setTextColor(themeWarning)
+
+        val badgeGradMid = ColorUtils.blendARGB(themeWarning, themeAccent, 0.5f)
+        binding.tvMaxPremiumBadge.background = ChatThemeColors.pillDrawable(context, themeWarning, themeAccent, 12f)
+        binding.tvMaxPremiumBadge.setTextColor(ChatThemeColors.onColor(badgeGradMid))
 
         fun updateAutoApproveUI() {
             binding.switchAutoApproveAll.isChecked = autoApprove
             if (autoApprove) {
-                binding.cardAutoApproveAll.background = ThemeManager.createDynamicCardDrawable(
+                val activeFill = ColorUtils.blendARGB(cardFill, themeAccent, if (isLight) 0.08f else 0.14f)
+                binding.cardAutoApproveAll.background = ChatThemeColors.cardDrawable(
+                    context = context,
+                    fillColor = activeFill,
                     strokeColor = themeAccent,
-                    fillColor = ColorUtils.setAlphaComponent(themeAccent, 24),
                     cornerRadiusDp = 14f,
-                    strokeWidthDp = 1.8f,
-                    context = context
+                    strokeWidthDp = 1.6f
                 )
-                binding.tvAutoApproveBadge.background = ThemeManager.createDynamicBadgeDrawable(
+                binding.tvAutoApproveBadge.background = ChatThemeColors.pillDrawable(
+                    context = context,
                     startColor = themeAccent,
                     endColor = themeSecondary,
-                    cornerRadiusDp = 12f,
-                    context = context
+                    cornerRadiusDp = 12f
                 )
                 binding.tvAutoApproveBadge.text = "★ UNRESTRICTED"
-                binding.tvAutoApproveBadge.setTextColor(Color.parseColor("#000000"))
+                binding.tvAutoApproveBadge.setTextColor(ChatThemeColors.onColor(ColorUtils.blendARGB(themeAccent, themeSecondary, 0.5f)))
                 binding.tvAutoApproveSubtitle.text = "Zero-prompt autonomy · Full permission bypass active"
                 binding.tvAutoApproveSubtitle.setTextColor(themeAccent)
                 binding.viewAutoApproveDot.backgroundTintList = ColorStateList.valueOf(themeSuccess)
                 binding.tvAutoApproveStatusText.text = "ACTIVE · All permissions auto-approved without interruption"
                 binding.tvAutoApproveStatusText.setTextColor(themeSuccess)
             } else {
-                binding.cardAutoApproveAll.background = ThemeManager.createDynamicCardDrawable(
-                    strokeColor = Color.parseColor("#232C3D"),
-                    fillColor = Color.parseColor("#121722"),
+                binding.cardAutoApproveAll.background = ChatThemeColors.cardDrawable(
+                    context = context,
+                    fillColor = cardFill,
+                    strokeColor = cardBorder,
                     cornerRadiusDp = 14f,
-                    strokeWidthDp = 1f,
-                    context = context
+                    strokeWidthDp = 1f
                 )
-                binding.tvAutoApproveBadge.background = ThemeManager.createDynamicCardDrawable(
-                    strokeColor = Color.parseColor("#2E3A4E"),
-                    fillColor = Color.parseColor("#20293D"),
+                binding.tvAutoApproveBadge.background = ChatThemeColors.cardDrawable(
+                    context = context,
+                    fillColor = subtleFill,
+                    strokeColor = cardBorder,
                     cornerRadiusDp = 12f,
-                    strokeWidthDp = 1f,
-                    context = context
+                    strokeWidthDp = 1f
                 )
                 binding.tvAutoApproveBadge.text = "STANDARD PROMPTS"
-                binding.tvAutoApproveBadge.setTextColor(Color.parseColor("#90A4AE"))
+                binding.tvAutoApproveBadge.setTextColor(textSecondary)
                 binding.tvAutoApproveSubtitle.text = "Manual confirmation required for sensitive actions"
-                binding.tvAutoApproveSubtitle.setTextColor(Color.parseColor("#78909C"))
-                binding.viewAutoApproveDot.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#78909C"))
+                binding.tvAutoApproveSubtitle.setTextColor(textMuted)
+                binding.viewAutoApproveDot.backgroundTintList = ColorStateList.valueOf(textMuted)
                 binding.tvAutoApproveStatusText.text = "INACTIVE · Write and execute tools will prompt first"
-                binding.tvAutoApproveStatusText.setTextColor(Color.parseColor("#78909C"))
+                binding.tvAutoApproveStatusText.setTextColor(textMuted)
             }
         }
 
@@ -97,36 +128,40 @@ object TokenSettingsBottomSheet {
                 TokenMode.MAX -> themeWarning
             }
             binding.pbPremiumBar.progressTintList = ColorStateList.valueOf(tintColor)
+            binding.tvTierName.setTextColor(tintColor)
 
             // Low card state
             val isLow = selected == TokenMode.LOW
             binding.cardModeLow.background = if (isLow) {
-                ThemeManager.createDynamicCardDrawable(themeSuccess, ColorUtils.setAlphaComponent(themeSuccess, 22), 12f, 2f, context)
+                ChatThemeColors.cardDrawable(context, ColorUtils.blendARGB(cardFill, themeSuccess, if (isLight) 0.10f else 0.14f), themeSuccess, 12f, 1.8f)
             } else {
-                ThemeManager.createDynamicCardDrawable(Color.parseColor("#232C3D"), Color.parseColor("#121722"), 12f, 1f, context)
+                ChatThemeColors.cardDrawable(context, cardFill, cardBorder, 12f, 1f)
             }
+            binding.tvLowTitle.setTextColor(if (isLow) themeSuccess else textPrimary)
             binding.tvLowRadio.text = if (isLow) "●" else "○"
-            binding.tvLowRadio.setTextColor(if (isLow) themeSuccess else Color.parseColor("#78909C"))
+            binding.tvLowRadio.setTextColor(if (isLow) themeSuccess else textMuted)
 
             // High card state
             val isHigh = selected == TokenMode.HIGH
             binding.cardModeHigh.background = if (isHigh) {
-                ThemeManager.createDynamicCardDrawable(themeAccent, ColorUtils.setAlphaComponent(themeAccent, 22), 12f, 2f, context)
+                ChatThemeColors.cardDrawable(context, ColorUtils.blendARGB(cardFill, themeAccent, if (isLight) 0.10f else 0.14f), themeAccent, 12f, 1.8f)
             } else {
-                ThemeManager.createDynamicCardDrawable(Color.parseColor("#232C3D"), Color.parseColor("#121722"), 12f, 1f, context)
+                ChatThemeColors.cardDrawable(context, cardFill, cardBorder, 12f, 1f)
             }
+            binding.tvHighTitle.setTextColor(if (isHigh) themeAccent else textPrimary)
             binding.tvHighRadio.text = if (isHigh) "●" else "○"
-            binding.tvHighRadio.setTextColor(if (isHigh) themeAccent else Color.parseColor("#78909C"))
+            binding.tvHighRadio.setTextColor(if (isHigh) themeAccent else textMuted)
 
             // Max card state
             val isMax = selected == TokenMode.MAX
             binding.cardModeMax.background = if (isMax) {
-                ThemeManager.createDynamicCardDrawable(themeWarning, ColorUtils.setAlphaComponent(themeWarning, 22), 12f, 2f, context)
+                ChatThemeColors.cardDrawable(context, ColorUtils.blendARGB(cardFill, themeWarning, if (isLight) 0.10f else 0.14f), themeWarning, 12f, 1.8f)
             } else {
-                ThemeManager.createDynamicCardDrawable(Color.parseColor("#232C3D"), Color.parseColor("#121722"), 12f, 1f, context)
+                ChatThemeColors.cardDrawable(context, cardFill, cardBorder, 12f, 1f)
             }
+            binding.tvMaxTitle.setTextColor(if (isMax) themeWarning else textPrimary)
             binding.tvMaxRadio.text = if (isMax) "●" else "○"
-            binding.tvMaxRadio.setTextColor(if (isMax) themeWarning else Color.parseColor("#78909C"))
+            binding.tvMaxRadio.setTextColor(if (isMax) themeWarning else textMuted)
         }
 
         updateUI()
@@ -166,11 +201,18 @@ object TokenSettingsBottomSheet {
         }
 
         binding.btnApplyTokenSettings.setOnClickListener {
+            saved = true
             TokenModeStore.set(context, selected)
             PermissionPreferences.setAutoApproveAll(context, autoApprove)
             Toast.makeText(context, "Settings applied: ${selected.label} tier active", Toast.LENGTH_SHORT).show()
             onModeChanged?.invoke(selected)
             dialog.dismiss()
+        }
+
+        dialog.setOnDismissListener {
+            if (!saved && autoApprove != initialAutoApprove) {
+                onModeChanged?.invoke(TokenModeStore.get(context))
+            }
         }
 
         dialog.show()

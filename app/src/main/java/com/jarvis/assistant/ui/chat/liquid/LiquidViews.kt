@@ -2,7 +2,6 @@ package com.jarvis.assistant.ui.chat.liquid
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
@@ -10,13 +9,13 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.SweepGradient
-import android.graphics.Typeface
 import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
+import com.jarvis.assistant.ui.chat.ChatThemeColors
 import com.jarvis.assistant.ui.chat.GlassMotion
 import com.jarvis.assistant.ui.glass.GlassMode
 import kotlin.math.max
@@ -36,7 +35,7 @@ class LiquidOrbView @JvmOverloads constructor(context: Context, attrs: Attribute
     var glyph: String? = null
         set(value) { field = value; invalidate() }
 
-    private val tones = LiquidPalette.resolve(context)
+    private var tones = LiquidPalette.resolve(context)
     private val halo = Paint(Paint.ANTI_ALIAS_FLAG)
     private val body = Paint(Paint.ANTI_ALIAS_FLAG)
     private val swirl = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -75,6 +74,18 @@ class LiquidOrbView @JvmOverloads constructor(context: Context, attrs: Attribute
         }
     }
 
+    /** Re-resolves the active theme palette and rebuilds the orb shaders. */
+    fun refreshTheme() {
+        val next = LiquidPalette.resolve(context)
+        if (next != tones) {
+            tones = next
+            if (width > 0 && height > 0) {
+                rebuildShaders(width, height)
+                invalidate()
+            }
+        }
+    }
+
     private fun start() {
         if (running || reduced || !isAttachedToWindow || !isShown) return
         running = true
@@ -90,6 +101,7 @@ class LiquidOrbView @JvmOverloads constructor(context: Context, attrs: Attribute
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         reduced = !GlassMotion.animationsOn(this)
+        refreshTheme()
         start()
     }
 
@@ -106,6 +118,10 @@ class LiquidOrbView @JvmOverloads constructor(context: Context, attrs: Attribute
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w <= 0 || h <= 0) return
+        rebuildShaders(w, h)
+    }
+
+    private fun rebuildShaders(w: Int, h: Int) {
         val t = tones
         cx = w / 2f
         cy = h / 2f
@@ -137,8 +153,9 @@ class LiquidOrbView @JvmOverloads constructor(context: Context, attrs: Attribute
             intArrayOf(a(t.specular, 0.90f), a(t.specular, 0.12f), a(t.specular, 0.55f), a(t.specular, 0.12f), a(t.specular, 0.90f)),
             floatArrayOf(0f, 0.28f, 0.55f, 0.80f, 1f)
         )
-        text.color = t.specular
-        text.textSize = radius * 1.05f
+        val orbMid = ColorUtils.blendARGB(t.accent, deep, 0.35f)
+        text.color = ColorUtils.setAlphaComponent(ChatThemeColors.onColor(orbMid), 236)
+        text.textSize = radius * 0.95f
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -177,6 +194,11 @@ class LiquidChipTextView @JvmOverloads constructor(context: Context, attrs: Attr
         LiquidPane.ensure(this, LiquidPane.Kind.PILL, 18f)
         LiquidMotion.pressFeel(this)
     }
+
+    fun refreshTheme() {
+        LiquidPane.ensure(this, LiquidPane.Kind.PILL, 18f)
+        setTextColor(ChatThemeColors.textPrimary(context))
+    }
 }
 
 /** The welcome column. Every time it becomes visible its children rise in one after another. */
@@ -214,7 +236,7 @@ class LiquidAuroraView @JvmOverloads constructor(context: Context, attrs: Attrib
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     }
 
-    private val tones = LiquidPalette.resolve(context)
+    private var tones = LiquidPalette.resolve(context)
     private val blobs = arrayOf(
         Blob(0.050f, 0.037f, 0.0f, 1.3f, 0.22f, 0.20f, 1.00f),
         Blob(0.041f, 0.056f, 2.1f, 0.4f, 0.80f, 0.28f, 0.85f),
@@ -243,6 +265,23 @@ class LiquidAuroraView @JvmOverloads constructor(context: Context, attrs: Attrib
         if (GlassMode.plain()) visibility = GONE
     }
 
+    fun refreshTheme() {
+        if (GlassMode.plain()) {
+            stop()
+            visibility = GONE
+            return
+        }
+        if (visibility != VISIBLE) visibility = VISIBLE
+        val next = LiquidPalette.resolve(context)
+        if (next != tones) {
+            tones = next
+            if (width > 0 && height > 0) {
+                rebuildBlobs(width, height)
+                invalidate()
+            }
+        }
+    }
+
     private fun start() {
         if (running || still || !isAttachedToWindow || !isShown) return
         running = true
@@ -258,6 +297,7 @@ class LiquidAuroraView @JvmOverloads constructor(context: Context, attrs: Attrib
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         still = !GlassMotion.animationsOn(this)
+        refreshTheme()
         start()
     }
 
@@ -274,6 +314,10 @@ class LiquidAuroraView @JvmOverloads constructor(context: Context, attrs: Attrib
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w <= 0 || h <= 0) return
+        rebuildBlobs(w, h)
+    }
+
+    private fun rebuildBlobs(w: Int, h: Int) {
         radius = max(w, h) * 0.46f
         val t = tones
         val base = (if (t.light) 0.20f else 0.26f) * (0.35f + 0.65f * t.strength)

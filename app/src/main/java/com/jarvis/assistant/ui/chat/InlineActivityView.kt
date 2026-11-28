@@ -4,6 +4,7 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -20,6 +21,7 @@ import android.os.Handler
 import android.os.Looper
 import android.text.Spannable
 import android.text.SpannableString
+import android.text.TextUtils
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.util.AttributeSet
@@ -38,28 +40,20 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
-import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.widget.NestedScrollView
 import com.jarvis.assistant.R
 import com.jarvis.assistant.provider.ActivityStep
 import com.jarvis.assistant.provider.StepState
 import com.jarvis.assistant.provider.TurnActivity
+import com.jarvis.assistant.ui.chat.liquid.LiquidPane
 import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-// ------------------------------------------------------------------------------------------------
-// Small helpers
-// ------------------------------------------------------------------------------------------------
-
-/** A colour from the current theme (for example the card or text colour), or [fallback] when the theme does not give one. */
-internal fun themeColor(context: Context, attr: Int, fallback: Int): Int {
-    val tv = TypedValue()
-    return if (context.theme.resolveAttribute(attr, tv, true) && tv.type >= TypedValue.TYPE_FIRST_COLOR_INT && tv.type <= TypedValue.TYPE_LAST_COLOR_INT) tv.data else fallback
-}
+internal fun themeColor(context: Context, attr: Int, fallback: Int): Int =
+    ChatThemeColors.attr(context, attr, fallback)
 
 /** "42s", "5m 11s", "1h 02m": the running time shown next to the live verb. */
 fun formatElapsed(ms: Long): String {
@@ -76,7 +70,6 @@ fun formatElapsed(ms: Long): String {
 
 private fun density(v: View) = v.resources.displayMetrics.density
 
-/** Grows or shrinks a view's height smoothly; the view goes back to wrap-content (or GONE) at the end. */
 private fun animateHeight(view: View, from: Int, to: Int, hideAtEnd: Boolean, durationMs: Long = 220) {
     ValueAnimator.ofInt(from, to).apply {
         duration = durationMs
@@ -98,15 +91,15 @@ private fun animateHeight(view: View, from: Int, to: Int, hideAtEnd: Boolean, du
     }
 }
 
-// ------------------------------------------------------------------------------------------------
-// Orbit spinner: a glowing arc circling a ring with a pulsing core. It turns into a drawn check or cross at the end.
-// ------------------------------------------------------------------------------------------------
-
 class OrbitSpinnerView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
     enum class Mode { RUNNING, DONE, FAILED }
 
-    var accent: Int = 0xFF00E5FF.toInt()
+    var accent: Int = ChatThemeColors.accent(context)
         set(value) { field = value; rebuildShader(); invalidate() }
+    var doneColor: Int = ChatThemeColors.success(context)
+        set(value) { field = value; invalidate() }
+    var failColor: Int = ChatThemeColors.error(context)
+        set(value) { field = value; invalidate() }
 
     private var mode = Mode.RUNNING
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -148,7 +141,7 @@ class OrbitSpinnerView @JvmOverloads constructor(context: Context, attrs: Attrib
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (mode == Mode.RUNNING) startSpin()
+        if (mode == Mode.RUNNING && isShown) startSpin()
     }
 
     override fun onDetachedFromWindow() {
@@ -157,13 +150,18 @@ class OrbitSpinnerView @JvmOverloads constructor(context: Context, attrs: Attrib
         super.onDetachedFromWindow()
     }
 
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (isVisible && mode == Mode.RUNNING) startSpin() else if (!isVisible) stopSpin()
+    }
+
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
-        if (visibility == VISIBLE && mode == Mode.RUNNING) startSpin() else if (visibility != VISIBLE) stopSpin()
+        if (isShown && mode == Mode.RUNNING) startSpin() else stopSpin()
     }
 
     private fun startSpin() {
-        if (spin != null || !isShown) return
+        if (spin != null || !isAttachedToWindow || !isShown) return
         spin = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 1000
             repeatCount = ValueAnimator.INFINITE
@@ -236,7 +234,7 @@ class OrbitSpinnerView @JvmOverloads constructor(context: Context, attrs: Attrib
             core.alpha = (150 + 105 * pulse).toInt()
             canvas.drawCircle(cx, cy, min(width, height) * 0.13f * (0.8f + 0.4f * pulse), core)
         } else {
-            val tone = if (mode == Mode.DONE) 0xFF00E676.toInt() else 0xFFFF6E6E.toInt()
+            val tone = if (mode == Mode.DONE) doneColor else failColor
             val sc = overshoot.getInterpolation(resultT)
             canvas.save()
             canvas.scale(sc, sc, cx, cy)
@@ -255,10 +253,6 @@ class OrbitSpinnerView @JvmOverloads constructor(context: Context, attrs: Attrib
     }
 }
 
-// ------------------------------------------------------------------------------------------------
-// Shimmer text: a bright band sweeps across the text while something is running.
-// ------------------------------------------------------------------------------------------------
-
 class ShimmerTextView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : TextView(context, attrs) {
     var shimmering: Boolean = false
         set(value) {
@@ -267,7 +261,7 @@ class ShimmerTextView @JvmOverloads constructor(context: Context, attrs: Attribu
             if (value) start() else stop()
             invalidate()
         }
-    var shimmerColor: Int = 0xFFFFFFFF.toInt()
+    var shimmerColor: Int = ChatThemeColors.accent(context)
 
     private val shaderMatrix = Matrix()
     private var shader: LinearGradient? = null
@@ -279,7 +273,7 @@ class ShimmerTextView @JvmOverloads constructor(context: Context, attrs: Attribu
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (shimmering) start()
+        if (shimmering && isShown) start()
     }
 
     override fun onDetachedFromWindow() {
@@ -287,8 +281,13 @@ class ShimmerTextView @JvmOverloads constructor(context: Context, attrs: Attribu
         super.onDetachedFromWindow()
     }
 
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (isVisible && shimmering) start() else stop()
+    }
+
     private fun start() {
-        if (animator != null || !isAttachedToWindow) return
+        if (animator != null || !isAttachedToWindow || !isShown) return
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 1700
             repeatCount = ValueAnimator.INFINITE
@@ -324,12 +323,8 @@ class ShimmerTextView @JvmOverloads constructor(context: Context, attrs: Attribu
     }
 }
 
-// ------------------------------------------------------------------------------------------------
-// A thin line under the running step with a light that scans across it.
-// ------------------------------------------------------------------------------------------------
-
 class ScanLineView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
-    var color: Int = 0xFF00E5FF.toInt()
+    var color: Int = ChatThemeColors.accent(context)
         set(value) { field = value; shader = null; invalidate() }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -341,7 +336,7 @@ class ScanLineView @JvmOverloads constructor(context: Context, attrs: AttributeS
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        start()
+        if (isShown) start()
     }
 
     override fun onDetachedFromWindow() {
@@ -349,13 +344,18 @@ class ScanLineView @JvmOverloads constructor(context: Context, attrs: AttributeS
         super.onDetachedFromWindow()
     }
 
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (isVisible) start() else stop()
+    }
+
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
-        if (visibility == VISIBLE) start() else stop()
+        if (isShown) start() else stop()
     }
 
     private fun start() {
-        if (animator != null || !isShown) return
+        if (animator != null || !isAttachedToWindow || !isShown) return
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 1500
             repeatCount = ValueAnimator.INFINITE
@@ -390,12 +390,8 @@ class ScanLineView @JvmOverloads constructor(context: Context, attrs: AttributeS
     }
 }
 
-// ------------------------------------------------------------------------------------------------
-// Glow progress bar: a gradient fill with a halo and a moving highlight. It fills smoothly.
-// ------------------------------------------------------------------------------------------------
-
 class GlowProgressBarView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
-    var accent: Int = 0xFF00E5FF.toInt()
+    var accent: Int = ChatThemeColors.accent(context)
         set(value) { field = value; invalidate() }
 
     private val track = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -429,7 +425,7 @@ class GlowProgressBarView @JvmOverloads constructor(context: Context, attrs: Att
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        startSweep()
+        if (isShown) startSweep()
     }
 
     override fun onDetachedFromWindow() {
@@ -439,13 +435,18 @@ class GlowProgressBarView @JvmOverloads constructor(context: Context, attrs: Att
         super.onDetachedFromWindow()
     }
 
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (isVisible) startSweep() else { sweepAnimator?.cancel(); sweepAnimator = null }
+    }
+
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
-        if (visibility == VISIBLE) startSweep() else { sweepAnimator?.cancel(); sweepAnimator = null }
+        if (isShown) startSweep() else { sweepAnimator?.cancel(); sweepAnimator = null }
     }
 
     private fun startSweep() {
-        if (sweepAnimator != null || !isShown) return
+        if (sweepAnimator != null || !isAttachedToWindow || !isShown) return
         sweepAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 1400
             repeatCount = ValueAnimator.INFINITE
@@ -499,10 +500,6 @@ class GlowProgressBarView @JvmOverloads constructor(context: Context, attrs: Att
     }
 }
 
-// ------------------------------------------------------------------------------------------------
-// Code colouring for the request/response panels.
-// ------------------------------------------------------------------------------------------------
-
 object CodeTint {
     private val strings = Regex("\"[^\"\\n]*\"|'[^'\\n]*'")
     private val comments = Regex("(?m)(?:^|\\s)#.*$|//.*$")
@@ -510,16 +507,24 @@ object CodeTint {
     private val flags = Regex("(?<=\\s)--?[A-Za-z][\\w-]*")
     private val numbers = Regex("\\b\\d+(?:\\.\\d+)?\\b")
 
-    fun apply(text: String, accent: Int): CharSequence {
+    fun apply(text: String, accent: Int, isLight: Boolean = false): CharSequence {
         val out = SpannableString(text)
         fun color(regex: Regex, c: Int) {
             for (m in regex.findAll(text)) out.setSpan(ForegroundColorSpan(c), m.range.first, m.range.last + 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        color(numbers, 0xFFD19A66.toInt())
-        color(flags, 0xFF61AFEF.toInt())
-        color(keywords, 0xFFC678DD.toInt())
-        color(comments, 0xFF7F848E.toInt())
-        color(strings, 0xFF98C379.toInt())
+        if (isLight) {
+            color(numbers, Color.rgb(180, 83, 9))
+            color(flags, Color.rgb(29, 78, 216))
+            color(keywords, Color.rgb(126, 34, 206))
+            color(comments, Color.rgb(100, 116, 139))
+            color(strings, Color.rgb(21, 128, 61))
+        } else {
+            color(numbers, Color.rgb(209, 154, 102))
+            color(flags, Color.rgb(97, 175, 239))
+            color(keywords, Color.rgb(198, 120, 221))
+            color(comments, Color.rgb(127, 132, 142))
+            color(strings, Color.rgb(152, 195, 121))
+        }
         if (text.startsWith("$ ")) {
             out.setSpan(ForegroundColorSpan(accent), 0, 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
             out.setSpan(StyleSpan(Typeface.BOLD), 0, 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -527,10 +532,6 @@ object CodeTint {
         return out
     }
 }
-
-// ------------------------------------------------------------------------------------------------
-// One line in the step list.
-// ------------------------------------------------------------------------------------------------
 
 class ActivityStepRow(private val context: Context, parent: ViewGroup) {
     val root: View = LayoutInflater.from(context).inflate(R.layout.item_work_step_card, parent, false)
@@ -543,15 +544,14 @@ class ActivityStepRow(private val context: Context, parent: ViewGroup) {
     private val chevron: TextView = root.findViewById(R.id.tvWorkStepChevron)
     private val scan: ScanLineView = root.findViewById(R.id.viewScanLine)
     private val detail: ViewGroup = root.findViewById(R.id.layoutDetail)
-    private val requestLabel: View = root.findViewById(R.id.tvRequestLabel)
+    private val requestLabel: TextView = root.findViewById(R.id.tvRequestLabel)
     private val requestBody: TextView = root.findViewById(R.id.tvRequestBody)
-    private val responseLabel: View = root.findViewById(R.id.tvResponseLabel)
+    private val responseLabel: TextView = root.findViewById(R.id.tvResponseLabel)
     private val responseBody: TextView = root.findViewById(R.id.tvResponseBody)
 
     private var lastState: StepState? = null
     private var open = false
 
-    /** The text of the line, taken from the kind of tool: "Creating index.html", "Executing: ./gradlew build". */
     fun titleOf(step: ActivityStep): String {
         val type = WorkActionType.resolve(step.language, step.target, step.toolName)
         val raw = if (step.state == StepState.RUNNING) type.activeBadgeText(step.target) else type.doneBadgeText(step.target)
@@ -561,13 +561,25 @@ class ActivityStepRow(private val context: Context, parent: ViewGroup) {
     fun bind(step: ActivityStep, accent: Int, showDivider: Boolean, animateIn: Boolean) {
         val type = WorkActionType.resolve(step.language, step.target, step.toolName)
         val running = step.state == StepState.RUNNING
+        val textSecondary = ChatThemeColors.textSecondary(context)
+        val textPrimary = ChatThemeColors.textPrimary(context)
+        val errorColor = ChatThemeColors.error(context)
+
         divider.visibility = if (showDivider) View.VISIBLE else View.GONE
+        divider.setBackgroundColor(ChatThemeColors.cardBorder(context))
         title.text = titleOf(step)
-        title.shimmerColor = themeColor(context, R.attr.themeTextPrimary, Color.WHITE)
+        title.setTextColor(if (running) textPrimary else textSecondary)
+        title.shimmerColor = accent
         title.shimmering = running
         scan.color = accent
         scan.visibility = if (running) View.VISIBLE else View.GONE
+        status.setTextColor(errorColor)
         status.visibility = if (step.state == StepState.FAILED) View.VISIBLE else View.GONE
+        chevron.setTextColor(textSecondary)
+        requestLabel.setTextColor(textSecondary)
+        responseLabel.setTextColor(textSecondary)
+        requestBody.setTextColor(textPrimary)
+        responseBody.setTextColor(textPrimary)
 
         if (lastState != step.state) {
             when (step.state) {
@@ -576,13 +588,14 @@ class ActivityStepRow(private val context: Context, parent: ViewGroup) {
                 StepState.FAILED -> {
                     icon.clearAnimation()
                     frame.clearAnimation()
-                    val red = 0xFFFF6E6E.toInt()
                     icon.setImageResource(type.iconRes)
-                    icon.imageTintList = android.content.res.ColorStateList.valueOf(red)
-                    ContextCompat.getDrawable(context, R.drawable.bg_work_icon_frame)?.mutate()?.let {
-                        DrawableCompat.setTint(it, red)
-                        frame.background = it
-                    }
+                    icon.imageTintList = ColorStateList.valueOf(errorColor)
+                    frame.background = ChatThemeColors.circleDrawable(
+                        context = context,
+                        fillColor = ColorUtils.setAlphaComponent(errorColor, 30),
+                        strokeColor = ColorUtils.setAlphaComponent(errorColor, 120),
+                        strokeWidthDp = 1f
+                    )
                     if (lastState != null) {
                         frame.startAnimation(TranslateAnimation(0f, 6f * density(root), 0f, 0f).apply {
                             duration = 380
@@ -601,8 +614,9 @@ class ActivityStepRow(private val context: Context, parent: ViewGroup) {
         requestBody.visibility = if (hasRequest) View.VISIBLE else View.GONE
         responseLabel.visibility = if (hasResponse) View.VISIBLE else View.GONE
         responseBody.visibility = if (hasResponse) View.VISIBLE else View.GONE
-        if (hasRequest) requestBody.text = CodeTint.apply(clip(step.request), accent)
-        if (hasResponse) responseBody.text = CodeTint.apply(clip(step.response.orEmpty()), accent)
+        val light = ChatThemeColors.isLight(context)
+        if (hasRequest) requestBody.text = CodeTint.apply(clip(step.request), accent, light)
+        if (hasResponse) responseBody.text = CodeTint.apply(clip(step.response.orEmpty()), accent, light)
 
         chevron.visibility = if (canOpen) View.VISIBLE else View.GONE
         if (!canOpen) open = false
@@ -647,7 +661,6 @@ class ActivityStepRow(private val context: Context, parent: ViewGroup) {
     }
 }
 
-/** A scroll area that never grows taller than [maxHeightDp], so a long list of steps stays compact. */
 class MaxHeightNestedScrollView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : NestedScrollView(context, attrs) {
     var maxHeightDp: Int = 260
 
@@ -657,29 +670,26 @@ class MaxHeightNestedScrollView @JvmOverloads constructor(context: Context, attr
     }
 }
 
-// ------------------------------------------------------------------------------------------------
-// The whole block shown inside a chat message while Jarvis works, and kept (collapsed) afterwards.
-// ------------------------------------------------------------------------------------------------
-
 class InlineActivityView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : LinearLayout(context, attrs) {
 
     private val handler = Handler(Looper.getMainLooper())
     private var turnId: String? = null
     private var current: TurnActivity? = null
-    private var accent = 0xFF00E5FF.toInt()
+    private var accent = ChatThemeColors.accent(context)
+    private var lastTimerBgMuted = 0
     private var expanded = true
     private var userToggled = false
     private var wasRunning = false
     private var verbIndex = 0
-    private var cardPulse: ValueAnimator? = null
     private val rows = LinkedHashMap<String, ActivityStepRow>()
 
     private val spinner = OrbitSpinnerView(context)
     private val verb = ShimmerTextView(context).apply {
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
         typeface = com.jarvis.assistant.util.JarvisFonts.medium
         letterSpacing = 0.01f
         maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
     }
     private val timer = TextView(context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
@@ -687,21 +697,27 @@ class InlineActivityView @JvmOverloads constructor(context: Context, attrs: Attr
         gravity = Gravity.CENTER
         setPadding(dp(8), dp(2), dp(8), dp(2))
     }
-    private val stepsInfo = TextView(context).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f) }
+    private val stepsInfo = TextView(context).apply {
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        maxLines = 1
+    }
     private val chevron = TextView(context).apply {
         text = "›"
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
         typeface = com.jarvis.assistant.util.JarvisFonts.bold
         rotation = 90f
+        gravity = Gravity.CENTER
     }
     private val ticker = TextView(context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         typeface = com.jarvis.assistant.util.JarvisFonts.regular
         maxLines = 1
-        ellipsize = android.text.TextUtils.TruncateAt.END
+        ellipsize = TextUtils.TruncateAt.END
     }
-    private val caption = TextView(context).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f) }
-    private val percentLabel = TextView(context).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f); typeface = com.jarvis.assistant.util.JarvisFonts.mono }
+    private val percentLabel = TextView(context).apply {
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        typeface = com.jarvis.assistant.util.JarvisFonts.mono
+    }
     private val bar = GlowProgressBarView(context)
     private val progressBlock = LinearLayout(context).apply { orientation = VERTICAL; visibility = GONE }
     private val stepsList = LinearLayout(context).apply { orientation = VERTICAL }
@@ -727,13 +743,23 @@ class InlineActivityView @JvmOverloads constructor(context: Context, attrs: Attr
     init {
         orientation = VERTICAL
         visibility = GONE
-        val header = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val header = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(44)
+        }
         header.addView(spinner, LayoutParams(dp(24), dp(24)))
-        header.addView(verb, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = dp(10) })
-        header.addView(timer, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
-        header.addView(View(context), LayoutParams(0, 1, 1f))
+
+        val verbGroup = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        verbGroup.addView(verb, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        verbGroup.addView(timer, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
+        header.addView(verbGroup, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(10); marginEnd = dp(8) })
+
         header.addView(stepsInfo, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
-        header.addView(chevron, LayoutParams(dp(26), LayoutParams.WRAP_CONTENT).apply { marginStart = dp(2) })
+        header.addView(chevron, LayoutParams(dp(28), dp(28)).apply { marginStart = dp(2) })
         header.isClickable = true
         header.isFocusable = true
         header.setOnClickListener {
@@ -743,7 +769,7 @@ class InlineActivityView @JvmOverloads constructor(context: Context, attrs: Attr
         }
         addView(header, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
-        addView(ticker, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4); marginStart = dp(34) })
+        addView(ticker, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2); marginStart = dp(34) })
 
         val barRow = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         barRow.addView(bar, LayoutParams(0, dp(8), 1f))
@@ -752,13 +778,12 @@ class InlineActivityView @JvmOverloads constructor(context: Context, attrs: Attr
         addView(progressBlock, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8); marginStart = dp(34) })
 
         stepsScroll.addView(stepsList, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        stepsFrame.background = com.jarvis.assistant.ui.chat.liquid.LiquidPane.make(context, com.jarvis.assistant.ui.chat.liquid.LiquidPane.Kind.INSET, 20f)
+        stepsFrame.background = LiquidPane.make(context, LiquidPane.Kind.INSET, 20f)
         stepsFrame.addView(stepsScroll, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
-        addView(stepsFrame, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+        addView(stepsFrame, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
         ticker.visibility = GONE
     }
 
-    /** Shows [activity]. Safe to call again and again as the work moves on. */
     fun bind(activity: TurnActivity, accentColor: Int) {
         val newTurn = turnId != activity.turnId
         accent = accentColor
@@ -782,14 +807,16 @@ class InlineActivityView @JvmOverloads constructor(context: Context, attrs: Attr
         current = activity
 
         if (!activity.running && activity.steps.isEmpty()) {
-            // A plain answer with no tool work: nothing to keep showing.
             stopTicks()
             visibility = GONE
             return
         }
         visibility = VISIBLE
+        LiquidPane.ensure(stepsFrame, LiquidPane.Kind.INSET, 20f)
         applyColors()
         spinner.accent = accent
+        spinner.doneColor = ChatThemeColors.success(context)
+        spinner.failColor = ChatThemeColors.error(context)
 
         if (activity.running) {
             spinner.setMode(OrbitSpinnerView.Mode.RUNNING, animate = false)
@@ -840,18 +867,22 @@ class InlineActivityView @JvmOverloads constructor(context: Context, attrs: Attr
 
         if (n > 0 && expanded && stepsFrame.visibility != VISIBLE) stepsFrame.visibility = VISIBLE
         if (n == 0) stepsFrame.visibility = GONE
-        updateCardPulse(activity.running && stepsFrame.visibility == VISIBLE)
 
         if (wasRunning && !activity.running) {
             wasRunning = false
-            // Like Claude: once the work is done the list folds away, leaving "Worked for 1m 12s".
             if (!userToggled && n > 0) handler.postDelayed({ if (!userToggled && current?.running == false) setExpanded(false, animate = true) }, 1500L)
         } else if (activity.running) {
             wasRunning = true
         }
     }
 
-    // ---- rows -------------------------------------------------------------------------------------
+    fun release() {
+        stopTicks()
+        handler.removeCallbacksAndMessages(null)
+        verb.shimmering = false
+        clearRows()
+        animate().cancel()
+    }
 
     private fun syncRows(activity: TurnActivity, animateNewRows: Boolean) {
         val seen = HashSet<String>()
@@ -879,8 +910,6 @@ class InlineActivityView @JvmOverloads constructor(context: Context, attrs: Attr
         stepsList.removeAllViews()
     }
 
-    // ---- expand / collapse ------------------------------------------------------------------------
-
     private fun setExpanded(value: Boolean, animate: Boolean) {
         if (expanded == value && (value == (stepsFrame.visibility == VISIBLE))) return
         expanded = value
@@ -896,33 +925,27 @@ class InlineActivityView @JvmOverloads constructor(context: Context, attrs: Attr
             }
         } else {
             if (animate) animateHeight(stepsFrame, stepsFrame.height, 0, hideAtEnd = true) else stepsFrame.visibility = GONE
-            updateCardPulse(false)
         }
     }
 
-    /** The step list keeps a calm, still edge; all the motion lives in the spinner, the shimmer and the running row. */
-    private fun updateCardPulse(on: Boolean) {
-        cardPulse?.cancel()
-        cardPulse = null
-    }
-
-    // ---- look -------------------------------------------------------------------------------------
-
     private fun applyColors() {
-        val primary = themeColor(context, R.attr.themeTextPrimary, 0xFFE0E6EA.toInt())
-        val muted = themeColor(context, R.attr.themeTextSecondary, 0xFF90A4AE.toInt())
+        val primary = ChatThemeColors.textPrimary(context)
+        val muted = ChatThemeColors.textSecondary(context)
         verb.setTextColor(primary)
         verb.shimmerColor = accent
         timer.setTextColor(muted)
-        timer.background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(ColorUtils.setAlphaComponent(muted, 38)) }
+        if (lastTimerBgMuted != muted || timer.background == null) {
+            lastTimerBgMuted = muted
+            timer.background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(ColorUtils.setAlphaComponent(muted, 34))
+            }
+        }
         stepsInfo.setTextColor(muted)
         chevron.setTextColor(muted)
-        ticker.setTextColor(ColorUtils.setAlphaComponent(accent, 230))
-        caption.setTextColor(muted)
+        ticker.setTextColor(ColorUtils.setAlphaComponent(accent, 235))
         percentLabel.setTextColor(muted)
     }
-
-    // ---- verbs and timer --------------------------------------------------------------------------
 
     private fun startTicks() {
         handler.removeCallbacks(verbTick)
@@ -934,7 +957,6 @@ class InlineActivityView @JvmOverloads constructor(context: Context, attrs: Attr
     private fun stopTicks() {
         handler.removeCallbacks(verbTick)
         handler.removeCallbacks(timeTick)
-        updateCardPulse(false)
     }
 
     private fun nextVerb() {

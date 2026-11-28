@@ -18,19 +18,16 @@ import android.text.style.LeadingMarginSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
-import android.text.style.TypefaceSpan
 import android.view.MotionEvent
 import android.view.View
 import android.widget.TextView
 import com.jarvis.assistant.util.ThemeManager
 
 /**
- * Dependency-free markdown renderer for assistant replies. It is built to make answers easy to read on a phone:
- * coloured headings with breathing room, bullets and numbered lists with hanging indents (also nested), task lists,
+ * Dependency-free markdown renderer for assistant replies. Built to make answers easy to read on phones and tablets:
+ * theme-derived headings with breathing room, bullets and numbered lists with hanging indents (also nested), task lists,
  * block quotes with a side bar, horizontal rules, tables (aligned when they fit, stacked as cards when they do not),
  * links, **bold**, *italic*, ~~strikethrough~~, `inline code` and fenced code.
- *
- * Anything it does not understand is shown as plain text, so malformed or half-streamed markdown can never hide content.
  */
 object MarkdownRenderer {
 
@@ -51,7 +48,6 @@ object MarkdownRenderer {
     private val numbered = Regex("""^(\s*)(\d{1,3})[.)]\s+(.*)$""")
     private val tableSeparator = Regex("""^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$""")
     private const val CODE_BG = 0x26808080
-    private const val MUTED = 0xFF90A4AE.toInt()
     private const val MAX_ALIGNED_TABLE_CHARS = 44
     private const val MAX_CELL_CHARS = 24
 
@@ -63,14 +59,14 @@ object MarkdownRenderer {
     private var accent2 = 0
     private var emph = 0
     private var variant = 0
+    private var mutedColor = 0xFF90A4AE.toInt()
+    private var successColor = 0xFF00E676.toInt()
 
-    /** Headings use the editorial serif at every level, like the answer text around them. */
-    private fun headingFont(level: Int): android.graphics.Typeface = com.jarvis.assistant.util.JarvisFonts.serifSemibold
+    private fun headingFont(level: Int): Typeface = com.jarvis.assistant.util.JarvisFonts.serifSemibold
 
-    /** Applies a bundled typeface to a span of text (TypefaceSpan only takes family names before Android 9). */
-    private class FaceSpan(private val face: android.graphics.Typeface) : android.text.style.MetricAffectingSpan() {
-        override fun updateDrawState(tp: android.text.TextPaint) { tp.typeface = face }
-        override fun updateMeasureState(tp: android.text.TextPaint) { tp.typeface = face }
+    private class FaceSpan(private val face: Typeface) : android.text.style.MetricAffectingSpan() {
+        override fun updateDrawState(tp: TextPaint) { tp.typeface = face }
+        override fun updateMeasureState(tp: TextPaint) { tp.typeface = face }
     }
 
     fun render(source: String, density: Float, palette: AnswerPalette.Palette): CharSequence {
@@ -78,6 +74,8 @@ object MarkdownRenderer {
         accent2 = palette.accent2
         emph = palette.emphasis
         variant = palette.variant
+        mutedColor = palette.muted
+        successColor = palette.success
         if (!source.contains('\n') && source.none { it == '*' || it == '`' || it == '#' || it == '-' || it == '+' || it == '\u2022' || it == '>' || it == '[' || it == '~' || it == '|' || it == '_' || it == '{' || it == '=' || it.isDigit() } && !source.contains("http")) return source.trimEnd()
         val out = SpannableStringBuilder()
         val lines = source.replace("\r\n", "\n").split('\n')
@@ -85,7 +83,6 @@ object MarkdownRenderer {
         var gapPending = false
         var i = 0
 
-        // Starts a new block: a line break after earlier content, and a half-height gap when a blank line or a heading asks for one.
         fun beginBlock(extraGap: Boolean) {
             if (out.isEmpty()) { gapPending = false; return }
             out.append('\n')
@@ -138,7 +135,6 @@ object MarkdownRenderer {
                 val hc = when (level) { 1 -> accent; 2 -> accent2; 3 -> androidx.core.graphics.ColorUtils.blendARGB(accent, accent2, 0.5f); else -> 0 }
                 if (hc != 0) out.setSpan(ForegroundColorSpan(hc), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 if (level <= 2) {
-                    // a fine coloured rule under main headings
                     out.append('\n')
                     val r = out.length
                     out.append("━━━━━━━━━━━━")
@@ -163,7 +159,7 @@ object MarkdownRenderer {
                 val s = out.length
                 appendInline(out, q.groupValues[1], accent)
                 out.setSpan(StyleSpan(Typeface.ITALIC), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                out.setSpan(ForegroundColorSpan(MUTED), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                out.setSpan(ForegroundColorSpan(mutedColor), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 out.setSpan(BarSpan(accent2, dp(3, density), dp(9, density)), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 i++; continue
             }
@@ -175,10 +171,10 @@ object MarkdownRenderer {
                 val done = t.groupValues[2].isNotBlank()
                 val base = dp(16, density) * level(t.groupValues[1])
                 out.append(if (done) "☑  " else "☐  ")
-                out.setSpan(ForegroundColorSpan(if (done) 0xFF00E676.toInt() else accent), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                out.setSpan(ForegroundColorSpan(if (done) successColor else accent), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 val textStart = out.length
                 appendInline(out, t.groupValues[3], accent)
-                if (done) out.setSpan(ForegroundColorSpan(MUTED), textStart, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                if (done) out.setSpan(ForegroundColorSpan(mutedColor), textStart, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 out.setSpan(LeadingMarginSpan.Standard(base, base + dp(22, density)), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 i++; continue
             }
@@ -205,7 +201,7 @@ object MarkdownRenderer {
                 val base = dp(14, density) * level(n.groupValues[1])
                 out.append(n.groupValues[2]).append(".  ")
                 out.setSpan(ForegroundColorSpan(accent2), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                out.setSpan(StyleSpan(android.graphics.Typeface.BOLD), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                out.setSpan(StyleSpan(Typeface.BOLD), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 out.setSpan(RelativeSizeSpan(1.1f), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 appendInline(out, n.groupValues[3], accent)
                 out.setSpan(LeadingMarginSpan.Standard(base, base + dp(24, density)), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -241,8 +237,6 @@ object MarkdownRenderer {
             false
         }
     }
-
-    // ------------------------------------------------------------------------------------------
 
     private fun level(indent: String): Int = (indent.replace("\t", "    ").length / 2).coerceIn(0, 3)
 
@@ -293,7 +287,6 @@ object MarkdownRenderer {
             out.setSpan(ForegroundColorSpan(0x66808080), sepStart, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
             body.forEach { line(it, bold = false, first = false) }
         } else {
-            // Too wide for a phone: show every row as a small card, with the first column as its title.
             body.forEachIndexed { idx, row ->
                 if (idx > 0) {
                     out.append('\n')
@@ -311,7 +304,7 @@ object MarkdownRenderer {
                     val ls = out.length
                     out.append(plain(header[c]).ifBlank { "•" }).append(": ")
                     out.setSpan(StyleSpan(Typeface.BOLD), ls, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    out.setSpan(ForegroundColorSpan(MUTED), ls, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    out.setSpan(ForegroundColorSpan(mutedColor), ls, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                     appendInline(out, row[c], accent)
                     out.setSpan(LeadingMarginSpan.Standard(dp(12, density), dp(12, density)), ls, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
@@ -328,7 +321,7 @@ object MarkdownRenderer {
             when {
                 tok.startsWith("**") || tok.startsWith("__") -> {
                     out.append(tok.substring(2, tok.length - 2))
-                    out.setSpan(StyleSpan(android.graphics.Typeface.BOLD), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    out.setSpan(StyleSpan(Typeface.BOLD), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                     if (emph != 0) out.setSpan(ForegroundColorSpan(emph), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
                 tok.startsWith("==") -> {
@@ -382,7 +375,6 @@ object MarkdownRenderer {
         out.append(text, last, text.length)
     }
 
-    /** A tappable link in the accent colour. Only web addresses are opened. */
     private class LinkSpan(private val url: String, private val color: Int) : ClickableSpan() {
         override fun onClick(widget: View) {
             val uri = try { Uri.parse(url) } catch (_: Exception) { return }
@@ -397,7 +389,6 @@ object MarkdownRenderer {
         }
     }
 
-    /** The coloured bar down the side of a quoted paragraph. */
     private class BarSpan(private val color: Int, private val barPx: Int, private val gapPx: Int) : LeadingMarginSpan {
         override fun getLeadingMargin(first: Boolean): Int = barPx + gapPx
 

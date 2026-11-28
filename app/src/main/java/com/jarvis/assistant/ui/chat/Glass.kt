@@ -22,9 +22,8 @@ import com.jarvis.assistant.util.ThemeManager
 import kotlin.math.max
 
 /**
- * Frosted "liquid glass": a translucent fill with a soft warm glow in the lower corner, a bright highlight along the
- * top edge, a thin iridescent rim (pink, cyan, violet, peach) and a fine inner hairline. It follows the app's
- * Liquid Glass strength setting and works on light and dark themes.
+ * Frosted "liquid glass": a translucent fill with a soft glow in the lower corner, a highlight along the
+ * top edge, a theme-harmonized rim, and a fine inner hairline. Follows the app's Liquid Glass strength and active theme.
  */
 class GlassDrawable(
     private val radiusPx: Float,
@@ -32,6 +31,7 @@ class GlassDrawable(
     private val light: Boolean,
     private val strength: Float,
     private val accent: Int,
+    private val secondary: Int = accent,
     private val soft: Boolean = false
 ) : Drawable() {
 
@@ -56,8 +56,8 @@ class GlassDrawable(
         hairRect.set(b.left + hi, b.top + hi, b.right - hi, b.bottom - hi)
 
         val k = k()
-        val topA = if (light) 0.46f * k else 0.15f * k
-        val botA = if (light) 0.18f * k else 0.05f * k
+        val topA = if (light) 0.56f * k else 0.15f * k
+        val botA = if (light) 0.24f * k else 0.05f * k
         fill.shader = LinearGradient(
             0f, b.top.toFloat(), 0f, b.bottom.toFloat(),
             ColorUtils.setAlphaComponent(Color.WHITE, (255 * topA).toInt()),
@@ -69,16 +69,18 @@ class GlassDrawable(
             b.right.toFloat(), b.bottom.toFloat(), max(b.width(), b.height()) * 0.8f,
             ColorUtils.setAlphaComponent(accent, (255 * glowA * k).toInt()), Color.TRANSPARENT, Shader.TileMode.CLAMP
         )
-        val rimA = ((if (light) 0.62f else 0.5f) * (if (soft) 0.7f else 1f) * 255).toInt()
+        val rimA = ((if (light) 0.55f else 0.46f) * (if (soft) 0.7f else 1f) * 255).toInt()
         fun c(rgb: Int) = ColorUtils.setAlphaComponent(rgb, rimA)
+        val spec = if (light) ColorUtils.blendARGB(accent, Color.BLACK, 0.20f) else Color.WHITE
+        val mid = ColorUtils.blendARGB(accent, secondary, 0.5f)
         rim.strokeWidth = widthPx
         rim.shader = SweepGradient(
             b.exactCenterX(), b.exactCenterY(),
-            intArrayOf(c(0xFFFF8FC7.toInt()), c(0xFF7FDCFF.toInt()), c(0xFFA98BFF.toInt()), c(0xFFFFB98A.toInt()), c(0xFFFF8FC7.toInt())),
+            intArrayOf(c(accent), c(spec), c(secondary), c(mid), c(accent)),
             null
         )
         hair.strokeWidth = widthPx * 0.5f
-        hair.color = ColorUtils.setAlphaComponent(Color.WHITE, if (light) 150 else 40)
+        hair.color = ColorUtils.setAlphaComponent(if (light) accent else Color.WHITE, if (light) 64 else 40)
         top.strokeWidth = widthPx * 1.4f
         val shine = ColorUtils.setAlphaComponent(Color.WHITE, if (light) 230 else 110)
         top.shader = LinearGradient(
@@ -111,18 +113,19 @@ class GlassDrawable(
 object Glass {
     private fun isLight(): Boolean = try { ThemeManager.isCurrentThemeLight() } catch (_: Throwable) { false }
     private fun strength(): Float = try { (ThemeManager.getLiquidGlassAlpha() / 255f).coerceIn(0f, 1f) } catch (_: Throwable) { 0.6f }
-    private fun accent(): Int = try { ThemeManager.getThemeAccentColor() } catch (_: Throwable) { 0xFFFF7A45.toInt() }
+    private fun accent(context: Context): Int = ChatThemeColors.accent(context)
+    private fun secondary(context: Context): Int = ChatThemeColors.secondary(context)
 
     /** A large glass surface: message panels, the composer. */
     fun panel(context: Context, radiusDp: Float): Drawable {
         val d = context.resources.displayMetrics.density
-        return GlassDrawable(radiusDp * d, 1.3f * d, isLight(), strength(), accent())
+        return GlassDrawable(radiusDp * d, 1.3f * d, isLight(), strength(), accent(context), secondary(context))
     }
 
     /** A quieter glass sheet for something that sits inside a panel: the step list, a file card. */
     fun inset(context: Context, radiusDp: Float): Drawable {
         val d = context.resources.displayMetrics.density
-        return GlassDrawable(radiusDp * d, 1f * d, isLight(), strength(), accent(), soft = true)
+        return GlassDrawable(radiusDp * d, 1f * d, isLight(), strength(), accent(context), secondary(context), soft = true)
     }
 }
 

@@ -1,6 +1,5 @@
 package com.jarvis.assistant.ui.chat
 
-import android.animation.Animator
 import android.view.View
 import androidx.recyclerview.widget.DefaultItemAnimator
 import androidx.recyclerview.widget.RecyclerView
@@ -16,20 +15,23 @@ import com.jarvis.assistant.ui.chat.liquid.LiquidPane
 class ChatItemAnimator : DefaultItemAnimator() {
 
     init {
-        addDuration = 520L
+        addDuration = 760L
         moveDuration = 480L
         removeDuration = 180L
         supportsChangeAnimations = false
     }
 
-
     override fun onAddStarting(item: RecyclerView.ViewHolder) {
         val v = item.itemView
         val glass = v.findViewById<View>(R.id.layoutAssistantGlass)?.takeIf { it.visibility == View.VISIBLE }
         val user = v.findViewById<View>(R.id.tvUserMessage)?.takeIf { it.visibility == View.VISIBLE }
-        LiquidMotion.arrive(v, fade = false, side = if (glass == null && user != null) 1 else if (glass != null) -1 else 0)
-        // Once the bubble has landed, a band of light slides across its glass.
-        (glass ?: user)?.let { LiquidPane.glint(it, delayMs = 320L) }
+        val side = when {
+            user != null && glass == null -> 1
+            glass != null && user == null -> -1
+            else -> 0
+        }
+        LiquidMotion.arrive(v, fade = false, side = side)
+        (user ?: glass)?.let { LiquidPane.glint(it, delayMs = 320L) }
     }
 
     override fun onAddFinished(item: RecyclerView.ViewHolder) {

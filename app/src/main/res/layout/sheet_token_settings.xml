@@ -5,7 +5,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:fillViewport="true"
-    android:background="#0F131D">
+    android:background="@android:color/transparent">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -22,18 +22,18 @@
             android:layout_height="4dp"
             android:layout_gravity="center_horizontal"
             android:layout_marginBottom="16dp"
-            android:background="@drawable/bg_chat_status" />
+            android:background="@drawable/bg_sheet_drag_handle" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:gravity="center_vertical"
-            android:layout_marginBottom="14dp">
+            android:layout_marginBottom="16dp">
 
             <TextView
-                android:layout_width="32dp"
-                android:layout_height="32dp"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
                 android:gravity="center"
                 android:text="⚡"
                 android:textSize="20sp" />
@@ -49,7 +49,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Chatbox &amp; Agent Settings"
-                    android:textColor="#FFFFFF"
+                    android:textColor="?attr/themeTextPrimary"
                     android:textSize="17sp"
                     android:textStyle="bold"
                     android:fontFamily="@font/jarvis_sans_medium" />
@@ -59,7 +59,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Current chat: 0 tokens used"
-                    android:textColor="#90A4AE"
+                    android:textColor="?attr/themeTextSecondary"
                     android:textSize="12sp" />
             </LinearLayout>
         </LinearLayout>
@@ -76,8 +76,9 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:layout_marginEnd="8dp"
                 android:text="AUTONOMOUS PERMISSIONS &amp; TOOLS"
-                android:textColor="#78909C"
+                android:textColor="?attr/themeTextMuted"
                 android:textSize="12sp"
                 android:textStyle="bold"
                 android:letterSpacing="0.08" />
@@ -88,16 +89,16 @@
                 android:layout_height="wrap_content"
                 android:text="★ UNRESTRICTED"
                 android:background="@drawable/bg_auto_approve_badge_active"
-                android:textColor="#000000"
-                android:textSize="12sp"
+                android:textColor="?attr/themeTextPrimary"
+                android:textSize="11sp"
                 android:textStyle="bold"
-                android:paddingStart="8dp"
-                android:paddingEnd="8dp"
-                android:paddingTop="3dp"
-                android:paddingBottom="3dp" />
+                android:paddingStart="9dp"
+                android:paddingEnd="9dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp" />
         </LinearLayout>
 
-        <!-- Premium Auto-Approve Card -->
+        <!-- Auto-Approve Card -->
         <LinearLayout
             android:id="@+id/cardAutoApproveAll"
             android:layout_width="match_parent"
@@ -112,6 +113,7 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:minHeight="48dp"
                 android:orientation="horizontal"
                 android:gravity="center_vertical">
 
@@ -134,7 +136,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Auto-Approve All Permissions"
-                        android:textColor="#FFFFFF"
+                        android:textColor="?attr/themeTextPrimary"
                         android:textSize="14sp"
                         android:textStyle="bold" />
 
@@ -143,7 +145,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Zero-prompt autonomy · Complete bypass"
-                        android:textColor="#80D8FF"
+                        android:textColor="?attr/themeAccent"
                         android:textSize="12sp"
                         android:layout_marginTop="2dp" />
                 </LinearLayout>
@@ -152,6 +154,8 @@
                     android:id="@+id/switchAutoApproveAll"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:minWidth="48dp"
+                    android:minHeight="48dp"
                     android:checked="false" />
             </LinearLayout>
 
@@ -160,71 +164,103 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:text="When enabled, JARVIS automatically approves ALL permissions with zero interruptions. Terminal commands, workspace file edits, web requests, and destructive actions run to completion without confirmation prompts."
-                android:textColor="#B0BEC5"
+                android:textColor="?attr/themeTextSecondary"
                 android:textSize="12sp"
-                android:lineSpacingExtra="2dp" />
+                android:lineSpacingExtra="3dp" />
 
-            <!-- Feature chips row -->
+            <!-- Feature chips: 2x2 grid so labels never wrap or clip on compact 320dp screens -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
+                android:orientation="vertical"
                 android:layout_marginTop="12dp">
 
-                <TextView
-                    android:layout_width="0dp"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:background="@drawable/bg_auto_approve_chip"
-                    android:paddingTop="5dp"
-                    android:paddingBottom="5dp"
-                    android:layout_marginEnd="4dp"
-                    android:text="⚡ Terminal"
-                    android:textColor="#80D8FF"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
+                    android:orientation="horizontal"
+                    android:layout_marginBottom="6dp">
 
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:background="@drawable/bg_auto_approve_chip"
-                    android:paddingTop="5dp"
-                    android:paddingBottom="5dp"
-                    android:layout_marginEnd="4dp"
-                    android:text="📁 File Edits"
-                    android:textColor="#80D8FF"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
+                    <TextView
+                        android:id="@+id/chipPermTerminal"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:maxLines="1"
+                        android:ellipsize="end"
+                        android:background="@drawable/bg_auto_approve_chip"
+                        android:paddingTop="6dp"
+                        android:paddingBottom="6dp"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp"
+                        android:layout_marginEnd="6dp"
+                        android:text="⚡ Terminal"
+                        android:textColor="?attr/themeAccent"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
 
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:background="@drawable/bg_auto_approve_chip"
-                    android:paddingTop="5dp"
-                    android:paddingBottom="5dp"
-                    android:layout_marginEnd="4dp"
-                    android:text="🌐 Web"
-                    android:textColor="#80D8FF"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
+                    <TextView
+                        android:id="@+id/chipPermFiles"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:maxLines="1"
+                        android:ellipsize="end"
+                        android:background="@drawable/bg_auto_approve_chip"
+                        android:paddingTop="6dp"
+                        android:paddingBottom="6dp"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp"
+                        android:text="📁 File Edits"
+                        android:textColor="?attr/themeAccent"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
 
-                <TextView
-                    android:layout_width="0dp"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:background="@drawable/bg_auto_approve_chip"
-                    android:paddingTop="5dp"
-                    android:paddingBottom="5dp"
-                    android:text="✦ Destructive"
-                    android:textColor="#FFD700"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/chipPermWeb"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:maxLines="1"
+                        android:ellipsize="end"
+                        android:background="@drawable/bg_auto_approve_chip"
+                        android:paddingTop="6dp"
+                        android:paddingBottom="6dp"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp"
+                        android:layout_marginEnd="6dp"
+                        android:text="🌐 Web"
+                        android:textColor="?attr/themeAccent"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/chipPermDestructive"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:maxLines="1"
+                        android:ellipsize="end"
+                        android:background="@drawable/bg_auto_approve_chip"
+                        android:paddingTop="6dp"
+                        android:paddingBottom="6dp"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp"
+                        android:text="✦ Destructive"
+                        android:textColor="?attr/themeWarning"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
             </LinearLayout>
 
             <!-- Live Status Bar -->
@@ -239,8 +275,7 @@
                     android:id="@+id/viewAutoApproveDot"
                     android:layout_width="8dp"
                     android:layout_height="8dp"
-                    android:background="@drawable/bg_chat_status"
-                    android:backgroundTint="#00E676" />
+                    android:background="@drawable/bg_chat_status" />
 
                 <TextView
                     android:id="@+id/tvAutoApproveStatusText"
@@ -248,24 +283,25 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
                     android:text="ACTIVE · All actions auto-approved without prompts"
-                    android:textColor="#00E676"
+                    android:textColor="?attr/themeSuccess"
                     android:textSize="12sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Premium Tier Bar Card -->
+        <!-- Token Reasoning & Capacity -->
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="TOKEN REASONING &amp; CAPACITY"
-            android:textColor="#78909C"
+            android:textColor="?attr/themeTextMuted"
             android:textSize="12sp"
             android:textStyle="bold"
             android:letterSpacing="0.08"
             android:layout_marginBottom="10dp" />
 
         <LinearLayout
+            android:id="@+id/cardTierBar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
@@ -285,8 +321,9 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
+                    android:layout_marginEnd="8dp"
                     android:text="✦ Balanced Tier (Default)"
-                    android:textColor="#81D4FA"
+                    android:textColor="?attr/themeAccent"
                     android:textSize="14sp"
                     android:textStyle="bold" />
 
@@ -295,7 +332,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="66% CAPACITY"
-                    android:textColor="#B0BEC5"
+                    android:textColor="?attr/themeTextSecondary"
                     android:textSize="12sp"
                     android:textStyle="bold"
                     android:letterSpacing="0.08" />
@@ -308,14 +345,14 @@
                 android:layout_height="10dp"
                 android:max="100"
                 android:progress="66"
-                android:progressTint="?attr/colorPrimary" />
+                android:progressTint="?attr/themeAccent" />
         </LinearLayout>
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="SELECT USAGE MODE"
-            android:textColor="#78909C"
+            android:textColor="?attr/themeTextMuted"
             android:textSize="12sp"
             android:textStyle="bold"
             android:letterSpacing="0.08"
@@ -326,6 +363,7 @@
             android:id="@+id/cardModeLow"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:minHeight="60dp"
             android:orientation="horizontal"
             android:gravity="center_vertical"
             android:background="@drawable/bg_token_card_unselected"
@@ -338,13 +376,15 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:layout_marginEnd="10dp"
                 android:orientation="vertical">
 
                 <TextView
+                    android:id="@+id/tvLowTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="LOW  ·  Ultra-Efficient"
-                    android:textColor="#FFFFFF"
+                    android:textColor="?attr/themeTextPrimary"
                     android:textSize="14sp"
                     android:textStyle="bold" />
 
@@ -352,18 +392,18 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="1,500 token limit. Minimal consumption; rapid, direct answers without reasoning fluff."
-                    android:textColor="#90A4AE"
+                    android:textColor="?attr/themeTextSecondary"
                     android:textSize="12sp"
                     android:layout_marginTop="3dp" />
             </LinearLayout>
 
             <TextView
                 android:id="@+id/tvLowRadio"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
                 android:gravity="center"
                 android:text="○"
-                android:textColor="#78909C"
+                android:textColor="?attr/themeTextMuted"
                 android:textSize="18sp" />
         </LinearLayout>
 
@@ -372,6 +412,7 @@
             android:id="@+id/cardModeHigh"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:minHeight="60dp"
             android:orientation="horizontal"
             android:gravity="center_vertical"
             android:background="@drawable/bg_token_card_selected"
@@ -384,13 +425,15 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:layout_marginEnd="10dp"
                 android:orientation="vertical">
 
                 <TextView
+                    android:id="@+id/tvHighTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="HIGH  ·  Balanced (Recommended)"
-                    android:textColor="#81D4FA"
+                    android:textColor="?attr/themeAccent"
                     android:textSize="14sp"
                     android:textStyle="bold" />
 
@@ -398,18 +441,18 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="4,096 token limit. Fast on simple questions; deep thinking and complete code on complex tasks."
-                    android:textColor="#B0BEC5"
+                    android:textColor="?attr/themeTextSecondary"
                     android:textSize="12sp"
                     android:layout_marginTop="3dp" />
             </LinearLayout>
 
             <TextView
                 android:id="@+id/tvHighRadio"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
                 android:gravity="center"
                 android:text="●"
-                android:textColor="?attr/colorPrimary"
+                android:textColor="?attr/themeAccent"
                 android:textSize="18sp" />
         </LinearLayout>
 
@@ -418,6 +461,7 @@
             android:id="@+id/cardModeMax"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:minHeight="60dp"
             android:orientation="horizontal"
             android:gravity="center_vertical"
             android:background="@drawable/bg_token_card_unselected"
@@ -430,6 +474,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:layout_marginEnd="10dp"
                 android:orientation="vertical">
 
                 <LinearLayout
@@ -439,23 +484,25 @@
                     android:gravity="center_vertical">
 
                     <TextView
+                        android:id="@+id/tvMaxTitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="MAX"
-                        android:textColor="#FFD700"
+                        android:textColor="?attr/themeWarning"
                         android:textSize="14sp"
                         android:textStyle="bold" />
 
                     <TextView
+                        android:id="@+id/tvMaxPremiumBadge"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="★ PREMIUM"
                         android:background="@drawable/bg_premium_tier_badge"
-                        android:textColor="#000000"
-                        android:textSize="12sp"
+                        android:textColor="?attr/themeTextPrimary"
+                        android:textSize="11sp"
                         android:textStyle="bold"
-                        android:paddingStart="6dp"
-                        android:paddingEnd="6dp"
+                        android:paddingStart="7dp"
+                        android:paddingEnd="7dp"
                         android:paddingTop="2dp"
                         android:paddingBottom="2dp"
                         android:layout_marginStart="8dp" />
@@ -465,36 +512,38 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="16,384 token limit. Deepest reasoning, full context, exhaustive engineering solutions."
-                    android:textColor="#90A4AE"
+                    android:textColor="?attr/themeTextSecondary"
                     android:textSize="12sp"
                     android:layout_marginTop="3dp" />
             </LinearLayout>
 
             <TextView
                 android:id="@+id/tvMaxRadio"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
                 android:gravity="center"
                 android:text="○"
-                android:textColor="#78909C"
+                android:textColor="?attr/themeTextMuted"
                 android:textSize="18sp" />
         </LinearLayout>
 
         <!-- Optimization banner -->
         <LinearLayout
+            android:id="@+id/cardOptimizationBanner"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:background="@drawable/bg_premium_bar_track"
-            android:padding="10dp"
+            android:padding="12dp"
             android:gravity="center_vertical"
             android:layout_marginBottom="16dp">
 
             <TextView
+                android:id="@+id/tvOptimizationCheck"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="✓"
-                android:textColor="#00E676"
+                android:textColor="?attr/themeSuccess"
                 android:textSize="14sp"
                 android:textStyle="bold"
                 android:layout_marginEnd="8dp" />
@@ -504,7 +553,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="Work-First Optimization: Tokens are prioritized for code and tools, eliminating conversational filler."
-                android:textColor="#B0BEC5"
+                android:textColor="?attr/themeTextSecondary"
                 android:textSize="12sp" />
         </LinearLayout>
 
@@ -515,7 +564,7 @@
             android:layout_height="48dp"
             android:background="@drawable/bg_cc_send"
             android:text="Apply &amp; Save"
-            android:textColor="#FFFFFF"
+            android:textColor="?attr/themeTextPrimary"
             android:textStyle="bold"
             android:textSize="14sp" />
 

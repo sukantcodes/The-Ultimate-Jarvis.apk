@@ -25,6 +25,7 @@ import android.view.animation.LinearInterpolator
 import android.widget.LinearLayout
 import androidx.core.graphics.ColorUtils
 import com.jarvis.assistant.R
+import com.jarvis.assistant.ui.chat.ChatThemeColors
 import com.jarvis.assistant.ui.chat.GlassMotion
 import com.jarvis.assistant.ui.glass.GlassMode
 import com.jarvis.assistant.util.ThemeManager
@@ -32,7 +33,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** The colours the ChatBox glass is made from. Every one of them comes from the active app theme, none is hard-coded. */
-internal class LiquidTones(
+internal data class LiquidTones(
     /** The colour of light on the glass: bright text colour on dark themes, the card colour on light themes. */
     val specular: Int,
     val accent: Int,
@@ -52,9 +53,9 @@ internal object LiquidPalette {
         val themeAccent = GlassMode.attrColor(context, R.attr.themeAccent, Color.GRAY)
         val accent = try { ThemeManager.getThemeAccentColor() } catch (_: Throwable) { themeAccent }
         val secondary = try { ThemeManager.getThemeSecondaryColor() } catch (_: Throwable) { accent }
-        val text = GlassMode.attrColor(context, R.attr.themeTextPrimary, Color.GRAY)
-        val card = GlassMode.attrColor(context, R.attr.themeCardBg, Color.GRAY)
-        val backdrop = GlassMode.attrColor(context, R.attr.themeBg, Color.DKGRAY)
+        val text = GlassMode.attrColor(context, R.attr.themeTextPrimary, if (light) Color.BLACK else Color.WHITE)
+        val card = GlassMode.attrColor(context, R.attr.themeCardBg, if (light) Color.WHITE else Color.DKGRAY)
+        val backdrop = ChatThemeColors.opaqueThemeBase(context)
         return LiquidTones(
             specular = ColorUtils.setAlphaComponent(if (light) card else text, 255),
             accent = accent,
@@ -81,7 +82,7 @@ class LiquidPaneDrawable(
 ) : Drawable() {
 
     private val density = context.resources.displayMetrics.density
-    private val tones = LiquidPalette.resolve(context)
+    private var tones = LiquidPalette.resolve(context)
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -102,6 +103,18 @@ class LiquidPaneDrawable(
     private var glintProgress = -1f
     private var glintLoop = false
     private var glintAnim: ValueAnimator? = null
+
+    /** Updates palette shaders immediately when theme or Liquid Glass strength changes. */
+    fun refreshTheme(context: Context) {
+        val next = LiquidPalette.resolve(context)
+        if (next != tones) {
+            tones = next
+            if (!bounds.isEmpty) {
+                rebuildShaders(bounds)
+                invalidateSelf()
+            }
+        }
+    }
 
     private fun k(): Float = 0.55f + 0.45f * tones.strength
 
@@ -132,14 +145,19 @@ class LiquidPaneDrawable(
         super.onBoundsChange(b)
         if (b.isEmpty) return
         rect.set(b)
+        val rimWidth = 1.2f * density
+        addShape(body, rect, 0f)
+        addShape(rimPath, rect, rimWidth * 0.5f)
+        rebuildShaders(b)
+    }
+
+    private fun rebuildShaders(b: Rect) {
+        if (b.isEmpty) return
         val w = b.width().toFloat()
         val h = b.height().toFloat()
         val k = k()
         val t = tones
         val rimWidth = 1.2f * density
-
-        addShape(body, rect, 0f)
-        addShape(rimPath, rect, rimWidth * 0.5f)
 
         fun spec(alpha: Float) = ColorUtils.setAlphaComponent(t.specular, (255 * alpha.coerceIn(0f, 1f)).toInt())
         fun accent(alpha: Float) = ColorUtils.setAlphaComponent(t.accent, (255 * alpha.coerceIn(0f, 1f)).toInt())
@@ -149,8 +167,8 @@ class LiquidPaneDrawable(
         // 1. Body
         when (kind) {
             LiquidPane.Kind.USER -> {
-                val a = (if (t.light) 0.50f else 0.60f) * (0.72f + 0.28f * t.strength)
-                fill.shader = LinearGradient(0f, 0f, w, h, accent(a), second(a * 0.68f), Shader.TileMode.CLAMP)
+                val a = (if (t.light) 0.44f else 0.56f) * (0.72f + 0.28f * t.strength)
+                fill.shader = LinearGradient(0f, 0f, w, h, accent(a), second(a * 0.72f), Shader.TileMode.CLAMP)
             }
             LiquidPane.Kind.WINDOW -> {
                 val dark = ColorUtils.blendARGB(t.backdrop, Color.BLACK, 0.80f)
@@ -161,9 +179,9 @@ class LiquidPaneDrawable(
                 val top: Float
                 val bottom: Float
                 when (kind) {
-                    LiquidPane.Kind.ASSISTANT -> { top = if (t.light) 0.64f else 0.14f; bottom = if (t.light) 0.34f else 0.055f }
-                    LiquidPane.Kind.PILL -> { top = if (t.light) 0.56f else 0.13f; bottom = if (t.light) 0.32f else 0.05f }
-                    else -> { top = if (t.light) 0.42f else 0.08f; bottom = if (t.light) 0.22f else 0.03f }
+                    LiquidPane.Kind.ASSISTANT -> { top = if (t.light) 0.68f else 0.14f; bottom = if (t.light) 0.38f else 0.055f }
+                    LiquidPane.Kind.PILL -> { top = if (t.light) 0.58f else 0.13f; bottom = if (t.light) 0.34f else 0.05f }
+                    else -> { top = if (t.light) 0.46f else 0.08f; bottom = if (t.light) 0.24f else 0.03f }
                 }
                 fill.shader = LinearGradient(0f, 0f, 0f, h, spec(top * k), spec(bottom * k), Shader.TileMode.CLAMP)
             }
@@ -188,7 +206,7 @@ class LiquidPaneDrawable(
             floatArrayOf(0f, 0.34f, 0.66f, 1f), Shader.TileMode.CLAMP
         )
         edge.strokeWidth = rimWidth
-        edge.color = ColorUtils.setAlphaComponent(t.ink, if (t.light) 34 else 0)
+        edge.color = ColorUtils.setAlphaComponent(t.ink, if (t.light) 38 else 0)
 
         // 5. Prism fringe
         val fringeOn = kind == LiquidPane.Kind.ASSISTANT || kind == LiquidPane.Kind.USER || kind == LiquidPane.Kind.PILL
@@ -306,8 +324,31 @@ object LiquidPane {
 
     fun make(context: Context, kind: Kind, radiusDp: Float): Drawable {
         val d = context.resources.displayMetrics.density
-        if (GlassMode.plain()) return GlassMode.plainCardBackground(context, radiusDp * d)
+        if (GlassMode.plain()) {
+            if (kind == Kind.USER) {
+                val acc = ChatThemeColors.accent(context)
+                val light = ChatThemeColors.isLight(context)
+                val fill = ColorUtils.blendARGB(ChatThemeColors.opaqueThemeBase(context), acc, if (light) 0.14f else 0.22f)
+                val stroke = ColorUtils.setAlphaComponent(acc, if (light) 90 else 115)
+                return ChatThemeColors.cardDrawable(context, fill, stroke, radiusDp, 1f)
+            }
+            return GlassMode.plainCardBackground(context, radiusDp * d)
+        }
         return LiquidPaneDrawable(context, kind, radiusDp * d)
+    }
+
+    /** Computes a contrast-safe foreground color for text sitting inside a [Kind.USER] bubble. */
+    fun userTextColor(context: Context): Int {
+        if (GlassMode.plain()) {
+            val acc = ChatThemeColors.accent(context)
+            val light = ChatThemeColors.isLight(context)
+            val fill = ColorUtils.blendARGB(ChatThemeColors.opaqueThemeBase(context), acc, if (light) 0.14f else 0.22f)
+            return ChatThemeColors.readableInkOverTint(context, fill, 1f)
+        }
+        val t = LiquidPalette.resolve(context)
+        val a = (if (t.light) 0.44f else 0.56f) * (0.72f + 0.28f * t.strength)
+        val midTint = ColorUtils.blendARGB(t.accent, t.secondary, 0.35f)
+        return ChatThemeColors.readableInkOverTint(context, midTint, a, t.backdrop)
     }
 
     /** Gives [view] this glass unless it already has the same one, so a running glint is not reset by a re-bind. */
@@ -315,10 +356,18 @@ object LiquidPane {
         val d = view.resources.displayMetrics.density
         val current = view.background
         if (GlassMode.plain()) {
-            if (current !is GradientDrawable) view.background = make(view.context, kind, radiusDp)
+            val sig = ChatThemeColors.signature()
+            val sigKey = 0x4A4C5053 // "JLPS"
+            if (current !is GradientDrawable || view.getTag(sigKey) != sig) {
+                view.background = make(view.context, kind, radiusDp)
+                view.setTag(sigKey, sig)
+            }
             return
         }
-        if (current is LiquidPaneDrawable && current.kind == kind && current.radiusPx == radiusDp * d) return
+        if (current is LiquidPaneDrawable && current.kind == kind && current.radiusPx == radiusDp * d) {
+            current.refreshTheme(view.context)
+            return
+        }
         view.background = make(view.context, kind, radiusDp)
     }
 
@@ -346,5 +395,9 @@ class LiquidPaneLayout @JvmOverloads constructor(context: Context, attrs: Attrib
         background = LiquidPane.make(context, LiquidPane.Kind.ASSISTANT, 26f)
         val d = resources.displayMetrics.density
         setPadding((16 * d).toInt(), (12 * d).toInt(), (16 * d).toInt(), (8 * d).toInt())
+    }
+
+    fun refreshTheme() {
+        LiquidPane.ensure(this, LiquidPane.Kind.ASSISTANT, 26f)
     }
 }

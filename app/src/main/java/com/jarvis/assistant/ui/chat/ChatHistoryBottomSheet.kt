@@ -5,11 +5,12 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.appcompat.app.AlertDialog
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.jarvis.assistant.JarvisApp
+import com.jarvis.assistant.R
 import com.jarvis.assistant.databinding.SheetChatHistoryBinding
 
 class ChatHistoryBottomSheet : BottomSheetDialogFragment() {
@@ -19,7 +20,9 @@ class ChatHistoryBottomSheet : BottomSheetDialogFragment() {
     private val adapter = ChatAdapter()
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog =
-        BottomSheetDialog(requireContext(), com.jarvis.assistant.R.style.ThemeOverlay_Jarvis_BottomSheet)
+        BottomSheetDialog(requireContext(), R.style.ThemeOverlay_Jarvis_BottomSheet).also { dialog ->
+            // Surface styling applied in onStart once view is attached
+        }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -32,6 +35,7 @@ class ChatHistoryBottomSheet : BottomSheetDialogFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        (dialog as? BottomSheetDialog)?.let { ChatThemeColors.applyBottomSheetSurface(it, binding.root) }
 
         binding.rvChatHistory.layoutManager = LinearLayoutManager(requireContext()).apply {
             stackFromEnd = true
@@ -44,7 +48,7 @@ class ChatHistoryBottomSheet : BottomSheetDialogFragment() {
         updateList(turns)
 
         binding.btnClearHistory.setOnClickListener {
-            AlertDialog.Builder(requireContext())
+            MaterialAlertDialogBuilder(requireContext(), R.style.ThemeOverlay_Jarvis_MaterialDialog)
                 .setTitle("Clear History")
                 .setMessage("Are you sure you want to clear the conversation history?")
                 .setPositiveButton("Clear") { _, _ ->

@@ -5,7 +5,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="#0F121C"
+    android:background="@android:color/transparent"
     android:padding="16dp">
 
     <View
@@ -13,71 +13,8 @@
         android:layout_height="4dp"
         android:layout_gravity="center_horizontal"
         android:layout_marginBottom="12dp"
-        android:background="@drawable/bg_chat_status" />
+        android:background="@drawable/bg_sheet_drag_handle" />
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:layout_marginBottom="12dp">
-
-        <ImageView
-            android:layout_width="22dp"
-            android:layout_height="22dp"
-            android:src="@drawable/ic_code_chip"
-            app:tint="#64B5F6"
-            android:layout_marginEnd="8dp"
-            android:importantForAccessibility="no" />
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical">
-
-            <TextView
-                android:id="@+id/tvCodeTitle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Code Viewer"
-                android:textColor="#FFFFFF"
-                android:textSize="16sp"
-                android:textStyle="bold"
-                android:fontFamily="@font/jarvis_sans_medium" />
-
-            <TextView
-                android:id="@+id/tvCodeSubtitle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="0 lines"
-                android:textColor="#90A4AE"
-                android:textSize="12sp" />
-        </LinearLayout>
-
-        <ImageButton
-            android:id="@+id/btnCodeCopy"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="@drawable/bg_chat_header_icon"
-            android:src="@drawable/ic_cc_copy"
-            app:tint="#FFFFFF"
-            android:padding="8dp"
-            android:contentDescription="Copy full code" />
-
-        <ImageButton
-            android:id="@+id/btnCodeClose"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:layout_marginStart="8dp"
-            android:background="@drawable/bg_chat_header_icon"
-            android:src="@drawable/ic_close"
-            app:tint="#FFFFFF"
-            android:padding="8dp"
-            android:contentDescription="Close viewer" />
-    </LinearLayout>
-
-    <!-- Theme Selector Bar -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -85,68 +22,148 @@
         android:gravity="center_vertical"
         android:layout_marginBottom="10dp">
 
-        <TextView
+        <ImageView
+            android:id="@+id/ivCodeViewerIcon"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:src="@drawable/ic_code_chip"
+            app:tint="?attr/themeAccent"
+            android:layout_marginEnd="10dp"
+            android:importantForAccessibility="no" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:layout_marginEnd="8dp">
+
+            <TextView
+                android:id="@+id/tvCodeTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:text="Code Viewer"
+                android:textColor="?attr/themeTextPrimary"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:fontFamily="@font/jarvis_sans_medium" />
+
+            <TextView
+                android:id="@+id/tvCodeSubtitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:text="0 lines"
+                android:textColor="?attr/themeTextSecondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/btnCodeCopy"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="@drawable/bg_chat_header_icon"
+            android:src="@drawable/ic_cc_copy"
+            app:tint="?attr/themeTextPrimary"
+            android:scaleType="centerInside"
+            android:padding="11dp"
+            android:contentDescription="Copy full code" />
+
+        <ImageButton
+            android:id="@+id/btnCodeClose"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_chat_header_icon"
+            android:src="@drawable/ic_close"
+            app:tint="?attr/themeTextPrimary"
+            android:scaleType="centerInside"
+            android:padding="11dp"
+            android:contentDescription="Close viewer" />
+    </LinearLayout>
+
+    <!-- Scrollable Theme Selector Bar -->
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:overScrollMode="never"
+        android:scrollbars="none">
+
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="THEME:"
-            android:textColor="#90A4AE"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:letterSpacing="0.08"
-            android:layout_marginEnd="8dp" />
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
 
-        <TextView
-            android:id="@+id/chipThemeCyber"
-            android:layout_width="wrap_content"
-            android:layout_height="26dp"
-            android:gravity="center"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:layout_marginEnd="6dp"
-            android:background="@drawable/bg_auto_approve_badge_active"
-            android:text="Cyber Dark+"
-            android:textColor="#00E5FF"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:clickable="true"
-            android:focusable="true" />
+            <TextView
+                android:id="@+id/tvCodeThemeLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="THEME:"
+                android:textColor="?attr/themeTextMuted"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.08"
+                android:layout_marginEnd="8dp" />
 
-        <TextView
-            android:id="@+id/chipThemeDracula"
-            android:layout_width="wrap_content"
-            android:layout_height="26dp"
-            android:gravity="center"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:layout_marginEnd="6dp"
-            android:background="@drawable/bg_auto_approve_badge_inactive"
-            android:text="Dracula"
-            android:textColor="#90A4AE"
-            android:textSize="12sp"
-            android:clickable="true"
-            android:focusable="true" />
+            <TextView
+                android:id="@+id/chipThemeCyber"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:minWidth="44dp"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:layout_marginEnd="6dp"
+                android:text="Cyber Dark+"
+                android:textColor="?attr/themeAccent"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:clickable="true"
+                android:focusable="true" />
 
-        <TextView
-            android:id="@+id/chipThemeMonokai"
-            android:layout_width="wrap_content"
-            android:layout_height="26dp"
-            android:gravity="center"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:background="@drawable/bg_auto_approve_badge_inactive"
-            android:text="Monokai Neon"
-            android:textColor="#90A4AE"
-            android:textSize="12sp"
-            android:clickable="true"
-            android:focusable="true" />
-    </LinearLayout>
+            <TextView
+                android:id="@+id/chipThemeDracula"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:minWidth="44dp"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:layout_marginEnd="6dp"
+                android:text="Dracula"
+                android:textColor="?attr/themeTextSecondary"
+                android:textSize="12sp"
+                android:clickable="true"
+                android:focusable="true" />
+
+            <TextView
+                android:id="@+id/chipThemeMonokai"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:minWidth="44dp"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="Monokai Neon"
+                android:textColor="?attr/themeTextSecondary"
+                android:textSize="12sp"
+                android:clickable="true"
+                android:focusable="true" />
+        </LinearLayout>
+    </HorizontalScrollView>
 
     <androidx.core.widget.NestedScrollView
         android:id="@+id/scrollCodeContainer"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:background="#0A0C14"
+        android:background="@drawable/bg_code_window"
+        android:clipToOutline="true"
         android:padding="12dp">
 
         <HorizontalScrollView
@@ -162,7 +179,7 @@
                     android:id="@+id/tvLineNumbers"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:textColor="#546E7A"
+                    android:textColor="?attr/themeTextMuted"
                     android:fontFamily="@font/jarvis_mono"
                     android:textSize="14sp"
                     android:lineSpacingExtra="4dp"
@@ -173,7 +190,7 @@
                     android:id="@+id/tvCodeContent"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:textColor="#ECEFF1"
+                    android:textColor="?attr/themeTextPrimary"
                     android:fontFamily="@font/jarvis_mono"
                     android:textSize="14sp"
                     android:lineSpacingExtra="4dp"

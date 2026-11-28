@@ -11,7 +11,6 @@ import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.View
 import androidx.core.graphics.ColorUtils
-import com.jarvis.assistant.util.ThemeManager
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
@@ -20,15 +19,7 @@ import kotlin.math.sin
 
 /**
  * The listening animation: a liquid glass bubble that breathes with your voice, in the app's colours.
- *
- * - a glass body with a wobbling liquid edge whose ripple grows with the microphone level,
- * - a second, counter-turning liquid blob inside it for depth,
- * - rings that bloom outward and fade each time you speak up,
- * - a soft halo, a bright crescent highlight and a pooled caustic, like a real glass bubble.
- *
- * Colours come from the active theme (accent and secondary) every time it starts, so it matches every theme including
- * Crystal Mirror. It only animates while visible, allocates nothing per frame, and is a small view, so it is cheap.
- * The public API is unchanged: [start], [stop], [updateRms].
+ * Only animates while actually shown on screen (`isShown`), allocates nothing per frame, and adapts to light/dark themes.
  */
 class VoiceWaveView @JvmOverloads constructor(
     context: Context,
@@ -41,8 +32,9 @@ class VoiceWaveView @JvmOverloads constructor(
     private val blob = Path()
     private val arcRect = RectF()
 
-    private var accent = Color.parseColor("#00E5FF")
-    private var secondary = Color.parseColor("#A78BFA")
+    private var accent = ChatThemeColors.accent(context)
+    private var secondary = ChatThemeColors.secondary(context)
+    private var light = ChatThemeColors.isLight(context)
     private var cx = 0f
     private var cy = 0f
     private var r = 0f
@@ -56,21 +48,23 @@ class VoiceWaveView @JvmOverloads constructor(
     private var animating = false
     private var lastNs = 0L
 
-    // rings: progress 0..1 (negative = idle slot)
     private val ring = FloatArray(3) { -1f }
     private var sinceRing = 0f
 
     private val frame = object : Runnable {
         override fun run() {
-            if (!animating) return
+            if (!animating || !isAttachedToWindow || !isShown) {
+                animating = false
+                return
+            }
             val now = System.nanoTime()
             val dt = if (lastNs == 0L) 0.016f else ((now - lastNs) / 1e9f).coerceIn(0.001f, 0.05f)
             lastNs = now
-            target *= (1f - 2.6f * dt).coerceAtLeast(0f)                       // the level falls back smoothly
+            target *= (1f - 2.6f * dt).coerceAtLeast(0f)
             level += (target - level) * (1f - Math.exp((-14f * dt).toDouble()).toFloat())
             phase += dt * (1.4f + 3.2f * level)
             sinceRing += dt
-            if (sinceRing > (if (level > 0.35f) 0.45f else 1.1f)) {            // louder voice, quicker rings
+            if (sinceRing > (if (level > 0.35f) 0.45f else 1.1f)) {
                 val slot = ring.indexOfFirst { it < 0f }
                 if (slot >= 0) { ring[slot] = 0f; sinceRing = 0f }
             }
@@ -82,7 +76,7 @@ class VoiceWaveView @JvmOverloads constructor(
 
     fun start() {
         refreshColors()
-        if (!animating) {
+        if (!animating && isAttachedToWindow && isShown) {
             animating = true
             lastNs = 0L
             postOnAnimation(frame)
@@ -99,17 +93,15 @@ class VoiceWaveView @JvmOverloads constructor(
     }
 
     fun updateRms(rmsdB: Float) {
-        // rmsdB typically ranges from -2 to 10
         val n = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
         if (n > target) target = n
     }
 
     /** Re-reads the app colours (call when the theme may have changed). */
     fun refreshColors() {
-        try {
-            accent = ThemeManager.getThemeAccentColor()
-            secondary = ThemeManager.getThemeSecondaryColor()
-        } catch (_: Throwable) {}
+        accent = ChatThemeColors.accent(context)
+        secondary = ChatThemeColors.secondary(context)
+        light = ChatThemeColors.isLight(context)
         buildShaders()
     }
 
@@ -126,11 +118,10 @@ class VoiceWaveView @JvmOverloads constructor(
         halo = RadialGradient(cx, cy, r * 1.9f,
             intArrayOf(ColorUtils.setAlphaComponent(accent, 150), ColorUtils.setAlphaComponent(secondary, 56), Color.TRANSPARENT),
             floatArrayOf(0.3f, 0.65f, 1f), Shader.TileMode.CLAMP)
-        // glass body: bright upper-left, accent through the middle, secondary pooled at the far edge
         body = RadialGradient(cx - r * 0.32f, cy - r * 0.38f, r * 1.5f,
             intArrayOf(
-                ColorUtils.setAlphaComponent(ColorUtils.blendARGB(accent, Color.WHITE, 0.72f), 235),
-                ColorUtils.setAlphaComponent(accent, 190),
+                ColorUtils.setAlphaComponent(ColorUtils.blendARGB(accent, Color.WHITE, 0.65f), 235),
+                ColorUtils.setAlphaComponent(accent, 200),
                 ColorUtils.setAlphaComponent(secondary, 225)
             ),
             floatArrayOf(0f, 0.52f, 1f), Shader.TileMode.CLAMP)
@@ -158,14 +149,12 @@ class VoiceWaveView @JvmOverloads constructor(
         val breathe = 1f + 0.025f * sin(phase * 0.9f)
         val rr = r * (0.94f + 0.16f * lv) * breathe
 
-        // halo
         fill.shader = halo
         fill.alpha = (110 + 145 * lv).toInt().coerceAtMost(255)
         canvas.drawCircle(cx, cy, r * 1.9f, fill)
         fill.shader = null
         fill.alpha = 255
 
-        // rings that bloom outward and fade
         stroke.strokeWidth = 1.6f * density
         for (p in ring) {
             if (p < 0f) continue
@@ -174,32 +163,27 @@ class VoiceWaveView @JvmOverloads constructor(
             canvas.drawCircle(cx, cy, rr * (1.05f + 0.75f * e), stroke)
         }
 
-        // liquid body
         val wob = 0.035f + 0.10f * lv
         liquid(rr, wob, phase, 3, 5)
         fill.shader = body
         canvas.drawPath(blob, fill)
         fill.shader = null
 
-        // inner blob turning the other way
         liquid(rr * 0.58f, wob * 1.4f, -phase * 1.2f, 4, 2)
         fill.color = ColorUtils.setAlphaComponent(ColorUtils.blendARGB(secondary, Color.WHITE, 0.25f), (70 + 90 * lv).toInt())
         canvas.drawPath(blob, fill)
 
-        // glowing core
         fill.shader = core
         fill.alpha = (120 + 135 * lv).toInt().coerceAtMost(255)
         canvas.drawCircle(cx, cy, rr * 0.8f, fill)
         fill.shader = null
         fill.alpha = 255
 
-        // glass rim
         liquid(rr, wob, phase, 3, 5)
         stroke.strokeWidth = 1.3f * density
-        stroke.color = Color.argb(150, 255, 255, 255)
+        stroke.color = if (light) ColorUtils.setAlphaComponent(accent, 140) else Color.argb(150, 255, 255, 255)
         canvas.drawPath(blob, stroke)
 
-        // crescent highlight (upper left) and caustic (lower right)
         stroke.strokeWidth = 2.4f * density
         stroke.color = Color.argb(235, 255, 255, 255)
         val h = rr * 0.80f
@@ -214,7 +198,7 @@ class VoiceWaveView @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (visibility == VISIBLE) start()
+        if (isShown) start()
     }
 
     override fun onDetachedFromWindow() {
@@ -222,8 +206,13 @@ class VoiceWaveView @JvmOverloads constructor(
         super.onDetachedFromWindow()
     }
 
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (isVisible) start() else stop()
+    }
+
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
-        if (visibility == VISIBLE) start() else stop()
+        if (isShown) start() else stop()
     }
 }

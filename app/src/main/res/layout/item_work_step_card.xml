@@ -8,20 +8,22 @@
         android:id="@+id/viewRowDivider"
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="#26FFFFFF"
+        android:background="?attr/themeCardBorder"
+        android:alpha="0.45"
         android:visibility="gone" />
 
-    <!-- One row: tool icon | title (one line) | tag / tick | arrow -->
+    <!-- One row: tool icon | title (one line) | status | arrow -->
     <LinearLayout
         android:id="@+id/layoutRowMain"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:minHeight="48dp"
         android:orientation="horizontal"
         android:gravity="center_vertical"
         android:paddingStart="12dp"
         android:paddingEnd="12dp"
-        android:paddingTop="11dp"
-        android:paddingBottom="11dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp"
         android:background="?attr/selectableItemBackground"
         android:clickable="true"
         android:focusable="true">
@@ -61,7 +63,7 @@
             android:layout_marginStart="8dp"
             android:textSize="13sp"
             android:textStyle="bold"
-            android:textColor="#FF6E6E"
+            android:textColor="?attr/themeError"
             android:visibility="gone"
             android:text="Failed" />
 

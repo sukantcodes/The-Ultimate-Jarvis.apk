@@ -5,11 +5,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.util.AttributeSet
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.animation.AccelerateDecelerateInterpolator
@@ -20,7 +18,6 @@ import androidx.core.graphics.ColorUtils
 import com.jarvis.assistant.R
 import com.jarvis.assistant.tools.server.Tunnel
 import com.jarvis.assistant.tools.server.TunnelState
-import com.jarvis.assistant.util.ThemeManager
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -33,24 +30,27 @@ class PortForwardStripView @JvmOverloads constructor(context: Context, attrs: At
     /** Called with a link's id when the person presses Stop. */
     var onStop: (String) -> Unit = {}
 
-    private class Row(val root: LinearLayout, val dot: View, val title: TextView, val status: TextView, val url: TextView,
-                      val copy: TextView, val share: TextView, val stop: TextView, var pulse: ObjectAnimator? = null)
+    private class Row(
+        val root: LinearLayout,
+        val dot: View,
+        val title: TextView,
+        val status: TextView,
+        val url: TextView,
+        val copy: TextView,
+        val share: TextView,
+        val stop: TextView,
+        var pulse: ObjectAnimator? = null
+    )
 
     private val rows = LinkedHashMap<String, Row>()
 
     init {
         orientation = VERTICAL
         visibility = GONE
-        val h = dp(12)
-        setPadding(h, 0, h, dp(4))
+        setPadding(0, 0, 0, dp(4))
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-
-    private fun themeColor(attr: Int, fallback: Int): Int {
-        val tv = TypedValue()
-        return if (context.theme.resolveAttribute(attr, tv, true) && tv.type >= TypedValue.TYPE_FIRST_COLOR_INT && tv.type <= TypedValue.TYPE_LAST_COLOR_INT) tv.data else fallback
-    }
 
     fun render(list: List<Tunnel>) {
         val ids = list.map { it.id }.toSet()
@@ -89,12 +89,18 @@ class PortForwardStripView @JvmOverloads constructor(context: Context, attrs: At
     }
 
     private fun bind(r: Row, t: Tunnel) {
-        val accent = ThemeManager.getThemeAccentColor()
-        val ok = ThemeManager.getThemeSuccessColor()
-        val warn = ThemeManager.getThemeWarningColor()
-        val textPrimary = themeColor(R.attr.themeTextPrimary, accent)
-        val textSecondary = themeColor(R.attr.themeTextSecondary, textPrimary)
-        r.root.background = ThemeManager.createDynamicCardDrawable(ColorUtils.setAlphaComponent(accent, 110), ColorUtils.setAlphaComponent(accent, 28), 16f, 1f, context)
+        val accent = ChatThemeColors.accent(context)
+        val ok = ChatThemeColors.success(context)
+        val warn = ChatThemeColors.warning(context)
+        val textPrimary = ChatThemeColors.textPrimary(context)
+        val textSecondary = ChatThemeColors.textSecondary(context)
+        r.root.background = ChatThemeColors.cardDrawable(
+            context = context,
+            fillColor = ColorUtils.setAlphaComponent(accent, 28),
+            strokeColor = ColorUtils.setAlphaComponent(accent, 110),
+            cornerRadiusDp = 16f,
+            strokeWidthDp = 1f
+        )
         r.title.setTextColor(textPrimary); r.status.setTextColor(textSecondary); r.url.setTextColor(accent)
         r.title.text = context.getString(R.string.port_forward_title, t.label, t.port)
 

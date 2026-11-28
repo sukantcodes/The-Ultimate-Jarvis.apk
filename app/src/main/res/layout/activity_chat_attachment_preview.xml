@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/previewRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
@@ -8,25 +9,30 @@
     android:padding="14dp">
 
     <LinearLayout
+        android:id="@+id/previewHeader"
         android:layout_width="match_parent"
-        android:layout_height="64dp"
+        android:layout_height="wrap_content"
+        android:minHeight="64dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:background="@drawable/bg_chat_hero"
-        android:paddingStart="14dp"
-        android:paddingEnd="8dp">
+        android:paddingStart="16dp"
+        android:paddingEnd="8dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp">
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:layout_marginEnd="8dp"
             android:orientation="vertical">
             <TextView
                 android:id="@+id/tvPreviewTitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="Attachment preview"
-                android:textColor="#FFFFFF"
+                android:textColor="?attr/themeTextPrimary"
                 android:textSize="16sp"
                 android:textStyle="bold"
                 android:maxLines="1"
@@ -36,18 +42,22 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="JARVIS CHAT · LOCAL FILE"
-                android:textColor="#DDEBFF"
+                android:textColor="?attr/themeTextSecondary"
                 android:textSize="12sp"
+                android:maxLines="1"
+                android:ellipsize="end"
                 android:letterSpacing="0.08" />
         </LinearLayout>
 
         <ImageButton
             android:id="@+id/btnPreviewClose"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:padding="12dp"
+            android:scaleType="centerInside"
             android:background="@drawable/bg_chat_header_icon"
             android:src="@drawable/ic_close"
-            app:tint="#FFFFFF"
+            app:tint="?attr/themeTextPrimary"
             android:contentDescription="Close attachment preview" />
     </LinearLayout>
 
@@ -63,8 +73,13 @@
     <LinearLayout
         android:id="@+id/pdfControls"
         android:layout_width="match_parent"
-        android:layout_height="54dp"
+        android:layout_height="wrap_content"
+        android:minHeight="56dp"
         android:layout_marginTop="10dp"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
         android:gravity="center"
         android:orientation="horizontal"
         android:background="@drawable/bg_chat_tool_chip"
@@ -73,7 +88,7 @@
         <Button
             android:id="@+id/btnPdfPrevious"
             android:layout_width="wrap_content"
-            android:layout_height="44dp"
+            android:layout_height="48dp"
             android:text="Previous"
             android:textAllCaps="false" />
         <TextView
@@ -88,7 +103,7 @@
         <Button
             android:id="@+id/btnPdfNext"
             android:layout_width="wrap_content"
-            android:layout_height="44dp"
+            android:layout_height="48dp"
             android:text="Next"
             android:textAllCaps="false" />
     </LinearLayout>

@@ -1,9 +1,13 @@
 package com.jarvis.assistant.ui.chat
 
-import android.net.Uri
 import android.Manifest
-import android.content.pm.PackageManager
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -13,47 +17,46 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.content.Context
 import android.widget.Toast
-import androidx.core.content.ContextCompat
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.jarvis.assistant.JarvisApp
 import com.jarvis.assistant.R
 import com.jarvis.assistant.background.JarvisConversationService
 import com.jarvis.assistant.databinding.FragmentChatBinding
-import com.jarvis.assistant.ui.glass.GlassChips
+import com.jarvis.assistant.provider.AttachmentRef
+import com.jarvis.assistant.provider.ChatTokenLedger
+import com.jarvis.assistant.provider.EngineState
+import com.jarvis.assistant.provider.ProviderRuntime
+import com.jarvis.assistant.provider.SendOutcome
+import com.jarvis.assistant.provider.TokenEstimator
+import com.jarvis.assistant.ui.chat.liquid.LiquidMotion
+import com.jarvis.assistant.ui.chat.liquid.LiquidPane
 import com.jarvis.assistant.ui.home.MainActivity
 import com.jarvis.assistant.ui.home.MainViewModel
+import com.jarvis.assistant.util.ThemeManager
+import com.jarvis.assistant.voice.JarvisVoiceController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import android.graphics.Bitmap
-import android.graphics.Color
-import android.content.res.ColorStateList
-import com.jarvis.assistant.util.ThemeManager
-import com.jarvis.assistant.voice.JarvisVoiceController
 import java.io.File
 import java.io.FileOutputStream
-import com.jarvis.assistant.provider.AttachmentRef
-import com.jarvis.assistant.provider.ChatTokenLedger
-import com.jarvis.assistant.provider.TokenEstimator
-import com.jarvis.assistant.provider.EngineState
-import com.jarvis.assistant.provider.ProviderRuntime
-import com.jarvis.assistant.provider.SendOutcome
 
 class ChatFragment : Fragment() {
 
     private var _binding: FragmentChatBinding? = null
     private val binding get() = _binding!!
+
+    private enum class ChatStatusTone { READY, ACTIVE, ERROR }
 
     /**
      * Runs a chat control only while the screen exists, and turns an unexpected error into a toast with the
@@ -71,11 +74,12 @@ class ChatFragment : Fragment() {
             }
         }
     }
+
     private val viewModel: MainViewModel get() = (requireActivity() as MainActivity).viewModel
     private var selectedDocument: DocumentAnalysisClient.SelectedDocument? = null
     private var pendingExportText: String = ""
     private var fileAnalysisJob: Job? = null
-    private val chatModePrefs by lazy { requireContext().getSharedPreferences("jarvis_chatbox_preferences", android.content.Context.MODE_PRIVATE) }
+    private val chatModePrefs by lazy { requireContext().getSharedPreferences("jarvis_chatbox_preferences", Context.MODE_PRIVATE) }
     private var selectedChatMode: String = "auto"
     private val providerManager by lazy { ProviderRuntime.manager(requireContext()) }
     private val providerEngine by lazy { ProviderRuntime.chatEngine(requireContext()) }
@@ -88,6 +92,12 @@ class ChatFragment : Fragment() {
     /** True while the chat should follow the newest words; a drag upwards turns it off, reaching the bottom turns it on. */
     private var stickToBottom = true
     private var autoVoiceReplyEnabled: Boolean = false
+    private var currentStatusTone = ChatStatusTone.READY
+    private var composerBarColor: Int = 0
+
+    private val speakingListener: (Boolean) -> Unit = { speaking ->
+        activity?.runOnUiThread { updateSpeakerButtonVisual(speaking) }
+    }
 
     private val voicePermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
@@ -251,7 +261,6 @@ class ChatFragment : Fragment() {
     private fun bindPortForwardStrip() {
         val appContext = requireContext().applicationContext
         viewLifecycleOwner.lifecycleScope.launch {
-            // Building the tool layer touches storage, so it is done off the main thread.
             val manager = withContext(Dispatchers.Default) {
                 runCatching { com.jarvis.assistant.tools.ToolRuntime.get(appContext).tunnels }.getOrNull()
             } ?: return@launch
@@ -265,14 +274,15 @@ class ChatFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        com.jarvis.assistant.util.ThemeManager.applyFragmentBackground(binding.root)
+        ThemeManager.applyFragmentBackground(binding.root)
         bindPortForwardStrip()
+
+        binding.orbWelcome.glyph = "J"
 
         binding.rvChatMessages.layoutManager = LinearLayoutManager(requireContext()).apply {
             stackFromEnd = true
         }
         binding.rvChatMessages.itemAnimator = ChatItemAnimator()
-        // Follow the answer only while the person is at the bottom; the moment they drag up to read, stop pulling them back.
         binding.rvChatMessages.addOnScrollListener(object : androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
             override fun onScrollStateChanged(rv: androidx.recyclerview.widget.RecyclerView, newState: Int) {
                 if (newState == androidx.recyclerview.widget.RecyclerView.SCROLL_STATE_DRAGGING) stickToBottom = false
@@ -291,10 +301,9 @@ class ChatFragment : Fragment() {
             updateJumpButton()
         }
         binding.rvChatMessages.adapter = chatAdapter
-        com.jarvis.assistant.ui.chat.liquid.LiquidMotion.headerIn(binding.layoutChatHeader)
+        LiquidMotion.headerIn(binding.layoutChatHeader)
         setupInlineActivity()
 
-        // "offline" was a saved choice in older versions; the offline brain no longer exists, so it means Auto now.
         selectedChatMode = chatModePrefs.getString("chat_mode", "auto")?.takeIf { it == "auto" || it == "gemini" } ?: "auto"
         refreshChatModeLabel()
         updateAutoApproveHeaderStatus()
@@ -307,31 +316,33 @@ class ChatFragment : Fragment() {
         binding.chipSuggestionWrite.onSafeClick { setPrompt("Help me write something. Ask me what I want to create.") }
         binding.chipSuggestionAnalyze.onSafeClick { documentPicker.launch(arrayOf("*/*")) }
         binding.btnRemoveAttachment.onSafeClick {
-            selectedDocument?.savedPath?.let { path -> runCatching { java.io.File(path).delete() } }
+            selectedDocument?.savedPath?.let { path -> runCatching { File(path).delete() } }
             selectedDocument = null
             updateAttachmentPreview()
             binding.etMessageInput.hint = workModeHint()
         }
-        // The composer is a LiquidGlassLayout (live blur + prism refraction); controls on it get light glass chips.
-        // (the composer icons get their own 3D glass pods in setupComposerPods() below)
+
         setupWorkModes()
         setupHeaderGlass()
         setupComposerPods()
         applyPlainLookIfGlassOff()
+        styleComposerActionButtons()
+        setChatStatus("● READY", ChatStatusTone.READY)
+
         binding.btnStopChat.onSafeClick {
             com.jarvis.assistant.background.ChatboxHandoffTracker.noteUserStop()
             fileAnalysisJob?.cancel()
             fileAnalysisJob = null
             providerEngine.cancel()
             binding.btnStopChat.visibility = View.GONE
-            binding.tvChatStatus.text = "● READY"
-            binding.btnSendMessage.isEnabled = true
-            com.jarvis.assistant.background.JarvisConversationService.stopCurrentResponseImmediately()
+            setChatStatus("● READY", ChatStatusTone.READY)
+            setSendEnabled(true)
+            JarvisConversationService.stopCurrentResponseImmediately()
             Toast.makeText(requireContext(), "JARVIS response stopped.", Toast.LENGTH_SHORT).show()
         }
 
         binding.btnChatNew.onSafeClick {
-            AlertDialog.Builder(requireContext())
+            MaterialAlertDialogBuilder(requireContext(), R.style.ThemeOverlay_Jarvis_MaterialDialog)
                 .setTitle("New Conversation")
                 .setMessage("Start a new conversation and clear current history?")
                 .setPositiveButton("New Chat") { _, _ ->
@@ -340,7 +351,7 @@ class ChatFragment : Fragment() {
                     providerEngine.cancel()
                     retrySnackbar?.dismiss()
                     JarvisConversationService.stopCurrentResponseImmediately()
-                    selectedDocument?.savedPath?.let { path -> runCatching { java.io.File(path).delete() } }
+                    selectedDocument?.savedPath?.let { path -> runCatching { File(path).delete() } }
                     JarvisApp.instance.chatRepository.clearHistory()
                     ChatTokenLedger.reset()
                     selectedDocument = null
@@ -348,6 +359,8 @@ class ChatFragment : Fragment() {
                     binding.tvChatTokens.text = "⚡ 0 TOKENS"
                     updateAttachmentPreview()
                     binding.etMessageInput.hint = workModeHint()
+                    setChatStatus("● READY", ChatStatusTone.READY)
+                    setSendEnabled(true)
                 }
                 .setNegativeButton("Cancel", null)
                 .show()
@@ -371,35 +384,9 @@ class ChatFragment : Fragment() {
         autoVoiceReplyEnabled = requireContext().getSharedPreferences("jarvis_voice_prefs", Context.MODE_PRIVATE)
             .getBoolean("key_auto_voice_reply", false)
 
-        val themeAccent = try { ThemeManager.getThemeAccentColor() } catch (_: Exception) { Color.parseColor("#00E5FF") }
-        val themeWarning = try { ThemeManager.getThemeWarningColor() } catch (_: Exception) { Color.parseColor("#FFD700") }
-
-        fun updateSpeakerButtonVisual(isSpeaking: Boolean = JarvisVoiceController.isSpeaking()) {
-            if (_binding == null) return
-            val accent = try { ThemeManager.getThemeAccentColor() } catch (_: Exception) { Color.parseColor("#00E5FF") }
-            val warning = try { ThemeManager.getThemeWarningColor() } catch (_: Exception) { Color.parseColor("#FFD700") }
-            if (isSpeaking) {
-                binding.btnVoiceSpeaker.setImageResource(R.drawable.ic_cc_stop)
-                binding.btnVoiceSpeaker.setColorFilter(warning)
-                if (com.jarvis.assistant.ui.glass.GlassMode.plain()) binding.btnVoiceSpeaker.background = ContextCompat.getDrawable(requireContext(), R.drawable.bg_work_progress_badge)
-            } else if (autoVoiceReplyEnabled) {
-                binding.btnVoiceSpeaker.setImageResource(R.drawable.ic_cc_volume)
-                binding.btnVoiceSpeaker.setColorFilter(accent)
-                if (com.jarvis.assistant.ui.glass.GlassMode.plain()) binding.btnVoiceSpeaker.background = ContextCompat.getDrawable(requireContext(), R.drawable.bg_chat_token_badge)
-            } else {
-                binding.btnVoiceSpeaker.setImageResource(R.drawable.ic_cc_volume)
-                binding.btnVoiceSpeaker.setColorFilter(Color.parseColor("#78909C"))
-                if (com.jarvis.assistant.ui.glass.GlassMode.plain()) binding.btnVoiceSpeaker.background = ContextCompat.getDrawable(requireContext(), R.drawable.bg_chat_token_badge)
-            }
-            // The speaker keeps its glass pod; it glows while Jarvis speaks or auto voice reply is on.
-            com.jarvis.assistant.ui.glass.DockPods.setGlow(binding.btnVoiceSpeaker, isSpeaking || autoVoiceReplyEnabled)
-        }
         updateSpeakerButtonVisual()
-
         JarvisVoiceController.prewarm(requireContext())
-        JarvisVoiceController.addSpeakingStateListener { speaking ->
-            activity?.runOnUiThread { updateSpeakerButtonVisual(speaking) }
-        }
+        JarvisVoiceController.addSpeakingStateListener(speakingListener)
 
         binding.btnVoiceSpeaker.onSafeClick {
             if (JarvisVoiceController.isSpeaking()) {
@@ -427,7 +414,7 @@ class ChatFragment : Fragment() {
 
         binding.btnAttach.onSafeClick {
             val options = arrayOf("📷 Take Camera Photo", "🖼️ Pick Screenshot or Image", "📁 Browse All Files & Code")
-            AlertDialog.Builder(requireContext())
+            MaterialAlertDialogBuilder(requireContext(), R.style.ThemeOverlay_Jarvis_MaterialDialog)
                 .setTitle("Attach to JARVIS Chat")
                 .setItems(options) { _, which ->
                     when (which) {
@@ -463,6 +450,78 @@ class ChatFragment : Fragment() {
         observeProviderEngine()
     }
 
+    private fun setSendEnabled(enabled: Boolean) {
+        val b = _binding ?: return
+        b.btnSendMessage.isEnabled = enabled
+        b.btnSendMessage.alpha = if (enabled) 1f else 0.42f
+    }
+
+    private fun setChatStatus(label: String, tone: ChatStatusTone) {
+        val b = _binding ?: return
+        val ctx = context ?: return
+        currentStatusTone = tone
+        b.tvChatStatus.text = label
+        val color = when (tone) {
+            ChatStatusTone.READY -> ChatThemeColors.success(ctx)
+            ChatStatusTone.ACTIVE -> ChatThemeColors.accent(ctx)
+            ChatStatusTone.ERROR -> ChatThemeColors.error(ctx)
+        }
+        b.tvChatStatus.setTextColor(color)
+        if (com.jarvis.assistant.ui.glass.GlassMode.plain()) {
+            val insetV = (7f * resources.displayMetrics.density).toInt()
+            val pill = ChatThemeColors.cardDrawable(
+                context = ctx,
+                fillColor = ChatThemeColors.chipBg(ctx),
+                strokeColor = ColorUtils.setAlphaComponent(color, 135),
+                cornerRadiusDp = 15f,
+                strokeWidthDp = 1f
+            )
+            b.tvChatStatus.background = android.graphics.drawable.InsetDrawable(pill, 0, insetV, 0, insetV)
+        }
+    }
+
+    private fun updateSpeakerButtonVisual(isSpeaking: Boolean = JarvisVoiceController.isSpeaking()) {
+        val b = _binding ?: return
+        val ctx = context ?: return
+        val accent = ChatThemeColors.accent(ctx)
+        val warning = ChatThemeColors.warning(ctx)
+        val muted = ChatThemeColors.textMuted(ctx)
+        when {
+            isSpeaking -> {
+                b.btnVoiceSpeaker.setImageResource(R.drawable.ic_cc_stop)
+                b.btnVoiceSpeaker.imageTintList = ColorStateList.valueOf(warning)
+                if (com.jarvis.assistant.ui.glass.GlassMode.plain()) {
+                    b.btnVoiceSpeaker.background = ChatThemeColors.circleDrawable(
+                        ctx,
+                        ColorUtils.setAlphaComponent(warning, 32),
+                        ColorUtils.setAlphaComponent(warning, 140),
+                        1f
+                    )
+                }
+            }
+            autoVoiceReplyEnabled -> {
+                b.btnVoiceSpeaker.setImageResource(R.drawable.ic_cc_volume)
+                b.btnVoiceSpeaker.imageTintList = ColorStateList.valueOf(accent)
+                if (com.jarvis.assistant.ui.glass.GlassMode.plain()) {
+                    b.btnVoiceSpeaker.background = ChatThemeColors.circleDrawable(
+                        ctx,
+                        ColorUtils.setAlphaComponent(accent, 32),
+                        ColorUtils.setAlphaComponent(accent, 140),
+                        1f
+                    )
+                }
+            }
+            else -> {
+                b.btnVoiceSpeaker.setImageResource(R.drawable.ic_cc_volume)
+                b.btnVoiceSpeaker.imageTintList = ColorStateList.valueOf(muted)
+                if (com.jarvis.assistant.ui.glass.GlassMode.plain()) {
+                    b.btnVoiceSpeaker.background = ContextCompat.getDrawable(ctx, R.drawable.bg_chat_header_icon)
+                }
+            }
+        }
+        com.jarvis.assistant.ui.glass.DockPods.setGlow(b.btnVoiceSpeaker, isSpeaking || autoVoiceReplyEnabled)
+    }
+
     private fun showChatModePicker() {
         val active = providerManager.activeProfile()
         val labels = arrayOf(
@@ -471,7 +530,7 @@ class ChatFragment : Fragment() {
         )
         val values = arrayOf("auto", "gemini")
         val selected = values.indexOf(selectedChatMode).coerceAtLeast(0)
-        AlertDialog.Builder(requireContext())
+        MaterialAlertDialogBuilder(requireContext(), R.style.ThemeOverlay_Jarvis_MaterialDialog)
             .setTitle("Choose chat engine")
             .setSingleChoiceItems(labels, selected) { dialog, which ->
                 if (_binding == null || !isAdded) { dialog.dismiss(); return@setSingleChoiceItems }
@@ -484,16 +543,15 @@ class ChatFragment : Fragment() {
             .show()
     }
 
-    // The visible Auto/Jarvis selector chips were removed from the composer.
-    // Keep the existing routing preference and provider status logic intact.
     private fun refreshChatModeLabel() {
         refreshProviderLabel()
     }
 
     /** Shows which provider and model will answer, so the user is never unsure which brain is in use. */
     private fun refreshProviderLabel() {
-        if (_binding == null) return
-        val view = binding.tvProviderModel
+        val b = _binding ?: return
+        val ctx = context ?: return
+        val view = b.tvProviderModel
         val active = providerManager.activeProfile()
         if (active == null) {
             view.visibility = View.GONE
@@ -501,6 +559,7 @@ class ChatFragment : Fragment() {
         }
         val model = active.chatModel?.id ?: "no model selected"
         view.text = "Provider: ${active.displayName} · $model"
+        view.setTextColor(ChatThemeColors.accent(ctx))
         view.visibility = View.VISIBLE
     }
 
@@ -511,47 +570,97 @@ class ChatFragment : Fragment() {
     private fun currentWorkMode(): com.jarvis.assistant.provider.ChatWorkMode =
         com.jarvis.assistant.provider.ChatWorkModeStore.get(requireContext())
 
-    /** The hint the message box shows in the current mode (also used after an attachment is cleared). */
     private fun workModeHint(): String =
         if (selectedDocument != null) "Message JARVIS…" else if (_binding == null) "Message JARVIS…" else currentWorkMode().inputHint
 
-    /** With Liquid Glass off, the header and composer return to their original simple look. */
+    /** With Liquid Glass off, the header and composer adapt cleanly to the active light or dark theme. */
     private fun applyPlainLookIfGlassOff() {
+        val b = _binding ?: return
+        val ctx = context ?: return
         if (!com.jarvis.assistant.ui.glass.GlassMode.plain()) return
-        val white = Color.WHITE
-        binding.cardInputContainer.background = Glass.panel(requireContext(), 30f)
-        binding.btnChatMenu.imageTintList = android.content.res.ColorStateList.valueOf(white)
-        binding.btnChatNew.imageTintList = android.content.res.ColorStateList.valueOf(white)
-        binding.tvChatTitle.setTextColor(white)
-        binding.tvChatSubtitle.setTextColor(Color.parseColor("#DDEBFF"))
-        binding.tvChatTokens.setTextColor(Color.parseColor("#E1F5FE"))
-        binding.tvChatStatus.setTextColor(Color.parseColor("#D9FFF7"))
+        b.cardInputContainer.background = Glass.panel(ctx, 28f)
+        b.layoutChatHeader.background = ContextCompat.getDrawable(ctx, R.drawable.bg_chat_hero)
+        b.btnChatMenu.imageTintList = ColorStateList.valueOf(ChatThemeColors.textPrimary(ctx))
+        b.btnChatNew.imageTintList = ColorStateList.valueOf(ChatThemeColors.textPrimary(ctx))
+        b.tvChatTitle.setTextColor(ChatThemeColors.textPrimary(ctx))
+        b.tvChatSubtitle.setTextColor(ChatThemeColors.textSecondary(ctx))
+        b.tvChatTokens.setTextColor(ChatThemeColors.accent(ctx))
+        b.tvHardwareTelemetry.setTextColor(ChatThemeColors.accent(ctx))
+        b.btnCamera.background = ContextCompat.getDrawable(ctx, R.drawable.bg_chat_attach_button)
+        b.btnAttach.background = ContextCompat.getDrawable(ctx, R.drawable.bg_chat_attach_button)
+        if (!isVoiceListening) {
+            b.btnVoiceInput.background = ContextCompat.getDrawable(ctx, R.drawable.bg_chat_attach_button)
+        }
     }
 
-    /** Every composer icon is its own 3D glass bubble with the same spring press and in-pod liquid ripple as the dock. */
+    private fun styleComposerActionButtons() {
+        val b = _binding ?: return
+        val ctx = context ?: return
+        val accent = ChatThemeColors.accent(ctx)
+        val heroMid = ColorUtils.blendARGB(
+            ChatThemeColors.attr(ctx, R.attr.themeAccent1, accent),
+            ChatThemeColors.attr(ctx, R.attr.themeAccent2, accent),
+            0.5f
+        )
+        val onSendBg = if (com.jarvis.assistant.ui.glass.GlassMode.plain()) {
+            ChatThemeColors.onColor(accent)
+        } else {
+            ChatThemeColors.onColor(heroMid)
+        }
+        val secondaryInk = ChatThemeColors.textSecondary(ctx)
+        val err = ChatThemeColors.error(ctx)
+        val onErr = ChatThemeColors.onColor(err)
+
+        b.btnCamera.imageTintList = ColorStateList.valueOf(secondaryInk)
+        b.btnAttach.imageTintList = ColorStateList.valueOf(secondaryInk)
+        if (!isVoiceListening) {
+            b.btnVoiceInput.imageTintList = ColorStateList.valueOf(secondaryInk)
+        }
+        b.btnRemoveAttachment.imageTintList = ColorStateList.valueOf(secondaryInk)
+        b.btnVoiceCancel.imageTintList = ColorStateList.valueOf(secondaryInk)
+
+        b.btnSendMessage.imageTintList = ColorStateList.valueOf(onSendBg)
+        b.btnVoiceStopAndSend.imageTintList = ColorStateList.valueOf(onSendBg)
+        if (com.jarvis.assistant.ui.glass.GlassMode.plain()) {
+            b.btnSendMessage.background = ContextCompat.getDrawable(ctx, R.drawable.bg_cc_send)
+            b.btnVoiceStopAndSend.background = ContextCompat.getDrawable(ctx, R.drawable.bg_cc_send)
+        }
+        val stopInset = (2f * resources.displayMetrics.density).toInt()
+        val stopCircle = ChatThemeColors.circleDrawable(
+            context = ctx,
+            fillColor = ColorUtils.setAlphaComponent(err, 225),
+            strokeColor = ColorUtils.setAlphaComponent(onErr, 95),
+            strokeWidthDp = 1f
+        )
+        b.btnStopChat.background = android.graphics.drawable.InsetDrawable(stopCircle, stopInset)
+        b.btnStopChat.imageTintList = ColorStateList.valueOf(onErr)
+        b.btnSendMessage.alpha = if (b.btnSendMessage.isEnabled) 1f else 0.42f
+    }
+
+    /** Every composer icon is its own 3D glass bubble with spring press and in-pod liquid ripple. */
     private fun setupComposerPods() {
         val pods = com.jarvis.assistant.ui.glass.DockPods
         val g = "composer"
         pods.install(binding.btnCamera, heightDp = 40f, circle = true, group = g)
         pods.install(binding.btnAttach, heightDp = 40f, circle = true, group = g)
         pods.install(binding.btnVoiceInput, heightDp = 40f, circle = true, group = g)
-        pods.install(binding.btnSendMessage, heightDp = 44f, circle = true, group = g)
-        pods.install(binding.btnStopChat, heightDp = 40f, circle = true, group = g)
-        pods.install(binding.btnRemoveAttachment, heightDp = 34f, circle = true, group = g)
-        pods.install(binding.btnVoiceStopAndSend, heightDp = 32f, circle = true, group = g)
-        pods.install(binding.btnVoiceCancel, heightDp = 32f, circle = true, group = g)
+        pods.install(binding.btnSendMessage, heightDp = 44f, circle = true, hero = true, group = g)
+        LiquidMotion.pressFeel(binding.btnStopChat)
+        pods.install(binding.btnRemoveAttachment, heightDp = 36f, circle = true, group = g)
+        pods.install(binding.btnVoiceStopAndSend, heightDp = 36f, circle = true, hero = true, group = g)
+        pods.install(binding.btnVoiceCancel, heightDp = 36f, circle = true, group = g)
     }
 
-    /** The top bar is a liquid glass bubble; every control in it is its own 3D glass pod with spring press and in-pod ripple. */
+    /** Every control in the top bar gets a uniform 3D glass pod with spring press and in-pod ripple. */
     private fun setupHeaderGlass() {
         val pods = com.jarvis.assistant.ui.glass.DockPods
         val g = "chatHeader"
-        pods.install(binding.btnChatMenu, heightDp = 44f, circle = true, group = g)
-        pods.install(binding.btnChatNew, heightDp = 44f, circle = true, group = g)
-        pods.install(binding.btnVoiceSpeaker, heightDp = 32f, circle = true, group = g)
-        pods.install(binding.tvChatTokens, heightDp = 30f, maxWidthDp = 400f, padDp = 0f, group = g)
-        pods.install(binding.tvHardwareTelemetry, heightDp = 36f, maxWidthDp = 400f, padDp = 0f, group = g)
+        pods.install(binding.btnChatMenu, heightDp = 40f, circle = true, group = g)
+        pods.install(binding.btnChatNew, heightDp = 40f, circle = true, group = g)
+        pods.install(binding.btnVoiceSpeaker, heightDp = 40f, circle = true, group = g)
         pods.install(binding.tvChatStatus, heightDp = 30f, maxWidthDp = 400f, padDp = 0f, interactive = false, group = g)
+        pods.install(binding.tvChatTokens, heightDp = 30f, maxWidthDp = 400f, padDp = 0f, group = g)
+        pods.install(binding.tvHardwareTelemetry, heightDp = 30f, maxWidthDp = 400f, padDp = 0f, group = g)
         pods.install(binding.layoutWorkProgress, heightDp = 30f, maxWidthDp = 400f, padDp = 0f, interactive = false, group = g)
     }
 
@@ -571,31 +680,49 @@ class ChatFragment : Fragment() {
 
     /** Smoothly moves the composer to a mode: the accent bar takes the mode's colour and the hint cross-fades. */
     private fun applyWorkMode(mode: com.jarvis.assistant.provider.ChatWorkMode, animate: Boolean) {
-        val color = try {
-            when (mode) {
-                com.jarvis.assistant.provider.ChatWorkMode.ASK -> ThemeManager.getThemeSuccessColor()
-                com.jarvis.assistant.provider.ChatWorkMode.DEBUG -> ThemeManager.getThemeWarningColor()
-                com.jarvis.assistant.provider.ChatWorkMode.CODE -> ThemeManager.getThemeSecondaryColor()
-                com.jarvis.assistant.provider.ChatWorkMode.DEVELOP -> ThemeManager.getThemeAccentColor()
-            }
-        } catch (_: Exception) { return }
+        val ctx = context ?: return
+        val color = when (mode) {
+            com.jarvis.assistant.provider.ChatWorkMode.ASK -> ChatThemeColors.success(ctx)
+            com.jarvis.assistant.provider.ChatWorkMode.DEBUG -> ChatThemeColors.warning(ctx)
+            com.jarvis.assistant.provider.ChatWorkMode.CODE -> ChatThemeColors.secondary(ctx)
+            com.jarvis.assistant.provider.ChatWorkMode.DEVELOP -> ChatThemeColors.accent(ctx)
+        }
         val bar = binding.composerAccentBar
         val input = binding.etMessageInput
+        val d = resources.displayMetrics.density
+        val pill = (bar.background as? GradientDrawable) ?: GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 2f * d
+            bar.background = this
+        }
+        binding.tvComposerModeLabel.setTextColor(
+            ColorUtils.blendARGB(ChatThemeColors.textMuted(ctx), color, 0.45f)
+        )
         if (!animate) {
-            bar.setBackgroundColor(color)
+            composerBarColor = color
+            pill.setColor(color)
+            bar.alpha = 0.72f
             input.hint = workModeHint()
             return
         }
-        GlassMotion.sweep(binding.cardInputContainer, 30f)
-        val from = (bar.background as? android.graphics.drawable.ColorDrawable)?.color ?: color
+        GlassMotion.sweep(binding.cardInputContainer, 28f)
+        val from = if (composerBarColor != 0) composerBarColor else color
+        composerBarColor = color
         android.animation.ValueAnimator.ofObject(android.animation.ArgbEvaluator(), from, color).apply {
             duration = 380
-            addUpdateListener { if (_binding != null) bar.setBackgroundColor(it.animatedValue as Int) }
+            addUpdateListener {
+                if (_binding != null) {
+                    val c = it.animatedValue as Int
+                    pill.setColor(c)
+                }
+            }
             start()
         }
         bar.animate().cancel()
-        bar.alpha = 0.45f
-        bar.animate().alpha(1f).setDuration(160).withEndAction { if (_binding != null) bar.animate().alpha(0.45f).setDuration(420).start() }.start()
+        bar.alpha = 0.72f
+        bar.animate().alpha(1f).setDuration(160).withEndAction {
+            if (_binding != null) bar.animate().alpha(0.72f).setDuration(420).start()
+        }.start()
         input.animate().cancel()
         input.animate().alpha(0f).setDuration(110).withEndAction {
             if (_binding == null) return@withEndAction
@@ -606,7 +733,6 @@ class ChatFragment : Fragment() {
 
     private fun customProviderActive(): Boolean {
         if (providerManager.activeProfile() == null) return false
-        // The user may have routed normal chat to Gemini explicitly; then the built-in Gemini path answers.
         val route = ProviderRuntime.routing(requireContext()).get(com.jarvis.assistant.provider.WorkCategory.CHAT)
         return route?.isGemini != true
     }
@@ -618,7 +744,7 @@ class ChatFragment : Fragment() {
             Toast.makeText(requireContext(), "JARVIS is still answering. Stop it first or wait for it to finish.", Toast.LENGTH_SHORT).show()
             return
         }
-        binding.btnSendMessage.isEnabled = false
+        setSendEnabled(false)
         viewLifecycleOwner.lifecycleScope.launch {
             var display = text
             var sendText = text
@@ -632,14 +758,14 @@ class ChatFragment : Fragment() {
                     throw e
                 } catch (e: Exception) {
                     if (_binding != null) {
-                        binding.btnSendMessage.isEnabled = true
+                        setSendEnabled(true)
                         Toast.makeText(requireContext(), e.message ?: "Couldn't read this file.", Toast.LENGTH_LONG).show()
                     }
                     return@launch
                 }
                 if (payload.unsupportedReason != null) {
                     if (_binding != null) {
-                        binding.btnSendMessage.isEnabled = true
+                        setSendEnabled(true)
                         Toast.makeText(requireContext(), payload.unsupportedReason, Toast.LENGTH_LONG).show()
                     }
                     return@launch
@@ -656,7 +782,7 @@ class ChatFragment : Fragment() {
             retrySnackbar?.dismiss()
             val outcome = try { providerEngine.send(display, sendText, attachments, ref) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
                 if (_binding != null) {
-                    binding.btnSendMessage.isEnabled = true
+                    setSendEnabled(true)
                     Toast.makeText(requireContext(), "Couldn't send: ${e.message ?: e.javaClass.simpleName}", Toast.LENGTH_LONG).show()
                 }
                 return@launch
@@ -671,21 +797,21 @@ class ChatFragment : Fragment() {
                     }
                 }
                 SendOutcome.NotActive -> {
-                    binding.btnSendMessage.isEnabled = true
+                    setSendEnabled(true)
                     refreshProviderLabel()
                     Toast.makeText(requireContext(), "No custom provider is active any more.", Toast.LENGTH_LONG).show()
                 }
                 is SendOutcome.Blocked -> {
-                    binding.btnSendMessage.isEnabled = true
+                    setSendEnabled(true)
                     showBlocked(outcome.reason)
                 }
-                SendOutcome.Busy -> binding.btnSendMessage.isEnabled = false
+                SendOutcome.Busy -> setSendEnabled(false)
             }
         }
     }
 
     private fun showBlocked(reason: String) {
-        AlertDialog.Builder(requireContext())
+        MaterialAlertDialogBuilder(requireContext(), R.style.ThemeOverlay_Jarvis_MaterialDialog)
             .setTitle("This provider can't answer")
             .setMessage(reason + "\n\nJARVIS will not switch to another provider on its own. Change the model in API Key & Model Settings, or pick another chat engine.")
             .setPositiveButton("OK", null)
@@ -702,7 +828,6 @@ class ChatFragment : Fragment() {
                     providerManager.state.collect { refreshProviderLabel() }
                 }
                 launch {
-                    // "Switched to API key X because Y hit its limit" - the conversation continues on the next key.
                     providerEngine.keyNotices.collect { notice ->
                         if (_binding != null) com.google.android.material.snackbar.Snackbar.make(binding.root, notice, com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
                     }
@@ -710,28 +835,29 @@ class ChatFragment : Fragment() {
                 launch { observeInlineActivity() }
                 launch {
                     providerEngine.workProgress.collect { progress ->
-                        if (_binding == null) return@collect
+                        val b = _binding ?: return@collect
+                        val ctx = context ?: return@collect
                         if (progress.isWorking) {
-                            binding.layoutWorkProgress.visibility = View.VISIBLE
-                            binding.pbWorkProgress.progress = progress.percent
-                            binding.tvWorkProgressPercent.text = "${progress.percent}%"
-                            val tAccent = try { ThemeManager.getThemeAccentColor() } catch (_: Exception) { Color.parseColor("#00E5FF") }
-                            val tSecondary = try { ThemeManager.getThemeSecondaryColor() } catch (_: Exception) { Color.parseColor("#7C4DFF") }
-                            val tSuccess = try { ThemeManager.getThemeSuccessColor() } catch (_: Exception) { Color.parseColor("#00E676") }
+                            b.layoutWorkProgress.visibility = View.VISIBLE
+                            b.pbWorkProgress.progress = progress.percent
+                            b.tvWorkProgressPercent.text = "${progress.percent}%"
+                            val tAccent = ChatThemeColors.accent(ctx)
+                            val tSecondary = ChatThemeColors.secondary(ctx)
+                            val tSuccess = ChatThemeColors.success(ctx)
                             val color = when {
                                 progress.percent <= 35 -> tAccent
                                 progress.percent <= 75 -> tSecondary
                                 else -> tSuccess
                             }
-                            binding.pbWorkProgress.progressTintList = ColorStateList.valueOf(color)
-                            binding.tvWorkProgressPercent.setTextColor(color)
+                            b.pbWorkProgress.progressTintList = ColorStateList.valueOf(color)
+                            b.tvWorkProgressPercent.setTextColor(color)
                         } else if (progress.percent == 100) {
-                            binding.layoutWorkProgress.visibility = View.VISIBLE
-                            binding.pbWorkProgress.progress = 100
-                            binding.tvWorkProgressPercent.text = "100%"
-                            val gold = try { ThemeManager.getThemeSuccessColor() } catch (_: Exception) { Color.parseColor("#00E676") }
-                            binding.pbWorkProgress.progressTintList = android.content.res.ColorStateList.valueOf(gold)
-                            binding.tvWorkProgressPercent.setTextColor(gold)
+                            b.layoutWorkProgress.visibility = View.VISIBLE
+                            b.pbWorkProgress.progress = 100
+                            b.tvWorkProgressPercent.text = "100%"
+                            val doneColor = ChatThemeColors.success(ctx)
+                            b.pbWorkProgress.progressTintList = ColorStateList.valueOf(doneColor)
+                            b.tvWorkProgressPercent.setTextColor(doneColor)
                             launch {
                                 kotlinx.coroutines.delay(2500)
                                 if (_binding != null && !providerEngine.workProgress.value.isWorking) {
@@ -739,7 +865,7 @@ class ChatFragment : Fragment() {
                                 }
                             }
                         } else {
-                            binding.layoutWorkProgress.visibility = View.GONE
+                            b.layoutWorkProgress.visibility = View.GONE
                         }
                     }
                 }
@@ -748,13 +874,13 @@ class ChatFragment : Fragment() {
                     when (state) {
                         is EngineState.Streaming -> {
                             binding.btnStopChat.visibility = View.VISIBLE
-                            binding.btnSendMessage.isEnabled = false
-                            binding.tvChatStatus.text = "● ANSWERING"
+                            setSendEnabled(false)
+                            setChatStatus("● ANSWERING", ChatStatusTone.ACTIVE)
                         }
                         is EngineState.Failed -> {
                             binding.btnStopChat.visibility = View.GONE
-                            binding.btnSendMessage.isEnabled = true
-                            binding.tvChatStatus.text = "● ERROR"
+                            setSendEnabled(true)
+                            setChatStatus("● ERROR", ChatStatusTone.ERROR)
                             retrySnackbar = com.google.android.material.snackbar.Snackbar
                                 .make(binding.root, state.error.message, com.google.android.material.snackbar.Snackbar.LENGTH_INDEFINITE)
                                 .setAction("Retry") {
@@ -769,8 +895,8 @@ class ChatFragment : Fragment() {
                         EngineState.Idle -> {
                             if (fileAnalysisJob == null) {
                                 binding.btnStopChat.visibility = View.GONE
-                                binding.btnSendMessage.isEnabled = true
-                                binding.tvChatStatus.text = "● READY"
+                                setSendEnabled(true)
+                                setChatStatus("● READY", ChatStatusTone.READY)
                             }
                         }
                     }
@@ -791,11 +917,6 @@ class ChatFragment : Fragment() {
         keyboard.showSoftInput(binding.etMessageInput, InputMethodManager.SHOW_IMPLICIT)
     }
 
-    /**
-     * A clear picture request ("draw a cat on the moon", or an attached photo plus "remove the background") is done
-     * right away, in every chat mode and with every provider, and the finished picture appears in the chat by itself.
-     * Returns true when the message was handled here.
-     */
     private fun tryImageShortcut(text: String): Boolean {
         val document = selectedDocument
         val isImage = document != null && (document.mimeType.startsWith("image/") ||
@@ -816,9 +937,9 @@ class ChatFragment : Fragment() {
         val chat = JarvisApp.instance.chatRepository
         val display = if (source != null) "📎 ${source.name}\n$text" else text
         binding.etMessageInput.text?.clear()
-        binding.btnSendMessage.isEnabled = false
+        setSendEnabled(false)
         binding.btnStopChat.visibility = View.VISIBLE
-        binding.tvChatStatus.text = if (edit) "● EDITING PICTURE" else "● CREATING PICTURE"
+        setChatStatus(if (edit) "● EDITING PICTURE" else "● CREATING PICTURE", ChatStatusTone.ACTIVE)
         val turnId = chat.beginPending(display, source?.savedPath, source?.name, source?.mimeType)
         fileAnalysisJob = com.jarvis.assistant.tools.image.ImageRuntime.scope.launch {
             var finished = false
@@ -859,9 +980,9 @@ class ChatFragment : Fragment() {
                 if (_binding != null) {
                     updateAttachmentPreview()
                     if (selectedDocument == null) binding.etMessageInput.hint = workModeHint()
-                    binding.btnSendMessage.isEnabled = true
+                    setSendEnabled(true)
                     binding.btnStopChat.visibility = View.GONE
-                    binding.tvChatStatus.text = "● READY"
+                    setChatStatus("● READY", ChatStatusTone.READY)
                 }
             }
         }
@@ -870,12 +991,11 @@ class ChatFragment : Fragment() {
 
     private fun sendMessage() {
         val text = binding.etMessageInput.text?.toString()?.trim().orEmpty()
-        stickToBottom = true // sending a message always brings you back to the live end of the chat
+        stickToBottom = true
         if (tryImageShortcut(text)) return
-        // Asking for a public link: start getting a tunnel ready right now, while the model is still working out the request.
         if (text.isNotBlank() && PUBLIC_LINK_ASK.containsMatchIn(text)) {
             val appCtx = requireContext().applicationContext
-            viewLifecycleOwner.lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
                 try { com.jarvis.assistant.tools.ToolRuntime.get(appCtx).tunnels?.prepareLikely() } catch (_: Throwable) { }
             }
         }
@@ -900,9 +1020,9 @@ class ChatFragment : Fragment() {
         if (document != null) {
             val prompt = text.ifBlank { "Analyze this file and explain what it contains. Highlight key points and any issues." }
             binding.etMessageInput.text?.clear()
-            binding.btnSendMessage.isEnabled = false
+            setSendEnabled(false)
             binding.btnStopChat.visibility = View.VISIBLE
-            binding.tvChatStatus.text = "● ANALYZING"
+            setChatStatus("● ANALYZING", ChatStatusTone.ACTIVE)
             Toast.makeText(requireContext(), "JARVIS is analyzing ${document.name}…", Toast.LENGTH_LONG).show()
             fileAnalysisJob = viewLifecycleOwner.lifecycleScope.launch {
                 try {
@@ -919,9 +1039,9 @@ class ChatFragment : Fragment() {
                 } finally {
                     fileAnalysisJob = null
                     if (_binding != null) {
-                        binding.btnSendMessage.isEnabled = true
+                        setSendEnabled(true)
                         binding.btnStopChat.visibility = View.GONE
-                        binding.tvChatStatus.text = "● READY"
+                        setChatStatus("● READY", ChatStatusTone.READY)
                     }
                 }
             }
@@ -934,20 +1054,19 @@ class ChatFragment : Fragment() {
             Toast.makeText(requireContext(), "Add your Gemini API key in Settings before choosing Gemini mode.", Toast.LENGTH_LONG).show()
             return
         }
-        // Typing never opens the microphone: start a text-only session; voice needs the mic button or the activation phrase.
         try {
             if (!JarvisConversationService.isServiceRunning()) JarvisConversationService.startTextChatSession(requireContext().applicationContext)
             JarvisConversationService.sendTextMessage(text)
         } catch (e: Exception) {
-            // e.g. Android refusing to start the chat service: say so instead of closing the app.
             Toast.makeText(requireContext(), "Couldn't start the chat service: ${e.message ?: e.javaClass.simpleName}. Please try again.", Toast.LENGTH_LONG).show()
             return
         }
         binding.etMessageInput.text?.clear()
-        binding.btnSendMessage.isEnabled = false
+        setSendEnabled(false)
         binding.btnStopChat.visibility = View.VISIBLE
-        binding.tvChatStatus.text = "● THINKING"
+        setChatStatus("● THINKING", ChatStatusTone.ACTIVE)
     }
+
     private fun setPrompt(prompt: String) {
         binding.etMessageInput.setText(prompt)
         binding.etMessageInput.setSelection(prompt.length)
@@ -957,13 +1076,20 @@ class ChatFragment : Fragment() {
     }
 
     private fun updateAttachmentPreview() {
+        val b = _binding ?: return
         val document = selectedDocument
-        binding.layoutAttachmentPreview.visibility = if (document == null) View.GONE else View.VISIBLE
-        binding.tvAttachmentName.text = document?.name.orEmpty()
+        if (document == null) {
+            b.layoutAttachmentPreview.visibility = View.GONE
+            b.tvAttachmentName.text = ""
+        } else {
+            b.layoutAttachmentPreview.visibility = View.VISIBLE
+            b.tvAttachmentName.text = document.name
+            LiquidPane.ensure(b.layoutAttachmentPreview, LiquidPane.Kind.INSET, 14f)
+            b.tvAttachmentName.setTextColor(ChatThemeColors.textPrimary(b.root.context))
+        }
     }
 
     private fun observeChatTurns() {
-        // Keeps the badge moving while an answer (or a long tool run) is still going, not only when a turn is saved.
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 ChatTokenLedger.state.sample(150L).collect {
@@ -973,17 +1099,17 @@ class ChatFragment : Fragment() {
         }
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                // While an answer streams, rows change on every word. Handing the list over ~20 times a second (always the
-                // latest state, never dropping the final one) keeps the chat smooth without changing what is shown.
                 viewModel.chatTurns.sample(50L).collect { turns ->
                     if (_binding != null) {
                         updateTokenUsage(turns)
-                        binding.layoutChatWelcome.visibility = if (turns.isEmpty()) View.VISIBLE else View.GONE
+                        val showWelcome = turns.isEmpty()
+                        binding.scrollChatWelcome.visibility = if (showWelcome) View.VISIBLE else View.GONE
+                        binding.layoutChatWelcome.visibility = if (showWelcome) View.VISIBLE else View.GONE
                         val pending = turns.lastOrNull()?.jarvisResponse.isNullOrBlank() || providerEngine.isBusy
                         if (!pending && fileAnalysisJob == null && selectedDocument == null) {
                             binding.btnStopChat.visibility = View.GONE
-                            binding.btnSendMessage.isEnabled = true
-                            binding.tvChatStatus.text = "● READY"
+                            setSendEnabled(true)
+                            setChatStatus("● READY", ChatStatusTone.READY)
 
                             val latestTurn = turns.lastOrNull()
                             if (latestTurn != null && latestTurn.id != lastAutoSpokenTurnId && latestTurn.jarvisResponse.isNotBlank()) {
@@ -1000,8 +1126,8 @@ class ChatFragment : Fragment() {
                             }
                         } else if (pending) {
                             binding.btnStopChat.visibility = View.VISIBLE
-                            binding.btnSendMessage.isEnabled = false
-                            binding.tvChatStatus.text = "● THINKING"
+                            setSendEnabled(false)
+                            setChatStatus("● THINKING", ChatStatusTone.ACTIVE)
                         }
                     }
                     val workTurns = turns.filter { turn ->
@@ -1024,32 +1150,44 @@ class ChatFragment : Fragment() {
         }
     }
 
+    private fun refreshThemeAppearance() {
+        val b = _binding ?: return
+        val ctx = context ?: return
+        ThemeManager.applyFragmentBackground(b.root)
+        b.liquidAurora.refreshTheme()
+        b.orbWelcome.refreshTheme()
+        b.chipSuggestionExplain.refreshTheme()
+        b.chipSuggestionWrite.refreshTheme()
+        b.chipSuggestionAnalyze.refreshTheme()
+        b.workModeSwitcher.refreshTheme()
+        applyWorkMode(currentWorkMode(), animate = false)
+        applyPlainLookIfGlassOff()
+        styleComposerActionButtons()
+        styleJumpButton()
+        updateSpeakerButtonVisual()
+        refreshProviderLabel()
+        updateAutoApproveHeaderStatus()
+        updateTokenUsage(chatAdapter.currentList)
+        updateAttachmentPreview()
+        setChatStatus(b.tvChatStatus.text.toString(), currentStatusTone)
+        chatAdapter.refreshTheme()
+    }
+
     override fun onResume() {
         super.onResume()
-        if (_binding != null) {
-            com.jarvis.assistant.util.ThemeManager.applyFragmentBackground(binding.root)
-            val accent = try { ThemeManager.getThemeAccentColor() } catch (_: Exception) { Color.parseColor("#00E5FF") }
-            binding.tvChatTokens.setTextColor(accent)
-            binding.btnSendMessage.imageTintList = ColorStateList.valueOf(accent)
-            styleJumpButton()
-            refreshProviderLabel()
-            updateAutoApproveHeaderStatus()
-        }
+        refreshThemeAppearance()
     }
 
     private fun updateAutoApproveHeaderStatus() {
-        if (_binding == null) return
-        val context = context ?: return
-        val auto = com.jarvis.assistant.tools.PermissionPreferences.isAutoApproveAll(context)
-        val accent = try { ThemeManager.getThemeAccentColor() } catch (_: Exception) { Color.parseColor("#80D8FF") }
+        val b = _binding ?: return
+        val ctx = context ?: return
+        val auto = com.jarvis.assistant.tools.PermissionPreferences.isAutoApproveAll(ctx)
         if (auto) {
-            binding.tvChatSubtitle.text = "Autonomous Workspace · ⚡ Auto-Approve Active"
-            binding.tvChatSubtitle.setTextColor(accent)
+            b.tvChatSubtitle.text = "Autonomous Workspace · ⚡ Auto-Approve Active"
+            b.tvChatSubtitle.setTextColor(ChatThemeColors.accent(ctx))
         } else {
-            binding.tvChatSubtitle.text = "Your intelligent workspace · Ready"
-            val tv = android.util.TypedValue()
-            val secondary = if (context.theme.resolveAttribute(R.attr.themeTextSecondary, tv, true) && tv.data != 0) tv.data else android.graphics.Color.GRAY
-            binding.tvChatSubtitle.setTextColor(if (com.jarvis.assistant.ui.glass.GlassMode.plain()) Color.parseColor("#DDEBFF") else secondary)
+            b.tvChatSubtitle.text = "Your intelligent workspace · Ready"
+            b.tvChatSubtitle.setTextColor(ChatThemeColors.textSecondary(ctx))
         }
     }
 
@@ -1057,22 +1195,20 @@ class ChatFragment : Fragment() {
         super.onHiddenChanged(hidden)
         if (!hidden && _binding != null) {
             binding.root.visibility = View.VISIBLE
-            com.jarvis.assistant.util.ThemeManager.applyFragmentBackground(binding.root)
+            refreshThemeAppearance()
         } else if (hidden && _binding != null) {
             binding.root.visibility = View.GONE
         }
     }
 
     private fun updateTokenUsage(turns: List<com.jarvis.assistant.data.model.ChatTurn>) {
-        if (_binding == null) return
-        // The total is the sum of the provider's own usage numbers (input + output of every request in this chat),
-        // so it matches the provider dashboard. See ChatTokenLedger.
+        val b = _binding ?: return
+        val ctx = context ?: return
         ChatTokenLedger.refresh()
         val snapshot = ChatTokenLedger.state.value
         var totalTokens = snapshot.total
         var approximate = snapshot.approximate
         if (totalTokens == 0) {
-            // Nothing reported for this chat yet (for example turns answered by an engine that reports no usage).
             var estimated = 0
             for (turn in turns) {
                 estimated += TokenEstimator.estimate(turn.userTranscript)
@@ -1090,9 +1226,10 @@ class ChatFragment : Fragment() {
             "${"%.1f".format(java.util.Locale.US, totalTokens / 1_000_000.0)}M"
         }
         val display = "⚡ ${if (approximate) "≈" else ""}$number TOKENS"
-        binding.tvChatTokens.text = display
-        val themeAccent = try { ThemeManager.getThemeAccentColor() } catch (_: Exception) { Color.parseColor("#00E5FF") }
-        binding.tvChatTokens.setTextColor(themeAccent)
+        b.tvChatTokens.text = display
+        val accent = ChatThemeColors.accent(ctx)
+        b.tvChatTokens.setTextColor(accent)
+        b.tvHardwareTelemetry.setTextColor(accent)
     }
 
     private fun checkVoicePermissionAndStart() {
@@ -1104,16 +1241,9 @@ class ChatFragment : Fragment() {
         }
     }
 
-    /** Words that mean the person wants a public link: the tunnel starts getting ready as soon as the message is sent. */
     private val PUBLIC_LINK_ASK = Regex("(?i)(\\b(public|shareable|sharable)\\b.{0,40}\\b(link|url)\\b)|(\\b(port.?forward|tunnel|expose)\\b)|(\\b(link|url)\\b.{0,30}\\b(share|anyone|public)\\b)")
     private var wakePausedForMic = false
     private var lastPartialText = ""
-    private var voiceBusyRetried = false
-    private var micPulse: android.animation.ObjectAnimator? = null
-
-    // Dictation works like ChatGPT / Claude: it keeps listening through pauses, shows what it heard as you talk, and when you stop
-    // (or tap the send button) it cleans the text up and sends it.
-    private val voiceCommitted = StringBuilder()
     private var voiceFinishing = false
     private var voicePolishing = false
     private var voiceEmptyRounds = 0
@@ -1130,8 +1260,6 @@ class ChatFragment : Fragment() {
         }
         resetVoiceState()
         showVoiceListeningUi()
-        // The background wake-word listener uses the same speech recognizer and only one can listen at a time, so it rests
-        // while you dictate here and comes back when you are done.
         val app = requireContext().applicationContext
         if (com.jarvis.assistant.background.JarvisWakeWordService.isRunning()) {
             wakePausedForMic = true
@@ -1145,12 +1273,13 @@ class ChatFragment : Fragment() {
     private fun resetVoiceState() {
         voiceCommitted.setLength(0)
         lastPartialText = ""
-        voiceBusyRetried = false
         voiceFinishing = false
         voiceEmptyRounds = 0
         voiceFailures = 0
         voiceRecognizerAttempt = 0
     }
+
+    private val voiceCommitted = StringBuilder()
 
     private fun cancelVoiceFinalize() {
         voiceFinalizeRunnable?.let { voiceHandler.removeCallbacks(it) }
@@ -1182,17 +1311,23 @@ class ChatFragment : Fragment() {
         voiceCommitted.append(text.trim())
     }
 
-    /** The listening bar opens as a liquid glass bubble in the app colours, and the mic pulses while it listens. */
     private fun showVoiceListeningUi() {
+        val ctx = context ?: return
         isVoiceListening = true
         val bar = binding.layoutVoiceListening
         val accent = activityAccent()
         if (com.jarvis.assistant.ui.glass.GlassMode.enabled()) {
-            com.jarvis.assistant.ui.glass.LiquidGlass.apply(bar, 24f, accent)
+            com.jarvis.assistant.ui.glass.LiquidGlass.apply(bar, 20f, accent)
+        } else {
+            bar.background = ChatThemeColors.cardDrawable(
+                ctx,
+                ColorUtils.blendARGB(ChatThemeColors.opaqueThemeBase(ctx), accent, 0.10f),
+                ColorUtils.setAlphaComponent(accent, 140),
+                18f,
+                1f
+            )
         }
-        binding.tvVoiceTranscript.setTextColor(
-            android.util.TypedValue().also { requireContext().theme.resolveAttribute(R.attr.themeTextPrimary, it, true) }.data
-        )
+        binding.tvVoiceTranscript.setTextColor(ChatThemeColors.textPrimary(ctx))
         binding.tvVoiceTranscript.text = "Listening… speak now"
         binding.voiceWaveView.refreshColors()
         bar.animate().cancel()
@@ -1202,13 +1337,15 @@ class ChatFragment : Fragment() {
             bar.alpha = 0f; bar.scaleX = 0.92f; bar.scaleY = 0.92f; bar.translationY = 18f * d
             bar.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f).setDuration(420L)
                 .setInterpolator(android.view.animation.OvershootInterpolator(0.9f)).start()
-            com.jarvis.assistant.ui.chat.GlassMotion.sweep(bar, 24f, 140L)
+            GlassMotion.sweep(bar, 20f, 140L)
         }
         binding.voiceWaveView.start()
         com.jarvis.assistant.ui.glass.DockPods.setGlow(binding.btnVoiceInput, true)
+        binding.btnVoiceInput.imageTintList = ColorStateList.valueOf(
+            if (com.jarvis.assistant.ui.glass.GlassMode.plain()) ChatThemeColors.onColor(accent) else accent
+        )
         if (com.jarvis.assistant.ui.glass.GlassMode.plain()) {
-            binding.btnVoiceInput.background = ContextCompat.getDrawable(requireContext(), R.drawable.bg_cc_send)
-            binding.btnVoiceInput.setColorFilter(android.graphics.Color.WHITE)
+            binding.btnVoiceInput.background = ContextCompat.getDrawable(ctx, R.drawable.bg_cc_send)
         }
         micPulse?.cancel()
         micPulse = android.animation.ObjectAnimator.ofPropertyValuesHolder(
@@ -1223,6 +1360,8 @@ class ChatFragment : Fragment() {
             start()
         }
     }
+
+    private var micPulse: android.animation.ObjectAnimator? = null
 
     private fun beginRecognizer() {
         if (_binding == null || !isVoiceListening || voiceFinishing || voicePolishing) return
@@ -1245,12 +1384,10 @@ class ChatFragment : Fragment() {
                 }
 
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
-
                 override fun onEndOfSpeech() = Unit
 
                 override fun onError(error: Int) {
                     if (_binding == null || !isAdded) return
-                    // The person already pressed send: use whatever was heard.
                     if (voiceFinishing) { finishDictation(); return }
                     if (!isVoiceListening || voicePolishing) return
                     when (error) {
@@ -1258,7 +1395,6 @@ class ChatFragment : Fragment() {
                             commitVoiceText(lastPartialText)
                             lastPartialText = ""
                             if (voiceCommitted.isNotBlank()) {
-                                // Silence after speech: the person has finished.
                                 finishDictation()
                             } else {
                                 voiceEmptyRounds++
@@ -1271,8 +1407,6 @@ class ChatFragment : Fragment() {
                             }
                         }
                         SpeechRecognizer.ERROR_RECOGNIZER_BUSY, SpeechRecognizer.ERROR_CLIENT -> {
-                            // First failure: the wake-word listener may still be letting go, so try the same recognizer again.
-                            // After that, switch to the next recognizer service installed on the phone.
                             voiceFailures++
                             if (voiceFailures > 1) voiceRecognizerAttempt++
                             val limit = com.jarvis.assistant.util.SpeechRecognizerFactory.candidates(requireContext()).size.coerceAtLeast(1) + 1
@@ -1314,7 +1448,6 @@ class ChatFragment : Fragment() {
                     if (voiceCommitted.isBlank()) {
                         restartRecognizer(150L)
                     } else {
-                        // The recognizer ended this phrase. Wait a moment in case the person keeps going, then send.
                         scheduleVoiceFinalize(1600L)
                         restartRecognizer(120L)
                     }
@@ -1342,7 +1475,6 @@ class ChatFragment : Fragment() {
                 putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2200L)
                 putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L)
                 putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 2500L)
-                // Newer Google recognizers add punctuation themselves when asked; older ones ignore this.
                 putExtra("android.speech.extra.ENABLE_FORMATTING", "quality")
                 putExtra("android.speech.extra.ENABLE_PUNCTUATION", true)
             }
@@ -1355,7 +1487,6 @@ class ChatFragment : Fragment() {
         }
     }
 
-    /** The person pressed the send button on the listening bar (or the mic again): stop listening and send what was heard. */
     private fun stopVoiceRecognitionAndSend() {
         if (!isVoiceListening || voicePolishing) return
         voiceFinishing = true
@@ -1366,11 +1497,9 @@ class ChatFragment : Fragment() {
             finishDictation()
             return
         }
-        // stopListening makes the recognizer hand back its last words; if it never does, send what we already have.
         scheduleVoiceFinalize(1500L)
     }
 
-    /** Cleans up what was heard (spelling, punctuation, grammar) and sends it as the message. */
     private fun finishDictation() {
         if (_binding == null || voicePolishing) return
         cancelVoiceFinalize()
@@ -1427,7 +1556,7 @@ class ChatFragment : Fragment() {
         wakePausedForMic = false
         val app = context?.applicationContext ?: return
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-            try { com.jarvis.assistant.background.JarvisConversationService.startWakeWordMonitoring(app) } catch (_: Throwable) {}
+            try { JarvisConversationService.startWakeWordMonitoring(app) } catch (_: Throwable) {}
         }, 900L)
     }
 
@@ -1435,36 +1564,32 @@ class ChatFragment : Fragment() {
         isVoiceListening = false
         micPulse?.cancel(); micPulse = null
         resumeWakeWordIfPaused()
-        if (_binding != null) {
-            binding.btnVoiceInput.scaleX = 1f
-            binding.btnVoiceInput.scaleY = 1f
-            val bar = binding.layoutVoiceListening
-            if (bar.visibility == View.VISIBLE && com.jarvis.assistant.ui.glass.GlassMode.enabled()) {
-                val d = resources.displayMetrics.density
-                bar.animate().cancel()
-                bar.animate().alpha(0f).scaleX(0.94f).scaleY(0.94f).translationY(10f * d).setDuration(220L)
-                    .withEndAction {
-                        if (_binding != null && !isVoiceListening) {
-                            bar.visibility = View.GONE
-                            bar.alpha = 1f; bar.scaleX = 1f; bar.scaleY = 1f; bar.translationY = 0f
-                        }
-                    }.start()
-            } else {
-                bar.visibility = View.GONE
-            }
-            binding.voiceWaveView.stop()
-            com.jarvis.assistant.ui.glass.DockPods.setGlow(binding.btnVoiceInput, false)
-            if (com.jarvis.assistant.ui.glass.GlassMode.plain()) {
-                binding.btnVoiceInput.background = ContextCompat.getDrawable(requireContext(), R.drawable.bg_chat_attach_button)
-                binding.btnVoiceInput.clearColorFilter()
-            }
+        val b = _binding ?: return
+        val ctx = context ?: return
+        b.btnVoiceInput.scaleX = 1f
+        b.btnVoiceInput.scaleY = 1f
+        val bar = b.layoutVoiceListening
+        if (bar.visibility == View.VISIBLE && com.jarvis.assistant.ui.glass.GlassMode.enabled()) {
+            val d = resources.displayMetrics.density
+            bar.animate().cancel()
+            bar.animate().alpha(0f).scaleX(0.94f).scaleY(0.94f).translationY(10f * d).setDuration(220L)
+                .withEndAction {
+                    if (_binding != null && !isVoiceListening) {
+                        bar.visibility = View.GONE
+                        bar.alpha = 1f; bar.scaleX = 1f; bar.scaleY = 1f; bar.translationY = 0f
+                    }
+                }.start()
+        } else {
+            bar.visibility = View.GONE
         }
+        b.voiceWaveView.stop()
+        com.jarvis.assistant.ui.glass.DockPods.setGlow(b.btnVoiceInput, false)
+        if (com.jarvis.assistant.ui.glass.GlassMode.plain()) {
+            b.btnVoiceInput.background = ContextCompat.getDrawable(ctx, R.drawable.bg_chat_attach_button)
+        }
+        b.btnVoiceInput.imageTintList = ColorStateList.valueOf(ChatThemeColors.textSecondary(ctx))
     }
 
-    /**
-     * Carries the chat down to the newest words with a decelerating glide. Far away, it first hops to just above the end
-     * (a long smooth scroll through many messages would be slow and janky) and glides the last stretch.
-     */
     private fun glideToBottom() {
         val b = _binding ?: return
         val rv = b.rvChatMessages
@@ -1485,7 +1610,6 @@ class ChatFragment : Fragment() {
 
     private var jumpShown = false
 
-    /** A round glass-style button that glides in when you have scrolled up and the chat is not following, and out again at the bottom. */
     private fun updateJumpButton() {
         val b = _binding ?: return
         val btn = b.btnJumpToLatest
@@ -1510,25 +1634,26 @@ class ChatFragment : Fragment() {
 
     private fun styleJumpButton() {
         val btn = _binding?.btnJumpToLatest ?: return
-        val light = try { com.jarvis.assistant.util.ThemeManager.isCurrentThemeLight() } catch (_: Throwable) { false }
+        val ctx = context ?: return
         val accent = activityAccent()
-        btn.background = android.graphics.drawable.GradientDrawable().apply {
-            shape = android.graphics.drawable.GradientDrawable.OVAL
-            setColor(if (light) 0xF2FFFFFF.toInt() else 0xF21B2230.toInt())
-            setStroke((1.2f * resources.displayMetrics.density).toInt(), androidx.core.graphics.ColorUtils.setAlphaComponent(accent, 150))
-        }
+        val fill = ColorUtils.setAlphaComponent(ChatThemeColors.sheetCardFillColor(ctx), 244)
+        btn.background = ChatThemeColors.circleDrawable(
+            context = ctx,
+            fillColor = fill,
+            strokeColor = ColorUtils.setAlphaComponent(accent, 165),
+            strokeWidthDp = 1.2f
+        )
         btn.imageTintList = ColorStateList.valueOf(accent)
     }
 
-    private fun activityAccent(): Int = try { ThemeManager.getThemeAccentColor() } catch (_: Exception) { Color.parseColor("#00E5FF") }
+    private fun activityAccent(): Int = context?.let { ChatThemeColors.accent(it) }
+        ?: try { ThemeManager.getThemeAccentColor() } catch (_: Exception) { 0xFF2F6BFF.toInt() }
 
-    /** The spinner, steps and progress Jarvis shows inside each message are read from the chat engine. */
     private fun setupInlineActivity() {
         chatAdapter.activityLookup = { turnId -> providerEngine.turnWork.get(turnId) }
         chatAdapter.activityAccent = { activityAccent() }
     }
 
-    /** Redraws just the activity block of a turn whenever its work changes, and keeps the newest line in view. */
     private suspend fun observeInlineActivity() {
         var previous: Map<String, com.jarvis.assistant.provider.TurnActivity> = emptyMap()
         providerEngine.turnWork.all.collect { now ->
@@ -1556,6 +1681,7 @@ class ChatFragment : Fragment() {
         cancelVoiceFinalize()
         voiceHandler.removeCallbacksAndMessages(null)
         voicePolishing = false
+        JarvisVoiceController.removeSpeakingStateListener(speakingListener)
         resumeWakeWordIfPaused()
         try {
             speechRecognizer?.destroy()

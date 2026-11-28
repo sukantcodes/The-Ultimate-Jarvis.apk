@@ -1,5 +1,6 @@
 package com.jarvis.assistant.ui.chat
 
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -7,29 +8,33 @@ import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.util.TypedValue
 import android.widget.Button
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.MediaController
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.VideoView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import com.jarvis.assistant.R
+import com.jarvis.assistant.ui.chat.liquid.LiquidPane
+import com.jarvis.assistant.util.ThemeManager
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Private, in-app attachment viewer. It never exposes the selected file through a public URI
- * and only opens files stored in this app's chat_attachments directory.
+ * Private, in-app attachment viewer. Synchronizes completely with the active JARVIS theme,
+ * handles edge-to-edge system insets cleanly, and never exposes the selected file via public URIs.
  */
 class ChatAttachmentPreviewActivity : AppCompatActivity() {
 
@@ -54,13 +59,39 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ThemeManager.applyTheme(this)
         setContentView(R.layout.activity_chat_attachment_preview)
+
+        val root = findViewById<View>(R.id.previewRoot)
+        ThemeManager.applyDynamicBackground(root)
+        val basePad = dp(14)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            v.setPadding(bars.left + basePad, bars.top + basePad, bars.right + basePad, bars.bottom + basePad)
+            insets
+        }
+
+        val header = findViewById<View>(R.id.previewHeader)
+        LiquidPane.ensure(header, LiquidPane.Kind.ASSISTANT, 22f)
         content = findViewById(R.id.previewContent)
+        LiquidPane.ensure(content, LiquidPane.Kind.INSET, 20f)
         pageControls = findViewById(R.id.pdfControls)
+        LiquidPane.ensure(pageControls, LiquidPane.Kind.PILL, 20f)
+
         pageLabel = findViewById(R.id.tvPdfPage)
         previousButton = findViewById(R.id.btnPdfPrevious)
         nextButton = findViewById(R.id.btnPdfNext)
-        findViewById<ImageButton>(R.id.btnPreviewClose).setOnClickListener { finish() }
+        val accent = ChatThemeColors.accent(this)
+        val onAccent = ChatThemeColors.onColor(accent)
+        for (btn in listOf(previousButton, nextButton)) {
+            btn.backgroundTintList = ColorStateList.valueOf(accent)
+            btn.setTextColor(onAccent)
+        }
+
+        findViewById<ImageButton>(R.id.btnPreviewClose).apply {
+            imageTintList = ColorStateList.valueOf(ChatThemeColors.textPrimary(this@ChatAttachmentPreviewActivity))
+            setOnClickListener { finish() }
+        }
 
         val path = intent.getStringExtra(EXTRA_PATH).orEmpty()
         val name = intent.getStringExtra(EXTRA_NAME).orEmpty().ifBlank { "Attachment" }
@@ -164,7 +195,7 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
         content.removeAllViews()
         try {
             renderer.openPage(index).use { page ->
-                    val availableWidth = minOf(MAX_RENDER_WIDTH, resources.displayMetrics.widthPixels - dp(56)).coerceAtLeast(320)
+                val availableWidth = minOf(MAX_RENDER_WIDTH, resources.displayMetrics.widthPixels - dp(56)).coerceAtLeast(320)
                 val widthScale = availableWidth.toFloat() / page.width.toFloat()
                 val pixelBudgetScale = kotlin.math.sqrt(8_000_000.0 / (page.width.toDouble() * page.height.toDouble())).toFloat()
                 val scale = minOf(widthScale, pixelBudgetScale).coerceAtLeast(0.01f)

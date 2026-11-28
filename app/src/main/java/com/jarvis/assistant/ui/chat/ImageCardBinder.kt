@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Outline
 import android.graphics.Typeface
+import android.text.TextUtils
 import android.util.LruCache
 import android.util.TypedValue
 import android.view.Gravity
@@ -15,7 +16,8 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import com.jarvis.assistant.util.ThemeManager
+import com.jarvis.assistant.ui.chat.liquid.LiquidMotion
+import com.jarvis.assistant.ui.chat.liquid.LiquidPane
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -29,7 +31,7 @@ object ImageCardBinder {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount / 1024
     }
 
-    /** Shows [refs] in [container]. Does nothing when the same pictures are already shown. */
+    /** Shows [refs] in [container]. Does nothing when the same pictures and theme are already shown. */
     fun bind(container: LinearLayout, refs: List<ChatImageRef>, onOpen: (ChatImageRef) -> Unit, onEdit: (ChatImageRef) -> Unit) {
         if (refs.isEmpty()) {
             container.visibility = View.GONE
@@ -38,19 +40,18 @@ object ImageCardBinder {
             return
         }
         container.visibility = View.VISIBLE
-        val signature = refs.joinToString("|") { it.path }
+        val signature = refs.joinToString("|") { it.path } + "::" + ChatThemeColors.signature()
         if (container.tag == signature) return
         container.tag = signature
         container.removeAllViews()
         for (ref in refs) container.addView(card(container.context, ref, onOpen, onEdit))
     }
 
-    private fun accent(): Int = try { ThemeManager.getThemeAccentColor() } catch (_: Throwable) { 0xFF00E5FF.toInt() }
-
     private fun card(context: Context, ref: ChatImageRef, onOpen: (ChatImageRef) -> Unit, onEdit: (ChatImageRef) -> Unit): View {
         val d = context.resources.displayMetrics.density
         fun dp(v: Float) = (v * d).toInt()
         val file = File(ref.path)
+        val accent = ChatThemeColors.accent(context)
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10f) }
@@ -78,19 +79,23 @@ object ImageCardBinder {
         }
         fun button(label: String, onClick: (View) -> Unit) = TextView(context).apply {
             text = label
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(accent())
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTypeface(com.jarvis.assistant.util.JarvisFonts.bold, Typeface.BOLD)
+            setTextColor(accent)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER
             minHeight = dp(44f)
             minimumWidth = dp(44f)
-            background = Glass.inset(context, 14f)
+            setPadding(dp(6f), 0, dp(6f), 0)
+            background = LiquidPane.make(context, LiquidPane.Kind.INSET, 14f)
+            LiquidMotion.pressFeel(this)
             isClickable = true
             isFocusable = true
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6f) }
             setOnClickListener(onClick)
         }
-        row.addView(button("⬇  Download") {
+        row.addView(button("⬇  Save") {
             if (ImageExporter.saveToGallery(context, file) != null) Toast.makeText(context, "Saved to Pictures/JARVIS", Toast.LENGTH_SHORT).show()
             else Toast.makeText(context, "Couldn't save this picture", Toast.LENGTH_SHORT).show()
         })

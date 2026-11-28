@@ -25,10 +25,13 @@ class ChatAdapter : ListAdapter<ChatTurn, ChatAdapter.ChatViewHolder>(DiffCallba
 
     class ChatViewHolder(private val binding: ItemChatTurnBinding) : RecyclerView.ViewHolder(binding.root) {
         fun bind(turn: ChatTurn) {
+            val ctx = binding.root.context
             binding.tvTimestamp.text = turn.formattedTime
             binding.tvUserTranscript.text = turn.userTranscript
             binding.tvJarvisResponse.text = MarkdownRenderer.render(
-                turn.jarvisResponse, binding.root.resources.displayMetrics.density
+                turn.jarvisResponse,
+                binding.root.resources.displayMetrics.density,
+                AnswerPalette.forKey(turn.id, ctx)
             )
         }
     }

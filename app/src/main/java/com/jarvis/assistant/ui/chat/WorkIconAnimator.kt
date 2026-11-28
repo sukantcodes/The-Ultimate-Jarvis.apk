@@ -1,7 +1,7 @@
 package com.jarvis.assistant.ui.chat
 
+import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.Color
 import android.view.View
 import android.view.animation.AlphaAnimation
 import android.view.animation.Animation
@@ -12,13 +12,13 @@ import android.view.animation.RotateAnimation
 import android.view.animation.ScaleAnimation
 import android.view.animation.TranslateAnimation
 import android.widget.ImageView
-import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import com.jarvis.assistant.R
 
 object WorkIconAnimator {
 
     /**
-     * Applies the distinct Claude-style work icon and reactive animation to the target ImageView.
+     * Applies the distinct reactive work icon, theme-synchronized oval frame, and animation to the target ImageView.
      */
     fun applyWorkAnimation(
         iconView: ImageView,
@@ -31,10 +31,10 @@ object WorkIconAnimator {
         frameView?.clearAnimation()
 
         if (isWriting) {
-            val dynamicColor = type.getDynamicColor()
+            val dynamicColor = type.getDynamicColor(context)
             iconView.setImageResource(type.iconRes)
             iconView.imageTintList = ColorStateList.valueOf(dynamicColor)
-            frameView?.background = ContextCompat.getDrawable(context, R.drawable.bg_work_icon_frame)
+            frameView?.background = frameDrawable(context, dynamicColor)
 
             val anim: Animation = when (type) {
                 WorkActionType.FILE_CREATE -> {
@@ -122,7 +122,7 @@ object WorkIconAnimator {
 
             iconView.startAnimation(anim)
 
-            val framePulse = AlphaAnimation(0.5f, 1.0f).apply {
+            val framePulse = AlphaAnimation(0.55f, 1.0f).apply {
                 duration = 800
                 repeatMode = Animation.REVERSE
                 repeatCount = Animation.INFINITE
@@ -130,11 +130,10 @@ object WorkIconAnimator {
             frameView?.startAnimation(framePulse)
 
         } else {
-            // Completed state
-            val successColor = try { com.jarvis.assistant.util.ThemeManager.getThemeSuccessColor() } catch (_: Exception) { Color.parseColor("#00E676") }
+            val successColor = ChatThemeColors.success(context)
             iconView.setImageResource(R.drawable.ic_work_check)
             iconView.imageTintList = ColorStateList.valueOf(successColor)
-            frameView?.background = ContextCompat.getDrawable(context, R.drawable.bg_work_icon_frame_done)
+            frameView?.background = frameDrawable(context, successColor)
 
             val popAnim = ScaleAnimation(
                 0.5f, 1.0f, 0.5f, 1.0f,
@@ -147,4 +146,12 @@ object WorkIconAnimator {
             iconView.startAnimation(popAnim)
         }
     }
+
+    private fun frameDrawable(context: Context, color: Int) =
+        ChatThemeColors.circleDrawable(
+            context = context,
+            fillColor = ColorUtils.setAlphaComponent(color, if (ChatThemeColors.isLight(context)) 32 else 28),
+            strokeColor = ColorUtils.setAlphaComponent(color, 110),
+            strokeWidthDp = 1f
+        )
 }

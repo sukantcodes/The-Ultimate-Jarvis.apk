@@ -1,5 +1,6 @@
 package com.jarvis.assistant.ui.chat
 
+import android.content.Context
 import android.graphics.Color
 import androidx.annotation.ColorInt
 import androidx.annotation.DrawableRes
@@ -55,7 +56,15 @@ enum class WorkActionType(
         doneBadgeText = { target -> if (target.isNotBlank()) "✓ Completed $target" else "✓ Code ready" }
     );
 
-    fun getDynamicColor(): Int {
+    fun getDynamicColor(context: Context? = null): Int {
+        if (context != null) {
+            return when (this) {
+                FILE_CREATE, CODE_SYNTHESIS, FILE_READ -> ChatThemeColors.accent(context)
+                TERMINAL -> ChatThemeColors.secondary(context)
+                FILE_EDIT -> ChatThemeColors.warning(context)
+                WEB_SEARCH -> ChatThemeColors.success(context)
+            }
+        }
         return try {
             when (this) {
                 FILE_CREATE, CODE_SYNTHESIS, FILE_READ -> com.jarvis.assistant.util.ThemeManager.getThemeAccentColor()

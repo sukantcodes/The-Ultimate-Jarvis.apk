@@ -2,19 +2,15 @@ package com.jarvis.assistant.ui.chat
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader
-import android.graphics.Typeface
 import android.provider.Settings
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.View
-import androidx.core.content.ContextCompat
-import com.jarvis.assistant.R
 import com.jarvis.assistant.ui.chat.liquid.LiquidMath
 import kotlin.math.max
 import kotlin.math.min
@@ -23,7 +19,7 @@ import kotlin.math.sin
 /**
  * "Replying" indicator: three liquid-glass beads that ride a travelling wave, followed by a shimmering status word
  * and elapsed seconds, e.g. `Thinking…  4s`. One canvas view, no allocation per frame.
- * Honors the system "remove animations" setting (draws a single static frame).
+ * Only animates while attached and visible (`isShown`), and honors the system "remove animations" setting.
  */
 class ThinkingIndicatorView @JvmOverloads constructor(
     context: Context,
@@ -34,9 +30,9 @@ class ThinkingIndicatorView @JvmOverloads constructor(
     var startTimeMs: Long = System.currentTimeMillis()
 
     private val density = resources.displayMetrics.density
-    private val accent = resolveColor(R.attr.themeAccent, Color.rgb(64, 160, 255))
-    private val highlight = resolveColor(R.attr.themeTextPrimary, Color.LTGRAY)
-    private val baseText = resolveColor(R.attr.themeTextSecondary, Color.GRAY)
+    private var accent = ChatThemeColors.accent(context)
+    private var highlight = ChatThemeColors.textPrimary(context)
+    private var baseText = ChatThemeColors.textSecondary(context)
     private val verbs = arrayOf("Thinking", "Reasoning", "Working it out", "Drafting", "Polishing")
 
     private val beadPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -55,6 +51,7 @@ class ThinkingIndicatorView @JvmOverloads constructor(
     private var haloKey = 0f
     private val shimmerMatrix = Matrix()
     private var shimmer: LinearGradient? = null
+    private var shimmerWidth = 0f
     private var running = false
     private var reduced = false
     private var t0 = 0L
@@ -65,39 +62,79 @@ class ThinkingIndicatorView @JvmOverloads constructor(
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
     }
 
-    private fun resolveColor(attr: Int, fallback: Int): Int {
-        val v = TypedValue()
-        if (!context.theme.resolveAttribute(attr, v, true)) return fallback
-        return if (v.resourceId != 0) {
-            try { ContextCompat.getColor(context, v.resourceId) } catch (_: Exception) { v.data }
-        } else v.data
+    fun refreshColors() {
+        val nextAccent = ChatThemeColors.accent(context)
+        val nextHighlight = ChatThemeColors.textPrimary(context)
+        val nextBase = ChatThemeColors.textSecondary(context)
+        if (nextAccent != accent || nextHighlight != highlight || nextBase != baseText) {
+            accent = nextAccent
+            highlight = nextHighlight
+            baseText = nextBase
+            halo = null
+            shimmer = null
+            textPaint.color = baseText
+            invalidate()
+        }
     }
 
     private val frame = object : Runnable {
         override fun run() {
-            if (!running) return
+            if (!running || !isAttachedToWindow || !isShown) {
+                running = false
+                return
+            }
             now = System.currentTimeMillis()
             invalidate()
             postOnAnimation(this)
         }
     }
 
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
+    private fun syncRunning() {
+        if (!isAttachedToWindow || !isShown) {
+            stop()
+            return
+        }
+        refreshColors()
         reduced = try {
             Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         } catch (_: Exception) { false }
+        if (t0 == 0L) t0 = System.currentTimeMillis()
+        now = System.currentTimeMillis()
+        if (reduced) {
+            stop()
+            invalidate()
+            return
+        }
+        if (!running) {
+            running = true
+            postOnAnimation(frame)
+        }
+    }
+
+    private fun stop() {
+        running = false
+        removeCallbacks(frame)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
         t0 = System.currentTimeMillis()
-        now = t0
-        if (reduced) { invalidate(); return }
-        running = true
-        postOnAnimation(frame)
+        syncRunning()
     }
 
     override fun onDetachedFromWindow() {
-        running = false
-        removeCallbacks(frame)
+        stop()
         super.onDetachedFromWindow()
+    }
+
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (isVisible) syncRunning() else stop()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (isShown) syncRunning() else stop()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -107,7 +144,7 @@ class ThinkingIndicatorView @JvmOverloads constructor(
     }
 
     override fun onDraw(canvas: Canvas) {
-        val t = (now - t0).toFloat()
+        val t = (now - t0).toFloat().coerceAtLeast(0f)
         val cy = height / 2f
         val beadR = 4.4f * density
         val gap = 13f * density
@@ -150,7 +187,6 @@ class ThinkingIndicatorView @JvmOverloads constructor(
 
         // Status word with a light band sweeping across it.
         val verb = verbs[((t / 2400f).toInt()) % verbs.size]
-        // Each word fades and slides in, holds, then fades out before the next one, instead of switching abruptly.
         val phase = t % 2400f
         val wordAlpha = if (reduced) 1f else min(1f, min(phase / 280f, (2400f - phase) / 280f)).coerceIn(0f, 1f)
         val wordDrop = (1f - wordAlpha) * 5f * density * (if (phase < 1200f) 1f else -1f)
@@ -181,6 +217,4 @@ class ThinkingIndicatorView @JvmOverloads constructor(
         textPaint.alpha = (255 * wordAlpha * intro2).toInt()
         canvas.drawText(label, x, min(y, height.toFloat()) + wordDrop, textPaint)
     }
-
-    private var shimmerWidth = 0f
 }

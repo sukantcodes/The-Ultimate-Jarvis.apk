@@ -8,75 +8,83 @@
     android:layout_marginTop="10dp"
     android:layout_marginBottom="6dp">
 
-    <!-- Header bar -->
+    <!-- Header bar: two-line title + status on left so long filenames never vanish on narrow screens; 44dp actions on right -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="52dp"
+        android:layout_height="wrap_content"
+        android:minHeight="56dp"
         android:orientation="horizontal"
         android:gravity="center_vertical"
         android:paddingStart="10dp"
-        android:paddingEnd="8dp">
+        android:paddingEnd="6dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp">
 
         <!-- Claude-style reactive animated icon frame -->
         <FrameLayout
             android:id="@+id/flCardIconContainer"
-            android:layout_width="30dp"
-            android:layout_height="30dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
             android:background="@drawable/bg_work_icon_frame"
             android:layout_marginEnd="10dp">
 
             <ImageView
                 android:id="@+id/ivCardIcon"
-                android:layout_width="15dp"
-                android:layout_height="15dp"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
                 android:layout_gravity="center"
                 android:src="@drawable/ic_work_file_create"
-                app:tint="#00E5FF"
+                app:tint="?attr/themeAccent"
                 android:importantForAccessibility="no" />
         </FrameLayout>
 
-        <TextView
-            android:id="@+id/tvCardLanguage"
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:maxLines="1"
-            android:ellipsize="end"
-            android:text="CODE"
-            android:textColor="?attr/themeTextPrimary"
-            android:textSize="14sp"
-            android:fontFamily="@font/jarvis_sans_medium" />
+            android:orientation="vertical"
+            android:layout_marginEnd="6dp">
 
-        <TextView
-            android:id="@+id/tvWritingStatus"
-            android:layout_width="wrap_content"
-            android:layout_height="22dp"
-            android:layout_marginStart="4dp"
-            android:maxWidth="120dp"
-            android:maxLines="1"
-            android:ellipsize="end"
-            android:gravity="center"
-            android:paddingStart="6dp"
-            android:paddingEnd="6dp"
-            android:background="@drawable/bg_code_writing_badge"
-            android:text="✦ Writing code…"
-            android:textColor="?attr/themeAccent"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
+            <TextView
+                android:id="@+id/tvCardLanguage"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:text="CODE"
+                android:textColor="?attr/themeTextPrimary"
+                android:textSize="14sp"
+                android:fontFamily="@font/jarvis_sans_medium" />
 
-        <!-- Down arrow / Tag toggle button -->
+            <TextView
+                android:id="@+id/tvWritingStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:gravity="center_vertical"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:background="@drawable/bg_code_writing_badge"
+                android:text="✦ Writing code…"
+                android:textColor="?attr/themeAccent"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- Toggle preview -->
         <LinearLayout
             android:id="@+id/btnToggleMiniTerminal"
-            android:layout_width="wrap_content"
-            android:layout_height="32dp"
-            android:minWidth="32dp"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:minWidth="44dp"
+            android:minHeight="44dp"
             android:orientation="horizontal"
             android:gravity="center"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
-            android:layout_marginStart="6dp"
-            android:layout_marginEnd="2dp"
             android:contentDescription="Show or hide the code window"
             android:clickable="true"
             android:focusable="true">
@@ -93,10 +101,10 @@
 
         <ImageView
             android:id="@+id/btnCardCopy"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:layout_marginStart="6dp"
-            android:padding="8dp"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:padding="13dp"
+            android:scaleType="centerInside"
             android:src="@drawable/ic_cc_copy"
             app:tint="?attr/themeTextMuted"
             android:contentDescription="Copy code"
@@ -105,9 +113,8 @@
 
         <TextView
             android:id="@+id/btnCardExpand"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:layout_marginStart="6dp"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
             android:gravity="center"
             android:text="↗"
             android:textColor="?attr/themeAccent"
@@ -131,35 +138,38 @@
         android:layout_marginBottom="8dp"
         android:visibility="visible">
 
-        <!-- Mini Terminal Top Bar with macOS/Terminal dots -->
+        <!-- Mini Terminal Top Bar -->
         <LinearLayout
+            android:id="@+id/layoutTerminalHeaderBar"
             android:layout_width="match_parent"
-            android:layout_height="22dp"
+            android:layout_height="wrap_content"
+            android:minHeight="26dp"
             android:orientation="horizontal"
             android:gravity="center_vertical"
-            android:background="#0F1420"
             android:paddingStart="10dp"
-            android:paddingEnd="10dp">
+            android:paddingEnd="10dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp">
 
             <View
+                android:id="@+id/dotTerminal1"
                 android:layout_width="7dp"
                 android:layout_height="7dp"
-                android:background="@drawable/bg_chat_status"
-                android:backgroundTint="#FF5F56" />
+                android:background="@drawable/bg_chat_status" />
 
             <View
-                android:layout_width="7dp"
-                android:layout_height="7dp"
-                android:layout_marginStart="4dp"
-                android:background="@drawable/bg_chat_status"
-                android:backgroundTint="#FFBD2E" />
-
-            <View
+                android:id="@+id/dotTerminal2"
                 android:layout_width="7dp"
                 android:layout_height="7dp"
                 android:layout_marginStart="4dp"
-                android:background="@drawable/bg_chat_status"
-                android:backgroundTint="#27C93F" />
+                android:background="@drawable/bg_chat_status" />
+
+            <View
+                android:id="@+id/dotTerminal3"
+                android:layout_width="7dp"
+                android:layout_height="7dp"
+                android:layout_marginStart="4dp"
+                android:background="@drawable/bg_chat_status" />
 
             <TextView
                 android:id="@+id/tvTerminalTitle"
@@ -167,8 +177,10 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:layout_marginStart="8dp"
+                android:maxLines="1"
+                android:ellipsize="end"
                 android:text="terminal ~/workspace"
-                android:textColor="#78909C"
+                android:textColor="?attr/themeTextMuted"
                 android:textSize="12sp"
                 android:fontFamily="@font/jarvis_mono" />
         </LinearLayout>
@@ -181,13 +193,13 @@
             android:paddingStart="10dp"
             android:paddingEnd="10dp"
             android:paddingTop="6dp"
-            android:paddingBottom="6dp">
+            android:paddingBottom="8dp">
 
             <TextView
                 android:id="@+id/tvPreviewLineNumbers"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="#455A64"
+                android:textColor="?attr/themeTextMuted"
                 android:fontFamily="@font/jarvis_mono"
                 android:textSize="@dimen/chat_code_text"
                 android:lineSpacingExtra="3dp"
@@ -196,9 +208,10 @@
 
             <TextView
                 android:id="@+id/tvPreviewCode"
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:textColor="#CFD8DC"
+                android:layout_weight="1"
+                android:textColor="?attr/themeTextPrimary"
                 android:fontFamily="@font/jarvis_mono"
                 android:textSize="@dimen/chat_code_text"
                 android:lineSpacingExtra="3dp"
@@ -211,11 +224,11 @@
         android:id="@+id/tvCardBottomHint"
         android:visibility="gone"
         android:layout_width="match_parent"
-        android:layout_height="24dp"
+        android:layout_height="wrap_content"
+        android:minHeight="24dp"
         android:gravity="center"
-        android:background="#0A0E17"
         android:text="Tap tag to toggle mini window · Open ↗ for fullscreen viewer"
-        android:textColor="#78909C"
+        android:textColor="?attr/themeTextMuted"
         android:textSize="12sp"
         android:textStyle="bold"
         android:letterSpacing="0.04" />

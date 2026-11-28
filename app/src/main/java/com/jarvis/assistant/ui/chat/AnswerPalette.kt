@@ -1,5 +1,6 @@
 package com.jarvis.assistant.ui.chat
 
+import android.content.Context
 import android.graphics.Color
 import androidx.core.graphics.ColorUtils
 import com.jarvis.assistant.util.ThemeManager
@@ -12,25 +13,36 @@ import kotlin.math.abs
  */
 object AnswerPalette {
 
-    class Palette(val accent: Int, val accent2: Int, val emphasis: Int, val variant: Int)
+    class Palette(
+        val accent: Int,
+        val accent2: Int,
+        val emphasis: Int,
+        val variant: Int,
+        val muted: Int = 0xFF90A4AE.toInt(),
+        val success: Int = 0xFF00E676.toInt()
+    )
 
-    fun forKey(key: String): Palette {
-        val base = try { ThemeManager.getThemeAccentColor() } catch (_: Throwable) { 0xFF00E5FF.toInt() }
-        val second = try { ThemeManager.getThemeSecondaryColor() } catch (_: Throwable) { 0xFFA78BFA.toInt() }
-        val light = try { ThemeManager.isCurrentThemeLight() } catch (_: Throwable) { false }
+    fun forKey(key: String, context: Context? = null): Palette {
+        val base = if (context != null) ChatThemeColors.accent(context) else try { ThemeManager.getThemeAccentColor() } catch (_: Throwable) { 0xFF00E5FF.toInt() }
+        val second = if (context != null) ChatThemeColors.secondary(context) else try { ThemeManager.getThemeSecondaryColor() } catch (_: Throwable) { 0xFFA78BFA.toInt() }
+        val light = if (context != null) ChatThemeColors.isLight(context) else try { ThemeManager.isCurrentThemeLight() } catch (_: Throwable) { false }
+        val muted = if (context != null) ChatThemeColors.textSecondary(context) else if (light) Color.rgb(71, 85, 105) else Color.rgb(148, 163, 184)
+        val success = if (context != null) ChatThemeColors.success(context) else try { ThemeManager.getThemeSuccessColor() } catch (_: Throwable) { 0xFF00E676.toInt() }
         val h = abs(key.hashCode())
-        val shift = (h % 6) * 46f            // six distinct colour families, always from the theme's own hues
+        val shift = (h % 6) * 46f
         val variant = (h / 6) % 3
         val a = tune(base, shift, light)
         val b = tune(second, shift * 0.5f + 40f, light)
         val emphasis = tune(second, shift + 150f, light, boost = true)
-        return Palette(a, b, emphasis, variant)
+        return Palette(a, b, emphasis, variant, muted, success)
     }
 
-    fun themed(accent: Int): Palette {
-        val light = try { ThemeManager.isCurrentThemeLight() } catch (_: Throwable) { false }
-        val second = try { ThemeManager.getThemeSecondaryColor() } catch (_: Throwable) { accent }
-        return Palette(accent, tune(second, 0f, light), tune(second, 150f, light, boost = true), 0)
+    fun themed(accent: Int, context: Context? = null): Palette {
+        val light = if (context != null) ChatThemeColors.isLight(context) else try { ThemeManager.isCurrentThemeLight() } catch (_: Throwable) { false }
+        val second = if (context != null) ChatThemeColors.secondary(context) else try { ThemeManager.getThemeSecondaryColor() } catch (_: Throwable) { accent }
+        val muted = if (context != null) ChatThemeColors.textSecondary(context) else if (light) Color.rgb(71, 85, 105) else Color.rgb(148, 163, 184)
+        val success = if (context != null) ChatThemeColors.success(context) else try { ThemeManager.getThemeSuccessColor() } catch (_: Throwable) { 0xFF00E676.toInt() }
+        return Palette(accent, tune(second, 0f, light), tune(second, 150f, light, boost = true), 0, muted, success)
     }
 
     private fun tune(color: Int, shift: Float, light: Boolean, boost: Boolean = false): Int {

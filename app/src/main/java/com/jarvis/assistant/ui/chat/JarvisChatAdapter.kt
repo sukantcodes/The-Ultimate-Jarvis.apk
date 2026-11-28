@@ -3,6 +3,9 @@ package com.jarvis.assistant.ui.chat
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.res.ColorStateList
+import android.os.Handler
+import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -13,6 +16,7 @@ import java.util.Locale
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import com.jarvis.assistant.R
 import com.jarvis.assistant.data.model.ChatTurn
 import com.jarvis.assistant.databinding.ItemNairaChatMessageBinding
 import com.jarvis.assistant.databinding.LayoutCodeArtifactCardBinding
@@ -31,7 +35,10 @@ class JarvisChatAdapter(
     private var speechEngine: TextToSpeech? = null
     private var speechReady = false
     @Volatile private var speaking = false
+    private var speakingTurnId: String? = null
     private var pendingSpeech = ""
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var lastThemeSignature: String = ChatThemeColors.signature()
 
     fun release() {
         stopSpeaking()
@@ -39,19 +46,43 @@ class JarvisChatAdapter(
         speechEngine = null
         speechReady = false
         pendingSpeech = ""
+        mainHandler.removeCallbacksAndMessages(null)
+    }
+
+    /** Re-binds visible rows when the theme or Liquid Glass strength changes without an activity restart. */
+    fun refreshTheme() {
+        val sig = ChatThemeColors.signature()
+        if (sig != lastThemeSignature) {
+            lastThemeSignature = sig
+            notifyDataSetChanged()
+        }
     }
 
     fun isSpeaking(): Boolean = speaking
 
     fun stopSpeaking() {
+        val prevTurnId = speakingTurnId
+        speakingTurnId = null
         if (speaking) {
             speechEngine?.stop()
             speaking = false
             onSpeakingStateChanged?.invoke(false)
         }
+        if (prevTurnId != null) notifySpeakButtonUpdate(prevTurnId)
+    }
+
+    private fun notifySpeakButtonUpdate(turnId: String) {
+        mainHandler.post {
+            val pos = currentList.indexOfFirst { it.id == turnId }
+            if (pos >= 0) notifyItemChanged(pos, PAYLOAD_SPEAK_STATE)
+        }
     }
 
     fun speakResponse(context: Context, rawText: String, autoTriggered: Boolean = false) {
+        speakResponseForTurn(context, null, rawText, autoTriggered)
+    }
+
+    private fun speakResponseForTurn(context: Context, turnId: String?, rawText: String, autoTriggered: Boolean = false) {
         val text = ChatImageRefs.forSpeech(rawText)
         val cleanedText = if (autoTriggered) {
             val stripped = text
@@ -65,9 +96,14 @@ class JarvisChatAdapter(
         }
 
         if (speaking) {
+            val sameTurn = turnId != null && turnId == speakingTurnId
             stopSpeaking()
-            return
+            if (sameTurn || turnId == null) return
         }
+
+        val prevTurnId = speakingTurnId
+        speakingTurnId = turnId
+        if (prevTurnId != null && prevTurnId != turnId) notifySpeakButtonUpdate(prevTurnId)
 
         if (speechEngine == null) {
             pendingSpeech = cleanedText
@@ -80,14 +116,21 @@ class JarvisChatAdapter(
                             override fun onStart(utteranceId: String?) {
                                 speaking = true
                                 onSpeakingStateChanged?.invoke(true)
+                                speakingTurnId?.let { notifySpeakButtonUpdate(it) }
                             }
                             override fun onDone(utteranceId: String?) {
+                                val doneId = speakingTurnId
                                 speaking = false
+                                speakingTurnId = null
                                 onSpeakingStateChanged?.invoke(false)
+                                if (doneId != null) notifySpeakButtonUpdate(doneId)
                             }
                             override fun onError(utteranceId: String?) {
+                                val errId = speakingTurnId
                                 speaking = false
+                                speakingTurnId = null
                                 onSpeakingStateChanged?.invoke(false)
+                                if (errId != null) notifySpeakButtonUpdate(errId)
                             }
                         })
                         val languageResult = engine.setLanguage(Locale.getDefault())
@@ -99,6 +142,7 @@ class JarvisChatAdapter(
                         if (queued.isNotBlank()) speakNow(queued)
                     }
                 } else {
+                    speakingTurnId = null
                     Toast.makeText(context, "Text-to-speech is unavailable on this device.", Toast.LENGTH_SHORT).show()
                 }
             }
@@ -109,19 +153,21 @@ class JarvisChatAdapter(
         }
     }
 
-    private fun speak(context: Context, text: String) {
-        speakResponse(context, text, autoTriggered = false)
+    private fun speak(context: Context, turnId: String, text: String) {
+        speakResponseForTurn(context, turnId, text, autoTriggered = false)
     }
 
     private fun speakNow(text: String) {
         speechEngine?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis-chat-response")
         speaking = true
         onSpeakingStateChanged?.invoke(true)
+        speakingTurnId?.let { notifySpeakButtonUpdate(it) }
     }
 
     companion object DiffCallback : DiffUtil.ItemCallback<ChatTurn>() {
         const val PAYLOAD_RESPONSE_UPDATE = "PAYLOAD_RESPONSE_UPDATE"
         const val PAYLOAD_ACTIVITY = "PAYLOAD_ACTIVITY"
+        const val PAYLOAD_SPEAK_STATE = "PAYLOAD_SPEAK_STATE"
 
         override fun areItemsTheSame(oldItem: ChatTurn, newItem: ChatTurn): Boolean = oldItem.id == newItem.id
         override fun areContentsTheSame(oldItem: ChatTurn, newItem: ChatTurn): Boolean = oldItem == newItem
@@ -146,6 +192,11 @@ class JarvisChatAdapter(
         holder.bind(getItem(position))
     }
 
+    override fun onViewRecycled(holder: MessageViewHolder) {
+        holder.recycle()
+        super.onViewRecycled(holder)
+    }
+
     /** Looks up what Jarvis did for a turn (set by the ChatBox from the chat engine). */
     var activityLookup: ((String) -> com.jarvis.assistant.provider.TurnActivity?)? = null
 
@@ -159,12 +210,11 @@ class JarvisChatAdapter(
     }
 
     override fun onBindViewHolder(holder: MessageViewHolder, position: Int, payloads: MutableList<Any>) {
-        if (payloads.contains(PAYLOAD_ACTIVITY)) {
-            holder.bindActivity(getItem(position))
-        } else if (payloads.contains(PAYLOAD_RESPONSE_UPDATE)) {
-            holder.bindResponseUpdate(getItem(position))
-        } else {
-            super.onBindViewHolder(holder, position, payloads)
+        when {
+            payloads.contains(PAYLOAD_ACTIVITY) -> holder.bindActivity(getItem(position))
+            payloads.contains(PAYLOAD_RESPONSE_UPDATE) -> holder.bindResponseUpdate(getItem(position))
+            payloads.contains(PAYLOAD_SPEAK_STATE) -> holder.bindSpeakButton(getItem(position))
+            else -> super.onBindViewHolder(holder, position, payloads)
         }
     }
 
@@ -174,40 +224,50 @@ class JarvisChatAdapter(
 
         init {
             MarkdownRenderer.attachLinkTouch(binding.tvAssistantMessage)
-            // Long-press any message text to select and copy it (answers and your own messages).
             binding.tvAssistantMessage.setTextIsSelectable(true)
             binding.tvUserMessage.setTextIsSelectable(true)
             LiquidPane.ensure(binding.tvUserMessage, LiquidPane.Kind.USER, 24f)
             LiquidPane.ensure(binding.tvUserAttachment, LiquidPane.Kind.INSET, 18f)
             LiquidMotion.pressFeel(binding.tvUserAttachment)
-            // Copy / edit / read-aloud / save: each icon is its own 3D glass bubble with spring press and liquid ripple.
             val pods = com.jarvis.assistant.ui.glass.DockPods
             listOf(binding.btnUserEdit, binding.btnUserCopy, binding.btnAssistantCopy, binding.btnAssistantPlay, binding.btnAssistantSave)
                 .forEach { pods.install(it, heightDp = 38f, circle = true, group = "message") }
         }
 
-        /** Keeps the finished blocks of the streaming answer rendered, so each update only parses the block being written. */
         private val markdown = IncrementalMarkdown()
-
-        /** True between the first streamed words and the final bind of a turn; makes the orb swirl faster. */
         private var streamingNow = false
-
-        /** The slow band of light that keeps crossing the answer panel while the answer is being written. */
         private var writingGlint: LiquidPane.GlintHandle? = null
+        private val pendingActionReveals = ArrayList<Runnable>()
 
         private fun stopWritingGlint() {
             writingGlint?.stop()
             writingGlint = null
         }
 
-        /** Streamed updates are partial rebinds, so the end of an answer is noticed by the text going quiet. */
+        private fun cancelPendingActionReveals() {
+            for (r in pendingActionReveals) binding.root.removeCallbacks(r)
+            pendingActionReveals.clear()
+        }
+
+        fun recycle() {
+            binding.root.removeCallbacks(onQuiet)
+            cancelPendingActionReveals()
+            stopWritingGlint()
+            streamingNow = false
+            actionsHiddenFor = null
+            binding.inlineActivity.release()
+            val artifacts = binding.layoutAssistantArtifacts
+            for (i in 0 until artifacts.childCount) {
+                runCatching { CodeArtifactCardBinder.release(LayoutCodeArtifactCardBinding.bind(artifacts.getChildAt(i))) }
+            }
+        }
+
         private val onQuiet = Runnable {
             streamingNow = false
             stopWritingGlint()
             binding.orbAssistant.busy = binding.layoutThinking.visibility == View.VISIBLE
         }
 
-        /** The glass panel only shows when it has something inside, and the answer gets space above it only under the activity block. */
         private fun syncGlass() {
             val activityShown = binding.inlineActivity.visibility == View.VISIBLE
             val thinking = binding.layoutThinking.visibility == View.VISIBLE
@@ -222,18 +282,14 @@ class JarvisChatAdapter(
             }
         }
 
-        /**
-         * Fast partial rebind during streaming. Updates only the assistant text and hides the thinking
-         * indicator without touching user bubble, attachments, or triggering full view re-layouts.
-         */
         private var actionsHiddenFor: String? = null
 
         private fun assistantActions() = listOf(binding.btnAssistantCopy, binding.btnAssistantPlay, binding.btnAssistantSave)
 
-        /** While an answer is being written its action icons wait; they spring in one after another when it is done. */
         private fun hideActionsWhileWriting(turn: ChatTurn) {
-            if (!GlassMotion.animationsOn(binding.root) || actionsHiddenFor == turn.id.toString()) return
-            actionsHiddenFor = turn.id.toString()
+            if (!GlassMotion.animationsOn(binding.root) || actionsHiddenFor == turn.id) return
+            actionsHiddenFor = turn.id
+            cancelPendingActionReveals()
             for (v in assistantActions()) {
                 v.animate().cancel()
                 com.jarvis.assistant.ui.glass.ViewSprings.cancel(v)
@@ -244,20 +300,56 @@ class JarvisChatAdapter(
         }
 
         private fun settleActions(turn: ChatTurn) {
-            val reveal = actionsHiddenFor == turn.id.toString()
+            val reveal = actionsHiddenFor == turn.id
             actionsHiddenFor = null
+            cancelPendingActionReveals()
             assistantActions().forEachIndexed { i, v ->
                 v.animate().cancel()
                 if (reveal) {
-                    v.postDelayed({
+                    val r = Runnable {
+                        if (!v.isAttachedToWindow) return@Runnable
                         v.animate().alpha(1f).setDuration(220L).start()
                         com.jarvis.assistant.ui.glass.ViewSprings.pop(v, 0.6f, 1f, 480f, 0.5f)
-                    }, 70L * i)
+                    }
+                    pendingActionReveals.add(r)
+                    binding.root.postDelayed(r, 70L * i)
                 } else if (v.alpha != 1f || v.scaleX != 1f) {
                     com.jarvis.assistant.ui.glass.ViewSprings.cancel(v)
                     v.alpha = 1f; v.scaleX = 1f; v.scaleY = 1f
                 }
             }
+        }
+
+        fun bindSpeakButton(turn: ChatTurn) {
+            val ctx = binding.root.context
+            val isThisTurnSpeaking = speaking && speakingTurnId == turn.id
+            val tint = if (isThisTurnSpeaking) ChatThemeColors.accent(ctx) else ChatThemeColors.textMuted(ctx)
+            binding.btnAssistantPlay.setImageResource(if (isThisTurnSpeaking) R.drawable.ic_cc_stop else R.drawable.ic_cc_volume)
+            binding.btnAssistantPlay.imageTintList = ColorStateList.valueOf(tint)
+            com.jarvis.assistant.ui.glass.DockPods.setGlow(binding.btnAssistantPlay, isThisTurnSpeaking)
+        }
+
+        private fun applyMessageTheme() {
+            val ctx = binding.root.context
+            binding.layoutAssistantGlass.refreshTheme()
+            binding.orbAssistant.refreshTheme()
+            binding.thinkingIndicator.refreshColors()
+            LiquidPane.ensure(binding.tvUserMessage, LiquidPane.Kind.USER, 24f)
+            LiquidPane.ensure(binding.tvUserAttachment, LiquidPane.Kind.INSET, 18f)
+
+            val userInk = LiquidPane.userTextColor(ctx)
+            binding.tvUserMessage.setTextColor(userInk)
+            binding.tvUserMessage.setLinkTextColor(userInk)
+            binding.tvUserAttachment.setTextColor(ChatThemeColors.textPrimary(ctx))
+
+            binding.tvAssistantName.setTextColor(ChatThemeColors.textSecondary(ctx))
+            binding.tvAssistantMessage.setTextColor(ChatThemeColors.textPrimary(ctx))
+
+            val mutedTint = ColorStateList.valueOf(ChatThemeColors.textMuted(ctx))
+            binding.btnUserEdit.imageTintList = mutedTint
+            binding.btnUserCopy.imageTintList = mutedTint
+            binding.btnAssistantCopy.imageTintList = mutedTint
+            binding.btnAssistantSave.imageTintList = mutedTint
         }
 
         fun bindResponseUpdate(turn: ChatTurn) {
@@ -270,13 +362,11 @@ class JarvisChatAdapter(
             renderAssistantContent(turn, isStreaming = true)
             syncGlass()
             if (binding.layoutAssistantContainer.visibility == View.VISIBLE && GlassMotion.animationsOn(binding.root)) {
-                // The first words come into focus on the glass; while the answer is written a slow band of light keeps crossing the panel.
                 if (firstText) LiquidMotion.focusIn(binding.layoutAssistantContainer)
                 if (writingGlint == null) writingGlint = try { LiquidPane.glintLoop(binding.layoutAssistantGlass) } catch (_: Throwable) { null }
             }
         }
 
-        /** Shows or updates the inline activity (spinner, steps, progress) for this turn. Returns true when it is shown. */
         fun bindActivity(turn: ChatTurn): Boolean {
             val activity = activityLookup?.invoke(turn.id)
             if (activity == null) {
@@ -290,7 +380,6 @@ class JarvisChatAdapter(
             return binding.inlineActivity.visibility == View.VISIBLE
         }
 
-        /** The word-by-word fade is decoration: if it ever fails the plain text is shown instead of closing the app. */
         private fun fade(rendered: CharSequence, streaming: Boolean): CharSequence = try {
             StreamFade.apply(binding.tvAssistantMessage, rendered, streaming)
         } catch (_: Throwable) {
@@ -298,10 +387,6 @@ class JarvisChatAdapter(
             rendered
         }
 
-        /**
-         * Sets the answer text. If a finished answer is re-bound with the very same text while the person is selecting it,
-         * the text is left alone, because setText would cancel their selection.
-         */
         private fun setAnswerText(rendered: CharSequence, streaming: Boolean) {
             val tv = binding.tvAssistantMessage
             if (!streaming && tv.hasSelection() && tv.text.toString() == rendered.toString()) return
@@ -316,9 +401,8 @@ class JarvisChatAdapter(
                 return
             }
             binding.layoutAssistantContainer.visibility = View.VISIBLE
-            binding.tvAssistantMessage.setLineSpacing(0f, 1.16f)   // airier lines read as organised paragraphs
+            binding.tvAssistantMessage.setLineSpacing(0f, 1.16f)
 
-            // Pictures Jarvis made are written into the answer as image lines; they are drawn as cards, the rest is text.
             val (rawResponse, pictures) = ChatImageRefs.extract(turn.jarvisResponse)
             try {
                 ImageCardBinder.bind(
@@ -335,6 +419,7 @@ class JarvisChatAdapter(
                 binding.btnAssistantSave.setOnClickListener { }
                 return
             }
+            val palette = AnswerPalette.forKey(turn.id, context)
             if (rawResponse.contains("```")) {
                 val parsed = CodeBlockParser.parse(rawResponse, isActivelyStreaming = isStreaming)
                 val textBuilder = StringBuilder()
@@ -349,7 +434,7 @@ class JarvisChatAdapter(
 
                 val rendered: CharSequence = try {
                     val text = textBuilder.toString().trim()
-                    if (text.isNotEmpty()) markdown.render(text, context.resources.displayMetrics.density, AnswerPalette.forKey(turn.id.toString()), isStreaming) else ""
+                    if (text.isNotEmpty()) markdown.render(text, context.resources.displayMetrics.density, palette, isStreaming) else ""
                 } catch (_: Throwable) {
                     textBuilder.toString()
                 }
@@ -364,6 +449,8 @@ class JarvisChatAdapter(
                 binding.layoutAssistantArtifacts.visibility = View.VISIBLE
                 val container = binding.layoutAssistantArtifacts
                 while (container.childCount > codeBlocks.size) {
+                    val removed = container.getChildAt(container.childCount - 1)
+                    runCatching { CodeArtifactCardBinder.release(LayoutCodeArtifactCardBinding.bind(removed)) }
                     container.removeViewAt(container.childCount - 1)
                 }
                 for (i in codeBlocks.indices) {
@@ -374,7 +461,6 @@ class JarvisChatAdapter(
                         val card = LayoutCodeArtifactCardBinding.inflate(LayoutInflater.from(context), container, false)
                         container.addView(card.root)
                         if (isStreaming && GlassMotion.animationsOn(card.root)) {
-                            // A code card that appears while the answer is written rises into place instead of popping in.
                             card.root.alpha = 0f
                             card.root.translationY = 12f * context.resources.displayMetrics.density
                             card.root.animate().alpha(1f).translationY(0f).setDuration(340L)
@@ -382,17 +468,21 @@ class JarvisChatAdapter(
                         }
                         card
                     }
-                    if (!isStreaming) { // a finished answer always shows its cards fully, even if an entrance was cut short
+                    if (!isStreaming) {
                         cardBinding.root.animate().cancel(); cardBinding.root.alpha = 1f; cardBinding.root.translationY = 0f
                     }
                     CodeArtifactCardBinder.bind(cardBinding, block.language, block.code, block.isWriting)
                 }
             } else {
                 binding.layoutAssistantArtifacts.visibility = View.GONE
-                binding.layoutAssistantArtifacts.removeAllViews()
+                val container = binding.layoutAssistantArtifacts
+                for (i in 0 until container.childCount) {
+                    runCatching { CodeArtifactCardBinder.release(LayoutCodeArtifactCardBinding.bind(container.getChildAt(i))) }
+                }
+                container.removeAllViews()
                 binding.tvAssistantMessage.visibility = View.VISIBLE
                 val rendered: CharSequence = try {
-                    markdown.render(rawResponse, context.resources.displayMetrics.density, AnswerPalette.forKey(turn.id.toString()), isStreaming)
+                    markdown.render(rawResponse, context.resources.displayMetrics.density, palette, isStreaming)
                 } catch (_: Throwable) {
                     rawResponse
                 }
@@ -401,15 +491,17 @@ class JarvisChatAdapter(
 
             binding.btnAssistantCopy.setOnClickListener { copyToClipboard(context, "Jarvis response", rawResponse) }
             binding.btnAssistantPlay.setOnClickListener {
-                try { speak(context, rawResponse) } catch (_: Exception) {
+                try { speak(context, turn.id, rawResponse) } catch (_: Exception) {
                     Toast.makeText(context, "Couldn't read this aloud", Toast.LENGTH_SHORT).show()
                 }
             }
             binding.btnAssistantSave.setOnClickListener { onSaveAssistantMessage?.invoke(rawResponse) }
+            bindSpeakButton(turn)
         }
 
         fun bind(turn: ChatTurn) {
             val context = binding.root.context
+            applyMessageTheme()
             val isLast = bindingAdapterPosition == itemCount - 1
             val pending = turn.jarvisResponse.isBlank() && turn.userTranscript.isNotBlank() &&
                 isLast && System.currentTimeMillis() - turn.timestamp < 180_000L
@@ -443,7 +535,6 @@ class JarvisChatAdapter(
             binding.root.removeCallbacks(onQuiet)
             streamingNow = false
             stopWritingGlint()
-            // A finished answer is always fully visible, even if a reveal was cut short by recycling or a fast rebind.
             binding.layoutAssistantContainer.animate().cancel()
             binding.layoutAssistantContainer.alpha = 1f
             binding.layoutAssistantContainer.translationY = 0f

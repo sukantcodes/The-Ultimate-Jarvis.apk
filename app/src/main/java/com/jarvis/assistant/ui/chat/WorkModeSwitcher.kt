@@ -9,9 +9,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
-import android.graphics.Typeface
 import android.util.AttributeSet
-import android.util.TypedValue
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
@@ -19,14 +17,12 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import androidx.core.graphics.ColorUtils
-import com.jarvis.assistant.R
 import com.jarvis.assistant.provider.ChatWorkMode
-import com.jarvis.assistant.util.ThemeManager
 import kotlin.math.abs
 import kotlin.math.min
 
 /**
- * The small glass mode selector in the ChatBox composer: Ask, Debug, Code, Develop.
+ * The glass mode selector in the ChatBox composer: Ask, Debug, Code, Develop.
  *
  * Four round glass segments sit in one glossy track. The chosen mode is a glowing pill that glides to its place with a
  * soft overshoot, squashes under the finger, and opens up to show its name while the others fold back to an icon.
@@ -47,6 +43,7 @@ class WorkModeSwitcher @JvmOverloads constructor(
     private val collapsedW = 34f * density
     private val gap = 3f * density
     private val glyph = 13f * density
+    private val edgePad = 5f * density
 
     private var selected = ChatWorkMode.DEFAULT.ordinal
     /** The pill's position as a fractional index; animates between segments. */
@@ -65,7 +62,11 @@ class WorkModeSwitcher @JvmOverloads constructor(
         textAlign = Paint.Align.CENTER
         textSize = glyph * 1.15f
     }
-    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
     private val labelWidths = FloatArray(modes.size) { labelPaint.measureText(modes[it].label.uppercase()) }
@@ -81,6 +82,10 @@ class WorkModeSwitcher @JvmOverloads constructor(
         isFocusable = true
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
         updateDescription()
+    }
+
+    fun refreshTheme() {
+        invalidate()
     }
 
     fun setMode(mode: ChatWorkMode, animate: Boolean) {
@@ -117,7 +122,7 @@ class WorkModeSwitcher @JvmOverloads constructor(
 
     private fun maxWidth(): Float {
         val widest = labelWidths.maxOrNull()!! + 6f * density
-        return collapsedW * modes.size + widest + gap * (modes.size - 1) + 4f * density
+        return collapsedW * modes.size + widest + gap * (modes.size - 1) + edgePad * 2f
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -135,14 +140,12 @@ class WorkModeSwitcher @JvmOverloads constructor(
 
     // ---- colour ---------------------------------------------------------------------------------------------
 
-    private fun modeColor(mode: ChatWorkMode): Int = try {
-        when (mode) {
-            ChatWorkMode.ASK -> ThemeManager.getThemeSuccessColor()
-            ChatWorkMode.DEBUG -> ThemeManager.getThemeWarningColor()
-            ChatWorkMode.CODE -> ThemeManager.getThemeSecondaryColor()
-            ChatWorkMode.DEVELOP -> ThemeManager.getThemeAccentColor()
-        }
-    } catch (_: Throwable) { Color.WHITE }
+    private fun modeColor(mode: ChatWorkMode): Int = when (mode) {
+        ChatWorkMode.ASK -> ChatThemeColors.success(context)
+        ChatWorkMode.DEBUG -> ChatThemeColors.warning(context)
+        ChatWorkMode.CODE -> ChatThemeColors.secondary(context)
+        ChatWorkMode.DEVELOP -> ChatThemeColors.accent(context)
+    }
 
     private fun pillColor(): Int {
         val a = position.coerceIn(0f, (modes.size - 1).toFloat())
@@ -151,29 +154,36 @@ class WorkModeSwitcher @JvmOverloads constructor(
         return ColorUtils.blendARGB(modeColor(modes[lo]), modeColor(modes[hi]), a - lo)
     }
 
-    private fun themeColor(attr: Int, fallback: Int): Int {
-        val tv = TypedValue()
-        return if (context.theme.resolveAttribute(attr, tv, true) && tv.type in TypedValue.TYPE_FIRST_COLOR_INT..TypedValue.TYPE_LAST_COLOR_INT) tv.data else fallback
-    }
-
     // ---- drawing --------------------------------------------------------------------------------------------
 
     override fun onDraw(canvas: Canvas) {
+        val light = ChatThemeColors.isLight(context)
+        val textPrimary = ChatThemeColors.textPrimary(context)
+        val textMuted = ChatThemeColors.textSecondary(context)
+        val borderColor = ChatThemeColors.cardBorder(context)
+
         val top = (height - trackH) / 2f
         val total = totalWidth()
-        val startX = width - total - 1f * density
-        val radius = trackH / 2f
+        val startX = (width - total - edgePad).coerceAtLeast(edgePad)
 
-        // Glass track.
-        rect.set(startX - 3f * density, top - 2f * density, startX + total + 3f * density, top + trackH + 2f * density)
-        fill.shader = LinearGradient(0f, rect.top, 0f, rect.bottom, 0x40FFFFFF, 0x12FFFFFF, Shader.TileMode.CLAMP)
+        // Glass track (padded cleanly inside view bounds so outer stroke and glow never clip).
+        rect.set(
+            (startX - 3f * density).coerceAtLeast(1f * density),
+            top - 2f * density,
+            (startX + total + 3f * density).coerceAtMost(width - 1f * density),
+            top + trackH + 2f * density
+        )
+        val trackTop = if (light) ColorUtils.setAlphaComponent(Color.WHITE, 170) else ColorUtils.setAlphaComponent(textPrimary, 46)
+        val trackBot = if (light) ColorUtils.setAlphaComponent(Color.WHITE, 95) else ColorUtils.setAlphaComponent(textPrimary, 16)
+        fill.shader = LinearGradient(0f, rect.top, 0f, rect.bottom, trackTop, trackBot, Shader.TileMode.CLAMP)
         canvas.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, fill)
         fill.shader = null
+
         stroke.strokeWidth = 1f * density
         stroke.shader = null
-        stroke.color = 0x99FFFFFF.toInt()
+        stroke.color = if (light) ColorUtils.setAlphaComponent(borderColor, 210) else ColorUtils.setAlphaComponent(textPrimary, 115)
         canvas.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, stroke)
-        stroke.color = ColorUtils.setAlphaComponent(modeColor(ChatWorkMode.DEFAULT), 0x30)
+        stroke.color = ColorUtils.setAlphaComponent(modeColor(ChatWorkMode.DEFAULT), 0x36)
         val inner = RectF(rect).apply { inset(1.2f * density, 1.2f * density) }
         canvas.drawRoundRect(inner, inner.height() / 2f, inner.height() / 2f, stroke)
 
@@ -192,37 +202,37 @@ class WorkModeSwitcher @JvmOverloads constructor(
 
         val color = pillColor()
         for (i in 3 downTo 1) {
-            glow.color = ColorUtils.setAlphaComponent(color, 16 + (3 - i) * 6)
-            val g = i * 2.4f * density
-            canvas.drawRoundRect(pill.left - g, pill.top - g * 0.6f, pill.right + g, pill.bottom + g * 0.9f, ph / 2f + g, ph / 2f + g, glow)
+            glow.color = ColorUtils.setAlphaComponent(color, 14 + (3 - i) * 6)
+            val g = i * 2.0f * density
+            canvas.drawRoundRect(pill.left - g, pill.top - g * 0.5f, pill.right + g, pill.bottom + g * 0.7f, ph / 2f + g, ph / 2f + g, glow)
         }
         fill.shader = LinearGradient(
             pill.left, pill.top, pill.right, pill.bottom,
-            ColorUtils.blendARGB(color, Color.WHITE, 0.28f), ColorUtils.blendARGB(color, Color.BLACK, 0.18f), Shader.TileMode.CLAMP
+            ColorUtils.blendARGB(color, Color.WHITE, 0.24f), ColorUtils.blendARGB(color, Color.BLACK, 0.16f), Shader.TileMode.CLAMP
         )
         canvas.drawRoundRect(pill, ph / 2f, ph / 2f, fill)
         // Gloss: a bright band across the upper half, and a faint light along the bottom edge.
-        fill.shader = LinearGradient(0f, pill.top, 0f, pill.centerY(), 0xA6FFFFFF.toInt(), 0x00FFFFFF, Shader.TileMode.CLAMP)
+        fill.shader = LinearGradient(0f, pill.top, 0f, pill.centerY(), 0x99FFFFFF.toInt(), 0x00FFFFFF, Shader.TileMode.CLAMP)
         val gloss = RectF(pill.left + 2.5f * density, pill.top + 1.5f * density, pill.right - 2.5f * density, pill.centerY())
         canvas.drawRoundRect(gloss, gloss.height() / 2f, gloss.height() / 2f, fill)
-        fill.shader = LinearGradient(0f, pill.centerY(), 0f, pill.bottom, 0x00FFFFFF, 0x38FFFFFF, Shader.TileMode.CLAMP)
+        fill.shader = LinearGradient(0f, pill.centerY(), 0f, pill.bottom, 0x00FFFFFF, 0x30FFFFFF, Shader.TileMode.CLAMP)
         canvas.drawRoundRect(pill, ph / 2f, ph / 2f, fill)
         fill.shader = null
         stroke.strokeWidth = 1f * density
-        stroke.color = 0xCCFFFFFF.toInt()
+        stroke.color = ColorUtils.setAlphaComponent(Color.WHITE, if (light) 220 else 190)
         canvas.drawRoundRect(pill, ph / 2f, ph / 2f, stroke)
 
-        // Icons and the open segment's name.
-        val muted = themeColor(R.attr.themeTextSecondary, 0xFFB0B8C8.toInt())
+        // Contrast-checked ink for the active pill icon & text, and muted theme ink for inactive segments.
+        val activeInk = ChatThemeColors.onColor(color)
         val seg = RectF()
         for (i in modes.indices) {
             segmentRect(i, startX, top, seg)
             val open = openness(i)
-            val ink = ColorUtils.blendARGB(ColorUtils.setAlphaComponent(muted, 215), Color.WHITE, open)
+            val ink = ColorUtils.blendARGB(ColorUtils.setAlphaComponent(textMuted, 220), activeInk, open)
             val iconCx = seg.left + collapsedW / 2f + (if (open > 0f) 1f * density * open else 0f)
             drawGlyph(canvas, modes[i], iconCx, seg.centerY(), ink)
             if (open > 0.02f) {
-                labelPaint.color = ColorUtils.setAlphaComponent(Color.WHITE, (255 * open * open).toInt())
+                labelPaint.color = ColorUtils.setAlphaComponent(activeInk, (255 * open * open).toInt())
                 val textX = seg.left + collapsedW - 3f * density
                 canvas.drawText(modes[i].label.uppercase(), textX, seg.centerY() - (labelPaint.ascent() + labelPaint.descent()) / 2f, labelPaint)
             }
@@ -271,7 +281,7 @@ class WorkModeSwitcher @JvmOverloads constructor(
     // ---- touch ----------------------------------------------------------------------------------------------
 
     private fun indexAt(x: Float): Int {
-        val startX = width - totalWidth() - 1f * density
+        val startX = (width - totalWidth() - edgePad).coerceAtLeast(edgePad)
         var cursor = startX
         for (i in modes.indices) {
             val end = cursor + segmentWidth(i) + gap / 2f
@@ -314,7 +324,6 @@ class WorkModeSwitcher @JvmOverloads constructor(
     }
 
     override fun performClick(): Boolean {
-        // A tap picks the segment under the finger; a click with no position (TalkBack, keyboard) moves to the next mode.
         val target = if (lastTouchX >= 0f) indexAt(lastTouchX) else (selected + 1) % modes.size
         lastTouchX = -1f
         super.performClick()

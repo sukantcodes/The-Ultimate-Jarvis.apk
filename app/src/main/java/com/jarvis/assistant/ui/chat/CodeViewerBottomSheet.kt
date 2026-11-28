@@ -3,11 +3,14 @@ package com.jarvis.assistant.ui.chat
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.InsetDrawable
 import android.view.LayoutInflater
 import android.widget.TextView
 import android.widget.Toast
-import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.jarvis.assistant.R
 import com.jarvis.assistant.databinding.SheetCodeViewerBinding
@@ -16,9 +19,25 @@ import java.util.Locale
 object CodeViewerBottomSheet {
 
     fun show(context: Context, language: String, code: String, isWriting: Boolean = false) {
-        val dialog = BottomSheetDialog(context)
+        val dialog = BottomSheetDialog(context, R.style.ThemeOverlay_Jarvis_BottomSheet)
         val binding = SheetCodeViewerBinding.inflate(LayoutInflater.from(context))
         dialog.setContentView(binding.root)
+        ChatThemeColors.applyBottomSheetSurface(dialog, binding.root)
+
+        val d = context.resources.displayMetrics.density
+        val accent = ChatThemeColors.accent(context)
+        val secondary = ChatThemeColors.secondary(context)
+        val textPrimary = ChatThemeColors.textPrimary(context)
+        val textSecondary = ChatThemeColors.textSecondary(context)
+        val cardBorder = ChatThemeColors.cardBorder(context)
+        val subtleFill = ChatThemeColors.sheetSubtleFillColor(context)
+
+        binding.ivCodeViewerIcon.imageTintList = ColorStateList.valueOf(accent)
+        binding.btnCodeCopy.imageTintList = ColorStateList.valueOf(textPrimary)
+        binding.btnCodeClose.imageTintList = ColorStateList.valueOf(textPrimary)
+        val iconBg = ChatThemeColors.circleDrawable(context, subtleFill, cardBorder, 1f)
+        binding.btnCodeCopy.background = iconBg
+        binding.btnCodeClose.background = iconBg.constantState?.newDrawable()?.mutate() ?: iconBg
 
         val langDisplay = language.ifBlank { "Code" }.uppercase(Locale.ROOT)
         binding.tvCodeTitle.text = if (isWriting) "$langDisplay (Writing…)" else "$langDisplay Snippet"
@@ -32,21 +51,33 @@ object CodeViewerBottomSheet {
         }
         binding.tvLineNumbers.text = lineNums.toString().trimEnd()
 
-        var currentTheme = CodeSyntaxHighlighter.Theme.CYBER_DARK
-
+        val insetV = (6f * d).toInt()
         fun renderTheme(theme: CodeSyntaxHighlighter.Theme) {
-            currentTheme = theme
-            binding.scrollCodeContainer.setBackgroundColor(theme.bgColor)
-            val highlighted = CodeSyntaxHighlighter.highlight(code, language, theme)
-            binding.tvCodeContent.text = highlighted
-
-            val activeBg = ContextCompat.getDrawable(context, R.drawable.bg_auto_approve_badge_active)
-            val inactiveBg = ContextCompat.getDrawable(context, R.drawable.bg_auto_approve_badge_inactive)
+            val palette = if (theme == CodeSyntaxHighlighter.Theme.CYBER_DARK) {
+                CodeSyntaxHighlighter.themePalette(context)
+            } else {
+                theme.toPalette()
+            }
+            binding.scrollCodeContainer.background = ChatThemeColors.cardDrawable(
+                context = context,
+                fillColor = palette.bgColor,
+                strokeColor = cardBorder,
+                cornerRadiusDp = 14f,
+                strokeWidthDp = 1f
+            )
+            binding.tvLineNumbers.setTextColor(ColorUtils.setAlphaComponent(palette.commentColor, 200))
+            binding.tvCodeContent.setTextColor(palette.defaultTextColor)
+            binding.tvCodeContent.text = CodeSyntaxHighlighter.highlight(code, language, palette)
 
             fun updateChip(chip: TextView, active: Boolean) {
-                chip.background = if (active) activeBg else inactiveBg
-                chip.setTextColor(if (active) Color.parseColor("#00E5FF") else Color.parseColor("#90A4AE"))
-                chip.setTypeface(null, if (active) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+                val pill = if (active) {
+                    ChatThemeColors.pillDrawable(context, accent, secondary, 16f)
+                } else {
+                    ChatThemeColors.cardDrawable(context, subtleFill, cardBorder, 16f, 1f)
+                }
+                chip.background = InsetDrawable(pill, 0, insetV, 0, insetV)
+                chip.setTextColor(if (active) ChatThemeColors.onColor(ColorUtils.blendARGB(accent, secondary, 0.5f)) else textSecondary)
+                chip.setTypeface(null, if (active) Typeface.BOLD else Typeface.NORMAL)
             }
 
             updateChip(binding.chipThemeCyber, theme == CodeSyntaxHighlighter.Theme.CYBER_DARK)
