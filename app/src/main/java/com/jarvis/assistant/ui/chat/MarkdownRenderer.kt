@@ -37,8 +37,12 @@ object MarkdownRenderer {
             """==[^=\n]+==|\{(?:red|green|blue|orange|purple|yellow|big|small):[^{}\n]+\})"""
     )
     private val styled = mapOf(
-        "red" to 0xFFFF5252.toInt(), "green" to 0xFF00E676.toInt(), "blue" to 0xFF448AFF.toInt(),
-        "orange" to 0xFFFFAB40.toInt(), "purple" to 0xFFB388FF.toInt(), "yellow" to 0xFFFFE57F.toInt()
+        "red" to android.graphics.Color.RED,
+        "green" to android.graphics.Color.GREEN,
+        "blue" to android.graphics.Color.BLUE,
+        "orange" to android.graphics.Color.rgb(255, 171, 64),
+        "purple" to android.graphics.Color.MAGENTA,
+        "yellow" to android.graphics.Color.YELLOW
     )
     private val heading = Regex("""^\s{0,3}(#{1,4})\s+(.*)$""")
     private val rule = Regex("""^\s*([-*_])(\s*\1){2,}\s*$""")
@@ -47,9 +51,21 @@ object MarkdownRenderer {
     private val bullet = Regex("""^(\s*)[-*+\u2022]\s+(.*)$""")
     private val numbered = Regex("""^(\s*)(\d{1,3})[.)]\s+(.*)$""")
     private val tableSeparator = Regex("""^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$""")
-    private const val CODE_BG = 0x26808080
     private const val MAX_ALIGNED_TABLE_CHARS = 44
     private const val MAX_CELL_CHARS = 24
+
+    private fun codeBgColor(): Int = androidx.core.graphics.ColorUtils.setAlphaComponent(mutedColor, 38)
+    private fun ruleLineColor(): Int = androidx.core.graphics.ColorUtils.setAlphaComponent(mutedColor, 102)
+    private fun tableCellTint(): Int = androidx.core.graphics.ColorUtils.setAlphaComponent(mutedColor, 20)
+    private fun styledTagColor(tag: String, accent: Int): Int = when (tag) {
+        "red" -> androidx.core.graphics.ColorUtils.blendARGB(accent, android.graphics.Color.rgb(239, 68, 68), 0.78f)
+        "green" -> successColor
+        "blue" -> accent
+        "orange" -> androidx.core.graphics.ColorUtils.blendARGB(accent2, android.graphics.Color.rgb(245, 158, 11), 0.78f)
+        "purple" -> accent2
+        "yellow" -> androidx.core.graphics.ColorUtils.blendARGB(successColor, android.graphics.Color.rgb(250, 204, 21), 0.80f)
+        else -> styled[tag] ?: accent
+    }
 
     fun render(source: String, density: Float): CharSequence = render(source, density, AnswerPalette.themed(defaultAccent()))
 
@@ -59,8 +75,8 @@ object MarkdownRenderer {
     private var accent2 = 0
     private var emph = 0
     private var variant = 0
-    private var mutedColor = 0xFF90A4AE.toInt()
-    private var successColor = 0xFF00E676.toInt()
+    private var mutedColor = android.graphics.Color.GRAY
+    private var successColor = android.graphics.Color.GREEN
 
     private fun headingFont(level: Int): Typeface = com.jarvis.assistant.util.JarvisFonts.serifSemibold
 
@@ -148,7 +164,7 @@ object MarkdownRenderer {
                 beginBlock(true)
                 val s = out.length
                 out.append("────────────────")
-                out.setSpan(ForegroundColorSpan(0x66808080), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                out.setSpan(ForegroundColorSpan(ruleLineColor()), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 out.setSpan(RelativeSizeSpan(0.8f), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 i++; continue
             }
@@ -242,7 +258,11 @@ object MarkdownRenderer {
 
     private fun dp(v: Int, density: Float): Int = (v * density).toInt()
 
-    private fun defaultAccent(): Int = try { ThemeManager.getThemeAccentColor() } catch (_: Throwable) { 0xFF00E5FF.toInt() }
+    private fun defaultAccent(): Int = try {
+        ThemeManager.getThemeAccentColor()
+    } catch (_: Throwable) {
+        androidx.core.graphics.ColorUtils.HSLToColor(floatArrayOf(192f, 0.9f, 0.55f))
+    }
 
     private fun cells(row: String): List<String> {
         var r = row.trim()
@@ -273,7 +293,7 @@ object MarkdownRenderer {
                 out.append(cells.indices.joinToString("   ") { fit(cells[it], widths[it]) }.trimEnd())
                 out.setSpan(com.jarvis.assistant.util.JarvisTypefaceSpan(com.jarvis.assistant.util.JarvisFonts.mono), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 out.setSpan(RelativeSizeSpan(0.86f), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                out.setSpan(BackgroundColorSpan(0x14808080), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                out.setSpan(BackgroundColorSpan(tableCellTint()), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 if (bold) {
                     out.setSpan(StyleSpan(Typeface.BOLD), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                     out.setSpan(ForegroundColorSpan(accent), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -284,7 +304,7 @@ object MarkdownRenderer {
             out.append('\n').append(widths.joinToString("───") { "─".repeat(it) })
             out.setSpan(com.jarvis.assistant.util.JarvisTypefaceSpan(com.jarvis.assistant.util.JarvisFonts.mono), sepStart, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
             out.setSpan(RelativeSizeSpan(0.86f), sepStart, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-            out.setSpan(ForegroundColorSpan(0x66808080), sepStart, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            out.setSpan(ForegroundColorSpan(ruleLineColor()), sepStart, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
             body.forEach { line(it, bold = false, first = false) }
         } else {
             body.forEachIndexed { idx, row ->
@@ -340,7 +360,7 @@ object MarkdownRenderer {
                         }
                         "small" -> out.setSpan(RelativeSizeSpan(0.8f), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                         else -> {
-                            out.setSpan(ForegroundColorSpan(styled.getValue(tag)), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                            out.setSpan(ForegroundColorSpan(styledTagColor(tag, accent)), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                             out.setSpan(StyleSpan(Typeface.BOLD), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                         }
                     }
@@ -352,7 +372,7 @@ object MarkdownRenderer {
                 tok.startsWith("`") -> {
                     out.append(tok.substring(1, tok.length - 1))
                     out.setSpan(com.jarvis.assistant.util.JarvisTypefaceSpan(com.jarvis.assistant.util.JarvisFonts.mono), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    out.setSpan(BackgroundColorSpan(CODE_BG), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    out.setSpan(BackgroundColorSpan(codeBgColor()), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                     out.setSpan(RelativeSizeSpan(0.92f), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                     if (accent2 != 0) out.setSpan(ForegroundColorSpan(accent2), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }

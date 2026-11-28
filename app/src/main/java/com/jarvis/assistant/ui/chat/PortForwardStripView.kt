@@ -54,15 +54,36 @@ class PortForwardStripView @JvmOverloads constructor(context: Context, attrs: At
 
     fun render(list: List<Tunnel>) {
         val ids = list.map { it.id }.toSet()
-        rows.entries.removeAll { (id, r) -> if (id in ids) false else { r.pulse?.cancel(); removeView(r.root); true } }
-        list.forEach { t -> bind(rows.getOrPut(t.id) { makeRow(t.id).also { addView(it.root) } }, t) }
-        visibility = if (rows.isEmpty()) GONE else VISIBLE
+        rows.entries.removeAll { (id, r) ->
+            if (id in ids) false
+            else {
+                r.pulse?.cancel()
+                r.root.animate().cancel()
+                removeView(r.root)
+                true
+            }
+        }
+        list.forEach { t ->
+            val existing = rows[t.id]
+            val r = existing ?: makeRow(t.id).also { created ->
+                rows[t.id] = created
+                addView(created.root)
+                if (GlassMotion.animationsOn(this) && isAttachedToWindow) {
+                    created.root.alpha = 0f
+                    created.root.translationY = -dp(8).toFloat()
+                    created.root.animate().withLayer().alpha(1f).translationY(0f).setDuration(260L).start()
+                }
+            }
+            bind(r, t)
+        }
+        GlassMotion.setExpanded(this, rows.isNotEmpty(), animate = isAttachedToWindow)
     }
 
     private fun button(label: String): TextView = TextView(context).apply {
         text = label; textSize = 13f; gravity = Gravity.CENTER; typeface = com.jarvis.assistant.util.JarvisFonts.bold
         minHeight = dp(48); minWidth = dp(64); setPadding(dp(12), 0, dp(12), 0)
         isClickable = true; isFocusable = true
+        com.jarvis.assistant.ui.chat.liquid.LiquidMotion.pressFeel(this)
     }
 
     private fun makeRow(id: String): Row {
@@ -133,12 +154,21 @@ class PortForwardStripView @JvmOverloads constructor(context: Context, attrs: At
     }
 
     private fun setPulse(r: Row, on: Boolean) {
-        if (on && r.pulse == null) {
-            r.pulse = ObjectAnimator.ofFloat(r.dot, View.ALPHA, 1f, 0.25f).apply {
-                duration = 700; repeatMode = android.animation.ValueAnimator.REVERSE; repeatCount = android.animation.ValueAnimator.INFINITE
-                interpolator = AccelerateDecelerateInterpolator(); start()
+        if (on && GlassMotion.animationsOn(this) && isAttachedToWindow && isShown) {
+            if (r.pulse == null) {
+                r.pulse = ObjectAnimator.ofFloat(r.dot, View.ALPHA, 1f, 0.25f).apply {
+                    duration = 700; repeatMode = android.animation.ValueAnimator.REVERSE; repeatCount = android.animation.ValueAnimator.INFINITE
+                    interpolator = AccelerateDecelerateInterpolator(); start()
+                }
             }
-        } else if (!on && r.pulse != null) { r.pulse?.cancel(); r.pulse = null; r.dot.alpha = 1f }
+        } else if (r.pulse != null) {
+            r.pulse?.cancel(); r.pulse = null; r.dot.alpha = 1f
+        }
+    }
+
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (!isVisible) rows.values.forEach { it.pulse?.cancel(); it.pulse = null }
     }
 
     private fun copyLink(url: String) {

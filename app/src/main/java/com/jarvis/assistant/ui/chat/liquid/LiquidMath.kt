@@ -31,6 +31,19 @@ object LiquidMath {
         return 1f - x * x * x
     }
 
+    /** Symmetric smooth cubic S-curve over 0..1. */
+    fun easeInOutCubic(t: Float): Float {
+        val x = clamp01(t)
+        return if (x < 0.5f) 4f * x * x * x else 1f - (-2f * x + 2f).let { it * it * it } / 2f
+    }
+
+    /** Normalized Hermite interpolation between [edge0] and [edge1]. */
+    fun smoothStep(edge0: Float, edge1: Float, value: Float): Float {
+        if (edge1 == edge0) return if (value >= edge1) 1f else 0f
+        val x = clamp01((value - edge0) / (edge1 - edge0))
+        return x * x * (3f - 2f * x)
+    }
+
     /**
      * Vertical offset (-1..1) of bead [index] in the three-bead "thinking" wave at time [timeMs].
      * Each bead trails the previous one, so the row ripples like a drop travelling through liquid.

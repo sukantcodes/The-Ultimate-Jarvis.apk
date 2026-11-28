@@ -77,4 +77,26 @@ class LiquidMathTest {
         assertEquals(0f, LiquidMath.focusBlur(1f, 10f), 0.0001f)
         assertTrue(LiquidMath.focusBlur(0.3f, 10f) > LiquidMath.focusBlur(0.7f, 10f))
     }
+
+    @Test
+    fun ease_in_out_cubic_is_symmetric_and_monotonic() {
+        assertEquals(0f, LiquidMath.easeInOutCubic(-0.5f), 0.0001f)
+        assertEquals(0.5f, LiquidMath.easeInOutCubic(0.5f), 0.0001f)
+        assertEquals(1f, LiquidMath.easeInOutCubic(1.5f), 0.0001f)
+        var prev = -1f
+        for (i in 0..20) {
+            val v = LiquidMath.easeInOutCubic(i / 20f)
+            assertTrue(v >= prev)
+            prev = v
+        }
+    }
+
+    @Test
+    fun smooth_step_handles_normal_and_degenerate_edges() {
+        assertEquals(0f, LiquidMath.smoothStep(0.2f, 0.8f, 0.1f), 0.0001f)
+        assertEquals(0.5f, LiquidMath.smoothStep(0.2f, 0.8f, 0.5f), 0.0001f)
+        assertEquals(1f, LiquidMath.smoothStep(0.2f, 0.8f, 0.9f), 0.0001f)
+        assertEquals(0f, LiquidMath.smoothStep(0.5f, 0.5f, 0.4f), 0.0001f)
+        assertEquals(1f, LiquidMath.smoothStep(0.5f, 0.5f, 0.5f), 0.0001f)
+    }
 }

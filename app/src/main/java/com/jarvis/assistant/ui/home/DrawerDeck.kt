@@ -56,51 +56,71 @@ object DrawerDeck {
         R.id.drawerAccount to 260f
     )
 
-    private val INK = 0xFF111827.toInt()
-    private val INK_MUTED = 0xFF5B6576.toInt()
-
-    /** The accent made dark enough to read on white glass. */
-    private fun ink(color: Int, value: Float = 0.62f): Int {
+    /** Computes a contrast-safe tinted ink over [surface] for both light and dark themes. */
+    private fun readableInk(color: Int, surface: Int, light: Boolean, lightVal: Float = 0.56f): Int {
         val hsv = FloatArray(3)
         Color.colorToHSV(color, hsv)
-        hsv[1] = hsv[1].coerceIn(0.55f, 1f)
-        hsv[2] = hsv[2].coerceAtMost(value)
-        return Color.HSVToColor(hsv)
+        if (light) {
+            hsv[1] = hsv[1].coerceIn(0.55f, 1f)
+            hsv[2] = hsv[2].coerceAtMost(lightVal)
+        } else {
+            hsv[1] = hsv[1].coerceIn(0.35f, 0.78f)
+            hsv[2] = hsv[2].coerceAtLeast(0.88f)
+        }
+        val candidate = Color.HSVToColor(hsv)
+        val opaqueBg = ColorUtils.setAlphaComponent(surface, 255)
+        if (ColorUtils.calculateContrast(candidate, opaqueBg) >= 4.5) return candidate
+        val fallbackInk = if (light) Color.rgb(17, 24, 39) else Color.rgb(241, 245, 249)
+        return if (ColorUtils.calculateContrast(fallbackInk, opaqueBg) >= 4.5) fallbackInk
+        else com.jarvis.assistant.ui.chat.ChatThemeColors.onColor(opaqueBg)
     }
 
     /**
-     * Styles one drawer option (its own glass pane, see DrawerMenu): a coloured squircle badge behind the icon, the dark
-     * ink on white glass, and when [checked] an accent wash, accent title and a small dot. Never changes what it does.
+     * Styles one drawer option (its own glass pane, see DrawerMenu): a coloured squircle badge behind the icon, theme-adapted
+     * ink on frosted backing, and when [checked] an accent wash, accent title and a small dot. Never changes what it does.
      */
     fun styleItem(root: View, itemId: Int, checked: Boolean) {
         val ctx = root.context
         val accent = ThemeManager.getThemeAccentColor()
         val tone = rotate(accent, toneOffsets[itemId] ?: 0f)
+        val light = try { ThemeManager.isCurrentThemeLight() } catch (_: Throwable) { false }
+        val cardBg = themeColor(ctx, R.attr.themeCardBg, if (light) Color.WHITE else Color.rgb(18, 24, 38))
+        val effectiveBg = ColorUtils.blendARGB(
+            themeColor(ctx, R.attr.themeBg, if (light) Color.WHITE else Color.BLACK),
+            ColorUtils.setAlphaComponent(cardBg, 255),
+            0.75f
+        )
         val box = root.findViewById<View>(R.id.drawerItemIconBox)
         box?.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(alpha(tone, 0.26f), alpha(tone, 0.08f))).apply {
             cornerRadius = dp(ctx, 13f); setStroke(px(ctx, 1f), alpha(tone, 0.40f))
         }
-        root.findViewById<android.widget.ImageView>(R.id.drawerItemIcon)?.imageTintList = ColorStateList.valueOf(ink(tone, 0.72f))
-        root.findViewById<TextView>(R.id.drawerItemTitle)?.setTextColor(if (checked) ink(accent, 0.55f) else ink(tone, 0.5f))
+        root.findViewById<android.widget.ImageView>(R.id.drawerItemIcon)?.imageTintList =
+            ColorStateList.valueOf(readableInk(tone, effectiveBg, light, 0.65f))
+        root.findViewById<TextView>(R.id.drawerItemTitle)?.setTextColor(
+            readableInk(if (checked) accent else tone, effectiveBg, light, if (checked) 0.52f else 0.48f)
+        )
         root.findViewById<View>(R.id.drawerItemWash)?.apply {
             visibility = if (checked) View.VISIBLE else View.GONE
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(alpha(accent, 0.20f), alpha(accent, 0.06f))).apply {
                 cornerRadius = dp(ctx, 22f); setStroke(px(ctx, 1f), alpha(accent, 0.55f))
             }
         }
-        // The row's content sits on a light frosted backing (see DrawerMenu); the selected option's backing carries the accent.
+        // The row's content sits on a themed frosted backing (see DrawerMenu); the selected option's backing carries the accent.
         (root as? android.view.ViewGroup)?.takeIf { it.childCount > 1 }?.getChildAt(1)?.background = GradientDrawable().apply {
             cornerRadius = dp(ctx, 22f)
             if (checked) {
-                setColor(ColorUtils.setAlphaComponent(ColorUtils.blendARGB(Color.WHITE, accent, 0.16f), 215))
+                setColor(ColorUtils.setAlphaComponent(ColorUtils.blendARGB(cardBg, accent, 0.18f), 215))
                 setStroke(px(ctx, 1f), alpha(accent, 0.6f))
             } else {
-                setColor(Color.argb(178, 255, 255, 255))
+                setColor(ColorUtils.setAlphaComponent(cardBg, 178))
             }
         }
         root.findViewById<View>(R.id.drawerItemCheck)?.apply {
             visibility = if (checked) View.VISIBLE else View.GONE
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(ink(accent, 0.6f)) }
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(readableInk(accent, effectiveBg, light, 0.55f))
+            }
         }
     }
 
@@ -108,21 +128,29 @@ object DrawerDeck {
     fun bindHeader(head: View, udn: UdnState, userName: String) {
         val ctx = head.context
         val accent = ThemeManager.getThemeAccentColor()
+        val light = try { ThemeManager.isCurrentThemeLight() } catch (_: Throwable) { false }
+        val cardBg = themeColor(ctx, R.attr.themeCardBg, if (light) Color.WHITE else Color.rgb(18, 24, 38))
+        val effectiveBg = ColorUtils.blendARGB(
+            themeColor(ctx, R.attr.themeBg, if (light) Color.WHITE else Color.BLACK),
+            ColorUtils.setAlphaComponent(cardBg, 255),
+            0.78f
+        )
         val email = AuthManager.email
         val signedIn = AuthManager.isSignedIn
         val display = userName.ifBlank { email?.substringBefore('@') ?: "J.A.R.V.I.S." }
-        head.findViewById<TextView>(R.id.tvDrawerName)?.setTextColor(ink(rotate(accent, 20f), 0.5f))
-        head.findViewById<TextView>(R.id.tvDrawerEmail)?.setTextColor(ink(rotate(accent, 200f), 0.55f))
-        head.findViewById<TextView>(R.id.tvDrawerAvatar)?.setTextColor(INK)
-        head.findViewById<TextView>(R.id.tvDrawerName)?.text = if (signedIn || userName.isNotBlank()) display else "J.A.R.V.I.S."
-        head.findViewById<TextView>(R.id.tvDrawerEmail)?.text = email ?: "Guest · personal AI assistant"
+        head.findViewById<TextView>(R.id.tvDrawerName)?.setTextColor(readableInk(rotate(accent, 20f), effectiveBg, light, 0.48f))
+        head.findViewById<TextView>(R.id.tvDrawerEmail)?.setTextColor(readableInk(rotate(accent, 200f), effectiveBg, light, 0.52f))
         head.findViewById<TextView>(R.id.tvDrawerAvatar)?.let { av ->
+            val avatarBlend = ColorUtils.blendARGB(effectiveBg, accent, 0.45f)
+            av.setTextColor(com.jarvis.assistant.ui.chat.ChatThemeColors.onColor(avatarBlend))
             av.text = (display.firstOrNull() ?: 'J').uppercaseChar().toString()
             av.background = LayerDrawable(arrayOf(
                 GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(alpha(accent, 0.55f), alpha(rotate(accent, 60f), 0.35f))).apply { shape = GradientDrawable.OVAL },
                 GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.TRANSPARENT); setStroke(px(ctx, 1.5f), alpha(accent, 0.8f)) }
             ))
         }
+        head.findViewById<TextView>(R.id.tvDrawerName)?.text = if (signedIn || userName.isNotBlank()) display else "J.A.R.V.I.S."
+        head.findViewById<TextView>(R.id.tvDrawerEmail)?.text = email ?: "Guest · personal AI assistant"
         val online = udn.devices.count { it.isAuthorized && it.online }
         val (label, tone) = when {
             !udn.configured || !signedIn -> "Sign in for Device Network" to themeColor(ctx, R.attr.themeTextMuted, accent)
@@ -130,7 +158,7 @@ object DrawerDeck {
             !udn.authorized -> "Joining network…" to themeColor(ctx, R.attr.themeWarning, accent)
             else -> (if (udn.isParent) "Parent${udn.slot?.let { " $it" } ?: ""}" else "Child") + " · $online online" to themeColor(ctx, R.attr.themeSuccess, accent)
         }
-        head.findViewById<TextView>(R.id.tvDrawerNetwork)?.apply { text = label; setTextColor(ink(tone, 0.5f)) }
+        head.findViewById<TextView>(R.id.tvDrawerNetwork)?.apply { text = label; setTextColor(readableInk(tone, effectiveBg, light, 0.48f)) }
         head.findViewById<View>(R.id.drawerNetworkDot)?.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(tone) }
         head.findViewById<View>(R.id.drawerNetworkChip)?.background = GradientDrawable().apply {
             cornerRadius = dp(ctx, 100f); setColor(alpha(tone, 0.14f)); setStroke(px(ctx, 1f), alpha(tone, 0.4f))

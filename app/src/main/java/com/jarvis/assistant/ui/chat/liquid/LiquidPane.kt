@@ -215,11 +215,18 @@ class LiquidPaneDrawable(
         fringeA.color = accent(if (fringeOn) 0.24f * k else 0f)
         fringeB.color = second(if (fringeOn) 0.20f * k else 0f)
 
-        // 6. Glint band (positioned per frame with a matrix)
-        glintBand = max(w * 0.42f, 56f * density)
-        val peak = ColorUtils.setAlphaComponent(if (t.light) t.accent else t.specular, if (t.light) 0x70 else 0x66)
-        val none = ColorUtils.setAlphaComponent(peak, 0)
-        glintShader = LinearGradient(0f, 0f, glintBand, 0f, intArrayOf(none, peak, none), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+        // 6. Dual-harmonic glint prism band (positioned per frame with a matrix)
+        glintBand = max(w * 0.46f, 64f * density)
+        val core = if (t.light) t.accent else t.specular
+        val peak = ColorUtils.setAlphaComponent(core, if (t.light) 0x76 else 0x6C)
+        val rim = ColorUtils.setAlphaComponent(t.secondary, if (t.light) 0x38 else 0x34)
+        val none = ColorUtils.setAlphaComponent(t.secondary, 0)
+        glintShader = LinearGradient(
+            0f, 0f, glintBand, 0f,
+            intArrayOf(none, rim, peak, rim, none),
+            floatArrayOf(0f, 0.25f, 0.50f, 0.75f, 1f),
+            Shader.TileMode.CLAMP
+        )
         glintPaint.shader = glintShader
     }
 
@@ -261,6 +268,7 @@ class LiquidPaneDrawable(
         stopGlint()
         glintLoop = loop
         glintProgress = 0f
+        var wasInPause = false
         glintAnim = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = durationMs
             interpolator = LinearInterpolator()
@@ -271,8 +279,17 @@ class LiquidPaneDrawable(
             addUpdateListener {
                 val v = callback as? View
                 if (v == null || !v.isAttachedToWindow) { stopGlint(); return@addUpdateListener }
-                glintProgress = it.animatedValue as Float
-                invalidateSelf()
+                val raw = it.animatedValue as Float
+                glintProgress = raw
+                val p = if (loop) raw / 0.62f else raw
+                if (p < 1f) {
+                    wasInPause = false
+                    invalidateSelf()
+                } else if (!wasInPause) {
+                    // Clear the final glint frame once on entering the idle pause, then stay completely quiet until next sweep.
+                    wasInPause = true
+                    invalidateSelf()
+                }
             }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) { if (!loop) { glintProgress = -1f; invalidateSelf() } }
@@ -293,7 +310,20 @@ class LiquidPaneDrawable(
     }
 
     override fun getOutline(outline: Outline) {
-        outline.setRoundRect(bounds, radiusPx)
+        if (bounds.isEmpty || body.isEmpty) {
+            outline.setRoundRect(bounds, radiusPx)
+            return
+        }
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                outline.setPath(body)
+            } else {
+                @Suppress("DEPRECATION")
+                outline.setConvexPath(body)
+            }
+        } catch (_: Throwable) {
+            outline.setRoundRect(bounds, radiusPx)
+        }
     }
 
     override fun setAlpha(alpha: Int) {}
@@ -371,13 +401,34 @@ object LiquidPane {
         view.background = make(view.context, kind, radiusDp)
     }
 
-    /** One band of light across [view]'s glass. */
+    private const val GLINT_RUNNABLE_KEY = 0x4A4C4752 // "JLGR"
+
+    /** One band of light across [view]'s glass, cancelling any pending delayed sweep first. */
     fun glint(view: View, delayMs: Long = 0L) {
-        val play = Runnable {
-            val d = view.background as? LiquidPaneDrawable
-            if (view.isAttachedToWindow && d != null && !d.looping) d.playGlint(1100L, false)
+        (view.getTag(GLINT_RUNNABLE_KEY) as? Runnable)?.let {
+            view.removeCallbacks(it)
+            view.setTag(GLINT_RUNNABLE_KEY, null)
         }
-        if (delayMs <= 0L) play.run() else view.postDelayed(play, delayMs)
+        val play = Runnable {
+            view.setTag(GLINT_RUNNABLE_KEY, null)
+            val d = view.background as? LiquidPaneDrawable
+            if (view.isAttachedToWindow && d != null && !d.looping) d.playGlint(1050L, false)
+        }
+        if (delayMs <= 0L) {
+            play.run()
+        } else {
+            view.setTag(GLINT_RUNNABLE_KEY, play)
+            view.postDelayed(play, delayMs)
+        }
+    }
+
+    /** Stops any active or delayed glint on [view] safely during ViewHolder recycling. */
+    fun stopGlint(view: View) {
+        (view.getTag(GLINT_RUNNABLE_KEY) as? Runnable)?.let {
+            view.removeCallbacks(it)
+            view.setTag(GLINT_RUNNABLE_KEY, null)
+        }
+        (view.background as? LiquidPaneDrawable)?.stopGlint()
     }
 
     /** A slow, repeating band of light while something is being written. Null when the view has no liquid glass or animations are off. */

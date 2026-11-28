@@ -38,6 +38,15 @@ object CodeArtifactCardBinder {
         state.ticker = null
         state.glint?.stop()
         state.glint = null
+        LiquidPane.stopGlint(binding.root)
+        GlassMotion.stopBreathe(binding.tvWritingStatus)
+        WorkIconAnimator.stop(binding.ivCardIcon, binding.flCardIconContainer)
+        binding.root.animate().cancel()
+        binding.tvToggleTagText.animate().cancel()
+        binding.tvWritingStatus.animate().cancel()
+        binding.btnToggleMiniTerminal.animate().cancel()
+        binding.btnCardCopy.animate().cancel()
+        binding.btnCardExpand.animate().cancel()
     }
 
     fun bind(
@@ -176,47 +185,72 @@ object CodeArtifactCardBinder {
             binding.tvPreviewCode.text = CodeSyntaxHighlighter.highlight(slice, baseLang, palette)
         }
 
-        fun updateToggleText() {
-            val isVisible = binding.layoutMiniTerminal.visibility == View.VISIBLE
-            binding.tvToggleTagText.text = if (isVisible) "▲" else "▼"
-            binding.btnToggleMiniTerminal.contentDescription = if (isVisible) "Hide the $tagPrefix window" else "Show the $tagPrefix window"
+        fun updateToggleText(willShow: Boolean = binding.layoutMiniTerminal.visibility == View.VISIBLE, animate: Boolean = false) {
+            binding.tvToggleTagText.text = "▼"
+            binding.tvToggleTagText.animate().cancel()
+            val targetRotation = if (willShow) 180f else 0f
+            if (animate && GlassMotion.animationsOn(binding.tvToggleTagText) && binding.tvToggleTagText.isAttachedToWindow) {
+                binding.tvToggleTagText.animate()
+                    .rotation(targetRotation)
+                    .setDuration(240L)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator(1.3f))
+                    .start()
+            } else {
+                binding.tvToggleTagText.rotation = targetRotation
+            }
+            binding.btnToggleMiniTerminal.contentDescription = if (willShow) "Hide the $tagPrefix window" else "Show the $tagPrefix window"
         }
 
         binding.btnToggleMiniTerminal.setOnClickListener {
             state.userToggled = true
             val willShow = binding.layoutMiniTerminal.visibility != View.VISIBLE
             GlassMotion.setExpanded(binding.layoutMiniTerminal, willShow, animate = true)
-            binding.tvToggleTagText.animate().cancel()
-            binding.tvToggleTagText.animate().rotationBy(180f).setDuration(240L).withEndAction {
-                binding.tvToggleTagText.rotation = 0f
-                updateToggleText()
-            }.start()
+            updateToggleText(willShow, animate = true)
         }
 
+        val targetTerminalVisible: Boolean
+        var animateChevron = false
         if (isWriting) {
             binding.tvPreviewCode.minLines = windowLines
             binding.tvPreviewLineNumbers.minLines = windowLines
             binding.tvPreviewCode.maxLines = windowLines
-            if (!state.userToggled) GlassMotion.setExpanded(binding.layoutMiniTerminal, true, animate = state.wasWriting)
+            targetTerminalVisible = if (!state.userToggled) true else binding.layoutMiniTerminal.visibility == View.VISIBLE
+            if (!state.userToggled) {
+                animateChevron = state.wasWriting && binding.layoutMiniTerminal.visibility != View.VISIBLE
+                GlassMotion.setExpanded(binding.layoutMiniTerminal, true, animate = state.wasWriting)
+            }
             if (state.glint == null) binding.root.post {
-                if (binding.root.tag === state && state.glint == null && state.wasWriting) {
+                if (binding.root.tag === state && state.glint == null && state.wasWriting && binding.root.isAttachedToWindow) {
                     state.glint = LiquidPane.glintLoop(binding.root)
                 }
             }
             state.shown = if (code.startsWith(state.lastCode)) minOf(state.shown, total) else 0
             state.lastCode = code
             state.wasWriting = true
-            val tick = object : Runnable {
-                override fun run() {
-                    if (binding.root.tag !== state || !binding.root.isAttachedToWindow) return
-                    val step = maxOf(1, (total - state.shown) / 18)
-                    state.shown = minOf(total, state.shown + step)
-                    render(maxOf(0, state.shown - windowLines), state.shown, cursor = true)
-                    if (state.shown < total) ui.postDelayed(this, 40L)
+            // Always paint initial visible slice immediately so prefetched / unattached ViewHolders never appear blank.
+            val initialStep = maxOf(1, (total - state.shown) / 14)
+            state.shown = minOf(total, state.shown + initialStep)
+            render(maxOf(0, state.shown - windowLines), state.shown, cursor = true)
+            if (state.shown < total && GlassMotion.animationsOn(binding.root)) {
+                val tick = object : Runnable {
+                    override fun run() {
+                        if (binding.root.tag !== state || !binding.root.isAttachedToWindow) return
+                        val step = maxOf(1, (total - state.shown) / 16)
+                        state.shown = minOf(total, state.shown + step)
+                        render(maxOf(0, state.shown - windowLines), state.shown, cursor = true)
+                        if (state.shown < total) ui.postDelayed(this, 36L)
+                    }
                 }
+                state.ticker = tick
+                binding.root.post {
+                    if (binding.root.tag === state && state.ticker === tick && binding.root.isAttachedToWindow) {
+                        ui.postDelayed(tick, 36L)
+                    }
+                }
+            } else if (state.shown < total) {
+                state.shown = total
+                render(maxOf(0, total - windowLines), total, cursor = true)
             }
-            state.ticker = tick
-            tick.run()
         } else {
             binding.tvPreviewCode.minLines = 1
             binding.tvPreviewLineNumbers.minLines = 1
@@ -231,10 +265,14 @@ object CodeArtifactCardBinder {
                 LiquidPane.glint(binding.root)
                 GlassMotion.pop(binding.tvWritingStatus)
             }
-            if (!state.userToggled) GlassMotion.setExpanded(binding.layoutMiniTerminal, false, animate = justFinished)
+            targetTerminalVisible = if (!state.userToggled) false else binding.layoutMiniTerminal.visibility == View.VISIBLE
+            if (!state.userToggled) {
+                animateChevron = justFinished && binding.layoutMiniTerminal.visibility == View.VISIBLE
+                GlassMotion.setExpanded(binding.layoutMiniTerminal, false, animate = justFinished)
+            }
             state.wasWriting = false
         }
-        updateToggleText()
+        updateToggleText(targetTerminalVisible, animate = animateChevron)
 
         binding.btnCardExpand.setOnClickListener {
             CodeViewerBottomSheet.show(context, baseLang, code, isWriting)

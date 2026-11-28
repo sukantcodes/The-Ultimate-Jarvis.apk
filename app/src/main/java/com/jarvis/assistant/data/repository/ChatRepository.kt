@@ -71,6 +71,10 @@ class ChatRepository(private val preferences: AppPreferences) {
         return true
     }
 
+    /** True while [id] is an actively streaming / in-flight pending turn. */
+    @Synchronized
+    fun isPending(id: String): Boolean = id in pendingIds
+
     fun userTextOf(id: String): String? = _turns.value.firstOrNull { it.id == id }?.userTranscript
 
     fun turnById(id: String): ChatTurn? = _turns.value.firstOrNull { it.id == id }

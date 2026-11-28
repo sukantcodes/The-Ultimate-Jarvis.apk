@@ -7,6 +7,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.LayoutRes
+import com.google.android.material.color.MaterialColors
 import com.jarvis.assistant.R
 import com.jarvis.assistant.ui.glass.LiquidGlassLayout
 
@@ -33,15 +34,17 @@ class DrawerMenu(private val container: LinearLayout) {
 
     private fun dpf(v: Float) = v * ctx.resources.displayMetrics.density
 
-    /** A light frosted backing so the dark ink is readable whatever the glass behind it shows (dark themes included). */
+    /** A themed frosted backing so the ink is readable whatever the glass behind it shows (adapts to light and dark themes). */
     private fun backing(radiusDp: Float, alpha: Int) = GradientDrawable().apply {
-        setColor(Color.argb(alpha, 255, 255, 255))
+        val base = MaterialColors.getColor(ctx, R.attr.themeCardBg, Color.BLACK)
+        setColor(android.graphics.Color.argb(alpha, android.graphics.Color.red(base), android.graphics.Color.green(base), android.graphics.Color.blue(base)))
         cornerRadius = dpf(radiusDp)
     }
 
     fun build() {
         val inflater = LayoutInflater.from(ctx)
         header = inflater.inflate(R.layout.nav_drawer_header, container, false)
+        header.elevation = 0f
         header.findViewById<View>(R.id.drawerHeaderCard)?.background = backing(26f, 190)
         container.addView(header)
 
@@ -74,7 +77,7 @@ class DrawerMenu(private val container: LinearLayout) {
         if (title != null) {
             val heading = inflater.inflate(R.layout.drawer_section_title, container, false) as TextView
             heading.text = title
-            heading.setTextColor(0xFF3A4252.toInt())
+            heading.setTextColor(MaterialColors.getColor(ctx, R.attr.themeTextSecondary, Color.GRAY))
             heading.background = backing(12f, 170)
             heading.setPadding(dpf(10f).toInt(), dpf(3f).toInt(), dpf(10f).toInt(), dpf(3f).toInt())
             heading.layoutParams = (heading.layoutParams as LinearLayout.LayoutParams).apply { width = LinearLayout.LayoutParams.WRAP_CONTENT }
@@ -93,7 +96,6 @@ class DrawerMenu(private val container: LinearLayout) {
             views[e.id] = v
             if (e.checkable) checkable += e.id
         }
-        header.elevation = 0f
     }
 
     /** Marks [id] as the selected option (only Home, Chat, Settings and Updates can be selected). */

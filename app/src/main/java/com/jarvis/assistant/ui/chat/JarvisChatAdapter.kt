@@ -54,7 +54,9 @@ class JarvisChatAdapter(
         val sig = ChatThemeColors.signature()
         if (sig != lastThemeSignature) {
             lastThemeSignature = sig
-            notifyDataSetChanged()
+            for (i in 0 until itemCount) {
+                notifyItemChanged(i, PAYLOAD_THEME_REFRESH)
+            }
         }
     }
 
@@ -168,6 +170,8 @@ class JarvisChatAdapter(
         const val PAYLOAD_RESPONSE_UPDATE = "PAYLOAD_RESPONSE_UPDATE"
         const val PAYLOAD_ACTIVITY = "PAYLOAD_ACTIVITY"
         const val PAYLOAD_SPEAK_STATE = "PAYLOAD_SPEAK_STATE"
+        const val PAYLOAD_STREAM_FINISHED = "PAYLOAD_STREAM_FINISHED"
+        const val PAYLOAD_THEME_REFRESH = "PAYLOAD_THEME_REFRESH"
 
         override fun areItemsTheSame(oldItem: ChatTurn, newItem: ChatTurn): Boolean = oldItem.id == newItem.id
         override fun areContentsTheSame(oldItem: ChatTurn, newItem: ChatTurn): Boolean = oldItem == newItem
@@ -200,8 +204,11 @@ class JarvisChatAdapter(
     /** Looks up what Jarvis did for a turn (set by the ChatBox from the chat engine). */
     var activityLookup: ((String) -> com.jarvis.assistant.provider.TurnActivity?)? = null
 
+    /** Returns true while [turnId] is actively streaming tokens or still pending completion. */
+    var isTurnStreaming: ((String) -> Boolean)? = null
+
     /** The theme accent used to colour the activity block. */
-    var activityAccent: () -> Int = { 0xFF00E5FF.toInt() }
+    var activityAccent: () -> Int = { 0 }
 
     /** Redraws only the activity block of one turn: no full rebind, no text flicker. */
     fun refreshActivity(turnId: String) {
@@ -209,12 +216,52 @@ class JarvisChatAdapter(
         if (pos >= 0) notifyItemChanged(pos, PAYLOAD_ACTIVITY)
     }
 
+    /** Finalizes streaming visuals for [turnId] immediately once generation finishes. */
+    fun finishStreaming(turnId: String) {
+        val pos = currentList.indexOfFirst { it.id == turnId }
+        if (pos >= 0) notifyItemChanged(pos, PAYLOAD_STREAM_FINISHED)
+    }
+
     override fun onBindViewHolder(holder: MessageViewHolder, position: Int, payloads: MutableList<Any>) {
-        when {
-            payloads.contains(PAYLOAD_ACTIVITY) -> holder.bindActivity(getItem(position))
-            payloads.contains(PAYLOAD_RESPONSE_UPDATE) -> holder.bindResponseUpdate(getItem(position))
-            payloads.contains(PAYLOAD_SPEAK_STATE) -> holder.bindSpeakButton(getItem(position))
-            else -> super.onBindViewHolder(holder, position, payloads)
+        if (payloads.isEmpty()) {
+            super.onBindViewHolder(holder, position, payloads)
+            return
+        }
+        val turn = getItem(position)
+        // Flatten: payloads may be plain strings OR Bundles (from getChangePayload)
+        var doActivity = false
+        var doResponseUpdate = false
+        var doStreamFinished = false
+        var doSpeakState = false
+        var doThemeRefresh = false
+        for (payload in payloads) {
+            when (payload) {
+                is android.os.Bundle -> {
+                    if (payload.containsKey(PAYLOAD_RESPONSE_UPDATE)) doResponseUpdate = true
+                    if (payload.containsKey(PAYLOAD_STREAM_FINISHED)) doStreamFinished = true
+                }
+                PAYLOAD_ACTIVITY -> doActivity = true
+                PAYLOAD_RESPONSE_UPDATE -> doResponseUpdate = true
+                PAYLOAD_STREAM_FINISHED -> doStreamFinished = true
+                PAYLOAD_SPEAK_STATE -> doSpeakState = true
+                PAYLOAD_THEME_REFRESH -> doThemeRefresh = true
+            }
+        }
+        if (doThemeRefresh) holder.applyMessageTheme()
+        if (doActivity || (doThemeRefresh && activityLookup?.invoke(turn.id) != null)) {
+            holder.bindActivity(turn)
+        }
+        if (doStreamFinished) {
+            holder.applyStreamFinished(turn)
+        } else if (doResponseUpdate) {
+            holder.bindResponseUpdate(turn)
+        } else if (doThemeRefresh) {
+            holder.refreshRenderedTheme(turn)
+        }
+        if (doSpeakState || doThemeRefresh) holder.bindSpeakButton(turn)
+        // If nothing matched, fall back to full bind
+        if (!doActivity && !doResponseUpdate && !doStreamFinished && !doSpeakState && !doThemeRefresh) {
+            super.onBindViewHolder(holder, position, payloads)
         }
     }
 
@@ -235,6 +282,7 @@ class JarvisChatAdapter(
         }
 
         private val markdown = IncrementalMarkdown()
+        private var boundTurn: ChatTurn? = null
         private var streamingNow = false
         private var writingGlint: LiquidPane.GlintHandle? = null
         private val pendingActionReveals = ArrayList<Runnable>()
@@ -253,7 +301,12 @@ class JarvisChatAdapter(
             binding.root.removeCallbacks(onQuiet)
             cancelPendingActionReveals()
             stopWritingGlint()
+            LiquidPane.stopGlint(binding.layoutAssistantGlass)
+            LiquidPane.stopGlint(binding.tvUserMessage)
+            StreamFade.finish(binding.tvAssistantMessage)
+            binding.layoutAssistantContainer.animate().cancel()
             streamingNow = false
+            boundTurn = null
             actionsHiddenFor = null
             binding.inlineActivity.release()
             val artifacts = binding.layoutAssistantArtifacts
@@ -263,9 +316,14 @@ class JarvisChatAdapter(
         }
 
         private val onQuiet = Runnable {
-            streamingNow = false
-            stopWritingGlint()
-            binding.orbAssistant.busy = binding.layoutThinking.visibility == View.VISIBLE
+            val turn = boundTurn
+            if (turn != null && isTurnStreaming?.invoke(turn.id) != true) {
+                applyStreamFinished(turn)
+            } else {
+                streamingNow = false
+                stopWritingGlint()
+                binding.orbAssistant.busy = binding.layoutThinking.visibility == View.VISIBLE
+            }
         }
 
         private fun syncGlass() {
@@ -329,7 +387,7 @@ class JarvisChatAdapter(
             com.jarvis.assistant.ui.glass.DockPods.setGlow(binding.btnAssistantPlay, isThisTurnSpeaking)
         }
 
-        private fun applyMessageTheme() {
+        fun applyMessageTheme() {
             val ctx = binding.root.context
             binding.layoutAssistantGlass.refreshTheme()
             binding.orbAssistant.refreshTheme()
@@ -352,7 +410,38 @@ class JarvisChatAdapter(
             binding.btnAssistantSave.imageTintList = mutedTint
         }
 
+        fun refreshRenderedTheme(turn: ChatTurn) {
+            boundTurn = turn
+            if (!streamingNow && turn.jarvisResponse.isNotBlank()) {
+                renderAssistantContent(turn, isStreaming = false)
+                syncGlass()
+            }
+        }
+
+        fun applyStreamFinished(turn: ChatTurn) {
+            boundTurn = turn
+            binding.root.removeCallbacks(onQuiet)
+            val wasStreaming = streamingNow
+            streamingNow = false
+            stopWritingGlint()
+            binding.layoutThinking.visibility = View.GONE
+            StreamFade.finish(binding.tvAssistantMessage)
+            renderAssistantContent(turn, isStreaming = false)
+            settleActions(turn)
+            syncGlass()
+            if (wasStreaming && GlassMotion.animationsOn(binding.root) &&
+                binding.layoutAssistantGlass.visibility == View.VISIBLE &&
+                binding.layoutAssistantGlass.isAttachedToWindow) {
+                LiquidPane.glint(binding.layoutAssistantGlass)
+            }
+        }
+
         fun bindResponseUpdate(turn: ChatTurn) {
+            boundTurn = turn
+            if (isTurnStreaming?.invoke(turn.id) == false && turn.jarvisResponse.isNotBlank()) {
+                applyStreamFinished(turn)
+                return
+            }
             try { hideActionsWhileWriting(turn) } catch (_: Throwable) { }
             val firstText = binding.layoutAssistantContainer.visibility != View.VISIBLE
             binding.layoutThinking.visibility = View.GONE
@@ -500,6 +589,7 @@ class JarvisChatAdapter(
         }
 
         fun bind(turn: ChatTurn) {
+            boundTurn = turn
             val context = binding.root.context
             applyMessageTheme()
             val isLast = bindingAdapterPosition == itemCount - 1

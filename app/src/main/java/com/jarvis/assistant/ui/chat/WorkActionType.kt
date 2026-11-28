@@ -1,57 +1,56 @@
 package com.jarvis.assistant.ui.chat
 
 import android.content.Context
-import android.graphics.Color
-import androidx.annotation.ColorInt
 import androidx.annotation.DrawableRes
+import androidx.core.graphics.ColorUtils
 import com.jarvis.assistant.R
 
 enum class WorkActionType(
     val idName: String,
     @DrawableRes val iconRes: Int,
-    @ColorInt val activeColor: Int,
+    private val hueFallback: Float,
     val activeBadgeText: (String) -> String,
     val doneBadgeText: (String) -> String
 ) {
     FILE_CREATE(
         idName = "create",
         iconRes = R.drawable.ic_work_file_create,
-        activeColor = Color.parseColor("#00E5FF"),
+        hueFallback = 192f,
         activeBadgeText = { target -> if (target.isNotBlank()) "✦ Creating $target…" else "✦ Creating file…" },
         doneBadgeText = { target -> if (target.isNotBlank()) "✓ Created $target" else "✓ Created file" }
     ),
     FILE_EDIT(
         idName = "edit",
         iconRes = R.drawable.ic_work_file_edit,
-        activeColor = Color.parseColor("#FF9100"),
+        hueFallback = 34f,
         activeBadgeText = { target -> if (target.isNotBlank()) "✦ Editing $target…" else "✦ Modifying file…" },
         doneBadgeText = { target -> if (target.isNotBlank()) "✓ Updated $target" else "✓ File updated" }
     ),
     TERMINAL(
         idName = "terminal",
         iconRes = R.drawable.ic_work_terminal,
-        activeColor = Color.parseColor("#B388FF"),
+        hueFallback = 264f,
         activeBadgeText = { target -> if (target.isNotBlank()) "✦ Executing: $target…" else "✦ Running terminal…" },
         doneBadgeText = { target -> if (target.isNotBlank()) "✓ Executed: $target" else "✓ Command finished" }
     ),
     WEB_SEARCH(
         idName = "search",
         iconRes = R.drawable.ic_work_web_search,
-        activeColor = Color.parseColor("#00E676"),
+        hueFallback = 148f,
         activeBadgeText = { query -> if (query.isNotBlank()) "✦ Searching web: $query…" else "✦ Searching web…" },
         doneBadgeText = { query -> if (query.isNotBlank()) "✓ Web: $query" else "✓ Web search complete" }
     ),
     FILE_READ(
         idName = "read",
         iconRes = R.drawable.ic_work_file_read,
-        activeColor = Color.parseColor("#40C4FF"),
+        hueFallback = 199f,
         activeBadgeText = { target -> if (target.isNotBlank()) "✦ Inspecting $target…" else "✦ Reading file…" },
         doneBadgeText = { target -> if (target.isNotBlank()) "✓ Inspected $target" else "✓ Read file" }
     ),
     CODE_SYNTHESIS(
         idName = "code",
         iconRes = R.drawable.ic_sparkle,
-        activeColor = Color.parseColor("#64B5F6"),
+        hueFallback = 212f,
         activeBadgeText = { target -> if (target.isNotBlank()) "✦ Synthesizing $target…" else "✦ Writing code…" },
         doneBadgeText = { target -> if (target.isNotBlank()) "✓ Completed $target" else "✓ Code ready" }
     );
@@ -73,7 +72,7 @@ enum class WorkActionType(
                 WEB_SEARCH -> com.jarvis.assistant.util.ThemeManager.getThemeSuccessColor()
             }
         } catch (_: Exception) {
-            activeColor
+            ColorUtils.HSLToColor(floatArrayOf(hueFallback, 0.85f, 0.56f))
         }
     }
 

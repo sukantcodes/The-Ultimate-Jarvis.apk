@@ -15,23 +15,27 @@ import com.jarvis.assistant.ui.chat.liquid.LiquidPane
 class ChatItemAnimator : DefaultItemAnimator() {
 
     init {
-        addDuration = 760L
-        moveDuration = 480L
+        addDuration = 740L
+        moveDuration = 440L
         removeDuration = 180L
         supportsChangeAnimations = false
     }
 
     override fun onAddStarting(item: RecyclerView.ViewHolder) {
         val v = item.itemView
+        val answerShown = v.findViewById<View>(R.id.layoutAssistantContainer)?.visibility == View.VISIBLE
+        val activityShown = v.findViewById<View>(R.id.inlineActivity)?.visibility == View.VISIBLE
+        val userShown = v.findViewById<View>(R.id.layoutUserContainer)?.visibility == View.VISIBLE
         val glass = v.findViewById<View>(R.id.layoutAssistantGlass)?.takeIf { it.visibility == View.VISIBLE }
         val user = v.findViewById<View>(R.id.tvUserMessage)?.takeIf { it.visibility == View.VISIBLE }
         val side = when {
-            user != null && glass == null -> 1
-            glass != null && user == null -> -1
+            userShown && !answerShown && !activityShown -> 1
+            !userShown && (answerShown || activityShown || glass != null) -> -1
             else -> 0
         }
         LiquidMotion.arrive(v, fade = false, side = side)
-        (user ?: glass)?.let { LiquidPane.glint(it, delayMs = 320L) }
+        val glintTarget = if (side >= 0) (user ?: glass) else glass
+        glintTarget?.let { LiquidPane.glint(it, delayMs = 280L) }
     }
 
     override fun onAddFinished(item: RecyclerView.ViewHolder) {

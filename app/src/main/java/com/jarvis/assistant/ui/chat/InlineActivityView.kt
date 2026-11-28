@@ -31,11 +31,9 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.AccelerateDecelerateInterpolator
-import android.view.animation.CycleInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import android.view.animation.OvershootInterpolator
-import android.view.animation.TranslateAnimation
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -70,25 +68,55 @@ fun formatElapsed(ms: Long): String {
 
 private fun density(v: View) = v.resources.displayMetrics.density
 
-private fun animateHeight(view: View, from: Int, to: Int, hideAtEnd: Boolean, durationMs: Long = 220) {
-    ValueAnimator.ofInt(from, to).apply {
+private val TAG_HEIGHT_ANIM = "inline_height_anim".hashCode()
+
+private fun cancelHeightAnimation(view: View) {
+    (view.getTag(TAG_HEIGHT_ANIM) as? Animator)?.cancel()
+    view.setTag(TAG_HEIGHT_ANIM, null)
+}
+
+private fun animateHeight(view: View, from: Int, to: Int, hideAtEnd: Boolean, durationMs: Long = 240) {
+    cancelHeightAnimation(view)
+    if (!GlassMotion.animationsOn(view) || !view.isAttachedToWindow) {
+        val lp = view.layoutParams
+        lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
+        view.layoutParams = lp
+        view.alpha = 1f
+        if (hideAtEnd) view.visibility = View.GONE
+        return
+    }
+    val startFrom = if (from == 0 && view.visibility == View.VISIBLE && view.height > 0 && view.height < to) view.height else from
+    val anim = ValueAnimator.ofInt(startFrom, to).apply {
         duration = durationMs
-        interpolator = DecelerateInterpolator()
+        interpolator = DecelerateInterpolator(1.3f)
         addUpdateListener { va ->
             val lp = view.layoutParams
             lp.height = va.animatedValue as Int
             view.layoutParams = lp
+            if (to > 0) {
+                view.alpha = (va.animatedFraction * 1.15f).coerceIn(0f, 1f)
+            } else {
+                view.alpha = (1f - va.animatedFraction).coerceIn(0f, 1f)
+            }
         }
         addListener(object : AnimatorListenerAdapter() {
+            private var cancelled = false
+            override fun onAnimationCancel(animation: Animator) { cancelled = true }
             override fun onAnimationEnd(animation: Animator) {
+                if (view.getTag(TAG_HEIGHT_ANIM) === this@apply) {
+                    view.setTag(TAG_HEIGHT_ANIM, null)
+                }
+                if (cancelled) return
                 val lp = view.layoutParams
                 lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
                 view.layoutParams = lp
+                view.alpha = 1f
                 if (hideAtEnd) view.visibility = View.GONE
             }
         })
-        start()
     }
+    view.setTag(TAG_HEIGHT_ANIM, anim)
+    anim.start()
 }
 
 class OrbitSpinnerView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
@@ -103,6 +131,7 @@ class OrbitSpinnerView @JvmOverloads constructor(context: Context, attrs: Attrib
 
     private var mode = Mode.RUNNING
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val pulseRing = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val core = Paint(Paint.ANTI_ALIAS_FLAG)
     private val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
@@ -111,6 +140,7 @@ class OrbitSpinnerView @JvmOverloads constructor(context: Context, attrs: Attrib
     private val crossA = Path()
     private val crossB = Path()
     private val seg = Path()
+    private val pathMeasure = PathMeasure()
     private val overshoot = OvershootInterpolator(2.2f)
     private var angle = 0f
     private var pulse = 0f
@@ -126,9 +156,11 @@ class OrbitSpinnerView @JvmOverloads constructor(context: Context, attrs: Attrib
             startSpin()
         } else {
             stopSpin()
-            if (animate && isShown) {
+            if (animate && isShown && GlassMotion.animationsOn(this)) {
+                resultT = 0f
                 result = ValueAnimator.ofFloat(0f, 1f).apply {
-                    duration = 460
+                    duration = 480L
+                    interpolator = DecelerateInterpolator(1.2f)
                     addUpdateListener { resultT = it.animatedValue as Float; invalidate() }
                     start()
                 }
@@ -161,9 +193,9 @@ class OrbitSpinnerView @JvmOverloads constructor(context: Context, attrs: Attrib
     }
 
     private fun startSpin() {
-        if (spin != null || !isAttachedToWindow || !isShown) return
+        if (spin != null || !isAttachedToWindow || !isShown || !GlassMotion.animationsOn(this)) return
         spin = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1000
+            duration = 960L
             repeatCount = ValueAnimator.INFINITE
             interpolator = LinearInterpolator()
             addUpdateListener {
@@ -190,6 +222,7 @@ class OrbitSpinnerView @JvmOverloads constructor(context: Context, attrs: Attrib
         super.onSizeChanged(w, h, oldw, oldh)
         val s = min(w, h).toFloat()
         ring.strokeWidth = s * 0.11f
+        pulseRing.strokeWidth = s * 0.09f
         arc.strokeWidth = s * 0.14f
         mark.strokeWidth = s * 0.12f
         val pad = arc.strokeWidth / 2f
@@ -213,9 +246,9 @@ class OrbitSpinnerView @JvmOverloads constructor(context: Context, attrs: Attrib
     }
 
     private fun drawPartial(canvas: Canvas, path: Path, t: Float) {
-        val pm = PathMeasure(path, false)
+        pathMeasure.setPath(path, false)
         seg.reset()
-        pm.getSegment(0f, pm.length * t.coerceIn(0f, 1f), seg, true)
+        pathMeasure.getSegment(0f, pathMeasure.length * t.coerceIn(0f, 1f), seg, true)
         canvas.drawPath(seg, mark)
     }
 
@@ -236,6 +269,12 @@ class OrbitSpinnerView @JvmOverloads constructor(context: Context, attrs: Attrib
         } else {
             val tone = if (mode == Mode.DONE) doneColor else failColor
             val sc = overshoot.getInterpolation(resultT)
+            if (resultT in 0.01f..0.98f) {
+                pulseRing.color = tone
+                pulseRing.alpha = (165f * (1f - resultT)).toInt().coerceIn(0, 255)
+                val pr = (min(width, height) * 0.42f) * (1f + 0.42f * resultT)
+                canvas.drawCircle(cx, cy, pr, pulseRing)
+            }
             canvas.save()
             canvas.scale(sc, sc, cx, cy)
             ring.color = tone
@@ -287,7 +326,7 @@ class ShimmerTextView @JvmOverloads constructor(context: Context, attrs: Attribu
     }
 
     private fun start() {
-        if (animator != null || !isAttachedToWindow || !isShown) return
+        if (animator != null || !isAttachedToWindow || !isShown || !GlassMotion.animationsOn(this)) return
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 1700
             repeatCount = ValueAnimator.INFINITE
@@ -355,7 +394,7 @@ class ScanLineView @JvmOverloads constructor(context: Context, attrs: AttributeS
     }
 
     private fun start() {
-        if (animator != null || !isAttachedToWindow || !isShown) return
+        if (animator != null || !isAttachedToWindow || !isShown || !GlassMotion.animationsOn(this)) return
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 1500
             repeatCount = ValueAnimator.INFINITE
@@ -399,23 +438,27 @@ class GlowProgressBarView @JvmOverloads constructor(context: Context, attrs: Att
     private val halo = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shine = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
+    private val fillMatrix = Matrix()
     private val shineMatrix = Matrix()
     private var shown = 0f
     private var sweep = 0f
     private var fillShader: LinearGradient? = null
     private var shineShader: LinearGradient? = null
-    private var lastFillWidth = -1f
     private var lastFillAccent = 0
-    private var lastBand = -1f
     private var progressAnimator: ValueAnimator? = null
     private var sweepAnimator: ValueAnimator? = null
 
     fun setPercent(percent: Int) {
         val target = percent.coerceIn(0, 100).toFloat()
         progressAnimator?.cancel()
+        if (!GlassMotion.animationsOn(this)) {
+            shown = target
+            invalidate()
+            return
+        }
         progressAnimator = ValueAnimator.ofFloat(shown, target).apply {
-            duration = 480
-            interpolator = DecelerateInterpolator()
+            duration = 460L
+            interpolator = DecelerateInterpolator(1.3f)
             addUpdateListener { shown = it.animatedValue as Float; invalidate() }
             start()
         }
@@ -446,9 +489,9 @@ class GlowProgressBarView @JvmOverloads constructor(context: Context, attrs: Att
     }
 
     private fun startSweep() {
-        if (sweepAnimator != null || !isAttachedToWindow || !isShown) return
+        if (sweepAnimator != null || !isAttachedToWindow || !isShown || !GlassMotion.animationsOn(this)) return
         sweepAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1400
+            duration = 1400L
             repeatCount = ValueAnimator.INFINITE
             interpolator = LinearInterpolator()
             addUpdateListener { sweep = it.animatedValue as Float; invalidate() }
@@ -472,27 +515,35 @@ class GlowProgressBarView @JvmOverloads constructor(context: Context, attrs: Att
         canvas.drawRoundRect(rect, r, r, track)
         val fw = w * shown / 100f
         if (fw <= 0.5f) return
-        val light = ColorUtils.blendARGB(accent, Color.WHITE, 0.45f)
+        val light = ColorUtils.blendARGB(accent, Color.WHITE, 0.48f)
         halo.color = accent
         halo.alpha = 48
         rect.set(0f, top - h * 0.18f, fw, top + bar + h * 0.18f)
         canvas.drawRoundRect(rect, r * 1.6f, r * 1.6f, halo)
-        if (fillShader == null || lastFillWidth != fw || lastFillAccent != accent) {
-            fillShader = LinearGradient(0f, 0f, max(fw, 1f), 0f, accent, light, Shader.TileMode.CLAMP)
-            lastFillWidth = fw
+        if (fillShader == null || lastFillAccent != accent) {
+            fillShader = LinearGradient(0f, 0f, 1f, 0f, accent, light, Shader.TileMode.CLAMP)
+            shineShader = LinearGradient(
+                0f, 0f, 1f, 0f,
+                intArrayOf(
+                    ColorUtils.setAlphaComponent(light, 0),
+                    ColorUtils.setAlphaComponent(Color.WHITE, 160),
+                    ColorUtils.setAlphaComponent(light, 0)
+                ),
+                floatArrayOf(0f, 0.5f, 1f),
+                Shader.TileMode.CLAMP
+            )
             lastFillAccent = accent
         }
+        fillMatrix.setScale(max(fw, 1f), 1f)
+        fillShader?.setLocalMatrix(fillMatrix)
         fill.shader = fillShader
         rect.set(0f, top, fw, top + bar)
         canvas.drawRoundRect(rect, r, r, fill)
         canvas.save()
         canvas.clipRect(rect)
         val band = max(fw * 0.35f, 24f)
-        if (shineShader == null || lastBand != band) {
-            shineShader = LinearGradient(0f, 0f, band, 0f, intArrayOf(0x00FFFFFF, 0x99FFFFFF.toInt(), 0x00FFFFFF), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
-            lastBand = band
-        }
-        shineMatrix.setTranslate(sweep * (fw + band) - band, 0f)
+        shineMatrix.setScale(band, 1f)
+        shineMatrix.postTranslate(sweep * (fw + band) - band, 0f)
         shineShader?.setLocalMatrix(shineMatrix)
         shine.shader = shineShader
         canvas.drawRoundRect(rect, r, r, shine)
@@ -586,8 +637,7 @@ class ActivityStepRow(private val context: Context, parent: ViewGroup) {
                 StepState.RUNNING -> WorkIconAnimator.applyWorkAnimation(icon, frame, type, isWriting = true)
                 StepState.DONE -> WorkIconAnimator.applyWorkAnimation(icon, frame, type, isWriting = false)
                 StepState.FAILED -> {
-                    icon.clearAnimation()
-                    frame.clearAnimation()
+                    WorkIconAnimator.stop(icon, frame)
                     icon.setImageResource(type.iconRes)
                     icon.imageTintList = ColorStateList.valueOf(errorColor)
                     frame.background = ChatThemeColors.circleDrawable(
@@ -596,11 +646,12 @@ class ActivityStepRow(private val context: Context, parent: ViewGroup) {
                         strokeColor = ColorUtils.setAlphaComponent(errorColor, 120),
                         strokeWidthDp = 1f
                     )
-                    if (lastState != null) {
-                        frame.startAnimation(TranslateAnimation(0f, 6f * density(root), 0f, 0f).apply {
-                            duration = 380
-                            interpolator = CycleInterpolator(3f)
-                        })
+                    if (lastState != null && GlassMotion.animationsOn(frame)) {
+                        val amp = 5f * density(root)
+                        android.animation.ObjectAnimator.ofFloat(frame, View.TRANSLATION_X, 0f, -amp, amp, -amp * 0.5f, 0f).apply {
+                            duration = 360L
+                            start()
+                        }
                     }
                 }
             }
@@ -625,10 +676,14 @@ class ActivityStepRow(private val context: Context, parent: ViewGroup) {
         rowMain.isClickable = canOpen
         rowMain.setOnClickListener(if (canOpen) View.OnClickListener { toggle() } else null)
 
-        if (animateIn) {
+        if (animateIn && GlassMotion.animationsOn(root)) {
+            root.animate().cancel()
             root.alpha = 0f
             root.translationY = 10f * density(root)
-            root.animate().alpha(1f).translationY(0f).setDuration(260).setInterpolator(DecelerateInterpolator()).start()
+            root.scaleX = 0.98f
+            root.scaleY = 0.98f
+            root.animate().withLayer().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
+                .setDuration(280L).setInterpolator(DecelerateInterpolator(1.3f)).start()
         }
     }
 
@@ -636,7 +691,11 @@ class ActivityStepRow(private val context: Context, parent: ViewGroup) {
 
     private fun toggle() {
         open = !open
-        chevron.animate().rotation(if (open) 90f else 0f).setDuration(180).start()
+        if (GlassMotion.animationsOn(chevron)) {
+            chevron.animate().rotation(if (open) 90f else 0f).setDuration(180).start()
+        } else {
+            chevron.rotation = if (open) 90f else 0f
+        }
         if (open) {
             detail.visibility = View.VISIBLE
             detail.measure(
@@ -650,8 +709,10 @@ class ActivityStepRow(private val context: Context, parent: ViewGroup) {
     }
 
     fun release() {
-        icon.clearAnimation()
-        frame.clearAnimation()
+        WorkIconAnimator.stop(icon, frame)
+        cancelHeightAnimation(detail)
+        chevron.animate().cancel()
+        scan.animate().cancel()
         title.shimmering = false
         root.animate().cancel()
     }
@@ -784,21 +845,30 @@ class InlineActivityView @JvmOverloads constructor(context: Context, attrs: Attr
         ticker.visibility = GONE
     }
 
+    private val collapseTask = Runnable {
+        if (!userToggled && current?.running == false) setExpanded(false, animate = true)
+    }
+
     fun bind(activity: TurnActivity, accentColor: Int) {
         val newTurn = turnId != activity.turnId
         accent = accentColor
+        handler.removeCallbacks(collapseTask)
         if (newTurn) {
             clearRows()
             turnId = activity.turnId
             userToggled = false
             expanded = activity.running
             wasRunning = activity.running
+            cancelHeightAnimation(stepsFrame)
             stepsFrame.visibility = GONE
             progressBlock.visibility = GONE
-            if (activity.running) {
+            chevron.animate().cancel()
+            chevron.rotation = if (expanded) 90f else 0f
+            animate().cancel()
+            if (activity.running && GlassMotion.animationsOn(this)) {
                 alpha = 0f
                 translationY = dp(8).toFloat()
-                animate().alpha(1f).translationY(0f).setDuration(300).setInterpolator(DecelerateInterpolator()).start()
+                animate().withLayer().alpha(1f).translationY(0f).setDuration(300L).setInterpolator(DecelerateInterpolator(1.3f)).start()
             } else {
                 alpha = 1f
                 translationY = 0f
@@ -808,6 +878,8 @@ class InlineActivityView @JvmOverloads constructor(context: Context, attrs: Attr
 
         if (!activity.running && activity.steps.isEmpty()) {
             stopTicks()
+            verb.animate().cancel()
+            ticker.animate().cancel()
             visibility = GONE
             return
         }
@@ -820,8 +892,11 @@ class InlineActivityView @JvmOverloads constructor(context: Context, attrs: Attr
 
         if (activity.running) {
             spinner.setMode(OrbitSpinnerView.Mode.RUNNING, animate = false)
-            verb.shimmering = true
+            verb.shimmering = GlassMotion.animationsOn(this)
             if (newTurn || verb.text.isNullOrEmpty()) {
+                verb.animate().cancel()
+                verb.alpha = 1f
+                verb.translationY = 0f
                 verbIndex = (System.nanoTime() % VERBS.size).toInt().coerceAtLeast(0)
                 verb.text = VERBS[verbIndex]
             }
@@ -829,6 +904,7 @@ class InlineActivityView @JvmOverloads constructor(context: Context, attrs: Attr
             startTicks()
         } else {
             stopTicks()
+            verb.animate().cancel()
             verb.shimmering = false
             verb.alpha = 1f
             verb.translationY = 0f
@@ -845,14 +921,21 @@ class InlineActivityView @JvmOverloads constructor(context: Context, attrs: Attr
 
         val liveStep = activity.steps.lastOrNull { it.state == StepState.RUNNING }
         if (activity.running && liveStep != null) {
+            ticker.animate().cancel()
             ticker.visibility = VISIBLE
             val line = "● " + (rows[liveStep.id]?.titleOf(liveStep) ?: liveStep.target)
             if (ticker.text.toString() != line) {
-                ticker.alpha = 0f
-                ticker.text = line
-                ticker.animate().alpha(1f).setDuration(200).start()
+                if (GlassMotion.animationsOn(this)) {
+                    ticker.alpha = 0f
+                    ticker.text = line
+                    ticker.animate().alpha(1f).setDuration(200L).start()
+                } else {
+                    ticker.alpha = 1f
+                    ticker.text = line
+                }
             }
         } else {
+            ticker.animate().cancel()
             ticker.visibility = GONE
         }
 
@@ -865,12 +948,18 @@ class InlineActivityView @JvmOverloads constructor(context: Context, attrs: Attr
             progressBlock.visibility = GONE
         }
 
-        if (n > 0 && expanded && stepsFrame.visibility != VISIBLE) stepsFrame.visibility = VISIBLE
-        if (n == 0) stepsFrame.visibility = GONE
+        if (n > 0 && expanded && stepsFrame.visibility != VISIBLE) {
+            val shouldAnimateOpen = !newTurn && GlassMotion.animationsOn(this) && isAttachedToWindow && width > 0
+            setExpanded(true, animate = shouldAnimateOpen)
+        }
+        if (n == 0) {
+            cancelHeightAnimation(stepsFrame)
+            stepsFrame.visibility = GONE
+        }
 
         if (wasRunning && !activity.running) {
             wasRunning = false
-            if (!userToggled && n > 0) handler.postDelayed({ if (!userToggled && current?.running == false) setExpanded(false, animate = true) }, 1500L)
+            if (!userToggled && n > 0) handler.postDelayed(collapseTask, 1500L)
         } else if (activity.running) {
             wasRunning = true
         }
@@ -879,6 +968,10 @@ class InlineActivityView @JvmOverloads constructor(context: Context, attrs: Attr
     fun release() {
         stopTicks()
         handler.removeCallbacksAndMessages(null)
+        verb.animate().cancel()
+        ticker.animate().cancel()
+        chevron.animate().cancel()
+        cancelHeightAnimation(stepsFrame)
         verb.shimmering = false
         clearRows()
         animate().cancel()
@@ -911,20 +1004,30 @@ class InlineActivityView @JvmOverloads constructor(context: Context, attrs: Attr
     }
 
     private fun setExpanded(value: Boolean, animate: Boolean) {
-        if (expanded == value && (value == (stepsFrame.visibility == VISIBLE))) return
+        if (expanded == value && (value == (stepsFrame.visibility == VISIBLE)) && stepsFrame.getTag(TAG_HEIGHT_ANIM) == null) return
         expanded = value
-        if (animate) chevron.animate().rotation(if (value) 90f else 0f).setDuration(180).start() else chevron.rotation = if (value) 90f else 0f
+        chevron.animate().cancel()
+        if (animate && GlassMotion.animationsOn(this)) {
+            chevron.animate().rotation(if (value) 90f else 0f).setDuration(200L).start()
+        } else {
+            chevron.rotation = if (value) 90f else 0f
+        }
         if (value) {
             stepsFrame.visibility = VISIBLE
-            if (animate) {
+            if (animate && GlassMotion.animationsOn(this) && width > 0) {
                 stepsFrame.measure(
                     MeasureSpec.makeMeasureSpec(width.coerceAtLeast(1), MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
                 )
-                animateHeight(stepsFrame, 0, stepsFrame.measuredHeight, hideAtEnd = false)
+                animateHeight(stepsFrame, stepsFrame.height, stepsFrame.measuredHeight, hideAtEnd = false)
             }
         } else {
-            if (animate) animateHeight(stepsFrame, stepsFrame.height, 0, hideAtEnd = true) else stepsFrame.visibility = GONE
+            if (animate && GlassMotion.animationsOn(this) && stepsFrame.height > 0) {
+                animateHeight(stepsFrame, stepsFrame.height, 0, hideAtEnd = true)
+            } else {
+                cancelHeightAnimation(stepsFrame)
+                stepsFrame.visibility = GONE
+            }
         }
     }
 
@@ -960,14 +1063,21 @@ class InlineActivityView @JvmOverloads constructor(context: Context, attrs: Attr
     }
 
     private fun nextVerb() {
+        if (current?.running != true || !isAttachedToWindow) return
         var next = (System.nanoTime() % VERBS.size).toInt().coerceAtLeast(0)
         if (next == verbIndex) next = (next + 1) % VERBS.size
         verbIndex = next
+        if (!GlassMotion.animationsOn(this)) {
+            verb.text = VERBS[verbIndex]
+            return
+        }
         val lift = dp(6).toFloat()
-        verb.animate().alpha(0f).translationY(-lift).setDuration(160).withEndAction {
+        verb.animate().cancel()
+        verb.animate().alpha(0f).translationY(-lift).setDuration(160L).withEndAction {
+            if (current?.running != true || !isAttachedToWindow) return@withEndAction
             verb.text = VERBS[verbIndex]
             verb.translationY = lift
-            verb.animate().alpha(1f).translationY(0f).setDuration(200).start()
+            verb.animate().alpha(1f).translationY(0f).setDuration(200L).start()
         }.start()
     }
 

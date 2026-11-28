@@ -28,8 +28,14 @@ import kotlin.math.sin
  */
 class LiquidOrbView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
 
-    /** True while JARVIS is working on something: the swirl speeds up and the glow pulses harder. */
+    /** True while JARVIS is working on something: smoothly ramps up internal swirl speed, glow, and orbital energy. */
     var busy: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (value) busyMix = busyMix.coerceAtLeast(0.08f)
+            invalidate()
+        }
 
     /** An optional letter in the middle of the orb (the welcome orb shows "J"). */
     var glyph: String? = null
@@ -42,6 +48,7 @@ class LiquidOrbView @JvmOverloads constructor(context: Context, attrs: Attribute
     private val under = Paint(Paint.ANTI_ALIAS_FLAG)
     private val gloss = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val busyRing = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = com.jarvis.assistant.util.JarvisFonts.bold
         textAlign = Paint.Align.CENTER
@@ -58,17 +65,40 @@ class LiquidOrbView @JvmOverloads constructor(context: Context, attrs: Attribute
     private var running = false
     private var angle = 0f
     private var phase = 0f
+    private var busyMix = 0f
+    private var idleDivider = 0
     private var last = 0L
     private var reduced = false
 
     private val frame = object : Runnable {
         override fun run() {
             if (!running) return
+            if (!isAttachedToWindow || !isShown) {
+                stop()
+                return
+            }
             val now = SystemClock.uptimeMillis()
             val dt = ((now - last) / 1000f).coerceIn(0f, 0.05f)
             last = now
-            angle = (angle + dt * (if (busy) 150f else 26f)) % 360f
-            phase += dt * (if (busy) 4.2f else 1.5f)
+            // Smooth exponential damping when toggling busy so spin & breath glide instead of jumping.
+            val targetBusy = if (busy) 1f else 0f
+            busyMix += (targetBusy - busyMix) * min(1f, dt * 6.5f)
+            if (com.jarvis.assistant.ui.glass.AuroraClock.paused || com.jarvis.assistant.ui.glass.AuroraClock.quiet) {
+                postOnAnimation(this)
+                return
+            }
+            val compactIdle = radius in 1f..(28f * resources.displayMetrics.density) && busyMix < 0.04f
+            if (compactIdle) {
+                idleDivider = (idleDivider + 1) % 3
+                if (idleDivider != 0) {
+                    postOnAnimation(this)
+                    return
+                }
+            }
+            val speed = 26f + 138f * busyMix
+            val rate = 1.5f + 2.9f * busyMix
+            angle = (angle + dt * speed) % 360f
+            phase += dt * rate
             invalidate()
             postOnAnimation(this)
         }
@@ -87,6 +117,7 @@ class LiquidOrbView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
 
     private fun start() {
+        reduced = !GlassMotion.animationsOn(this)
         if (running || reduced || !isAttachedToWindow || !isShown) return
         running = true
         last = SystemClock.uptimeMillis()
@@ -100,7 +131,6 @@ class LiquidOrbView @JvmOverloads constructor(context: Context, attrs: Attribute
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        reduced = !GlassMotion.animationsOn(this)
         refreshTheme()
         start()
     }
@@ -153,6 +183,8 @@ class LiquidOrbView @JvmOverloads constructor(context: Context, attrs: Attribute
             intArrayOf(a(t.specular, 0.90f), a(t.specular, 0.12f), a(t.specular, 0.55f), a(t.specular, 0.12f), a(t.specular, 0.90f)),
             floatArrayOf(0f, 0.28f, 0.55f, 0.80f, 1f)
         )
+        busyRing.strokeWidth = (1.4f * density).coerceAtLeast(1f)
+        busyRing.color = t.accent
         val orbMid = ColorUtils.blendARGB(t.accent, deep, 0.35f)
         text.color = ColorUtils.setAlphaComponent(ChatThemeColors.onColor(orbMid), 236)
         text.textSize = radius * 0.95f
@@ -160,11 +192,20 @@ class LiquidOrbView @JvmOverloads constructor(context: Context, attrs: Attribute
 
     override fun onDraw(canvas: Canvas) {
         if (radius <= 0f) return
-        val amp = if (busy) 0.055f else 0.018f
+        val amp = 0.018f + 0.038f * busyMix
         val breathe = 1f + amp * sin(phase)
 
-        halo.alpha = (255 * (0.55f + 0.30f * sin(phase * 0.8f)).coerceIn(0f, 1f)).toInt()
+        halo.alpha = (255 * ((0.55f + 0.15f * busyMix) + 0.30f * sin(phase * 0.8f)).coerceIn(0f, 1f)).toInt()
         canvas.drawCircle(cx, cy, haloRadius, halo)
+
+        if (busyMix > 0.04f) {
+            val sonarP = ((phase * 0.32f) % 1f + 1f) % 1f
+            val sonarR = radius * (1.02f + 0.34f * sonarP)
+            if (sonarR <= haloRadius) {
+                busyRing.alpha = (140f * busyMix * (1f - sonarP)).toInt().coerceIn(0, 255)
+                canvas.drawCircle(cx, cy, sonarR, busyRing)
+            }
+        }
 
         canvas.save()
         canvas.scale(breathe, breathe, cx, cy)
@@ -226,9 +267,7 @@ class LiquidWelcomeLayout @JvmOverloads constructor(context: Context, attrs: Att
 
 /**
  * Slow drifting light behind the conversation: three large soft blobs of the theme colours that wander on their own
- * paths, so the glass above has something living to catch. It stays in the upper part of the screen (never under the
- * message box), runs at half frame rate, pauses when hidden, and is a still picture when animations are off or Liquid
- * Glass is switched off in Settings.
+ * paths, so the glass above has something living to catch. Yields automatically during scroll and transition windows.
  */
 class LiquidAuroraView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
 
@@ -252,11 +291,18 @@ class LiquidAuroraView @JvmOverloads constructor(context: Context, attrs: Attrib
     private val frame = object : Runnable {
         override fun run() {
             if (!running) return
+            if (!isAttachedToWindow || !isShown) {
+                stop()
+                return
+            }
             val now = SystemClock.uptimeMillis()
-            time += ((now - last) / 1000f).coerceIn(0f, 0.1f)
+            val dt = ((now - last) / 1000f).coerceIn(0f, 0.1f)
             last = now
-            skip = !skip
-            if (!skip) invalidate()
+            if (!com.jarvis.assistant.ui.glass.AuroraClock.paused && !com.jarvis.assistant.ui.glass.AuroraClock.quiet) {
+                time += dt
+                skip = !skip
+                if (!skip) invalidate()
+            }
             postOnAnimation(this)
         }
     }
@@ -283,6 +329,7 @@ class LiquidAuroraView @JvmOverloads constructor(context: Context, attrs: Attrib
     }
 
     private fun start() {
+        still = !GlassMotion.animationsOn(this)
         if (running || still || !isAttachedToWindow || !isShown) return
         running = true
         last = SystemClock.uptimeMillis()

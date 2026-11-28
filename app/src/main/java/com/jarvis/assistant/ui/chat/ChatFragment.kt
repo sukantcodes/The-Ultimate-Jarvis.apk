@@ -1099,7 +1099,9 @@ class ChatFragment : Fragment() {
         }
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                var lastPendingTurnId: String? = null
                 viewModel.chatTurns.sample(50L).collect { turns ->
+                    var finishedTurnId: String? = null
                     if (_binding != null) {
                         updateTokenUsage(turns)
                         val showWelcome = turns.isEmpty()
@@ -1112,6 +1114,10 @@ class ChatFragment : Fragment() {
                             setChatStatus("● READY", ChatStatusTone.READY)
 
                             val latestTurn = turns.lastOrNull()
+                            if (lastPendingTurnId != null) {
+                                finishedTurnId = lastPendingTurnId
+                                lastPendingTurnId = null
+                            }
                             if (latestTurn != null && latestTurn.id != lastAutoSpokenTurnId && latestTurn.jarvisResponse.isNotBlank()) {
                                 if (lastMessageOriginatedFromVoice || autoVoiceReplyEnabled) {
                                     lastAutoSpokenTurnId = latestTurn.id
@@ -1125,6 +1131,7 @@ class ChatFragment : Fragment() {
                                 }
                             }
                         } else if (pending) {
+                            lastPendingTurnId = turns.lastOrNull()?.id
                             binding.btnStopChat.visibility = View.VISIBLE
                             setSendEnabled(false)
                             setChatStatus("● THINKING", ChatStatusTone.ACTIVE)
@@ -1133,7 +1140,11 @@ class ChatFragment : Fragment() {
                     val workTurns = turns.filter { turn ->
                         turn.userTranscript != "(Audio query)" && turn.jarvisResponse != "(Audio response)"
                     }
+                    val settleId = finishedTurnId
                     chatAdapter.submitList(workTurns) {
+                        if (_binding != null && settleId != null) {
+                            chatAdapter.finishStreaming(settleId)
+                        }
                         if (workTurns.isNotEmpty() && _binding != null) {
                             val lm = binding.rvChatMessages.layoutManager as? LinearLayoutManager
                             if (lm != null) {
@@ -1652,6 +1663,10 @@ class ChatFragment : Fragment() {
     private fun setupInlineActivity() {
         chatAdapter.activityLookup = { turnId -> providerEngine.turnWork.get(turnId) }
         chatAdapter.activityAccent = { activityAccent() }
+        chatAdapter.isTurnStreaming = { turnId ->
+            JarvisApp.instance.chatRepository.isPending(turnId) ||
+                (providerEngine.state.value as? EngineState.Streaming)?.turnId == turnId
+        }
     }
 
     private suspend fun observeInlineActivity() {

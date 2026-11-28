@@ -76,6 +76,11 @@ class VoiceWaveView @JvmOverloads constructor(
 
     fun start() {
         refreshColors()
+        if (!GlassMotion.animationsOn(this)) {
+            animating = false
+            invalidate()
+            return
+        }
         if (!animating && isAttachedToWindow && isShown) {
             animating = true
             lastNs = 0L
@@ -164,10 +169,15 @@ class VoiceWaveView @JvmOverloads constructor(
         }
 
         val wob = 0.035f + 0.10f * lv
+        // Compute outer organic liquid contour once, draw both body fill and rim stroke without redundant trig calls.
         liquid(rr, wob, phase, 3, 5)
         fill.shader = body
         canvas.drawPath(blob, fill)
         fill.shader = null
+
+        stroke.strokeWidth = 1.3f * density
+        stroke.color = if (light) ColorUtils.setAlphaComponent(accent, 140) else Color.argb(150, 255, 255, 255)
+        canvas.drawPath(blob, stroke)
 
         liquid(rr * 0.58f, wob * 1.4f, -phase * 1.2f, 4, 2)
         fill.color = ColorUtils.setAlphaComponent(ColorUtils.blendARGB(secondary, Color.WHITE, 0.25f), (70 + 90 * lv).toInt())
@@ -178,11 +188,6 @@ class VoiceWaveView @JvmOverloads constructor(
         canvas.drawCircle(cx, cy, rr * 0.8f, fill)
         fill.shader = null
         fill.alpha = 255
-
-        liquid(rr, wob, phase, 3, 5)
-        stroke.strokeWidth = 1.3f * density
-        stroke.color = if (light) ColorUtils.setAlphaComponent(accent, 140) else Color.argb(150, 255, 255, 255)
-        canvas.drawPath(blob, stroke)
 
         stroke.strokeWidth = 2.4f * density
         stroke.color = Color.argb(235, 255, 255, 255)

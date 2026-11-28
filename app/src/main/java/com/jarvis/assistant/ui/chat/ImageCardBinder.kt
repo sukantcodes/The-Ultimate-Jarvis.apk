@@ -62,12 +62,14 @@ object ImageCardBinder {
             maxHeight = dp(420f)
             minimumHeight = dp(160f)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            background = LiquidPane.make(context, LiquidPane.Kind.INSET, 16f)
             contentDescription = ref.caption.ifBlank { "Picture made by Jarvis" }
             clipToOutline = true
             outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) { outline.setRoundRect(0, 0, view.width, view.height, 16f * d) }
             }
             tag = ref.path
+            LiquidMotion.pressFeel(this)
             setOnClickListener { onOpen(ref) }
         }
         root.addView(image)
@@ -108,7 +110,12 @@ object ImageCardBinder {
     }
 
     private fun load(view: ImageView, path: String, targetWidth: Int) {
-        cache.get(path)?.let { view.setImageBitmap(it); return }
+        cache.get(path)?.let {
+            view.setImageBitmap(it)
+            view.alpha = 1f
+            return
+        }
+        if (GlassMotion.animationsOn(view)) GlassMotion.breathe(view)
         loader.execute {
             val bitmap = try {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -119,7 +126,23 @@ object ImageCardBinder {
             } catch (_: Throwable) { null }
             if (bitmap != null) {
                 cache.put(path, bitmap)
-                view.post { if (view.tag == path) view.setImageBitmap(bitmap) }
+                view.post {
+                    if (view.tag == path) {
+                        GlassMotion.stopBreathe(view)
+                        view.setImageBitmap(bitmap)
+                        if (GlassMotion.animationsOn(view) && view.isAttachedToWindow) {
+                            view.alpha = 0.05f
+                            view.animate().withLayer().alpha(1f).setDuration(280L)
+                                .setInterpolator(android.view.animation.DecelerateInterpolator(1.3f))
+                                .withEndAction { GlassMotion.sweep(view, 16f) }
+                                .start()
+                        } else {
+                            view.alpha = 1f
+                        }
+                    }
+                }
+            } else {
+                view.post { if (view.tag == path) GlassMotion.stopBreathe(view) }
             }
         }
     }

@@ -72,10 +72,27 @@ class WorkModeSwitcher @JvmOverloads constructor(
     private val labelWidths = FloatArray(modes.size) { labelPaint.measureText(modes[it].label.uppercase()) }
 
     private val rect = RectF()
+    private val innerRect = RectF()
     private val pill = RectF()
+    private val segA = RectF()
+    private val segB = RectF()
+    private val segDraw = RectF()
+    private val glossRect = RectF()
+    private val trackGlowRect = RectF()
     private val path = Path()
     private var anim: ValueAnimator? = null
     private var pressAnim: ValueAnimator? = null
+
+    private val shaderMatrix = android.graphics.Matrix()
+    private var cachedTrackTop = Float.NaN
+    private var cachedTrackBottom = Float.NaN
+    private var cachedLight = false
+    private var cachedTextPrimary = 0
+    private var trackShader: LinearGradient? = null
+    private var pillGradientTop: LinearGradient? = null
+    private var cachedPillColor = 0
+    private var glossTopShader: LinearGradient? = null
+    private var glossBotShader: LinearGradient? = null
 
     init {
         isClickable = true
@@ -85,6 +102,8 @@ class WorkModeSwitcher @JvmOverloads constructor(
     }
 
     fun refreshTheme() {
+        trackShader = null
+        pillGradientTop = null
         invalidate()
     }
 
@@ -93,7 +112,7 @@ class WorkModeSwitcher @JvmOverloads constructor(
         selected = target
         updateDescription()
         anim?.cancel()
-        if (!animate) {
+        if (!animate || !GlassMotion.animationsOn(this)) {
             position = target.toFloat()
             invalidate()
             return
@@ -101,7 +120,7 @@ class WorkModeSwitcher @JvmOverloads constructor(
         val from = position
         anim = ValueAnimator.ofFloat(from, target.toFloat()).apply {
             duration = (260 + 90 * abs(target - from)).toLong().coerceAtMost(560L)
-            interpolator = OvershootInterpolator(1.15f)
+            interpolator = OvershootInterpolator(1.05f)
             addUpdateListener { position = it.animatedValue as Float; invalidate() }
             start()
         }
@@ -113,8 +132,11 @@ class WorkModeSwitcher @JvmOverloads constructor(
 
     // ---- geometry -------------------------------------------------------------------------------------------
 
-    /** How open each segment is: 1 under the pill, 0 when it is a plain icon. */
-    private fun openness(i: Int): Float = 1f - min(1f, abs(position - i))
+    /** How open each segment is: 1 under the pill, 0 when it is a plain icon (clamped so outer overshoot never shrinks ends). */
+    private fun openness(i: Int): Float {
+        val clamped = position.coerceIn(0f, (modes.size - 1).toFloat())
+        return 1f - min(1f, abs(clamped - i))
+    }
 
     private fun segmentWidth(i: Int): Float = collapsedW + (labelWidths[i] + 6f * density) * openness(i)
 
@@ -173,9 +195,18 @@ class WorkModeSwitcher @JvmOverloads constructor(
             (startX + total + 3f * density).coerceAtMost(width - 1f * density),
             top + trackH + 2f * density
         )
-        val trackTop = if (light) ColorUtils.setAlphaComponent(Color.WHITE, 170) else ColorUtils.setAlphaComponent(textPrimary, 46)
-        val trackBot = if (light) ColorUtils.setAlphaComponent(Color.WHITE, 95) else ColorUtils.setAlphaComponent(textPrimary, 16)
-        fill.shader = LinearGradient(0f, rect.top, 0f, rect.bottom, trackTop, trackBot, Shader.TileMode.CLAMP)
+        if (trackShader == null || cachedLight != light || cachedTextPrimary != textPrimary ||
+            cachedTrackTop != rect.top || cachedTrackBottom != rect.bottom
+        ) {
+            cachedLight = light
+            cachedTextPrimary = textPrimary
+            cachedTrackTop = rect.top
+            cachedTrackBottom = rect.bottom
+            val trackTop = if (light) ColorUtils.setAlphaComponent(Color.WHITE, 170) else ColorUtils.setAlphaComponent(textPrimary, 46)
+            val trackBot = if (light) ColorUtils.setAlphaComponent(Color.WHITE, 95) else ColorUtils.setAlphaComponent(textPrimary, 16)
+            trackShader = LinearGradient(0f, rect.top, 0f, rect.bottom, trackTop, trackBot, Shader.TileMode.CLAMP)
+        }
+        fill.shader = trackShader
         canvas.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, fill)
         fill.shader = null
 
@@ -184,16 +215,19 @@ class WorkModeSwitcher @JvmOverloads constructor(
         stroke.color = if (light) ColorUtils.setAlphaComponent(borderColor, 210) else ColorUtils.setAlphaComponent(textPrimary, 115)
         canvas.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, stroke)
         stroke.color = ColorUtils.setAlphaComponent(modeColor(ChatWorkMode.DEFAULT), 0x36)
-        val inner = RectF(rect).apply { inset(1.2f * density, 1.2f * density) }
-        canvas.drawRoundRect(inner, inner.height() / 2f, inner.height() / 2f, stroke)
+        innerRect.set(rect)
+        innerRect.inset(1.2f * density, 1.2f * density)
+        canvas.drawRoundRect(innerRect, innerRect.height() / 2f, innerRect.height() / 2f, stroke)
 
-        // The pill: spans the segment under it, stretching across neighbours while it glides.
-        val lo = position.toInt().coerceIn(0, modes.size - 1)
+        // The pill: spans the segment under it, stretching across neighbours cleanly without outer-edge overshoot distortion.
+        val clampedPos = position.coerceIn(0f, (modes.size - 1).toFloat())
+        val overshootDx = (position - clampedPos) * 5f * density
+        val lo = clampedPos.toInt().coerceIn(0, modes.size - 1)
         val hi = min(lo + 1, modes.size - 1)
-        val frac = (position - lo).coerceIn(0f, 1f)
-        val a = segmentRect(lo, startX, top, RectF())
-        val b = segmentRect(hi, startX, top, RectF())
-        pill.set(a.left + (b.left - a.left) * frac, top, a.right + (b.right - a.right) * frac, top + trackH)
+        val frac = (clampedPos - lo).coerceIn(0f, 1f)
+        segmentRect(lo, startX, top, segA)
+        segmentRect(hi, startX, top, segB)
+        pill.set(segA.left + (segB.left - segA.left) * frac + overshootDx, top, segA.right + (segB.right - segA.right) * frac + overshootDx, top + trackH)
         val squashX = 1f + 0.05f * press
         val squashY = 1f - 0.10f * press
         val cx = pill.centerX(); val cy = pill.centerY()
@@ -204,18 +238,40 @@ class WorkModeSwitcher @JvmOverloads constructor(
         for (i in 3 downTo 1) {
             glow.color = ColorUtils.setAlphaComponent(color, 14 + (3 - i) * 6)
             val g = i * 2.0f * density
-            canvas.drawRoundRect(pill.left - g, pill.top - g * 0.5f, pill.right + g, pill.bottom + g * 0.7f, ph / 2f + g, ph / 2f + g, glow)
+            trackGlowRect.set(pill.left - g, pill.top - g * 0.5f, pill.right + g, pill.bottom + g * 0.7f)
+            canvas.drawRoundRect(trackGlowRect, ph / 2f + g, ph / 2f + g, glow)
         }
-        fill.shader = LinearGradient(
-            pill.left, pill.top, pill.right, pill.bottom,
-            ColorUtils.blendARGB(color, Color.WHITE, 0.24f), ColorUtils.blendARGB(color, Color.BLACK, 0.16f), Shader.TileMode.CLAMP
-        )
+        if (pillGradientTop == null || cachedPillColor != color) {
+            cachedPillColor = color
+            pillGradientTop = LinearGradient(
+                0f, 0f, 1f, 1f,
+                ColorUtils.blendARGB(color, Color.WHITE, 0.24f),
+                ColorUtils.blendARGB(color, Color.BLACK, 0.16f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        shaderMatrix.setScale(maxOf(pw, 1f), maxOf(ph, 1f))
+        shaderMatrix.postTranslate(pill.left, pill.top)
+        pillGradientTop?.setLocalMatrix(shaderMatrix)
+        fill.shader = pillGradientTop
         canvas.drawRoundRect(pill, ph / 2f, ph / 2f, fill)
-        // Gloss: a bright band across the upper half, and a faint light along the bottom edge.
-        fill.shader = LinearGradient(0f, pill.top, 0f, pill.centerY(), 0x99FFFFFF.toInt(), 0x00FFFFFF, Shader.TileMode.CLAMP)
-        val gloss = RectF(pill.left + 2.5f * density, pill.top + 1.5f * density, pill.right - 2.5f * density, pill.centerY())
-        canvas.drawRoundRect(gloss, gloss.height() / 2f, gloss.height() / 2f, fill)
-        fill.shader = LinearGradient(0f, pill.centerY(), 0f, pill.bottom, 0x00FFFFFF, 0x30FFFFFF, Shader.TileMode.CLAMP)
+
+        // Cached gloss overlays scaled with Matrix (zero per-frame gradient allocations).
+        if (glossTopShader == null) {
+            glossTopShader = LinearGradient(0f, 0f, 0f, 1f, ColorUtils.setAlphaComponent(Color.WHITE, 153), ColorUtils.setAlphaComponent(Color.WHITE, 0), Shader.TileMode.CLAMP)
+            glossBotShader = LinearGradient(0f, 0f, 0f, 1f, ColorUtils.setAlphaComponent(Color.WHITE, 0), ColorUtils.setAlphaComponent(Color.WHITE, 48), Shader.TileMode.CLAMP)
+        }
+        glossRect.set(pill.left + 2.5f * density, pill.top + 1.5f * density, pill.right - 2.5f * density, cy)
+        shaderMatrix.setScale(1f, maxOf(glossRect.height(), 1f))
+        shaderMatrix.postTranslate(0f, glossRect.top)
+        glossTopShader?.setLocalMatrix(shaderMatrix)
+        fill.shader = glossTopShader
+        canvas.drawRoundRect(glossRect, glossRect.height() / 2f, glossRect.height() / 2f, fill)
+
+        shaderMatrix.setScale(1f, maxOf(pill.bottom - cy, 1f))
+        shaderMatrix.postTranslate(0f, cy)
+        glossBotShader?.setLocalMatrix(shaderMatrix)
+        fill.shader = glossBotShader
         canvas.drawRoundRect(pill, ph / 2f, ph / 2f, fill)
         fill.shader = null
         stroke.strokeWidth = 1f * density
@@ -224,17 +280,16 @@ class WorkModeSwitcher @JvmOverloads constructor(
 
         // Contrast-checked ink for the active pill icon & text, and muted theme ink for inactive segments.
         val activeInk = ChatThemeColors.onColor(color)
-        val seg = RectF()
         for (i in modes.indices) {
-            segmentRect(i, startX, top, seg)
+            segmentRect(i, startX, top, segDraw)
             val open = openness(i)
             val ink = ColorUtils.blendARGB(ColorUtils.setAlphaComponent(textMuted, 220), activeInk, open)
-            val iconCx = seg.left + collapsedW / 2f + (if (open > 0f) 1f * density * open else 0f)
-            drawGlyph(canvas, modes[i], iconCx, seg.centerY(), ink)
+            val iconCx = segDraw.left + collapsedW / 2f + (if (open > 0f) 1f * density * open else 0f)
+            drawGlyph(canvas, modes[i], iconCx, segDraw.centerY(), ink)
             if (open > 0.02f) {
                 labelPaint.color = ColorUtils.setAlphaComponent(activeInk, (255 * open * open).toInt())
-                val textX = seg.left + collapsedW - 3f * density
-                canvas.drawText(modes[i].label.uppercase(), textX, seg.centerY() - (labelPaint.ascent() + labelPaint.descent()) / 2f, labelPaint)
+                val textX = segDraw.left + collapsedW - 3f * density
+                canvas.drawText(modes[i].label.uppercase(), textX, segDraw.centerY() - (labelPaint.ascent() + labelPaint.descent()) / 2f, labelPaint)
             }
         }
     }
@@ -293,6 +348,11 @@ class WorkModeSwitcher @JvmOverloads constructor(
 
     private fun pressTo(target: Float) {
         pressAnim?.cancel()
+        if (!GlassMotion.animationsOn(this)) {
+            press = 0f
+            invalidate()
+            return
+        }
         pressAnim = ValueAnimator.ofFloat(press, target).apply {
             duration = if (target > press) 110 else 360
             interpolator = if (target > press) DecelerateInterpolator() else OvershootInterpolator(2.4f)

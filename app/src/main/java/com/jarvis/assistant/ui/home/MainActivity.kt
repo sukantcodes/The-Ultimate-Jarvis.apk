@@ -210,9 +210,21 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
                 androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout()
             )
             val ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime())
+            val imeVisible = insets.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) || ime.bottom > bars.bottom
             // No top padding: Jarvis' status strip sits in that area and follows the camera cut-out itself.
-            binding.rootMainLayout.setPadding(bars.left, 0, bars.right, maxOf(bars.bottom, ime.bottom))
-            binding.navDrawer.setPadding(0, bars.top, 0, bars.bottom)
+            binding.rootMainLayout.setPadding(bars.left, 0, bars.right, bars.bottom)
+            // Only pad fragmentContainer for IME above bars.bottom so the dock is not pushed up with the keyboard.
+            binding.fragmentContainer.setPadding(0, 0, 0, (ime.bottom - bars.bottom).coerceAtLeast(0))
+            // Hide the bottom dock and curved line behind the keyboard to avoid overlap.
+            if (imeVisible) {
+                binding.bottomDock.visibility = View.GONE
+                binding.dockCurvedLine.visibility = View.GONE
+            } else {
+                binding.bottomDock.visibility = View.VISIBLE
+                binding.dockCurvedLine.visibility = View.VISIBLE
+            }
+            // Add bars.left for display-cutout offset on the navigation drawer.
+            binding.navDrawer.setPadding(bars.left, bars.top, 0, bars.bottom)
             insets
         }
 
@@ -274,6 +286,18 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
             .add(R.id.fragmentContainer, initialFragment, "TAB_$currentTab")
             .setMaxLifecycle(initialFragment, Lifecycle.State.RESUMED)
             .commitNow()
+
+        // Allow fragment content (orb, overlays) to draw outside its own bounds.
+        binding.fragmentContainer.clipChildren = false
+        binding.fragmentContainer.clipToPadding = false
+
+        // Badge: start hidden; tint with the error theme colour.
+        binding.badgeUpdates.visibility = View.GONE
+        binding.badgeUpdates.backgroundTintList = android.content.res.ColorStateList.valueOf(
+            com.google.android.material.color.MaterialColors.getColor(
+                this, R.attr.themeError, com.jarvis.assistant.util.ThemeManager.getThemeAccentColor()
+            )
+        )
 
         setupNavigationDock()
         configureNavigationDrawer()
@@ -1068,26 +1092,30 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
 
                         if (!isOn) {
                             binding.ivTabMic.setImageResource(R.drawable.ic_mic_jarvis)
-                            binding.ivTabMic.imageTintList = ColorStateList.valueOf(android.graphics.Color.parseColor("#94A3B8"))
-                            binding.tvTabMic.setTextColor(android.graphics.Color.parseColor("#94A3B8"))
+                            binding.ivTabMic.imageTintList = ColorStateList.valueOf(inactiveColor)
+                            binding.tvTabMic.setTextColor(inactiveColor)
                             binding.pillTabMic.setBackgroundResource(R.drawable.bg_dock_mic_off)
                             binding.pillTabMic.animate().cancel()
                             binding.pillTabMic.alpha = 0.85f
                             binding.pillTabMic.scaleX = 1f
                             binding.pillTabMic.scaleY = 1f
                         } else if (isMuted) {
+                            val mutedInk = com.jarvis.assistant.ui.chat.ChatThemeColors.onColor(
+                                android.graphics.Color.rgb(220, 38, 38)
+                            )
                             binding.ivTabMic.setImageResource(R.drawable.ic_mic_mute_jarvis)
-                            binding.ivTabMic.imageTintList = ColorStateList.valueOf(android.graphics.Color.WHITE)
-                            binding.tvTabMic.setTextColor(android.graphics.Color.WHITE)
+                            binding.ivTabMic.imageTintList = ColorStateList.valueOf(mutedInk)
+                            binding.tvTabMic.setTextColor(mutedInk)
                             binding.pillTabMic.setBackgroundResource(R.drawable.bg_dock_mic_muted)
                             binding.pillTabMic.animate().cancel()
                             binding.pillTabMic.alpha = 1f
                             binding.pillTabMic.scaleX = 1f
                             binding.pillTabMic.scaleY = 1f
                         } else {
+                            val activeInk = com.jarvis.assistant.ui.chat.ChatThemeColors.onColor(accentColor)
                             binding.ivTabMic.setImageResource(R.drawable.ic_mic_jarvis)
-                            binding.ivTabMic.imageTintList = ColorStateList.valueOf(android.graphics.Color.WHITE)
-                            binding.tvTabMic.setTextColor(android.graphics.Color.WHITE)
+                            binding.ivTabMic.imageTintList = ColorStateList.valueOf(activeInk)
+                            binding.tvTabMic.setTextColor(activeInk)
                             binding.pillTabMic.background = null // the hero glass bubble behind it is the highlight
                             binding.pillTabMic.alpha = 1f
                             if (state == ConversationState.LISTENING || state == ConversationState.SPEAKING) {

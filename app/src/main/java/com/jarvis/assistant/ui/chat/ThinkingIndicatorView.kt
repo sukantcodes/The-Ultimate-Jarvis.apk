@@ -31,6 +31,7 @@ class ThinkingIndicatorView @JvmOverloads constructor(
 
     private val density = resources.displayMetrics.density
     private var accent = ChatThemeColors.accent(context)
+    private var secondary = ChatThemeColors.secondary(context)
     private var highlight = ChatThemeColors.textPrimary(context)
     private var baseText = ChatThemeColors.textSecondary(context)
     private val verbs = arrayOf("Thinking", "Reasoning", "Working it out", "Drafting", "Polishing")
@@ -40,18 +41,26 @@ class ThinkingIndicatorView @JvmOverloads constructor(
         style = Paint.Style.STROKE
         strokeWidth = 1f * density
     }
+    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.2f * density
+    }
     private val beadSpec = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14f, resources.displayMetrics)
         typeface = com.jarvis.assistant.util.JarvisFonts.medium
         color = baseText
     }
+    private val timerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 11.5f, resources.displayMetrics)
+        typeface = com.jarvis.assistant.util.JarvisFonts.mono
+    }
+    private val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var halo: RadialGradient? = null
     private var haloKey = 0f
     private val shimmerMatrix = Matrix()
     private var shimmer: LinearGradient? = null
-    private var shimmerWidth = 0f
     private var running = false
     private var reduced = false
     private var t0 = 0L
@@ -64,10 +73,12 @@ class ThinkingIndicatorView @JvmOverloads constructor(
 
     fun refreshColors() {
         val nextAccent = ChatThemeColors.accent(context)
+        val nextSecondary = ChatThemeColors.secondary(context)
         val nextHighlight = ChatThemeColors.textPrimary(context)
         val nextBase = ChatThemeColors.textSecondary(context)
-        if (nextAccent != accent || nextHighlight != highlight || nextBase != baseText) {
+        if (nextAccent != accent || nextSecondary != secondary || nextHighlight != highlight || nextBase != baseText) {
             accent = nextAccent
+            secondary = nextSecondary
             highlight = nextHighlight
             baseText = nextBase
             halo = null
@@ -95,10 +106,8 @@ class ThinkingIndicatorView @JvmOverloads constructor(
             return
         }
         refreshColors()
-        reduced = try {
-            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-        } catch (_: Exception) { false }
-        if (t0 == 0L) t0 = System.currentTimeMillis()
+        reduced = !GlassMotion.animationsOn(this)
+        if (t0 <= 0L) t0 = startTimeMs.takeIf { it > 0L } ?: System.currentTimeMillis()
         now = System.currentTimeMillis()
         if (reduced) {
             stop()
@@ -118,7 +127,7 @@ class ThinkingIndicatorView @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        t0 = System.currentTimeMillis()
+        if (t0 <= 0L) t0 = startTimeMs.takeIf { it > 0L } ?: System.currentTimeMillis()
         syncRunning()
     }
 
@@ -151,7 +160,7 @@ class ThinkingIndicatorView @JvmOverloads constructor(
         val x0 = 4f * density + beadR
         val trackEnd = x0 + gap * 2f + beadR
 
-        // Soft breathing glow under the beads, so they read as glass lit from inside.
+        // Soft breathing glow + periodic sonar ripple under the liquid glass beads.
         if (!reduced) {
             val hr = gap * 2.4f
             if (halo == null || haloKey != hr) {
@@ -159,10 +168,14 @@ class ThinkingIndicatorView @JvmOverloads constructor(
                 halo = RadialGradient(0f, 0f, hr, intArrayOf(accent, (accent and 0x00FFFFFF)), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
                 haloPaint.shader = halo
             }
-            haloPaint.alpha = (255 * (0.10f + 0.10f * (0.5f + 0.5f * sin(t / 520f)))).toInt()
+            haloPaint.alpha = (255 * (0.10f + 0.11f * (0.5f + 0.5f * sin(t / 500f)))).toInt()
             canvas.save()
             canvas.translate(x0 + gap, cy)
             canvas.drawCircle(0f, 0f, hr, haloPaint)
+            val rippleP = (t % 1600f) / 1600f
+            ringPaint.color = secondary
+            ringPaint.alpha = (95f * (1f - rippleP)).toInt().coerceIn(0, 255)
+            canvas.drawCircle(0f, 0f, gap * (0.75f + 1.1f * rippleP), ringPaint)
             canvas.restore()
         }
 
@@ -185,29 +198,41 @@ class ThinkingIndicatorView @JvmOverloads constructor(
             canvas.drawCircle(bx - r * 0.32f, by - r * 0.36f, r * 0.26f, beadSpec)
         }
 
-        // Status word with a light band sweeping across it.
-        val verb = verbs[((t / 2400f).toInt()) % verbs.size]
-        val phase = t % 2400f
-        val wordAlpha = if (reduced) 1f else min(1f, min(phase / 280f, (2400f - phase) / 280f)).coerceIn(0f, 1f)
-        val wordDrop = (1f - wordAlpha) * 5f * density * (if (phase < 1200f) 1f else -1f)
-        val intro2 = if (reduced) 1f else (t / 320f).coerceIn(0f, 1f)
+        // Stationary mono timer badge on the right so elapsed seconds never crossfade out with the verb.
         val secs = max(0L, (System.currentTimeMillis() - startTimeMs) / 1000L)
-        val label = "$verb…  ${secs}s"
+        val timerLabel = "${secs}s"
+        val timerTw = timerPaint.measureText(timerLabel)
+        val pillPadH = 7f * density
+        val pillH = 19f * density
+        val pillW = timerTw + pillPadH * 2f
         val x = trackEnd + 12f * density
+        val intro2 = if (reduced) 1f else (t / 320f).coerceIn(0f, 1f)
+
+        // Status verb with slot slide and cached Matrix-scaled shimmer shader (zero per-second allocations).
+        val verb = "${verbs[((t / 2400f).toInt()) % verbs.size]}…"
+        val phase = t % 2400f
+        val wordAlpha = if (reduced) 1f else min(1f, min(phase / 260f, (2400f - phase) / 260f)).coerceIn(0f, 1f)
+        val wordDrop = if (reduced) 0f else (1f - wordAlpha) * 5f * density * (if (phase < 1200f) 1f else -1f)
         val y = cy - (textPaint.ascent() + textPaint.descent()) / 2f
-        val tw = textPaint.measureText(label)
+        val tw = textPaint.measureText(verb)
+        val maxVerbWidth = (width - x - pillW - 10f * density).coerceAtLeast(32f * density)
+
+        canvas.save()
+        canvas.clipRect(x, 0f, x + maxVerbWidth, height.toFloat())
         if (!reduced && tw > 0f) {
-            val bw = max(1f, tw * 0.45f)
-            if (shimmer == null || shimmerWidth != bw) {
-                shimmerWidth = bw
+            if (shimmer == null) {
                 shimmer = LinearGradient(
-                    0f, 0f, bw, 0f,
-                    intArrayOf(baseText, accent, baseText), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
+                    0f, 0f, 1f, 0f,
+                    intArrayOf(baseText, secondary, accent, baseText),
+                    floatArrayOf(0f, 0.32f, 0.62f, 1f),
+                    Shader.TileMode.CLAMP
                 )
             }
+            val bw = max(1f, tw * 0.55f)
             val travel = tw + bw
-            val p = (t % 1800f) / 1800f
-            shimmerMatrix.setTranslate(x - bw + travel * p, 0f)
+            val p = (t % 1750f) / 1750f
+            shimmerMatrix.setScale(bw, 1f)
+            shimmerMatrix.postTranslate(x - bw + travel * p, 0f)
             shimmer?.setLocalMatrix(shimmerMatrix)
             textPaint.shader = shimmer
         } else {
@@ -215,6 +240,17 @@ class ThinkingIndicatorView @JvmOverloads constructor(
             textPaint.color = baseText
         }
         textPaint.alpha = (255 * wordAlpha * intro2).toInt()
-        canvas.drawText(label, x, min(y, height.toFloat()) + wordDrop, textPaint)
+        canvas.drawText(verb, x, min(y, height.toFloat()) + wordDrop, textPaint)
+        canvas.restore()
+
+        val timerX = min(x + tw + 8f * density, width - pillW - 2f * density).coerceAtLeast(x + 8f * density)
+        val pillTop = cy - pillH / 2f
+        pillPaint.color = accent
+        pillPaint.alpha = (34 * intro2).toInt().coerceIn(0, 255)
+        canvas.drawRoundRect(timerX, pillTop, timerX + pillW, pillTop + pillH, pillH / 2f, pillH / 2f, pillPaint)
+        timerPaint.color = accent
+        timerPaint.alpha = (220 * intro2).toInt().coerceIn(0, 255)
+        val ty = cy - (timerPaint.ascent() + timerPaint.descent()) / 2f
+        canvas.drawText(timerLabel, timerX + pillPadH, ty, timerPaint)
     }
 }
