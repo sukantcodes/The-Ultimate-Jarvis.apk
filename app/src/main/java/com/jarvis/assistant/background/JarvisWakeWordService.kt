@@ -327,10 +327,8 @@ class JarvisWakeWordService : Service() {
                         }
                     }
 
-                    if (currentMode == ListenMode.WAKE_WORD && VoiceIntentGate.hasWakePrefix(partial)) {
-                        Log.i(TAG, "Wake phrase detected (partial): '$partial'")
-                        onWakePhraseDetected()
-                    }
+                    // Partial text is unstable and woke Jarvis on video and background audio.
+                    // Wake only on the final result, which is checked below.
                 }
 
                 override fun onResults(results: Bundle?) {
@@ -349,8 +347,9 @@ class JarvisWakeWordService : Service() {
 
                     when (currentMode) {
                         ListenMode.WAKE_WORD -> {
-                            if (VoiceIntentGate.hasWakePrefix(best)) {
-                                Log.i(TAG, "Wake phrase confirmed (final): '$best'")
+                            val mediaPlaying = com.jarvis.assistant.audio.WakeMediaState.isOtherAudioPlaying(this@JarvisWakeWordService)
+                            if (com.jarvis.assistant.audio.WakeGuardPolicy.acceptRecognizerFinalText(best, mediaPlaying)) {
+                                Log.i(TAG, "Wake phrase confirmed (final): '$best' (media=$mediaPlaying)")
                                 onWakePhraseDetected()
                             } else {
                                 // Not a wake phrase — keep listening with safe backoff delay

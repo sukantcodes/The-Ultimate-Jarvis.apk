@@ -4140,11 +4140,16 @@ class JarvisConversationService : Service() {
             var confidenceTotal = 0.0
             val words = mutableListOf<String>()
             val confidenceByWord = mutableMapOf<String, Double>()
+            var leadingUnknownCount = 0
+            var totalUnknownCount = 0
             for (i in 0 until resultArr.length()) {
                 val item = resultArr.getJSONObject(i)
                 val word = item.optString("word", "").trim().lowercase(Locale.ROOT)
                 val confidence = item.optDouble("conf", 0.0)
-                if (word.isNotBlank() && word != "[unk]") {
+                if (word == com.jarvis.assistant.audio.JarvisWakeWordGrammar.UNKNOWN_TOKEN) {
+                    totalUnknownCount++
+                    if (words.isEmpty()) leadingUnknownCount++
+                } else if (word.isNotBlank()) {
                     words += word
                     confidenceTotal += confidence
                     confidenceByWord[word] = maxOf(confidenceByWord[word] ?: 0.0, confidence)
@@ -4175,8 +4180,22 @@ class JarvisConversationService : Service() {
 
             if (!addressed && !( !ambientEnabled && strictWake)) return
             val jarvisConfidence = confidenceByWord["jarvis"] ?: 0.0
-            if (jarvisConfidence < 0.70 || averageConfidence < 0.65) return
-            if (words.size == 1 && averageConfidence < 0.75) return
+            val mediaPlaying = com.jarvis.assistant.audio.WakeMediaState.isOtherAudioPlaying(applicationContext)
+            val verdict = com.jarvis.assistant.audio.WakeGuardPolicy.evaluate(
+                com.jarvis.assistant.audio.WakeGuardPolicy.Heard(
+                    words = words,
+                    jarvisConfidence = jarvisConfidence,
+                    averageConfidence = averageConfidence,
+                    leadingUnknownCount = leadingUnknownCount,
+                    totalUnknownCount = totalUnknownCount,
+                    strictWakePhrase = strictWake
+                ),
+                mediaPlaying = mediaPlaying
+            )
+            if (verdict != com.jarvis.assistant.audio.WakeGuardPolicy.Verdict.ACCEPT) {
+                Log.d("JarvisService", "Wake candidate '$transcript' rejected: $verdict (media=$mediaPlaying)")
+                return
+            }
 
             if (ownerVoiceGateOn()) {
                 val speaker = json.optJSONArray("spk")

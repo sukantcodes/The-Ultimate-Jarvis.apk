@@ -29,8 +29,14 @@ class JarvisWakeWordGrammarTest {
         val jsonPhrases = Regex("\"([^\"]+)\"")
             .findAll(JarvisWakeWordGrammar.VOSK_JSON)
             .map { it.groupValues[1] }
+            .filter { it != JarvisWakeWordGrammar.UNKNOWN_TOKEN }
             .toSet()
         assertTrue(jsonPhrases.containsAll(JarvisWakeWordGrammar.phrases))
         assertTrue(JarvisWakeWordGrammar.phrases.containsAll(jsonPhrases))
+    }
+
+    @Test
+    fun grammarKeepsTheUnknownTokenSoNoiseIsNotForcedIntoAWakePhrase() {
+        assertTrue(JarvisWakeWordGrammar.VOSK_JSON.contains("\"[unk]\""))
     }
 }
