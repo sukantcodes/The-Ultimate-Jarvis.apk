@@ -473,6 +473,7 @@ const U = {
   uPurple: { value: 0.72 },
   uBright: { value: 1.10 },
   uPx: { value: 300 },
+  uView: { value: new THREE.Vector2(1, 1) }, /* drawing-buffer size in px, for the edge feather */
   uCamZ: { value: 6.4 },
   uAmoeba: { value: 0.05 }, /* Starts low during WELCOME message, then ramps up for Amoeba */
   uIsText: { value: 1.0 },  /* 1.0 when showing WELCOME / DONE so letters are razor-sharp */
@@ -1208,6 +1209,7 @@ void main() {
 
 const dotF = `
 precision highp float;
+uniform vec2 uView;
 varying vec3 vC;
 varying vec3 vDeep;
 varying float vA;
@@ -1220,7 +1222,11 @@ void main() {
   float body = smoothstep(0.5, 0.06, d);
   float core = exp(-d * d * 20.0) * (0.42 + 0.42 * vSpec);
   float halo = exp(-d * d * 16.0) * 0.38;  /* a tight glow: neighbouring particles no longer smear into each other */
-  float alpha = clamp((body * 0.92 + core + halo * 0.5) * vA, 0.0, 0.99);
+  /* Edge feather: anything that reaches the canvas border fades out instead of being cut off in a straight line. */
+  vec2 q = gl_FragCoord.xy / uView;
+  float edgeFade = smoothstep(0.0, 0.05, q.x) * smoothstep(0.0, 0.05, 1.0 - q.x)
+                 * smoothstep(0.0, 0.035, q.y) * smoothstep(0.0, 0.035, 1.0 - q.y);
+  float alpha = clamp((body * 0.92 + core + halo * 0.5) * vA, 0.0, 0.99) * edgeFade;
   vec3 col = mix(vDeep * 0.68, vC * (1.2 + core * 1.0 + halo * 0.6), smoothstep(0.5, 0.1, d));
   gl_FragColor = vec4(col, alpha);
 }
@@ -1395,7 +1401,7 @@ function createOrbitSpores() {
       fragmentShader: dotF,
       transparent: true,
       depthWrite: false,
-      uniforms: { uPx: U.uPx, DEEP: U.DEEP }
+      uniforms: { uPx: U.uPx, DEEP: U.DEEP, uView: U.uView }
     })
   );
   orbitPts.frustumCulled = false;
@@ -2209,6 +2215,13 @@ function handleResize() {
   camera.updateProjectionMatrix();
   pxPerUnit = h / visH;
   U.uPx.value = h * pr / (2 * tan) * SIZE_BOOST;
+  U.uView.value.set(w * pr, h * pr);
+  /* The halo plane is wider than the visible stage; left as it was, its glow was cut off in straight vertical edges
+     (the "square" look). It is now fitted inside what the camera can see, so the glow always fades out before the border. */
+  if (glow) {
+    glow.scale.x = Math.min(1, (visH * (w / h) * 0.96) / (VIS * 1.30));
+    glow.scale.y = Math.min(1, (visH * 0.96) / (VIS * 1.08));
+  }
   shadowEl.style.top = Math.round(h / 2 + pxPerUnit * 1.05) + "px";
 }
 

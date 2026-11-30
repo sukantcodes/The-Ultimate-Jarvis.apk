@@ -24,6 +24,8 @@
         android:id="@+id/orbContainer"
         android:layout_width="0dp"
         android:layout_height="0dp"
+        android:layout_marginStart="-20dp"
+        android:layout_marginEnd="-20dp"
         android:clipChildren="false"
         android:clipToPadding="false"
         app:layout_constraintTop_toTopOf="parent"

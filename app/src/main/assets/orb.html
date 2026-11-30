@@ -95,7 +95,7 @@ const camera=new THREE.PerspectiveCamera(FOV,1,.1,50);
 camera.position.set(0,0,6);
 
 /* Shared uniforms */
-const U={uTime:{value:0},uAmp:{value:0},uBass:{value:0},uHigh:{value:0},uCyan:{value:.35},uPurple:{value:.45},uBright:{value:1},uPx:{value:300},uCamZ:{value:6},DEEP:{value:new THREE.Color()},BLUE:{value:new THREE.Color()},CYAN:{value:new THREE.Color()},PURP:{value:new THREE.Color()}};
+const U={uTime:{value:0},uAmp:{value:0},uBass:{value:0},uHigh:{value:0},uCyan:{value:.35},uPurple:{value:.45},uBright:{value:1},uPx:{value:300},uView:{value:new THREE.Vector2(1,1)},uCamZ:{value:6},DEEP:{value:new THREE.Color()},BLUE:{value:new THREE.Color()},CYAN:{value:new THREE.Color()},PURP:{value:new THREE.Color()}};
 const UNI="uniform float uTime,uAmp,uBass,uHigh,uCyan,uPurple,uBright,uPx,uCamZ;uniform vec3 DEEP,BLUE,CYAN,PURP;";
 const PAL="";
 
@@ -115,7 +115,7 @@ void main(){
  gl_PointSize=max((.009+aRnd*.017)*(1.+uAmp*.5)*uPx/(-mv.z)*mix(.85,1.2,depth)*1.5,2.4);
  gl_Position=projectionMatrix*mv;}`;
 /* every particle is a bright core inside a soft halo, so the whole cloud glows */
-const dotF="precision highp float;varying vec3 vC;varying float vA;void main(){float d=length(gl_PointCoord-.5);if(d>.5)discard;float core=smoothstep(.2,.0,d);float body=smoothstep(.5,.04,d);float halo=exp(-d*d*10.)*.7;vec3 col=vC*(1.2+halo*.95)+vec3(core*.24);gl_FragColor=vec4(col,clamp((body*.88+halo*.55)*vA,0.,1.));}";
+const dotF="precision highp float;uniform vec2 uView;varying vec3 vC;varying float vA;void main(){float d=length(gl_PointCoord-.5);if(d>.5)discard;vec2 q=gl_FragCoord.xy/uView;float ef=smoothstep(0.,.05,q.x)*smoothstep(0.,.05,1.-q.x)*smoothstep(0.,.035,q.y)*smoothstep(0.,.035,1.-q.y);float core=smoothstep(.2,.0,d);float body=smoothstep(.5,.04,d);float halo=exp(-d*d*10.)*.7;vec3 col=vC*(1.2+halo*.95)+vec3(core*.24);gl_FragColor=vec4(col,clamp((body*.88+halo*.55)*vA,0.,1.)*ef);}";
 function buildParticles(){
   const pos=new Float32Array(COUNT*3),rnd=new Float32Array(COUNT);
   for(let i=0;i<COUNT;i++){
@@ -633,7 +633,7 @@ function createParticles(){
   g.setAttribute("aAlpha",new THREE.BufferAttribute(alpha,1));g.setAttribute("aColor",new THREE.BufferAttribute(color,3));
   orbitPts=new THREE.Points(g,new THREE.ShaderMaterial({
     vertexShader:"attribute float aSize,aAlpha;attribute vec3 aColor;uniform float uPx;varying float vA;varying vec3 vC;void main(){vA=aAlpha;vC=aColor;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=max(aSize*uPx/(-mv.z),1.);gl_Position=projectionMatrix*mv;}",
-    fragmentShader:dotF,transparent:true,depthWrite:false,uniforms:{uPx:U.uPx}}));
+    fragmentShader:dotF,transparent:true,depthWrite:false,uniforms:{uPx:U.uPx,uView:U.uView}}));
   orbitPts.frustumCulled=false;orbitPts.renderOrder=3;scene.add(orbitPts);
 }
 createGlow();ring1=createRing(1.255,1.272,2,0,.5);ring2=createRing(1.38,1.388,3,2.1,.3);createParticles();
@@ -874,7 +874,7 @@ function handleResize(){
   camera.aspect=w/h;
   const visH=VIS/Math.min(1,w/h),tan=Math.tan(THREE.MathUtils.degToRad(FOV/2));
   camera.position.z=visH/(2*tan);U.uCamZ.value=camera.position.z;camera.updateProjectionMatrix();
-  pxPerUnit=h/visH;U.uPx.value=h*pr/(2*tan);
+  pxPerUnit=h/visH;U.uPx.value=h*pr/(2*tan);U.uView.value.set(w*pr,h*pr);
   shadowEl.style.top=Math.round(h/2+pxPerUnit*1.2)+"px";
 }
 let last=performance.now();
