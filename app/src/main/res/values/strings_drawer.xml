@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Navigation drawer texts. -->
+<resources>
+    <string name="drawer_title_home">Home</string>
+    <string name="drawer_title_chat">Chat</string>
+    <string name="drawer_title_jarvis_home">JARVIS Home</string>
+    <string name="drawer_title_study_board">Study Board</string>
+    <string name="drawer_title_terminal">Jarvis Terminal</string>
+    <string name="drawer_title_automation">Automation Studio</string>
+    <string name="drawer_title_memories">Memories</string>
+    <string name="drawer_title_screen_share">Screen Share</string>
+    <string name="drawer_title_device_network">Device Network</string>
+    <string name="drawer_title_settings">Settings</string>
+    <string name="drawer_title_updates">Updates</string>
+
+    <string name="drawer_section_workspace">WORKSPACE</string>
+    <string name="drawer_section_network">NETWORK</string>
+    <string name="drawer_section_system">SYSTEM</string>
+    <string name="drawer_section_account">ACCOUNT</string>
+
+    <string name="drawer_header_name_default">J.A.R.V.I.S.</string>
+    <string name="drawer_header_tagline">Personal AI assistant</string>
+    <string name="drawer_header_tagline_guest">Guest · personal AI assistant</string>
+    <string name="drawer_network_sign_in">Sign in for Device Network</string>
+    <string name="drawer_network_join">Join the Device Network</string>
+    <string name="drawer_network_joining">Joining network…</string>
+    <string name="drawer_network_parent">Parent</string>
+    <string name="drawer_network_parent_slot">Parent %1$s</string>
+    <string name="drawer_network_child">Child</string>
+    <string name="drawer_network_online">%1$s · %2$d online</string>
+    <string name="drawer_account_fallback">your account</string>
+
+    <!-- Bottom dock tab labels. -->
+    <string name="dock_tab_home">Home</string>
+    <string name="dock_tab_chat">Chat</string>
+    <string name="dock_tab_voice">Voice</string>
+    <string name="dock_tab_scan">Scan</string>
+    <string name="dock_tab_updates">Updates</string>
+</resources>

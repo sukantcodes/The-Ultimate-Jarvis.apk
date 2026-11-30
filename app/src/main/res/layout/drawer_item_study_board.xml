@@ -30,6 +30,7 @@
         android:visibility="gone" />
 
     <LinearLayout
+        android:id="@+id/drawerItemContent"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
@@ -62,7 +63,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="2"
-            android:text="Study Board"
+            android:text="@string/drawer_title_study_board"
             android:textAppearance="@style/TextAppearance.Jarvis.DrawerItem"
             android:textColor="?attr/themeTextPrimary" />
 

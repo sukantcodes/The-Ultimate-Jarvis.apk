@@ -30,6 +30,7 @@
         android:visibility="gone" />
 
     <LinearLayout
+        android:id="@+id/drawerItemContent"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
@@ -62,9 +63,9 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="2"
-            android:text="Memories"
+            android:text="@string/drawer_title_memories"
             android:textAppearance="@style/TextAppearance.Jarvis.DrawerItem"
-            android:textColor="#FF111827" />
+            android:textColor="?attr/themeTextPrimary" />
 
         <View
             android:id="@+id/drawerItemCheck"

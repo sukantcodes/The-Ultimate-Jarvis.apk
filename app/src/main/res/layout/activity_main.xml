@@ -106,13 +106,13 @@
                     android:layout_height="24dp"
                     android:src="@drawable/ic_nav_home"
                     app:tint="?attr/themeTextPrimary"
-                    android:contentDescription="Home" />
+                    android:importantForAccessibility="no" />
 
                 <TextView
                     android:id="@+id/tvTabHome"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Home"
+                    android:text="@string/dock_tab_home"
                     android:textSize="12sp"
                     android:textStyle="normal"
                     android:fontFamily="@font/jarvis_round_semibold"
@@ -148,13 +148,13 @@
                     android:layout_height="24dp"
                     android:src="@drawable/ic_nav_chat"
                     app:tint="?attr/themeTextMuted"
-                    android:contentDescription="Chat" />
+                    android:importantForAccessibility="no" />
 
                 <TextView
                     android:id="@+id/tvTabChat"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Chat"
+                    android:text="@string/dock_tab_chat"
                     android:textSize="12sp"
                     android:textStyle="normal"
                     android:fontFamily="@font/jarvis_round_semibold"
@@ -190,13 +190,13 @@
                     android:layout_height="28dp"
                     android:src="@drawable/ic_mic_jarvis"
                     app:tint="#FFFFFF"
-                    android:contentDescription="Voice" />
+                    android:importantForAccessibility="no" />
 
                 <TextView
                     android:id="@+id/tvTabMic"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Voice"
+                    android:text="@string/dock_tab_voice"
                     android:textSize="12sp"
                     android:textStyle="normal"
                     android:fontFamily="@font/jarvis_round_semibold"
@@ -233,13 +233,13 @@
                     android:layout_height="24dp"
                     android:src="@drawable/ic_nav_scan"
                     app:tint="?attr/themeTextMuted"
-                    android:contentDescription="Scan" />
+                    android:importantForAccessibility="no" />
 
                 <TextView
                     android:id="@+id/tvTabCameraScan"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Scan"
+                    android:text="@string/dock_tab_scan"
                     android:textSize="12sp"
                     android:textStyle="normal"
                     android:fontFamily="@font/jarvis_round_semibold"
@@ -279,7 +279,7 @@
                         android:layout_height="24dp"
                         android:src="@drawable/ic_nav_bell"
                         app:tint="?attr/themeTextMuted"
-                        android:contentDescription="Updates" />
+                        android:importantForAccessibility="no" />
 
                     <View
                         android:id="@+id/badgeUpdates"
@@ -294,7 +294,7 @@
                     android:id="@+id/tvTabUpdates"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Updates"
+                    android:text="@string/dock_tab_updates"
                     android:textSize="12sp"
                     android:textStyle="normal"
                     android:fontFamily="@font/jarvis_round_semibold"

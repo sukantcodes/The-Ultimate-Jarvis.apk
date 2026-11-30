@@ -677,7 +677,7 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
         }
         MaterialAlertDialogBuilder(this, com.jarvis.assistant.R.style.ThemeOverlay_Jarvis_MaterialDialog)
             .setTitle(R.string.drawer_account_logout_title)
-            .setMessage(getString(R.string.drawer_account_logout_message, AuthManager.email ?: "your account"))
+            .setMessage(getString(R.string.drawer_account_logout_message, AuthManager.email ?: getString(R.string.drawer_account_fallback)))
             .setPositiveButton(R.string.drawer_account_logout) { _, _ ->
                 lifecycleScope.launch {
                     AuthManager.signOut()

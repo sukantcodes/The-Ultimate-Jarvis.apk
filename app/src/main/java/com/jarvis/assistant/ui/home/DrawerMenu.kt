@@ -7,6 +7,11 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.LayoutRes
+import androidx.annotation.StringRes
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.AccessibilityDelegateCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import com.google.android.material.color.MaterialColors
 import com.jarvis.assistant.R
 import com.jarvis.assistant.ui.glass.LiquidGlassLayout
@@ -24,6 +29,7 @@ class DrawerMenu(private val container: LinearLayout) {
     private val views = LinkedHashMap<Int, View>()
     private val checkable = HashSet<Int>()
     private var checkedId = 0
+    private var lastTap = 0L
 
     /** Called with the option's id when it is tapped; return value is unused, the drawer closes in the caller. */
     var onItemClick: ((Int) -> Unit)? = null
@@ -32,12 +38,14 @@ class DrawerMenu(private val container: LinearLayout) {
     lateinit var header: View
         private set
 
+    private companion object { const val TAP_GUARD_MS = 600L }
+
     private fun dpf(v: Float) = v * ctx.resources.displayMetrics.density
 
     /** A themed frosted backing so the ink is readable whatever the glass behind it shows (adapts to light and dark themes). */
     private fun backing(radiusDp: Float, alpha: Int) = GradientDrawable().apply {
         val base = MaterialColors.getColor(ctx, R.attr.themeCardBg, Color.BLACK)
-        setColor(android.graphics.Color.argb(alpha, android.graphics.Color.red(base), android.graphics.Color.green(base), android.graphics.Color.blue(base)))
+        setColor(ColorUtils.setAlphaComponent(base, alpha))
         cornerRadius = dpf(radiusDp)
     }
 
@@ -48,11 +56,11 @@ class DrawerMenu(private val container: LinearLayout) {
         header.findViewById<View>(R.id.drawerHeaderCard)?.background = backing(26f, 190)
         container.addView(header)
 
-        group(inflater, null, listOf(
+        group(inflater, 0, listOf(
             Entry(R.id.drawerHome, R.layout.drawer_item_home, true),
             Entry(R.id.drawerChat, R.layout.drawer_item_chat, true)
         ))
-        group(inflater, "WORKSPACE", listOf(
+        group(inflater, R.string.drawer_section_workspace, listOf(
             Entry(R.id.drawerJarvisHome, R.layout.drawer_item_jarvis_home, false),
             Entry(R.id.drawerStudyBoard, R.layout.drawer_item_study_board, false),
             Entry(R.id.drawerTerminal, R.layout.drawer_item_terminal, false),
@@ -60,23 +68,23 @@ class DrawerMenu(private val container: LinearLayout) {
             Entry(R.id.drawerMemories, R.layout.drawer_item_memories, false),
             Entry(R.id.drawerScreenShare, R.layout.drawer_item_screen_share, false)
         ))
-        group(inflater, "NETWORK", listOf(
+        group(inflater, R.string.drawer_section_network, listOf(
             Entry(R.id.drawerDeviceNetwork, R.layout.drawer_item_device_network, false)
         ))
-        group(inflater, "SYSTEM", listOf(
+        group(inflater, R.string.drawer_section_system, listOf(
             Entry(R.id.drawerSettings, R.layout.drawer_item_settings, true),
             Entry(R.id.drawerUpdates, R.layout.drawer_item_updates, true)
         ))
-        group(inflater, "ACCOUNT", listOf(
+        group(inflater, R.string.drawer_section_account, listOf(
             Entry(R.id.drawerAccount, R.layout.drawer_item_account, false)
         ))
         restyle()
     }
 
-    private fun group(inflater: LayoutInflater, title: String?, entries: List<Entry>) {
-        if (title != null) {
+    private fun group(inflater: LayoutInflater, @StringRes title: Int, entries: List<Entry>) {
+        if (title != 0) {
             val heading = inflater.inflate(R.layout.drawer_section_title, container, false) as TextView
-            heading.text = title
+            heading.setText(title)
             heading.setTextColor(MaterialColors.getColor(ctx, R.attr.themeTextSecondary, Color.GRAY))
             heading.background = backing(12f, 170)
             heading.setPadding(dpf(10f).toInt(), dpf(3f).toInt(), dpf(10f).toInt(), dpf(3f).toInt())
@@ -88,10 +96,21 @@ class DrawerMenu(private val container: LinearLayout) {
             // Glass panes lift a little off the page by default; on the drawer's glass they sit flat, so none casts a shadow
             // over its neighbours.
             v.elevation = 0f
-            // The row's content sits on the frosted backing; the glass pane shows around and through its edges.
-            ((v as? android.view.ViewGroup)?.let { g -> if (g.childCount > 1) g.getChildAt(1) else null })?.background = backing(22f, 178)
             v.contentDescription = v.findViewById<TextView>(R.id.drawerItemTitle)?.text
-            v.setOnClickListener { onItemClick?.invoke(e.id) }
+            v.setOnClickListener {
+                // A quick second tap must not open the same screen twice.
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now - lastTap < TAP_GUARD_MS) return@setOnClickListener
+                lastTap = now
+                onItemClick?.invoke(e.id)
+            }
+            ViewCompat.setAccessibilityDelegate(v, object : AccessibilityDelegateCompat() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.className = android.widget.Button::class.java.name
+                    if (e.checkable) info.isSelected = e.id == checkedId
+                }
+            })
             container.addView(v)
             views[e.id] = v
             if (e.checkable) checkable += e.id

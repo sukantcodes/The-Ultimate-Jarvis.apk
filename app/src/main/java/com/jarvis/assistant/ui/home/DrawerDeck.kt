@@ -3,29 +3,22 @@ package com.jarvis.assistant.ui.home
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
-import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.LayerDrawable
 import android.util.TypedValue
-import android.view.Gravity
 import android.view.View
-import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
-import androidx.core.graphics.drawable.DrawableCompat
-import androidx.core.view.GravityCompat
 import com.jarvis.assistant.R
 import com.jarvis.assistant.auth.AuthManager
 import com.jarvis.assistant.udn.UdnState
 import com.jarvis.assistant.util.ThemeManager
 
 /**
- * The navigation drawer's look. A static themed canvas (base colour plus soft accent glows, drawn once), an identity card
- * with an initial ring and the live Device Network state, and a coloured squircle badge behind every menu icon. Colours are
- * the active theme's accent rotated around the colour wheel; nothing animates, so nothing can flicker.
- * It restyles the existing menu and never changes what an item does.
+ * The navigation drawer's colours. Every option is its own glass pane (see DrawerMenu); this paints each one: a coloured
+ * squircle badge behind the icon, theme-adapted ink on a frosted backing, and for the selected option an accent wash, accent
+ * title and a small dot. It also fills the identity card with the account and the live Device Network state.
+ * Colours are the active theme's accent rotated around the colour wheel. Nothing animates. It never changes what an option does.
  */
 object DrawerDeck {
 
@@ -106,7 +99,7 @@ object DrawerDeck {
             }
         }
         // The row's content sits on a themed frosted backing (see DrawerMenu); the selected option's backing carries the accent.
-        (root as? android.view.ViewGroup)?.takeIf { it.childCount > 1 }?.getChildAt(1)?.background = GradientDrawable().apply {
+        root.findViewById<View>(R.id.drawerItemContent)?.background = GradientDrawable().apply {
             cornerRadius = dp(ctx, 22f)
             if (checked) {
                 setColor(ColorUtils.setAlphaComponent(ColorUtils.blendARGB(cardBg, accent, 0.18f), 215))
@@ -149,14 +142,19 @@ object DrawerDeck {
                 GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.TRANSPARENT); setStroke(px(ctx, 1.5f), alpha(accent, 0.8f)) }
             ))
         }
-        head.findViewById<TextView>(R.id.tvDrawerName)?.text = if (signedIn || userName.isNotBlank()) display else "J.A.R.V.I.S."
-        head.findViewById<TextView>(R.id.tvDrawerEmail)?.text = email ?: "Guest · personal AI assistant"
+        head.findViewById<TextView>(R.id.tvDrawerName)?.text = if (signedIn || userName.isNotBlank()) display else ctx.getString(R.string.drawer_header_name_default)
+        head.findViewById<TextView>(R.id.tvDrawerEmail)?.text = email ?: ctx.getString(R.string.drawer_header_tagline_guest)
         val online = udn.devices.count { it.isAuthorized && it.online }
         val (label, tone) = when {
-            !udn.configured || !signedIn -> "Sign in for Device Network" to themeColor(ctx, R.attr.themeTextMuted, accent)
-            !udn.enrolled -> "Join the Device Network" to themeColor(ctx, R.attr.themeWarning, accent)
-            !udn.authorized -> "Joining network…" to themeColor(ctx, R.attr.themeWarning, accent)
-            else -> (if (udn.isParent) "Parent${udn.slot?.let { " $it" } ?: ""}" else "Child") + " · $online online" to themeColor(ctx, R.attr.themeSuccess, accent)
+            !udn.configured || !signedIn -> ctx.getString(R.string.drawer_network_sign_in) to themeColor(ctx, R.attr.themeTextMuted, accent)
+            !udn.enrolled -> ctx.getString(R.string.drawer_network_join) to themeColor(ctx, R.attr.themeWarning, accent)
+            !udn.authorized -> ctx.getString(R.string.drawer_network_joining) to themeColor(ctx, R.attr.themeWarning, accent)
+            else -> {
+                val role = if (udn.isParent) {
+                    udn.slot?.let { ctx.getString(R.string.drawer_network_parent_slot, it) } ?: ctx.getString(R.string.drawer_network_parent)
+                } else ctx.getString(R.string.drawer_network_child)
+                ctx.getString(R.string.drawer_network_online, role, online) to themeColor(ctx, R.attr.themeSuccess, accent)
+            }
         }
         head.findViewById<TextView>(R.id.tvDrawerNetwork)?.apply { text = label; setTextColor(readableInk(tone, effectiveBg, light, 0.48f)) }
         head.findViewById<View>(R.id.drawerNetworkDot)?.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(tone) }
