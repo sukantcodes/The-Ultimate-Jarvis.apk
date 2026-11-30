@@ -1020,7 +1020,7 @@ float gyroidWave(vec3 p, float t) {
   vec3 q = p * 2.5 + vec3(t * 1.15, -t * 0.9, t * 0.75);
   float g1 = dot(sin(q), cos(q.yzx));
   float g2 = sin(p.x * 6.0 + t * 2.0) * cos(p.y * 6.0 - t * 1.6) * sin(p.z * 6.0 + t * 1.4);
-  return g1 * 0.35 + g2 * 0.15;
+  return g1 * 0.32 + g2 * 0.03;
 }
 
 vec3 fluidCurl(vec3 p, float t, float seed) {
@@ -1028,6 +1028,19 @@ vec3 fluidCurl(vec3 p, float t, float seed) {
   float sy = sin(p.z * 4.0 - t * 1.3 + seed * 6.28) * cos(p.x * 3.6 + t * 1.2);
   float sz = sin(p.x * 3.5 + t * 1.6 + seed * 6.28) * cos(p.y * 4.1 - t * 1.4);
   return vec3(sx, sy, sz);
+}
+
+/* Colour refraction is held at its minimum: the orb keeps one clean theme hue instead of a rainbow split. */
+const float REFRACT = 0.05;
+
+/* Liquid bubble: surface tension keeps the orb round, and it rings in a few slow low-order modes, like a drop of water
+   or a soap bubble that has just been nudged. Each mode is a different slow rhythm, so it never repeats exactly. */
+float bubbleWobble(vec3 d, float t) {
+  float m2 = (d.x * d.x - d.y * d.y) * sin(t * 1.9);
+  float m3 = (d.y * d.z) * sin(t * 2.6 + 1.0) * 1.4;
+  float m4 = (3.0 * d.z * d.z - 1.0) * 0.5 * sin(t * 1.4 + 2.0);
+  float m5 = (d.x * d.z) * sin(t * 2.1 + 3.3);
+  return m2 * 0.50 + m3 * 0.34 + m4 * 0.30 + m5 * 0.22;
 }
 
 void main() {
@@ -1065,7 +1078,12 @@ void main() {
     + (1.0 - uIsText) * 0.045 * sin(uRawTime * 1.8 + dir.x * 1.6)
     + uFusionFlash * 0.18 * cos(dir.x * 5.0 + dir.y * 5.0);
 
-  float shellDisplace = (wave * 0.26 + pseudopod * 0.18) * uAmoeba * (0.38 + 0.72 * aLayer);
+  /* How much of a liquid bubble the orb is right now: fully in its amoeba form, not at all in text or hard sculptures. */
+  float bub = clamp(uAmoeba, 0.0, 1.0) * (1.0 - uIsText);
+  float ring = 1.0 + 1.3 * uAmp + 0.6 * uBass;   /* voice makes the bubble ring harder */
+  float bubbleRadial = bubbleWobble(dir, uRawTime) * 0.065 * bub * ring * (1.0 - 0.6 * uSplit);
+
+  float shellDisplace = (wave * 0.20 + pseudopod * 0.12) * uAmoeba * (0.38 + 0.72 * aLayer) + bubbleRadial;
   float audioDisplace = (1.0 - uIsText * 0.72) * (
     uAmp * (0.16 + 0.20 * aRnd)
     + uBass * 0.14 * sin(dir.y * 5.5 + t * 3.8)
@@ -1144,7 +1162,10 @@ void main() {
   float diffKey = max(0.0, dot(worldNorm, keyLight));
   float diffFill = max(0.0, dot(worldNorm, fillLight));
   float rimLight = pow(1.0 - min(1.0, abs(worldNorm.z)), 2.2);
-  vSpec = pow(diffKey, 12.0) * 0.65 + rimLight * 0.45;
+  /* A soap-film gloss: one tight moving highlight and a clear fresnel rim, both in the theme's own colour. */
+  vec3 glossDir = normalize(vec3(-0.50 + 0.12 * sin(uRawTime * 0.7), 0.72, 0.62));
+  float gloss = pow(max(0.0, dot(worldNorm, glossDir)), 22.0);
+  vSpec = pow(diffKey, 12.0) * 0.65 + rimLight * (0.45 + 0.30 * bub) + gloss * 0.85 * bub;
   vDeep = DEEP;
 
   vA = mix(0.36, 0.98, depth) * mix(0.78, 1.0, aLayer);
@@ -1161,9 +1182,9 @@ void main() {
 
   vec3 c = mix(BLUE, CYAN, b1 * uCyan);
   c = mix(c, PURP, b2 * uPurple);
-  c = mix(c, accentRose, smoothstep(0.36, 0.88, b3) * (0.55 + 0.28 * uHigh));
-  c = mix(c, accentAqua, smoothstep(0.45, 0.92, diffKey) * 0.48);
-  c = mix(c, accentGold, smoothstep(0.55, 0.94, diffFill + uIsText * 0.35) * 0.44);
+  c = mix(c, accentRose, smoothstep(0.36, 0.88, b3) * (0.55 + 0.28 * uHigh) * REFRACT);
+  c = mix(c, accentAqua, smoothstep(0.45, 0.92, diffKey) * 0.48 * REFRACT);
+  c = mix(c, accentGold, smoothstep(0.55, 0.94, diffFill + uIsText * 0.35) * 0.44 * REFRACT);
 
   /* Apply 3D surface shading so 3D sculptures (Bust, Saturn, Heart, WELCOME, DONE) have true 3D relief */
   float lighting = 0.58 + 0.42 * diffKey + 0.22 * diffFill + 0.35 * rimLight;
@@ -1198,9 +1219,9 @@ void main() {
 
   float body = smoothstep(0.5, 0.06, d);
   float core = exp(-d * d * 20.0) * (0.42 + 0.42 * vSpec);
-  float halo = exp(-d * d * 11.0) * 0.6;   /* soft glow around every particle */
+  float halo = exp(-d * d * 16.0) * 0.38;  /* a tight glow: neighbouring particles no longer smear into each other */
   float alpha = clamp((body * 0.92 + core + halo * 0.5) * vA, 0.0, 0.99);
-  vec3 col = mix(vDeep * 0.68, vC * (1.2 + core * 1.0 + halo * 0.9), smoothstep(0.5, 0.1, d));
+  vec3 col = mix(vDeep * 0.68, vC * (1.2 + core * 1.0 + halo * 0.6), smoothstep(0.5, 0.1, d));
   gl_FragColor = vec4(col, alpha);
 }
 `;

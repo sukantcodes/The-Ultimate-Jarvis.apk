@@ -357,7 +357,7 @@ class HomeFragment : Fragment() {
         pendingOrbState = state
         if (!isPageLoaded) return
         activity?.runOnUiThread {
-            binding.orbWebView.evaluateJavascript("window.JarvisOrb && window.JarvisOrb.setState('$state');", null)
+            _binding?.orbWebView?.evaluateJavascript("window.JarvisOrb && window.JarvisOrb.setState('$state');", null)
         }
     }
 
@@ -469,9 +469,11 @@ class HomeFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
-        com.jarvis.assistant.util.ThemeManager.applyFragmentBackground(binding.root)
-        binding.orbWebView.onResume()
-        binding.orbWebView.resumeTimers()
+        val b = _binding ?: return
+        com.jarvis.assistant.util.ThemeManager.applyFragmentBackground(b.root)
+        b.orbWebView.onResume()
+        b.orbWebView.resumeTimers()
+        statusPulse?.let { if (it.isPaused) it.resume() }
         renderTaskFallback(com.jarvis.assistant.automation.agent.AgentTaskEngine.taskState.value)
 
         // Sync theme with settings
@@ -482,7 +484,7 @@ class HomeFragment : Fragment() {
         maybePlayOrbGreeting()
 
         if (PermissionHelper.hasLocationPermission(requireContext())) {
-            fetchLiveWeather()
+            fetchLiveWeather(force = false) // Home is resumed often; only refresh when the data is stale
         }
     }
 
@@ -512,8 +514,11 @@ class HomeFragment : Fragment() {
 
     override fun onPause() {
         super.onPause()
-        binding.orbWebView.onPause()
-        binding.orbWebView.pauseTimers()
+        statusPulse?.pause() // an endless animation must not keep ticking behind another screen
+        _binding?.let {
+            it.orbWebView.onPause()
+            it.orbWebView.pauseTimers()
+        }
     }
 
     override fun onHiddenChanged(hidden: Boolean) {
@@ -523,10 +528,12 @@ class HomeFragment : Fragment() {
             binding.orbWebView.visibility = View.VISIBLE
             binding.orbWebView.onResume()
             binding.orbWebView.resumeTimers()
+            statusPulse?.let { if (it.isPaused) it.resume() }
             com.jarvis.assistant.util.ThemeManager.applyFragmentBackground(binding.root)
             setOrbTheme(preferences.appTheme, preferences.customThemeColor)
             updateHomeHeaderAndVoiceStatus()
         } else if (hidden && _binding != null) {
+            statusPulse?.pause()
             binding.orbWebView.onPause()
             binding.orbWebView.pauseTimers()
             binding.orbWebView.visibility = View.GONE
@@ -547,11 +554,30 @@ class HomeFragment : Fragment() {
         }
     }
 
-    private fun fetchLiveWeather() {
-        binding.tvWeatherCondition.text = "Locating • Fetching weather..."
+    private var lastWeatherAtMs = 0L
+    private var weatherInFlight = false
+
+    /**
+     * [force] = false (a plain resume) skips the request while the shown weather is under 10 minutes old, so Home no longer
+     * blanks the card and hits the network every time you come back to it.
+     */
+    private fun fetchLiveWeather(force: Boolean = true) {
+        val b = _binding ?: return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (weatherInFlight) return
+        if (!force && lastWeatherAtMs != 0L && now - lastWeatherAtMs < WEATHER_FRESH_MS) return
+        weatherInFlight = true
+        if (force || b.tvTemperature.text.toString().startsWith("--")) {
+            b.tvWeatherCondition.text = "Locating • Fetching weather..."
+        }
         viewLifecycleOwner.lifecycleScope.launch {
-            val weather = LocationWeatherHelper.fetchWeather(requireContext())
+            val weather = try {
+                LocationWeatherHelper.fetchWeather(requireContext())
+            } finally {
+                weatherInFlight = false
+            }
             if (_binding != null && weather != null) {
+                lastWeatherAtMs = now
                 binding.tvTemperature.text = weather.temperature
                 binding.tvWeatherCondition.text = weather.condition
                 binding.tvWeatherDetails.text = weather.details
@@ -584,6 +610,7 @@ class HomeFragment : Fragment() {
     }
 
     private var statusPulse: android.animation.ObjectAnimator? = null
+    private var liveErrorGen = 0
 
     /** Cards rise in one after another from the bottom, so Home feels alive when it opens. */
     private fun playHomeEntrance() {
@@ -835,6 +862,7 @@ class HomeFragment : Fragment() {
         if (_binding == null) return
         val card = binding.cardLiveError
         if (card.visibility == View.VISIBLE && card.alpha == 1f) return
+        liveErrorGen++ // cancels the end action of a hide that is still running, so it cannot hide the card we are showing
         card.alpha = 0f
         card.scaleX = 0.85f
         card.scaleY = 0.85f
@@ -858,16 +886,17 @@ class HomeFragment : Fragment() {
             onEnd?.invoke()
             return
         }
+        val gen = ++liveErrorGen
         card.animate()
             .alpha(0f)
             .scaleX(0.85f)
             .scaleY(0.85f)
             .setDuration(180)
             .withEndAction {
-                if (_binding != null) {
+                if (_binding != null && gen == liveErrorGen) {
                     card.visibility = View.GONE
                 }
-                onEnd?.invoke()
+                if (gen == liveErrorGen) onEnd?.invoke()
             }
             .start()
     }
@@ -940,10 +969,27 @@ class HomeFragment : Fragment() {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
+    private companion object {
+        const val WEATHER_FRESH_MS = 10 * 60_000L
+    }
+
     override fun onDestroyView() {
         super.onDestroyView()
         statusPulse?.cancel()
         statusPulse = null
+        lastWeatherAtMs = 0L
+        weatherInFlight = false
+        liveErrorGen++
+        // The orb is a full WebGL page. Left attached it keeps its GPU context and memory alive after Home is gone
+        // (it leaked on every rotation or theme change), so it is stopped, detached and destroyed with the view.
+        _binding?.orbWebView?.let { wv ->
+            wv.stopLoading()
+            wv.setOnTouchListener(null)
+            wv.loadUrl("about:blank")
+            (wv.parent as? android.view.ViewGroup)?.removeView(wv)
+            wv.removeAllViews()
+            wv.destroy()
+        }
         // A newly-created WebView starts on the built-in page; force the selected
         // optional orb to be loaded again when Home is recreated.
         isPageLoaded = false

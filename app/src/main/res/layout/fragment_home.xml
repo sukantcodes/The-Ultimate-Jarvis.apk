@@ -164,7 +164,7 @@
     <!-- Weather Widget Card -->
     <LinearLayout
         android:id="@+id/cardWeather"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
@@ -298,7 +298,7 @@
                 android:maxLines="1"
                 android:ellipsize="end"
                 android:autoSizeTextType="uniform"
-                android:autoSizeMinTextSize="8sp"
+                android:autoSizeMinTextSize="10sp"
                 android:autoSizeMaxTextSize="12sp"
                 android:autoSizeStepGranularity="0.5sp" />
 
@@ -312,7 +312,7 @@
                 android:maxLines="1"
                 android:ellipsize="end"
                 android:autoSizeTextType="uniform"
-                android:autoSizeMinTextSize="8sp"
+                android:autoSizeMinTextSize="10sp"
                 android:autoSizeMaxTextSize="11sp"
                 android:autoSizeStepGranularity="0.5sp" />
                 </LinearLayout>
@@ -361,7 +361,7 @@
                 android:maxLines="1"
                 android:ellipsize="end"
                 android:autoSizeTextType="uniform"
-                android:autoSizeMinTextSize="8sp"
+                android:autoSizeMinTextSize="10sp"
                 android:autoSizeMaxTextSize="12sp"
                 android:autoSizeStepGranularity="0.5sp" />
 
@@ -375,7 +375,7 @@
                 android:maxLines="1"
                 android:ellipsize="end"
                 android:autoSizeTextType="uniform"
-                android:autoSizeMinTextSize="8sp"
+                android:autoSizeMinTextSize="10sp"
                 android:autoSizeMaxTextSize="11sp"
                 android:autoSizeStepGranularity="0.5sp" />
                 </LinearLayout>
@@ -424,7 +424,7 @@
                 android:maxLines="1"
                 android:ellipsize="end"
                 android:autoSizeTextType="uniform"
-                android:autoSizeMinTextSize="8sp"
+                android:autoSizeMinTextSize="10sp"
                 android:autoSizeMaxTextSize="12sp"
                 android:autoSizeStepGranularity="0.5sp" />
 
@@ -439,7 +439,7 @@
                 android:maxLines="1"
                 android:ellipsize="end"
                 android:autoSizeTextType="uniform"
-                android:autoSizeMinTextSize="8sp"
+                android:autoSizeMinTextSize="10sp"
                 android:autoSizeMaxTextSize="11sp"
                 android:autoSizeStepGranularity="0.5sp" />
                 </LinearLayout>
@@ -488,7 +488,7 @@
                 android:maxLines="1"
                 android:ellipsize="end"
                 android:autoSizeTextType="uniform"
-                android:autoSizeMinTextSize="8sp"
+                android:autoSizeMinTextSize="10sp"
                 android:autoSizeMaxTextSize="12sp"
                 android:autoSizeStepGranularity="0.5sp" />
 
@@ -503,7 +503,7 @@
                 android:maxLines="1"
                 android:ellipsize="end"
                 android:autoSizeTextType="uniform"
-                android:autoSizeMinTextSize="8sp"
+                android:autoSizeMinTextSize="10sp"
                 android:autoSizeMaxTextSize="11sp"
                 android:autoSizeStepGranularity="0.5sp" />
                 </LinearLayout>
@@ -514,7 +514,7 @@
     <!-- Quick Action Grid (3 Modern High-Tech Cards) -->
     <LinearLayout
         android:id="@+id/layoutActionGrid"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:layout_marginBottom="4dp"
@@ -568,7 +568,7 @@
                 android:maxLines="1"
                 android:ellipsize="end"
                 android:autoSizeTextType="uniform"
-                android:autoSizeMinTextSize="8sp"
+                android:autoSizeMinTextSize="10sp"
                 android:autoSizeMaxTextSize="12sp"
                 android:autoSizeStepGranularity="0.5sp" />
 
@@ -586,7 +586,7 @@
                 android:maxLines="1"
                 android:ellipsize="end"
                 android:autoSizeTextType="uniform"
-                android:autoSizeMinTextSize="8sp"
+                android:autoSizeMinTextSize="10sp"
                 android:autoSizeMaxTextSize="11sp"
                 android:autoSizeStepGranularity="0.5sp" />
             </LinearLayout>
@@ -638,7 +638,7 @@
                 android:maxLines="1"
                 android:ellipsize="end"
                 android:autoSizeTextType="uniform"
-                android:autoSizeMinTextSize="8sp"
+                android:autoSizeMinTextSize="10sp"
                 android:autoSizeMaxTextSize="12sp"
                 android:autoSizeStepGranularity="0.5sp" />
 
@@ -655,7 +655,7 @@
                 android:maxLines="1"
                 android:ellipsize="end"
                 android:autoSizeTextType="uniform"
-                android:autoSizeMinTextSize="8sp"
+                android:autoSizeMinTextSize="10sp"
                 android:autoSizeMaxTextSize="11sp"
                 android:autoSizeStepGranularity="0.5sp" />
             </LinearLayout>
@@ -706,7 +706,7 @@
                 android:maxLines="1"
                 android:ellipsize="end"
                 android:autoSizeTextType="uniform"
-                android:autoSizeMinTextSize="8sp"
+                android:autoSizeMinTextSize="10sp"
                 android:autoSizeMaxTextSize="12sp"
                 android:autoSizeStepGranularity="0.5sp" />
 
@@ -724,7 +724,7 @@
                 android:maxLines="1"
                 android:ellipsize="end"
                 android:autoSizeTextType="uniform"
-                android:autoSizeMinTextSize="8sp"
+                android:autoSizeMinTextSize="10sp"
                 android:autoSizeMaxTextSize="11sp"
                 android:autoSizeStepGranularity="0.5sp" />
             </LinearLayout>
