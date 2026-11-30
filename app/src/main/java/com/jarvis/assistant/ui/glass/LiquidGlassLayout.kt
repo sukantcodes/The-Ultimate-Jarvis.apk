@@ -82,7 +82,17 @@ class LiquidGlassLayout @JvmOverloads constructor(
     /** Smoothed cost (ms) of one backdrop capture. The refresh rate backs off when the screen behind is expensive to draw. */
     private var captureCostMs = 0f
 
+    // The selected-tab lens (see setLens): a region inside the pane that magnifies and bends the backdrop on its own.
+    private var lensCx = 0f
+    private var lensCy = 0f
+    private var lensHw = 1f
+    private var lensHh = 1f
+    private var lensAmount = 0f
+    private var lensZoomValue = 1f
+
     // decoration
+    private val innerRect = RectF()
+    private val innerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val rimRect = RectF()
     private val fullRect = RectF()
     private val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -181,7 +191,38 @@ class LiquidGlassLayout @JvmOverloads constructor(
         super.dispatchDraw(canvas)
         if (plain || width == 0 || height == 0) return
         val r = min(cornerRadiusPx, min(width, height) / 2f)
+        if (lockedGlass) {
+            // The glass has thickness: a soft inner band just inside the bright rim.
+            val ri = max(0f, r - 2.6f * density)
+            canvas.drawRoundRect(innerRect, ri, ri, innerPaint)
+        }
         canvas.drawRoundRect(rimRect, r, r, edgePaint)
+    }
+
+    /**
+     * Places a crystal lens inside the pane. [cx], [cy], [halfW], [halfH] are in this view's pixels; [amount] is 0 (off) to 1 (full).
+     * The backdrop inside it is magnified by [zoom] and bent at the lens rim. Needs Android 13+; below that it is ignored.
+     */
+    fun setLens(cx: Float, cy: Float, halfW: Float, halfH: Float, amount: Float, zoom: Float) {
+        lensCx = cx; lensCy = cy
+        lensHw = max(1f, halfW); lensHh = max(1f, halfH)
+        lensAmount = amount.coerceIn(0f, 1f)
+        lensZoomValue = zoom.coerceIn(1f, 2f)
+        if (Build.VERSION.SDK_INT >= 33 && hasShader) {
+            for (s in glassShaders) applyLens(s)
+        }
+    }
+
+    @RequiresApi(33)
+    private fun applyLens(s: Shader?) {
+        val sh = s as? RuntimeShader ?: return
+        val m = min(lensHw, lensHh)
+        sh.setFloatUniform("lensBox", lensCx, lensCy, lensHw, lensHh)
+        sh.setFloatUniform("lensRadius", m)
+        sh.setFloatUniform("lensAmt", lensAmount)
+        sh.setFloatUniform("lensZoom", lensZoomValue)
+        sh.setFloatUniform("lensBezel", m * 0.5f)
+        sh.setFloatUniform("lensStrength", m * 0.5f)
     }
 
     private fun captureBackdrop(src: View, b: Bitmap, bc: Canvas) {
@@ -282,12 +323,30 @@ class LiquidGlassLayout @JvmOverloads constructor(
             intArrayOf(0x16FFFFFF, 0x06FFFFFF, 0x00FFFFFF), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
         )
         veilPaint.color = Color.argb(((if (lockedGlass) effectiveVeil() else maxOf(effectiveVeil(), GlassStyle.frost() * 1.4f)) * 255).toInt().coerceIn(0, 255), 255, 255, 255)
-        edgePaint.strokeWidth = 1.1f * density
-        edgePaint.shader = LinearGradient(
-            0f, 0f, w.toFloat(), h.toFloat(),
-            intArrayOf(0xD8FFFFFF.toInt(), 0x22FFFFFF, 0x10FFFFFF, 0x70FFFFFF),
-            floatArrayOf(0f, 0.38f, 0.62f, 1f), Shader.TileMode.CLAMP
-        )
+        if (lockedGlass) {
+            // Dock: a crisp two-corner specular rim (bright top-left, a softer bounce bottom-right) and a faint inner thickness band.
+            edgePaint.strokeWidth = 1.5f * density
+            edgePaint.shader = LinearGradient(
+                0f, 0f, w.toFloat(), h.toFloat(),
+                intArrayOf(0xF2FFFFFF.toInt(), 0x2EFFFFFF, 0x12FFFFFF, 0x24FFFFFF, 0xB8FFFFFF.toInt()),
+                floatArrayOf(0f, 0.30f, 0.50f, 0.72f, 1f), Shader.TileMode.CLAMP
+            )
+            innerPaint.strokeWidth = 3.4f * density
+            innerPaint.shader = LinearGradient(
+                0f, 0f, w.toFloat(), h.toFloat(),
+                intArrayOf(0x30FFFFFF, 0x06FFFFFF, 0x00FFFFFF, 0x06FFFFFF, 0x24FFFFFF),
+                floatArrayOf(0f, 0.30f, 0.50f, 0.72f, 1f), Shader.TileMode.CLAMP
+            )
+            val ii = 2.6f * density
+            innerRect.set(ii, ii, w - ii, h - ii)
+        } else {
+            edgePaint.strokeWidth = 1.1f * density
+            edgePaint.shader = LinearGradient(
+                0f, 0f, w.toFloat(), h.toFloat(),
+                intArrayOf(0xD8FFFFFF.toInt(), 0x22FFFFFF, 0x10FFFFFF, 0x70FFFFFF),
+                floatArrayOf(0f, 0.38f, 0.62f, 1f), Shader.TileMode.CLAMP
+            )
+        }
         fringePaint.strokeWidth = 1f * density
 
         hasShader = false
@@ -329,6 +388,7 @@ class LiquidGlassLayout @JvmOverloads constructor(
         val crystalHere = !lockedGlass && CrystalTheme.active()
         shader.setFloatUniform("veil", frostAmount())
         shader.setFloatUniform("zoom", lensZoom(crystalHere))
+        applyLens(shader)
         return shader
     }
 

@@ -41,22 +41,22 @@
     <com.jarvis.assistant.ui.glass.LiquidGlassLayout
         android:id="@+id/bottomDock"
         android:layout_width="0dp"
-        android:layout_height="64dp"
-        android:layout_marginStart="14dp"
-        android:layout_marginEnd="14dp"
-        android:layout_marginBottom="16dp"
+        android:layout_height="68dp"
+        android:layout_marginStart="20dp"
+        android:layout_marginEnd="20dp"
+        android:layout_marginBottom="18dp"
         android:clipChildren="false"
         android:clipToPadding="false"
         app:lgLocked="true"
-        app:lgCornerRadius="32dp"
+        app:lgCornerRadius="34dp"
         app:lgRefreshFps="90"
-        app:lgBlur="12"
+        app:lgBlur="10"
         app:lgDistortionScale="-220"
         app:lgGreenOffset="28"
         app:lgBlueOffset="40"
-        app:lgRefraction="18"
-        app:lgBezel="20"
-        app:lgVeil="0.10"
+        app:lgRefraction="22"
+        app:lgBezel="24"
+        app:lgVeil="0.06"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintWidth_max="560dp"
         app:layout_constraintStart_toStartOf="parent"
@@ -102,8 +102,8 @@
 
                 <ImageView
                     android:id="@+id/ivTabHome"
-                    android:layout_width="22dp"
-                    android:layout_height="22dp"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
                     android:src="@drawable/ic_nav_home"
                     app:tint="?attr/themeTextPrimary"
                     android:contentDescription="Home" />
@@ -144,8 +144,8 @@
 
                 <ImageView
                     android:id="@+id/ivTabChat"
-                    android:layout_width="22dp"
-                    android:layout_height="22dp"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
                     android:src="@drawable/ic_nav_chat"
                     app:tint="?attr/themeTextMuted"
                     android:contentDescription="Chat" />
@@ -177,10 +177,10 @@
 
             <LinearLayout
                 android:id="@+id/pillTabMic"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
+                android:layout_width="58dp"
+                android:layout_height="58dp"
                 android:layout_gravity="center"
-                android:translationY="-8dp"
+                android:translationY="-10dp"
                 android:orientation="vertical"
                 android:gravity="center">
 
@@ -229,8 +229,8 @@
 
                 <ImageView
                     android:id="@+id/ivTabCameraScan"
-                    android:layout_width="22dp"
-                    android:layout_height="22dp"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
                     android:src="@drawable/ic_nav_scan"
                     app:tint="?attr/themeTextMuted"
                     android:contentDescription="Scan" />
@@ -275,8 +275,8 @@
 
                     <ImageView
                         android:id="@+id/ivTabUpdates"
-                        android:layout_width="22dp"
-                        android:layout_height="22dp"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
                         android:src="@drawable/ic_nav_bell"
                         app:tint="?attr/themeTextMuted"
                         android:contentDescription="Updates" />
@@ -307,16 +307,6 @@
     </LinearLayout>
     </com.jarvis.assistant.ui.glass.LiquidGlassLayout>
 
-    <!-- Glowing Liquid Glass Curved Line arching over the center Mic button -->
-    <com.jarvis.assistant.ui.widget.CurvedDockLineView
-        android:id="@+id/dockCurvedLine"
-        android:layout_width="0dp"
-        android:layout_height="24dp"
-        android:elevation="14dp"
-        app:layout_constraintStart_toStartOf="@id/bottomDock"
-        app:layout_constraintEnd_toEndOf="@id/bottomDock"
-        app:layout_constraintTop_toTopOf="@id/bottomDock"
-        android:layout_marginTop="-21dp" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>
 

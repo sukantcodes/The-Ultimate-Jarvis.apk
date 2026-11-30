@@ -215,13 +215,11 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
             binding.rootMainLayout.setPadding(bars.left, 0, bars.right, bars.bottom)
             // Only pad fragmentContainer for IME above bars.bottom so the dock is not pushed up with the keyboard.
             binding.fragmentContainer.setPadding(0, 0, 0, (ime.bottom - bars.bottom).coerceAtLeast(0))
-            // Hide the bottom dock and curved line behind the keyboard to avoid overlap.
+            // Hide the bottom dock behind the keyboard to avoid overlap.
             if (imeVisible) {
                 binding.bottomDock.visibility = View.GONE
-                binding.dockCurvedLine.visibility = View.GONE
             } else {
                 binding.bottomDock.visibility = View.VISIBLE
-                binding.dockCurvedLine.visibility = View.VISIBLE
             }
             // Add bars.left for display-cutout offset on the navigation drawer.
             binding.navDrawer.setPadding(bars.left, bars.top, 0, bars.bottom)
@@ -560,7 +558,7 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
             com.jarvis.assistant.ui.glass.DockPods.install(it, touchHook = swipe::onTouch)
         }
         com.jarvis.assistant.ui.glass.DockPods.install(
-            binding.tabMic, heightDp = 60f, circle = true, offsetYDp = -8f, hero = true, touchHook = swipe::onTouch
+            binding.tabMic, heightDp = 62f, circle = true, offsetYDp = -10f, hero = true, touchHook = swipe::onTouch
         )
         com.jarvis.assistant.ui.glass.DockPods.setGlow(binding.tabMic, true)
         binding.tabHome.setOnClickListener { selectTab(TAB_HOME) }

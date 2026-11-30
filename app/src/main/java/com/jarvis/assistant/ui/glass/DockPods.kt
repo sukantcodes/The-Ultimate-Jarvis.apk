@@ -39,7 +39,8 @@ object DockPods {
     ) {
         // Only the bottom dock (group "dock") is locked to glass; every other pod follows the Liquid Glass setting.
         if (group != "dock" && GlassMode.plain()) return
-        val pod = DockPodDrawable(tab, heightDp, maxWidthDp, circle, offsetYDp, padDp, hero)
+        // Dock options carry no bead of their own: the crystal lens marks the selection. Only the hero (voice) keeps a sphere.
+        val pod = DockPodDrawable(tab, heightDp, maxWidthDp, circle, offsetYDp, padDp, hero, quiet = group == "dock" && !hero)
         tab.background = pod
         tab.setTag(LiquidTouch.SKIP_TAG_KEY, true) // the pod does its own press; no second squish or sheen on top
         if (interactive) {

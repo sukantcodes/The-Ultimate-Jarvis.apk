@@ -1,9 +1,10 @@
 package com.jarvis.assistant.ui.glass
 
 /**
- * AGSL (Android 13+). Same recipe as ReactBits Glass Surface:
- * displace the backdrop near the rounded-rect edge, once per colour channel,
- * with the channels scaled by (distortionScale + offset). Then add a specular rim.
+ * AGSL (Android 13+). Clear refractive glass:
+ *  - the pane bends what is behind it near its rounded edge (a convex bezel), once per colour channel, then adds a specular rim;
+ *  - an optional second "lens" region (the dock's selected-tab bubble) magnifies and bends the backdrop on its own,
+ *    with a thicker bezel and a slightly wider colour split, so it reads as a solid crystal lens sitting in the pane.
  */
 internal object GlassAgsl {
     const val SRC = """
@@ -16,6 +17,12 @@ uniform float3 chroma;
 uniform float veil;
 uniform float blur;
 uniform float zoom;
+uniform float4 lensBox;
+uniform float lensRadius;
+uniform float lensAmt;
+uniform float lensZoom;
+uniform float lensBezel;
+uniform float lensStrength;
 
 half4 sampleBlur(float2 p, float2 lo, float2 hi) {
     float d = blur * 0.7;
@@ -36,45 +43,66 @@ float sdRoundRect(float2 p, float2 b, float r) {
     return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
 }
 
+float2 normalOf(float2 p, float2 hs, float r) {
+    float2 q = abs(p) - hs + r;
+    if (q.x > 0.0 && q.y > 0.0) {
+        return normalize(q) * sign(p);
+    }
+    if (q.x > q.y) {
+        return float2(sign(p.x), 0.0);
+    }
+    return float2(0.0, sign(p.y));
+}
+
 half4 main(float2 coord) {
     float2 halfSize = size * 0.5;
     float2 p = coord - halfSize;
     float d = sdRoundRect(p, halfSize, radius);
+    float2 n = normalOf(p, halfSize, radius);
 
-    // outward normal of the rounded rect
-    float2 q = abs(p) - halfSize + radius;
-    float2 n;
-    if (q.x > 0.0 && q.y > 0.0) {
-        n = normalize(q) * sign(p);
-    } else if (q.x > q.y) {
-        n = float2(sign(p.x), 0.0);
-    } else {
-        n = float2(0.0, sign(p.y));
-    }
-
+    // convex bezel: a smooth, steep falloff so the middle stays perfectly clear and only the rim bends the view
     float depth = clamp(-d / bezel, 0.0, 1.0);
-    float edge = pow(1.0 - depth, 2.0);
-    // convex lens: near the edge the view bends inward (it samples from inside the pane), so nothing smears at the border
+    float edge = pow(1.0 - depth, 2.4);
     float2 off = -n * edge * strength;
 
     float2 lo = float2(0.0);
     float2 hi = size - 1.0;
-    // clear-lens zoom: what is behind the glass is magnified about the centre of the pane
     float2 base = halfSize + p / zoom;
-    half4 cr = sampleBlur(base + off * chroma.x, lo, hi);
-    half4 cg = sampleBlur(base + off * chroma.y, lo, hi);
-    half4 cb = sampleBlur(base + off * chroma.z, lo, hi);
+    float3 chr = chroma;
+
+    // the lens: magnifies about its own centre and bends harder at its own rim
+    float lensMask = 0.0;
+    if (lensAmt > 0.001) {
+        float2 lp = coord - lensBox.xy;
+        float dl = sdRoundRect(lp, lensBox.zw, lensRadius);
+        lensMask = (1.0 - smoothstep(-1.0, 1.0, dl)) * lensAmt;
+        if (lensMask > 0.0) {
+            float2 ln = normalOf(lp, lensBox.zw, lensRadius);
+            float ld = clamp(-dl / lensBezel, 0.0, 1.0);
+            float le = pow(1.0 - ld, 2.2);
+            float2 lbase = lensBox.xy + lp / lensZoom;
+            float2 loff = -ln * le * lensStrength;
+            base = mix(base, lbase, lensMask);
+            off = mix(off, loff, lensMask);
+            chr = mix(chroma, float3(1.0, 0.95, 0.90), lensMask);
+        }
+    }
+
+    half4 cr = sampleBlur(base + off * chr.x, lo, hi);
+    half4 cg = sampleBlur(base + off * chr.y, lo, hi);
+    half4 cb = sampleBlur(base + off * chr.z, lo, hi);
     half3 col = half3(cr.r, cg.g, cb.b);
 
-    // saturation lift + frosted veil
+    // saturation lift (a touch more inside the lens) + clear veil
     half l = dot(col, half3(0.299, 0.587, 0.114));
-    col = mix(half3(l), col, half(1.04));
+    col = mix(half3(l), col, half(1.05 + 0.10 * lensMask));
     col = mix(col, half3(1.0), half(veil));
+    col += half3(0.03 * lensMask);
 
     // specular: strong top-left, softer bottom-right bounce
     float2 L = normalize(float2(-0.55, -0.83));
     float spec = pow(max(dot(n, L), 0.0), 2.0) + 0.45 * pow(max(dot(n, -L), 0.0), 2.0);
-    col += half3(spec * edge * 0.22);
+    col += half3(spec * edge * 0.26);
 
     float aa = 1.0 - smoothstep(-1.0, 0.5, d);
     return half4(col * aa, aa);

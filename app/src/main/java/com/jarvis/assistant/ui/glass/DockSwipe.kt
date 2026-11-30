@@ -32,6 +32,7 @@ class DockSwipe(
                 startX = e.rawX
                 tracker?.recycle()
                 tracker = VelocityTracker.obtain().also { it.addMovement(e) }
+                if (v === bubble.currentTarget()) bubble.grab(true) // touching the lens makes it swell, like a bead of glass under a finger
                 return false
             }
             MotionEvent.ACTION_MOVE -> {
@@ -50,6 +51,7 @@ class DockSwipe(
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 val wasDragging = dragging
+                if (!wasDragging) bubble.grab(false)
                 if (wasDragging) finish(e)
                 dragging = false
                 tracker?.recycle()

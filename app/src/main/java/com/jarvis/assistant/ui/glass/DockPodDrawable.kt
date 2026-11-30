@@ -40,8 +40,10 @@ internal class DockPodDrawable(
     private val circle: Boolean,
     private val offsetYDp: Float,
     private val padDp: Float = 8f,
-    /** The hero button (voice): a saturated candy-glass bubble in the theme's two accent colours. */
-    private val hero: Boolean = false
+    /** The hero button (voice): a saturated crystal sphere in the theme's two accent colours. */
+    private val hero: Boolean = false,
+    /** A quiet pod draws no body of its own (the dock's crystal lens marks the selection); it only gives touch feedback. */
+    private val quiet: Boolean = false
 ) : Drawable() {
 
     private val density = host.resources.displayMetrics.density
@@ -70,6 +72,7 @@ internal class DockPodDrawable(
     private val fringeRectA = RectF()
     private val fringeRectB = RectF()
     private val shadowRect = RectF()
+    private val glintRect = RectF()
     private val clip = Path()
     private val matrix = Matrix()
     private var radius = 0f
@@ -195,13 +198,11 @@ internal class DockPodDrawable(
         val gw = min(radius * 0.55f, 8f * density)
         val gx = pod.left + max(radius * 0.9f, gw * 1.7f)
         val gy = pod.top + max(h * 0.2f, gw * 0.9f)
-        matrix.reset(); matrix.postScale(gw * 1.5f, gw * 0.62f); matrix.postTranslate(gx, gy)
-        val glintShader = RadialGradient(
-            0f, 0f, 1f,
+        glintRect.set(gx - gw * 1.5f, gy - gw * 0.62f, gx + gw * 1.5f, gy + gw * 0.62f)
+        glint.shader = RadialGradient(
+            gx, gy, gw * 1.5f,
             intArrayOf(0xFFFFFFFF.toInt(), 0x66FFFFFF, 0x00FFFFFF), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
         )
-        glintShader.setLocalMatrix(matrix)
-        glint.shader = glintShader
 
         val rw = 1.3f * density
         rim.strokeWidth = rw
@@ -219,7 +220,11 @@ internal class DockPodDrawable(
 
         // Contact shadow: a thin dark ellipse just under the pod.
         shadowRect.set(pod.left + w * 0.08f, pod.bottom - 1.5f * density, pod.right - w * 0.08f, pod.bottom + 4.5f * density)
-        shadow.color = ColorUtils.setAlphaComponent(Color.BLACK, if (light) 40 else 70)
+        shadow.color = ColorUtils.setAlphaComponent(if (hero) accent else Color.BLACK, if (hero) 96 else if (light) 40 else 70)
+        if (hero) {
+            // A wide, soft pool of the accent colour on the glass beneath the sphere.
+            shadowRect.set(pod.left - w * 0.10f, pod.bottom - 3f * density, pod.right + w * 0.10f, pod.bottom + 9f * density)
+        }
         built = true
     }
 
@@ -258,8 +263,20 @@ internal class DockPodDrawable(
         val d = depth.value.coerceIn(0f, 1f)
         val g = glowSpring.value.coerceIn(0f, 1f)
 
+        if (quiet) {
+            // Touch feedback only: a clear disc of light that sinks in under the finger, and the liquid ripple. No body, no shadow, no rim.
+            canvas.save()
+            canvas.translate(cx, cy)
+            canvas.scale(sx.value, sy.value)
+            glow.color = ColorUtils.setAlphaComponent(Color.WHITE, (255 * 0.13f * d).toInt().coerceIn(0, 255))
+            canvas.drawRoundRect(pod, radius, radius, glow)
+            drawRipple(canvas)
+            canvas.restore()
+            return
+        }
+
         // contact shadow tightens as the pod is pressed
-        shadow.alpha = ((if (light) 40 else 70) * (1f - 0.55f * d)).toInt().coerceIn(0, 255)
+        shadow.alpha = ((if (hero) 96 else if (light) 40 else 70) * (1f - 0.55f * d)).toInt().coerceIn(0, 255)
         canvas.save()
         canvas.translate(cx, cy)
         canvas.drawOval(shadowRect, shadow)
@@ -270,29 +287,38 @@ internal class DockPodDrawable(
         if (hero) canvas.drawRoundRect(pod, radius, radius, heroPaint)
         canvas.drawRoundRect(pod, radius, radius, bodyLin)
         canvas.drawRoundRect(pod, radius, radius, bodyRad)
+        if (hero) {
+            // Crystal sphere: depth toward the bottom, light pooled under it, a glossy window and a glint on top.
+            canvas.drawRoundRect(pod, radius, radius, convex)
+            canvas.drawRoundRect(pod, radius, radius, caustic)
+            canvas.drawRoundRect(domeRect, domeRadius, domeRadius, dome)
+            canvas.drawOval(glintRect, glint)
+        }
         // the selected option brightens like a lit pane of glass (no coloured glow)
         glow.color = ColorUtils.setAlphaComponent(Color.WHITE, (255 * 0.16f * g).toInt().coerceIn(0, 255))
         canvas.drawRoundRect(pod, radius, radius, glow)
 
-        // liquid ripple inside the pod
-        if (rAlpha > 0.01f && rRadius.value > 1f) {
-            val saved = canvas.save()
-            canvas.clipPath(clip)
-            val r = rRadius.value
-            val a = rAlpha
-            rippleFill.color = ColorUtils.setAlphaComponent(Color.WHITE, (255 * a * 0.12f).toInt().coerceIn(0, 255))
-            canvas.drawCircle(rx, ry, r, rippleFill)
-            for (i in 0..1) {
-                val ri = r * (1f - 0.28f * i)
-                rippleRing.strokeWidth = (1.1f - 0.3f * i) * density
-                rippleRing.color = ColorUtils.setAlphaComponent(Color.WHITE, (255 * a * (0.6f - 0.2f * i)).toInt().coerceIn(0, 255))
-                canvas.drawCircle(rx, ry, ri, rippleRing)
-            }
-            canvas.restoreToCount(saved)
-        }
+        drawRipple(canvas)
 
         canvas.drawRoundRect(rimRect, max(0f, radius - 0.65f * density), max(0f, radius - 0.65f * density), rim)
         canvas.restore()
+    }
+
+    private fun drawRipple(canvas: Canvas) {
+        if (rAlpha <= 0.01f || rRadius.value <= 1f) return
+        val saved = canvas.save()
+        canvas.clipPath(clip)
+        val r = rRadius.value
+        val a = rAlpha
+        rippleFill.color = ColorUtils.setAlphaComponent(Color.WHITE, (255 * a * 0.12f).toInt().coerceIn(0, 255))
+        canvas.drawCircle(rx, ry, r, rippleFill)
+        for (i in 0..1) {
+            val ri = r * (1f - 0.28f * i)
+            rippleRing.strokeWidth = (1.1f - 0.3f * i) * density
+            rippleRing.color = ColorUtils.setAlphaComponent(Color.WHITE, (255 * a * (0.6f - 0.2f * i)).toInt().coerceIn(0, 255))
+            canvas.drawCircle(rx, ry, ri, rippleRing)
+        }
+        canvas.restoreToCount(saved)
     }
 
     override fun setAlpha(alpha: Int) {}
