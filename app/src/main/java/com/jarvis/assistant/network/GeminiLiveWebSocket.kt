@@ -43,6 +43,9 @@ open class GeminiLiveWebSocket(
          */
         @Volatile var extraDeclarations: (() -> JSONArray?)? = null
 
+        /** A livelier voice for Kyraa's emotions; null keeps the normal setting. Set by the service before each session. */
+        @Volatile var temperatureOverride: Double? = null
+
         private const val TAG = "GeminiLiveWebSocket"
         // Shared OkHttpClient across all sessions — reuses connection pool, DNS cache, and TLS sessions
         private val sharedClient = OkHttpClient.Builder()
@@ -263,7 +266,7 @@ open class GeminiLiveWebSocket(
                             })
                         })
                     })
-                    put("temperature", 0.6)
+                    put("temperature", temperatureOverride ?: 0.6)
                     // Gemini 2.5 Flash native audio has thinking enabled by default (budget=2048).
                     if (activeModel.contains("2.5")) {
                         put("thinkingConfig", JSONObject().apply {
@@ -656,7 +659,7 @@ open class GeminiLiveWebSocket(
                         // 14c1. switch_persona (Jarvis <-> Kyraa)
                         put(JSONObject().apply {
                             put("name", "switch_persona")
-                            put("description", "Moves this voice call between JARVIS and KYRAA (a sweet girlfriend-style companion with her own voice). When you are JARVIS and the user asks, in ANY language or wording, to talk to Kyraa (for example 'mujhe Kyraa se baat karni hai', 'Kyraa se baat karao', 'Kyraa ko bulao', 'switch to Kyraa', 'call Kyraa'), call this at once with target 'kyraa' and say NOTHING first: Kyraa greets the user herself. When you are KYRAA, call it with target 'jarvis' only after the user has asked for Jarvis twice and you have said your loving goodbye line out loud. Never use it for anything else.")
+                            put("description", "Moves this voice call between JARVIS and KYRAA (said KAI-raa; a sweet girlfriend-style companion with her own voice). When you are JARVIS and the user asks, in ANY language or wording, to talk to Kyraa (for example 'mujhe Kyraa se baat karni hai', 'Kyraa se baat karao', 'Kyraa ko bulao', 'switch to Kyraa', 'call Kyraa'), call this at once with target 'kyraa' and say NOTHING first: Kyraa greets the user herself. When you are KYRAA, call it with target 'jarvis' only after the user has asked for Jarvis twice and you have said your loving goodbye line out loud. Never use it for anything else.")
                             put("parameters", JSONObject().apply {
                                 put("type", "OBJECT")
                                 put("properties", JSONObject().apply {

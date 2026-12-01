@@ -50,7 +50,8 @@ class KyraaModeActivity : AppCompatActivity() {
         refresh()
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                KyraaMode.active.collect { refresh() }
+                launch { KyraaMode.active.collect { refresh() } }
+                launch { KyraaMode.switchEvents.collect { toKyraa -> KyraaSwitchOverlay.show(this@KyraaModeActivity, toKyraa) } }
             }
         }
     }
@@ -126,6 +127,7 @@ class KyraaModeActivity : AppCompatActivity() {
         logo = KyraaLogoView(this)
         hero.addView(logo, LinearLayout.LayoutParams(dp(190), dp(190)))
         hero.addView(text("Kyraa", 30f, ink, JarvisFonts.displayBold).apply { setPadding(0, dp(8), 0, 0) })
+        hero.addView(text("said “kai-raa”", 11f, peach, JarvisFonts.hudMedium, 0.12f).apply { setPadding(0, dp(6), 0, 0) })
         hero.addView(text("Sweet. Caring. Always on your side.", 13f, muted, JarvisFonts.roundMedium).apply {
             gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0)
         })

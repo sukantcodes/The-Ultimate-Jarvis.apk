@@ -1,70 +1,150 @@
 package com.jarvis.assistant.ui.kyraa
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.LinearInterpolator
+import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.jarvis.assistant.util.JarvisFonts
+import kotlin.math.ceil
 
-/** The full-screen moment shown when the call moves to Kyraa or back to Jarvis: the logo blooms in, then it fades away. */
+/**
+ * The full-screen moment when the call moves between Jarvis and Kyraa. One timeline of about 3 seconds:
+ * the old mark spins away and shrinks, colour floods out from the centre with rings and a burst of hearts (Kyraa) or sparks
+ * (Jarvis), the new mark spins in with a bounce, the name types itself out, a line fades up, and the whole thing dissolves.
+ */
 object KyraaSwitchOverlay {
 
     private const val TAG = "kyraa_switch_overlay"
+    private const val DURATION_MS = 3000L
+
+    /** The switch that is on screen right now, so a new one can replace it cleanly. */
+    private var running: ValueAnimator? = null
+
+    private fun easeOut(t: Float): Float { val x = 1f - t.coerceIn(0f, 1f); return 1f - x * x * x }
+    private fun seg(p: Float, from: Float, to: Float): Float = ((p - from) / (to - from)).coerceIn(0f, 1f)
 
     fun show(activity: Activity, toKyraa: Boolean) {
         if (activity.isFinishing || activity.isDestroyed) return
         val content = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
+        running?.cancel()
         content.findViewWithTag<View>(TAG)?.let { content.removeView(it) }
         val density = activity.resources.displayMetrics.density
+        val logoSize = (230 * density).toInt()
 
         val root = FrameLayout(activity).apply {
             tag = TAG
             isClickable = true
             alpha = 0f
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                if (toKyraa) intArrayOf(0xF2120719.toInt(), 0xF2331044.toInt(), 0xF2120719.toInt())
-                else intArrayOf(0xF2040C18.toInt(), 0xF20A2238.toInt(), 0xF2040C18.toInt())
-            )
         }
-        val column = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-        }
-        val logo = KyraaLogoView(activity).apply { setKyraa(toKyraa) }
-        column.addView(logo, LinearLayout.LayoutParams((220 * density).toInt(), (220 * density).toInt()))
+        val backdrop = PersonaTransitionView(activity).apply { prepare(toKyraa) }
+        root.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
+
+        // the logos sit in the same spot; one leaves while the other arrives
+        val stage = FrameLayout(activity)
+        val oldLogo = KyraaLogoView(activity).apply { setKyraa(!toKyraa) }
+        val newLogo = KyraaLogoView(activity).apply { setKyraa(toKyraa); alpha = 0f; scaleX = 0.2f; scaleY = 0.2f }
+        stage.addView(oldLogo, FrameLayout.LayoutParams(logoSize, logoSize, Gravity.CENTER))
+        stage.addView(newLogo, FrameLayout.LayoutParams(logoSize, logoSize, Gravity.CENTER))
+
+        val name = if (toKyraa) "KYRAA" else "JARVIS"
         val title = TextView(activity).apply {
-            text = if (toKyraa) "KYRAA" else "JARVIS"
+            text = ""
             setTextColor(Color.WHITE)
-            textSize = 28f
+            textSize = 30f
             typeface = JarvisFonts.hudBold
-            letterSpacing = 0.18f
+            letterSpacing = 0.5f
             gravity = Gravity.CENTER
+            setShadowLayer(14f * density, 0f, 0f, if (toKyraa) 0xFFFF5FA2.toInt() else 0xFF35D6FF.toInt())
         }
-        column.addView(title, LinearLayout.LayoutParams(-2, -2).apply { topMargin = (18 * density).toInt() })
-        val sub = TextView(activity).apply {
-            text = if (toKyraa) "Aa gayi main, jaan" else "Back with you"
-            setTextColor(if (toKyraa) 0xFFFFB6D4.toInt() else 0xFF9FE7FF.toInt())
+        val subtitle = TextView(activity).apply {
+            text = if (toKyraa) "Aa gayi main, jaan" else "Back with you, sir"
+            setTextColor(if (toKyraa) 0xFFFFC2DB.toInt() else 0xFFA8EAFF.toInt())
             textSize = 15f
             typeface = JarvisFonts.displayMedium
             gravity = Gravity.CENTER
+            alpha = 0f
         }
-        column.addView(sub, LinearLayout.LayoutParams(-2, -2).apply { topMargin = (6 * density).toInt() })
-        root.addView(column, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        val column = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        column.addView(stage, LinearLayout.LayoutParams(logoSize, logoSize))
+        column.addView(title, LinearLayout.LayoutParams(-2, -2).apply { topMargin = (22 * density).toInt() })
+        column.addView(subtitle, LinearLayout.LayoutParams(-2, -2).apply { topMargin = (8 * density).toInt() })
+        root.addView(column, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply {
+            // the logo centre matches the backdrop's focal point
+            topMargin = (activity.resources.displayMetrics.heightPixels * 0.42f - logoSize / 2f).toInt().coerceAtLeast(0)
+        })
         content.addView(root, ViewGroup.LayoutParams(-1, -1))
+        root.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
 
-        logo.scaleX = 0.6f; logo.scaleY = 0.6f
-        logo.animate().scaleX(1f).scaleY(1f).setDuration(520).setInterpolator(android.view.animation.OvershootInterpolator(1.4f)).start()
-        root.animate().alpha(1f).setDuration(260).withEndAction {
-            root.animate().alpha(0f).setStartDelay(1200).setDuration(420).withEndAction {
+        val overshoot = OvershootInterpolator(1.7f)
+        var buzzed = false
+        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = DURATION_MS
+            interpolator = LinearInterpolator()
+            addUpdateListener { va ->
+                val p = va.animatedValue as Float
+                backdrop.render(p)
+
+                // fade the whole scene in at the start and dissolve it at the end
+                val fadeIn = seg(p, 0f, 0.08f)
+                val fadeOut = 1f - seg(p, 0.88f, 1f)
+                root.alpha = fadeIn * fadeOut
+                val grow = 1f + 0.07f * seg(p, 0.88f, 1f)
+                column.scaleX = grow; column.scaleY = grow
+
+                // old mark spins away and shrinks
+                val leave = easeOut(seg(p, 0.02f, 0.38f))
+                oldLogo.scaleX = 1f - 0.85f * leave
+                oldLogo.scaleY = oldLogo.scaleX
+                oldLogo.rotation = -200f * leave
+                oldLogo.alpha = 1f - leave
+
+                // new mark spins in with a bounce
+                val arrive = seg(p, 0.22f, 0.66f)
+                val s = 0.2f + 0.8f * overshoot.getInterpolation(arrive)
+                newLogo.scaleX = s
+                newLogo.scaleY = s
+                newLogo.rotation = 220f * (1f - easeOut(arrive))
+                newLogo.alpha = easeOut(seg(p, 0.22f, 0.4f))
+
+                if (!buzzed && p > 0.3f) {
+                    buzzed = true
+                    root.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                }
+
+                // the name types itself out and the spacing tightens
+                val typed = seg(p, 0.5f, 0.76f)
+                val count = ceil(name.length * typed).toInt().coerceIn(0, name.length)
+                title.text = name.substring(0, count)
+                title.letterSpacing = 0.5f - 0.32f * easeOut(typed)
+                title.alpha = if (count == 0) 0f else 1f
+
+                // the line fades up
+                val line = easeOut(seg(p, 0.66f, 0.84f))
+                subtitle.alpha = line
+                subtitle.translationY = (1f - line) * 14f * density
+            }
+            start()
+        }
+        running = animator
+        animator.addListener(object : android.animation.AnimatorListenerAdapter() {
+            override fun onAnimationEnd(a: android.animation.Animator) {
                 (root.parent as? ViewGroup)?.removeView(root)
-            }.start()
-        }.start()
+                if (running === animator) running = null
+            }
+            override fun onAnimationCancel(a: android.animation.Animator) {
+                (root.parent as? ViewGroup)?.removeView(root)
+            }
+        })
     }
 }

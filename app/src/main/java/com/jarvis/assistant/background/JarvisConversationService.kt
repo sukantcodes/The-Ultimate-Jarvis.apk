@@ -4660,6 +4660,7 @@ class JarvisConversationService : Service() {
         listener: GeminiLiveWebSocket.Listener,
         custom: com.jarvis.assistant.provider.VoiceResolution.Ready? = null
     ): GeminiLiveWebSocket {
+        GeminiLiveWebSocket.temperatureOverride = if (kyraaOn) 0.95 else null
         if (custom != null) {
             val provider = custom.provider
             return if (custom.mode == com.jarvis.assistant.provider.VoiceMode.REALTIME_GEMINI_LIVE) {

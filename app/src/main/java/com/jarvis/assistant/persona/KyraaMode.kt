@@ -18,12 +18,12 @@ import kotlinx.coroutines.flow.asStateFlow
 object KyraaMode {
 
     enum class Mood(val key: String, val title: String, val blurb: String) {
-        SWEET("sweet", "Sweet and caring", "Soft, loving and gentle. Asks if you ate, slept and drank water."),
-        FLIRTY("flirty", "Flirty and playful", "Teasing, flirty and full of pet names, like a girlfriend on a late call."),
-        DRAMATIC("dramatic", "Jealous and dramatic", "Everything above, plus playful sulking and rooth-ke-manana when you ignore her.");
+        SWEET("sweet", "Sweet and caring", "Soft, loving and gentle. Happy giggles, shy moments and a small pout when you ignore her."),
+        FLIRTY("flirty", "Flirty and playful", "Teasing, laughing, flirty and full of pet names. Quick fake anger that melts the moment you say sorry."),
+        DRAMATIC("dramatic", "Intense and emotional", "The full girlfriend: she laughs out loud, gets properly angry, cries, gets jealous, clings and makes up, all in one call.");
 
         companion object {
-            fun fromKey(key: String?): Mood = values().firstOrNull { it.key == key } ?: FLIRTY
+            fun fromKey(key: String?): Mood = values().firstOrNull { it.key == key } ?: DRAMATIC
         }
     }
 
@@ -85,7 +85,7 @@ object KyraaMode {
 
     /** Kyraa's name as speech recognition tends to write it, in Latin and Devanagari. */
     private val nameRegex = Regex(
-        "(?<![\\p{L}\\p{N}])(?:ky+a*r+a+|ki+a*r+a+|ki+y+a+r+a+|ka+i+r+a+|ka+y+r+a+|ke+r+a+|" +
+        "(?<![\\p{L}\\p{N}])(?:ky+a*r+a+|ki+a*r+a+|ki+y+a+r+a+|ka+i+r+a+|ka+y+r+a+|ke+r+a+|c[iy]+a*r+a+|" +
             "क्यारा|कायरा|कीरा|कियारा|किआरा|कैरा|काइरा|क्यरा|कयरा)(?![\\p{L}\\p{N}])",
         RegexOption.IGNORE_CASE
     )
