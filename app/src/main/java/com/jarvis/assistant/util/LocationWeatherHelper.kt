@@ -28,7 +28,12 @@ data class WeatherData(
     val condition: String,
     val details: String,
     val iconResId: Int,
-    val cityName: String
+    val cityName: String,
+    val aqi: Int? = null,
+    val humidityPct: Int = 0,
+    val windKmh: Int = 0,
+    val uv: Int = 0,
+    val sky: Sky = Sky.CLEAR
 )
 
 object LocationWeatherHelper {
@@ -56,6 +61,13 @@ object LocationWeatherHelper {
 
         val cityName = resolveCityName(context, lat, lon)
         fetchOpenMeteoWeather(lat, lon, cityName)
+    }
+
+    /** Device coordinates + city name for the full Jarvis Weather screen; null without permission/location. */
+    suspend fun currentPlace(context: Context): Triple<Double, Double, String>? = withContext(Dispatchers.IO) {
+        if (!PermissionHelper.hasLocationPermission(context)) return@withContext null
+        val loc = getBestLocation(context) ?: return@withContext null
+        Triple(loc.latitude, loc.longitude, resolveCityName(context, loc.latitude, loc.longitude))
     }
 
     @SuppressLint("MissingPermission")
@@ -154,7 +166,7 @@ object LocationWeatherHelper {
     }
 
     private fun fetchOpenMeteoWeather(lat: Double, lon: Double, cityName: String): WeatherData? {
-        val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto"
+        val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,uv_index_max&timezone=auto"
         val request = Request.Builder().url(url).build()
 
         return try {
@@ -174,6 +186,14 @@ object LocationWeatherHelper {
                 val minTemp = daily?.optJSONArray("temperature_2m_min")?.optDouble(0, temp) ?: temp
 
                 val (condText, iconRes) = getWeatherCondition(code)
+                val wind = current.optDouble("wind_speed_10m", 0.0)
+                val uv = daily?.optJSONArray("uv_index_max")?.optDouble(0, 0.0) ?: 0.0
+                val aqi = try {
+                    val aq = Request.Builder().url("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=$lat&longitude=$lon&current=us_aqi").build()
+                    httpClient.newCall(aq).execute().use { r ->
+                        if (r.isSuccessful) r.body?.string()?.let { JSONObject(it).optJSONObject("current")?.optInt("us_aqi", -1) }?.takeIf { it >= 0 } else null
+                    }
+                } catch (e: Exception) { null }
 
                 val tempStr = "${Math.round(temp)}°C"
                 val conditionStr = "$condText • $cityName"
@@ -184,7 +204,12 @@ object LocationWeatherHelper {
                     condition = conditionStr,
                     details = detailsStr,
                     iconResId = iconRes,
-                    cityName = cityName
+                    cityName = cityName,
+                    aqi = aqi,
+                    humidityPct = humidity,
+                    windKmh = Math.round(wind).toInt(),
+                    uv = Math.round(uv).toInt(),
+                    sky = WeatherText.sky(code)
                 )
             }
         } catch (e: Exception) {

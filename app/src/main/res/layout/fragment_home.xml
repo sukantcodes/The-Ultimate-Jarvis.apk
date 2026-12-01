@@ -223,6 +223,82 @@
                 android:fontFamily="@font/jarvis_sans"
                 android:includeFontPadding="false"
                 android:layout_marginTop="2dp" />
+
+            <LinearLayout
+                android:id="@+id/layoutWeatherChips"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/chipAqi"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_weather_chip"
+                    android:paddingStart="7dp"
+                    android:paddingEnd="7dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
+                    android:layout_marginEnd="5dp"
+                    android:text="AQI --"
+                    android:textColor="?attr/themeTextPrimary"
+                    android:textSize="10sp"
+                    android:fontFamily="@font/jarvis_sans_medium"
+                    android:includeFontPadding="false"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/chipHumidity"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_weather_chip"
+                    android:paddingStart="7dp"
+                    android:paddingEnd="7dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
+                    android:layout_marginEnd="5dp"
+                    android:text="--%"
+                    android:textColor="?attr/themeTextPrimary"
+                    android:textSize="10sp"
+                    android:fontFamily="@font/jarvis_sans_medium"
+                    android:includeFontPadding="false"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/chipWind"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_weather_chip"
+                    android:paddingStart="7dp"
+                    android:paddingEnd="7dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
+                    android:layout_marginEnd="5dp"
+                    android:text="-- km/h"
+                    android:textColor="?attr/themeTextPrimary"
+                    android:textSize="10sp"
+                    android:fontFamily="@font/jarvis_sans_medium"
+                    android:includeFontPadding="false"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/chipUv"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_weather_chip"
+                    android:paddingStart="7dp"
+                    android:paddingEnd="7dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
+                    android:layout_marginEnd="5dp"
+                    android:text="UV --"
+                    android:textColor="?attr/themeTextPrimary"
+                    android:textSize="10sp"
+                    android:fontFamily="@font/jarvis_sans_medium"
+                    android:includeFontPadding="false"
+                    android:visibility="gone" />
+            </LinearLayout>
         </LinearLayout>
 
         <ImageView

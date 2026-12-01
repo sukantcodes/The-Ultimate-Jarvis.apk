@@ -60,7 +60,7 @@ class HomeFragment : Fragment() {
             fetchLiveWeather()
         } else {
             binding.tvWeatherCondition.text = "Location Permission Needed"
-            binding.tvWeatherDetails.text = "Tap here to grant location for accurate weather"
+            binding.tvWeatherDetails.text = "Tap to grant location • Hold for full forecast"
         }
     }
 
@@ -223,7 +223,7 @@ class HomeFragment : Fragment() {
             startActivity(Intent(requireContext(), com.jarvis.assistant.ui.kyraa.KyraaModeActivity::class.java))
         }
 
-        // Weather Card Click -> Refresh or Request Permission
+        // Weather Card: tap refreshes (or asks for location), long-press opens the full Jarvis Weather screen.
         binding.cardWeather.setOnClickListener {
             if (!PermissionHelper.hasLocationPermission(requireContext())) {
                 locationPermissionLauncher.launch(
@@ -235,6 +235,11 @@ class HomeFragment : Fragment() {
             } else {
                 fetchLiveWeather()
             }
+        }
+        binding.cardWeather.setOnLongClickListener {
+            it.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            startActivity(Intent(requireContext(), com.jarvis.assistant.ui.weather.WeatherActivity::class.java))
+            true
         }
 
         updateHomeHeaderAndVoiceStatus()
@@ -554,6 +559,23 @@ class HomeFragment : Fragment() {
         }
     }
 
+    private fun bindWeatherChips(w: com.jarvis.assistant.util.WeatherData) {
+        val b = _binding ?: return
+        b.chipAqi.visibility = if (w.aqi != null) View.VISIBLE else View.GONE
+        w.aqi?.let {
+            b.chipAqi.text = "AQI $it"
+            b.chipAqi.setTextColor(com.jarvis.assistant.util.WeatherText.aqiColor(it))
+        }
+        b.chipHumidity.text = "\uD83D\uDCA7 ${w.humidityPct}%"
+        b.chipWind.text = "\uD83D\uDCA8 ${w.windKmh} km/h"
+        b.chipUv.text = "UV ${w.uv}"
+        b.chipUv.setTextColor(com.jarvis.assistant.util.WeatherText.uvColor(w.uv.toDouble()))
+        b.chipHumidity.visibility = View.VISIBLE
+        b.chipWind.visibility = View.VISIBLE
+        b.chipUv.visibility = View.VISIBLE
+        b.cardWeather.contentDescription = "Weather ${w.temperature}, ${w.condition}. Long press for full forecast."
+    }
+
     private var lastWeatherAtMs = 0L
     private var weatherInFlight = false
 
@@ -582,6 +604,7 @@ class HomeFragment : Fragment() {
                 binding.tvWeatherCondition.text = weather.condition
                 binding.tvWeatherDetails.text = weather.details
                 binding.ivWeatherIcon.setImageResource(weather.iconResId)
+                bindWeatherChips(weather)
                 // Keep Jarvis's context aligned with the city shown on Home.
                 preferences.userLocation = weather.cityName
             } else if (_binding != null) {
