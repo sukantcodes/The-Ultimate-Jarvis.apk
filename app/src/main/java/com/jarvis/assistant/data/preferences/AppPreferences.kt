@@ -439,7 +439,7 @@ class AppPreferences(context: Context) {
             }
             return if (stored in valid) stored else DEFAULT_ORB
         }
-        set(value) = prefs.edit().putString(KEY_ORB_ANIMATION, value).commit()
+        set(value) { prefs.edit().putString(KEY_ORB_ANIMATION, value).apply() }
 
     var orbSpeed: Float
         get() = prefs.getFloat(KEY_ORB_SPEED, 1.0f)
