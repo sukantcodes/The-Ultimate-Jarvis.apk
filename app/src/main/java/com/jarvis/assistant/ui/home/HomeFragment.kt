@@ -43,6 +43,7 @@ class HomeFragment : Fragment() {
     private var loadedAuroraOrb = false
     private var loadedCrystalOrb = false
     private var loadedElepticalOrb = false
+    private var loadedAlphaOrb = false
     private var pendingOrbState: String? = null
     private var pendingThemeKey: String? = null
     private var pendingCustomHex: String? = null
@@ -341,9 +342,11 @@ class HomeFragment : Fragment() {
 
         val wantsAurora = style == "aurora_orb"
         val wantsEleptical = style == "eleptical_orb"
+        val wantsAlpha = style == "alpha_orb"
         val wantsCrystal = style == "crystal_orb"
         loadedAuroraOrb = wantsAurora
         loadedElepticalOrb = wantsEleptical
+        loadedAlphaOrb = wantsAlpha
         loadedCrystalOrb = wantsCrystal
         isPageLoaded = false
         binding.orbWebView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
@@ -351,6 +354,7 @@ class HomeFragment : Fragment() {
             when {
                 wantsAurora -> "file:///android_asset/aurora_orb.html?hud=0&state=idle"
                 wantsCrystal -> "file:///android_asset/crystal_orb.html"
+                wantsAlpha -> "file:///android_asset/alpha_orb.html?webview=1&transparent=1&skipIntro=1"
                 // "first=1" starts on the amoeba so the greeting can be played the moment Home is really on screen.
                 wantsEleptical -> "file:///android_asset/eleptical_orb.html" + (if (preferences.orbGreetingShown) "" else "?first=1")
                 else -> "file:///android_asset/orb.html?embedded=1"
@@ -380,7 +384,7 @@ class HomeFragment : Fragment() {
         binding.orbHaloRing.scaleY = size
         // The Elliptical Orb paints its own elliptical halo inside the page; the round native halo
         // behind it would double the glow and not match its shape.
-        binding.orbHaloRing.alpha = if (style == "eleptical_orb" || style == "crystal_orb") 0f else (glow / 1.5f).coerceIn(0f, 1f)
+        binding.orbHaloRing.alpha = if (style == "eleptical_orb" || style == "alpha_orb" || style == "crystal_orb") 0f else (glow / 1.5f).coerceIn(0f, 1f)
         if (isPageLoaded) {
             activity?.runOnUiThread {
                 if (_binding != null) {
@@ -403,12 +407,13 @@ class HomeFragment : Fragment() {
         applyOrbLook(style)
         val wantsAurora = style == "aurora_orb"
         val wantsEleptical = style == "eleptical_orb"
+        val wantsAlpha = style == "alpha_orb"
         val wantsCrystal = style == "crystal_orb"
-        if (wantsAurora != loadedAuroraOrb || wantsEleptical != loadedElepticalOrb || wantsCrystal != loadedCrystalOrb) {
+        if (wantsAurora != loadedAuroraOrb || wantsEleptical != loadedElepticalOrb || wantsAlpha != loadedAlphaOrb || wantsCrystal != loadedCrystalOrb) {
             loadOrbPage(style)
             return
         }
-        if (!isPageLoaded || wantsAurora || wantsEleptical || wantsCrystal) return
+        if (!isPageLoaded || wantsAurora || wantsEleptical || wantsAlpha || wantsCrystal) return
         val safeStyle = style.filter { it.isLetterOrDigit() || it == '_' }
         activity?.runOnUiThread {
             if (_binding == null || !isAdded) return@runOnUiThread
@@ -430,7 +435,7 @@ class HomeFragment : Fragment() {
         if (!isPageLoaded || loadedAuroraOrb) return
         activity?.runOnUiThread {
             if (_binding == null) return@runOnUiThread
-            if (loadedElepticalOrb || loadedCrystalOrb) {
+            if (loadedElepticalOrb || loadedAlphaOrb || loadedCrystalOrb) {
                 // Exact light/dark flag + the app's two accent colours (custom themes included).
                 val (isLight, first, second) = com.jarvis.assistant.util.ThemeManager.getOrbThemeSpec(themeKey)
                 binding.orbWebView.evaluateJavascript(
@@ -501,15 +506,18 @@ class HomeFragment : Fragment() {
      * spent while a tutorial or intro is still covering Home.
      */
     private fun maybePlayOrbGreeting() {
-        if (preferences.orbGreetingShown || !loadedElepticalOrb || _binding == null) return
+        if ((!loadedElepticalOrb && !loadedAlphaOrb) || _binding == null) return
+        if (loadedAlphaOrb && preferences.alphaOrbIntroShown) return
+        if (loadedElepticalOrb && preferences.orbGreetingShown) return
         if (greetingJob?.isActive == true) return
         greetingJob = viewLifecycleOwner.lifecycleScope.launch {
             repeat(60) {
                 kotlinx.coroutines.delay(700)
                 val b = _binding ?: return@launch
-                if (preferences.orbGreetingShown) return@launch
+                if (loadedAlphaOrb && preferences.alphaOrbIntroShown) return@launch
+                if (loadedElepticalOrb && preferences.orbGreetingShown) return@launch
                 if (isPageLoaded && isResumed && !isHidden && b.root.hasWindowFocus() && b.orbWebView.isShown) {
-                    preferences.orbGreetingShown = true
+                    if (loadedAlphaOrb) preferences.alphaOrbIntroShown = true else preferences.orbGreetingShown = true
                     b.orbWebView.evaluateJavascript("window.JarvisOrb && window.JarvisOrb.showGreeting && window.JarvisOrb.showGreeting(8);", null)
                     return@launch
                 }
