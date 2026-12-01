@@ -903,6 +903,7 @@ class JarvisConversationService : Service() {
 
     private suspend fun generateCurrentSystemPrompt(): String {
         val app = application as? JarvisApp ?: return ""
+        com.jarvis.assistant.persona.KyraaPrompt.petName = com.jarvis.assistant.persona.KyraaMode.petName(applicationContext)
         return withContext(Dispatchers.IO) {
             val memoryContext = app.memoryManager.getSystemPromptContext()
             val favSong = app.memoryManager.resolveSongQuery("my favorite song")

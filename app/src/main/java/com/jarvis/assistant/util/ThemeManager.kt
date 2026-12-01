@@ -92,6 +92,7 @@ object ThemeManager {
     }
 
     fun applyTheme(activity: Activity) {
+        if (activity is JarvisOwnsTheme) return
         val prefs = try { JarvisApp.instance.preferences } catch (_: Exception) { null }
         val themeKey = prefs?.appTheme ?: "sunset"
         val isCustom = themeKey == "custom"

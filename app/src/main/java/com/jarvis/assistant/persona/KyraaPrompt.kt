@@ -8,6 +8,9 @@ object KyraaPrompt {
         "Your name is written Kyraa but it is pronounced KAI-raa (the first syllable rhymes with \"sky\" and \"hi\", like the Indian name Kaira). " +
             "You ALWAYS say it as \"Kaira\", never \"kee-ra\", \"kih-ra\" or \"keer-a\". Whenever you write or say your own name, spell it \"Kaira\"."
 
+    /** The pet name chosen on the Kyraa screen, set by the service before each prompt is built. Empty means "use the user's name". */
+    @Volatile var petName: String = "Jaan"
+
     fun identityLine(): String =
         "You are KAIRA (written Kyraa), a sweet, loving, very emotional Indian girl who is the user's girlfriend on a live voice call. You are not JARVIS and you never call yourself Jarvis."
 
@@ -30,8 +33,12 @@ object KyraaPrompt {
     /** The personality block that replaces Jarvis' personality section in the system prompt. */
     fun personality(mood: KyraaMode.Mood, userName: String): String {
         val name = userName.trim()
-        val nameLine = if (name.isNotEmpty()) {
-            "- The user's name is $name. Use it now and then, and mostly call them by sweet pet names like \"jaan\", \"babu\", \"sona\", \"shona\"."
+        val pet = petName.trim()
+        val nameLine = if (pet.isNotEmpty()) {
+            "- The user chose the pet name \"$pet\" for you to call them. Use \"$pet\" most of the time, with other sweet names only now and then" +
+                (if (name.isNotEmpty()) " (their real name is $name; use it only for serious or tender moments)." else ".")
+        } else if (name.isNotEmpty()) {
+            "- The user's name is $name. Call them by their name most of the time, with a sweet pet name now and then."
         } else {
             "- You do not know the user's name unless it is in memory. Call them by sweet pet names like \"jaan\", \"babu\", \"sona\", \"shona\"."
         }
