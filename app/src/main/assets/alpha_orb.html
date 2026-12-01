@@ -330,7 +330,7 @@
           canvas,
           antialias: false, // Point sprites use smoothstep Gaussian glow in fragment shader
           alpha: true,
-          depth: false,     // Additive hollow micro-particles need no depth buffer
+          depth: true,      // Depth buffer enables real front/back particle occlusion
           stencil: false,
           powerPreference: 'high-performance'
         });
@@ -762,6 +762,9 @@
           varying float vCustomWeight;
           varying float vScanline;
           varying float vRippleGlow;
+          varying vec3 vViewNormal;
+          varying float vParticleHue;
+          varying float vDepthShade;
 
           // Ultra-fast pure trigonometric 3D wave harmonic (zero Simplex overhead)
           float trigWave(vec3 p, float t) {
@@ -890,6 +893,10 @@
 
             float formMode = max(uMorphText, uMorphKrishna);
             vFresnel = mix(fresnel, 0.58 + fresnel * 0.42, formMode);
+            vViewNormal = viewNormal;
+            // Stable per-particle hue offsets create millions of possible blended colours.
+            vParticleHue = fract(aRandom.x * 0.6180339 + aRandom.y * 0.381966 + uTime * 0.012);
+            vDepthShade = clamp(1.12 - (-mvPosition.z / 12.0), 0.58, 1.0);
 
             // Top-Left Royal Blue -> Bottom-Right Violet-Lilac Gradient
             vGrad = clamp(0.5 + (pos.x * 0.30 - pos.y * 0.34), 0.0, 1.0);
@@ -917,6 +924,7 @@
           uniform vec3 uColorSecondary;
           uniform vec3 uColorRim;
           uniform float uGlowStrength;
+          uniform float uTime;
           uniform float uAudio;
           uniform float uStateThink;
 
@@ -927,6 +935,14 @@
           varying float vCustomWeight;
           varying float vScanline;
           varying float vRippleGlow;
+          varying vec3 vViewNormal;
+          varying float vParticleHue;
+          varying float vDepthShade;
+
+          vec3 hsv2rgb(vec3 c) {
+            vec3 p = abs(fract(c.xxx + vec3(0.0, 2.0/3.0, 1.0/3.0)) * 6.0 - 3.0);
+            return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y);
+          }
 
           void main() {
             vec2 uv = gl_PointCoord - vec2(0.5);
@@ -938,12 +954,22 @@
 
             vec3 orbCol = mix(uColorPrimary, uColorSecondary, vGrad);
             float rimFactor = smoothstep(0.36, 0.95, vFresnel);
-            orbCol = mix(orbCol, uColorRim, rimFactor * (0.68 + uAudio * 0.18 + uStateThink * 0.18));
+            orbCol = mix(orbCol, uColorRim, rimFactor * (0.42 + uAudio * 0.12 + uStateThink * 0.12));
 
-            vec3 col = mix(orbCol, vCustomColor, vCustomWeight);
-            col += vec3(0.75, 0.92, 1.0) * (vScanline + vRippleGlow * 0.65);
+            // Continuously evolving spectral colour field, blended with the active app palette.
+            vec3 spectrum = hsv2rgb(vec3(vParticleHue, 0.78, 1.0));
+            float spectrumMix = 0.24 + 0.12 * sin(uTime * 0.22 + vParticleHue * 6.28318);
+            vec3 col = mix(orbCol, spectrum, spectrumMix);
+            col = mix(col, vCustomColor, vCustomWeight);
 
-            gl_FragColor = vec4(col * (0.92 + rimFactor * 0.12), glow * vAlpha * uGlowStrength);
+            // Per-particle diffuse + specular lighting makes the shell read as a lit 3D object.
+            vec3 lightDir = normalize(vec3(-0.42, 0.62, 0.72));
+            float diffuse = 0.38 + 0.62 * max(dot(normalize(vViewNormal), lightDir), 0.0);
+            float specular = pow(max(dot(reflect(-lightDir, normalize(vViewNormal)), vec3(0.0, 0.0, 1.0)), 0.0), 20.0);
+            col = col * diffuse * vDepthShade + vec3(1.0) * specular * 0.34;
+            col += vec3(0.75, 0.92, 1.0) * (vScanline + vRippleGlow * 0.48);
+
+            gl_FragColor = vec4(col, glow * vAlpha * uGlowStrength);
           }
         `;
 
@@ -952,8 +978,9 @@
           vertexShader,
           fragmentShader,
           transparent: true,
-          depthWrite: false,
-          blending: THREE.AdditiveBlending
+          depthWrite: true,
+          depthTest: true,
+          blending: THREE.NormalBlending
         });
 
         const particleShell = new THREE.Points(geometry, material);
