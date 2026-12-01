@@ -717,6 +717,7 @@
           uColorPrimary: { value: THEMES.alpha.primary.clone() },
           uColorSecondary: { value: THEMES.alpha.secondary.clone() },
           uColorRim: { value: THEMES.alpha.rim.clone() },
+          uGlowStrength: { value: 0.58 },
           uRippleOrigin: { value: new THREE.Vector3(0, 0, 0) },
           uRippleTime: { value: 10.0 },
           // Continuous Touch & Rotate Wobble Physics Uniforms
@@ -915,6 +916,7 @@
           uniform vec3 uColorPrimary;
           uniform vec3 uColorSecondary;
           uniform vec3 uColorRim;
+          uniform float uGlowStrength;
           uniform float uAudio;
           uniform float uStateThink;
 
@@ -941,7 +943,7 @@
             vec3 col = mix(orbCol, vCustomColor, vCustomWeight);
             col += vec3(0.75, 0.92, 1.0) * (vScanline + vRippleGlow * 0.65);
 
-            gl_FragColor = vec4(col * (1.08 + rimFactor * 0.32), glow * vAlpha);
+            gl_FragColor = vec4(col * (0.92 + rimFactor * 0.12), glow * vAlpha * uGlowStrength);
           }
         `;
 
@@ -1367,14 +1369,17 @@
           showGreeting: playStartupSequence,
           setTheme,
           setAppTheme(isLight, primary, secondary) {
-            setTheme(primary || '#2563eb', secondary || '#a855f7', isLight ? '#f8fafc' : '#e0f2fe');
+            const first = primary || '#2563eb';
+            const second = secondary || first;
+            // Match the active JARVIS theme, including user-defined accent palettes.
+            setTheme(first, second, isLight ? '#f1f5f9' : second);
+            uniforms.uGlowStrength.value = 0.48;
+            canvas.style.filter = 'none';
           },
           setGlow(value) {
-            const strength = Math.max(0, Math.min(2, Number(value) || 0));
-            const blurA = Math.round(7 + strength * 10);
-            const blurB = Math.round(4 + strength * 7);
-            canvas.style.filter = strength <= 0 ? 'none' :
-              'drop-shadow(0 0 ' + blurA + 'px rgba(37,99,235,0.34)) drop-shadow(0 0 ' + blurB + 'px rgba(168,85,247,0.24))';
+            // Keep the particle shell crisp; avoid the heavy fixed blue/violet bloom.
+            uniforms.uGlowStrength.value = Math.max(0.28, Math.min(0.78, Number(value) || 0.48));
+            canvas.style.filter = 'none';
           },
           setQuality: applyQuality,
           setAudioLevel(level) {
