@@ -4361,7 +4361,7 @@ class JarvisConversationService : Service() {
     private fun wakeTargetFromNames(words: List<String>): com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget? {
         val grammar = com.jarvis.assistant.audio.JarvisWakeWordGrammar
         val name = words.firstOrNull { it in grammar.nameWords } ?: return null
-        val target = if (name in grammar.kyraaNames) com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.KYRAA
+        val target = if (grammar.isKyraaWord(name)) com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.KYRAA
             else com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.JARVIS
         val kyraaNow = com.jarvis.assistant.persona.KyraaMode.isActive(applicationContext)
         if (target == com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.KYRAA && !kyraaNow) com.jarvis.assistant.persona.KyraaMode.setActive(applicationContext, true)

@@ -41,6 +41,17 @@ class JarvisWakeWordGrammarTest {
     }
 
     @Test
+    fun kyraaIsWokenBySayingKaiRaaAfterAGreeting() {
+        assertTrue(JarvisWakeWordGrammar.isValidFinalPhrase("hey kai ra"))
+        assertTrue(JarvisWakeWordGrammar.isValidFinalPhrase("hello kai rah"))
+        assertTrue(JarvisWakeWordGrammar.isValidFinalPhrase("suno kai ra"))
+        assertFalse(JarvisWakeWordGrammar.isValidFinalPhrase("kai ra"))
+        assertFalse(JarvisWakeWordGrammar.isValidFinalPhrase("hey kai"))
+        assertTrue(JarvisWakeWordGrammar.isKyraaWord("kai"))
+        assertFalse(JarvisWakeWordGrammar.isKyraaWord("jarvis"))
+    }
+
+    @Test
     fun kyraaIsWokenWithAGreetingOnly() {
         assertTrue(JarvisWakeWordGrammar.isValidFinalPhrase("hey kyraa"))
         assertTrue(JarvisWakeWordGrammar.isValidFinalPhrase("hello kira"))

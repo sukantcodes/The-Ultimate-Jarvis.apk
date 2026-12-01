@@ -12,7 +12,7 @@ import java.util.Locale
  */
 object VoiceIntentGate {
     private const val JARVIS_NAMES = "jarvis|jervis|jarvish|jarwis|जार्विस|जारविस|जारवीस"
-    private const val KYRAA_NAMES = "kyraa|kyra|kira|kiara|keira|kyara|kaira|kiyara|क्यारा|कायरा|कियारा|किआरा|कैरा|काइरा|कीरा"
+    private const val KYRAA_NAMES = "kai[\\s-]?ra+h?|kay[\\s-]?ra+h?|kaa[\\s-]?i?ra+h?|kaera|kyraa|kyra|kira|kiara|keira|kyara|kaira|kiyara|क्यारा|कायरा|कियारा|किआरा|कैरा|काइरा|कीरा|काईरा|कै\\s?रा"
 
     private val wakePrefix = Regex(
         "^(?:(?:hey|hi|hello|ok|okay|suno|sunno|sunao|sun|सुनो|सुन)\\s+)?(?:$JARVIS_NAMES)(?:[,.!?;:।]|\\s|$)",
@@ -21,7 +21,7 @@ object VoiceIntentGate {
 
     /** Kyraa is called with a greeting in front: "hey kyraa", "hello kyraa". Her bare name is not a wake word. */
     private val kyraaPrefix = Regex(
-        "^(?:hey|hi|hello|ok|okay|wake up|हे|हेलो|हैलो|सुनो)\\s+(?:$KYRAA_NAMES)(?:[,.!?;:।]|\\s|$)",
+        "^(?:hey|hi|hello|ok|okay|wake up|suno|sunno|sunao|sun|हे|हेलो|हैलो|सुनो|सुन)\\s+(?:$KYRAA_NAMES)(?:[,.!?;:।]|\\s|$)",
         RegexOption.IGNORE_CASE
     )
 

@@ -27,16 +27,26 @@ object JarvisWakeWordGrammar {
      */
     val kyraaNames: Set<String> = linkedSetOf("kyraa", "kyra", "kira", "kiara", "keira", "kyara", "kaira")
 
+    /**
+     * Kyraa is said "kai-raa", which the offline model hears as two words. Only words that are surely in its vocabulary are used
+     * here, and the tokens are never wake words on their own ("kai" is an ordinary name); they only count after a greeting.
+     */
+    private val kyraaSpacedNames = listOf("kai ra", "kai rah", "kay ra", "kay rah")
+
+    val kyraaSpacedTokens: Set<String> = kyraaSpacedNames.flatMap { it.split(" ") }.toCollection(linkedSetOf())
+
+    fun isKyraaWord(word: String): Boolean = word in kyraaNames || word in kyraaSpacedTokens
+
     val jarvisNames: Set<String> = linkedSetOf("jarvis", "jervis", "jarvish", "jarwis")
 
-    private val kyraaGreetings = listOf("hey", "hello", "hi", "ok", "okay", "wake up")
+    private val kyraaGreetings = listOf("hey", "hello", "hi", "ok", "okay", "wake up", "suno", "sun")
 
-    val kyraaPhrases: Set<String> = kyraaGreetings.flatMap { g -> kyraaNames.map { "$g $it" } }.toCollection(linkedSetOf())
+    val kyraaPhrases: Set<String> = kyraaGreetings.flatMap { g -> (kyraaNames + kyraaSpacedNames).map { "$g $it" } }.toCollection(linkedSetOf())
 
     val phrases: Set<String> = (jarvisPhrases + kyraaPhrases).toCollection(linkedSetOf())
 
     /** Every word that is a name being called (Jarvis or Kyraa), used to read the recognizer's confidence for the name. */
-    val nameWords: Set<String> = jarvisNames + kyraaNames
+    val nameWords: Set<String> = jarvisNames + kyraaNames + kyraaSpacedTokens
 
     /**
      * JSON grammar consumed by Vosk's Recognizer constructor.

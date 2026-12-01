@@ -58,6 +58,24 @@ class VoiceIntentGateTest {
     }
 
     @Test
+    fun kaiRaaInEveryWrittenFormWakesKyraaAfterAGreeting() {
+        listOf("Hey Kai-raa", "hello kai raa", "Suno Kairaa", "suno kai-ra, play music", "Hey Kaira", "hi kay rah", "सुनो काइरा").forEach {
+            assertEquals(it, VoiceIntentGate.WakeTarget.KYRAA, VoiceIntentGate.wakeTarget(it))
+        }
+        assertTrue(VoiceIntentGate.stripWakePrefix("Suno Kai-raa, play some music").contains("play some music"))
+        assertEquals(VoiceIntentGate.WakeTarget.JARVIS, VoiceIntentGate.wakeTarget("Hey Jarvis"))
+        assertEquals(VoiceIntentGate.WakeTarget.JARVIS, VoiceIntentGate.wakeTarget("Jarvis"))
+    }
+
+    @Test
+    fun kaiAloneOrKaiSomethingElseDoesNotWakeAnyone() {
+        assertFalse(VoiceIntentGate.hasWakePrefix("hey kai"))
+        assertFalse(VoiceIntentGate.hasWakePrefix("hey kai, how are you"))
+        assertFalse(VoiceIntentGate.hasWakePrefix("hello kairo"))
+        assertFalse(VoiceIntentGate.hasWakePrefix("hey kai ran away"))
+    }
+
+    @Test
     fun kyraaIsNotWokenByHerBareNameOrByAMentionInASentence() {
         assertFalse(VoiceIntentGate.hasWakePrefix("Kyraa"))
         assertFalse(VoiceIntentGate.hasWakePrefix("I told hello kyraa about it"))
