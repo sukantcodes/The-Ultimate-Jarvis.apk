@@ -47,6 +47,8 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets {
     private lateinit var status: TextView
     private var report: WeatherReport? = null
     private var loadJob: Job? = null
+    private var extrasJob: Job? = null
+    private var radarWeb: android.webkit.WebView? = null
 
     private val permLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { load(useDevice = true) }
 
@@ -185,9 +187,12 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets {
         cityLabel.text = "📍 ${r.city.ifBlank { "My location" }}"
         content.removeAllViews()
         content.addView(hero(r))
+        val alertsHolder = holder(); content.addView(alertsHolder)
+        fillAlerts(alertsHolder, WeatherExtras.smartAlerts(r), loading = true)
         content.addView(briefingCard(r))
         content.addView(hourlyCard(r))
         content.addView(dailyCard(r))
+        content.addView(radarCard(r))
         content.addView(tileRow(airTile(r), uvTile(r)))
         content.addView(tileRow(windTile(r), humidityTile(r)))
         content.addView(sunCard(r))
@@ -196,13 +201,30 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets {
             simpleTile("Visibility", dist(r.visibilityKm), WeatherText.visibilityLabel(r.visibilityKm), "👁")))
         content.addView(tileRow(simpleTile("Dew point", tStr(r.dewPoint), if (r.dewPoint > 20) "Sticky" else if (r.dewPoint > 12) "Comfortable" else "Dry air", "💧"),
             simpleTile("Cloud cover", "${r.cloudCover}%", if (r.cloudCover < 20) "Clear" else if (r.cloudCover < 60) "Partly cloudy" else "Overcast", "☁")))
+        val pollenHolder = holder(); content.addView(pollenHolder)
+        fillPollen(pollenHolder, null, loading = true)
         r.air?.let { content.addView(pollutantCard(it)) }
         content.addView(insightsCard(r))
         content.addView(adviceCard(r))
+        loadExtras(r, alertsHolder, pollenHolder)
+        content.addView(TextView(this).apply {
+            text = "⚙  API keys (pollen & official alerts)"; setTextColor(0xCCFFFFFF.toInt()); textSize = 13f; gravity = Gravity.CENTER
+            setPadding(0, dp(14), 0, dp(4)); setOnClickListener { showKeysDialog() }
+        })
         content.addView(TextView(this).apply {
             text = "Weather & air quality by Open-Meteo • Updated ${r.updated.format(timeFmt)}"
             setTextColor(0x88FFFFFF.toInt()); textSize = 11f; gravity = Gravity.CENTER; setPadding(0, dp(16), 0, 0)
         })
+    }
+
+    private fun loadExtras(r: WeatherReport, alertsHolder: LinearLayout, pollenHolder: LinearLayout) {
+        extrasJob?.cancel()
+        extrasJob = lifecycleScope.launch {
+            val smart = WeatherExtras.smartAlerts(r)
+            val official = WeatherExtras.officialAlerts(this@WeatherActivity, r.lat, r.lon)
+            fillAlerts(alertsHolder, (official + smart).sortedByDescending { it.severity }, loading = false)
+            fillPollen(pollenHolder, WeatherExtras.pollen(this@WeatherActivity, r.lat, r.lon), loading = false)
+        }
     }
 
     private fun hero(r: WeatherReport) = LinearLayout(this).apply {
@@ -331,6 +353,109 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets {
         WeatherText.advice(r).forEach { body.addView(label("•  $it", 14f, Color.WHITE).apply { gravity = Gravity.START; setPadding(0, dp(3), 0, dp(3)) }) }
     }
 
+    // ---- alerts ----
+    private fun holder() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+    private fun fillAlerts(h: LinearLayout, alerts: List<WeatherAlert>, loading: Boolean) {
+        h.removeAllViews()
+        if (alerts.isEmpty()) {
+            h.addView(LinearLayout(this).apply {
+                background = round(0x2A22C55E, 20f, 0x5522C55E); setPadding(dp(16), dp(12), dp(16), dp(12))
+                layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).also { it.bottomMargin = dp(12) }
+                addView(label(if (loading) "Checking for weather alerts…" else "✅  No active weather alerts", 14f, Color.WHITE, bold = true))
+            })
+            return
+        }
+        val names = arrayOf("Minor", "Moderate", "Severe", "Extreme")
+        val cols = intArrayOf(0xFF38BDF8.toInt(), 0xFFFACC15.toInt(), 0xFFFB923C.toInt(), 0xFFF87171.toInt())
+        alerts.forEach { a ->
+            val col = cols[a.severity.coerceIn(0, 3)]
+            h.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(14))
+                background = round((col and 0x00FFFFFF) or 0x2E000000, 22f, (col and 0x00FFFFFF) or 0x99000000.toInt())
+                layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).also { it.bottomMargin = dp(10) }
+                addView(label("⚠  ${a.title}  •  ${names[a.severity.coerceIn(0, 3)]}", 15f, col, bold = true).apply { gravity = Gravity.START })
+                addView(label(a.body, 13f, Color.WHITE).apply { gravity = Gravity.START; setPadding(0, dp(6), 0, 0) })
+                if (a.advice.isNotBlank()) addView(label("➜ ${a.advice}", 13f, 0xFFE2E8F0.toInt()).apply { gravity = Gravity.START; setPadding(0, dp(6), 0, 0) })
+                addView(label(listOf(a.source, a.period).filter { it.isNotBlank() }.joinToString("  •  "), 11f, 0x99FFFFFF.toInt()).apply { gravity = Gravity.START; setPadding(0, dp(8), 0, 0) })
+            })
+        }
+    }
+
+    // ---- live radar ----
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private fun radarCard(r: WeatherReport) = card("Live rain radar") { body ->
+        radarWeb?.destroy()
+        val web = newRadarWebView(this, r.lat, r.lon, 6).also { radarWeb = it }
+        // let the map pan/zoom inside the scrolling page
+        web.setOnTouchListener { v, e -> v.parent.requestDisallowInterceptTouchEvent(true); if (e.action == android.view.MotionEvent.ACTION_UP) v.performClick(); false }
+        val frame = FrameLayout(this).apply { clipToOutline = true; background = round(0xFF0B1220.toInt(), 18f, 0x33FFFFFF); addView(web, MATCH_PARENT, MATCH_PARENT) }
+        body.addView(frame, MATCH_PARENT, dp(300))
+        body.addView(label("⤢  Open full screen", 14f, Color.WHITE, bold = true).apply {
+            setPadding(0, dp(12), 0, dp(2)); setOnClickListener {
+                startActivity(Intent(this@WeatherActivity, RadarActivity::class.java).putExtra("lat", r.lat).putExtra("lon", r.lon))
+            }
+        })
+    }
+
+    // ---- pollen ----
+    private fun fillPollen(h: LinearLayout, p: PollenReport?, loading: Boolean) {
+        h.removeAllViews()
+        h.addView(card("Pollen") { body ->
+            if (loading) { body.addView(label("Checking pollen levels…", 14f, 0xCCFFFFFF.toInt())); return@card }
+            if (p == null) {
+                body.addView(label("No pollen data for this location yet.", 14f, Color.WHITE).apply { gravity = Gravity.START })
+                if (WeatherKeys.pollen(this).isEmpty()) {
+                    body.addView(label("Add a Google Pollen API key to get pollen worldwide, including India.", 13f, 0xCCFFFFFF.toInt()).apply { gravity = Gravity.START; setPadding(0, dp(6), 0, dp(6)) })
+                    body.addView(label("⚙  Add API key", 14f, 0xFF5EEAD4.toInt(), bold = true).apply { gravity = Gravity.START; setOnClickListener { showKeysDialog() } })
+                }
+                return@card
+            }
+            val cols = intArrayOf(0xFF4ADE80.toInt(), 0xFF4ADE80.toInt(), 0xFFA3E635.toInt(), 0xFFFACC15.toInt(), 0xFFFB923C.toInt(), 0xFFF87171.toInt())
+            fun bar(it: PollenItem) = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(5), 0, dp(5))
+                addView(label(it.name, 14f, Color.WHITE).apply { gravity = Gravity.START }, LinearLayout.LayoutParams(dp(86), WRAP_CONTENT))
+                addView(RingBar(context, (it.level / 5f).coerceAtLeast(0.04f), cols[it.level.coerceIn(0, 5)]), LinearLayout.LayoutParams(0, dp(8), 1f))
+                addView(label(if (it.category.isBlank()) "-" else it.category, 12f, Color.WHITE, bold = true).apply { gravity = Gravity.END }, LinearLayout.LayoutParams(dp(84), WRAP_CONTENT))
+            }
+            p.types.forEach { body.addView(bar(it)) }
+            if (p.plants.isNotEmpty()) {
+                body.addView(label("TOP PLANTS", 10f, 0x99FFFFFF.toInt(), bold = true).apply { gravity = Gravity.START; letterSpacing = 0.08f; setPadding(0, dp(10), 0, dp(2)) })
+                p.plants.forEach { body.addView(bar(it)) }
+            }
+            if (p.forecast.size > 1) {
+                body.addView(label("NEXT DAYS", 10f, 0x99FFFFFF.toInt(), bold = true).apply { gravity = Gravity.START; letterSpacing = 0.08f; setPadding(0, dp(12), 0, dp(6)) })
+                body.addView(LinearLayout(this).apply {
+                    p.forecast.take(5).forEach { d ->
+                        addView(LinearLayout(context).apply {
+                            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                            addView(label(d.date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()), 12f, 0xCCFFFFFF.toInt()))
+                            addView(TextView(context).apply { text = "●"; textSize = 20f; setTextColor(cols[d.topLevel.coerceIn(0, 5)]); gravity = Gravity.CENTER })
+                            addView(label("${d.topLevel}/5", 11f, Color.WHITE))
+                        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                    }
+                })
+            }
+            p.tips.forEach { body.addView(label("•  $it", 13f, Color.WHITE).apply { gravity = Gravity.START; setPadding(0, dp(6), 0, 0) }) }
+            body.addView(label("Source: ${p.source}", 11f, 0x88FFFFFF.toInt()).apply { gravity = Gravity.START; setPadding(0, dp(10), 0, 0) })
+        })
+    }
+
+    // ---- API keys ----
+    private fun showKeysDialog() {
+        fun field(hint: String, value: String) = EditText(this).apply { this.hint = hint; setText(value); setSingleLine(); setPadding(dp(8), dp(12), dp(8), dp(12)) }
+        val pollen = field("Google Pollen API key", prefs.getString("key_pollen", "") ?: "")
+        val wapi = field("WeatherAPI.com key (official alerts)", prefs.getString("key_weatherapi", "") ?: "")
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(8), dp(22), 0)
+            addView(TextView(context).apply { text = "Both are optional. Radar, forecast, air quality, US alerts and smart alerts already work without any key."; textSize = 12f; setPadding(0, 0, 0, dp(8)) })
+            addView(pollen); addView(wapi)
+        }
+        AlertDialog.Builder(this).setTitle("API keys").setView(box)
+            .setPositiveButton("Save") { _, _ -> WeatherKeys.save(this, pollen.text.toString(), wapi.text.toString()); report?.let { render(it) } }
+            .setNegativeButton("Cancel", null).show()
+    }
+
     // ---- small UI toolkit ----
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun round(fill: Int, radius: Float, stroke: Int) = GradientDrawable().apply {
@@ -365,6 +490,8 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets {
         (b.layoutParams as LinearLayout.LayoutParams).marginStart = dp(6)
         addView(a); addView(b)
     }
+
+    override fun onDestroy() { radarWeb?.destroy(); radarWeb = null; super.onDestroy() }
 
     /** Thin horizontal progress bar. */
     private class RingBar(ctx: Context, val f: Float, val col: Int) : View(ctx) {
