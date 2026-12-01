@@ -559,17 +559,36 @@ class HomeFragment : Fragment() {
         }
     }
 
+    /** A stat cell: the value on top (larger, bold) and a quiet label under it, both in the chip's colour. */
+    private fun statText(value: String, label: String, color: Int): CharSequence {
+        val sb = android.text.SpannableStringBuilder()
+        sb.append(value)
+        sb.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, sb.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        sb.setSpan(android.text.style.RelativeSizeSpan(1.3f), 0, sb.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val labelStart = sb.length + 1
+        sb.append('\n').append(label)
+        sb.setSpan(
+            android.text.style.ForegroundColorSpan(androidx.core.graphics.ColorUtils.setAlphaComponent(color, 165)),
+            labelStart, sb.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+        return sb
+    }
+
     private fun bindWeatherChips(w: com.jarvis.assistant.util.WeatherData) {
         val b = _binding ?: return
+        val base = b.chipHumidity.currentTextColor
+        b.layoutWeatherChips.visibility = View.VISIBLE
         b.chipAqi.visibility = if (w.aqi != null) View.VISIBLE else View.GONE
         w.aqi?.let {
-            b.chipAqi.text = "AQI $it"
-            b.chipAqi.setTextColor(com.jarvis.assistant.util.WeatherText.aqiColor(it))
+            val c = com.jarvis.assistant.util.WeatherText.aqiColor(it)
+            b.chipAqi.setTextColor(c)
+            b.chipAqi.text = statText("$it", "AQI", c)
         }
-        b.chipHumidity.text = "\uD83D\uDCA7 ${w.humidityPct}%"
-        b.chipWind.text = "\uD83D\uDCA8 ${w.windKmh} km/h"
-        b.chipUv.text = "UV ${w.uv}"
-        b.chipUv.setTextColor(com.jarvis.assistant.util.WeatherText.uvColor(w.uv.toDouble()))
+        b.chipHumidity.text = statText("${w.humidityPct}%", "Humidity", base)
+        b.chipWind.text = statText("${w.windKmh}", "km/h wind", base)
+        val uvColor = com.jarvis.assistant.util.WeatherText.uvColor(w.uv.toDouble())
+        b.chipUv.setTextColor(uvColor)
+        b.chipUv.text = statText("${w.uv}", "UV index", uvColor)
         b.chipHumidity.visibility = View.VISIBLE
         b.chipWind.visibility = View.VISIBLE
         b.chipUv.visibility = View.VISIBLE

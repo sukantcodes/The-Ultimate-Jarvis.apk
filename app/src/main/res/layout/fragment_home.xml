@@ -163,154 +163,175 @@
             android:layout_marginTop="5dp" />
     </LinearLayout>
 
-    <!-- Weather Widget Card -->
+    <!-- Weather Widget Card: one clean header row (icon, place and conditions, temperature) and an even row of stats beneath it. -->
     <LinearLayout
         android:id="@+id/cardWeather"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
+        android:orientation="vertical"
         android:background="@drawable/bg_home_card_premium"
-        android:paddingStart="20dp"
-        android:paddingEnd="20dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="8dp"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="12dp"
         android:clickable="true"
         android:focusable="true"
-        android:minHeight="58dp"
         android:layout_marginBottom="6dp"
         app:layout_constraintTop_toBottomOf="@id/layoutStatusIndicator"
         app:layout_constraintBottom_toTopOf="@id/homeLaunchpad"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
 
-        <TextView
-            android:id="@+id/tvTemperature"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="--°C"
-            android:textColor="?attr/themeTextPrimary"
-            android:textSize="32sp"
-            android:fontFamily="@font/jarvis_sans"
-            android:letterSpacing="-0.02"
-            android:includeFontPadding="false"
-            android:layout_marginEnd="16dp" />
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <ImageView
+                android:id="@+id/ivWeatherIcon"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:padding="10dp"
+                android:background="@drawable/bg_home_badge_accent"
+                android:src="@drawable/ic_weather_sun"
+                app:tint="?attr/themeAccent"
+                android:importantForAccessibility="no" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="12dp"
+                android:layout_marginEnd="8dp"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvWeatherCondition"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Detecting Location&#8230;"
+                    android:textColor="?attr/themeTextPrimary"
+                    android:textSize="14sp"
+                    android:fontFamily="@font/jarvis_sans_medium"
+                    android:textStyle="bold"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false" />
+
+                <TextView
+                    android:id="@+id/tvWeatherDetails"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Tap to refresh live atmosphere"
+                    android:textColor="?attr/themeTextMuted"
+                    android:textSize="12sp"
+                    android:fontFamily="@font/jarvis_sans"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
+                    android:layout_marginTop="3dp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvTemperature"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="--°C"
+                android:textColor="?attr/themeTextPrimary"
+                android:textSize="30sp"
+                android:fontFamily="@font/jarvis_sans"
+                android:letterSpacing="-0.02"
+                android:maxLines="1"
+                android:includeFontPadding="false" />
+        </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/layoutWeatherChips"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal"
+            android:showDividers="middle"
+            android:divider="@drawable/divider_weather_chip"
+            android:visibility="gone">
+
+        <TextView
+            android:id="@+id/chipAqi"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:orientation="vertical">
+            android:background="@drawable/bg_weather_chip"
+            android:gravity="center"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:paddingTop="5dp"
+            android:paddingBottom="5dp"
+            android:maxLines="2"
+            android:text="AQI --"
+            android:textColor="?attr/themeTextPrimary"
+            android:textSize="10sp"
+            android:fontFamily="@font/jarvis_sans_medium"
+            android:includeFontPadding="false"
+            android:visibility="gone" />
 
-            <TextView
-                android:id="@+id/tvWeatherCondition"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Detecting Location&#8230;"
-                android:textColor="?attr/themeTextPrimary"
-                android:textSize="14sp"
-                android:fontFamily="@font/jarvis_sans_medium"
-                android:textStyle="bold"
-                android:includeFontPadding="false" />
+        <TextView
+            android:id="@+id/chipHumidity"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@drawable/bg_weather_chip"
+            android:gravity="center"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:paddingTop="5dp"
+            android:paddingBottom="5dp"
+            android:maxLines="2"
+            android:text="--%"
+            android:textColor="?attr/themeTextPrimary"
+            android:textSize="10sp"
+            android:fontFamily="@font/jarvis_sans_medium"
+            android:includeFontPadding="false"
+            android:visibility="gone" />
 
-            <TextView
-                android:id="@+id/tvWeatherDetails"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Tap to refresh live atmosphere"
-                android:textColor="?attr/themeTextMuted"
-                android:textSize="12sp"
-                android:fontFamily="@font/jarvis_sans"
-                android:includeFontPadding="false"
-                android:layout_marginTop="2dp" />
+        <TextView
+            android:id="@+id/chipWind"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@drawable/bg_weather_chip"
+            android:gravity="center"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:paddingTop="5dp"
+            android:paddingBottom="5dp"
+            android:maxLines="2"
+            android:text="-- km/h"
+            android:textColor="?attr/themeTextPrimary"
+            android:textSize="10sp"
+            android:fontFamily="@font/jarvis_sans_medium"
+            android:includeFontPadding="false"
+            android:visibility="gone" />
 
-            <LinearLayout
-                android:id="@+id/layoutWeatherChips"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/chipAqi"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_weather_chip"
-                    android:paddingStart="7dp"
-                    android:paddingEnd="7dp"
-                    android:paddingTop="2dp"
-                    android:paddingBottom="2dp"
-                    android:layout_marginEnd="5dp"
-                    android:text="AQI --"
-                    android:textColor="?attr/themeTextPrimary"
-                    android:textSize="10sp"
-                    android:fontFamily="@font/jarvis_sans_medium"
-                    android:includeFontPadding="false"
-                    android:visibility="gone" />
-
-                <TextView
-                    android:id="@+id/chipHumidity"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_weather_chip"
-                    android:paddingStart="7dp"
-                    android:paddingEnd="7dp"
-                    android:paddingTop="2dp"
-                    android:paddingBottom="2dp"
-                    android:layout_marginEnd="5dp"
-                    android:text="--%"
-                    android:textColor="?attr/themeTextPrimary"
-                    android:textSize="10sp"
-                    android:fontFamily="@font/jarvis_sans_medium"
-                    android:includeFontPadding="false"
-                    android:visibility="gone" />
-
-                <TextView
-                    android:id="@+id/chipWind"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_weather_chip"
-                    android:paddingStart="7dp"
-                    android:paddingEnd="7dp"
-                    android:paddingTop="2dp"
-                    android:paddingBottom="2dp"
-                    android:layout_marginEnd="5dp"
-                    android:text="-- km/h"
-                    android:textColor="?attr/themeTextPrimary"
-                    android:textSize="10sp"
-                    android:fontFamily="@font/jarvis_sans_medium"
-                    android:includeFontPadding="false"
-                    android:visibility="gone" />
-
-                <TextView
-                    android:id="@+id/chipUv"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_weather_chip"
-                    android:paddingStart="7dp"
-                    android:paddingEnd="7dp"
-                    android:paddingTop="2dp"
-                    android:paddingBottom="2dp"
-                    android:layout_marginEnd="5dp"
-                    android:text="UV --"
-                    android:textColor="?attr/themeTextPrimary"
-                    android:textSize="10sp"
-                    android:fontFamily="@font/jarvis_sans_medium"
-                    android:includeFontPadding="false"
-                    android:visibility="gone" />
-            </LinearLayout>
+        <TextView
+            android:id="@+id/chipUv"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@drawable/bg_weather_chip"
+            android:gravity="center"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:paddingTop="5dp"
+            android:paddingBottom="5dp"
+            android:maxLines="2"
+            android:text="UV --"
+            android:textColor="?attr/themeTextPrimary"
+            android:textSize="10sp"
+            android:fontFamily="@font/jarvis_sans_medium"
+            android:includeFontPadding="false"
+            android:visibility="gone" />
         </LinearLayout>
-
-        <ImageView
-            android:id="@+id/ivWeatherIcon"
-            android:layout_width="46dp"
-            android:layout_height="46dp"
-            android:padding="11dp"
-            android:background="@drawable/bg_home_badge_accent"
-            android:src="@drawable/ic_weather_sun"
-            app:tint="?attr/themeAccent"
-            android:contentDescription="Weather"
-            android:layout_marginStart="8dp" />
     </LinearLayout>
 
     <!-- Home Launchpad: fast access to major JARVIS experiences -->

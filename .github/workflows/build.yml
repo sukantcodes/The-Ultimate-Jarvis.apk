@@ -178,7 +178,7 @@ jobs:
           echo
           echo "Largest entries inside the APK (compressed size):"
           echo '```'
-          unzip -v "$APK" | awk 'NR>3 && NF>=8 {print $3, $8}' | sort -rn | head -12 | awk '{printf "%6.1f MB  %s\n", $1/1048576, $2}'
+          unzip -v "$APK" | awk 'NR>3 && NF>=8 {print $3, $8}' | sort -rn | awk 'NR<=12 {printf "%6.1f MB  %s\n", $1/1048576, $2}'
           echo '```'
           echo "Native libraries per CPU type:"
           echo '```'

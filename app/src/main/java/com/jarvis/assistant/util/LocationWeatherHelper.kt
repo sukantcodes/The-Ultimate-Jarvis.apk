@@ -197,7 +197,7 @@ object LocationWeatherHelper {
 
                 val tempStr = "${Math.round(temp)}°C"
                 val conditionStr = "$condText • $cityName"
-                val detailsStr = "Feels ${Math.round(feelsLike)}° • H ${Math.round(maxTemp)}° L ${Math.round(minTemp)}° • $humidity% humidity"
+                val detailsStr = "Feels ${Math.round(feelsLike)}° • H ${Math.round(maxTemp)}° • L ${Math.round(minTemp)}°"
 
                 WeatherData(
                     temperature = tempStr,
