@@ -27,7 +27,7 @@ internal object Text3D {
 
     fun styleTree(view: View) {
         if (view is LiquidRippleOverlay) return
-        if (view.id == R.id.bottomDock) return // the dock is locked: it never changes
+        if (view.id == R.id.bottomDock || view.id == R.id.micDock) return // the dock is locked: it never changes
         when (view) {
             is TextView -> { AppFonts.apply(view); style(view) }
             is androidx.core.widget.NestedScrollView, is android.widget.ScrollView, is androidx.recyclerview.widget.RecyclerView ->

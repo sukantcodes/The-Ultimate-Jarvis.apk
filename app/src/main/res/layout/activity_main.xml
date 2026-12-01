@@ -41,14 +41,14 @@
     <com.jarvis.assistant.ui.glass.LiquidGlassLayout
         android:id="@+id/bottomDock"
         android:layout_width="0dp"
-        android:layout_height="68dp"
-        android:layout_marginStart="20dp"
-        android:layout_marginEnd="20dp"
+        android:layout_height="64dp"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="12dp"
         android:layout_marginBottom="18dp"
         android:clipChildren="false"
         android:clipToPadding="false"
         app:lgLocked="true"
-        app:lgCornerRadius="34dp"
+        app:lgCornerRadius="32dp"
         app:lgRefreshFps="90"
         app:lgBlur="10"
         app:lgDistortionScale="-220"
@@ -58,9 +58,8 @@
         app:lgBezel="24"
         app:lgVeil="0.06"
         app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintWidth_max="560dp"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent">
+        app:layout_constraintEnd_toStartOf="@id/micDock">
 
     <com.jarvis.assistant.ui.glass.GlassBubbleView
         android:id="@+id/dockBubble"
@@ -164,47 +163,6 @@
             </LinearLayout>
         </FrameLayout>
 
-        <!-- Tab 3: Voice / Mic (Hero Highlighted Action) -->
-        <FrameLayout
-            android:id="@+id/tabMic"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:clipChildren="false"
-            android:clipToPadding="false"
-            android:clickable="true"
-            android:focusable="true">
-
-            <LinearLayout
-                android:id="@+id/pillTabMic"
-                android:layout_width="58dp"
-                android:layout_height="58dp"
-                android:layout_gravity="center"
-                android:translationY="-10dp"
-                android:orientation="vertical"
-                android:gravity="center">
-
-                <ImageView
-                    android:id="@+id/ivTabMic"
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
-                    android:src="@drawable/ic_mic_jarvis"
-                    app:tint="#FFFFFF"
-                    android:importantForAccessibility="no" />
-
-                <TextView
-                    android:id="@+id/tvTabMic"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/dock_tab_voice"
-                    android:textSize="12sp"
-                    android:textStyle="normal"
-                    android:fontFamily="@font/jarvis_round_semibold"
-                    android:includeFontPadding="false"
-                    android:textColor="#FFFFFF"
-                    android:visibility="gone" />
-            </LinearLayout>
-        </FrameLayout>
 
         <!-- Tab 4: Camera Scan -->
         <!-- Tab 4: Scan -->
@@ -307,6 +265,67 @@
     </LinearLayout>
     </com.jarvis.assistant.ui.glass.LiquidGlassLayout>
 
+    <!-- The voice button is its own detached crystal sphere: a ball of clear glass that magnifies what is behind it, with a glowing accent core. -->
+    <com.jarvis.assistant.ui.glass.LiquidGlassLayout
+        android:id="@+id/micDock"
+        android:layout_width="64dp"
+        android:layout_height="64dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="18dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        app:lgLocked="true"
+        app:lgCornerRadius="32dp"
+        app:lgRefreshFps="90"
+        app:lgBlur="6"
+        app:lgDistortionScale="-220"
+        app:lgGreenOffset="28"
+        app:lgBlueOffset="40"
+        app:lgRefraction="34"
+        app:lgBezel="30"
+        app:lgVeil="0.03"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <FrameLayout
+            android:id="@+id/tabMic"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:clickable="true"
+            android:focusable="true">
+
+            <LinearLayout
+                android:id="@+id/pillTabMic"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
+                android:layout_gravity="center"
+                android:orientation="vertical"
+                android:gravity="center">
+
+                <ImageView
+                    android:id="@+id/ivTabMic"
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
+                    android:src="@drawable/ic_mic_jarvis"
+                    app:tint="#FFFFFF"
+                    android:importantForAccessibility="no" />
+
+                <TextView
+                    android:id="@+id/tvTabMic"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/dock_tab_voice"
+                    android:textSize="12sp"
+                    android:textStyle="normal"
+                    android:fontFamily="@font/jarvis_round_semibold"
+                    android:includeFontPadding="false"
+                    android:textColor="#FFFFFF"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </FrameLayout>
+    </com.jarvis.assistant.ui.glass.LiquidGlassLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>
 

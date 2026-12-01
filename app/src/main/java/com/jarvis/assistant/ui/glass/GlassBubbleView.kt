@@ -204,9 +204,13 @@ class GlassBubbleView @JvmOverloads constructor(
 
     private fun rebuild() {
         if (height <= 0) return
+        // With the shader (Android 13+) the lens magnifies the real backdrop, so its body stays clear. Without it the body
+        // carries the glass look itself, a little milkier.
+        val shaderLens = android.os.Build.VERSION.SDK_INT >= 33
         bodyShader = LinearGradient(
             0f, 0f, 0f, 1f,
-            intArrayOf(0x26FFFFFF, 0x05FFFFFF, 0x1CFFFFFF), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
+            if (shaderLens) intArrayOf(0x26FFFFFF, 0x05FFFFFF, 0x1CFFFFFF) else intArrayOf(0x52FFFFFF, 0x1AFFFFFF, 0x38FFFFFF),
+            floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
         )
         // Bright top-left, a softer bounce bottom-right, clear in between: the two-corner specular of real thick glass.
         rimShader = LinearGradient(

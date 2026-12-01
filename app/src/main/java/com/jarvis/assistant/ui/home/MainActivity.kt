@@ -218,8 +218,10 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
             // Hide the bottom dock behind the keyboard to avoid overlap.
             if (imeVisible) {
                 binding.bottomDock.visibility = View.GONE
+                binding.micDock.visibility = View.GONE
             } else {
                 binding.bottomDock.visibility = View.VISIBLE
+                binding.micDock.visibility = View.VISIBLE
             }
             // Add bars.left for display-cutout offset on the navigation drawer.
             binding.navDrawer.setPadding(bars.left, bars.top, 0, bars.bottom)
@@ -551,16 +553,22 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
         // Swipe along the dock and the glass bubble follows the finger, then settles with the swipe's momentum.
         val swipe = com.jarvis.assistant.ui.glass.DockSwipe(
             binding.dockBubble,
-            listOf(binding.tabHome, binding.tabChat, binding.tabMic, binding.tabCameraScan, binding.tabUpdates),
+            listOf(binding.tabHome, binding.tabChat, binding.tabCameraScan, binding.tabUpdates),
             setOf(binding.tabHome, binding.tabChat, binding.tabUpdates)
         )
         listOf(binding.tabHome, binding.tabChat, binding.tabCameraScan, binding.tabUpdates).forEach {
             com.jarvis.assistant.ui.glass.DockPods.install(it, touchHook = swipe::onTouch)
         }
         com.jarvis.assistant.ui.glass.DockPods.install(
-            binding.tabMic, heightDp = 62f, circle = true, offsetYDp = -10f, hero = true, touchHook = swipe::onTouch
+            binding.tabMic, heightDp = 46f, circle = true, offsetYDp = 0f, hero = true
         )
         com.jarvis.assistant.ui.glass.DockPods.setGlow(binding.tabMic, true)
+        // The voice button is a detached crystal sphere: its whole disc is a lens that magnifies what is behind it.
+        binding.micDock.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
+            val w = (r - l).toFloat()
+            val h = (b - t).toFloat()
+            if (w > 0f && h > 0f) binding.micDock.setLens(w / 2f, h / 2f, w / 2f - 1f, h / 2f - 1f, 1f, 1.30f)
+        }
         binding.tabHome.setOnClickListener { selectTab(TAB_HOME) }
         binding.tabChat.setOnClickListener { selectTab(TAB_CHAT) }
         binding.tabUpdates.setOnClickListener { selectTab(TAB_UPDATES) }
