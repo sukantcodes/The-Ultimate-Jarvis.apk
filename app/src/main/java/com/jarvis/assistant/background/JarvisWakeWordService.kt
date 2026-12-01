@@ -220,7 +220,7 @@ class JarvisWakeWordService : Service() {
                     "JARVIS Wake Word",
                     NotificationManager.IMPORTANCE_LOW
                 ).apply {
-                    description = "Persistent listener for 'Hey Jarvis' wake phrase"
+                    description = "Persistent listener for the 'Hey Jarvis' and 'Hey Kyraa' wake phrases"
                     setShowBadge(false)
                 }
                 mgr?.createNotificationChannel(channel)
@@ -238,7 +238,7 @@ class JarvisWakeWordService : Service() {
         )
         NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("JARVIS Listening")
-            .setContentText("Say 'Hey Jarvis' to activate")
+            .setContentText("Say 'Hey Jarvis' or 'Hey Kyraa' to activate")
             .setSmallIcon(R.drawable.ic_jarvis_logo)
             .setOngoing(true)
             .setContentIntent(tapIntent)
@@ -350,7 +350,7 @@ class JarvisWakeWordService : Service() {
                             val mediaPlaying = com.jarvis.assistant.audio.WakeMediaState.isOtherAudioPlaying(this@JarvisWakeWordService)
                             if (com.jarvis.assistant.audio.WakeGuardPolicy.acceptRecognizerFinalText(best, mediaPlaying)) {
                                 Log.i(TAG, "Wake phrase confirmed (final): '$best' (media=$mediaPlaying)")
-                                onWakePhraseDetected()
+                                onWakePhraseDetected(best)
                             } else {
                                 // Not a wake phrase — keep listening with safe backoff delay
                                 scheduleRestart(MIN_BACKOFF_DELAY_MS) { startWakeWordListening() }
@@ -436,7 +436,7 @@ class JarvisWakeWordService : Service() {
 
     // ── Wake + Command logic ───────────────────────────────────────────────────
 
-    private fun onWakePhraseDetected() {
+    private fun onWakePhraseDetected(heard: String) {
         if (com.jarvis.assistant.voice.JarvisVoiceController.isSpeaking()) {
             com.jarvis.assistant.voice.JarvisVoiceController.interruptIfSpeaking("Wake word spoken during output")
         }
@@ -455,6 +455,9 @@ class JarvisWakeWordService : Service() {
         }
 
         vibrate(50)
+
+        // Whoever was called wakes up: "Hey Kyraa" starts Kyraa, "Hey Jarvis" starts Jarvis.
+        com.jarvis.assistant.persona.WakePersona.applyFor(this, heard)
 
         // Start the conversation service if it isn't running
         if (!JarvisConversationService.isServiceRunning()) {

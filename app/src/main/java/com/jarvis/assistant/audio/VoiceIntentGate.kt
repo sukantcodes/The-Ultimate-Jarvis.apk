@@ -11,10 +11,31 @@ import java.util.Locale
  * utterance; callers must consume that one-shot authorization.
  */
 object VoiceIntentGate {
+    private const val JARVIS_NAMES = "jarvis|jervis|jarvish|jarwis|जार्विस|जारविस|जारवीस"
+    private const val KYRAA_NAMES = "kyraa|kyra|kira|kiara|keira|kyara|kaira|kiyara|क्यारा|कायरा|कियारा|किआरा|कैरा|काइरा|कीरा"
+
     private val wakePrefix = Regex(
-        "^(?:(?:hey|hi|hello|ok|okay|suno|sunno|sunao|sun|सुनो|सुन)\\s+)?(?:jarvis|jervis|jarvish|jarwis|जार्विस|जारविस|जारवीस)(?:[,.!?;:।]|\\s|$)",
+        "^(?:(?:hey|hi|hello|ok|okay|suno|sunno|sunao|sun|सुनो|सुन)\\s+)?(?:$JARVIS_NAMES)(?:[,.!?;:।]|\\s|$)",
         RegexOption.IGNORE_CASE
     )
+
+    /** Kyraa is called with a greeting in front: "hey kyraa", "hello kyraa". Her bare name is not a wake word. */
+    private val kyraaPrefix = Regex(
+        "^(?:hey|hi|hello|ok|okay|wake up|हे|हेलो|हैलो|सुनो)\\s+(?:$KYRAA_NAMES)(?:[,.!?;:।]|\\s|$)",
+        RegexOption.IGNORE_CASE
+    )
+
+    /** Who is being called at the start of an utterance. */
+    enum class WakeTarget { JARVIS, KYRAA }
+
+    fun wakeTarget(text: String): WakeTarget? {
+        val t = normalize(text)
+        return when {
+            wakePrefix.containsMatchIn(t) -> WakeTarget.JARVIS
+            kyraaPrefix.containsMatchIn(t) -> WakeTarget.KYRAA
+            else -> null
+        }
+    }
 
     fun normalize(text: String): String = text
         .replace('’', '\'')
@@ -22,10 +43,13 @@ object VoiceIntentGate {
         .lowercase(Locale.ROOT)
         .replace(Regex("\\s+"), " ")
 
-    fun hasWakePrefix(text: String): Boolean = wakePrefix.containsMatchIn(normalize(text))
+    fun hasWakePrefix(text: String): Boolean = wakeTarget(text) != null
 
-    fun stripWakePrefix(text: String): String =
-        normalize(text).replaceFirst(wakePrefix, "").trim().trimStart(',', ':', ';', '-', ' ')
+    fun stripWakePrefix(text: String): String {
+        val t = normalize(text)
+        val regex = if (wakePrefix.containsMatchIn(t)) wakePrefix else kyraaPrefix
+        return t.replaceFirst(regex, "").trim().trimStart(',', ':', ';', '-', ' ')
+    }
 
     fun isWakeOnly(text: String): Boolean = hasWakePrefix(text) && stripWakePrefix(text).isBlank()
 

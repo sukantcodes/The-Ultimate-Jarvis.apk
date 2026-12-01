@@ -39,4 +39,12 @@ class JarvisWakeWordGrammarTest {
     fun grammarKeepsTheUnknownTokenSoNoiseIsNotForcedIntoAWakePhrase() {
         assertTrue(JarvisWakeWordGrammar.VOSK_JSON.contains("\"[unk]\""))
     }
+
+    @Test
+    fun kyraaIsWokenWithAGreetingOnly() {
+        assertTrue(JarvisWakeWordGrammar.isValidFinalPhrase("hey kyraa"))
+        assertTrue(JarvisWakeWordGrammar.isValidFinalPhrase("hello kira"))
+        assertFalse(JarvisWakeWordGrammar.isValidFinalPhrase("kyraa"))
+        assertFalse(JarvisWakeWordGrammar.isValidFinalPhrase("kira"))
+    }
 }

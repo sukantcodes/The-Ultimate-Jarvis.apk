@@ -7,7 +7,7 @@ package com.jarvis.assistant.audio
  * Keeping the grammar and final-result validation in one place prevents them drifting apart.
  */
 object JarvisWakeWordGrammar {
-    val phrases: Set<String> = linkedSetOf(
+    private val jarvisPhrases = listOf(
         "jarvis",
         "hey jarvis",
         "hi jarvis",
@@ -21,13 +21,31 @@ object JarvisWakeWordGrammar {
     )
 
     /**
+     * Kyraa's name as the offline model may hear it. The model has no entry for the spelling "Kyraa", so the grammar lists the
+     * words it does know that sound like it; every one of them means Kyraa. Kyraa is woken only with a greeting in front
+     * ("hey kyraa", "hello kyraa"), never by the bare name, because "Kira" or "Kiara" is an ordinary name in everyday speech.
+     */
+    val kyraaNames: Set<String> = linkedSetOf("kyraa", "kyra", "kira", "kiara", "keira", "kyara", "kaira")
+
+    val jarvisNames: Set<String> = linkedSetOf("jarvis", "jervis", "jarvish", "jarwis")
+
+    private val kyraaGreetings = listOf("hey", "hello", "hi", "ok", "okay", "wake up")
+
+    val kyraaPhrases: Set<String> = kyraaGreetings.flatMap { g -> kyraaNames.map { "$g $it" } }.toCollection(linkedSetOf())
+
+    val phrases: Set<String> = (jarvisPhrases + kyraaPhrases).toCollection(linkedSetOf())
+
+    /** Every word that is a name being called (Jarvis or Kyraa), used to read the recognizer's confidence for the name. */
+    val nameWords: Set<String> = jarvisNames + kyraaNames
+
+    /**
      * JSON grammar consumed by Vosk's Recognizer constructor.
      *
      * "[unk]" must stay in the list. Without it Vosk has to map every sound (video dialogue, music, room noise)
      * onto one of the wake phrases, which is what made Jarvis wake up on its own. With it, anything that is not a
      * wake phrase decodes as "[unk]" and is ignored.
      */
-    const val VOSK_JSON = """["jarvis","hey jarvis","hi jarvis","hello jarvis","ok jarvis","okay jarvis","wake up jarvis","sun jarvis","suno jarvis","jarvis jarvis","[unk]"]"""
+    val VOSK_JSON: String = (phrases + UNKNOWN_TOKEN).joinToString(prefix = "[", postfix = "]", separator = ",") { "\"$it\"" }
 
     /** Token Vosk emits for audio that is not part of the grammar. */
     const val UNKNOWN_TOKEN = "[unk]"

@@ -4313,7 +4313,8 @@ class JarvisConversationService : Service() {
             }
 
             if (!addressed && !( !ambientEnabled && strictWake)) return
-            val jarvisConfidence = confidenceByWord["jarvis"] ?: 0.0
+            val jarvisConfidence = com.jarvis.assistant.audio.JarvisWakeWordGrammar.nameWords
+                .maxOfOrNull { confidenceByWord[it] ?: 0.0 } ?: 0.0
             val mediaPlaying = com.jarvis.assistant.audio.WakeMediaState.isOtherAudioPlaying(applicationContext)
             val verdict = com.jarvis.assistant.audio.WakeGuardPolicy.evaluate(
                 com.jarvis.assistant.audio.WakeGuardPolicy.Heard(
@@ -4347,11 +4348,25 @@ class JarvisConversationService : Service() {
             }
 
             val command = if (addressed) com.jarvis.assistant.audio.VoiceIntentGate.stripWakePrefix(transcript) else ""
-            Log.i("JarvisService", "Verified explicit Jarvis activation; requestPresent=${command.isNotBlank()}.")
+            // Whoever was called wakes up: "Hey Kyraa" starts Kyraa, "Hey Jarvis" starts Jarvis.
+            val called = com.jarvis.assistant.persona.WakePersona.applyFor(applicationContext, transcript) ?: wakeTargetFromNames(words)
+            Log.i("JarvisService", "Verified explicit wake for $called; requestPresent=${command.isNotBlank()}.")
             onWakeWordDetected(command.takeIf { it.isNotBlank() })
         } catch (error: Exception) {
             Log.e("JarvisService", "Error processing local standby recognition.", error)
         }
+    }
+
+    /** A strict grammar phrase such as "wake up jarvis" or "sun jarvis" has no regex prefix; the name in it still says who was called. */
+    private fun wakeTargetFromNames(words: List<String>): com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget? {
+        val grammar = com.jarvis.assistant.audio.JarvisWakeWordGrammar
+        val name = words.firstOrNull { it in grammar.nameWords } ?: return null
+        val target = if (name in grammar.kyraaNames) com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.KYRAA
+            else com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.JARVIS
+        val kyraaNow = com.jarvis.assistant.persona.KyraaMode.isActive(applicationContext)
+        if (target == com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.KYRAA && !kyraaNow) com.jarvis.assistant.persona.KyraaMode.setActive(applicationContext, true)
+        if (target == com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.JARVIS && kyraaNow) com.jarvis.assistant.persona.KyraaMode.setActive(applicationContext, false)
+        return target
     }
 
     private var currentFocusRequest: Any? = null

@@ -1,5 +1,6 @@
 package com.jarvis.assistant.audio
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,5 +45,22 @@ class VoiceIntentGateTest {
     fun stillIgnoresJarvisInTheMiddleOfASentence() {
         assertFalse(VoiceIntentGate.hasWakePrefix("I told suno to Jarvis"))
         assertFalse(VoiceIntentGate.hasWakePrefix("jarvisx open it"))
+    }
+
+    @Test
+    fun heyAndHelloKyraaCallKyraaAndHeyJarvisCallsJarvis() {
+        assertEquals(VoiceIntentGate.WakeTarget.KYRAA, VoiceIntentGate.wakeTarget("Hey Kyraa"))
+        assertEquals(VoiceIntentGate.WakeTarget.KYRAA, VoiceIntentGate.wakeTarget("hello kyra, how are you"))
+        assertEquals(VoiceIntentGate.WakeTarget.KYRAA, VoiceIntentGate.wakeTarget("हेलो कियारा"))
+        assertEquals(VoiceIntentGate.WakeTarget.JARVIS, VoiceIntentGate.wakeTarget("Hey Jarvis"))
+        assertTrue(VoiceIntentGate.isWakeOnly("Hello Kyraa"))
+        assertTrue(VoiceIntentGate.stripWakePrefix("Hey Kyraa, play some music").contains("play some music"))
+    }
+
+    @Test
+    fun kyraaIsNotWokenByHerBareNameOrByAMentionInASentence() {
+        assertFalse(VoiceIntentGate.hasWakePrefix("Kyraa"))
+        assertFalse(VoiceIntentGate.hasWakePrefix("I told hello kyraa about it"))
+        assertFalse(VoiceIntentGate.hasWakePrefix("hey kyraax open it"))
     }
 }
