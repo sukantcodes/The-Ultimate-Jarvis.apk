@@ -1,0 +1,1492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>JARVIS — Elliptical Alpha Orb (Mobile Lite 60FPS + Continuous Touch Wobble)</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      color: #e2e8f0;
+      touch-action: none;
+    }
+
+    /* Lightweight radial space backdrop (disabled in ?webview=1 or Clear BG mode) */
+    body.preview-bg {
+      background: radial-gradient(circle at 50% 48%, #090e26 0%, #050817 55%, #02040d 100%);
+    }
+
+    #orb-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #orb-canvas:active {
+      cursor: grabbing;
+    }
+
+    /* Live FPS Badge (Top-Left) — zero backdrop-filter for 60fps mobile compositing */
+    #fps-badge {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      z-index: 25;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.6px;
+      color: #a5f3fc;
+      background: rgba(7, 11, 28, 0.84);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+
+    /* Minimal Top Status Pill */
+    #status-pill {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 15;
+      padding: 5px 14px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      letter-spacing: 2.2px;
+      text-transform: uppercase;
+      font-weight: 600;
+      color: rgba(224, 242, 254, 0.94);
+      background: rgba(7, 11, 28, 0.84);
+      border: 1px solid rgba(168, 85, 247, 0.34);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    /* Top-Right HUD Toggle */
+    #hud-toggle {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      z-index: 30;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: rgba(7, 11, 28, 0.84);
+      color: #e0f2fe;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+
+    #hud-toggle:hover {
+      background: rgba(139, 92, 246, 0.45);
+      color: #ffffff;
+    }
+
+    /* Compact Bottom HUD (zero backdrop-filter over WebGL for mobile GPU speed) */
+    #hud {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+      max-width: 96vw;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    #hud.hidden, #status-pill.hidden, #fps-badge.hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: translate(-50%, 12px);
+    }
+
+    #fps-badge.hidden {
+      transform: translateY(-8px);
+    }
+
+    .dock-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 18px;
+      background: rgba(7, 11, 28, 0.86);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      background: rgba(22, 31, 60, 0.72);
+      color: #cbd5e1;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.3px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover {
+      background: rgba(37, 99, 235, 0.38);
+      border-color: rgba(168, 85, 247, 0.6);
+      color: #ffffff;
+    }
+
+    .btn.active {
+      background: linear-gradient(135deg, rgba(37, 99, 235, 0.62), rgba(168, 85, 247, 0.65));
+      border-color: rgba(224, 242, 254, 0.82);
+      color: #ffffff;
+    }
+
+    .btn.mic-on {
+      background: linear-gradient(135deg, rgba(244, 63, 94, 0.65), rgba(168, 85, 247, 0.65));
+      border-color: rgba(251, 113, 133, 0.9);
+      color: #ffffff;
+    }
+
+    .swatch-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 4px;
+    }
+
+    .swatch {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.32);
+      cursor: pointer;
+      transition: transform 0.18s ease, border-color 0.18s ease;
+    }
+
+    .swatch:hover, .swatch.active {
+      transform: scale(1.16);
+      border-color: #ffffff;
+    }
+
+    /* Pure transparent overlay mode for Android WebView (?webview=1) */
+    body.webview-mode #hud,
+    body.webview-mode #status-pill,
+    body.webview-mode #fps-badge,
+    body.webview-mode #hud-toggle {
+      display: none !important;
+    }
+
+    @media (max-width: 600px) {
+      #status-pill {
+        font-size: 9.5px;
+        letter-spacing: 1.6px;
+        padding: 5px 11px;
+      }
+      .btn {
+        font-size: 10.5px;
+        padding: 6px 9px;
+      }
+    }
+  </style>
+</head>
+<body class="preview-bg">
+  <!-- Pure WebGL Transparent Canvas -->
+  <canvas id="orb-canvas"></canvas>
+
+  <!-- Live FPS & Quality Watchdog Badge -->
+  <div id="fps-badge">60 FPS · BALANCED</div>
+
+  <!-- Minimal Status Pill -->
+  <div id="status-pill">JARVIS · INITIALIZING</div>
+
+  <!-- Top-Right HUD Toggle -->
+  <button id="hud-toggle" title="Toggle Controls">✦</button>
+
+  <!-- Compact Mobile-First Bottom HUD -->
+  <div id="hud">
+    <div class="dock-row">
+      <button class="btn" id="btn-intro">Intro</button>
+      <button class="btn active" data-state="idle">Idle</button>
+      <button class="btn" data-state="listening">Listening</button>
+      <button class="btn" data-state="thinking">Thinking</button>
+      <button class="btn" data-state="speaking">Speaking</button>
+      <button class="btn" data-state="krishna">Shree Krishna</button>
+    </div>
+    <div class="dock-row">
+      <button class="btn" id="btn-quality">Mode: Balanced</button>
+      <button class="btn" id="btn-mic">Mic: Off</button>
+      <button class="btn" id="btn-bg">BG: Dark</button>
+      <button class="btn" id="btn-reset">Reset</button>
+      <div class="swatch-wrap" title="Color Theme">
+        <span class="swatch active" data-theme="alpha" style="background: linear-gradient(135deg, #2563eb, #a855f7);"></span>
+        <span class="swatch" data-theme="jarvis" style="background: linear-gradient(135deg, #38bdf8, #f59e0b);"></span>
+        <span class="swatch" data-theme="emerald" style="background: linear-gradient(135deg, #10b981, #38bdf8);"></span>
+        <span class="swatch" data-theme="crimson" style="background: linear-gradient(135deg, #f43f5e, #c084fc);"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Three.js r128 -->
+  <script src="three.min.js"></script>
+  <script>
+    window.onload = function () {
+      'use strict';
+
+      try {
+        // =========================================================================
+        // 1. MOBILE PERFORMANCE PRESETS & ANDROID WEBVIEW PARAMS
+        // =========================================================================
+        const params = new URLSearchParams(window.location.search);
+        const isWebView = params.get('webview') === '1' || params.get('transparent') === '1';
+        if (isWebView) {
+          document.body.classList.remove('preview-bg');
+          document.body.classList.add('webview-mode');
+        }
+
+        const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth < 768;
+        const cores = navigator.hardwareConcurrency || 4;
+
+        // Adaptive quality tiers with size compensation so Lite/Balanced look silky-dense
+        const QUALITY_PRESETS = {
+          lite:     { label: 'Lite',     count: 5500,  maxDpr: 1.15, sizeBoost: 1.48 },
+          balanced: { label: 'Balanced', count: 9000,  maxDpr: 1.45, sizeBoost: 1.24 },
+          high:     { label: 'High',     count: 14500, maxDpr: 1.85, sizeBoost: 1.00 }
+        };
+        const MAX_PARTICLES = QUALITY_PRESETS.high.count;
+        const QUALITY_ORDER = ['lite', 'balanced', 'high'];
+
+        // Auto-select optimal tier for device
+        let currentQuality = params.get('quality');
+        if (!QUALITY_PRESETS[currentQuality]) {
+          if (isMobile && cores <= 4) currentQuality = 'lite';
+          else if (isMobile) currentQuality = 'balanced';
+          else currentQuality = 'high';
+        }
+
+        // Signature Elliptical Jarvis Proportions
+        const ELLIPSE_SCALE = new THREE.Vector3(1.04, 1.22, 1.00);
+        const BASE_RADIUS = 1.54;
+        const DEFAULT_CAM_Z = isMobile ? 7.0 : 6.0;
+
+        const THEMES = {
+          alpha: {
+            primary: new THREE.Color('#2563eb'),   // Electric royal-blue (top-left)
+            secondary: new THREE.Color('#a855f7'), // Violet-lilac (bottom-right)
+            rim: new THREE.Color('#e0f2fe')        // Razor-sharp icy-white Fresnel rim
+          },
+          jarvis: {
+            primary: new THREE.Color('#38bdf8'),
+            secondary: new THREE.Color('#f59e0b'),
+            rim: new THREE.Color('#fef3c7')
+          },
+          emerald: {
+            primary: new THREE.Color('#10b981'),
+            secondary: new THREE.Color('#38bdf8'),
+            rim: new THREE.Color('#d1fae5')
+          },
+          crimson: {
+            primary: new THREE.Color('#f43f5e'),
+            secondary: new THREE.Color('#c084fc'),
+            rim: new THREE.Color('#ffe4e6')
+          }
+        };
+
+        // =========================================================================
+        // 2. ULTRA-LIGHT WEBGL RENDERER (No MSAA, No Depth/Stencil, Alpha True)
+        // =========================================================================
+        const canvas = document.getElementById('orb-canvas');
+        const renderer = new THREE.WebGLRenderer({
+          canvas,
+          antialias: false, // Point sprites use smoothstep Gaussian glow in fragment shader
+          alpha: true,
+          depth: false,     // Additive hollow micro-particles need no depth buffer
+          stencil: false,
+          powerPreference: 'high-performance'
+        });
+        renderer.setClearColor(0x000000, 0);
+
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.set(0, 0, DEFAULT_CAM_Z);
+
+        const orbGroup = new THREE.Group();
+        scene.add(orbGroup);
+
+        // =========================================================================
+        // 3A. STRATIFIED FIBONACCI HOLLOW ELLIPTICAL SHELL
+        //     Uses golden-ratio permutation so drawRange(0, 5500) covers 100% evenly
+        // =========================================================================
+        function createEllipticalShellData(count) {
+          const positions = new Float32Array(count * 3);
+          const normals = new Float32Array(count * 3);
+          const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+          const nVec = new THREE.Vector3();
+          const stride = 8963; // Coprime with 14500 for uniform stratified prefix coverage
+
+          for (let idx = 0; idx < count; idx++) {
+            const i = (idx * stride) % count;
+            const y = 1 - (i / (count - 1)) * 2;
+            const r = Math.sqrt(Math.max(0, 1 - y * y));
+            const theta = goldenAngle * i;
+
+            const jitter = (idx % 2 === 0 ? 0.992 : 1.006) + (Math.random() - 0.5) * 0.01;
+            const sx = Math.cos(theta) * r;
+            const sy = y;
+            const sz = Math.sin(theta) * r;
+
+            positions[idx * 3]     = sx * BASE_RADIUS * ELLIPSE_SCALE.x * jitter;
+            positions[idx * 3 + 1] = sy * BASE_RADIUS * ELLIPSE_SCALE.y * jitter;
+            positions[idx * 3 + 2] = sz * BASE_RADIUS * ELLIPSE_SCALE.z * jitter;
+
+            // Analytical ellipsoid normal for crisp Fresnel limb glow
+            nVec.set(sx / ELLIPSE_SCALE.x, sy / ELLIPSE_SCALE.y, sz / ELLIPSE_SCALE.z).normalize();
+            normals[idx * 3]     = nVec.x;
+            normals[idx * 3 + 1] = nVec.y;
+            normals[idx * 3 + 2] = nVec.z;
+          }
+          return { positions, normals };
+        }
+
+        // =========================================================================
+        // 3B. FAST (< 6ms) INTRO TYPOGRAPHY (Compact 512x192 Offscreen Canvas)
+        // =========================================================================
+        function createIntroTextData(count) {
+          const W = 512, H = 192;
+          const off = document.createElement('canvas');
+          off.width = W;
+          off.height = H;
+          const ctx = off.getContext('2d', { willReadFrequently: true });
+          ctx.clearRect(0, 0, W, H);
+
+          // Holographic hairline accents
+          const drawLine = (y) => {
+            const g = ctx.createLinearGradient(72, y, 440, y);
+            g.addColorStop(0.0, 'rgba(37,99,235,0)');
+            g.addColorStop(0.25, '#38bdf8');
+            g.addColorStop(0.5, '#e0f2fe');
+            g.addColorStop(0.75, '#a855f7');
+            g.addColorStop(1.0, 'rgba(168,85,247,0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(72, y - 1, 368, 2);
+          };
+          drawLine(24);
+          drawLine(168);
+
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+
+          ctx.fillStyle = '#93c5fd';
+          ctx.font = '700 18px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+          ctx.fillText('W E L C O M E   T O', W / 2, 50);
+
+          const jGrad = ctx.createLinearGradient(110, 68, 402, 122);
+          jGrad.addColorStop(0.0, '#38bdf8');
+          jGrad.addColorStop(0.5, '#e0f2fe');
+          jGrad.addColorStop(1.0, '#c084fc');
+          ctx.fillStyle = jGrad;
+          ctx.font = '900 58px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+          ctx.fillText('JARVIS', W / 2, 98);
+
+          ctx.fillStyle = '#d8b4fe';
+          ctx.font = '700 16px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+          ctx.fillText('B Y   S U K A N T', W / 2, 143);
+
+          const data = ctx.getImageData(0, 0, W, H).data;
+          const pts = [];
+          const scale = 96;
+
+          for (let y = 0; y < H; y++) {
+            for (let x = 0; x < W; x++) {
+              const i = (y * W + x) * 4;
+              if (data[i + 3] > 105) {
+                pts.push([
+                  (x - W / 2) / scale,
+                  -(y - H / 2) / scale,
+                  data[i] / 255,
+                  data[i + 1] / 255,
+                  data[i + 2] / 255
+                ]);
+              }
+            }
+          }
+
+          // Stratified golden-ratio sampling so Lite/Balanced/High all render crisp text
+          const positions = new Float32Array(count * 3);
+          const colors = new Float32Array(count * 3);
+          const n = pts.length || 1;
+          const phi = 0.61803398875;
+
+          for (let i = 0; i < count; i++) {
+            const p = pts[Math.floor(((i * phi) % 1) * n)];
+            positions[i * 3]     = p[0] + (Math.random() - 0.5) * 0.01;
+            positions[i * 3 + 1] = p[1] + (Math.random() - 0.5) * 0.01;
+            positions[i * 3 + 2] = (Math.random() - 0.5) * 0.06;
+
+            colors[i * 3]     = p[2];
+            colors[i * 3 + 1] = p[3];
+            colors[i * 3 + 2] = p[4];
+          }
+          return { positions, colors };
+        }
+
+        // =========================================================================
+        // 3C. SHREE KRISHNA 3D LASER-CRYSTAL RELIEF (Compact 256x256 + Stratified)
+        // =========================================================================
+        function createKrishnaReliefData(count) {
+          const S = 256;
+          const cCan = document.createElement('canvas');
+          cCan.width = S; cCan.height = S;
+          const ctx = cCan.getContext('2d', { willReadFrequently: true });
+
+          const dCan = document.createElement('canvas');
+          dCan.width = S; dCan.height = S;
+          const dctx = dCan.getContext('2d', { willReadFrequently: true });
+
+          ctx.clearRect(0, 0, S, S);
+          dctx.fillStyle = '#000000';
+          dctx.fillRect(0, 0, S, S);
+
+          const zGray = (z) => {
+            const v = Math.round(Math.max(0, Math.min(1, (z + 0.55) / 1.15)) * 255);
+            return `rgb(${v},${v},${v})`;
+          };
+
+          // 1. Prabhamandala Divine Halo (z = -0.50)
+          const cx = 128, cy = 114;
+          const drawHalo = (c, isD) => {
+            c.strokeStyle = isD ? zGray(-0.50) : 'rgba(253, 224, 118, 0.9)';
+            c.lineWidth = 2.0;
+            c.beginPath(); c.arc(cx, cy, 74, 0, Math.PI * 2); c.stroke();
+            c.strokeStyle = isD ? zGray(-0.50) : 'rgba(168, 85, 247, 0.78)';
+            c.lineWidth = 1.2;
+            c.beginPath(); c.arc(cx, cy, 65, 0, Math.PI * 2); c.stroke();
+            for (let k = 0; k < 20; k++) {
+              const a = (k / 20) * Math.PI * 2;
+              c.save();
+              c.translate(cx + Math.cos(a) * 74, cy + Math.sin(a) * 74);
+              c.rotate(a + Math.PI / 2);
+              c.strokeStyle = isD ? zGray(-0.48) : 'rgba(253, 224, 118, 0.8)';
+              c.lineWidth = 1.2;
+              c.beginPath();
+              c.moveTo(0, -9);
+              c.quadraticCurveTo(4.5, -3, 0, 3);
+              c.quadraticCurveTo(-4.5, -3, 0, -9);
+              c.stroke();
+              c.restore();
+            }
+          };
+          drawHalo(ctx, false); drawHalo(dctx, true);
+
+          // 2. Graceful Shoulders, Pitambara Garland & Flowing Curls
+          const drawBody = (c, isD) => {
+            const g = c.createRadialGradient(128, 195, 10, 128, 205, 72);
+            if (isD) { g.addColorStop(0, zGray(0.08)); g.addColorStop(1, zGray(-0.20)); }
+            else { g.addColorStop(0, '#3b82f6'); g.addColorStop(0.6, '#6366f1'); g.addColorStop(1, 'rgba(37,99,235,0.18)'); }
+            c.fillStyle = g;
+            c.beginPath();
+            c.moveTo(58, 244);
+            c.quadraticCurveTo(74, 186, 109, 172);
+            c.lineTo(147, 172);
+            c.quadraticCurveTo(182, 186, 198, 244);
+            c.closePath();
+            c.fill();
+
+            // Golden Garland
+            c.strokeStyle = isD ? zGray(0.14) : '#fcd34d';
+            c.lineWidth = 2.4;
+            c.beginPath(); c.moveTo(94, 179); c.quadraticCurveTo(128, 222, 163, 179); c.stroke();
+
+            // Flowing Curls & Makara Kundala Earrings
+            c.strokeStyle = isD ? zGray(-0.12) : '#8b5cf6';
+            c.lineWidth = 3.2;
+            [-1, 1].forEach((s) => {
+              for (let j = 0; j < 3; j++) {
+                c.beginPath();
+                c.moveTo(128 + s * (29 + j * 5), 96 + j * 8);
+                c.bezierCurveTo(128 + s * (46 + j * 6), 118 + j * 8, 128 + s * (35 + j * 5), 146 + j * 7, 128 + s * (48 + j * 6), 168 + j * 5);
+                c.stroke();
+              }
+            });
+            c.strokeStyle = isD ? zGray(0.06) : '#fbbf24';
+            c.lineWidth = 2.0;
+            c.beginPath(); c.arc(89, 143, 6.5, 0, Math.PI * 2); c.stroke();
+            c.beginPath(); c.arc(166, 147, 6.5, 0, Math.PI * 2); c.stroke();
+          };
+          drawBody(ctx, false); drawBody(dctx, true);
+
+          // 3. Tilted Sculpted Head, Serene Face, Tilak, Tiered Mukut & Morpankh
+          const drawHead = (c, isD) => {
+            c.save();
+            c.translate(128, 122); c.rotate(-0.08); c.translate(-128, -122);
+
+            const fg = c.createRadialGradient(128, 124, 6, 128, 124, 43);
+            if (isD) { fg.addColorStop(0, zGray(0.40)); fg.addColorStop(0.65, zGray(0.22)); fg.addColorStop(1, zGray(-0.04)); }
+            else { fg.addColorStop(0, '#93c5fd'); fg.addColorStop(0.55, '#60a5fa'); fg.addColorStop(1, '#4f46e5'); }
+            c.fillStyle = fg;
+            c.beginPath();
+            c.moveTo(128, 81);
+            c.bezierCurveTo(159, 81, 163, 114, 157, 138);
+            c.bezierCurveTo(152, 158, 139, 169, 128, 170);
+            c.bezierCurveTo(117, 169, 104, 158, 99, 138);
+            c.bezierCurveTo(93, 114, 97, 81, 128, 81);
+            c.closePath();
+            c.fill();
+
+            // Arched Eyebrows & Meditative Lotus Eyes
+            c.strokeStyle = isD ? zGray(0.38) : '#e0f2fe';
+            c.lineWidth = 1.8;
+            c.beginPath(); c.moveTo(106, 116); c.quadraticCurveTo(115, 109, 124, 115); c.stroke();
+            c.beginPath(); c.moveTo(132, 115); c.quadraticCurveTo(141, 109, 150, 116); c.stroke();
+            c.lineWidth = 1.6;
+            c.beginPath(); c.moveTo(107, 124); c.quadraticCurveTo(115, 119, 123, 124); c.quadraticCurveTo(115, 127, 107, 124); c.stroke();
+            c.beginPath(); c.moveTo(133, 124); c.quadraticCurveTo(141, 119, 149, 124); c.quadraticCurveTo(141, 127, 133, 124); c.stroke();
+
+            // Nose & Serene Smile
+            c.strokeStyle = isD ? zGray(0.44) : '#ffffff';
+            c.lineWidth = 1.7;
+            c.beginPath(); c.moveTo(128, 117); c.lineTo(128, 137); c.stroke();
+            c.strokeStyle = isD ? zGray(0.41) : '#f9a8d4';
+            c.lineWidth = 1.9;
+            c.beginPath(); c.moveTo(118, 150); c.quadraticCurveTo(128, 156, 138, 150); c.stroke();
+
+            // Urdhva Pundra Tilak
+            c.strokeStyle = isD ? zGray(0.45) : '#fde047';
+            c.lineWidth = 2.0;
+            c.beginPath(); c.moveTo(125, 93); c.lineTo(126, 111); c.quadraticCurveTo(128, 114, 130, 111); c.lineTo(131, 93); c.stroke();
+            c.strokeStyle = isD ? zGray(0.46) : '#fb7185';
+            c.lineWidth = 1.4;
+            c.beginPath(); c.moveTo(128, 96); c.lineTo(128, 110); c.stroke();
+
+            // Tiered Golden Mukut Crown
+            c.fillStyle = isD ? zGray(0.44) : '#fbbf24';
+            c.beginPath();
+            c.moveTo(96, 92);
+            c.quadraticCurveTo(128, 83, 160, 92);
+            c.lineTo(152, 73);
+            c.lineTo(143, 59);
+            c.quadraticCurveTo(128, 42, 113, 59);
+            c.lineTo(104, 73);
+            c.closePath();
+            c.fill();
+
+            // Crown Jewel
+            c.fillStyle = isD ? zGray(0.47) : '#38bdf8';
+            c.beginPath(); c.ellipse(128, 76, 5.5, 7.5, 0, 0, Math.PI * 2); c.fill();
+
+            // Sweeping Morpankh Peacock Feather
+            c.strokeStyle = isD ? zGray(0.38) : '#fde047';
+            c.lineWidth = 2.2;
+            c.beginPath(); c.moveTo(138, 64); c.quadraticCurveTo(162, 46, 182, 29); c.stroke();
+            [
+              { rx: 19, ry: 13, col: '#14b8a6' },
+              { rx: 14, ry: 9.5, col: '#facc15' },
+              { rx: 9,  ry: 6,  col: '#2dd4bf' },
+              { rx: 4.5, ry: 3.5, col: '#2563eb' }
+            ].forEach((rg, idx) => {
+              c.save();
+              c.translate(184, 28); c.rotate(-0.42);
+              c.fillStyle = isD ? zGray(0.40 + idx * 0.015) : rg.col;
+              c.beginPath(); c.ellipse(0, 0, rg.rx, rg.ry, 0, 0, Math.PI * 2); c.fill();
+              c.restore();
+            });
+
+            c.restore();
+          };
+          drawHead(ctx, false); drawHead(dctx, true);
+
+          // 4. Diagonal Bansuri Flute & Fingers Forward (z = +0.54)
+          const drawFlute = (c, isD) => {
+            c.save();
+            c.translate(128, 158); c.rotate(0.24);
+            c.fillStyle = isD ? zGray(0.54) : '#fde047';
+            c.fillRect(-75, -3.5, 160, 7);
+            c.strokeStyle = isD ? zGray(0.58) : '#93c5fd';
+            c.lineWidth = 2.4;
+            [-35, -28, -21, 21, 28, 35].forEach((hx) => {
+              c.beginPath(); c.moveTo(hx, -5); c.lineTo(hx - 1, 9); c.stroke();
+            });
+            c.restore();
+          };
+          drawFlute(ctx, false); drawFlute(dctx, true);
+
+          // Collect contour-weighted candidates
+          const colD = ctx.getImageData(0, 0, S, S).data;
+          const depD = dctx.getImageData(0, 0, S, S).data;
+          const candidates = [];
+
+          for (let y = 1; y < S - 1; y++) {
+            for (let x = 1; x < S - 1; x++) {
+              const i = (y * S + x) * 4;
+              if (colD[i + 3] < 40) continue;
+              const r = colD[i] / 255, g = colD[i + 1] / 255, b = colD[i + 2] / 255;
+              const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+              const lumR = (colD[i + 4] + colD[i + 5] + colD[i + 6]) / 765;
+              const edge = Math.abs(lum - lumR);
+              const z = (depD[i] / 255) * 1.15 - 0.55;
+              const px = ((x - S / 2) / (S / 2)) * 1.9;
+              const py = -((y - S / 2) / (S / 2)) * 1.9;
+              candidates.push([px, py, z, r, g, b]);
+              if (edge > 0.14 || lum > 0.65) candidates.push([px, py, z, r, g, b]);
+            }
+          }
+
+          // Stratified golden-ratio indexing so Lite (5.5k), Balanced (9k), and High (14.5k) stay razor-sharp
+          const positions = new Float32Array(count * 3);
+          const colors = new Float32Array(count * 3);
+          const n = candidates.length || 1;
+          const phi = 0.61803398875;
+
+          for (let i = 0; i < count; i++) {
+            const p = candidates[Math.floor(((i * phi) % 1) * n)];
+            positions[i * 3]     = p[0] + (Math.random() - 0.5) * 0.012;
+            positions[i * 3 + 1] = p[1] + (Math.random() - 0.5) * 0.012;
+            positions[i * 3 + 2] = p[2] + (Math.random() - 0.5) * 0.016;
+
+            colors[i * 3]     = p[3];
+            colors[i * 3 + 1] = p[4];
+            colors[i * 3 + 2] = p[5];
+          }
+          return { positions, colors };
+        }
+
+        // =========================================================================
+        // 4. ZERO-SIMPLEX PURE TRIGONOMETRIC 3D HARMONIC SHADERS (10x Faster GPU)
+        // =========================================================================
+        const shellData = createEllipticalShellData(MAX_PARTICLES);
+        const textData = createIntroTextData(MAX_PARTICLES);
+        const krishnaData = createKrishnaReliefData(MAX_PARTICLES);
+        const randoms = new Float32Array(MAX_PARTICLES * 3);
+        for (let i = 0; i < MAX_PARTICLES; i++) {
+          randoms[i * 3]     = Math.random();
+          randoms[i * 3 + 1] = Math.random();
+          randoms[i * 3 + 2] = Math.random();
+        }
+
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(shellData.positions, 3));
+        geometry.setAttribute('aNormal', new THREE.BufferAttribute(shellData.normals, 3));
+        geometry.setAttribute('aTextPos', new THREE.BufferAttribute(textData.positions, 3));
+        geometry.setAttribute('aTextColor', new THREE.BufferAttribute(textData.colors, 3));
+        geometry.setAttribute('aKrishnaPos', new THREE.BufferAttribute(krishnaData.positions, 3));
+        geometry.setAttribute('aKrishnaColor', new THREE.BufferAttribute(krishnaData.colors, 3));
+        geometry.setAttribute('aRandom', new THREE.BufferAttribute(randoms, 3));
+
+        const uniforms = {
+          uTime: { value: 0 },
+          uAudio: { value: 0 },
+          uStateIdle: { value: 1 },
+          uStateListen: { value: 0 },
+          uStateThink: { value: 0 },
+          uStateSpeak: { value: 0 },
+          uMorphText: { value: 0 },
+          uMorphKrishna: { value: 0 },
+          uComet: { value: 0 },
+          uPixelRatio: { value: 1.0 },
+          uSizeBoost: { value: 1.0 },
+          uColorPrimary: { value: THEMES.alpha.primary.clone() },
+          uColorSecondary: { value: THEMES.alpha.secondary.clone() },
+          uColorRim: { value: THEMES.alpha.rim.clone() },
+          uRippleOrigin: { value: new THREE.Vector3(0, 0, 0) },
+          uRippleTime: { value: 10.0 },
+          // Continuous Touch & Rotate Wobble Physics Uniforms
+          uWobbleEnergy: { value: 0.0 },
+          uWobblePhase: { value: 0.0 },
+          uDragVel: { value: new THREE.Vector2(0, 0) },
+          uTouchLocal: { value: new THREE.Vector3(0, 0, 1) },
+          uTouchActive: { value: 0.0 }
+        };
+
+        const vertexShader = `
+          uniform float uTime;
+          uniform float uAudio;
+          uniform float uStateIdle;
+          uniform float uStateListen;
+          uniform float uStateThink;
+          uniform float uStateSpeak;
+          uniform float uMorphText;
+          uniform float uMorphKrishna;
+          uniform float uComet;
+          uniform float uPixelRatio;
+          uniform float uSizeBoost;
+          uniform vec3 uRippleOrigin;
+          uniform float uRippleTime;
+          uniform float uWobbleEnergy;
+          uniform float uWobblePhase;
+          uniform vec2 uDragVel;
+          uniform vec3 uTouchLocal;
+          uniform float uTouchActive;
+
+          attribute vec3 aNormal;
+          attribute vec3 aTextPos;
+          attribute vec3 aTextColor;
+          attribute vec3 aKrishnaPos;
+          attribute vec3 aKrishnaColor;
+          attribute vec3 aRandom;
+
+          varying float vFresnel;
+          varying float vGrad;
+          varying float vAlpha;
+          varying vec3 vCustomColor;
+          varying float vCustomWeight;
+          varying float vScanline;
+          varying float vRippleGlow;
+
+          // Ultra-fast pure trigonometric 3D wave harmonic (zero Simplex overhead)
+          float trigWave(vec3 p, float t) {
+            return (
+              sin(p.x * 2.4 + t * 1.4) * cos(p.y * 2.1 - t * 1.1) +
+              sin(p.z * 2.7 + t * 1.2) * cos(p.x * 1.8 + p.y * 1.6 - t * 0.9)
+            ) * 0.5;
+          }
+
+          void main() {
+            vec3 pos = position;
+            vec3 dir = normalize(position + 0.0001);
+
+            // 1. IDLE: Calm tight elliptical shell with gentle breathing
+            float breath = 1.0 + sin(uTime * 1.4) * 0.016;
+            float idleHarmonic = sin(dir.x * 4.0 + uTime * 0.9) * cos(dir.y * 4.0 - uTime * 0.7) * 0.018;
+            pos = pos * breath + dir * (idleHarmonic * uStateIdle);
+
+            // 2. LISTENING: Turbulent swirling concentric vortex rings around hollow center
+            if (uStateListen > 0.001) {
+              float energy = 0.44 + uAudio * 1.35;
+              float w1 = trigWave(dir * 1.7, uTime * 1.6);
+              float swirl = (w1 * 0.95 + (aRandom.x - 0.5) * 1.1) * uStateListen * energy;
+              float cs = cos(swirl), sn = sin(swirl);
+              pos.xy = mix(pos.xy, mat2(cs, -sn, sn, cs) * pos.xy, uStateListen * 0.86);
+
+              float ring = sin(length(pos.xy) * 5.8 - uTime * 5.4 + aRandom.y * 2.4);
+              float burst = (0.18 + abs(w1) * 0.50 + ring * 0.16) * energy;
+              pos += dir * (burst * uStateListen);
+            }
+
+            // 3. THINKING: Concentric moire phase ripples pulsing across elliptical surface
+            if (uStateThink > 0.001) {
+              float m1 = sin(length(pos.xy) * 8.4 - uTime * 5.6);
+              float m2 = cos(pos.y * 7.2 + uTime * 4.6 - length(pos.xz) * 3.4);
+              pos += dir * ((m1 * 0.075 + m2 * 0.065) * (0.85 + uAudio * 0.5) * uStateThink);
+            }
+
+            // 4. SPEAKING: Fluid organic 3D billowing lobes (pure trig harmonics)
+            if (uStateSpeak > 0.001) {
+              float amp = 0.25 + uAudio * 0.42;
+              float lobe1 = trigWave(dir * 1.25, uTime * 1.35);
+              float lobe2 = sin(dir.y * 3.2 - uTime * 2.0) * cos(dir.z * 2.8 + uTime * 1.5) * 0.45;
+              pos += dir * ((lobe1 * 0.72 + lobe2 * 0.28) * amp * uStateSpeak);
+            }
+
+            // 5. MORPH TO INTRO TYPOGRAPHY
+            if (uMorphText > 0.001) {
+              vec3 tPos = aTextPos;
+              tPos.z += sin(uTime * 2.2 + aRandom.x * 6.283) * 0.014;
+              pos = mix(pos, tPos, uMorphText);
+            }
+
+            // 6. MORPH TO SHREE KRISHNA 3D LASER-CRYSTAL RELIEF
+            if (uMorphKrishna > 0.001) {
+              vec3 kPos = aKrishnaPos;
+              kPos.z += sin(uTime * 1.6 + aRandom.y * 6.283) * 0.008;
+              pos = mix(pos, kPos, uMorphKrishna);
+            }
+
+            // 7. CRESCENT COMET-TAIL SWOOSH MATERIALIZATION
+            if (uComet > 0.001) {
+              float delay = aRandom.z * 0.5;
+              float localC = clamp((uComet - delay) / (1.0 - delay + 0.001), 0.0, 1.0);
+              float ease = localC * localC * (3.0 - 2.0 * localC);
+              float arc = ease * 4.2;
+              pos += vec3(
+                sin(arc) * 3.2 * ease,
+                -cos(arc) * 1.3 * ease + (aRandom.y - 0.5) * 1.1 * ease,
+                (aRandom.x - 0.5) * 2.0 * ease
+              );
+            }
+
+            // 8. ZERO-COST GPU RADIAL SHOCKWAVE RIPPLE ON TAP
+            vRippleGlow = 0.0;
+            if (uRippleTime > 0.0 && uRippleTime < 1.5) {
+              float rDist = length(pos - uRippleOrigin);
+              float front = uRippleTime * 3.2;
+              float band = exp(-pow((rDist - front) * 4.2, 2.0)) * (1.0 - uRippleTime / 1.5);
+              pos += normalize(pos - uRippleOrigin + vec3(0.0001)) * (band * 0.22);
+              vRippleGlow = band;
+            }
+
+            // 9. CONTINUOUS TOUCH & ROTATE JELLY/PLASMA WOBBLE (Pure Trig, Zero Lag)
+            if (uWobbleEnergy > 0.001) {
+              // Soften wobble during Shree Krishna / Intro Text inspection so form stays crisp
+              float wobbleMask = mix(1.0, 0.22, max(uMorphText, uMorphKrishna));
+              float wE = uWobbleEnergy * wobbleMask;
+
+              // A) Quadrupole (l=2) + Octupole (l=3) traveling radial slosh waves
+              float slosh = sin(dir.y * 4.2 + uWobblePhase * 1.4) * cos(dir.x * 3.4 - uWobblePhase)
+                          + sin((dir.x - dir.z) * 5.0 + uWobblePhase * 1.9) * 0.55;
+              pos += dir * (slosh * 0.145 * wE);
+
+              // B) Rotational shear & elastic lag behind drag direction with sinusoidal rebound
+              float rebound = 0.65 + 0.35 * cos(uWobblePhase * 1.35);
+              pos.x += uDragVel.x * (dir.y * 0.45 + dir.z * 0.25) * rebound * wobbleMask;
+              pos.y -= uDragVel.y * (dir.x * 0.45 + dir.z * 0.25) * rebound * wobbleMask;
+
+              // C) Anti-phase squash-and-stretch breathing wobble on X/Y/Z axes
+              float sq = sin(uWobblePhase * 1.6) * 0.075 * wE;
+              pos.x *= (1.0 + sq);
+              pos.y *= (1.0 - sq * 0.85);
+              pos.z *= (1.0 + sq * 0.5);
+
+              // D) Tactile surface ripple emanating from active finger/cursor contact vector
+              if (uTouchActive > 0.001) {
+                float contactDist = length(dir - normalize(uTouchLocal + vec3(0.0001)));
+                float contactWave = sin(contactDist * 9.0 - uWobblePhase * 2.2)
+                                  * exp(-contactDist * 1.65) * uTouchActive * wobbleMask;
+                pos += dir * (contactWave * 0.11 * (0.45 + wE * 0.55));
+                vRippleGlow += abs(contactWave) * 0.35;
+              }
+
+              vRippleGlow += abs(slosh) * wE * 0.14;
+            }
+
+            vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+            gl_Position = projectionMatrix * mvPosition;
+
+            // View-Space Fresnel Rim Glow (Hollow Alpha Core)
+            vec3 viewDir = normalize(-mvPosition.xyz);
+            vec3 viewNormal = normalize(normalMatrix * aNormal);
+            float ndotv = abs(dot(viewNormal, viewDir));
+            float fresnel = pow(1.0 - clamp(ndotv, 0.0, 1.0), 2.15);
+
+            float formMode = max(uMorphText, uMorphKrishna);
+            vFresnel = mix(fresnel, 0.58 + fresnel * 0.42, formMode);
+
+            // Top-Left Royal Blue -> Bottom-Right Violet-Lilac Gradient
+            vGrad = clamp(0.5 + (pos.x * 0.30 - pos.y * 0.34), 0.0, 1.0);
+
+            // Custom Colors for Intro Text & Shree Krishna
+            vCustomColor = mix(aTextColor, aKrishnaColor, step(uMorphText, uMorphKrishna));
+            vCustomWeight = clamp(uMorphText + uMorphKrishna, 0.0, 1.0);
+
+            // Holographic Light Sweep on Intro Text
+            float sweepX = -2.4 + mod(uTime * 2.6, 4.8);
+            vScanline = uMorphText * exp(-pow((pos.x - sweepX) * 2.8, 2.0)) * 0.52;
+
+            float hollowAlpha = mix(0.22, 0.96, vFresnel);
+            vAlpha = mix(hollowAlpha, 0.96, formMode) * (1.0 - uComet * 0.5);
+
+            // Size-compensated micro-dots so 5.5k-9k particles look silky-dense
+            float baseSize = (mix(1.45, 2.45, vFresnel) + aRandom.y * 0.35) * uSizeBoost;
+            baseSize *= (1.0 + uStateListen * uAudio * 0.16 + vRippleGlow * 0.25);
+            gl_PointSize = clamp(baseSize * uPixelRatio * (5.8 / -mvPosition.z), 1.4, 7.0);
+          }
+        `;
+
+        const fragmentShader = `
+          uniform vec3 uColorPrimary;
+          uniform vec3 uColorSecondary;
+          uniform vec3 uColorRim;
+          uniform float uAudio;
+          uniform float uStateThink;
+
+          varying float vFresnel;
+          varying float vGrad;
+          varying float vAlpha;
+          varying vec3 vCustomColor;
+          varying float vCustomWeight;
+          varying float vScanline;
+          varying float vRippleGlow;
+
+          void main() {
+            vec2 uv = gl_PointCoord - vec2(0.5);
+            float d2 = dot(uv, uv);
+            if (d2 > 0.25) discard;
+
+            // Smoothstep radial Gaussian glow (replaces expensive MSAA)
+            float glow = smoothstep(0.25, 0.01, d2);
+
+            vec3 orbCol = mix(uColorPrimary, uColorSecondary, vGrad);
+            float rimFactor = smoothstep(0.36, 0.95, vFresnel);
+            orbCol = mix(orbCol, uColorRim, rimFactor * (0.68 + uAudio * 0.18 + uStateThink * 0.18));
+
+            vec3 col = mix(orbCol, vCustomColor, vCustomWeight);
+            col += vec3(0.75, 0.92, 1.0) * (vScanline + vRippleGlow * 0.65);
+
+            gl_FragColor = vec4(col * (1.08 + rimFactor * 0.32), glow * vAlpha);
+          }
+        `;
+
+        const material = new THREE.ShaderMaterial({
+          uniforms,
+          vertexShader,
+          fragmentShader,
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending
+        });
+
+        const particleShell = new THREE.Points(geometry, material);
+        orbGroup.add(particleShell);
+
+        // =========================================================================
+        // 5. ADAPTIVE QUALITY & AUTOMATIC FPS WATCHDOG (< 42 FPS -> DOWNGRADE)
+        // =========================================================================
+        const fpsBadge = document.getElementById('fps-badge');
+        const btnQuality = document.getElementById('btn-quality');
+
+        function applyQuality(tier) {
+          if (!QUALITY_PRESETS[tier]) return;
+          currentQuality = tier;
+          const cfg = QUALITY_PRESETS[tier];
+          const dpr = Math.min(window.devicePixelRatio || 1, cfg.maxDpr);
+
+          renderer.setPixelRatio(dpr);
+          renderer.setSize(window.innerWidth, window.innerHeight);
+          uniforms.uPixelRatio.value = dpr;
+          uniforms.uSizeBoost.value = cfg.sizeBoost;
+          geometry.setDrawRange(0, cfg.count);
+
+          if (btnQuality) btnQuality.textContent = 'Mode: ' + cfg.label;
+          if (fpsBadge) fpsBadge.textContent = lastFps + ' FPS · ' + cfg.label.toUpperCase();
+        }
+
+        let frameCount = 0;
+        let fpsTimer = performance.now();
+        let lastFps = 60;
+        let lowFpsStrikes = 0;
+
+        function updateFpsWatchdog(now) {
+          frameCount++;
+          const elapsed = now - fpsTimer;
+          if (elapsed >= 800) {
+            lastFps = Math.round((frameCount * 1000) / elapsed);
+            frameCount = 0;
+            fpsTimer = now;
+
+            const cfg = QUALITY_PRESETS[currentQuality];
+            if (fpsBadge) {
+              fpsBadge.textContent = lastFps + ' FPS · ' + cfg.label.toUpperCase();
+              fpsBadge.style.color = lastFps >= 50 ? '#a5f3fc' : (lastFps >= 42 ? '#fde68a' : '#fda4af');
+            }
+
+            // Auto-downgrade smoothly via setDrawRange if FPS stays below 42
+            if (lastFps < 42) {
+              lowFpsStrikes++;
+              if (lowFpsStrikes >= 2) {
+                const idx = QUALITY_ORDER.indexOf(currentQuality);
+                if (idx > 0) {
+                  applyQuality(QUALITY_ORDER[idx - 1]);
+                }
+                lowFpsStrikes = 0;
+              }
+            } else {
+              lowFpsStrikes = 0;
+            }
+          }
+        }
+
+        applyQuality(currentQuality);
+
+        // =========================================================================
+        // 6. STATE MACHINE & 2.5s INTRO -> COMET SWOOSH SEQUENCE
+        // =========================================================================
+        let currentState = 'idle';
+        let targetTheme = THEMES.alpha;
+        let manualAudioLevel = 0;
+        let externalAudioActive = false;
+
+        const targets = {
+          idle: 1, listen: 0, think: 0, speak: 0,
+          text: 0, krishna: 0, comet: 0
+        };
+
+        const statusPill = document.getElementById('status-pill');
+        const stateButtons = document.querySelectorAll('.btn[data-state]');
+
+        function updateUIState(name) {
+          stateButtons.forEach((b) => b.classList.toggle('active', b.dataset.state === name));
+          const labels = {
+            intro: 'JARVIS · WELCOME',
+            idle: 'JARVIS · STANDBY',
+            listening: 'JARVIS · LISTENING',
+            thinking: 'JARVIS · THINKING',
+            speaking: 'JARVIS · SPEAKING',
+            krishna: 'JARVIS · SHREE KRISHNA'
+          };
+          if (statusPill) statusPill.textContent = labels[name] || 'JARVIS · ACTIVE';
+        }
+
+        let introTimers = [];
+        function clearIntroTimers() {
+          introTimers.forEach((id) => clearTimeout(id));
+          introTimers = [];
+        }
+
+        function resetView() {
+          targetRotX = 0;
+          targetRotY = 0;
+          rotVelX = 0;
+          rotVelY = 0;
+          targetCamZ = DEFAULT_CAM_Z;
+          wobbleEnergy = Math.max(wobbleEnergy, 0.55);
+        }
+
+        function setState(state) {
+          clearIntroTimers();
+          currentState = state;
+          targets.idle = state === 'idle' ? 1 : 0;
+          targets.listen = state === 'listening' ? 1 : 0;
+          targets.think = state === 'thinking' ? 1 : 0;
+          targets.speak = state === 'speaking' ? 1 : 0;
+          targets.text = state === 'intro' ? 1 : 0;
+          targets.krishna = state === 'krishna' ? 1 : 0;
+          targets.comet = 0;
+
+          if (state === 'krishna' || state === 'intro') {
+            targetRotX = 0; targetRotY = 0; rotVelX = 0; rotVelY = 0;
+          }
+          updateUIState(state);
+        }
+
+        function playStartupSequence() {
+          clearIntroTimers();
+          currentState = 'intro';
+          resetView();
+          updateUIState('intro');
+
+          targets.idle = 0; targets.listen = 0; targets.think = 0; targets.speak = 0;
+          targets.krishna = 0; targets.text = 1; targets.comet = 0;
+
+          // 2.5s crisp intro typography -> crescent comet-tail swoosh
+          introTimers.push(setTimeout(() => {
+            targets.text = 0;
+            targets.comet = 0.88;
+            targets.idle = 1;
+          }, 2500));
+
+          introTimers.push(setTimeout(() => {
+            targets.comet = 0;
+            currentState = 'idle';
+            updateUIState('idle');
+          }, 3200));
+        }
+
+        function setTheme(nameOrPrimary, secondaryHex, rimHex) {
+          if (THEMES[nameOrPrimary]) {
+            targetTheme = THEMES[nameOrPrimary];
+            document.querySelectorAll('.swatch').forEach((s) => {
+              s.classList.toggle('active', s.dataset.theme === nameOrPrimary);
+            });
+          } else if (nameOrPrimary) {
+            targetTheme = {
+              primary: new THREE.Color(nameOrPrimary),
+              secondary: new THREE.Color(secondaryHex || '#a855f7'),
+              rim: new THREE.Color(rimHex || '#e0f2fe')
+            };
+          }
+        }
+
+        // =========================================================================
+        // 7. TOUCH & MOUSE 3D ORBIT, PINCH ZOOM, TAP SHOCKWAVE & CONTINUOUS WOBBLE
+        // =========================================================================
+        let isDragging = false;
+        let isTouching = false;
+        let lastX = 0, lastY = 0, downX = 0, downY = 0, downTime = 0, lastTapTime = 0;
+        let targetRotX = 0, targetRotY = 0, rotVelX = 0, rotVelY = 0;
+        let dragVelX = 0, dragVelY = 0, smoothDragX = 0, smoothDragY = 0;
+        let wobbleEnergy = 0, wobblePhase = 0, smoothTouchActive = 0;
+        let targetCamZ = DEFAULT_CAM_Z;
+        let pinchStartDist = 0, pinchStartZ = DEFAULT_CAM_Z;
+
+        const raycaster = new THREE.Raycaster();
+        const ndc = new THREE.Vector2();
+        const hitPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+        const worldHit = new THREE.Vector3();
+        const touchLocalTarget = new THREE.Vector3(0, 0, 1);
+
+        function updateTouchLocal(clientX, clientY) {
+          ndc.x = (clientX / window.innerWidth) * 2 - 1;
+          ndc.y = -(clientY / window.innerHeight) * 2 + 1;
+          raycaster.setFromCamera(ndc, camera);
+          if (raycaster.ray.intersectPlane(hitPlane, worldHit)) {
+            touchLocalTarget.copy(orbGroup.worldToLocal(worldHit.clone())).normalize();
+          }
+        }
+
+        function triggerRipple(clientX, clientY) {
+          ndc.x = (clientX / window.innerWidth) * 2 - 1;
+          ndc.y = -(clientY / window.innerHeight) * 2 + 1;
+          raycaster.setFromCamera(ndc, camera);
+          if (raycaster.ray.intersectPlane(hitPlane, worldHit)) {
+            uniforms.uRippleOrigin.value.copy(orbGroup.worldToLocal(worldHit.clone()));
+            uniforms.uRippleTime.value = 0.001;
+            wobbleEnergy = Math.min(1.5, Math.max(wobbleEnergy, 0.72));
+          }
+        }
+
+        canvas.addEventListener('mousedown', (e) => {
+          isDragging = true;
+          isTouching = true;
+          lastX = downX = e.clientX;
+          lastY = downY = e.clientY;
+          downTime = performance.now();
+          updateTouchLocal(e.clientX, e.clientY);
+          wobbleEnergy = Math.max(wobbleEnergy, 0.42);
+        });
+
+        window.addEventListener('mousemove', (e) => {
+          if (!isDragging) return;
+          const dx = e.clientX - lastX;
+          const dy = e.clientY - lastY;
+          lastX = e.clientX; lastY = e.clientY;
+          rotVelY = dx * 0.007;
+          rotVelX = dy * 0.007;
+          dragVelX = Math.max(-1.6, Math.min(1.6, dx * 0.045));
+          dragVelY = Math.max(-1.6, Math.min(1.6, dy * 0.045));
+          targetRotY += rotVelY;
+          targetRotX = Math.max(-1.25, Math.min(1.25, targetRotX + rotVelX));
+          updateTouchLocal(e.clientX, e.clientY);
+        });
+
+        window.addEventListener('mouseup', (e) => {
+          if (!isDragging) return;
+          isDragging = false;
+          isTouching = false;
+          if (Math.hypot(e.clientX - downX, e.clientY - downY) < 10 && performance.now() - downTime < 300) {
+            const now = performance.now();
+            if (now - lastTapTime < 320) { resetView(); lastTapTime = 0; }
+            else { triggerRipple(e.clientX, e.clientY); lastTapTime = now; }
+          }
+        });
+
+        canvas.addEventListener('wheel', (e) => {
+          e.preventDefault();
+          targetCamZ = Math.max(3.6, Math.min(9.5, targetCamZ + e.deltaY * 0.0045));
+        }, { passive: false });
+
+        canvas.addEventListener('touchstart', (e) => {
+          if (e.touches.length === 1) {
+            const t = e.touches[0];
+            isDragging = true;
+            isTouching = true;
+            lastX = downX = t.clientX;
+            lastY = downY = t.clientY;
+            downTime = performance.now();
+            updateTouchLocal(t.clientX, t.clientY);
+            wobbleEnergy = Math.max(wobbleEnergy, 0.45);
+          } else if (e.touches.length === 2) {
+            isDragging = false;
+            isTouching = false;
+            pinchStartDist = Math.hypot(
+              e.touches[0].clientX - e.touches[1].clientX,
+              e.touches[0].clientY - e.touches[1].clientY
+            );
+            pinchStartZ = targetCamZ;
+          }
+        }, { passive: true });
+
+        canvas.addEventListener('touchmove', (e) => {
+          if (e.touches.length === 1 && isDragging) {
+            const t = e.touches[0];
+            const dx = t.clientX - lastX;
+            const dy = t.clientY - lastY;
+            lastX = t.clientX; lastY = t.clientY;
+            rotVelY = dx * 0.0085;
+            rotVelX = dy * 0.0085;
+            dragVelX = Math.max(-1.6, Math.min(1.6, dx * 0.055));
+            dragVelY = Math.max(-1.6, Math.min(1.6, dy * 0.055));
+            targetRotY += rotVelY;
+            targetRotX = Math.max(-1.25, Math.min(1.25, targetRotX + rotVelX));
+            updateTouchLocal(t.clientX, t.clientY);
+          } else if (e.touches.length === 2 && pinchStartDist > 0) {
+            const dist = Math.hypot(
+              e.touches[0].clientX - e.touches[1].clientX,
+              e.touches[0].clientY - e.touches[1].clientY
+            );
+            targetCamZ = Math.max(3.6, Math.min(9.5, pinchStartZ * (pinchStartDist / Math.max(dist, 1))));
+          }
+        }, { passive: true });
+
+        canvas.addEventListener('touchend', (e) => {
+          if (e.touches.length === 0 && isDragging) {
+            isDragging = false;
+            isTouching = false;
+            if (Math.hypot(lastX - downX, lastY - downY) < 12 && performance.now() - downTime < 300) {
+              const now = performance.now();
+              if (now - lastTapTime < 340) { resetView(); lastTapTime = 0; }
+              else { triggerRipple(lastX, lastY); lastTapTime = now; }
+            }
+          }
+        }, { passive: true });
+
+        // =========================================================================
+        // 8. LIGHTWEIGHT LIVE MICROPHONE ANALYSER (fftSize = 128)
+        // =========================================================================
+        let audioCtx = null, analyser = null, micData = null, micStream = null, micEnabled = false;
+        const btnMic = document.getElementById('btn-mic');
+
+        async function toggleMic() {
+          if (micEnabled) {
+            if (micStream) micStream.getTracks().forEach((t) => t.stop());
+            micEnabled = false;
+            btnMic.textContent = 'Mic: Off';
+            btnMic.classList.remove('mic-on');
+            return;
+          }
+          try {
+            micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const src = audioCtx.createMediaStreamSource(micStream);
+            analyser = audioCtx.createAnalyser();
+            analyser.fftSize = 128; // Ultra-lightweight FFT for mobile
+            analyser.smoothingTimeConstant = 0.76;
+            src.connect(analyser);
+            micData = new Uint8Array(analyser.frequencyBinCount);
+            micEnabled = true;
+            btnMic.textContent = 'Mic: Live';
+            btnMic.classList.add('mic-on');
+            if (currentState === 'idle') setState('listening');
+          } catch (err) {
+            btnMic.textContent = 'Mic: Blocked';
+            setTimeout(() => { btnMic.textContent = 'Mic: Off'; }, 1800);
+          }
+        }
+
+        function getLiveAudioLevel(t) {
+          if (externalAudioActive) return manualAudioLevel;
+          if (micEnabled && analyser && micData) {
+            analyser.getByteFrequencyData(micData);
+            let sum = 0;
+            const bins = Math.min(28, micData.length);
+            for (let i = 1; i < bins; i++) sum += micData[i];
+            return Math.min(1.0, (sum / ((bins - 1) * 255)) * 2.5);
+          }
+          if (currentState === 'listening') {
+            return 0.30 + 0.36 * Math.abs(Math.sin(t * 3.9) * Math.cos(t * 2.0)) + 0.14 * Math.sin(t * 7.5);
+          }
+          if (currentState === 'speaking') {
+            return 0.32 + 0.36 * Math.abs(Math.sin(t * 4.4) * Math.sin(t * 2.2 + 1.0));
+          }
+          if (currentState === 'thinking') {
+            return 0.24 + 0.14 * Math.sin(t * 3.0);
+          }
+          return 0.0;
+        }
+
+        // =========================================================================
+        // 9. UI WIRING, VISIBILITY PAUSE & ANDROID WEBVIEW BRIDGE
+        // =========================================================================
+        stateButtons.forEach((btn) => btn.addEventListener('click', () => setState(btn.dataset.state)));
+        document.getElementById('btn-intro').addEventListener('click', playStartupSequence);
+        document.getElementById('btn-reset').addEventListener('click', resetView);
+        btnMic.addEventListener('click', toggleMic);
+
+        btnQuality.addEventListener('click', () => {
+          const next = QUALITY_ORDER[(QUALITY_ORDER.indexOf(currentQuality) + 1) % QUALITY_ORDER.length];
+          applyQuality(next);
+        });
+
+        const btnBg = document.getElementById('btn-bg');
+        btnBg.addEventListener('click', () => {
+          const isDark = document.body.classList.toggle('preview-bg');
+          btnBg.textContent = isDark ? 'BG: Dark' : 'BG: Clear';
+        });
+
+        document.querySelectorAll('.swatch').forEach((s) => {
+          s.addEventListener('click', () => setTheme(s.dataset.theme));
+        });
+
+        const hud = document.getElementById('hud');
+        document.getElementById('hud-toggle').addEventListener('click', () => {
+          hud.classList.toggle('hidden');
+          statusPill.classList.toggle('hidden');
+          fpsBadge.classList.toggle('hidden');
+        });
+
+        window.addEventListener('resize', () => {
+          camera.aspect = window.innerWidth / window.innerHeight;
+          camera.updateProjectionMatrix();
+          applyQuality(currentQuality);
+        });
+
+        // Pause loop when tab/WebView is backgrounded to save battery & prevent lag
+        let isPaused = false;
+        let rafId = null;
+
+        function pause() {
+          isPaused = true;
+          if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+        }
+
+        function resume() {
+          if (!isPaused) return;
+          isPaused = false;
+          clock.getDelta(); // Reset delta spike
+          fpsTimer = performance.now();
+          frameCount = 0;
+          animate();
+        }
+
+        document.addEventListener('visibilitychange', () => {
+          if (document.hidden) pause();
+          else resume();
+        });
+
+        window.JarvisOrb = {
+          setState,
+          playStartup: playStartupSequence,
+          showGreeting: playStartupSequence,
+          setTheme,
+          setAppTheme(isLight, primary, secondary) {
+            setTheme(primary || '#2563eb', secondary || '#a855f7', isLight ? '#f8fafc' : '#e0f2fe');
+          },
+          setGlow(value) {
+            const strength = Math.max(0, Math.min(2, Number(value) || 0));
+            const blurA = Math.round(7 + strength * 10);
+            const blurB = Math.round(4 + strength * 7);
+            canvas.style.filter = strength <= 0 ? 'none' :
+              'drop-shadow(0 0 ' + blurA + 'px rgba(37,99,235,0.34)) drop-shadow(0 0 ' + blurB + 'px rgba(168,85,247,0.24))';
+          },
+          setQuality: applyQuality,
+          setAudioLevel(level) {
+            externalAudioActive = true;
+            manualAudioLevel = Math.max(0, Math.min(1, Number(level) || 0));
+          },
+          setExternalAudio(level, bass, high) {
+            externalAudioActive = true;
+            manualAudioLevel = Math.max(0, Math.min(1, Number(level) || 0));
+          },
+          clearExternalAudio() { externalAudioActive = false; },
+          setWorking(active) { if (active) setState('thinking'); },
+          setTransparent(isClear) { document.body.classList.toggle('preview-bg', !isClear); },
+          setStyle() {},
+          resetView,
+          triggerWobble(intensity) {
+            wobbleEnergy = Math.min(1.5, Math.max(wobbleEnergy, Number(intensity) || 0.85));
+          },
+          pause,
+          resume
+        };
+
+        // =========================================================================
+        // 10. 60FPS ANIMATION LOOP
+        // =========================================================================
+        const clock = new THREE.Clock();
+        let smoothAudio = 0;
+
+        function animate() {
+          if (isPaused) return;
+          rafId = requestAnimationFrame(animate);
+
+          const now = performance.now();
+          updateFpsWatchdog(now);
+
+          const dt = Math.min(clock.getDelta(), 0.05);
+          const t = clock.getElapsedTime();
+          const lerpSpeed = Math.min(1, dt * 5.2);
+
+          uniforms.uTime.value = t;
+          const rawAudio = getLiveAudioLevel(t);
+          smoothAudio += (rawAudio - smoothAudio) * Math.min(1, dt * 11.0);
+          uniforms.uAudio.value = smoothAudio;
+
+          uniforms.uStateIdle.value    += (targets.idle - uniforms.uStateIdle.value) * lerpSpeed;
+          uniforms.uStateListen.value  += (targets.listen - uniforms.uStateListen.value) * lerpSpeed;
+          uniforms.uStateThink.value   += (targets.think - uniforms.uStateThink.value) * lerpSpeed;
+          uniforms.uStateSpeak.value   += (targets.speak - uniforms.uStateSpeak.value) * lerpSpeed;
+          uniforms.uMorphText.value    += (targets.text - uniforms.uMorphText.value) * Math.min(1, dt * 4.5);
+          uniforms.uMorphKrishna.value += (targets.krishna - uniforms.uMorphKrishna.value) * Math.min(1, dt * 3.8);
+          uniforms.uComet.value        += (targets.comet - uniforms.uComet.value) * Math.min(1, dt * 4.4);
+
+          if (uniforms.uRippleTime.value < 1.6) uniforms.uRippleTime.value += dt;
+
+          // Continuous Touch & Rotate Wobble Physics Oscillator
+          const dragSpeed = Math.hypot(dragVelX, dragVelY);
+          const inertiaSpeed = Math.hypot(rotVelX, rotVelY);
+          if (isTouching) {
+            // Keep lively continuous wobble active while touching & rotating
+            const targetWobble = Math.min(1.45, 0.38 + dragSpeed * 0.85 + inertiaSpeed * 12.0);
+            wobbleEnergy += (targetWobble - wobbleEnergy) * Math.min(1, dt * 8.0);
+          } else {
+            // Centrifugal wobble while spinning fast, then smooth ~1.8s elastic ring-down
+            const centrifugalFloor = Math.min(0.65, inertiaSpeed * 10.0);
+            wobbleEnergy = Math.max(centrifugalFloor, wobbleEnergy * Math.exp(-dt * 1.45));
+            if (wobbleEnergy < 0.002) wobbleEnergy = 0;
+          }
+
+          // Continuously advance wobble phase for fluid oscillating waves
+          wobblePhase += dt * (7.2 + wobbleEnergy * 4.8);
+          smoothDragX += (dragVelX - smoothDragX) * Math.min(1, dt * 10.0);
+          smoothDragY += (dragVelY - smoothDragY) * Math.min(1, dt * 10.0);
+          dragVelX *= Math.exp(-dt * 9.0);
+          dragVelY *= Math.exp(-dt * 9.0);
+          smoothTouchActive += ((isTouching ? 1.0 : 0.0) - smoothTouchActive) * Math.min(1, dt * 10.0);
+
+          uniforms.uWobbleEnergy.value = wobbleEnergy;
+          uniforms.uWobblePhase.value = wobblePhase;
+          uniforms.uDragVel.value.set(smoothDragX, smoothDragY);
+          uniforms.uTouchLocal.value.lerp(touchLocalTarget, Math.min(1, dt * 12.0));
+          uniforms.uTouchActive.value = smoothTouchActive;
+
+          uniforms.uColorPrimary.value.lerp(targetTheme.primary, lerpSpeed);
+          uniforms.uColorSecondary.value.lerp(targetTheme.secondary, lerpSpeed);
+          uniforms.uColorRim.value.lerp(targetTheme.rim, lerpSpeed);
+
+          if (!isDragging) {
+            targetRotY += rotVelY;
+            targetRotX = Math.max(-1.25, Math.min(1.25, targetRotX + rotVelX));
+            rotVelX *= 0.92;
+            rotVelY *= 0.92;
+
+            const formMode = Math.max(uniforms.uMorphText.value, uniforms.uMorphKrishna.value);
+            if (formMode < 0.25) {
+              targetRotY += dt * (0.14 + uniforms.uStateListen.value * 0.26 + uniforms.uStateThink.value * 0.28);
+            }
+          }
+
+          orbGroup.rotation.y += (targetRotY - orbGroup.rotation.y) * Math.min(1, dt * 8.5);
+          orbGroup.rotation.x += (targetRotX - orbGroup.rotation.x) * Math.min(1, dt * 8.5);
+          camera.position.z += (targetCamZ - camera.position.z) * Math.min(1, dt * 8.0);
+
+          renderer.render(scene, camera);
+        }
+
+        if (params.get('skipIntro') === '1') setState('idle');
+        else playStartupSequence();
+        animate();
+      } catch (err) {
+        console.error('JARVIS Mobile Lite Orb Error:', err);
+      }
+    };
+  </script>
+</body>
+</html>
