@@ -48,7 +48,7 @@ class JarvisStatusStrip @JvmOverloads constructor(
         val accent = themeColor(R.attr.themeAccent, color)
 
         label.apply {
-            text = "● JARVIS ONLINE"; setTextColor(accent); maxLines = 1
+            text = if (com.jarvis.assistant.persona.KyraaMode.isActive(context)) "● KYRAA ONLINE" else "● JARVIS ONLINE"; setTextColor(accent); maxLines = 1
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f); typeface = com.jarvis.assistant.util.JarvisFonts.hudBold; letterSpacing = 0.08f
         }
         clock.apply {
@@ -67,13 +67,21 @@ class JarvisStatusStrip @JvmOverloads constructor(
 
     fun setStatusText(text: String) { label.text = "● " + text.uppercase() }
 
+    private val nameUpdater: () -> Unit = {
+        post {
+            label.text = if (com.jarvis.assistant.persona.KyraaMode.isActive(context)) "● KYRAA ONLINE" else "● JARVIS ONLINE"
+        }
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        com.jarvis.assistant.persona.KyraaMode.addListener(nameUpdater)
         showBattery(context.registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED)))
         requestApplyInsets()
     }
 
     override fun onDetachedFromWindow() {
+        com.jarvis.assistant.persona.KyraaMode.removeListener(nameUpdater)
         try { context.unregisterReceiver(batteryReceiver) } catch (_: Throwable) { }
         super.onDetachedFromWindow()
     }

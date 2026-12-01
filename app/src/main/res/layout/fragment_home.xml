@@ -321,7 +321,7 @@
             </LinearLayout>
 
             <LinearLayout
-                android:id="@+id/btnHomeMaya"
+                android:id="@+id/btnHomeKyraa"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
@@ -334,7 +334,7 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:paddingHorizontal="12dp"
-                android:contentDescription="Open Maya companion settings">
+                android:contentDescription="Open Kyraa Mode">
 
                 <ImageView
                     android:layout_width="34dp"
@@ -355,7 +355,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Maya Mode"
+                        android:text="Kyraa Mode"
                         android:textColor="?attr/themeTextPrimary"
                         android:textSize="12sp"
                         android:textStyle="bold"

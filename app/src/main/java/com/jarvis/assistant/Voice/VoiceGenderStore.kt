@@ -9,8 +9,13 @@ import android.content.Context
 class VoiceGenderStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("jarvis_voice_gender", Context.MODE_PRIVATE)
 
+    private val appContext = context.applicationContext
+
+    /** While Kyraa Mode is on, the voice is always female, whatever the saved choice is. The saved choice is left untouched. */
+    private val kyraaOn: Boolean get() = com.jarvis.assistant.persona.KyraaMode.isActive(appContext)
+
     var gender: VoiceGender
-        get() = VoiceGender.fromKey(prefs.getString("gender", null))
+        get() = if (kyraaOn) VoiceGender.FEMALE else VoiceGender.fromKey(prefs.getString("gender", null))
         set(value) {
             prefs.edit().putString("gender", value.key).apply()
         }
@@ -22,7 +27,11 @@ class VoiceGenderStore(context: Context) {
         }
 
     var femaleVoice: String
-        get() = validOrDefault(prefs.getString("female_voice", null), VoiceCatalog.female, VoiceCatalog.DEFAULT_FEMALE)
+        get() = if (kyraaOn) {
+            com.jarvis.assistant.persona.KyraaMode.voice(appContext)
+        } else {
+            validOrDefault(prefs.getString("female_voice", null), VoiceCatalog.female, VoiceCatalog.DEFAULT_FEMALE)
+        }
         set(value) {
             prefs.edit().putString("female_voice", value).apply()
         }
@@ -40,7 +49,7 @@ class VoiceGenderStore(context: Context) {
     /** Pitch for the phone's own voice (used by Groq mode and the battery alerts), which has no gender setting. */
     fun pitch(): Float = when (gender) {
         VoiceGender.MALE -> 0.88f
-        VoiceGender.FEMALE -> 1.12f
+        VoiceGender.FEMALE -> if (kyraaOn) 1.18f else 1.12f
         VoiceGender.UNSPECIFIED -> 1.0f
     }
 

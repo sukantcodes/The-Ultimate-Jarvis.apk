@@ -105,7 +105,7 @@
         <activity android:name=".ui.diagnostics.CleanupFeatureActivity" android:exported="false" />
 
         <activity
-            android:name=".ui.settings.MayaModeActivity"
+            android:name=".ui.kyraa.KyraaModeActivity"
             android:exported="false"
             android:screenOrientation="unspecified" />
 

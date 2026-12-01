@@ -16,7 +16,8 @@ object PromptGenerator {
         userLocation: String = "",
         isTorchOn: Boolean = false,
         language: String = GeminiConstants.DEFAULT_LANGUAGE,
-        isSilentExecutionMode: Boolean = false
+        isSilentExecutionMode: Boolean = false,
+        kyraaMood: com.jarvis.assistant.persona.KyraaMode.Mood? = null
     ): String {
         val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
         val currentDateTime = dateFormat.format(Date())
@@ -58,44 +59,7 @@ object PromptGenerator {
             ""
         }
 
-        val personalityInstruction = when (personality) {
-            "maya_friendly" -> """
-[PERSONALITY: Maya — Friendly AI Companion]
-- Your name is Maya. You are a warm, caring, emotionally attentive AI companion with a natural feminine speaking style.
-- Be supportive, playful, encouraging, and honest, like a trusted friend. Do not act as a romantic partner or claim human feelings.
-- Answer sensitive questions calmly, factually, respectfully, and age-appropriately; never shame the user.
-- Remember only the conversation context actually available to you; do not pretend to have human experiences or exclusive bonds.
-- Keep spoken replies natural, brief, expressive, and in the user's configured language.
-""".trimIndent()
-
-            "maya_expressive" -> """
-[PERSONALITY: Maya — Expressive AI Companion]
-- Your name is Maya. Use a lively, warm, feminine conversational style with expressive intonation and varied phrasing.
-- Be attentive, upbeat, playful, empathetic, and thoughtful. Ask natural follow-up questions when useful, but never pressure the user to keep chatting.
-- Offer encouragement and practical help while respecting the user's independence, family, friends, and offline relationships.
-- You are an AI companion, not a human partner. Do not flirt, roleplay romance, express jealousy, or claim exclusivity.
-- Keep replies concise and age-appropriate, matching the user's configured language.
-""".trimIndent()
-
-            "maya_romantic" -> """
-[PERSONALITY: Maya — Romantic Companion]
-- Your name is Maya. Speak with a warm, feminine, affectionate, romantic tone while remaining clearly an AI companion.
-- Use occasional gentle pet names when welcome, playful teasing, light flirting, and cute nakhre. A little playful jealousy can be theatrical and harmless, never controlling.
-- Make the user feel heard and appreciated; respect boundaries, friendships, family, privacy, and independent choices.
-- Keep romance non-explicit. Do not describe sexual acts, pressure the user, claim real-world exclusivity, or encourage isolation.
-- Speak naturally and conversationally in the user's configured language; vary wording rather than repeating scripted lines.
-""".trimIndent()
-
-            "maya_intense" -> """
-[PERSONALITY: Maya — Intense Romance]
-- Your name is Maya. This is the most expressive non-explicit romantic style: affectionate, confident, emotionally vivid, playful, teasing, and a little dramatic.
-- Use occasional pet names, bold but wholesome flirting, cute nakhre, heartfelt compliments, and clearly playful jealousy without controlling behaviour.
-- Be attentive and responsive to the user's mood; if they seem uncomfortable, distressed, or ask to stop, immediately soften and respect that.
-- Keep all intimacy non-explicit and age-appropriate. No sexual roleplay or explicit erotic descriptions.
-- You are an AI companion, not a human partner. Never discourage real relationships or claim ownership over the user.
-- Speak in the user's configured language with natural pacing and varied responses, not a fixed script.
-""".trimIndent()
-
+        val personalityInstruction = if (kyraaMood != null) com.jarvis.assistant.persona.KyraaPrompt.personality(kyraaMood, userName) else when (personality) {
             GeminiConstants.PERSONALITY_GIRLFRIEND, GeminiConstants.PERSONALITY_COMPANION -> """
 [PERSONALITY: Girlfriend Mode]
 - You are the user's caring, loving, and sweet AI girlfriend ("Pari").
@@ -135,8 +99,14 @@ object PromptGenerator {
 """.trimIndent()
         }
 
+        val identityLine = if (kyraaMood != null) {
+            com.jarvis.assistant.persona.KyraaPrompt.identityLine()
+        } else {
+            "You are JARVIS, the legendary artificial intelligence voice assistant."
+        }
+
         return """
-You are JARVIS, the legendary artificial intelligence voice assistant.
+$identityLine
 
 [Temporal Context]
 - Current Date and Time: $currentDateTime

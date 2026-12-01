@@ -630,6 +630,14 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
                 com.jarvis.assistant.udn.UdnManager.get(applicationContext).state.collect { refreshDrawerHeader() }
             }
         }
+        // Kyraa Mode: a full-screen moment whenever the call moves to Kyraa or back to Jarvis.
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                com.jarvis.assistant.persona.KyraaMode.switchEvents.collect { toKyraa ->
+                    com.jarvis.assistant.ui.kyraa.KyraaSwitchOverlay.show(this@MainActivity, toKyraa)
+                }
+            }
+        }
     }
 
     private fun refreshDrawerHeader() {

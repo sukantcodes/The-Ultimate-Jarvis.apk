@@ -217,6 +217,16 @@ class JarvisConversationService : Service() {
             }
         }
 
+        /** Called from the Kyraa screen: moves a live call to Kyraa or back to Jarvis, or just records the choice when no call is running. */
+        fun requestPersonaSwitch(context: android.content.Context, toKyraa: Boolean) {
+            val service = activeInstance
+            if (service != null && _isSessionOn.value) {
+                service.switchPersona(toKyraa, waitForSpeech = false)
+            } else {
+                com.jarvis.assistant.persona.KyraaMode.setActive(context, toKyraa)
+            }
+        }
+
         fun restartSession() {
             activeInstance?.let { service ->
                 if (_isSessionOn.value) {
@@ -905,7 +915,8 @@ class JarvisConversationService : Service() {
                 userLocation = preferences.userLocation,
                 isTorchOn = app.phoneControlManager.isTorchOn,
                 language = preferences.language,
-                isSilentExecutionMode = preferences.isSilentExecutionMode
+                isSilentExecutionMode = preferences.isSilentExecutionMode,
+                kyraaMood = if (kyraaOn) com.jarvis.assistant.persona.KyraaMode.mood(applicationContext) else null
             )
             // Groq adds the voice and self-reference notes itself, because it shortens the prompt.
             val genderSection = if (com.jarvis.assistant.security.AiEngineStore(applicationContext).useGroq) {
@@ -922,8 +933,99 @@ class JarvisConversationService : Service() {
             val learnedTaskProfile = com.jarvis.assistant.memory.TaskBehaviorLearner.promptSection(applicationContext)
             val blueprintSection = "\n\n" + com.jarvis.assistant.selfaware.AppBlueprintProvider.getBlueprintSummary(applicationContext)
             basePrompt + learnedTaskProfile + policySection + genderSection + skillsSection +
-                blueprintSection + com.jarvis.assistant.activitylog.ActivityLog.get(applicationContext).promptSection()
+                blueprintSection + com.jarvis.assistant.activitylog.ActivityLog.get(applicationContext).promptSection() +
+                (if (kyraaOn) com.jarvis.assistant.persona.KyraaPrompt.closingReminder(com.jarvis.assistant.persona.KyraaMode.mood(applicationContext)) else "")
         }
+    }
+
+    // ---------------------------------------------------------------------
+    // Kyraa Mode: live switch between Jarvis and Kyraa
+    // ---------------------------------------------------------------------
+
+    private val kyraaOn: Boolean get() = com.jarvis.assistant.persona.KyraaMode.isActive(applicationContext)
+
+    @Volatile private var personaSwitchInFlight = false
+    @Volatile private var pendingPersonaGreeting: String? = null
+
+    /** Waits until the assistant has finished the sentence it is saying (up to 12 seconds), so a goodbye line is never cut off. */
+    private suspend fun awaitSpeechFinished() {
+        val start = System.currentTimeMillis()
+        var quietSince = 0L
+        kotlinx.coroutines.delay(900)
+        while (System.currentTimeMillis() - start < 12_000L) {
+            val speaking = _conversationState.value == ConversationState.SPEAKING ||
+                audioPlayer?.isPlaying() == true || audioPlayer?.hasQueuedAudio() == true
+            val now = System.currentTimeMillis()
+            if (speaking) {
+                quietSince = 0L
+            } else {
+                if (quietSince == 0L) quietSince = now
+                if (now - quietSince >= 700L) return
+            }
+            kotlinx.coroutines.delay(100)
+        }
+    }
+
+    /**
+     * Moves the live call to Kyraa ([toKyraa] true) or back to Jarvis. The voice session is restarted with the other
+     * personality, voice and prompt, and the new voice speaks first ("Mai aa gayi hun jaan, aap kaise ho?").
+     * With [waitForSpeech] the current sentence (Kyraa's goodbye) finishes before the switch.
+     */
+    private fun switchPersona(toKyraa: Boolean, waitForSpeech: Boolean) {
+        if (personaSwitchInFlight) return
+        if (kyraaOn == toKyraa) return
+        personaSwitchInFlight = true
+        serviceScope.launch(Dispatchers.Main) {
+            try {
+                if (waitForSpeech) {
+                    awaitSpeechFinished()
+                } else {
+                    audioPlayer?.flush()
+                    try { tts?.stop() } catch (_: Exception) {}
+                }
+                com.jarvis.assistant.persona.KyraaMode.setActive(applicationContext, toKyraa)
+                Log.i("JarvisService", "Persona switch: " + (if (toKyraa) "Jarvis -> Kyraa" else "Kyraa -> Jarvis"))
+                if (_isSessionOn.value) {
+                    pendingPersonaGreeting = com.jarvis.assistant.persona.KyraaPrompt.greetingEvent(toKyraa)
+                    stopActiveConversation()
+                    beginActiveConversation()
+                } else {
+                    pendingPersonaGreeting = null
+                }
+            } finally {
+                personaSwitchInFlight = false
+            }
+        }
+    }
+
+    /** Sends the greeting event to the freshly started session; retries briefly until the provider accepts it. */
+    private fun dispatchPendingPersonaGreeting() {
+        if (pendingPersonaGreeting == null) return
+        serviceScope.launch(Dispatchers.Main) {
+            var tries = 0
+            while (tries < 8) {
+                val greeting = pendingPersonaGreeting ?: return@launch
+                val session = liveWebSocket
+                if (session != null && session.sendClientContent(greeting)) {
+                    pendingPersonaGreeting = null
+                    return@launch
+                }
+                tries++
+                kotlinx.coroutines.delay(400)
+            }
+            pendingPersonaGreeting = null
+        }
+    }
+
+    /** True (and the switch is started) when what the user said is a request to talk to Kyraa. Works the instant the name is heard. */
+    private fun maybeSwitchToKyraaByVoice(spoken: String): Boolean {
+        if (personaSwitchInFlight || kyraaOn) return false
+        if (!com.jarvis.assistant.persona.KyraaMode.wantsKyraa(spoken)) return false
+        Log.i("JarvisService", "Heard a request for Kyraa: '" + spoken.take(80) + "'")
+        suppressAudioUntilTurnComplete = true
+        audioPlayer?.flush()
+        switchPersona(toKyraa = true, waitForSpeech = false)
+        return true
     }
 
     private fun beginActiveConversation(wakeTriggered: Boolean = false) {
@@ -1074,6 +1176,7 @@ class JarvisConversationService : Service() {
                                 // foreground service or provider handshake was starting.
                                 dispatchPendingAuthorizedVoiceCommand()
                                 dispatchNextPendingTextChatMessage()
+                                dispatchPendingPersonaGreeting()
                                 // Flush any speech chunks captured during the connection handshake
                                 serviceScope.launch(Dispatchers.Default) {
                                     while (!preConnectAudioQueue.isEmpty()) {
@@ -1269,6 +1372,7 @@ class JarvisConversationService : Service() {
                                 _liveAssistantResponse.value = ""
                                 setConversationState(ConversationState.LISTENING)
                             }
+                            if (isCurrentVoiceTurnAuthorized() && maybeSwitchToKyraaByVoice(userText)) return
                             if (isExplicitStandbyCommand(userText)) {
                                 Log.i("JarvisService", "Detected explicit background / standby command in user speech: '$userText'")
                                 minimizeToHomeScreen()
@@ -2626,6 +2730,36 @@ class JarvisConversationService : Service() {
                             else -> {
                                 result.put("success", false)
                                 result.put("message", "No custom model is active. Tell the user to add a custom model first.")
+                            }
+                        }
+                    }
+
+                    "switch_persona" -> {
+                        val target = args.optString("target", "").trim().lowercase(Locale.ROOT)
+                        when {
+                            target.startsWith("ky") || target.startsWith("ki") || target.startsWith("ka") -> {
+                                if (kyraaOn) {
+                                    result.put("success", true)
+                                    result.put("message", "Kyraa is already on the call.")
+                                } else {
+                                    switchPersona(toKyraa = true, waitForSpeech = false)
+                                    result.put("success", true)
+                                    result.put("message", "Switching to Kyraa now. Say nothing; Kyraa will greet the user.")
+                                }
+                            }
+                            target.startsWith("j") -> {
+                                if (!kyraaOn) {
+                                    result.put("success", true)
+                                    result.put("message", "Jarvis is already on the call.")
+                                } else {
+                                    switchPersona(toKyraa = false, waitForSpeech = true)
+                                    result.put("success", true)
+                                    result.put("message", "Switching back to Jarvis after your goodbye line. Say nothing more.")
+                                }
+                            }
+                            else -> {
+                                result.put("success", false)
+                                result.put("message", "Unknown target. Use 'kyraa' or 'jarvis'.")
                             }
                         }
                     }
@@ -4841,7 +4975,9 @@ class JarvisConversationService : Service() {
      */
     private suspend fun tryLocalAutomation(rawText: String): Boolean {
         val text = rawText.trim()
-        if (text.isEmpty() || automationHandledTurn || hasExecutedCommandInCurrentTurn) return false
+        if (text.isEmpty()) return false
+        if (maybeSwitchToKyraaByVoice(text)) return true
+        if (automationHandledTurn || hasExecutedCommandInCurrentTurn) return false
         val match = automationEngine.matchVoice(text) ?: return false
 
         if (ownerVoiceGateOn()) {

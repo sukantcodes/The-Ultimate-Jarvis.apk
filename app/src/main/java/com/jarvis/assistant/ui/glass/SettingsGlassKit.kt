@@ -24,7 +24,7 @@ object SettingsGlassKit {
 
     private val TARGETS = setOf(
         "ApiConnectionActivity", "CustomProviderEditorActivity", "FaceLockActivity", "HandsFreeActivity",
-        "KeyManagerActivity", "MayaModeActivity", "MoreThemeColoursActivity", "PersonaActivity",
+        "KeyManagerActivity", "MoreThemeColoursActivity", "PersonaActivity",
         "PrivacyShieldActivity", "ScreenUnlockActivity", "ToolSettingsActivity", "WorkRoutingActivity",
         "CrystalBackgroundActivity", "VoiceEnrollmentActivity", "SoftwareUpdatesActivity"
     )

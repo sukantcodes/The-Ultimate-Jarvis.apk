@@ -36,4 +36,6 @@
     <string name="dock_tab_voice">Voice</string>
     <string name="dock_tab_scan">Scan</string>
     <string name="dock_tab_updates">Updates</string>
+
+    <string name="kyraa_back">Back</string>
 </resources>

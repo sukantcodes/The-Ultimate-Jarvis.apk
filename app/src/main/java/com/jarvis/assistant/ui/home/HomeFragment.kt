@@ -219,8 +219,8 @@ class HomeFragment : Fragment() {
             startActivity(Intent(requireContext(), com.jarvis.assistant.ui.studyboard.StudyBoardActivity::class.java))
         }
 
-        binding.btnHomeMaya.setOnClickListener {
-            startActivity(Intent(requireContext(), com.jarvis.assistant.ui.settings.MayaModeActivity::class.java))
+        binding.btnHomeKyraa.setOnClickListener {
+            startActivity(Intent(requireContext(), com.jarvis.assistant.ui.kyraa.KyraaModeActivity::class.java))
         }
 
         // Weather Card Click -> Refresh or Request Permission

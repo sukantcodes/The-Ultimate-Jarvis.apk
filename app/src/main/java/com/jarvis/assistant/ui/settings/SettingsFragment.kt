@@ -73,9 +73,9 @@ class SettingsFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        // Secret Maya companion settings: long-press the Settings heading to open.
+        // Kyraa Mode shortcut: long-press the Settings heading to open.
         binding.tvSettingsTitle.setOnLongClickListener {
-            startActivity(Intent(requireContext(), MayaModeActivity::class.java))
+            startActivity(Intent(requireContext(), com.jarvis.assistant.ui.kyraa.KyraaModeActivity::class.java))
             true
         }
         setupProfileCard()

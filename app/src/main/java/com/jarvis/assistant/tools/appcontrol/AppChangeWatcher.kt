@@ -16,7 +16,7 @@ object AppChangeWatcher {
     /** Preference files that hold settings. Encrypted key storage, face data and order histories are left out on purpose. */
     val WATCHED_FILES: List<String> = listOf(
         "jarvis_prefs", "tool_permissions", "jarvis_providers", "jarvis_chatbox_preferences", "jarvis_chatbox_tools",
-        "jarvis_ai_engine", "jarvis_voice_prefs", "jarvis_voice_mode", "jarvis_voice_gender", "jarvis_maya_mode",
+        "jarvis_ai_engine", "jarvis_voice_prefs", "jarvis_voice_mode", "jarvis_voice_gender", "jarvis_kyraa_mode",
         "jarvis_noise_cancel", "jarvis_alert_settings", "jarvis_message_alerts", "jarvis_auto_sleep",
         "jarvis_activity_log_settings", "jarvis_clock", "jarvis_token_mode_preferences", "tts_engine_settings", "jarvis_skills"
     )

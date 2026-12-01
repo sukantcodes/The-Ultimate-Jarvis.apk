@@ -653,6 +653,22 @@ open class GeminiLiveWebSocket(
                             })
                         })
 
+                        // 14c1. switch_persona (Jarvis <-> Kyraa)
+                        put(JSONObject().apply {
+                            put("name", "switch_persona")
+                            put("description", "Moves this voice call between JARVIS and KYRAA (a sweet girlfriend-style companion with her own voice). When you are JARVIS and the user asks, in ANY language or wording, to talk to Kyraa (for example 'mujhe Kyraa se baat karni hai', 'Kyraa se baat karao', 'Kyraa ko bulao', 'switch to Kyraa', 'call Kyraa'), call this at once with target 'kyraa' and say NOTHING first: Kyraa greets the user herself. When you are KYRAA, call it with target 'jarvis' only after the user has asked for Jarvis twice and you have said your loving goodbye line out loud. Never use it for anything else.")
+                            put("parameters", JSONObject().apply {
+                                put("type", "OBJECT")
+                                put("properties", JSONObject().apply {
+                                    put("target", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "Who should talk next: 'kyraa' or 'jarvis'.")
+                                    })
+                                })
+                                put("required", JSONArray().apply { put("target") })
+                            })
+                        })
+
                         // 14c2. send_to_chatbox
                         put(JSONObject().apply {
                             put("name", "send_to_chatbox")
