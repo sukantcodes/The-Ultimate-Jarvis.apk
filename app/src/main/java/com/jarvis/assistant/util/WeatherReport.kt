@@ -50,7 +50,8 @@ data class AirQuality(
     val o3: Double,
     val no2: Double,
     val so2: Double,
-    val co: Double
+    val co: Double,
+    val trend: List<Int> = emptyList()   // hourly US AQI for the next ~24h
 )
 
 data class WeatherReport(
@@ -76,7 +77,8 @@ data class WeatherReport(
     val sunset: LocalDateTime?,
     val hourly: List<HourPoint>,
     val daily: List<DayPoint>,
-    val air: AirQuality?
+    val air: AirQuality?,
+    val nowcast: List<Double> = emptyList()   // 15-minute precipitation (mm) for the next ~6h
 ) {
     val sky: Sky get() = WeatherText.sky(code)
     val today: DayPoint? get() = daily.firstOrNull()
@@ -158,7 +160,7 @@ object WeatherText {
     fun moonIllumination(p: Double) = ((1 - cos(2 * Math.PI * p)) / 2 * 100).roundToInt()
 
     /** Jarvis extras: scored lifestyle insights, 0..100 where higher is better. */
-    data class Insight(val title: String, val score: Int, val verdict: String)
+    data class Insight(val title: String, val emoji: String, val score: Int, val verdict: String, val note: String)
 
     fun insights(r: WeatherReport): List<Insight> {
         val rainSoon = r.hourly.take(6).maxOfOrNull { it.precipProb } ?: 0
@@ -171,10 +173,29 @@ object WeatherText {
         val drive = (100 - (10 - r.visibilityKm).coerceAtLeast(0.0) * 8 - rainSoon * 0.4 - if (r.sky == Sky.STORM) 30 else 0).roundToInt().coerceIn(0, 100)
         fun v(s: Int) = when { s >= 75 -> "Great"; s >= 50 -> "Okay"; s >= 25 -> "Poor"; else -> "Avoid" }
         return listOf(
-            Insight("Running", run, v(run)), Insight("Driving", drive, v(drive)),
-            Insight("Car wash", car, v(car)), Insight("Drying clothes", laundry, v(laundry)),
-            Insight("Stargazing", stars, if (r.isDay) "After dark" else v(stars))
+            Insight("Running", "\uD83C\uDFC3", run, v(run), "Based on comfort (${r.feels.roundToInt()}\u00B0 feels-like), air quality, wind and rain chance in the next hours."),
+            Insight("Driving", "\uD83D\uDE97", drive, v(drive), "Based on visibility (${"%.1f".format(r.visibilityKm)} km), rain chance and storms."),
+            Insight("Car wash", "\uD83E\uDDFD", car, v(car), "Looks at rain chance today and tomorrow so the shine lasts."),
+            Insight("Drying clothes", "\uD83D\uDC55", laundry, v(laundry), "Low humidity (${r.humidity}%), wind and no rain dry clothes fastest."),
+            Insight("Stargazing", "\u2728", stars, if (r.isDay) "After dark" else v(stars), "Cloud cover (${r.cloudCover}%) and moon brightness decide how many stars you see.")
         )
+    }
+
+    fun aqiAdvice(aqi: Int): Pair<String, String> = when {
+        aqi <= 50 -> "Air is clean. Enjoy outdoor activities." to "No special precautions."
+        aqi <= 100 -> "Air quality is acceptable for most people." to "Unusually sensitive people should reduce long, heavy outdoor exertion."
+        aqi <= 150 -> "Fine for most, but prolonged outdoor effort may irritate." to "Asthma, heart or lung conditions, children and elders: take it easy outside."
+        aqi <= 200 -> "Everyone may feel effects. Cut down strenuous outdoor activity." to "Sensitive groups should stay indoors and keep medication handy."
+        aqi <= 300 -> "Health warning: avoid outdoor exercise and wear an N95 mask outside." to "Stay indoors with windows closed and an air purifier running."
+        else -> "Hazardous air. Stay indoors." to "Avoid all outdoor exertion; seek clean indoor air."
+    }
+
+    fun nextPhaseDates(from: LocalDate): Pair<LocalDate, LocalDate> {
+        val synodic = 29.530588853
+        val p = moonPhase(from)
+        val toFull = ((0.5 - p + 1) % 1.0) * synodic
+        val toNew = ((1.0 - p) % 1.0) * synodic
+        return from.plusDays(toFull.roundToInt().toLong()) to from.plusDays(toNew.roundToInt().toLong())
     }
 
     /** What to wear / bring, plus a one-line Jarvis briefing. */
@@ -240,12 +261,13 @@ object WeatherRepository {
             "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
                 "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m" +
                 "&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,is_day,visibility,dew_point_2m,uv_index" +
+                "&minutely_15=precipitation&forecast_minutely_15=24" +
                 "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_sum,precipitation_probability_max,wind_speed_10m_max" +
                 "&forecast_days=10&timezone=auto"
         ) ?: return@withContext null
         val aqJson = get(
             "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=$lat&longitude=$lon" +
-                "&current=us_aqi,pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone&timezone=auto"
+                "&current=us_aqi,pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone&hourly=us_aqi&forecast_days=2&timezone=auto"
         )
         try {
             val c = fc.getJSONObject("current")
@@ -280,13 +302,24 @@ object WeatherRepository {
                     dly.getJSONArray("sunset").optString(i, "").takeIf { it.isNotEmpty() }?.let { LocalDateTime.parse(it, ISO) }
                 )
             }
+            val trend: List<Int> = try {
+                val ah = aqJson?.optJSONObject("hourly")
+                val at = ah?.optJSONArray("time"); val av = ah?.optJSONArray("us_aqi")
+                if (at == null || av == null) emptyList() else {
+                    val from = (0 until at.length()).indexOfLast { !LocalDateTime.parse(at.getString(it), ISO).isAfter(now) }.coerceAtLeast(0)
+                    (from until minOf(from + 24, av.length())).map { av.i(it) }
+                }
+            } catch (e: Exception) { emptyList() }
             val air = aqJson?.optJSONObject("current")?.let { a ->
                 AirQuality(
                     a.optInt("us_aqi", 0), a.optDouble("pm2_5", 0.0), a.optDouble("pm10", 0.0),
                     a.optDouble("ozone", 0.0), a.optDouble("nitrogen_dioxide", 0.0),
-                    a.optDouble("sulphur_dioxide", 0.0), a.optDouble("carbon_monoxide", 0.0)
+                    a.optDouble("sulphur_dioxide", 0.0), a.optDouble("carbon_monoxide", 0.0), trend
                 )
             }
+            val nowcast: List<Double> = try {
+                fc.optJSONObject("minutely_15")?.optJSONArray("precipitation")?.let { a -> (0 until a.length()).map { a.d(it) } } ?: emptyList()
+            } catch (e: Exception) { emptyList() }
             WeatherReport(
                 city, lat, lon, now,
                 c.getDouble("temperature_2m"), c.getDouble("apparent_temperature"), c.getInt("weather_code"),
@@ -294,7 +327,7 @@ object WeatherRepository {
                 c.optDouble("wind_speed_10m", 0.0), c.optDouble("wind_gusts_10m", 0.0), c.optInt("wind_direction_10m", 0),
                 c.optInt("cloud_cover", 0), vis, uvNow,
                 c.optDouble("precipitation", 0.0), days.firstOrNull()?.sunrise, days.firstOrNull()?.sunset,
-                upcoming, days, air
+                upcoming, days, air, nowcast
             )
         } catch (e: Exception) {
             Log.e(TAG, "Parse failed: ${e.message}"); null
