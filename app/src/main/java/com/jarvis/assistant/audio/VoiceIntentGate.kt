@@ -25,6 +25,29 @@ object VoiceIntentGate {
         RegexOption.IGNORE_CASE
     )
 
+    /**
+     * Greetings that may wake an assistant that is asleep in standby. Deliberately narrower than the prefixes
+     * accepted for commands: "ok", "okay", "hi", "sun" and a bare name are common in ordinary speech and in
+     * classrooms, so they never wake a sleeping assistant.
+     */
+    private const val STANDBY_GREETINGS = "hey|hello|suno|sunno|हे|हेलो|हैलो|सुनो"
+
+    private val standbyJarvisPrefix = Regex(
+        "^(?:$STANDBY_GREETINGS)\\s+(?:$JARVIS_NAMES)(?:[,.!?;:।]|\\s|$)",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val standbyKyraaPrefix = Regex(
+        "^(?:$STANDBY_GREETINGS)\\s+(?:$KYRAA_NAMES)(?:[,.!?;:।]|\\s|$)",
+        RegexOption.IGNORE_CASE
+    )
+
+    /** True only for "hey / hello / suno" followed by Jarvis or Kyraa at the start of the utterance. */
+    fun hasStandbyWakePrefix(text: String): Boolean {
+        val t = normalize(text)
+        return standbyJarvisPrefix.containsMatchIn(t) || standbyKyraaPrefix.containsMatchIn(t)
+    }
+
     /** Who is being called at the start of an utterance. */
     enum class WakeTarget { JARVIS, KYRAA }
 

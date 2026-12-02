@@ -52,6 +52,16 @@ class JarvisWakeWordGrammarTest {
     }
 
     @Test
+    fun everyday_words_and_a_bare_name_do_not_wake_a_sleeping_assistant() {
+        listOf("jarvis", "ok jarvis", "okay jarvis", "hi jarvis", "sun jarvis", "wake up jarvis", "jarvis jarvis", "okay kai ra", "hi kyraa").forEach {
+            assertFalse(it, JarvisWakeWordGrammar.isValidFinalPhrase(it))
+        }
+        listOf("hey jarvis", "hello jarvis", "suno jarvis", "hey kyraa", "hello kai ra", "suno kai rah").forEach {
+            assertTrue(it, JarvisWakeWordGrammar.isValidFinalPhrase(it))
+        }
+    }
+
+    @Test
     fun kyraaIsWokenWithAGreetingOnly() {
         assertTrue(JarvisWakeWordGrammar.isValidFinalPhrase("hey kyraa"))
         assertTrue(JarvisWakeWordGrammar.isValidFinalPhrase("hello kira"))

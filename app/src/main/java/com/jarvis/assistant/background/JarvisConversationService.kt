@@ -4272,32 +4272,35 @@ class JarvisConversationService : Service() {
             val json = JSONObject(hypothesisJson)
             val resultArr = json.optJSONArray("result") ?: return
             if (resultArr.length() == 0) return
-            var confidenceTotal = 0.0
+            val grammar = com.jarvis.assistant.audio.JarvisWakeWordGrammar
             val words = mutableListOf<String>()
-            val confidenceByWord = mutableMapOf<String, Double>()
+            val wordConfidences = mutableListOf<Double>()
+            val wordStarts = mutableListOf<Double>()
+            val wordEnds = mutableListOf<Double>()
             var leadingUnknownCount = 0
             var totalUnknownCount = 0
             for (i in 0 until resultArr.length()) {
                 val item = resultArr.getJSONObject(i)
                 val word = item.optString("word", "").trim().lowercase(Locale.ROOT)
-                val confidence = item.optDouble("conf", 0.0)
-                if (word == com.jarvis.assistant.audio.JarvisWakeWordGrammar.UNKNOWN_TOKEN) {
+                if (word == grammar.UNKNOWN_TOKEN) {
                     totalUnknownCount++
                     if (words.isEmpty()) leadingUnknownCount++
                 } else if (word.isNotBlank()) {
                     words += word
-                    confidenceTotal += confidence
-                    confidenceByWord[word] = maxOf(confidenceByWord[word] ?: 0.0, confidence)
+                    wordConfidences += item.optDouble("conf", 0.0)
+                    wordStarts += item.optDouble("start", 0.0)
+                    wordEnds += item.optDouble("end", 0.0)
                 }
             }
             if (words.isEmpty()) return
             val transcript = words.joinToString(" ")
-            val averageConfidence = confidenceTotal / words.size
-            val duration = resultArr.getJSONObject(resultArr.length() - 1).optDouble("end", 0.0) -
-                resultArr.getJSONObject(0).optDouble("start", 0.0)
+            // Whole-segment figures are used only for the opt-in ambient context below.
+            val averageConfidence = wordConfidences.average()
+            val duration = wordEnds.last() - wordStarts.first()
             val ambientEnabled = preferences.isAmbientContextEnabled
-            val addressed = com.jarvis.assistant.audio.VoiceIntentGate.hasWakePrefix(transcript)
-            val strictWake = com.jarvis.assistant.audio.JarvisWakeWordGrammar.isValidFinalPhrase(transcript)
+            // Only "hey / hello / suno" + a name addresses a sleeping assistant. "ok", "hi", a bare name etc. do not.
+            val addressed = com.jarvis.assistant.audio.VoiceIntentGate.hasStandbyWakePrefix(transcript)
+            val strictWake = grammar.isValidFinalPhrase(transcript)
 
             if (!addressed && ambientEnabled) {
                 if (averageConfidence >= 0.62 && words.size >= 2 && duration in 0.45..15.0 && transcript.length in 8..280) {
@@ -4314,17 +4317,27 @@ class JarvisConversationService : Service() {
             }
 
             if (!addressed && !( !ambientEnabled && strictWake)) return
-            val jarvisConfidence = com.jarvis.assistant.audio.JarvisWakeWordGrammar.nameWords
-                .maxOfOrNull { confidenceByWord[it] ?: 0.0 } ?: 0.0
+            // Judge the wake phrase itself: every word up to and including the name that was called.
+            val nameStart = words.indexOfFirst { it in grammar.nameWords }
+            if (nameStart < 0) return
+            var nameEnd = nameStart
+            while (nameEnd + 1 < words.size && words[nameEnd + 1] in grammar.kyraaSpacedTokens) nameEnd++
+            val wakeConfidences = wordConfidences.subList(0, nameEnd + 1)
+            val nameConfidence = wordConfidences.subList(nameStart, nameEnd + 1).minOrNull() ?: 0.0
+            val kyraaCalled = grammar.isKyraaWord(words[nameStart])
             val mediaPlaying = com.jarvis.assistant.audio.WakeMediaState.isOtherAudioPlaying(applicationContext)
             val verdict = com.jarvis.assistant.audio.WakeGuardPolicy.evaluate(
                 com.jarvis.assistant.audio.WakeGuardPolicy.Heard(
                     words = words,
-                    jarvisConfidence = jarvisConfidence,
-                    averageConfidence = averageConfidence,
+                    nameConfidence = nameConfidence,
+                    averageConfidence = wakeConfidences.average(),
+                    minWordConfidence = wakeConfidences.minOrNull() ?: 0.0,
+                    durationSeconds = wordEnds[nameEnd] - wordStarts.first(),
                     leadingUnknownCount = leadingUnknownCount,
                     totalUnknownCount = totalUnknownCount,
-                    strictWakePhrase = strictWake
+                    // In opt-in ambient mode a spoken request may follow the call, so "hey jarvis <request>" is allowed.
+                    strictWakePhrase = strictWake || (ambientEnabled && addressed),
+                    kyraa = kyraaCalled
                 ),
                 mediaPlaying = mediaPlaying
             )
@@ -4333,7 +4346,7 @@ class JarvisConversationService : Service() {
                 return
             }
 
-            if (ownerVoiceGateOn()) {
+            if (standbyOwnerGateOn()) {
                 val speaker = json.optJSONArray("spk")
                 if (speaker == null || speaker.length() == 0) return
                 val vector = FloatArray(speaker.length()) { i -> speaker.getDouble(i).toFloat() }
@@ -4358,7 +4371,7 @@ class JarvisConversationService : Service() {
         }
     }
 
-    /** A strict grammar phrase such as "wake up jarvis" or "sun jarvis" has no regex prefix; the name in it still says who was called. */
+    /** A strict grammar phrase has no regex prefix when the name was heard as a sound-alike; the name in it still says who was called. */
     private fun wakeTargetFromNames(words: List<String>): com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget? {
         val grammar = com.jarvis.assistant.audio.JarvisWakeWordGrammar
         val name = words.firstOrNull { it in grammar.nameWords } ?: return null
@@ -5309,6 +5322,14 @@ class JarvisConversationService : Service() {
         if (preferences.apiKey.trim().isNotBlank()) return false
         return preferences.isOwnerVoiceEnabled && preferences.hasOwnerVoiceProfile() && voiceModeStore.ownerOnly
     }
+
+    /**
+     * Standby wake check. ownerVoiceGateOn() is off whenever an AI Studio key is set, which left the standby wake open to
+     * anyone's voice (a teacher, family). Once the owner has enrolled a voice profile and turned Owner Voice on, the sleeping
+     * assistant wakes only for that voice, whatever AI provider is configured.
+     */
+    private fun standbyOwnerGateOn(): Boolean =
+        ownerVoiceGateOn() || (preferences.isOwnerVoiceEnabled && preferences.hasOwnerVoiceProfile())
 
     @Volatile private var phoneStatePermissionAsked = false
 

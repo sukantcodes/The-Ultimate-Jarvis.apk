@@ -10,96 +10,128 @@ import org.junit.Test
 class WakeGuardPolicyTest {
     private fun heard(
         words: List<String> = listOf("hey", "jarvis"),
-        jarvis: Double = 0.95,
+        name: Double = 0.95,
         average: Double = 0.95,
+        minWord: Double = 0.90,
+        seconds: Double = 1.0,
         leadingUnknown: Int = 0,
         totalUnknown: Int = 0,
-        strict: Boolean = true
-    ) = Heard(words, jarvis, average, leadingUnknown, totalUnknown, strict)
+        strict: Boolean = true,
+        kyraa: Boolean = false
+    ) = Heard(words, name, average, minWord, seconds, leadingUnknown, totalUnknown, strict, kyraa)
+
+    private fun kyraaHeard(
+        name: Double = 0.95,
+        average: Double = 0.95,
+        minWord: Double = 0.90,
+        seconds: Double = 1.3,
+        totalUnknown: Int = 0
+    ) = heard(
+        words = listOf("hey", "kai", "ra"),
+        name = name,
+        average = average,
+        minWord = minWord,
+        seconds = seconds,
+        totalUnknown = totalUnknown,
+        kyraa = true
+    )
 
     @Test
-    fun acceptsCleanWakePhraseWhenNothingIsPlaying() {
+    fun acceptsCleanJarvisCallWhenNothingIsPlaying() {
         assertEquals(Verdict.ACCEPT, WakeGuardPolicy.evaluate(heard(), mediaPlaying = false))
     }
 
     @Test
-    fun rejectsLowConfidenceWhenNothingIsPlaying() {
+    fun acceptsCleanKyraaCall() {
+        assertEquals(Verdict.ACCEPT, WakeGuardPolicy.evaluate(kyraaHeard(), mediaPlaying = false))
+    }
+
+    @Test
+    fun rejectsLowConfidenceJarvis() {
+        assertEquals(Verdict.REJECT_LOW_CONFIDENCE, WakeGuardPolicy.evaluate(heard(name = 0.70), false))
+        assertEquals(Verdict.REJECT_LOW_CONFIDENCE, WakeGuardPolicy.evaluate(heard(average = 0.70), false))
+        assertEquals(Verdict.REJECT_LOW_CONFIDENCE, WakeGuardPolicy.evaluate(heard(minWord = 0.50), false))
+    }
+
+    @Test
+    fun oneDoubtfulWordIsEnoughToReject() {
+        assertEquals(Verdict.REJECT_LOW_CONFIDENCE, WakeGuardPolicy.evaluate(heard(minWord = 0.55), false))
+    }
+
+    @Test
+    fun kyraaIsHeldToAStricterBarThanJarvis() {
+        // 0.82 is good enough for Jarvis but not for Kyraa.
+        assertEquals(Verdict.ACCEPT, WakeGuardPolicy.evaluate(heard(name = 0.82, average = 0.82, minWord = 0.65), false))
         assertEquals(
             Verdict.REJECT_LOW_CONFIDENCE,
-            WakeGuardPolicy.evaluate(heard(jarvis = 0.60), mediaPlaying = false)
-        )
-        assertEquals(
-            Verdict.REJECT_LOW_CONFIDENCE,
-            WakeGuardPolicy.evaluate(heard(average = 0.60), mediaPlaying = false)
+            WakeGuardPolicy.evaluate(kyraaHeard(name = 0.82, average = 0.82, minWord = 0.65), false)
         )
     }
 
     @Test
-    fun singleWordNeedsHigherAverageConfidence() {
-        val single = heard(words = listOf("jarvis"), jarvis = 0.72, average = 0.72)
-        assertEquals(Verdict.REJECT_LOW_CONFIDENCE, WakeGuardPolicy.evaluate(single, mediaPlaying = false))
-        val strongSingle = heard(words = listOf("jarvis"), jarvis = 0.80, average = 0.80)
-        assertEquals(Verdict.ACCEPT, WakeGuardPolicy.evaluate(strongSingle, mediaPlaying = false))
+    fun kyraaAllowsAtMostOneTrailingUnknownWord() {
+        assertEquals(Verdict.ACCEPT, WakeGuardPolicy.evaluate(kyraaHeard(totalUnknown = 1), false))
+        assertEquals(Verdict.REJECT_TOO_MUCH_NOISE, WakeGuardPolicy.evaluate(kyraaHeard(totalUnknown = 2), false))
+    }
+
+    @Test
+    fun jarvisAllowsAtMostTwoTrailingUnknownWords() {
+        assertEquals(Verdict.ACCEPT, WakeGuardPolicy.evaluate(heard(totalUnknown = 2), false))
+        assertEquals(Verdict.REJECT_TOO_MUCH_NOISE, WakeGuardPolicy.evaluate(heard(totalUnknown = 3), false))
     }
 
     @Test
     fun rejectsSpeechThatLeadsIntoTheWakeWord() {
-        val midSentence = heard(words = listOf("jarvis"), leadingUnknown = 2, totalUnknown = 2)
-        assertEquals(Verdict.REJECT_LEADING_NOISE, WakeGuardPolicy.evaluate(midSentence, mediaPlaying = false))
+        val midSentence = heard(leadingUnknown = 2, totalUnknown = 2)
+        assertEquals(Verdict.REJECT_LEADING_NOISE, WakeGuardPolicy.evaluate(midSentence, false))
     }
 
     @Test
-    fun allowsTrailingUnknownWordsWhenNothingIsPlaying() {
-        val trailing = heard(totalUnknown = 2)
-        assertEquals(Verdict.ACCEPT, WakeGuardPolicy.evaluate(trailing, mediaPlaying = false))
+    fun rejectsAnythingThatIsNotExactlyAWakePhrase() {
+        assertEquals(Verdict.REJECT_NOT_A_WAKE_PHRASE, WakeGuardPolicy.evaluate(heard(strict = false), false))
+    }
+
+    @Test
+    fun rejectsCallsThatAreTooLongOrTooShort() {
+        assertEquals(Verdict.REJECT_BAD_TIMING, WakeGuardPolicy.evaluate(heard(seconds = 3.5), false))
+        assertEquals(Verdict.REJECT_BAD_TIMING, WakeGuardPolicy.evaluate(heard(seconds = 0.1), false))
+        assertEquals(Verdict.REJECT_BAD_TIMING, WakeGuardPolicy.evaluate(kyraaHeard(seconds = 3.4), false))
     }
 
     @Test
     fun whileMediaPlaysOnlyACleanVeryConfidentWakePhraseIsAccepted() {
         assertEquals(Verdict.ACCEPT, WakeGuardPolicy.evaluate(heard(), mediaPlaying = true))
+        assertEquals(Verdict.REJECT_MEDIA_PLAYING, WakeGuardPolicy.evaluate(heard(totalUnknown = 1), true))
+        assertEquals(Verdict.REJECT_MEDIA_PLAYING, WakeGuardPolicy.evaluate(heard(name = 0.85), true))
+        assertEquals(Verdict.REJECT_MEDIA_PLAYING, WakeGuardPolicy.evaluate(heard(average = 0.80), true))
+        assertEquals(Verdict.REJECT_MEDIA_PLAYING, WakeGuardPolicy.evaluate(heard(minWord = 0.70), true))
         assertEquals(
             Verdict.REJECT_MEDIA_PLAYING,
-            WakeGuardPolicy.evaluate(heard(totalUnknown = 1), mediaPlaying = true)
-        )
-        assertEquals(
-            Verdict.REJECT_MEDIA_PLAYING,
-            WakeGuardPolicy.evaluate(heard(strict = false), mediaPlaying = true)
-        )
-        assertEquals(
-            Verdict.REJECT_MEDIA_PLAYING,
-            WakeGuardPolicy.evaluate(heard(jarvis = 0.85), mediaPlaying = true)
-        )
-        assertEquals(
-            Verdict.REJECT_MEDIA_PLAYING,
-            WakeGuardPolicy.evaluate(heard(average = 0.80), mediaPlaying = true)
-        )
-        assertEquals(
-            Verdict.REJECT_MEDIA_PLAYING,
-            WakeGuardPolicy.evaluate(
-                heard(words = listOf("a", "b", "c", "jarvis")),
-                mediaPlaying = true
-            )
+            WakeGuardPolicy.evaluate(heard(words = listOf("a", "b", "c", "jarvis")), true)
         )
     }
 
     @Test
     fun emptyWordsAreRejected() {
-        assertEquals(
-            Verdict.REJECT_LOW_CONFIDENCE,
-            WakeGuardPolicy.evaluate(heard(words = emptyList()), mediaPlaying = false)
-        )
+        assertEquals(Verdict.REJECT_LOW_CONFIDENCE, WakeGuardPolicy.evaluate(heard(words = emptyList()), false))
     }
 
     @Test
-    fun recognizerFinalTextNeedsAWakePrefix() {
-        assertFalse(WakeGuardPolicy.acceptRecognizerFinalText("open youtube", mediaPlaying = false))
-        assertFalse(WakeGuardPolicy.acceptRecognizerFinalText("he said jarvis is ready", mediaPlaying = false))
-        assertTrue(WakeGuardPolicy.acceptRecognizerFinalText("hey jarvis open youtube", mediaPlaying = false))
+    fun recognizerFinalTextNeedsHeyHelloOrSunoPlusName() {
+        assertTrue(WakeGuardPolicy.acceptRecognizerFinalText("hey jarvis open youtube", false))
+        assertTrue(WakeGuardPolicy.acceptRecognizerFinalText("Hello Jarvis", false))
+        assertTrue(WakeGuardPolicy.acceptRecognizerFinalText("suno jarvis", false))
+        assertTrue(WakeGuardPolicy.acceptRecognizerFinalText("hey kai-raa", false))
+        assertFalse(WakeGuardPolicy.acceptRecognizerFinalText("jarvis open youtube", false))
+        assertFalse(WakeGuardPolicy.acceptRecognizerFinalText("okay jarvis", false))
+        assertFalse(WakeGuardPolicy.acceptRecognizerFinalText("hi jarvis", false))
+        assertFalse(WakeGuardPolicy.acceptRecognizerFinalText("he said hey jarvis is ready", false))
+        assertFalse(WakeGuardPolicy.acceptRecognizerFinalText("open youtube", false))
     }
 
     @Test
     fun recognizerFinalTextMustBeWakeOnlyWhileMediaPlays() {
-        assertTrue(WakeGuardPolicy.acceptRecognizerFinalText("hey jarvis", mediaPlaying = true))
-        assertFalse(WakeGuardPolicy.acceptRecognizerFinalText("hey jarvis open youtube", mediaPlaying = true))
+        assertTrue(WakeGuardPolicy.acceptRecognizerFinalText("hey jarvis", true))
+        assertFalse(WakeGuardPolicy.acceptRecognizerFinalText("hey jarvis open youtube", true))
     }
 }

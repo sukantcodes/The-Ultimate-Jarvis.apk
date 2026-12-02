@@ -76,6 +76,16 @@ class VoiceIntentGateTest {
     }
 
     @Test
+    fun onlyHeyHelloOrSunoPlusANameWakesASleepingAssistant() {
+        listOf("Hey Jarvis", "hello jarvis", "Suno Jarvis", "सुनो जार्विस", "Hey Kai-raa", "hello kyraa", "Suno Kai ra").forEach {
+            assertTrue(it, VoiceIntentGate.hasStandbyWakePrefix(it))
+        }
+        listOf("Jarvis", "okay jarvis", "ok jarvis", "hi jarvis", "sun jarvis", "wake up jarvis", "Kyraa", "ok kyraa", "hi kyraa", "what is force").forEach {
+            assertFalse(it, VoiceIntentGate.hasStandbyWakePrefix(it))
+        }
+    }
+
+    @Test
     fun kyraaIsNotWokenByHerBareNameOrByAMentionInASentence() {
         assertFalse(VoiceIntentGate.hasWakePrefix("Kyraa"))
         assertFalse(VoiceIntentGate.hasWakePrefix("I told hello kyraa about it"))
