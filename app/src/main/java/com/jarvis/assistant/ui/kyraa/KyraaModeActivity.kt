@@ -44,9 +44,11 @@ class KyraaModeActivity : AppCompatActivity(), JarvisOwnsTheme {
     private val plum = 0xFF4A1235.toInt()
     private val plumSoft = 0xFF8B3E6A.toInt()
     private val gold = 0xFFFFE08A.toInt()
-    private val glass = 0x2EFFFFFF
-    private val glassEdge = 0x66FFFFFF
-    private val solid = 0xF7FFFFFF.toInt()
+    private val card = 0xFFFFFFFF.toInt()
+    private val cardEdge = 0xFFFFC2DD.toInt()
+    private val pink = 0xFFFF2E7E.toInt()
+    private val pinkSoft = 0xFFFFE3EF.toInt()
+    private val violet = 0xFF5B3FD6.toInt()
     private var entered = false
 
     private lateinit var logo: KyraaLogoView
@@ -118,7 +120,7 @@ class KyraaModeActivity : AppCompatActivity(), JarvisOwnsTheme {
     /** A white ripple that follows the card's rounded corners. */
     private fun ripple(v: View, radius: Float) {
         val mask = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dpf(radius) }
-        v.foreground = RippleDrawable(ColorStateList.valueOf(0x44FFFFFF), null, mask)
+        v.foreground = RippleDrawable(ColorStateList.valueOf(0x33FF2E7E), null, mask)
         v.isClickable = true
         v.isFocusable = true
     }
@@ -166,10 +168,8 @@ class KyraaModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         val back = ImageView(this).apply {
             setImageResource(R.drawable.ic_kyraa_back)
             scaleType = ImageView.ScaleType.CENTER
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0x66FFFFFF, 0x26FFFFFF)).apply {
-                shape = GradientDrawable.OVAL
-                setStroke(dp(1), 0x99FFFFFF.toInt())
-            }
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(card) }
+            imageTintList = ColorStateList.valueOf(pink)
             contentDescription = getString(R.string.kyraa_back)
             setOnClickListener { finish() }
         }
@@ -188,21 +188,15 @@ class KyraaModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(18), dp(22), dp(18), dp(24))
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0x40FFFFFF, 0x1FFFFFFF, 0x33FFFFFF)).apply {
-                cornerRadius = dpf(34f)
-                setStroke(dp(1), 0x88FFFFFF.toInt())
-            }
+            background = shape(card, cardEdge, 34f, 2)
         }
         lift(hero, 8)
-        hero.addView(text("🌸  💖  🦋  💖  🌸", 18f, white, JarvisFonts.displayMedium).apply { gravity = Gravity.CENTER })
+        hero.addView(text("🌸  💖  🦋  💖  🌸", 18f, plum, JarvisFonts.displayMedium).apply { gravity = Gravity.CENTER })
         logo = KyraaLogoView(this)
         hero.addView(logo, LinearLayout.LayoutParams(dp(210), dp(210)).apply { topMargin = dp(4) })
-        hero.addView(text("Kyraa", 40f, white, JarvisFonts.serifSemibold).apply {
-            setPadding(0, dp(4), 0, 0)
-            setShadowLayer(dpf(8f), 0f, dpf(2f), 0x66A0125F)
-        })
-        hero.addView(text("said “kai-raa”  🎀", 11.5f, gold, JarvisFonts.hudMedium, 0.14f).apply { setPadding(0, dp(8), 0, 0) })
-        hero.addView(text("Sweet. Caring. Always on your side. 💕", 14f, softWhite, JarvisFonts.roundMedium).apply {
+        hero.addView(text("Kyraa", 40f, plum, JarvisFonts.serifSemibold).apply { setPadding(0, dp(4), 0, 0) })
+        hero.addView(text("said “kai-raa”  🎀", 11.5f, pink, JarvisFonts.hudBold, 0.14f).apply { setPadding(0, dp(8), 0, 0) })
+        hero.addView(text("Sweet. Caring. Always on your side. 💕", 14f, plumSoft, JarvisFonts.roundMedium).apply {
             gravity = Gravity.CENTER; setPadding(0, dp(10), 0, 0)
         })
         statusChip = text("", 11.5f, white, JarvisFonts.hudBold, 0.12f).apply { setPadding(dp(16), dp(9), dp(16), dp(9)) }
@@ -223,7 +217,7 @@ class KyraaModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         callButton.addView(callIcon, LinearLayout.LayoutParams(dp(50), dp(50)))
         val callCopy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, dp(8), 0) }
         callTitle = text("", 18f, white, JarvisFonts.roundBold, 0.02f)
-        callSub = text("", 11.5f, 0xF2FFFFFF.toInt(), JarvisFonts.roundMedium).apply { setPadding(0, dp(4), 0, 0) }
+        callSub = text("", 11.5f, white, JarvisFonts.roundMedium).apply { setPadding(0, dp(4), 0, 0) }
         callCopy.addView(callTitle)
         callCopy.addView(callSub)
         callButton.addView(callCopy, LinearLayout.LayoutParams(0, -2, 1f))
@@ -242,14 +236,14 @@ class KyraaModeActivity : AppCompatActivity(), JarvisOwnsTheme {
                 setPadding(dp(14), dp(14), dp(16), dp(14))
                 setOnClickListener { chooseMood(mood, it) }
             }
-            val badge = text(moodGlyph[mood] ?: "💗", 24f, white, JarvisFonts.displayMedium).apply {
+            val badge = text(moodGlyph[mood] ?: "💗", 24f, plum, JarvisFonts.displayMedium).apply {
                 gravity = Gravity.CENTER
-                background = shape(0x40FFFFFF, 0x55FFFFFF, 16f)
+                background = shape(pinkSoft, cardEdge, 16f)
             }
             box.addView(badge, LinearLayout.LayoutParams(dp(50), dp(50)))
             val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, dp(10), 0) }
-            val title = text(mood.title, 15.5f, white, JarvisFonts.roundSemibold)
-            val blurb = text(mood.blurb, 12.5f, softWhite, JarvisFonts.roundRegular).apply { setPadding(0, dp(5), 0, 0) }
+            val title = text(mood.title, 15.5f, plum, JarvisFonts.roundSemibold)
+            val blurb = text(mood.blurb, 12.5f, plumSoft, JarvisFonts.roundRegular).apply { setPadding(0, dp(5), 0, 0) }
             copy.addView(title)
             copy.addView(blurb)
             box.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
@@ -274,8 +268,8 @@ class KyraaModeActivity : AppCompatActivity(), JarvisOwnsTheme {
                 minimumHeight = dp(84)
                 setOnClickListener { choosePet(pet, it) }
             }
-            val emoji = text(petEmoji[pet] ?: "💗", 26f, white, JarvisFonts.displayMedium).apply { gravity = Gravity.CENTER }
-            val name = text(if (pet.isEmpty()) "My name" else pet, 13.5f, white, JarvisFonts.roundSemibold).apply { gravity = Gravity.CENTER; setPadding(0, dp(7), 0, 0) }
+            val emoji = text(petEmoji[pet] ?: "💗", 26f, plum, JarvisFonts.displayMedium).apply { gravity = Gravity.CENTER }
+            val name = text(if (pet.isEmpty()) "My name" else pet, 13.5f, plum, JarvisFonts.roundSemibold).apply { gravity = Gravity.CENTER; setPadding(0, dp(7), 0, 0) }
             box.addView(emoji)
             box.addView(name)
             ripple(box, 22f)
@@ -300,14 +294,14 @@ class KyraaModeActivity : AppCompatActivity(), JarvisOwnsTheme {
                 minimumHeight = dp(62)
                 setOnClickListener { chooseVoice(v.name, it) }
             }
-            box.addView(text("🎶", 20f, white, JarvisFonts.displayMedium).apply { setPadding(0, 0, dp(10), 0) })
+            box.addView(text("🎶", 20f, plum, JarvisFonts.displayMedium).apply { setPadding(0, 0, dp(10), 0) })
             val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            val name = text(v.name, 14.5f, white, JarvisFonts.roundSemibold).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
-            val style = text(v.style, 11.5f, softWhite, JarvisFonts.roundRegular).apply { setPadding(0, dp(3), 0, 0); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+            val name = text(v.name, 14.5f, plum, JarvisFonts.roundSemibold).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+            val style = text(v.style, 11.5f, plumSoft, JarvisFonts.roundRegular).apply { setPadding(0, dp(3), 0, 0); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
             copy.addView(name)
             copy.addView(style)
             box.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
-            val check = text("", 12f, white, JarvisFonts.displayBold).apply { gravity = Gravity.CENTER }
+            val check = text("", 12f, pink, JarvisFonts.displayBold).apply { gravity = Gravity.CENTER }
             box.addView(check, LinearLayout.LayoutParams(dp(24), dp(24)))
             ripple(box, 20f)
             pressable(box)
@@ -323,19 +317,19 @@ class KyraaModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         val how = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(18), dp(20), dp(18))
-            background = shape(glass, glassEdge, 26f)
+            background = shape(card, cardEdge, 26f, 2)
         }
         lift(how, 4)
-        how.addView(text("Wake her straight from standby, or bring her into a Jarvis call. Say it in any language, any way.", 12.5f, softWhite, JarvisFonts.roundRegular))
+        how.addView(text("Wake her straight from standby, or bring her into a Jarvis call. Say it in any language, any way.", 12.5f, plumSoft, JarvisFonts.roundRegular))
         listOf("💋" to "“Hey Kai-raa”", "🌹" to "“Hello Kai-raa”", "🥰" to "“Suno Kai-raa”", "🦋" to "“Jarvis, Kyraa se baat karao”").forEach { (emoji, phrase) ->
             how.addView(LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(0, dp(12), 0, 0)
-                addView(text(emoji, 16f, white, JarvisFonts.displayBold).apply { setPadding(0, 0, dp(10), 0) })
-                addView(text(phrase, 14.5f, white, JarvisFonts.roundSemibold))
+                addView(text(emoji, 16f, plum, JarvisFonts.displayBold).apply { setPadding(0, 0, dp(10), 0) })
+                addView(text(phrase, 14.5f, plum, JarvisFonts.roundSemibold))
             })
         }
-        how.addView(text("To go back, tell her “Jarvis ko bulao”. She will sulk a little first, then switch with a kiss. 😘", 12.5f, softWhite, JarvisFonts.roundRegular).apply { setPadding(0, dp(16), 0, 0) })
+        how.addView(text("To go back, tell her “Jarvis ko bulao”. She will sulk a little first, then switch with a kiss. 😘", 12.5f, plumSoft, JarvisFonts.roundRegular).apply { setPadding(0, dp(16), 0, 0) })
         col.addView(how, LinearLayout.LayoutParams(-1, -2))
 
         col.addView(text("Kyraa is an AI companion made for fun and company 💕 She is flirty and caring, never explicit, and she still does everything Jarvis can do.", 11.5f, softWhite, JarvisFonts.roundRegular).apply {
@@ -394,22 +388,18 @@ class KyraaModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         if (KyraaMode.isActive(this)) JarvisConversationService.restartSession()
     }
 
-    /** A selected button is a glowing pink gradient with a white ring; the others are frosted glass. */
+    /** A selected button is solid hot pink with a white ring; the others are solid white with a soft pink edge. */
     private fun paintTile(tile: Tile, chosen: Boolean, radius: Float) {
-        tile.box.background = if (chosen) {
-            GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFFFF6FB1.toInt(), 0xFFFF2E7E.toInt())).apply {
-                cornerRadius = dpf(radius)
-                setStroke(dp(2), white)
-            }
-        } else shape(glass, glassEdge, radius)
+        tile.box.background = if (chosen) shape(pink, white, radius, 2) else shape(card, cardEdge, radius, 2)
         tile.box.isSelected = chosen
-        tile.title.setTextColor(white)
-        tile.sub?.setTextColor(if (chosen) white else softWhite)
+        tile.title.setTextColor(if (chosen) white else plum)
+        tile.sub?.setTextColor(if (chosen) white else plumSoft)
         tile.check?.apply {
             text = if (chosen) "✓" else ""
-            background = if (chosen) shape(0x55FFFFFF, 0x00000000, 12f, 0) else shape(Color.TRANSPARENT, 0x66FFFFFF, 12f)
+            setTextColor(pink)
+            background = if (chosen) shape(white, white, 12f, 0) else shape(Color.TRANSPARENT, cardEdge, 12f, 2)
         }
-        lift(tile.box, if (chosen) 8 else 2)
+        lift(tile.box, if (chosen) 8 else 3)
     }
 
     private fun refresh() {
@@ -417,40 +407,32 @@ class KyraaModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         val on = KyraaMode.isActive(this)
         logo.setKyraa(true)
         statusChip.text = if (on) "💖 KYRAA IS WITH YOU" else "😴 KYRAA IS RESTING"
-        statusChip.background = shape(if (on) 0x55FFFFFF else 0x33000000, if (on) white else 0x66FFFFFF, 100f)
+        statusChip.background = shape(if (on) pink else pinkSoft, if (on) pink else cardEdge, 100f)
+        statusChip.setTextColor(if (on) white else plumSoft)
         callTitle.text = if (on) "Back to Jarvis" else "Call Kyraa"
         callSub.text = if (on) "She will protest a little first 🥺" else "She says hello the moment you tap 😘"
         callIcon.text = if (on) "J" else "💖"
-        callIcon.background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(if (on) 0x44FFFFFF else 0x55FFFFFF)
-            setStroke(dp(1), 0xAAFFFFFF.toInt())
-        }
-        callArrow.alpha = 0.95f
-        val face = GradientDrawable(
-            GradientDrawable.Orientation.LEFT_RIGHT,
-            if (on) intArrayOf(0xFF8A5CF0.toInt(), 0xFF4D49E0.toInt(), 0xFF3A3AC8.toInt())
-            else intArrayOf(0xFFFF6BB0.toInt(), 0xFFFF2E7E.toInt(), 0xFFE0116B.toInt())
-        ).apply { cornerRadius = dpf(38f); setStroke(dp(2), 0xCCFFFFFF.toInt()) }
-        val gloss = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x73FFFFFF, 0x00FFFFFF)).apply {
-            val r = dpf(36f)
-            cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-        }
-        callButton.background = LayerDrawable(arrayOf(face, gloss)).apply {
-            setLayerInset(1, dp(3), dp(3), dp(3), dp(38))
+        callIcon.setTextColor(if (on) violet else pink)
+        callIcon.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(card) }
+        callArrow.alpha = 1f
+        callButton.background = GradientDrawable().apply {
+            cornerRadius = dpf(38f)
+            setColor(if (on) violet else pink)
+            setStroke(dp(3), card)
         }
         ripple(callButton, 38f)
         callButton.contentDescription = callTitle.text.toString() + ". " + callSub.text
 
         val mood = KyraaMode.mood(this)
-        moodCards.forEach { (m, card) ->
+        moodCards.forEach { (m, mc) ->
             val chosen = m == mood
-            card.box.background = if (chosen) shape(solid, white, 24f) else shape(glass, glassEdge, 24f)
-            card.box.isSelected = chosen
-            card.title.setTextColor(if (chosen) plum else white)
-            card.blurb.setTextColor(if (chosen) plumSoft else softWhite)
-            card.mark.text = if (chosen) "✓" else ""
-            card.mark.background = if (chosen) shape(rose, rose, 13f, 0) else shape(Color.TRANSPARENT, 0x88FFFFFF.toInt(), 13f)
+            mc.box.background = if (chosen) shape(pink, white, 24f, 2) else shape(card, cardEdge, 24f, 2)
+            mc.box.isSelected = chosen
+            mc.title.setTextColor(if (chosen) white else plum)
+            mc.blurb.setTextColor(if (chosen) white else plumSoft)
+            mc.mark.text = if (chosen) "✓" else ""
+            mc.mark.setTextColor(pink)
+            mc.mark.background = if (chosen) shape(white, white, 13f, 0) else shape(Color.TRANSPARENT, cardEdge, 13f, 2)
         }
         val pet = KyraaMode.petName(this)
         petTiles.forEach { (name, tile) -> paintTile(tile, name == pet, 22f) }

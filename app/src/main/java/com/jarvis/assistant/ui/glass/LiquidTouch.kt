@@ -44,6 +44,8 @@ object LiquidTouch {
         installed = true
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
+                // A screen that owns its look (the Kyraa screen) gets no liquid sheen, bubbles or recoloured text.
+                if (activity is com.jarvis.assistant.util.JarvisOwnsTheme) return
                 attach(activity)
                 TextRoles.refreshNow(activity.window)
             }
