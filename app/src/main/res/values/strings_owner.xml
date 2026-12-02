@@ -4,6 +4,8 @@
     <string name="set_section_owner">Owner Section</string>
     <string name="set_ownerdash_title">Dashboard</string>
     <string name="set_ownerdash_subtitle">Password-protected analytics</string>
+    <string name="set_selfimprove_title" translatable="false">Self-improvement</string>
+    <string name="set_selfimprove_subtitle" translatable="false">Review and approve upgrades JARVIS proposes</string>
 
     <string name="owner_pw_title">Owner Verification</string>
     <string name="owner_pw_subtitle">Enter the owner password to open the dashboard</string>

@@ -1,0 +1,42 @@
+name: Self-improve PR guard
+
+# A second, independent lock. Any pull request from a `jarvis-auto/*` branch is checked against .jarvis/rules.yml by code
+# taken from the BASE branch (pull_request_target never runs code from the pull request), so a change can not edit the
+# guard in order to pass it. Make this check "required" in the branch protection rules of Antigravity to enforce it
+# for manual merges as well.
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+    branches: [Antigravity]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  guard:
+    name: Rules check
+    if: startsWith(github.head_ref, 'jarvis-auto/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the trusted base branch (never the pull request)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --no-cache-dir "pyyaml==6.0.2"
+      - name: Fetch the pull request diff through the API
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          gh api -H "Accept: application/vnd.github.diff" "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" > pr.diff
+          test -s pr.diff
+      - name: Enforce the rulebook
+        run: python -m scripts.self_improve.cli guard --phase pre --patch pr.diff

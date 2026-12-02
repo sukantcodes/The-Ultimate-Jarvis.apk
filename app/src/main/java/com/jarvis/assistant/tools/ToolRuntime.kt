@@ -137,6 +137,13 @@ object ToolRuntime {
         val tasks = com.jarvis.assistant.tools.tasks.TaskStore(File(workspace.root, ".jarvis/tasks"))
         com.jarvis.assistant.tools.tasks.TaskTools(tasks).all().forEach(registry::register)
 
+        // Self-improvement exists for the owner account only: the filter hides these tools from everyone else.
+        com.jarvis.assistant.selfimprove.SelfImproveTools(
+            com.jarvis.assistant.selfimprove.SelfImproveObserver.install(app),
+            com.jarvis.assistant.selfimprove.SelfImproveClient
+        ).all().forEach(registry::register)
+        registry.visibility = com.jarvis.assistant.selfimprove.SelfImproveAccess::canSee
+
         val executor = ToolExecutor(registry, policy, audit, { AndroidConfirmer }, redactor, workspace)
         val backend = ExecutorBackend(registry, executor)
         val taskRunner = com.jarvis.assistant.tools.tasks.TaskRunner(tasks, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Default), {

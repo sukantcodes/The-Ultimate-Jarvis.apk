@@ -73,14 +73,20 @@ interface Tool {
 class ToolRegistry {
     private val tools = LinkedHashMap<String, Tool>()
 
+    /**
+     * Decides, on every lookup, which registered tools exist for the person using the app right now. A tool that is not
+     * visible is treated exactly like one that was never registered: it is not offered to the model and can not be called.
+     */
+    @Volatile var visibility: (ToolSpec) -> Boolean = { true }
+
     @Synchronized fun register(tool: Tool) {
         require(tool.spec.name.matches(Regex("[a-z][a-z0-9_]{1,63}"))) { "Bad tool name: ${tool.spec.name}" }
         tools[tool.spec.name] = tool
     }
 
-    @Synchronized fun get(name: String): Tool? = tools[name]
-    @Synchronized fun all(): List<Tool> = tools.values.toList()
-    @Synchronized fun specs(): List<ToolSpec> = tools.values.map { it.spec }
+    @Synchronized fun get(name: String): Tool? = tools[name]?.takeIf { visibility(it.spec) }
+    @Synchronized fun all(): List<Tool> = tools.values.filter { visibility(it.spec) }
+    @Synchronized fun specs(): List<ToolSpec> = tools.values.map { it.spec }.filter(visibility)
 }
 
 /** What a model-driven loop needs from the tool layer. The same backend serves every provider, so rules never differ by provider. */
