@@ -4,12 +4,16 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.view.View
+import android.view.animation.OvershootInterpolator
+import android.widget.ImageView
 import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -52,8 +56,11 @@ class KyraaModeActivity : AppCompatActivity(), JarvisOwnsTheme {
     private lateinit var callSub: TextView
     private class Card(val box: LinearLayout, val title: TextView, val blurb: TextView, val mark: TextView)
     private val moodCards = LinkedHashMap<KyraaMode.Mood, Card>()
-    private val petChips = LinkedHashMap<String, TextView>()
-    private val voiceChips = LinkedHashMap<String, TextView>()
+    private class Tile(val box: LinearLayout, val title: TextView, val sub: TextView?, val check: TextView?)
+    private val petTiles = LinkedHashMap<String, Tile>()
+    private val voiceTiles = LinkedHashMap<String, Tile>()
+    private lateinit var callIcon: TextView
+    private lateinit var callArrow: ImageView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -116,6 +123,18 @@ class KyraaModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         v.isFocusable = true
     }
 
+    /** Every button dips a little under the finger and springs back, so it feels like something you really pressed. */
+    private fun pressable(v: View, scale: Float = 0.965f) {
+        v.setOnTouchListener { view, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> view.animate().setStartDelay(0).scaleX(scale).scaleY(scale).setDuration(90).setInterpolator(null).start()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                    view.animate().setStartDelay(0).scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(OvershootInterpolator(2.4f)).start()
+            }
+            false
+        }
+    }
+
     private fun text(value: String, sizeSp: Float, color: Int, face: Typeface, spacing: Float = 0f): TextView = TextView(this).apply {
         text = value
         textSize = sizeSp
@@ -144,14 +163,20 @@ class KyraaModeActivity : AppCompatActivity(), JarvisOwnsTheme {
 
         // top bar
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        val back = text("‹", 28f, white, JarvisFonts.displayMedium).apply {
-            gravity = Gravity.CENTER
-            background = shape(glass, glassEdge, 18f)
+        val back = ImageView(this).apply {
+            setImageResource(R.drawable.ic_kyraa_back)
+            scaleType = ImageView.ScaleType.CENTER
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0x66FFFFFF, 0x26FFFFFF)).apply {
+                shape = GradientDrawable.OVAL
+                setStroke(dp(1), 0x99FFFFFF.toInt())
+            }
             contentDescription = getString(R.string.kyraa_back)
             setOnClickListener { finish() }
         }
-        ripple(back, 18f)
-        top.addView(back, LinearLayout.LayoutParams(dp(48), dp(48)))
+        ripple(back, 24f)
+        pressable(back)
+        lift(back, 4)
+        top.addView(back, LinearLayout.LayoutParams(dp(50), dp(50)))
         val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, 0, 0) }
         titles.addView(text("Kyraa 💖", 26f, white, JarvisFonts.serifSemibold))
         titles.addView(text("YOUR SWEETHEART", 10f, gold, JarvisFonts.hudMedium, 0.2f).apply { setPadding(0, dp(5), 0, 0) })
@@ -184,21 +209,29 @@ class KyraaModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         hero.addView(statusChip, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(16) })
         col.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
 
-        // the call button
+        // the call button: a glossy, glowing candy button with a round icon badge and an arrow
         callButton = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), 0, dp(14), 0)
             setOnClickListener {
                 it.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS)
                 toggle()
             }
         }
-        callTitle = text("", 18f, rose, JarvisFonts.roundBold, 0.02f)
-        callSub = text("", 11.5f, plumSoft, JarvisFonts.roundMedium).apply { setPadding(0, dp(3), 0, 0) }
-        callButton.addView(callTitle)
-        callButton.addView(callSub)
-        lift(callButton, 10)
-        col.addView(callButton, LinearLayout.LayoutParams(-1, dp(68)).apply { topMargin = dp(18) })
+        callIcon = text("", 24f, white, JarvisFonts.displayBold).apply { gravity = Gravity.CENTER }
+        callButton.addView(callIcon, LinearLayout.LayoutParams(dp(50), dp(50)))
+        val callCopy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, dp(8), 0) }
+        callTitle = text("", 18f, white, JarvisFonts.roundBold, 0.02f)
+        callSub = text("", 11.5f, 0xF2FFFFFF.toInt(), JarvisFonts.roundMedium).apply { setPadding(0, dp(4), 0, 0) }
+        callCopy.addView(callTitle)
+        callCopy.addView(callSub)
+        callButton.addView(callCopy, LinearLayout.LayoutParams(0, -2, 1f))
+        callArrow = ImageView(this).apply { setImageResource(R.drawable.ic_kyraa_arrow); scaleType = ImageView.ScaleType.CENTER }
+        callButton.addView(callArrow, LinearLayout.LayoutParams(dp(30), dp(30)))
+        pressable(callButton, 0.97f)
+        lift(callButton, 12)
+        col.addView(callButton, LinearLayout.LayoutParams(-1, dp(76)).apply { topMargin = dp(18) })
 
         // mood
         col.addView(heading("💞", "HER MOOD"))
@@ -224,46 +257,64 @@ class KyraaModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             box.addView(mark, LinearLayout.LayoutParams(dp(26), dp(26)))
             moodCards[mood] = Card(box, title, blurb, mark)
             ripple(box, 24f)
+            pressable(box, 0.975f)
             lift(box, 4)
             col.addView(box, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         }
 
-        // what she calls you
+        // what she calls you: tile buttons, emoji on top
         col.addView(heading("💌", "WHAT SHE CALLS YOU"))
         val petEmoji = mapOf("Jaan" to "💗", "Babu" to "😘", "Sona" to "🌟", "Shona" to "🍯", "Baby" to "🧸", "Cutie" to "🍬", "" to "💞")
         val petGrid = GridLayout(this).apply { columnCount = 3 }
         KyraaMode.PET_NAMES.forEach { pet ->
-            val label = (petEmoji[pet] ?: "💗") + " " + (if (pet.isEmpty()) "My name" else pet)
-            val chip = text(label, 14f, white, JarvisFonts.roundMedium).apply {
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(dp(6), dp(13), dp(6), dp(13))
+                setPadding(dp(6), dp(12), dp(6), dp(12))
+                minimumHeight = dp(84)
                 setOnClickListener { choosePet(pet, it) }
             }
-            ripple(chip, 18f)
-            petChips[pet] = chip
+            val emoji = text(petEmoji[pet] ?: "💗", 26f, white, JarvisFonts.displayMedium).apply { gravity = Gravity.CENTER }
+            val name = text(if (pet.isEmpty()) "My name" else pet, 13.5f, white, JarvisFonts.roundSemibold).apply { gravity = Gravity.CENTER; setPadding(0, dp(7), 0, 0) }
+            box.addView(emoji)
+            box.addView(name)
+            ripple(box, 22f)
+            pressable(box)
+            petTiles[pet] = Tile(box, name, null, null)
             val lp = GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED, 1f), GridLayout.spec(GridLayout.UNDEFINED, 1f))
-                .apply { width = 0; setMargins(dp(3), dp(4), dp(3), dp(4)) }
-            petGrid.addView(chip, lp)
+                .apply { width = 0; setMargins(dp(4), dp(5), dp(4), dp(5)) }
+            petGrid.addView(box, lp)
         }
         col.addView(petGrid, LinearLayout.LayoutParams(-1, -2))
 
-        // voice
+        // voice: two-line buttons with a tick
         col.addView(heading("🎙️", "HER VOICE"))
         col.addView(text("A sweet, soft voice that speaks Hindi, Hinglish and every Indian language the way a native does. Pick the one you love most. 🎶", 12.5f, softWhite, JarvisFonts.roundRegular).apply {
             setPadding(dp(4), 0, dp(4), dp(12))
         })
         val grid = GridLayout(this).apply { columnCount = 2 }
         VoiceCatalog.female.forEach { v ->
-            val chip = text("🎶  " + v.name + "  ·  " + v.style, 13f, white, JarvisFonts.roundMedium).apply {
+            val box = LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(14), dp(13), dp(10), dp(13))
+                setPadding(dp(12), dp(10), dp(10), dp(10))
+                minimumHeight = dp(62)
                 setOnClickListener { chooseVoice(v.name, it) }
             }
-            ripple(chip, 18f)
-            voiceChips[v.name] = chip
+            box.addView(text("🎶", 20f, white, JarvisFonts.displayMedium).apply { setPadding(0, 0, dp(10), 0) })
+            val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val name = text(v.name, 14.5f, white, JarvisFonts.roundSemibold).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+            val style = text(v.style, 11.5f, softWhite, JarvisFonts.roundRegular).apply { setPadding(0, dp(3), 0, 0); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+            copy.addView(name)
+            copy.addView(style)
+            box.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
+            val check = text("", 12f, white, JarvisFonts.displayBold).apply { gravity = Gravity.CENTER }
+            box.addView(check, LinearLayout.LayoutParams(dp(24), dp(24)))
+            ripple(box, 20f)
+            pressable(box)
+            voiceTiles[v.name] = Tile(box, name, style, check)
             val lp = GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED, 1f), GridLayout.spec(GridLayout.UNDEFINED, 1f))
-                .apply { width = 0; setMargins(dp(4), dp(4), dp(4), dp(4)) }
-            grid.addView(chip, lp)
+                .apply { width = 0; setMargins(dp(4), dp(5), dp(4), dp(5)) }
+            grid.addView(box, lp)
         }
         col.addView(grid, LinearLayout.LayoutParams(-1, -2))
 
@@ -343,12 +394,22 @@ class KyraaModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         if (KyraaMode.isActive(this)) JarvisConversationService.restartSession()
     }
 
-    /** Selected cards and chips turn solid white with plum text; the rest are frosted glass with white text. */
-    private fun paintChip(chip: TextView, chosen: Boolean) {
-        chip.background = if (chosen) shape(solid, white, 18f) else shape(glass, glassEdge, 18f)
-        chip.setTextColor(if (chosen) plum else white)
-        chip.isSelected = chosen
-        lift(chip, if (chosen) 6 else 2)
+    /** A selected button is a glowing pink gradient with a white ring; the others are frosted glass. */
+    private fun paintTile(tile: Tile, chosen: Boolean, radius: Float) {
+        tile.box.background = if (chosen) {
+            GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFFFF6FB1.toInt(), 0xFFFF2E7E.toInt())).apply {
+                cornerRadius = dpf(radius)
+                setStroke(dp(2), white)
+            }
+        } else shape(glass, glassEdge, radius)
+        tile.box.isSelected = chosen
+        tile.title.setTextColor(white)
+        tile.sub?.setTextColor(if (chosen) white else softWhite)
+        tile.check?.apply {
+            text = if (chosen) "✓" else ""
+            background = if (chosen) shape(0x55FFFFFF, 0x00000000, 12f, 0) else shape(Color.TRANSPARENT, 0x66FFFFFF, 12f)
+        }
+        lift(tile.box, if (chosen) 8 else 2)
     }
 
     private fun refresh() {
@@ -357,16 +418,28 @@ class KyraaModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         logo.setKyraa(true)
         statusChip.text = if (on) "💖 KYRAA IS WITH YOU" else "😴 KYRAA IS RESTING"
         statusChip.background = shape(if (on) 0x55FFFFFF else 0x33000000, if (on) white else 0x66FFFFFF, 100f)
-        callTitle.text = if (on) "Back to Jarvis" else "💖  Call Kyraa"
-        callTitle.setTextColor(if (on) white else rose)
+        callTitle.text = if (on) "Back to Jarvis" else "Call Kyraa"
         callSub.text = if (on) "She will protest a little first 🥺" else "She says hello the moment you tap 😘"
-        callSub.setTextColor(if (on) softWhite else plumSoft)
-        callButton.background = if (on) {
-            GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xFF7A4CE0.toInt(), 0xFF4B3FD0.toInt())).apply { cornerRadius = dpf(34f) }
-        } else {
-            GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xFFFFFFFF.toInt(), 0xFFFFE6F1.toInt())).apply { cornerRadius = dpf(34f) }
+        callIcon.text = if (on) "J" else "💖"
+        callIcon.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(if (on) 0x44FFFFFF else 0x55FFFFFF)
+            setStroke(dp(1), 0xAAFFFFFF.toInt())
         }
-        ripple(callButton, 34f)
+        callArrow.alpha = 0.95f
+        val face = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            if (on) intArrayOf(0xFF8A5CF0.toInt(), 0xFF4D49E0.toInt(), 0xFF3A3AC8.toInt())
+            else intArrayOf(0xFFFF6BB0.toInt(), 0xFFFF2E7E.toInt(), 0xFFE0116B.toInt())
+        ).apply { cornerRadius = dpf(38f); setStroke(dp(2), 0xCCFFFFFF.toInt()) }
+        val gloss = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x73FFFFFF, 0x00FFFFFF)).apply {
+            val r = dpf(36f)
+            cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+        }
+        callButton.background = LayerDrawable(arrayOf(face, gloss)).apply {
+            setLayerInset(1, dp(3), dp(3), dp(3), dp(38))
+        }
+        ripple(callButton, 38f)
         callButton.contentDescription = callTitle.text.toString() + ". " + callSub.text
 
         val mood = KyraaMode.mood(this)
@@ -380,8 +453,8 @@ class KyraaModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             card.mark.background = if (chosen) shape(rose, rose, 13f, 0) else shape(Color.TRANSPARENT, 0x88FFFFFF.toInt(), 13f)
         }
         val pet = KyraaMode.petName(this)
-        petChips.forEach { (name, chip) -> paintChip(chip, name == pet) }
+        petTiles.forEach { (name, tile) -> paintTile(tile, name == pet, 22f) }
         val voice = KyraaMode.voice(this)
-        voiceChips.forEach { (name, chip) -> paintChip(chip, name == voice) }
+        voiceTiles.forEach { (name, tile) -> paintTile(tile, name == voice, 20f) }
     }
 }
