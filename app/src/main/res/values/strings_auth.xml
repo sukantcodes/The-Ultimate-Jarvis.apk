@@ -43,6 +43,7 @@
     <string name="auth_status_sending">Sending reset link…</string>
     <string name="auth_status_saving">Saving password…</string>
     <string name="auth_status_finishing">Finishing sign-in…</string>
+    <string name="auth_status_google_account">Choose a Google account…</string>
     <string name="auth_status_google_browser">Continue in your browser. Return here when you\'re done.</string>
     <string name="auth_info_confirm_email">Almost there! Open the confirmation link we emailed you, then log in.</string>
     <string name="auth_info_reset_sent">If an account exists for that email, a reset link is on its way.</string>
@@ -54,6 +55,11 @@
     <string name="drawer_account_logout_title">Log out of JARVIS?</string>
     <string name="drawer_account_logout_message">You\'ll be signed out of %1$s. Your data on this device stays put.</string>
     <string name="drawer_account_cancel">Cancel</string>
+    <string name="drawer_account_switch">Switch account</string>
+    <string name="drawer_account_switch_title">Switch account</string>
+    <string name="drawer_account_add">Add another account</string>
+    <string name="drawer_account_active_format">%1$s  ✓ current</string>
+    <string name="drawer_account_switched">Switched to %1$s</string>
     <string name="auth_session_expired_toast">Your session expired. Please sign in again.</string>
 
     <string name="auth_chip_voice">Voice first</string>

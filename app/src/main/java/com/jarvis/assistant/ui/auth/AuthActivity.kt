@@ -23,6 +23,7 @@ import com.jarvis.assistant.auth.AuthResult
 import com.jarvis.assistant.auth.AuthValidators
 import com.jarvis.assistant.auth.CallbackOutcome
 import com.jarvis.assistant.auth.FieldIssue
+import com.jarvis.assistant.auth.GoogleSignInOutcome
 import com.jarvis.assistant.auth.SignUpOutcome
 import com.jarvis.assistant.databinding.ActivityAuthBinding
 import com.jarvis.assistant.ui.home.MainActivity
@@ -262,6 +263,25 @@ class AuthActivity : AppCompatActivity() {
         val now = SystemClock.elapsedRealtime()
         if (now - lastGoogleLaunch < 3000L) return
         hideStatus()
+        if (!AuthManager.canUseGoogleAccountPicker(this)) {
+            startGoogleInBrowser(now)
+            return
+        }
+        // Google's own account picker opens inside the app; the user taps an account already on the phone.
+        lastGoogleLaunch = now
+        run(R.string.auth_status_google_account) {
+            when (val outcome = AuthManager.signInWithGoogleAccountPicker(this@AuthActivity)) {
+                GoogleSignInOutcome.SignedIn -> onAuthenticated()
+                GoogleSignInOutcome.Cancelled -> hideStatus()
+                is GoogleSignInOutcome.Failed -> showStatus(outcome.message, error = true)
+                // The picker is not set up for this build, so use the browser sign-in rather than leaving the user stuck.
+                GoogleSignInOutcome.Unavailable -> startGoogleInBrowser(SystemClock.elapsedRealtime())
+            }
+        }
+    }
+
+    /** Fallback: Supabase's Google sign-in in the system browser. The result returns through [handleCallbackIntent]. */
+    private fun startGoogleInBrowser(now: Long) {
         when (val r = AuthManager.beginGoogleSignIn()) {
             is AuthResult.Failure -> showStatus(r.message, error = true)
             is AuthResult.Success -> {
