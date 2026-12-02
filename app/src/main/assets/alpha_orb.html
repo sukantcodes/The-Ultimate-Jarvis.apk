@@ -330,7 +330,7 @@
           canvas,
           antialias: false, // Point sprites use smoothstep Gaussian glow in fragment shader
           alpha: true,
-          depth: true,      // Depth buffer enables real front/back particle occlusion
+          depth: false,     // Additive hollow micro-particles need no depth buffer
           stencil: false,
           powerPreference: 'high-performance'
         });
@@ -717,7 +717,6 @@
           uColorPrimary: { value: THEMES.alpha.primary.clone() },
           uColorSecondary: { value: THEMES.alpha.secondary.clone() },
           uColorRim: { value: THEMES.alpha.rim.clone() },
-          uGlowStrength: { value: 0.58 },
           uRippleOrigin: { value: new THREE.Vector3(0, 0, 0) },
           uRippleTime: { value: 10.0 },
           // Continuous Touch & Rotate Wobble Physics Uniforms
@@ -725,7 +724,10 @@
           uWobblePhase: { value: 0.0 },
           uDragVel: { value: new THREE.Vector2(0, 0) },
           uTouchLocal: { value: new THREE.Vector3(0, 0, 1) },
-          uTouchActive: { value: 0.0 }
+          uTouchActive: { value: 0.0 },
+          // Realistic 3D lighting layer (set fx3d=0 in the URL to disable)
+          uFx3d: { value: params.get('fx3d') === '0' ? 0.0 : 1.0 },
+          uLightDir: { value: new THREE.Vector3(-0.46, 0.62, 0.64).normalize() }
         };
 
         const vertexShader = `
@@ -747,6 +749,8 @@
           uniform vec2 uDragVel;
           uniform vec3 uTouchLocal;
           uniform float uTouchActive;
+          uniform float uFx3d;
+          uniform vec3 uLightDir;
 
           attribute vec3 aNormal;
           attribute vec3 aTextPos;
@@ -762,9 +766,9 @@
           varying float vCustomWeight;
           varying float vScanline;
           varying float vRippleGlow;
-          varying vec3 vViewNormal;
-          varying float vParticleHue;
-          varying float vDepthShade;
+          varying float vLight;
+          varying float vSpec;
+          varying float vFill;
 
           // Ultra-fast pure trigonometric 3D wave harmonic (zero Simplex overhead)
           float trigWave(vec3 p, float t) {
@@ -893,10 +897,6 @@
 
             float formMode = max(uMorphText, uMorphKrishna);
             vFresnel = mix(fresnel, 0.58 + fresnel * 0.42, formMode);
-            vViewNormal = viewNormal;
-            // Stable per-particle hue offsets create millions of possible blended colours.
-            vParticleHue = fract(aRandom.x * 0.6180339 + aRandom.y * 0.381966 + uTime * 0.012);
-            vDepthShade = clamp(1.12 - (-mvPosition.z / 12.0), 0.58, 1.0);
 
             // Top-Left Royal Blue -> Bottom-Right Violet-Lilac Gradient
             vGrad = clamp(0.5 + (pos.x * 0.30 - pos.y * 0.34), 0.0, 1.0);
@@ -909,12 +909,30 @@
             float sweepX = -2.4 + mod(uTime * 2.6, 4.8);
             vScanline = uMorphText * exp(-pow((pos.x - sweepX) * 2.8, 2.0)) * 0.52;
 
+            // ---- Realistic 3D shading (key light + cool fill + specular + depth) ----
+            float fx = uFx3d * (1.0 - formMode);
+            vec3 Nv = normalize(viewNormal);
+            vec3 Lk = normalize(uLightDir);
+            float nl = dot(Nv, Lk);
+            float wrapLight = clamp((nl + 0.38) / 1.38, 0.0, 1.0);          // soft terminator, no harsh edge
+            wrapLight = wrapLight * wrapLight * (3.0 - 2.0 * wrapLight);
+            float front = smoothstep(-0.80, 0.55, Nv.z);                    // 0 = far side of the shell, 1 = near side
+            vec3 Hh = normalize(Lk + viewDir);
+            float specular = pow(max(dot(Nv, Hh), 0.0), 54.0) * smoothstep(-0.05, 0.35, Nv.z);
+            float fillLight = pow(max(dot(Nv, normalize(vec3(0.72, -0.52, -0.46))), 0.0), 1.8); // cool bounce from lower-right/behind
+            float lit = mix(0.50, 1.20, wrapLight) * mix(0.70, 1.0, front);
+            vLight = mix(1.0, lit, fx);
+            vSpec = specular * fx;
+            vFill = fillLight * fx;
+
             float hollowAlpha = mix(0.22, 0.96, vFresnel);
             vAlpha = mix(hollowAlpha, 0.96, formMode) * (1.0 - uComet * 0.5);
+            vAlpha *= mix(1.0, mix(0.58, 1.0, front), fx);                  // far side recedes, near side reads solid
 
             // Size-compensated micro-dots so 5.5k-9k particles look silky-dense
             float baseSize = (mix(1.45, 2.45, vFresnel) + aRandom.y * 0.35) * uSizeBoost;
             baseSize *= (1.0 + uStateListen * uAudio * 0.16 + vRippleGlow * 0.25);
+            baseSize *= mix(1.0, mix(0.84, 1.10, front) + vSpec * 0.55, fx);
             gl_PointSize = clamp(baseSize * uPixelRatio * (5.8 / -mvPosition.z), 1.4, 7.0);
           }
         `;
@@ -923,8 +941,6 @@
           uniform vec3 uColorPrimary;
           uniform vec3 uColorSecondary;
           uniform vec3 uColorRim;
-          uniform float uGlowStrength;
-          uniform float uTime;
           uniform float uAudio;
           uniform float uStateThink;
 
@@ -935,14 +951,9 @@
           varying float vCustomWeight;
           varying float vScanline;
           varying float vRippleGlow;
-          varying vec3 vViewNormal;
-          varying float vParticleHue;
-          varying float vDepthShade;
-
-          vec3 hsv2rgb(vec3 c) {
-            vec3 p = abs(fract(c.xxx + vec3(0.0, 2.0/3.0, 1.0/3.0)) * 6.0 - 3.0);
-            return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y);
-          }
+          varying float vLight;
+          varying float vSpec;
+          varying float vFill;
 
           void main() {
             vec2 uv = gl_PointCoord - vec2(0.5);
@@ -954,22 +965,15 @@
 
             vec3 orbCol = mix(uColorPrimary, uColorSecondary, vGrad);
             float rimFactor = smoothstep(0.36, 0.95, vFresnel);
-            orbCol = mix(orbCol, uColorRim, rimFactor * (0.42 + uAudio * 0.12 + uStateThink * 0.12));
+            orbCol = mix(orbCol, uColorRim, rimFactor * (0.68 + uAudio * 0.18 + uStateThink * 0.18));
 
-            // Continuously evolving spectral colour field, blended with the active app palette.
-            vec3 spectrum = hsv2rgb(vec3(vParticleHue, 0.78, 1.0));
-            float spectrumMix = 0.24 + 0.12 * sin(uTime * 0.22 + vParticleHue * 6.28318);
-            vec3 col = mix(orbCol, spectrum, spectrumMix);
-            col = mix(col, vCustomColor, vCustomWeight);
+            vec3 col = mix(orbCol, vCustomColor, vCustomWeight);
+            col *= vLight;                                                   // diffuse volume
+            col = mix(col, col + uColorSecondary * 0.42, clamp(vFill, 0.0, 1.0) * 0.55);  // cool edge bounce
+            col += vec3(1.0, 0.97, 0.92) * vSpec * 1.25;                     // glossy specular glint
+            col += vec3(0.75, 0.92, 1.0) * (vScanline + vRippleGlow * 0.65);
 
-            // Per-particle diffuse + specular lighting makes the shell read as a lit 3D object.
-            vec3 lightDir = normalize(vec3(-0.42, 0.62, 0.72));
-            float diffuse = 0.38 + 0.62 * max(dot(normalize(vViewNormal), lightDir), 0.0);
-            float specular = pow(max(dot(reflect(-lightDir, normalize(vViewNormal)), vec3(0.0, 0.0, 1.0)), 0.0), 20.0);
-            col = col * diffuse * vDepthShade + vec3(1.0) * specular * 0.34;
-            col += vec3(0.75, 0.92, 1.0) * (vScanline + vRippleGlow * 0.48);
-
-            gl_FragColor = vec4(col, glow * vAlpha * uGlowStrength);
+            gl_FragColor = vec4(col * (1.08 + rimFactor * 0.32), glow * vAlpha);
           }
         `;
 
@@ -978,13 +982,58 @@
           vertexShader,
           fragmentShader,
           transparent: true,
-          depthWrite: true,
-          depthTest: true,
-          blending: THREE.NormalBlending
+          depthWrite: false,
+          blending: THREE.AdditiveBlending
         });
 
         const particleShell = new THREE.Points(geometry, material);
         orbGroup.add(particleShell);
+
+        // ---- 3D extras: volumetric core glow behind the shell + floor reflection under the orb ----
+        function makeGlowTexture() {
+          const c = document.createElement('canvas'); c.width = c.height = 128;
+          const g = c.getContext('2d');
+          const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+          grad.addColorStop(0.0, 'rgba(255,255,255,0.95)');
+          grad.addColorStop(0.28, 'rgba(255,255,255,0.38)');
+          grad.addColorStop(0.62, 'rgba(255,255,255,0.09)');
+          grad.addColorStop(1.0, 'rgba(255,255,255,0)');
+          g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+          const tex = new THREE.CanvasTexture(c);
+          return tex;
+        }
+        const glowTex = makeGlowTexture();
+        const fx3dOn = uniforms.uFx3d.value > 0.5;
+
+        const coreGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: glowTex, color: 0x3b82f6, transparent: true, opacity: 0.0,
+          depthWrite: false, blending: THREE.AdditiveBlending
+        }));
+        coreGlow.scale.set(5.1, 5.9, 1);
+        coreGlow.renderOrder = -2;
+        coreGlow.visible = fx3dOn;
+        orbGroup.add(coreGlow);
+
+        const floorGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: glowTex, color: 0x8b5cf6, transparent: true, opacity: 0.0,
+          depthWrite: false, blending: THREE.AdditiveBlending
+        }));
+        floorGlow.scale.set(3.9, 0.62, 1);
+        floorGlow.position.set(0, -2.32, 0);
+        floorGlow.renderOrder = -3;
+        floorGlow.visible = fx3dOn;
+        scene.add(floorGlow);   // scene, not orbGroup: the reflection stays put while the orb spins
+
+        // Gyro / tilt parallax: tilting the phone slides the camera and the key-light highlight
+        let tiltX = 0, tiltY = 0, tiltTX = 0, tiltTY = 0;
+        const BASE_LIGHT = uniforms.uLightDir.value.clone();
+        if (fx3dOn) {
+          window.addEventListener('deviceorientation', (e) => {
+            if (e.gamma == null || e.beta == null) return;
+            tiltTX = Math.max(-1, Math.min(1, e.gamma / 32));
+            tiltTY = Math.max(-1, Math.min(1, (e.beta - 48) / 32));
+          }, { passive: true });
+        }
 
         // =========================================================================
         // 5. ADAPTIVE QUALITY & AUTOMATIC FPS WATCHDOG (< 42 FPS -> DOWNGRADE)
@@ -1107,8 +1156,8 @@
           updateUIState(state);
         }
 
-        // ---- Cinematic intro: awaken pulse -> particles form the greeting -> comet release -> settle ----
-        let introGlow = 0;      // transient extra audio-energy so the glow breathes with the intro beats
+        // ---- Cinematic intro (improved): awaken pulse -> particles form the greeting -> comet release -> settle ----
+        let introGlow = 0;      // transient extra audio-energy so the glow breathes during the intro
         let introActive = false;
 
         function introRipple(strength) {
@@ -1132,28 +1181,31 @@
           resetView();
           updateUIState('intro');
 
-          // 0.0s  the orb awakens: centre shockwave + soft glow swell on the idle sphere
+          // Phase 0 (0.0s): the orb awakens - a centre shockwave and a soft glow swell on the idle sphere
           targets.idle = 1; targets.listen = 0; targets.think = 0; targets.speak = 0;
           targets.krishna = 0; targets.text = 0; targets.comet = 0;
           introGlow = 0.55;
           introRipple(1.0);
 
-          // 0.45s particles gather into WELCOME TO / JARVIS / BY SUKANT
+          // Phase 1 (0.45s): particles gather into WELCOME TO / JARVIS / BY SUKANT
           introTimers.push(setTimeout(() => {
             introGlow = 0;
             targets.idle = 0; targets.text = 1;
             wobbleEnergy = Math.max(wobbleEnergy, 0.5);
           }, 450));
 
-          // 3.2s text releases into the comet swoosh with a second shockwave
+          // Phase 2 (3.2s): hold done - the text releases into a comet swoosh with a second shockwave
           introTimers.push(setTimeout(() => {
             targets.text = 0; targets.comet = 0.92; targets.idle = 1;
             introGlow = 0.4;
             introRipple(0.95);
           }, 3200));
 
-          // 4.05s comet fades, 4.5s settled in standby
-          introTimers.push(setTimeout(() => { targets.comet = 0; introGlow = 0; }, 4050));
+          // Phase 3 (4.05s): comet fades, orb settles into standby
+          introTimers.push(setTimeout(() => {
+            targets.comet = 0; introGlow = 0;
+          }, 4050));
+
           introTimers.push(setTimeout(() => finishIntro('idle'), 4500));
         }
 
@@ -1418,18 +1470,24 @@
           else resume();
         });
 
-        // The app sends "working"/"talking" and re-syncs "idle" right after load; map them and never let that cut the intro short.
+        // =========================================================================
+        // 9B. JARVIS APP BRIDGE (Android WebView) - original JarvisOrb API kept, app methods added
+        // =========================================================================
         const APP_STATE_MAP = {
           idle: 'idle', listening: 'listening', thinking: 'thinking', speaking: 'speaking',
           talking: 'speaking', working: 'thinking', intro: 'intro', krishna: 'krishna'
         };
+        const APP_THEME_MAP = { light: 'alpha', dark: 'alpha', alpha: 'alpha', red: 'crimson', crimson: 'crimson', sunset: 'jarvis', jarvis: 'jarvis', emerald: 'emerald', crystal: 'alpha' };
         let appWorking = false;
         let extAudioTimer = 0;
+        let lightMode = false;
 
         function appSetState(name) {
           const mapped = APP_STATE_MAP[name];
           if (!mapped) return;
+          // The app syncs "idle" right after page load; never let that cut the intro short.
           if (introActive && mapped === 'idle') return;
+          introActive = false;
           setState(mapped);
         }
 
@@ -1438,65 +1496,94 @@
           introGlow = Math.max(introGlow, 0.3);
         }
 
+        function mixToward(color, target, amt) { return color.clone().lerp(target, amt); }
+
+        // Additive glow is invisible on a light app background, so light themes use normal blending with deeper tones.
+        function applyLightMode(isLight) {
+          if (lightMode === isLight) return;
+          lightMode = isLight;
+          material.blending = isLight ? THREE.NormalBlending : THREE.AdditiveBlending;
+          material.needsUpdate = true;
+        }
+
+        function appSetTheme(isLight, primary, secondary) {
+          applyLightMode(!!isLight);
+          const p = new THREE.Color(primary || '#2563eb');
+          const s = new THREE.Color(secondary || primary || '#a855f7');
+          const white = new THREE.Color('#ffffff');
+          const black = new THREE.Color('#000000');
+          if (isLight) {
+            targetTheme = { primary: mixToward(p, black, 0.18), secondary: mixToward(s, black, 0.18), rim: mixToward(p, black, 0.35) };
+          } else {
+            targetTheme = { primary: p, secondary: s, rim: mixToward(p, white, 0.86) };
+          }
+        }
+
         window.JarvisOrb = {
+          // ---- original API ----
           setState: appSetState,
-          skipIntro() { clearIntroTimers(); finishIntro('idle'); },
-          showWelcome: playStartupSequence,
-          showDone: doneFlash,
-          completeTask: doneFlash,
-          stopSpeaking() { appWorking = false; setState('idle'); doneFlash(); },
-          startListening() { appSetState('listening'); },
-          startThinking() { appSetState('thinking'); },
-          startSpeaking() { appSetState('speaking'); },
-          startTalking() { appSetState('speaking'); },
-          startWorking() { this.setWorking(true); },
-          setBackground(hex, hex2) { setTheme(hex, hex2, hex2); },
-          setEmbedded(on) { document.body.classList.toggle('webview-mode', !!on); },
           playStartup: playStartupSequence,
-          showGreeting: playStartupSequence,
-          setTheme,
-          setAppTheme(isLight, primary, secondary) {
-            const first = primary || '#2563eb';
-            const second = secondary || first;
-            // Match the active JARVIS theme, including user-defined accent palettes.
-            setTheme(first, second, isLight ? '#f1f5f9' : second);
-            uniforms.uGlowStrength.value = 0.48;
-            canvas.style.filter = 'none';
-          },
-          setGlow(value) {
-            // Keep the particle shell crisp; avoid the heavy fixed blue/violet bloom.
-            uniforms.uGlowStrength.value = Math.max(0.28, Math.min(0.78, Number(value) || 0.48));
-            canvas.style.filter = 'none';
+          setTheme(name, secondaryHex, rimHex) {
+            if (typeof name === 'string' && APP_THEME_MAP[name]) { applyLightMode(name === 'light'); setTheme(APP_THEME_MAP[name]); }
+            else setTheme(name, secondaryHex, rimHex);
           },
           setQuality: applyQuality,
           setAudioLevel(level) {
             externalAudioActive = true;
             manualAudioLevel = Math.max(0, Math.min(1, Number(level) || 0));
           },
-          // amp / bass / high arrive from the native analyser (0..2)
-          setExternalAudio(level, bass, high) {
-            const a = Math.max(0, Number(level) || 0), b = Math.max(0, Number(bass) || 0), h = Math.max(0, Number(high) || 0);
-            externalAudioActive = true;
-            manualAudioLevel = Math.max(0, Math.min(1, a * 0.7 + b * 0.18 + h * 0.08));
-            clearTimeout(extAudioTimer);
-            // if the native side goes quiet, fall back to the built-in per-state motion instead of freezing on the last level
-            extAudioTimer = setTimeout(() => { externalAudioActive = false; }, 320);
-          },
           clearExternalAudio() { externalAudioActive = false; },
-          setWorking(active) {
-            const was = appWorking;
-            appWorking = !!active;
-            if (appWorking) setState('thinking');
-            else if (was) { setState('idle'); doneFlash(); }
-          },
           setTransparent(isClear) { document.body.classList.toggle('preview-bg', !isClear); },
-          setStyle() {},
           resetView,
           triggerWobble(intensity) {
             wobbleEnergy = Math.min(1.5, Math.max(wobbleEnergy, Number(intensity) || 0.85));
           },
           pause,
-          resume
+          resume,
+
+          // ---- Jarvis app methods ----
+          setAppTheme: appSetTheme,
+          set3D(v) { uniforms.uFx3d.value = Math.max(0, Math.min(1.5, Number(v) || 0)); },
+          setBackground(hex, hex2) { applyLightMode(false); appSetTheme(false, hex, hex2); },
+          setStyle() { /* single-style page: nothing to switch */ },
+          setShape() {},
+          setEmbedded(on) {
+            document.body.classList.toggle('webview-mode', !!on);
+            document.body.classList.toggle('preview-bg', !on);
+          },
+          setGlow(v) {
+            const n = parseFloat(v);
+            if (!isNaN(n)) canvas.style.opacity = String(Math.max(0.25, Math.min(1, 0.35 + 0.65 * n)));
+          },
+          // amp / bass / high arrive from the native audio analyser (0..2)
+          setExternalAudio(amp, bass, high) {
+            const a = Math.max(0, Number(amp) || 0), b = Math.max(0, Number(bass) || 0), h = Math.max(0, Number(high) || 0);
+            externalAudioActive = true;
+            manualAudioLevel = Math.max(0, Math.min(1, a * 0.7 + b * 0.18 + h * 0.08));
+            clearTimeout(extAudioTimer);
+            // if the native side goes quiet, fall back to the built-in per-state motion
+            extAudioTimer = setTimeout(() => { externalAudioActive = false; }, 320);
+          },
+          setWorking(on) {
+            const was = appWorking;
+            appWorking = !!on;
+            if (appWorking) { introActive = false; setState('thinking'); }
+            else if (was) { setState('idle'); doneFlash(); }
+          },
+          startListening() { appSetState('listening'); },
+          startThinking() { appSetState('thinking'); },
+          startSpeaking() { appSetState('speaking'); },
+          startTalking() { appSetState('speaking'); },
+          startWorking() { this.setWorking(true); },
+          stopSpeaking() { appWorking = false; setState('idle'); doneFlash(); },
+          showWelcome: playStartupSequence,
+          showGreeting: playStartupSequence,
+          showDone: doneFlash,
+          completeTask: doneFlash,
+          skipIntro() { clearIntroTimers(); finishIntro('idle'); },
+          startAudioReactive() {},
+          stopAudioReactive() {},
+          setAutoMorph() {}
         };
 
         // =========================================================================
@@ -1580,10 +1667,34 @@
           orbGroup.rotation.x += (targetRotX - orbGroup.rotation.x) * Math.min(1, dt * 8.5);
           camera.position.z += (targetCamZ - camera.position.z) * Math.min(1, dt * 8.0);
 
+          if (fx3dOn) {
+            const form = Math.max(uniforms.uMorphText.value, uniforms.uMorphKrishna.value);
+            const calm = 1.0 - form;
+            // gentle levitation (stills while the intro text is formed)
+            const bob = Math.sin(t * 0.9) * 0.065 * calm;
+            orbGroup.position.y = bob;
+            // tilt parallax + sliding highlight
+            tiltX += (tiltTX - tiltX) * Math.min(1, dt * 4.0);
+            tiltY += (tiltTY - tiltY) * Math.min(1, dt * 4.0);
+            camera.position.x = tiltX * 0.34;
+            camera.position.y = -tiltY * 0.24;
+            camera.lookAt(0, 0, 0);
+            uniforms.uLightDir.value.set(BASE_LIGHT.x + tiltX * 0.42, BASE_LIGHT.y - tiltY * 0.34, BASE_LIGHT.z).normalize();
+            // core glow breathes with audio; floor reflection shrinks as the orb rises
+            const pc = uniforms.uColorPrimary.value, sc = uniforms.uColorSecondary.value;
+            coreGlow.material.color.copy(pc);
+            floorGlow.material.color.copy(sc);
+            const k = lightMode ? 0.0 : 1.0;
+            coreGlow.material.opacity = (0.13 + smoothAudio * 0.12 + introGlow * 0.18) * calm * k;
+            floorGlow.material.opacity = (0.30 + smoothAudio * 0.16) * (0.65 + calm * 0.35) * k;
+            const rise = 1.0 - bob * 2.2;
+            floorGlow.scale.set(3.9 * rise * (1.0 + smoothAudio * 0.12), 0.62 * rise, 1);
+          }
+
           renderer.render(scene, camera);
         }
 
-        if (params.get('skipIntro') === '1') setState('idle');
+        if (params.get('skipIntro') === '1' || isWebView) setState('idle');
         else playStartupSequence();
         animate();
       } catch (err) {
