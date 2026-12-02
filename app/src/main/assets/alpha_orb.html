@@ -1091,6 +1091,7 @@
 
         function setState(state) {
           clearIntroTimers();
+          introActive = false;
           currentState = state;
           targets.idle = state === 'idle' ? 1 : 0;
           targets.listen = state === 'listening' ? 1 : 0;
@@ -1106,27 +1107,54 @@
           updateUIState(state);
         }
 
+        // ---- Cinematic intro: awaken pulse -> particles form the greeting -> comet release -> settle ----
+        let introGlow = 0;      // transient extra audio-energy so the glow breathes with the intro beats
+        let introActive = false;
+
+        function introRipple(strength) {
+          uniforms.uRippleOrigin.value.set(0, 0, 1);
+          uniforms.uRippleTime.value = 0.001;
+          wobbleEnergy = Math.min(1.5, Math.max(wobbleEnergy, strength));
+        }
+
+        function finishIntro(toState) {
+          introActive = false;
+          targets.text = 0; targets.krishna = 0; targets.comet = 0;
+          currentState = toState || 'idle';
+          targets.idle = currentState === 'idle' ? 1 : 0;
+          updateUIState(currentState);
+        }
+
         function playStartupSequence() {
           clearIntroTimers();
+          introActive = true;
           currentState = 'intro';
           resetView();
           updateUIState('intro');
 
-          targets.idle = 0; targets.listen = 0; targets.think = 0; targets.speak = 0;
-          targets.krishna = 0; targets.text = 1; targets.comet = 0;
+          // 0.0s  the orb awakens: centre shockwave + soft glow swell on the idle sphere
+          targets.idle = 1; targets.listen = 0; targets.think = 0; targets.speak = 0;
+          targets.krishna = 0; targets.text = 0; targets.comet = 0;
+          introGlow = 0.55;
+          introRipple(1.0);
 
-          // 2.5s crisp intro typography -> crescent comet-tail swoosh
+          // 0.45s particles gather into WELCOME TO / JARVIS / BY SUKANT
           introTimers.push(setTimeout(() => {
-            targets.text = 0;
-            targets.comet = 0.88;
-            targets.idle = 1;
-          }, 2500));
+            introGlow = 0;
+            targets.idle = 0; targets.text = 1;
+            wobbleEnergy = Math.max(wobbleEnergy, 0.5);
+          }, 450));
 
+          // 3.2s text releases into the comet swoosh with a second shockwave
           introTimers.push(setTimeout(() => {
-            targets.comet = 0;
-            currentState = 'idle';
-            updateUIState('idle');
+            targets.text = 0; targets.comet = 0.92; targets.idle = 1;
+            introGlow = 0.4;
+            introRipple(0.95);
           }, 3200));
+
+          // 4.05s comet fades, 4.5s settled in standby
+          introTimers.push(setTimeout(() => { targets.comet = 0; introGlow = 0; }, 4050));
+          introTimers.push(setTimeout(() => finishIntro('idle'), 4500));
         }
 
         function setTheme(nameOrPrimary, secondaryHex, rimHex) {
@@ -1390,8 +1418,40 @@
           else resume();
         });
 
+        // The app sends "working"/"talking" and re-syncs "idle" right after load; map them and never let that cut the intro short.
+        const APP_STATE_MAP = {
+          idle: 'idle', listening: 'listening', thinking: 'thinking', speaking: 'speaking',
+          talking: 'speaking', working: 'thinking', intro: 'intro', krishna: 'krishna'
+        };
+        let appWorking = false;
+        let extAudioTimer = 0;
+
+        function appSetState(name) {
+          const mapped = APP_STATE_MAP[name];
+          if (!mapped) return;
+          if (introActive && mapped === 'idle') return;
+          setState(mapped);
+        }
+
+        function doneFlash() {
+          introRipple(0.8);
+          introGlow = Math.max(introGlow, 0.3);
+        }
+
         window.JarvisOrb = {
-          setState,
+          setState: appSetState,
+          skipIntro() { clearIntroTimers(); finishIntro('idle'); },
+          showWelcome: playStartupSequence,
+          showDone: doneFlash,
+          completeTask: doneFlash,
+          stopSpeaking() { appWorking = false; setState('idle'); doneFlash(); },
+          startListening() { appSetState('listening'); },
+          startThinking() { appSetState('thinking'); },
+          startSpeaking() { appSetState('speaking'); },
+          startTalking() { appSetState('speaking'); },
+          startWorking() { this.setWorking(true); },
+          setBackground(hex, hex2) { setTheme(hex, hex2, hex2); },
+          setEmbedded(on) { document.body.classList.toggle('webview-mode', !!on); },
           playStartup: playStartupSequence,
           showGreeting: playStartupSequence,
           setTheme,
@@ -1413,12 +1473,22 @@
             externalAudioActive = true;
             manualAudioLevel = Math.max(0, Math.min(1, Number(level) || 0));
           },
+          // amp / bass / high arrive from the native analyser (0..2)
           setExternalAudio(level, bass, high) {
+            const a = Math.max(0, Number(level) || 0), b = Math.max(0, Number(bass) || 0), h = Math.max(0, Number(high) || 0);
             externalAudioActive = true;
-            manualAudioLevel = Math.max(0, Math.min(1, Number(level) || 0));
+            manualAudioLevel = Math.max(0, Math.min(1, a * 0.7 + b * 0.18 + h * 0.08));
+            clearTimeout(extAudioTimer);
+            // if the native side goes quiet, fall back to the built-in per-state motion instead of freezing on the last level
+            extAudioTimer = setTimeout(() => { externalAudioActive = false; }, 320);
           },
           clearExternalAudio() { externalAudioActive = false; },
-          setWorking(active) { if (active) setState('thinking'); },
+          setWorking(active) {
+            const was = appWorking;
+            appWorking = !!active;
+            if (appWorking) setState('thinking');
+            else if (was) { setState('idle'); doneFlash(); }
+          },
           setTransparent(isClear) { document.body.classList.toggle('preview-bg', !isClear); },
           setStyle() {},
           resetView,
@@ -1447,7 +1517,8 @@
           const lerpSpeed = Math.min(1, dt * 5.2);
 
           uniforms.uTime.value = t;
-          const rawAudio = getLiveAudioLevel(t);
+          introGlow *= Math.exp(-dt * 1.6);
+          const rawAudio = Math.min(1, getLiveAudioLevel(t) + introGlow);
           smoothAudio += (rawAudio - smoothAudio) * Math.min(1, dt * 11.0);
           uniforms.uAudio.value = smoothAudio;
 

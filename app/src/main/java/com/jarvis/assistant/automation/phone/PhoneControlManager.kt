@@ -1092,8 +1092,8 @@ class PhoneControlManager(
                 }
                 "orb animation" -> {
                     val animation = value.replace(" ", "_")
-                    val valid = setOf("default", "eleptical_orb", "aurora_orb", "iron_man_head", "full_human", "quantum_core", "siri_glow", "crystal_orb")
-                    if (animation !in valid) return "Available orb animations: default, eleptical orb, aurora orb, iron man head, full human, quantum core, siri glow, crystal orb."
+                    val valid = setOf("default", "alpha_orb", "eleptical_orb", "aurora_orb", "iron_man_head", "full_human", "quantum_core", "siri_glow", "crystal_orb")
+                    if (animation !in valid) return "Available orb animations: default, alpha orb, eleptical orb, aurora orb, iron man head, full human, quantum core, siri glow, crystal orb."
                     prefs.orbAnimation = animation
                     "JARVIS orb animation changed to $animation."
                 }
