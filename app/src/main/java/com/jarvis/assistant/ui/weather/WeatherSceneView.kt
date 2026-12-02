@@ -98,6 +98,10 @@ class WeatherSceneView(ctx: Context) : View(ctx) {
     private val ripples = ArrayList<Ripple>()
     private var rippleTimer = 0f
 
+    // ambient motes (day) and aurora (clear night)
+    private var moteX = FloatArray(0); private var moteY = FloatArray(0); private var moteS = FloatArray(0); private var moteP = FloatArray(0)
+    private var flash = 0f
+
     // lightning
     private var nextStrike = 4f
     private var strikeAt = -10f
@@ -123,7 +127,7 @@ class WeatherSceneView(ctx: Context) : View(ctx) {
                 start()
             }
         } else { cur = target; updateSkyShader() }
-        buildScene()
+        if (changed || cloudList.isEmpty()) buildScene()
         invalidate()
     }
 
@@ -213,6 +217,8 @@ class WeatherSceneView(ctx: Context) : View(ctx) {
         val n = 110
         starX = FloatArray(n) { rnd.nextFloat() }; starY = FloatArray(n) { rnd.nextFloat() * 0.62f }
         starS = FloatArray(n) { 0.5f + rnd.nextFloat() * 1.3f }; starP = FloatArray(n) { rnd.nextFloat() * 6.28f }
+        moteX = FloatArray(46) { rnd.nextFloat() }; moteY = FloatArray(46) { rnd.nextFloat() }
+        moteS = FloatArray(46) { 0.4f + rnd.nextFloat() * 1.2f }; moteP = FloatArray(46) { rnd.nextFloat() * 6.28f }
         ripples.clear()
     }
 
@@ -226,9 +232,14 @@ class WeatherSceneView(ctx: Context) : View(ctx) {
         time += dt
 
         c.drawRect(0f, 0f, w, h, skyPaint)
+        if (sky == Sky.STORM) updateStrike(w, h)
+        drawAurora(c, w, h)
         drawCelestial(c, w, h)
         drawStars(c, w, h)
         drawClouds(c, w, h, dt)
+        drawMotes(c, w, h, dt)
+        // gentle scrim keeps white text readable without hiding the animation
+        c.drawColor(when (phase) { Phase.NIGHT -> 0x12000000; Phase.DAY -> 0x30000000; else -> 0x28000000 })
         when (sky) {
             Sky.RAIN, Sky.DRIZZLE, Sky.STORM -> drawRain(c, w, h, dt)
             Sky.SNOW -> drawSnow(c, w, h, dt)
@@ -256,7 +267,10 @@ class WeatherSceneView(ctx: Context) : View(ctx) {
             val k = sunIntensity()
             val glow = sunGlow ?: return
             c.save(); c.translate(sx, sy)
+            val pulse = 1f + 0.035f * sin(time * 0.9f)
+            c.save(); c.scale(pulse, pulse)
             glow.alpha = (255 * k).toInt(); c.drawCircle(0f, 0f, w * 0.62f, glow)
+            c.restore()
             if (k > 0.5f) {
                 // slowly rotating rays
                 p.style = Paint.Style.FILL; p.shader = null
@@ -288,7 +302,7 @@ class WeatherSceneView(ctx: Context) : View(ctx) {
         if (phase == Phase.NIGHT || phase == Phase.DUSK) {
             val mx = 0.28f * w; val my = 0.16f * h - par
             val k = if (phase == Phase.NIGHT) (if (sky == Sky.STORM) 0.25f else if (sky == Sky.RAIN) 0.35f else if (sky == Sky.CLEAR) 1f else 0.6f) else 0.4f
-            moonGlow?.let { g -> c.save(); c.translate(mx, my); g.alpha = (255 * k).toInt(); c.drawCircle(0f, 0f, w * 0.34f, g); c.restore() }
+            moonGlow?.let { g -> val pz = 1f + 0.04f * sin(time * 0.7f); c.save(); c.translate(mx, my); c.scale(pz, pz); g.alpha = (255 * k).toInt(); c.drawCircle(0f, 0f, w * 0.34f, g); c.restore() }
             p.shader = null
             c.saveLayerAlpha(mx - w * 0.1f, my - w * 0.1f, mx + w * 0.1f, my + w * 0.1f, (255 * k).toInt())
             drawMoonDisc(c, mx, my, w * 0.058f, moonPhase)
@@ -334,20 +348,23 @@ class WeatherSceneView(ctx: Context) : View(ctx) {
 
     private fun drawClouds(c: Canvas, w: Float, h: Float, dt: Float) {
         if (clouds.isEmpty()) return
-        cloudPaint.colorFilter = PorterDuffColorFilter(cloudTint(), PorterDuff.Mode.SRC_IN)
-        for (cl in cloudList) {
+        val base = cloudTint()
+        val tint = if (flash > 0.02f) eval.evaluate(flash.coerceIn(0f, 1f), base, 0xFFE8EEFF.toInt()) as Int else base
+        cloudPaint.colorFilter = PorterDuffColorFilter(tint, PorterDuff.Mode.SRC_IN)
+        for ((i, cl) in cloudList.withIndex()) {
             cl.x += cl.speed * dt
             if (cl.x > 1.3f) cl.x -= 1.6f
             val bmp = clouds[cl.bmp % clouds.size]
             val bw = bmp.width * cl.scale; val bh = bmp.height * cl.scale
-            val left = cl.x * w; val top = cl.y * h - scrollPx * cl.par
+            val left = cl.x * w; val top = cl.y * h - scrollPx * cl.par + sin(time * 0.35f + i) * dpf(4f)
             cloudPaint.alpha = (255 * cl.alpha).toInt().coerceIn(0, 255)
             c.drawBitmap(bmp, null, RectF(left, top, left + bw, top + bh), cloudPaint)
         }
     }
 
     private fun drawRain(c: Canvas, w: Float, h: Float, dt: Float) {
-        val slant = if (sky == Sky.STORM) 0.22f else 0.1f
+        val gust = 0.05f * sin(time * 0.45f) + 0.035f * sin(time * 1.37f + 1f)
+        val slant = (if (sky == Sky.STORM) 0.22f else 0.1f) + gust
         p.shader = null; p.style = Paint.Style.STROKE; p.strokeCap = Paint.Cap.ROUND
         val tone = if (phase == Phase.NIGHT) 0xFFB6CDE8.toInt() else 0xFFDCEBFA.toInt()
         for (d in rain) {
@@ -380,6 +397,8 @@ class WeatherSceneView(ctx: Context) : View(ctx) {
             c.drawOval(r.x - rw, r.y - rw * 0.28f, r.x + rw, r.y + rw * 0.28f, p)
         }
         p.style = Paint.Style.FILL
+        p.shader = LinearGradient(0f, h * 0.8f, 0f, h, 0x00BFD4EA, 0x40BFD4EA, Shader.TileMode.CLAMP)
+        c.drawRect(0f, h * 0.8f, w, h, p); p.shader = null
     }
 
     private fun drawSnow(c: Canvas, w: Float, h: Float, dt: Float) {
@@ -411,7 +430,7 @@ class WeatherSceneView(ctx: Context) : View(ctx) {
         c.drawRect(0f, 0f, w, h, p); p.shader = null
     }
 
-    private fun drawLightning(c: Canvas, w: Float, h: Float) {
+    private fun updateStrike(w: Float, h: Float) {
         if (animationsEnabled && time > nextStrike) {
             strikeAt = time; nextStrike = time + 3.5f + rnd.nextFloat() * 7f
             val path = Path(); val branch = Path()
@@ -426,10 +445,14 @@ class WeatherSceneView(ctx: Context) : View(ctx) {
             boltPath = path; branchPath = branch
         }
         val t = time - strikeAt
-        val flash = when {
+        flash = when {
             t < 0f -> 0f; t < 0.07f -> 1f; t < 0.13f -> 0.15f; t < 0.2f -> 0.85f
             t < 0.7f -> 0.85f * (1f - (t - 0.2f) / 0.5f); else -> 0f
         }
+    }
+
+    private fun drawLightning(c: Canvas, w: Float, h: Float) {
+        val t = time - strikeAt
         if (flash > 0f) {
             c.drawColor(Color.argb((flash * 120).toInt(), 225, 232, 255))
             val bp = boltPath
@@ -441,6 +464,49 @@ class WeatherSceneView(ctx: Context) : View(ctx) {
                 p.style = Paint.Style.FILL
             }
         }
+    }
+
+    /** Soft drifting light motes on clear and partly cloudy days. */
+    private fun drawMotes(c: Canvas, w: Float, h: Float, dt: Float) {
+        if (phase == Phase.NIGHT || !(sky == Sky.CLEAR || sky == Sky.PARTLY)) return
+        p.shader = null; p.style = Paint.Style.FILL
+        for (i in moteX.indices) {
+            moteY[i] -= (0.012f + 0.014f * moteS[i]) * dt
+            moteX[i] += sin(time * 0.4f + moteP[i]) * 0.004f * dt * 10f
+            if (moteY[i] < -0.03f) { moteY[i] = 1.03f; moteX[i] = rnd.nextFloat() }
+            val a = (0.35f + 0.65f * abs(sin(time * 0.7f * moteS[i] + moteP[i])))
+            p.color = if (phase == Phase.DAY) 0xFFFFFFFF.toInt() else 0xFFFFE2B8.toInt(); p.alpha = (90 * a).toInt()
+            c.drawCircle(moteX[i] * w, moteY[i] * h - scrollPx * 0.2f, dpf(1.4f) * moteS[i], p)
+            p.alpha = (28 * a).toInt(); c.drawCircle(moteX[i] * w, moteY[i] * h - scrollPx * 0.2f, dpf(4f) * moteS[i], p)
+        }
+    }
+
+    /** Slow northern-lights ribbons on clear nights. */
+    private fun drawAurora(c: Canvas, w: Float, h: Float) {
+        if (phase != Phase.NIGHT || sky != Sky.CLEAR) return
+        val cols = arrayOf(intArrayOf(0x5534D399, 0x0034D399), intArrayOf(0x4438BDF8, 0x0038BDF8), intArrayOf(0x44A78BFA, 0x00A78BFA))
+        val path = Path()
+        for (r in 0 until 3) {
+            val baseY = h * (0.12f + 0.06f * r) - scrollPx * 0.1f; val amp = h * 0.035f; val thick = h * (0.2f - r * 0.03f)
+            path.reset()
+            val seg = 24
+            for (i in 0..seg) {
+                val x = w * i / seg
+                val y = baseY + sin(i * 0.5f + time * (0.25f + r * 0.1f) + r * 2f) * amp + sin(i * 0.23f - time * 0.17f) * amp * 0.6f
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            for (i in seg downTo 0) {
+                val x = w * i / seg
+                val y = baseY + thick + sin(i * 0.4f + time * 0.2f + r) * amp * 1.2f
+                path.lineTo(x, y)
+            }
+            path.close()
+            p.style = Paint.Style.FILL
+            p.shader = LinearGradient(0f, baseY, 0f, baseY + thick, cols[r][0], cols[r][1], Shader.TileMode.CLAMP)
+            p.alpha = (200 * (0.6f + 0.4f * sin(time * 0.3f + r))).toInt().coerceIn(60, 255)
+            c.drawPath(path, p)
+        }
+        p.shader = null
     }
 
     private fun drawHeat(c: Canvas, w: Float, h: Float) {

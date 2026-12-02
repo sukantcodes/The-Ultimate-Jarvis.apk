@@ -45,8 +45,8 @@ class WeatherSettings(ctx: Context) {
     var clock24: Boolean get() = p.getBoolean("clock24", false); set(v) = p.edit().putBoolean("clock24", v).apply()
     var animated: Boolean get() = p.getBoolean("animated", true); set(v) = p.edit().putBoolean("animated", v).apply()
     var accentIndex: Int get() = p.getInt("accent", 0).coerceIn(0, ACCENTS.size - 1); set(v) = p.edit().putInt("accent", v).apply()
-    /** 0..100 */
-    var glass: Int get() = p.getInt("glass", 55); set(v) = p.edit().putInt("glass", v).apply()
+    /** Card background strength 0..100 (default is nearly transparent so the animated sky shows through). */
+    var panel: Int get() = p.getInt("panel", 8); set(v) = p.edit().putInt("panel", v).apply()
     val accent: Int get() = ACCENTS[accentIndex]
 
     var placeName: String? get() = p.getString("place_name", null); private set(v) { p.edit().putString("place_name", v).apply() }

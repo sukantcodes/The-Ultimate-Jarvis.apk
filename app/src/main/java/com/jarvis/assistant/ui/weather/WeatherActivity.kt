@@ -17,9 +17,11 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -135,9 +137,9 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets {
 
     // =============================================================== header
     private fun iconButton(g: Glyph, desc: String, onClick: () -> Unit) = IconView(this, g).apply {
-        contentDescription = desc; background = round(0x2EFFFFFF, 20f, 0x33FFFFFF)
+        contentDescription = desc; background = round(0x59000000, 20f, 0x55FFFFFF)
         layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).also { it.marginStart = dp(8) }
-        setOnClickListener { haptic(it); onClick() }
+        setOnClickListener { haptic(it); onClick() }; pressFx()
     }
 
     private fun buildHeader(): LinearLayout = LinearLayout(this).apply {
@@ -149,9 +151,9 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets {
         }
         titleView = TextView(context).apply {
             text = "Jarvis Weather"; textSize = 19f; setTextColor(Color.WHITE); typeface = WFonts.bold(context)
-            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; shade()
         }
-        subtitleView = TextView(context).apply { text = ""; textSize = 12f; setTextColor(0xB3FFFFFF.toInt()); typeface = WFonts.regular(context); maxLines = 1 }
+        subtitleView = TextView(context).apply { text = ""; textSize = 12f; setTextColor(0xB3FFFFFF.toInt()); typeface = WFonts.regular(context); maxLines = 1; shade() }
         titles.addView(titleView); titles.addView(subtitleView)
         addView(titles, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         starIcon = iconButton(Glyph.STAR, "Save this location") { toggleSaved() }
@@ -243,21 +245,25 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets {
         val hero = heroView
         if (hero != null && hero.height > 0) {
             val f = (y / (hero.height * 0.75f)).coerceIn(0f, 1f)
-            hero.alpha = 1f - f; hero.translationY = y * 0.45f
+            hero.alpha = 1f - f; hero.translationY = y * 0.45f; hero.scaleX = 1f - 0.1f * f; hero.scaleY = 1f - 0.1f * f
             val c = y > hero.height * 0.62f
             if (c != collapsed) { collapsed = c; updateSubtitle() }
         }
         // highlight the nav chip for the section in view
         var cur: Section? = null
         for ((s, v) in sectionViews) if (v.top <= y + dp(80)) cur = s
-        if (cur != activeSection) { activeSection = cur; styleNav() }
+        if (pendingReveal.isNotEmpty()) revealVisible(false)
+        if (cur != activeSection) {
+            activeSection = cur; styleNav()
+            cur?.let { navChips[it] }?.let { ch -> ch.animate().scaleX(1.12f).scaleY(1.12f).setDuration(110).withEndAction { ch.animate().scaleX(1f).scaleY(1f).setDuration(320).setInterpolator(OvershootInterpolator(3f)).start() }.start() }
+        }
     }
 
     private fun styleNav() {
         for ((s, tv) in navChips) {
             val on = s == activeSection
-            tv.background = round(if (on) withAlpha(accent, 70) else 0x26FFFFFF, 18f, if (on) withAlpha(accent, 200) else 0x33FFFFFF)
-            tv.setTextColor(if (on) Color.WHITE else 0xCCFFFFFF.toInt())
+            tv.background = round(if (on) withAlpha(accent, 105) else 0x4D000000, 18f, if (on) withAlpha(accent, 230) else 0x44FFFFFF)
+            tv.setTextColor(Color.WHITE)
             tv.typeface = if (on) WFonts.bold(this) else WFonts.medium(this)
         }
         activeSection?.let { navChips[it] }?.let { chip -> navScroll.post { navScroll.smoothScrollTo((chip.left - dp(40)).coerceAtLeast(0), 0) } }
@@ -285,6 +291,7 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets {
         starIcon.set(if (cfg.isSaved(r.city.ifBlank { "My location" })) Glyph.STAR_FILLED else Glyph.STAR)
         collapsed = false; updateSubtitle()
 
+        pendingReveal.clear()
         content.removeAllViews(); sectionViews.clear(); alertsHolder = null; pollenHolder = null
         val hero = buildHero(r); heroView = hero; content.addView(hero)
         for (s in cfg.visibleSections()) {
@@ -304,9 +311,13 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets {
             }
             if (v != null) { content.addView(v); sectionViews[s] = v }
         }
-        content.addView(footer())
+        val foot = footer(); footerView = foot; content.addView(foot)
         buildNav()
-        if (animate) animateIn() else scroll.post { scroll.scrollTo(0, keepY) }
+        if (animate) {
+            scroll.scrollTo(0, 0)
+            val list = ArrayList<View>(sectionViews.values); list += foot
+            prepareReveal(list)
+        } else scroll.post { scroll.scrollTo(0, keepY); playTree(content) }
     }
 
     private fun buildNav() {
@@ -316,7 +327,7 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets {
             val tv = TextView(this).apply {
                 text = s.chip; textSize = 13f; setPadding(dp(14), dp(7), dp(14), dp(7))
                 layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).also { it.marginStart = dp(6) }
-                setOnClickListener { haptic(it); scrollTo(s) }
+                shade(); pressFx(); setOnClickListener { haptic(it); scrollTo(s) }
             }
             navChips[s] = tv; navRow.addView(tv)
         }
@@ -326,37 +337,67 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets {
 
     private fun styleHomeChip(p: LinearLayout) { p.layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT) }
 
-    private fun animateIn() {
-        scroll.scrollTo(0, 0)
-        val views = ArrayList<View>(); for (i in 0 until content.childCount) views += content.getChildAt(i)
-        views.forEachIndexed { i, v ->
-            v.alpha = 0f; v.translationY = dp(36).toFloat()
-            v.animate().alpha(1f).translationY(0f).setStartDelay((i * 55L).coerceAtMost(600L)).setDuration(480).setInterpolator(DecelerateInterpolator(1.6f)).start()
+    private val pendingReveal = ArrayList<View>()
+    private var footerView: View? = null
+
+    /** Cards fade, rise and settle with a soft overshoot as they scroll into view; list rows cascade in one by one. */
+    private fun prepareReveal(views: List<View>) {
+        pendingReveal.clear()
+        views.forEach { v ->
+            v.alpha = 0f; v.translationY = dp(46).toFloat(); v.scaleX = 0.95f; v.scaleY = 0.95f
+            if (v.tag == "cascade" && v is ViewGroup) for (i in 1 until v.childCount) v.getChildAt(i).alpha = 0f
+            pendingReveal += v
+        }
+        scroll.post { revealVisible(initial = true) }
+    }
+
+    private fun revealVisible(initial: Boolean) {
+        val limit = scroll.scrollY + scroll.height - dp(30)
+        var n = 0
+        val it = pendingReveal.iterator()
+        while (it.hasNext()) {
+            val v = it.next()
+            if (v.top > limit) continue
+            it.remove()
+            val delay = if (initial) (n * 90L).coerceAtMost(720L) else 0L; n++
+            v.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setStartDelay(delay).setDuration(650).setInterpolator(OvershootInterpolator(0.9f)).start()
+            v.postDelayed({ playTree(v) }, delay + 260)
+            if (v.tag == "cascade" && v is ViewGroup) for (i in 1 until v.childCount) {
+                val row = v.getChildAt(i)
+                row.translationX = -dp(26).toFloat()
+                row.animate().alpha(1f).translationX(0f).setStartDelay(delay + 240 + (i - 1) * 55L).setDuration(520).setInterpolator(DecelerateInterpolator(1.6f)).start()
+            }
         }
     }
 
     // =============================================================== hero
     private fun buildHero(r: WeatherReport): View = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, dp(6), 0, dp(20))
-        val icon = WeatherIconView(context).apply { set(r.sky, r.isDay) }
+        val icon = WeatherIconView(context).apply { set(r.sky, r.isDay); animated = true }
         addView(icon, dp(96), dp(96))
+        icon.scaleX = 0f; icon.scaleY = 0f; icon.rotation = -30f
+        icon.animate().scaleX(1f).scaleY(1f).rotation(0f).setDuration(1000).setInterpolator(OvershootInterpolator(1.7f)).start()
         ObjectAnimator.ofFloat(icon, View.TRANSLATION_Y, -dp(5).toFloat(), dp(5).toFloat()).apply { duration = 2600; repeatMode = ValueAnimator.REVERSE; repeatCount = ValueAnimator.INFINITE; interpolator = android.view.animation.AccelerateDecelerateInterpolator(); start() }
         val tempTv = TextView(context).apply {
             textSize = 100f; setTextColor(Color.WHITE); typeface = WFonts.thin(); includeFontPadding = false; gravity = Gravity.CENTER
             setShadowLayer(dp(12).toFloat(), 0f, dp(2).toFloat(), 0x55000000)
         }
         addView(tempTv)
+        tempTv.alpha = 0f; tempTv.scaleX = 0.8f; tempTv.scaleY = 0.8f
+        tempTv.animate().alpha(1f).scaleX(1f).scaleY(1f).setStartDelay(150).setDuration(800).setInterpolator(DecelerateInterpolator(1.5f)).start()
         val target = cfg.temp(r.temp); val from = lastHeroTemp ?: (target - 10)
         ValueAnimator.ofInt(from, target).apply { duration = 900; interpolator = DecelerateInterpolator(); addUpdateListener { tempTv.text = "${it.animatedValue}\u00B0" }; start() }
         lastHeroTemp = target
-        addView(label(WeatherText.describe(r.code), 22f, Color.WHITE, bold = true))
-        r.today?.let { addView(label("H ${cfg.tempStr(it.max)}   L ${cfg.tempStr(it.min)}   \u2022   Feels like ${cfg.tempStr(r.feels)}", 14f, 0xD9FFFFFF.toInt()).apply { setPadding(0, dp(4), 0, 0) }) }
+        addView(label(WeatherText.describe(r.code), 22f, Color.WHITE, bold = true).also { slideUp(it, 350) })
+        r.today?.let { addView(label("H ${cfg.tempStr(it.max)}   L ${cfg.tempStr(it.min)}   \u2022   Feels like ${cfg.tempStr(r.feels)}", 14f, 0xF2FFFFFF.toInt()).apply { setPadding(0, dp(4), 0, 0) }.also { v -> slideUp(v, 450) }) }
         addView(LinearLayout(context).apply {
             gravity = Gravity.CENTER; setPadding(0, dp(14), 0, 0)
-            r.air?.let { a -> addView(chip("AQI ${a.aqi} \u2022 ${WeatherText.aqiLabel(a.aqi)}", WeatherText.aqiColor(a.aqi)) { scrollTo(Section.AIR) }) }
-            addView(chip("\uD83D\uDCA7 ${r.humidity}%", Color.WHITE) { scrollTo(Section.DETAILS) })
-            addView(chip("\uD83D\uDCA8 ${cfg.speed(r.windKmh)}", Color.WHITE) { scrollTo(Section.DETAILS) })
-            addView(chip("UV ${r.uv.roundToInt()}", WeatherText.uvColor(r.uv)) { scrollTo(Section.DETAILS) })
+            var n = 0
+            fun add(v: View) { popIn(v, 600L + n * 90L); n++; addView(v) }
+            r.air?.let { a -> add(chip("AQI ${a.aqi} \u2022 ${WeatherText.aqiLabel(a.aqi)}", WeatherText.aqiColor(a.aqi)) { scrollTo(Section.AIR) }) }
+            add(chip("\uD83D\uDCA7 ${r.humidity}%", Color.WHITE) { scrollTo(Section.DETAILS) })
+            add(chip("\uD83D\uDCA8 ${cfg.speed(r.windKmh)}", Color.WHITE) { scrollTo(Section.DETAILS) })
+            add(chip("UV ${r.uv.roundToInt()}", WeatherText.uvColor(r.uv)) { scrollTo(Section.DETAILS) })
         })
     }
 
@@ -378,7 +419,9 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets {
                 layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).also { it.bottomMargin = dp(10) }
             }
             val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            head.addView(label("\u26A0", 18f, col), LinearLayout.LayoutParams(dp(28), WRAP_CONTENT))
+            val warn = label("\u26A0", 18f, col)
+            head.addView(warn, LinearLayout.LayoutParams(dp(28), WRAP_CONTENT))
+            if (a.severity >= 2) ObjectAnimator.ofFloat(warn, View.ALPHA, 1f, 0.3f).apply { duration = 650; repeatMode = ValueAnimator.REVERSE; repeatCount = ValueAnimator.INFINITE; start() }
             head.addView(label(a.title, 16f, Color.WHITE, bold = true).apply { gravity = Gravity.START }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             head.addView(label(names[a.severity.coerceIn(0, 3)].uppercase(), 10f, col, bold = true).apply { setPadding(dp(8), dp(3), dp(8), dp(3)); background = round(withAlpha(col, 50), 10f, 0) })
             box.addView(head)
@@ -388,7 +431,7 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets {
             detail.addView(label(listOf(a.source, a.period).filter { it.isNotBlank() }.joinToString("  \u2022  "), 11f, 0x99FFFFFF.toInt()).apply { gravity = Gravity.START; setPadding(0, dp(8), 0, 0) })
             box.addView(detail)
             box.setOnClickListener { haptic(it); TransitionManager.beginDelayedTransition(h); detail.visibility = if (detail.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
-            h.addView(box)
+            box.pressFx(0.985f); h.addView(box)
         }
     }
 
@@ -467,7 +510,7 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets {
     }
 
     // ---- daily (expandable rows) ----
-    private fun dailySection(r: WeatherReport) = card("10-day forecast") { b ->
+    private fun dailySection(r: WeatherReport) = card("10-day forecast", cascade = true) { b ->
         val gMin = r.daily.minOf { it.min }.toFloat(); val gMax = r.daily.maxOf { it.max }.toFloat()
         r.daily.forEachIndexed { i, d ->
             val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -476,12 +519,12 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets {
             row.addView(WeatherIconView(this).apply { set(WeatherText.sky(d.code), true) }, dp(30), dp(30))
             row.addView(label(if (d.precipProb >= 20) "${d.precipProb}%" else "", 11f, 0xFF8CCBFF.toInt()), LinearLayout.LayoutParams(dp(38), WRAP_CONTENT))
             row.addView(label(cfg.tempStr(d.min), 14f, 0xAAFFFFFF.toInt()), LinearLayout.LayoutParams(dp(38), WRAP_CONTENT))
-            row.addView(RangeBarView(this).apply { set(d.min.toFloat(), d.max.toFloat(), gMin, gMax) }, LinearLayout.LayoutParams(0, dp(14), 1f))
+            row.addView(RangeBarView(this).apply { set(d.min.toFloat(), d.max.toFloat(), gMin, gMax, 250L + i * 60L) }, LinearLayout.LayoutParams(0, dp(14), 1f))
             row.addView(label(cfg.tempStr(d.max), 15f, Color.WHITE, bold = true), LinearLayout.LayoutParams(dp(42), WRAP_CONTENT))
             val detail = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; setPadding(dp(6), 0, dp(6), dp(10)) }
             detail.addView(label("${WeatherText.describe(d.code)}  \u2022  ${d.date.dayOfMonth} ${d.date.month.getDisplayName(TextStyle.SHORT, Locale.getDefault())}", 13f, Color.WHITE, bold = true).apply { gravity = Gravity.START })
             val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, 0) }
-            fun mini(t: String) = TextView(this).apply { text = t; textSize = 12f; setTextColor(Color.WHITE); setPadding(dp(10), dp(5), dp(10), dp(5)); background = round(0x26FFFFFF, 12f, 0x22FFFFFF); layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).also { it.marginEnd = dp(6) } }
+            fun mini(t: String) = TextView(this).apply { text = t; textSize = 12f; setTextColor(Color.WHITE); shade(); setPadding(dp(10), dp(5), dp(10), dp(5)); background = round(0x4D000000, 12f, 0x33FFFFFF); layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).also { it.marginEnd = dp(6) } }
             chips.addView(mini("\u2614 ${d.precipProb}%  ${"%.1f".format(Locale.US, d.precipMm)} mm"))
             chips.addView(mini("\uD83D\uDCA8 ${cfg.speed(d.windMaxKmh)}"))
             chips.addView(mini("UV ${d.uvMax.roundToInt()}"))
@@ -489,7 +532,7 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets {
             if (d.sunrise != null && d.sunset != null) detail.addView(label("\u2191 ${cfg.time(d.sunrise)}   \u2193 ${cfg.time(d.sunset)}", 12f, 0xCCFFFFFF.toInt()).apply { gravity = Gravity.START; setPadding(0, dp(8), 0, 0) })
             wrap.addView(row); wrap.addView(detail)
             wrap.setOnClickListener { haptic(it); TransitionManager.beginDelayedTransition(b); detail.visibility = if (detail.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
-            b.addView(wrap)
+            wrap.pressFx(0.985f); b.addView(wrap)
             if (i < r.daily.lastIndex) b.addView(View(this).apply { setBackgroundColor(0x1FFFFFFF) }, MATCH_PARENT, 1)
         }
     }
@@ -590,7 +633,7 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets {
     private fun gaugeTile(title: String, frac: Float, col: Int, center: String, sub: String, note: String, info: String): LinearLayout = tile(title) { b ->
         b.addView(RingGaugeView(this).also { it.set(frac, col, center, sub) }, MATCH_PARENT, dp(108))
         b.addView(label(note, 13f, Color.WHITE, bold = true))
-    }.also { t -> t.setOnClickListener { haptic(it); showInfo(title, "$center ${sub}".trim() + "  \u2022  $note", info) } }
+    }.also { t -> t.pressFx(0.97f); t.setOnClickListener { haptic(it); showInfo(title, "$center ${sub}".trim() + "  \u2022  $note", info) } }
 
     private fun detailsSection(r: WeatherReport): View {
         val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -600,7 +643,7 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets {
         val wind = tile("Wind") { b ->
             b.addView(CompassView(this).also { it.set(r.windDeg, cfg.speed(r.windKmh)) }, MATCH_PARENT, dp(108))
             b.addView(label("${WeatherText.compass(r.windDeg)} \u2022 gusts ${cfg.speed(r.windGustKmh)}", 12f, Color.WHITE, bold = true))
-        }.also { it.setOnClickListener { v -> haptic(v); showInfo("Wind", "${cfg.speed(r.windKmh)} from ${WeatherText.compass(r.windDeg)}", "${WeatherText.windLabel(r.windKmh)}. Gusts reach ${cfg.speed(r.windGustKmh)}. The arrow shows the direction the wind is blowing towards.") } }
+        }.also { it.pressFx(0.97f); it.setOnClickListener { v -> haptic(v); showInfo("Wind", "${cfg.speed(r.windKmh)} from ${WeatherText.compass(r.windDeg)}", "${WeatherText.windLabel(r.windKmh)}. Gusts reach ${cfg.speed(r.windGustKmh)}. The arrow shows the direction the wind is blowing towards.") } }
         wrap.addView(tileRow(uv, wind))
         val hum = gaugeTile("Humidity", r.humidity / 100f, 0xFF5AB4FF.toInt(), "${r.humidity}%", "RH", WeatherText.humidityLabel(r.humidity),
             "Relative humidity is how saturated the air is. Above 70% sweat evaporates slowly, so it feels hotter and stickier. Below 30% skin and throat dry out.")
@@ -658,7 +701,7 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets {
             b.addView(MoonView(this).also { it.set(ph) }, MATCH_PARENT, dp(108))
             b.addView(label("${WeatherText.moonName(ph)}", 13f, Color.WHITE, bold = true))
             b.addView(label("${WeatherText.moonIllumination(ph)}% lit", 12f, 0xCCFFFFFF.toInt()))
-        }.also { it.setOnClickListener { v -> haptic(v); showInfo("Moon", WeatherText.moonName(ph), "${WeatherText.moonIllumination(ph)}% illuminated.\nNext full moon: ${fmtDate(full)}\nNext new moon: ${fmtDate(newM)}") } }
+        }.also { it.pressFx(0.97f); it.setOnClickListener { v -> haptic(v); showInfo("Moon", WeatherText.moonName(ph), "${WeatherText.moonIllumination(ph)}% illuminated.\nNext full moon: ${fmtDate(full)}\nNext new moon: ${fmtDate(newM)}") } }
         val dayLen = if (rise != null && set != null) Duration.between(rise, set) else null
         val next = r.daily.getOrNull(1)
         val delta = if (dayLen != null && next?.sunrise != null && next.sunset != null) Duration.between(next.sunrise, next.sunset).seconds - dayLen.seconds else 0L
@@ -672,7 +715,7 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets {
     private fun fmtDate(d: java.time.LocalDate) = "${d.dayOfMonth} ${d.month.getDisplayName(TextStyle.SHORT, Locale.getDefault())}"
 
     // ---- insights / advice ----
-    private fun insightsSection(r: WeatherReport) = card("\u2728 Jarvis insights") { b ->
+    private fun insightsSection(r: WeatherReport) = card("\u2728 Jarvis insights", cascade = true) { b ->
         WeatherText.insights(r).forEach { ins ->
             val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(7), 0, dp(7)) }
             val l = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -684,12 +727,12 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets {
             val note = label(ins.note, 12f, 0xCCFFFFFF.toInt()).apply { gravity = Gravity.START; setPadding(dp(34), dp(6), 0, 0); visibility = View.GONE }
             box.addView(l); box.addView(note)
             box.setOnClickListener { haptic(it); TransitionManager.beginDelayedTransition(b); note.visibility = if (note.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
-            b.addView(box)
+            box.pressFx(0.985f); b.addView(box)
         }
         b.addView(label("Tap an item to see why", 11f, 0x88FFFFFF.toInt()).apply { gravity = Gravity.START; setPadding(0, dp(6), 0, 0) })
     }
 
-    private fun adviceSection(r: WeatherReport) = card("What to wear & carry") { b ->
+    private fun adviceSection(r: WeatherReport) = card("What to wear & carry", cascade = true) { b ->
         WeatherText.advice(r).forEach { b.addView(label("\u2022  $it", 14f, Color.WHITE).apply { gravity = Gravity.START; setPadding(0, dp(4), 0, dp(4)); setLineSpacing(0f, 1.1f) }) }
     }
 
@@ -710,11 +753,16 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets {
         }
         col.addView(View(this).apply { background = round(0x44FFFFFF, 3f, 0) }, LinearLayout.LayoutParams(dp(40), dp(4)).also { it.gravity = Gravity.CENTER_HORIZONTAL; it.bottomMargin = dp(14) })
         build(col, dlg)
+        for (i in 1 until col.childCount) col.getChildAt(i).alpha = 0f
         dlg.setContentView(ScrollView(this).apply { addView(col) })
         dlg.setOnShowListener {
             val sh = dlg.findViewById<FrameLayout>(com.google.android.material.R.id.design_bottom_sheet)
             sh?.setBackgroundColor(Color.TRANSPARENT)
             sh?.let { BottomSheetBehavior.from(it).apply { state = BottomSheetBehavior.STATE_EXPANDED; skipCollapsed = true } }
+            for (i in 1 until col.childCount) {
+                val ch = col.getChildAt(i); ch.translationY = dp(26).toFloat()
+                ch.animate().alpha(1f).translationY(0f).setStartDelay(120L + i * 45L).setDuration(460).setInterpolator(DecelerateInterpolator(1.6f)).start()
+            }
         }
         dlg.show(); return dlg
     }
@@ -732,7 +780,7 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets {
             col.addView(label("Location", 20f, Color.WHITE, bold = true).apply { gravity = Gravity.START; setPadding(0, 0, 0, dp(12)) })
             val input = EditText(this).apply {
                 hint = "Search city or place"; setHintTextColor(0x88FFFFFF.toInt()); setTextColor(Color.WHITE); textSize = 16f
-                inputType = InputType.TYPE_TEXT_FLAG_CAP_WORDS; setSingleLine(); setPadding(dp(16), dp(12), dp(16), dp(12)); background = round(0x26FFFFFF, 16f, 0x33FFFFFF)
+                inputType = InputType.TYPE_TEXT_FLAG_CAP_WORDS; setSingleLine(); setPadding(dp(16), dp(12), dp(16), dp(12)); background = round(0x4D000000, 16f, 0x44FFFFFF)
             }
             col.addView(input, MATCH_PARENT, WRAP_CONTENT)
             val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(12), 0, 0) }
@@ -745,7 +793,7 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets {
                     addView(label(title, 16f, Color.WHITE, bold = true).apply { gravity = Gravity.START })
                     if (sub != null) addView(label(sub, 12f, 0xB3FFFFFF.toInt()).apply { gravity = Gravity.START })
                 }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-                setOnClickListener { haptic(it); onClick() }
+                setOnClickListener { haptic(it); onClick() }; pressFx(0.98f)
                 if (onLong != null) setOnLongClickListener { onLong(); true }
             }
             fun showDefault() {
@@ -804,13 +852,13 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets {
             col.addView(label("Accent colour", 14f, Color.WHITE).apply { gravity = Gravity.START; setPadding(0, dp(6), 0, dp(4)) })
             col.addView(sw)
             col.addView(switchRow("Animated weather background", cfg.animated) { cfg.animated = it; scene.animationsEnabled = it })
-            col.addView(label("Card glass opacity", 14f, Color.WHITE).apply { gravity = Gravity.START; setPadding(0, dp(10), 0, 0) })
+            col.addView(label("Card background (0 = fully transparent)", 14f, Color.WHITE).apply { gravity = Gravity.START; setPadding(0, dp(10), 0, 0) })
             col.addView(SeekBar(this).apply {
-                max = 100; progress = cfg.glass
+                max = 100; progress = cfg.panel
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {}
                     override fun onStartTrackingTouch(s: SeekBar?) {}
-                    override fun onStopTrackingTouch(s: SeekBar?) { cfg.glass = progress; apply() }
+                    override fun onStopTrackingTouch(s: SeekBar?) { cfg.panel = progress; apply() }
                 })
             })
 
@@ -831,7 +879,7 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets {
             }
             buildCards()
             col.addView(pill("Reset layout & settings", null) {
-                cfg.resetLayout(); cfg.accentIndex = 0; cfg.glass = 55; cfg.animated = true; scene.animationsEnabled = true
+                cfg.resetLayout(); cfg.accentIndex = 0; cfg.panel = 8; cfg.animated = true; scene.animationsEnabled = true
                 dlg.dismiss(); render(animate = false); showCustomizeSheet()
             }.also { (it.layoutParams as LinearLayout.LayoutParams).topMargin = dp(16) })
         }
@@ -872,16 +920,40 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets {
         setColor(fill); cornerRadius = radius * resources.displayMetrics.density; if (stroke != 0) setStroke(dp(1), stroke)
     }
 
-    private fun glass(): GradientDrawable {
-        val a = (26 + cfg.glass * 1.35f).toInt().coerceIn(0, 190)
-        return GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.argb(a, 22, 32, 56), Color.argb((a * 0.78f).toInt(), 10, 16, 32))).apply {
-            cornerRadius = dp(26).toFloat(); setStroke(dp(1), 0x33FFFFFF)
+    /** Near-transparent panel: only a faint tint and a hairline outline, so the animated sky stays visible. */
+    private fun panel(): GradientDrawable {
+        val a = (cfg.panel * 1.3f).toInt().coerceIn(0, 140)
+        return GradientDrawable().apply { setColor(Color.argb(a, 6, 12, 28)); cornerRadius = dp(22).toFloat(); setStroke(dp(1), 0x30FFFFFF) }
+    }
+
+    /** Dark soft shadow behind text keeps it 100% legible on any sky. */
+    private fun <T : TextView> T.shade(): T = apply { setShadowLayer(dp(3).toFloat(), 0f, dp(1).toFloat(), 0x99000000.toInt()) }
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private fun View.pressFx(scale: Float = 0.94f) {
+        setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> v.animate().scaleX(scale).scaleY(scale).setDuration(90).start()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.animate().scaleX(1f).scaleY(1f).setDuration(340).setInterpolator(OvershootInterpolator(3f)).start()
+            }
+            false
         }
+    }
+
+    private fun popIn(v: View, delay: Long) {
+        v.alpha = 0f; v.scaleX = 0.5f; v.scaleY = 0.5f
+        v.animate().alpha(1f).scaleX(1f).scaleY(1f).setStartDelay(delay).setDuration(520).setInterpolator(OvershootInterpolator(2.2f)).start()
+    }
+
+    private fun slideUp(v: View, delay: Long) {
+        v.alpha = 0f; v.translationY = dp(18).toFloat()
+        v.animate().alpha(1f).translationY(0f).setStartDelay(delay).setDuration(600).setInterpolator(DecelerateInterpolator(1.6f)).start()
     }
 
     private fun label(text: String, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
         this.text = text; textSize = size; setTextColor(color); gravity = Gravity.CENTER
         typeface = if (bold) WFonts.bold(context) else WFonts.regular(context)
+        shade()
     }
 
     private fun sectionLabel(t: String) = label(t, 10f, 0x99FFFFFF.toInt(), bold = true).apply { gravity = Gravity.START; letterSpacing = 0.1f; setPadding(0, dp(14), 0, dp(4)) }
@@ -889,19 +961,19 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets {
 
     private fun chip(text: String, color: Int, onClick: (() -> Unit)? = null) = TextView(this).apply {
         this.text = text; textSize = 12f; setTextColor(color); typeface = WFonts.medium(context); setPadding(dp(11), dp(6), dp(11), dp(6))
-        background = round(0x38101828, 16f, 0x44FFFFFF)
+        background = round(0x55000000, 16f, 0x55FFFFFF); shade()
         layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).also { it.marginStart = dp(3); it.marginEnd = dp(3) }
-        if (onClick != null) setOnClickListener { haptic(it); onClick() }
+        if (onClick != null) { setOnClickListener { haptic(it); onClick() }; pressFx() }
     }
 
     /** Rounded action pill with an optional icon; child 0 is the icon (when present), then the label. */
     private fun pill(text: String, glyph: Glyph?, onClick: () -> Unit): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(9), dp(16), dp(9))
-        background = round(withAlpha(accent, 50), 20f, withAlpha(accent, 170))
+        background = round(0x59000000, 20f, withAlpha(accent, 220))
         layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
         if (glyph != null) addView(IconView(context, glyph, accent), dp(18), dp(18))
-        addView(TextView(context).apply { this.text = text; textSize = 14f; setTextColor(Color.WHITE); typeface = WFonts.medium(context); if (glyph != null) setPadding(dp(8), 0, 0, 0) })
-        setOnClickListener { haptic(it); onClick() }
+        addView(TextView(context).apply { this.text = text; textSize = 14f; setTextColor(Color.WHITE); typeface = WFonts.medium(context); shade(); if (glyph != null) setPadding(dp(8), 0, 0, 0) })
+        setOnClickListener { haptic(it); onClick() }; pressFx()
     }
 
     private fun chipRow(options: List<String>, selected: Int, onSel: (Int) -> Unit): LinearLayout = LinearLayout(this).apply {
@@ -909,13 +981,14 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets {
         val tvs = ArrayList<TextView>()
         fun style(sel: Int) = tvs.forEachIndexed { i, tv ->
             val on = i == sel
-            tv.background = round(if (on) withAlpha(accent, 70) else 0x26FFFFFF, 16f, if (on) withAlpha(accent, 200) else 0x22FFFFFF)
-            tv.setTextColor(if (on) Color.WHITE else 0xCCFFFFFF.toInt()); tv.typeface = if (on) WFonts.bold(context) else WFonts.medium(context)
+            tv.background = round(if (on) withAlpha(accent, 105) else 0x4D000000, 16f, if (on) withAlpha(accent, 230) else 0x44FFFFFF)
+            tv.setTextColor(Color.WHITE); tv.typeface = if (on) WFonts.bold(context) else WFonts.medium(context)
         }
         options.forEachIndexed { i, o ->
             val tv = TextView(context).apply {
                 text = o; textSize = 13f; setPadding(dp(14), dp(7), dp(14), dp(7))
                 layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).also { it.marginEnd = dp(6) }
+                shade(); pressFx()
                 setOnClickListener { haptic(it); style(i); onSel(i) }
             }
             tvs += tv; addView(tv)
@@ -933,14 +1006,15 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets {
 
     private fun holder() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-    private fun card(title: String, fill: (LinearLayout) -> Unit): LinearLayout = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL; background = glass(); setPadding(dp(18), dp(16), dp(18), dp(18))
+    private fun card(title: String, cascade: Boolean = false, fill: (LinearLayout) -> Unit): LinearLayout = LinearLayout(this).apply {
+        if (cascade) tag = "cascade"
+        orientation = LinearLayout.VERTICAL; background = panel(); setPadding(dp(18), dp(16), dp(18), dp(18))
         layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).also { it.bottomMargin = dp(12) }
         addView(label(title.uppercase(), 11f, 0xB3FFFFFF.toInt(), bold = true).apply { gravity = Gravity.START; letterSpacing = 0.1f; setPadding(0, 0, 0, dp(10)) })
         fill(this)
     }
 
-    private fun tile(title: String, fill: (LinearLayout) -> Unit): LinearLayout = card(title, fill).also {
+    private fun tile(title: String, fill: (LinearLayout) -> Unit): LinearLayout = card(title, false, fill).also {
         (it.layoutParams as LinearLayout.LayoutParams).apply { width = 0; weight = 1f; bottomMargin = 0 }
         it.setPadding(dp(14), dp(14), dp(14), dp(14))
     }
