@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.RectF
 import android.os.Bundle
 import android.view.GestureDetector
 import android.view.LayoutInflater
@@ -286,6 +287,7 @@ class HomeFragment : Fragment() {
                     setOrbTheme(currentTheme, customHex)
                     setOrbStyle(pendingOrbStyle ?: preferences.orbAnimation)
                     applyOrbLook()
+                    configureOrbStage()
 
                     // Sync State
                     val taskActive = com.jarvis.assistant.automation.agent.AgentTaskEngine.taskState.value != null
@@ -349,6 +351,7 @@ class HomeFragment : Fragment() {
         loadedAlphaOrb = wantsAlpha
         loadedCrystalOrb = wantsCrystal
         isPageLoaded = false
+        configureOrbStage()
         binding.orbWebView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
         binding.orbWebView.loadUrl(
             when {
@@ -1019,6 +1022,116 @@ class HomeFragment : Fragment() {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
+    // ---------------------------------------------------------------------------------------------------------
+    // Alpha Orb stage: the orb is a 3D sphere that layers *around* Home's text. Its far half is drawn behind the
+    // status text, its near half in front of it. The WebView is lifted above its siblings and stretched over the
+    // status block; the page is told where the text boxes are so it can hide the far half behind them.
+    // ---------------------------------------------------------------------------------------------------------
+    private var stageListenersAttached = false
+    private var stageLayoutQueued = false
+
+    private fun scheduleOrbStage() {
+        val b = _binding ?: return
+        if (stageLayoutQueued) return
+        stageLayoutQueued = true
+        b.root.post {
+            stageLayoutQueued = false
+            configureOrbStage()
+        }
+    }
+
+    private fun attachOrbStageListeners() {
+        val b = _binding ?: return
+        if (stageListenersAttached) return
+        stageListenersAttached = true
+        val onLayout = View.OnLayoutChangeListener { _, l, t, r, bt, ol, ot, or2, ob ->
+            if (l != ol || t != ot || r != or2 || bt != ob) scheduleOrbStage()
+        }
+        b.orbWebView.addOnLayoutChangeListener(onLayout)
+        b.layoutStatusIndicator.addOnLayoutChangeListener(onLayout)
+        b.layoutTitle.addOnLayoutChangeListener(onLayout)
+        b.cardWeather.addOnLayoutChangeListener(onLayout)
+    }
+
+    private fun configureOrbStage() {
+        val b = _binding ?: return
+        val wv = b.orbWebView
+        val lp = wv.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams ?: return
+        val layered = loadedAlphaOrb
+        val portrait = resources.configuration.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
+
+        // Alpha Orb in portrait reaches down over the status text; every other orb keeps the container's exact box.
+        val bottomTarget = if (layered && portrait) R.id.layoutStatusIndicator else R.id.orbContainer
+        // ...and a little past it, so the status pill sits inside the lower part of the sphere.
+        val bottomExtend = if (layered && portrait) -dp(40) else 0
+        if (lp.bottomToBottom != bottomTarget || lp.bottomMargin != bottomExtend) {
+            lp.bottomToBottom = bottomTarget
+            lp.bottomMargin = bottomExtend
+            wv.layoutParams = lp
+        }
+        wv.translationZ = if (layered) dp(24).toFloat() else 0f
+        attachOrbStageListeners()
+
+        if (!layered) {
+            wv.hitEllipse = null
+            return
+        }
+        val w = wv.width.toFloat()
+        val h = wv.height.toFloat()
+        if (w <= 0f || h <= 0f) return          // not laid out yet; the layout listener calls back
+        // Until the page answers, only a central disc takes touches so the buttons underneath keep working.
+        val r = minOf(w, h) * 0.4f
+        wv.hitEllipse = RectF(w / 2 - r, h / 2 - r, w / 2 + r, h / 2 + r)
+        if (!isPageLoaded) return
+
+        val loc = IntArray(2)
+        wv.getLocationInWindow(loc)
+        val sx = if (wv.scaleX != 0f) wv.scaleX else 1f
+        val sy = if (wv.scaleY != 0f) wv.scaleY else 1f
+        val masks = org.json.JSONArray()
+        fun addMask(v: View?, radiusPx: Float) {
+            if (v == null || !v.isShown || v.width <= 0 || v.height <= 0) return
+            val vl = IntArray(2)
+            v.getLocationInWindow(vl)
+            val x = (vl[0] - loc[0]) / sx
+            val y = (vl[1] - loc[1]) / sy
+            val bw = v.width / sx
+            val bh = v.height / sy
+            if (x + bw <= 0f || y + bh <= 0f || x >= w || y >= h) return   // doesn't touch the orb layer
+            masks.put(org.json.JSONArray().apply {
+                put((x / w).toDouble()); put((y / h).toDouble())
+                put((bw / w).toDouble()); put((bh / h).toDouble())
+                put((radiusPx / sy / h).toDouble())
+            })
+        }
+        val badge = b.tvListeningStatus.parent as? View
+        addMask(badge, (badge?.height ?: 0) / 2f)
+        addMask(b.tvHoldHint, dp(6).toFloat())
+        addMask(b.cardWeather, dp(22).toFloat())
+        addMask(b.layoutTitle, dp(14).toFloat())
+
+        val cfg = org.json.JSONObject().apply {
+            put("anchor", if (portrait) "bottom" else "center")
+            put("pad", 0.012)
+            put("masks", masks)
+        }
+        wv.evaluateJavascript(
+            "(window.JarvisOrb && window.JarvisOrb.setStage) ? window.JarvisOrb.setStage($cfg) : null"
+        ) { raw ->
+            val view = _binding?.orbWebView ?: return@evaluateJavascript
+            val json = try {
+                (org.json.JSONTokener(raw ?: "null").nextValue() as? String)?.let { org.json.JSONObject(it) }
+            } catch (_: Exception) { null }
+            if (json != null && loadedAlphaOrb) {
+                val cx = json.optDouble("cx", 0.5).toFloat() * view.width
+                val cy = json.optDouble("cy", 0.5).toFloat() * view.height
+                val rx = json.optDouble("rx", 0.3).toFloat() * view.width
+                val ry = json.optDouble("ry", 0.3).toFloat() * view.height
+                view.hitEllipse = RectF(cx - rx, cy - ry, cx + rx, cy + ry)
+            }
+        }
+    }
+
     private companion object {
         const val WEATHER_FRESH_MS = 10 * 60_000L
     }
@@ -1046,6 +1159,9 @@ class HomeFragment : Fragment() {
         loadedAuroraOrb = false
         loadedCrystalOrb = false
         loadedElepticalOrb = false
+        loadedAlphaOrb = false
+        stageListenersAttached = false
+        stageLayoutQueued = false
         _binding = null
     }
 }
