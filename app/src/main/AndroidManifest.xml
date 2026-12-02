@@ -107,6 +107,7 @@
         <activity
             android:name=".ui.kyraa.KyraaModeActivity"
             android:exported="false"
+            android:theme="@style/Theme.Kyraa"
             android:screenOrientation="unspecified" />
 
         <activity

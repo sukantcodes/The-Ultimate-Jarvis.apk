@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kyraa's own theme. It does not use any of the app themes (no theme accent, no Crystal scene, no app bar colours). -->
+<resources>
+    <style name="Theme.Kyraa" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:textColorPrimary">#FFFFFFFF</item>
+        <item name="colorAccent">#FFFF5FA2</item>
+    </style>
+</resources>

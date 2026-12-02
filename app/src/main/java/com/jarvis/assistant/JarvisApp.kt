@@ -144,7 +144,9 @@ class JarvisApp : Application() {
                 currentResumedActivity = activity
                 com.jarvis.assistant.util.ThemeManager.applyTheme(activity)
                 com.jarvis.assistant.util.DisplayRefreshRateController.applyMaximumRefreshRate(activity)
-                com.jarvis.assistant.util.TouchGlowController.install(activity, preferences.touchGlowEnabled)
+                if (activity !is com.jarvis.assistant.util.JarvisOwnsTheme) {
+                    com.jarvis.assistant.util.TouchGlowController.install(activity, preferences.touchGlowEnabled)
+                }
             }
             override fun onActivityPaused(activity: android.app.Activity) {
                 if (currentResumedActivity === activity) {
