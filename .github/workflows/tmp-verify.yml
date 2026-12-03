@@ -1,0 +1,22 @@
+name: Temporary fix verification
+on:
+  push:
+    branches: [ "claude/fix-empty-reply-build" ]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@v4
+    - name: Prepare orb asset
+      run: |
+        s=app/src/main/assets/eleptical_orb.html.gz; t=app/src/main/assets/eleptical_orb.html
+        if [ -f "$s" ] && [ ! -f "$t" ]; then gzip -dc "$s" > "$t"; rm "$s"; fi
+    - uses: actions/setup-java@v4
+      with: { java-version: '17', distribution: 'temurin', cache: gradle }
+    - uses: android-actions/setup-android@v4
+      with:
+        packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
+    - run: chmod +x gradlew && ./gradlew testDebugUnitTest assembleDebug --stacktrace
