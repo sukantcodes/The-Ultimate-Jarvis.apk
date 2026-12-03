@@ -96,6 +96,7 @@ class ToolExecutor(
             is ToolResult.Denied -> result
         }
         audit.record(spec.name, call.source, effectiveRisk, decision, summary, if (safe.isOk) "ok" else safe.text)
+        if (safe is ToolResult.Error) com.jarvis.assistant.selfimprove.SelfImproveObserver.onToolError(spec.name, safe.message)
         return safe
     }
 

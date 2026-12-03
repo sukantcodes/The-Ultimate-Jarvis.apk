@@ -55,7 +55,11 @@ class OwnerPasswordActivity : AppCompatActivity() {
             setBusy(false)
             when (result) {
                 is OwnerResult.Ok -> {
-                    startActivity(Intent(this@OwnerPasswordActivity, OwnerDashboardActivity::class.java))
+                    val wantsSelfImprove = intent.getStringExtra(EXTRA_TARGET) == TARGET_SELF_IMPROVE &&
+                        com.jarvis.assistant.selfimprove.SelfImproveAccess.isOwner()
+                    val next: Class<*> = if (wantsSelfImprove) com.jarvis.assistant.selfimprove.SelfImproveActivity::class.java
+                    else OwnerDashboardActivity::class.java
+                    startActivity(Intent(this@OwnerPasswordActivity, next))
                     finish()
                 }
                 is OwnerResult.Locked -> showError(getString(R.string.owner_pw_locked, formatWait(result.retryAfterSec)))
@@ -83,4 +87,10 @@ class OwnerPasswordActivity : AppCompatActivity() {
 
     private fun formatWait(seconds: Int): String =
         if (seconds >= 60) "${(seconds + 59) / 60} min" else "$seconds s"
+
+    companion object {
+        /** Optional extra: where to go after the password is accepted. Without it the dashboard opens. */
+        const val EXTRA_TARGET = "target"
+        const val TARGET_SELF_IMPROVE = "self_improve"
+    }
 }

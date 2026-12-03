@@ -1,0 +1,93 @@
+name: Self-improve checks
+
+# Runs on every pull request that touches the self-improvement machinery or the app, so a mistake in either is caught
+# before it reaches Antigravity: the pipeline's Python tests, the backend's TypeScript tests, and (for app changes) a
+# full compile plus all unit tests. Uses no secrets and no cache.
+
+on:
+  pull_request:
+    branches: [Antigravity]
+    paths:
+      - "app/**"
+      - "scripts/self_improve/**"
+      - "supabase/**"
+      - ".jarvis/**"
+      - ".github/workflows/self-improve*.yml"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: self-improve-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pipeline-tests:
+    name: Pipeline and backend tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --no-cache-dir "pyyaml==6.0.2"
+      - name: Validate the rulebook
+        run: python -m scripts.self_improve.cli check-rules
+      - name: Python tests
+        run: python -m unittest discover -s scripts/self_improve/tests -t . -q
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Backend (edge function) tests
+        run: node --experimental-strip-types --disable-warning=ExperimentalWarning --test supabase/functions/self-improve/handler.test.ts supabase/functions/self-improve/oidc.test.ts
+
+  android:
+    name: Android compile and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: temurin
+      - run: chmod +x gradlew
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools platforms;android-34 build-tools;34.0.0"
+      - name: Compile and run every unit test
+        id: build
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          ./gradlew testDebugUnitTest assembleDebug --stacktrace 2>&1 | tee gradle.log
+      - name: Show what went wrong (compiler errors and failing tests)
+        if: steps.build.outcome == 'failure'
+        run: |
+          python3 - <<'PY'
+          import sys
+          sys.path.insert(0, ".")
+          from scripts.self_improve import build_errors
+          text = build_errors.summarize_files("gradle.log", "app/build/test-results")
+          print(text)
+          msg = text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+          print(f"::error title=Android build failed::{msg}")
+          PY
+          exit 1
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: app/build/reports/tests
+          retention-days: 5
+          if-no-files-found: ignore

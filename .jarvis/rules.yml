@@ -1,0 +1,133 @@
+# JARVIS self-improvement rulebook
+# ---------------------------------------------------------------------------------------------------------------
+# Every automatic change to JARVIS is checked against this file by code the AI model can not edit.
+# The file itself, the pipeline scripts and the workflows are permanently locked: a change to any of them is
+# rejected no matter what is written below. Edit this file by hand, in a normal commit, when you want a rule changed.
+#
+# If this file is missing, unreadable or invalid, the pipeline stops. It never guesses.
+# ---------------------------------------------------------------------------------------------------------------
+version: 1
+
+owner:
+  # Only this account can see, discuss, approve or trigger self-improvement. Enforced on the server (Supabase),
+  # not just in the app: guests and every other account get nothing and are never told the feature exists.
+  email: sukantxplodeprime@gmail.com
+
+git:
+  base_branch: Antigravity        # every improvement starts from here
+  work_branch_prefix: jarvis-auto/ # improvements are written on their own branch, never directly on a protected one
+
+merge:
+  # auto = merge by itself after every gate is green, then build and publish the update to your phone.
+  # pr   = open a pull request and wait for you to merge it by hand.
+  mode: auto
+  # Trust ramp: the first N improvements are ALWAYS left as pull requests for you to read and merge yourself.
+  # Only after that does "auto" take over. Set to 0 to trust the gates from the very first run.
+  manual_merges_first: 3
+
+limits:
+  max_attempts: 3                 # write -> build -> repair rounds before the run gives up and deletes its branch
+  max_source_files: 3             # app code files one improvement may touch (tests are counted separately)
+  max_test_files: 3
+  max_changed_lines: 250          # added + removed, whole improvement
+  max_removed_lines: 120
+  max_editable_file_bytes: 60000  # very large files are never rewritten by the model
+  max_llm_calls_per_attempt: 10  # model calls in one write-and-review attempt (hard stop, never retried past it)
+  max_llm_input_chars_per_attempt: 500000
+  llm_timeout_seconds: 240
+
+quality:
+  require_tests: true             # any app code change must come with a new or updated unit test
+  min_review_score: 8             # the independent review (0-10) must reach this, with zero blocking issues
+  forbid_deleting_files: true
+  forbid_removing_tests: true     # the number of @Test methods can never go down
+
+paths:
+  # An improvement may only touch files matching one of these.
+  allow:
+    - app/src/main/java/**/*.kt
+    - app/src/main/res/layout/**/*.xml
+    - app/src/main/res/drawable/**/*.xml
+    - app/src/main/res/values/strings*.xml
+    - app/src/test/java/**/*.kt
+  # ...and never these. This list adds to a hard-coded floor in the guard (.github, .jarvis, scripts, signing keys,
+  # manifest, Gradle files, the self-improvement feature itself), so editing it can only make things stricter.
+  deny:
+    - app/src/main/java/com/jarvis/assistant/security/**
+    - app/src/main/java/com/jarvis/assistant/auth/**
+    - app/src/main/java/com/jarvis/assistant/owner/**
+    - app/src/main/java/com/jarvis/assistant/updates/**
+    - app/src/main/java/com/jarvis/assistant/tools/Permissions.kt
+    - app/src/main/java/com/jarvis/assistant/tools/PermissionPreferences.kt
+    - app/src/main/java/com/jarvis/assistant/tools/ToolExecutor.kt
+    - app/src/main/java/com/jarvis/assistant/tools/ToolModels.kt
+    - app/src/main/java/com/jarvis/assistant/tools/ToolRuntime.kt
+    - app/src/main/java/com/jarvis/assistant/provider/ProviderChatEngine.kt
+    - app/src/main/java/com/jarvis/assistant/tools/SecretRedactor.kt
+    - app/src/main/java/com/jarvis/assistant/util/ConfirmationPolicy.kt
+    - app/src/main/java/com/jarvis/assistant/automation/amazon/Purchase*.kt
+    - app/src/main/java/com/jarvis/assistant/automation/rapido/Ride*.kt
+    - app/src/main/java/com/jarvis/assistant/automation/blinkit/*Gate*.kt
+    - app/src/main/java/com/jarvis/assistant/ui/owner/**
+    - app/src/main/java/com/jarvis/assistant/ui/auth/**
+    - app/src/main/java/com/jarvis/assistant/background/JarvisConversationService.kt
+    - app/src/main/java/com/jarvis/assistant/JarvisApp.kt
+
+# Web addresses the model may use. Any other address that is not already used somewhere in the app is rejected.
+allowed_hosts:
+  - schemas.android.com
+  - www.w3.org
+  - developer.android.com
+  - kotlinlang.org
+  - github.com
+
+# Lines the model adds are scanned for these. A match rejects the whole improvement.
+code_rules:
+  - id: no-shell
+    scope: main
+    pattern: 'Runtime\.getRuntime\(\)\.exec|ProcessBuilder\('
+    message: Running shell commands is not allowed in an automatic change.
+  - id: no-dynamic-code
+    scope: any
+    pattern: 'DexClassLoader|PathClassLoader|System\.loadLibrary|System\.load\('
+    message: Loading code at runtime is not allowed.
+  - id: no-secrets
+    scope: any
+    pattern: '(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{30,}|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.)'
+    message: Looks like a secret or token written into code.
+  - id: no-force-unwrap
+    scope: main
+    pattern: '[A-Za-z0-9_\)\]]!!(?!=)'
+    message: 'Do not use the !! operator; handle null safely.'
+  - id: no-global-scope
+    scope: main
+    pattern: '\bGlobalScope\b'
+    message: GlobalScope leaks work; use a lifecycle or an owned scope.
+  - id: no-run-blocking
+    scope: main
+    pattern: '\brunBlocking\b'
+    message: runBlocking can freeze the app; use a coroutine.
+  - id: no-empty-catch
+    scope: main
+    pattern: 'catch\s*\([^)]*\)\s*\{\s*\}'
+    message: An empty catch hides errors. Handle or record the failure.
+  - id: no-placeholders
+    scope: any
+    pattern: '(?i)(\bTODO\b|\bFIXME\b|\.\.\.\s*existing code|rest of (the )?(code|file)|<<<<<<<|>>>>>>>|^\s*```)'
+    message: Unfinished code or a pasted placeholder.
+  - id: no-suppress
+    scope: main
+    pattern: '@Suppress\(|@SuppressLint\('
+    message: Do not silence warnings; fix the cause.
+  - id: no-ignored-tests
+    scope: test
+    pattern: '@Ignore\b'
+    message: Tests must run, not be switched off.
+  - id: no-log-secrets
+    scope: main
+    pattern: '(?i)Log\.[dievw]\([^)]*(token|password|secret|apikey|api_key|authorization)'
+    message: Never log tokens, passwords or keys.
+  - id: no-println
+    scope: main
+    pattern: '\bprintln\('
+    message: Use Log, not println, in app code.

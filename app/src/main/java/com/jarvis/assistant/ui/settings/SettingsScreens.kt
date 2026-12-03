@@ -732,5 +732,16 @@ class OwnerSettingsActivity : SettingsScreenActivity() {
                 requireAccountForOwner.launch(Unit)
             }
         }
+
+        // Self-improvement is for the owner account only: for everyone else the row does not exist.
+        if (com.jarvis.assistant.selfimprove.SelfImproveAccess.isOwner()) {
+            binding.rowSelfImprove.visibility = android.view.View.VISIBLE
+            binding.rowSelfImprove.setOnClickListener {
+                startActivity(
+                    android.content.Intent(this, com.jarvis.assistant.ui.owner.OwnerPasswordActivity::class.java)
+                        .putExtra(com.jarvis.assistant.ui.owner.OwnerPasswordActivity.EXTRA_TARGET, com.jarvis.assistant.ui.owner.OwnerPasswordActivity.TARGET_SELF_IMPROVE)
+                )
+            }
+        }
     }
 }

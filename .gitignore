@@ -40,3 +40,7 @@ dump*.xml
 .DS_Store
 Thumbs.db
 techgptx Playlist main Part 7.zip
+
+# Self-improvement pipeline: local test run leftovers
+scripts/self_improve/__pycache__/
+scripts/self_improve/tests/__pycache__/

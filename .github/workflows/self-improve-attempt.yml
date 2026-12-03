@@ -1,0 +1,204 @@
+name: Self-improve attempt
+
+# One write-and-verify round of the self-improvement pipeline. Called only by self-improve.yml.
+#
+#   generate  holds the model key but can only READ the repo and has no OIDC token. It asks the model for edits, applies
+#             them in memory, runs the guard, and has a second independent model review the diff. It never runs the code.
+#   verify    runs the model's code (compile + every unit test). It holds NO secrets, has a read-only token and uses NO
+#             cache, so nothing it does can leak a key, write to the repo or poison a later official build.
+
+on:
+  workflow_call:
+    inputs:
+      attempt:
+        type: number
+        required: true
+      previous:
+        type: number
+        required: true
+    outputs:
+      success:
+        description: "true when this attempt produced a change that passed every gate"
+        value: ${{ jobs.verify.outputs.passed }}
+      stop:
+        description: "true when the whole run must stop (budget or rulebook problem), not retry"
+        value: ${{ jobs.generate.outputs.stop }}
+      error:
+        description: "short reason this attempt failed"
+        value: ${{ jobs.verify.outputs.error || jobs.generate.outputs.error }}
+
+permissions:
+  contents: read
+
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  generate:
+    name: Write and review
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      generated: ${{ steps.result.outputs.generated }}
+      stop: ${{ steps.result.outputs.stop }}
+      error: ${{ steps.result.outputs.error }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: Antigravity
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --no-cache-dir "pyyaml==6.0.2"
+      - uses: actions/download-artifact@v4
+        with:
+          name: proposal
+          path: work
+      - name: Load what the previous attempt learned
+        if: inputs.previous > 0
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: attempt-${{ inputs.previous }}-*
+          merge-multiple: true
+          path: prev
+      - name: Write the change
+        id: gen
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_BASE_URL: ${{ vars.JARVIS_LLM_BASE_URL }}
+          LLM_MODEL: ${{ vars.JARVIS_LLM_MODEL }}
+        run: |
+          set +e
+          mkdir -p out
+          args=(--proposal work/proposal.json --out-patch out/patch.diff --out-meta out/meta.json)
+          if [ -f prev/errors.txt ]; then
+            args+=(--previous-errors prev/errors.txt)
+            [ -f prev/patch.diff ] && args+=(--previous-patch prev/patch.diff)
+          fi
+          python -m scripts.self_improve.cli generate "${args[@]}"
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+      - name: Independent review
+        id: review
+        if: steps.gen.outputs.code == '0'
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_BASE_URL: ${{ vars.JARVIS_LLM_BASE_URL }}
+          LLM_MODEL: ${{ vars.JARVIS_LLM_MODEL }}
+          LLM_REVIEW_MODEL: ${{ vars.JARVIS_LLM_REVIEW_MODEL }}
+        run: |
+          set +e
+          python -m scripts.self_improve.cli review --proposal work/proposal.json --patch out/patch.diff \
+            --meta out/meta.json --out out/review.json
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+      - name: Decide the outcome
+        id: result
+        if: always()
+        env:
+          GEN: ${{ steps.gen.outputs.code }}
+          REV: ${{ steps.review.outputs.code }}
+        run: |
+          python - <<'PY'
+          import json, os, re
+          gen, rev = os.environ.get("GEN", ""), os.environ.get("REV", "")
+          generated, stop, error = "false", "false", ""
+          def load(path):
+              try:
+                  return json.load(open(path))
+              except Exception:
+                  return {}
+          if gen == "0" and rev == "0":
+              generated = "true"
+          elif gen == "20":
+              stop, error = "true", load("out/meta.json").get("error", "The run was stopped by a safety limit.")
+          elif gen != "0":
+              error = load("out/meta.json").get("error", "The model could not produce a change.")
+          else:
+              review = load("out/review.json")
+              error = "Review rejected the change (score %s). Problems: %s" % (
+                  review.get("score", "?"), "; ".join(review.get("blocking", [])) or "none listed")
+          if error:
+              os.makedirs("out", exist_ok=True)
+              open("out/errors.txt", "w").write(error[:6000])
+          one_line = re.sub(r"\s+", " ", error).strip()[:600]
+          with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+              fh.write(f"generated={generated}\nstop={stop}\nerror={one_line}\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: attempt-${{ inputs.attempt }}-gen
+          path: out
+          if-no-files-found: ignore
+          retention-days: 7
+
+  verify:
+    name: Build and test (no secrets)
+    needs: generate
+    if: needs.generate.outputs.generated == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      passed: ${{ steps.result.outputs.passed }}
+      error: ${{ steps.result.outputs.error }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: Antigravity
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --no-cache-dir "pyyaml==6.0.2"
+      - uses: actions/download-artifact@v4
+        with:
+          name: attempt-${{ inputs.attempt }}-gen
+          path: art
+      - name: Apply the change and check the rules on the real files
+        run: |
+          set -euo pipefail
+          python -m scripts.self_improve.cli guard --phase pre --patch art/patch.diff
+          git apply --check art/patch.diff
+          git apply art/patch.diff
+          python -m scripts.self_improve.cli guard --phase post --patch art/patch.diff
+      - uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: temurin
+          # No cache on purpose: code written by a model must never be able to write a cache that official builds restore.
+      - run: chmod +x gradlew
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools platforms;android-34 build-tools;34.0.0"
+      - name: Compile and run every unit test
+        id: build
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          ./gradlew testDebugUnitTest assembleDebug --stacktrace 2>&1 | tee gradle.log
+      - name: Summarize the result
+        id: result
+        env:
+          OUTCOME: ${{ steps.build.outcome }}
+        run: |
+          mkdir -p out
+          if [ "$OUTCOME" = "success" ]; then
+            echo "passed=true" >> "$GITHUB_OUTPUT"
+            echo "error=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python -m scripts.self_improve.cli extract-errors --log gradle.log --results app/build/test-results --out out/errors.txt
+          echo "passed=false" >> "$GITHUB_OUTPUT"
+          echo "error=$(tr '\n\r' '  ' < out/errors.txt | tr -s ' ' | head -c 600)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: attempt-${{ inputs.attempt }}-verify
+          path: out
+          if-no-files-found: ignore
+          retention-days: 7

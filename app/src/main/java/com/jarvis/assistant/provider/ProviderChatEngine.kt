@@ -577,5 +577,7 @@ object ChatContext {
 
         append("\n\nOnly confirm an action or task was completed if a tool result verifies it; never invent or assume execution outcomes.")
         if (userName.isNotBlank()) append(" The user's name is ").append(userName.trim()).append('.')
+        // Empty for everyone except the owner account, so no other user's assistant ever mentions self-improvement.
+        append(com.jarvis.assistant.selfimprove.SelfImproveObserver.promptSection())
     }
 }

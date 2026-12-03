@@ -218,6 +218,10 @@
             android:exported="false"
             android:excludeFromRecents="true"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".selfimprove.SelfImproveActivity"
+            android:exported="false"
+            android:excludeFromRecents="true" />
         <!-- Jarvis Weather: full forecast screen opened by long-pressing the Home weather card -->
         <activity
             android:name=".ui.weather.WeatherActivity"
