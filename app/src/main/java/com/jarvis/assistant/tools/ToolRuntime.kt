@@ -62,6 +62,18 @@ object ToolRuntime {
     /** What ChatBox gives to the provider engine. Null never happens on a normal device; kept nullable for safety. */
     fun backend(context: Context): ToolBackend? = try { get(context).backend } catch (e: Exception) { null }
 
+    /** Returns the active [SecretRedactor] if [ToolRuntime] has already been built, without blocking UI startup. */
+    fun redactorIfBuilt(): SecretRedactor? = built?.redactor
+
+    /**
+     * Lightweight access to encrypted GitHub PAT storage for Settings screens so opening Settings
+     * does not synchronously boot Terminal, Tunnel, or SelfImprove subsystems on the UI thread.
+     */
+    fun githubTokenStore(context: Context): GitHubTokenStore {
+        built?.let { return it.githubToken }
+        return GitHubTokenStore(AndroidKeyVault(context.applicationContext), SecretRedactor())
+    }
+
     private fun build(app: Context): Built {
         val workspace = Workspace(File(app.filesDir, "workspace"))
         val redactor = SecretRedactor()

@@ -40,7 +40,6 @@ import com.jarvis.assistant.tools.web.ConfigurableSearchProvider
 import com.jarvis.assistant.ui.chat.ChatThemeColors
 import com.jarvis.assistant.ui.chat.liquid.LiquidMotion
 import com.jarvis.assistant.ui.premium.PremiumDialog
-import com.jarvis.assistant.ui.premium.PremiumOptionList
 import com.jarvis.assistant.util.ThemeManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -113,8 +112,7 @@ class ApiSkillHubActivity : SettingsScreenActivity() {
         binding = ActivityApiSkillHubBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        val redactor = runCatching { ToolRuntime.get(applicationContext).redactor }.getOrNull()
-        storage = SkillHubStorage(applicationContext, redactor = redactor)
+        storage = SkillHubStorage(applicationContext, redactor = ToolRuntime.redactorIfBuilt())
         authManager = GmailAuthManager(applicationContext, storage = storage)
 
         applyChrome(binding.root, binding.glassCardHub, R.color.set_accent_ai, binding.btnBack, binding.tvScreenTitle)
@@ -591,14 +589,14 @@ class ApiSkillHubActivity : SettingsScreenActivity() {
                 toast("Paste a GitHub PAT first.")
                 return@setOnClickListener
             }
-            val saved = ToolRuntime.get(applicationContext).githubToken.save(token)
+            val saved = ToolRuntime.githubTokenStore(applicationContext).save(token)
             binding.etGithubPat.setText("")
             refreshOptionalState()
             toast(if (saved) "GitHub PAT stored in encrypted Keystore." else "Failed storing GitHub PAT.")
         }
         binding.btnGithubTest.setOnClickListener {
             val token = binding.etGithubPat.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
-                ?: ToolRuntime.get(applicationContext).githubToken.get()
+                ?: ToolRuntime.githubTokenStore(applicationContext).get()
             if (token.isNullOrBlank()) {
                 toast("Save or enter a GitHub PAT first.")
                 return@setOnClickListener
@@ -631,7 +629,7 @@ class ApiSkillHubActivity : SettingsScreenActivity() {
             }
         }
         binding.btnGithubClear.setOnClickListener {
-            ToolRuntime.get(applicationContext).githubToken.remove()
+            ToolRuntime.githubTokenStore(applicationContext).remove()
             binding.etGithubPat.setText("")
             refreshOptionalState()
             toast("GitHub PAT removed.")
@@ -720,7 +718,7 @@ class ApiSkillHubActivity : SettingsScreenActivity() {
             else -> "Optional • Uses keyless search until enabled"
         }
 
-        val ghStore = ToolRuntime.get(applicationContext).githubToken
+        val ghStore = ToolRuntime.githubTokenStore(applicationContext)
         binding.tvGithubStatus.text = if (ghStore.isSaved) "Connected • ${ghStore.masked()}" else "Not connected"
 
         val wh = storage.getWebhookConfig()

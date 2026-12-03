@@ -27,7 +27,7 @@ class ObservationLog(
     private val newId: () -> String = { UUID.randomUUID().toString().take(8) }
 ) {
     private val gson = Gson()
-    private val listType = object : TypeToken<List<Observation>>() {}.type
+    private val listType = TypeToken.getParameterized(List::class.java, Observation::class.java).type
 
     /** Records a problem. The same text from the same source only raises the counter instead of adding a duplicate. */
     @Synchronized

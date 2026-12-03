@@ -1,7 +1,21 @@
 # Keep Gson model classes
 -keep class com.jarvis.assistant.data.model.** { *; }
--keepattributes Signature
+-keep class com.jarvis.assistant.artifacts.** { *; }
+-keep class com.jarvis.assistant.gmail.AnalyzedThreadItem { *; }
+-keep enum com.jarvis.assistant.gmail.EmailCategory { *; }
+-keep class com.jarvis.assistant.selfimprove.Observation { *; }
+-keepattributes Signature,InnerClasses,EnclosingMethod
 -keepattributes *Annotation*
+
+# Preserve Gson TypeToken and anonymous generic subclasses under R8 full mode + -repackageclasses
+-keep class com.google.gson.reflect.TypeToken { *; }
+-keep class * extends com.google.gson.reflect.TypeToken { *; }
+-keepclassmembers class * extends com.google.gson.reflect.TypeToken { *; }
+
+# Keep WorkManager worker, receiver, and FileProvider referenced from Manifest/reflection
+-keep class com.jarvis.assistant.gmail.GmailWeeklyReportWorker { *; }
+-keep class com.jarvis.assistant.gmail.GmailReportRescheduleReceiver { *; }
+-keep class com.jarvis.assistant.artifacts.JarvisFileProvider { *; }
 
 # Keep JavascriptInterfaces for WebViews (Cyberpunk Orb & Settings Activity)
 -keepclassmembers class * {

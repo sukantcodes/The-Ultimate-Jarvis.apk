@@ -631,7 +631,7 @@ class AppPreferences(context: Context) {
     fun getSongPlayCounts(): MutableMap<String, Int> {
         val json = prefs.getString(KEY_SONG_COUNTS, null) ?: return mutableMapOf()
         return try {
-            val type = object : TypeToken<MutableMap<String, Int>>() {}.type
+            val type = TypeToken.getParameterized(MutableMap::class.java, String::class.java, Int::class.javaObjectType).type
             gson.fromJson(json, type) ?: mutableMapOf()
         } catch (e: Exception) {
             mutableMapOf()
@@ -664,7 +664,7 @@ class AppPreferences(context: Context) {
     fun loadChatHistory(): List<ChatTurn> {
         val json = prefs.getString(KEY_CHAT_HISTORY, null) ?: return emptyList()
         return try {
-            val type = object : TypeToken<List<ChatTurn>>() {}.type
+            val type = TypeToken.getParameterized(List::class.java, ChatTurn::class.java).type
             gson.fromJson(json, type) ?: emptyList()
         } catch (e: Exception) {
             emptyList()

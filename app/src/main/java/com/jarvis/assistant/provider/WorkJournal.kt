@@ -138,7 +138,7 @@ class WorkJournalStore(private val file: File? = null) {
         val f = file ?: return
         try {
             if (!f.exists()) return
-            val type = object : TypeToken<List<WorkJournal>>() {}.type
+            val type = TypeToken.getParameterized(List::class.java, WorkJournal::class.java).type
             val list: List<WorkJournal> = gson.fromJson(f.readText(), type) ?: return
             for (j in list) {
                 // A job that was still running when the app closed counts as interrupted.
