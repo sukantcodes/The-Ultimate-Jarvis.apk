@@ -287,9 +287,10 @@ class DshIntegrationTest {
         assertTrue(req.systemPrompt.contains("/data/data/com.termux/files/home/jarvis-workspace"))
 
         // Switch provider + key + model and send Ask mode -> tools disabled, AskModeGuard strips code, new config synced
-        assertNull(mgr.save(Fixtures.profile(id = "p2", base = "https://second.example.com/v1", protocol = ProviderProtocol.GEMINI, auth = AuthMethod.X_GOOG_API_KEY, model = "gemini-2.5-pro", models = listOf(ModelInfo("gemini-2.5-pro", capabilities = textYes))), "AIza-second-secret-22222222"))
-        transport.onUrl("/models", 200, """{"models":[{"name":"models/gemini-2.5-pro"}]}""")
-        runBlocking { mgr.activate("p2") }
+        transport.clearRules()
+        assertNull(mgr.save(Fixtures.profile(id = "p2", base = "https://second.example.com", protocol = ProviderProtocol.GEMINI, auth = AuthMethod.X_GOOG_API_KEY, model = "gemini-2.5-pro", models = listOf(ModelInfo("gemini-2.5-pro", capabilities = textYes))), "AIza-second-secret-22222222"))
+        transport.onUrl("/models", 200, """{"models":[{"name":"models/gemini-2.5-pro","supportedGenerationMethods":["generateContent"]}]}""")
+        assertTrue(runBlocking { mgr.activate("p2") } is ActivationResult.Activated)
         transport.requests.clear()
 
         val askRunner = FakeDshRunner { _, _ ->
@@ -310,7 +311,7 @@ class DshIntegrationTest {
         val req2 = askRunner.requests.single()
         assertTrue(req2.policy.disableTools)
         assertEquals("read-only", req2.policy.permissionMode)
-        assertEquals("https://second.example.com/v1/v1beta", req2.provider.baseUrl)
+        assertEquals("https://second.example.com/v1beta", req2.provider.baseUrl)
         assertEquals("gemini-2.5-pro", req2.provider.modelName)
         assertEquals("AIza-second-secret-22222222", askRunner.revealedSecrets.single())
         assertTrue("Conversation history propagated into DSH", req2.taskPrompt.contains("build demo"))
