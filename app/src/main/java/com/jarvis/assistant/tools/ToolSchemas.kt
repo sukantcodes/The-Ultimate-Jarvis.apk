@@ -73,7 +73,14 @@ object ToolSchemas {
     fun parseGeminiCalls(functionCalls: JsonArray, source: String): List<ToolCall> = functionCalls.mapNotNull { e ->
         val o = e.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
         val name = o.get("name")?.takeIf { it.isJsonPrimitive }?.asString ?: return@mapNotNull null
-        ToolCall(o.get("id")?.takeIf { it.isJsonPrimitive }?.asString ?: "gcall_${System.nanoTime()}", name, argsOf(o.get("args")), source)
+        val sig = o.get("thoughtSignature")?.takeIf { it.isJsonPrimitive }?.asString
+        ToolCall(
+            id = o.get("id")?.takeIf { it.isJsonPrimitive }?.asString ?: "gcall_${System.nanoTime()}",
+            name = name,
+            args = argsOf(o.get("args")),
+            source = source,
+            thoughtSignature = sig
+        )
     }
 
     private fun argsOf(e: JsonElement?): JsonObject = try {

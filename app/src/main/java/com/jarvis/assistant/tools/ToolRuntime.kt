@@ -20,7 +20,7 @@ import com.jarvis.assistant.tools.tasks.runTools
 import com.jarvis.assistant.tools.terminal.ProcessBackend
 import com.jarvis.assistant.tools.terminal.TerminalManager
 import com.jarvis.assistant.tools.terminal.TerminalTools
-import com.jarvis.assistant.tools.web.DuckDuckGoHtmlSearch
+import com.jarvis.assistant.tools.web.ConfigurableSearchProvider
 import com.jarvis.assistant.tools.web.WebClient
 import com.jarvis.assistant.tools.web.WebTools
 import kotlinx.coroutines.CompletableDeferred
@@ -73,8 +73,15 @@ object ToolRuntime {
         FileTools.all().forEach(registry::register)
         DocumentTools.all().forEach(registry::register)
 
-        val web = WebTools(WebClient(transport), DuckDuckGoHtmlSearch(transport))
+        val web = WebTools(WebClient(transport), ConfigurableSearchProvider(app, transport))
         web.all().forEach(registry::register)
+        com.jarvis.assistant.gmail.SkillHubStorage(app, redactor = redactor).apply {
+            getGmailAccessToken()
+            getCustomSearchConfig()
+            getWebhookConfig()
+            getGeminiApiKey()
+        }
+        com.jarvis.assistant.gmail.GmailBackgroundTool(app).all().forEach(registry::register)
 
         val servers = ServerTools(nodeAvailable = { onPath("node") })
         servers.all().forEach(registry::register)

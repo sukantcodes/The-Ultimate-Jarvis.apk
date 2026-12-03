@@ -93,7 +93,17 @@ class ProviderChatEngine(
     /** Permanent DSH headless execution engine. When supplied, all ChatBox turns execute via `dsh --profile headless`. */
     private val dshExecutor: com.jarvis.assistant.dsh.DshChatExecutor? = null,
     /** Built-in provider resolution used when no custom provider profile is active. */
-    private val builtinProviderFallback: (() -> ChatResolution)? = null
+    private val builtinProviderFallback: (() -> ChatResolution)? = null,
+    /** Optional override: when true, routes this turn directly through native Android tool-calling instead of DSH. */
+    private val preferNativeToolsForRequest: ((String, ChatWorkMode, List<ChatAttachment>, Boolean) -> Boolean)? = null,
+    /** Optional hook invoked right after a turn completes successfully so artifacts/action cards can attach cleanly. */
+    private val onTurnCompleted: (suspend (
+        turnId: String,
+        userText: String,
+        answerText: String,
+        toolArtifacts: List<com.jarvis.assistant.tools.ToolArtifact>,
+        workspaceSnapshotBefore: Map<String, Long>?
+    ) -> Unit)? = null
 ) {
     /** Short live status lines while tools run ("Using web_search…"). */
     private val _activity = MutableSharedFlow<String>(extraBufferCapacity = 32)
@@ -319,6 +329,15 @@ class ProviderChatEngine(
                 val backend = toolBackend?.invoke()
                     ?.takeIf { mode.usesTools && attachments.isEmpty() && provider.model.support(Capability.TOOLS) != Support.NO }
                     ?.let { b -> mode.allowedTools?.let { FilteredToolBackend(b, it) } ?: b }
+                val useNativeToolEngine = preferNativeToolsForRequest?.invoke(text, mode, attachments, resume != null) == true
+                val beforeSnapshot = if (onTurnCompleted != null) {
+                    runCatching {
+                        val rt = com.jarvis.assistant.tools.ToolRuntime.get(com.jarvis.assistant.JarvisApp.instance)
+                        com.jarvis.assistant.artifacts.TerminalArtifactDetector.snapshotRoots(listOf(rt.workspace.root))
+                    }.getOrNull()
+                } else null
+                val collectedToolArtifacts = ArrayList<com.jarvis.assistant.tools.ToolArtifact>()
+                com.jarvis.assistant.gmail.EmailActionCoordinator.activeUserInstructionText = text
                 var toolsRan = 0
                 while (true) {
                     var lease: KeyLease? = null
@@ -336,7 +355,7 @@ class ProviderChatEngine(
                         )
                     }
                     try {
-                        if (dshExecutor != null) {
+                        if (dshExecutor != null && !useNativeToolEngine) {
                             val dshRes = dshExecutor.execute(
                                 provider = active,
                                 mode = mode,
@@ -459,6 +478,7 @@ class ProviderChatEngine(
                                     }
                                 )
                                 toolsRan += res.toolCalls
+                                collectedToolArtifacts.addAll(res.artifacts)
                                 val blocksText = executedBlocks.values.joinToString("\n\n")
                                 if (blocksText.isNotBlank()) {
                                     partial.append(blocksText)
@@ -552,7 +572,13 @@ class ProviderChatEngine(
                     }
                 }
                 settleUsage(partial.toString())
-                store.finish(id, shown(partial.toString()))
+                val finalAnswerShown = shown(partial.toString())
+                store.finish(id, finalAnswerShown)
+                if (onTurnCompleted != null) {
+                    runCatching {
+                        onTurnCompleted.invoke(id, text, finalAnswerShown, collectedToolArtifacts.toList(), beforeSnapshot)
+                    }
+                }
                 build.done()
                 turnWork.finish(id, failed = false)
                 _state.value = EngineState.Idle

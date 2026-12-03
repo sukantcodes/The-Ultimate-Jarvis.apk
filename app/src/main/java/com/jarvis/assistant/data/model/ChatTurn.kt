@@ -1,5 +1,7 @@
 package com.jarvis.assistant.data.model
 
+import com.jarvis.assistant.artifacts.ChatFileArtifact
+import com.jarvis.assistant.artifacts.EmailReplyAction
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -13,8 +15,14 @@ data class ChatTurn(
     /** Absolute app-private path for a chat attachment, if this turn contains one. */
     val attachmentPath: String? = null,
     val attachmentName: String? = null,
-    val attachmentMimeType: String? = null
+    val attachmentMimeType: String? = null,
+    /** Universal downloadable/openable files generated or detected during this turn (nullable for Gson legacy compatibility). */
+    val fileArtifacts: List<ChatFileArtifact>? = null,
+    /** Interactive Gmail Reply Preview Cards associated with this turn (nullable for Gson legacy compatibility). */
+    val emailActions: List<EmailReplyAction>? = null
 ) {
+    val resolvedFileArtifacts: List<ChatFileArtifact> get() = fileArtifacts.orEmpty()
+    val resolvedEmailActions: List<EmailReplyAction> get() = emailActions.orEmpty()
     val formattedTime: String
         get() {
             val sdf = SimpleDateFormat("HH:mm:ss", Locale.getDefault())

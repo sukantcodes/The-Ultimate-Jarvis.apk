@@ -1552,6 +1552,43 @@ class JarvisConversationService : Service() {
                                 checkAndExecuteCommand(userUtterance)
                                 checkAssistantTextForCommands(currentTurnAssistantText.toString())
                             }
+                            if (com.jarvis.assistant.gmail.EmailActionCoordinator.isVoiceConfirmationUtterance(userUtterance) &&
+                                JarvisApp.instance.chatRepository.latestPendingEmailAction() != null
+                            ) {
+                                serviceScope.launch(Dispatchers.IO) {
+                                    val outcome = com.jarvis.assistant.gmail.EmailActionCoordinator(applicationContext)
+                                        .confirmLatestPendingByVoice()
+                                    val msg = when (outcome) {
+                                        is com.jarvis.assistant.gmail.EmailActionCoordinator.CardActionResult.Success -> outcome.message
+                                        is com.jarvis.assistant.gmail.EmailActionCoordinator.CardActionResult.Failed -> outcome.message
+                                    }
+                                    speakAnnouncement(msg)
+                                }
+                            } else if (com.jarvis.assistant.gmail.EmailActionCoordinator.isVoiceDraftUtterance(userUtterance) &&
+                                JarvisApp.instance.chatRepository.latestPendingEmailAction() != null
+                            ) {
+                                serviceScope.launch(Dispatchers.IO) {
+                                    val outcome = com.jarvis.assistant.gmail.EmailActionCoordinator(applicationContext)
+                                        .saveLatestPendingAsDraftByVoice()
+                                    val msg = when (outcome) {
+                                        is com.jarvis.assistant.gmail.EmailActionCoordinator.CardActionResult.Success -> outcome.message
+                                        is com.jarvis.assistant.gmail.EmailActionCoordinator.CardActionResult.Failed -> outcome.message
+                                    }
+                                    speakAnnouncement(msg)
+                                }
+                            } else if (com.jarvis.assistant.gmail.EmailActionCoordinator.isVoiceCancelEmailUtterance(userUtterance) &&
+                                JarvisApp.instance.chatRepository.latestPendingEmailAction() != null
+                            ) {
+                                serviceScope.launch(Dispatchers.IO) {
+                                    val outcome = com.jarvis.assistant.gmail.EmailActionCoordinator(applicationContext)
+                                        .cancelLatestPendingByVoice()
+                                    val msg = when (outcome) {
+                                        is com.jarvis.assistant.gmail.EmailActionCoordinator.CardActionResult.Success -> outcome.message
+                                        is com.jarvis.assistant.gmail.EmailActionCoordinator.CardActionResult.Failed -> outcome.message
+                                    }
+                                    speakAnnouncement(msg)
+                                }
+                            }
 
                             // Voice verification is restricted to Wake Word & Screen Unlock ONLY.
                             // Active conversational session is never challenged or reset.
@@ -3375,10 +3412,32 @@ class JarvisConversationService : Service() {
                         val shared = com.jarvis.assistant.tools.ToolRuntime.get(applicationContext)
                         if (shared.registry.get(name) != null) {
                             // Workspace tool: same executor, permissions, sandbox and audit log as the Custom API.
-                            val call = com.jarvis.assistant.tools.ToolCall(callId, name, com.google.gson.JsonParser.parseString(args.toString()).asJsonObject, "gemini-live")
-                            val res = shared.executor.execute(call)
+                            val spokenRequest = currentTurnUserText.toString().trim()
+                            com.jarvis.assistant.gmail.EmailActionCoordinator.activeUserInstructionText = spokenRequest
+                            val res = try {
+                                val call = com.jarvis.assistant.tools.ToolCall(callId, name, com.google.gson.JsonParser.parseString(args.toString()).asJsonObject, "gemini-live")
+                                shared.executor.execute(call)
+                            } finally {
+                                com.jarvis.assistant.gmail.EmailActionCoordinator.activeUserInstructionText = null
+                            }
                             result.put("success", res.isOk)
                             result.put("message", res.text.take(12_000))
+                            if (res is com.jarvis.assistant.tools.ToolResult.Ok) {
+                                val nonImageArtifacts = res.artifacts.filter { !it.mime.startsWith("image/", ignoreCase = true) }
+                                nonImageArtifacts.forEach { art ->
+                                    val f = java.io.File(art.path)
+                                    if (f.isFile) com.jarvis.assistant.gmail.EmailActionCoordinator.stageFileForCurrentTurn(f)
+                                }
+                                if (name in setOf("reply_to_email", "create_gmail_draft", "generate_pdf_report") || nonImageArtifacts.isNotEmpty()) {
+                                    serviceScope.launch(Dispatchers.IO) {
+                                        com.jarvis.assistant.gmail.EmailActionCoordinator(applicationContext).flushStagedToChatTurn(
+                                            turnId = null,
+                                            fallbackUserLabel = spokenRequest.ifBlank { "Voice: $name" },
+                                            fallbackResponseText = res.text.take(6_000)
+                                        )
+                                    }
+                                }
+                            }
                         } else {
                         Log.w("JarvisService", "Unknown toolCall name: $name")
                         result.put("success", false)

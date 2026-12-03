@@ -170,10 +170,11 @@ dependencies {
 
     // Security Crypto for EncryptedSharedPreferences
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
-    // In-app Google account picker (Credential Manager). Versions chosen to build with compileSdk 34.
+    // In-app Google account picker (Credential Manager) and Google Identity AuthorizationClient.
     implementation("androidx.credentials:credentials:1.2.2")
     implementation("androidx.credentials:credentials-play-services-auth:1.2.2")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.0")
+    implementation("com.google.android.gms:play-services-auth:21.4.0")
 
     testImplementation("junit:junit:4.13.2")
     // Runs Android text classes (Spannable) on the JVM, so the streaming renderer can be checked against the full one.

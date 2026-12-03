@@ -178,9 +178,11 @@ class JarvisChatAdapter(
 
         override fun getChangePayload(oldItem: ChatTurn, newItem: ChatTurn): Any? {
             if (oldItem.id == newItem.id &&
-                oldItem.jarvisResponse != newItem.jarvisResponse &&
                 oldItem.userTranscript == newItem.userTranscript &&
-                oldItem.attachmentPath == newItem.attachmentPath) {
+                oldItem.attachmentPath == newItem.attachmentPath &&
+                (oldItem.jarvisResponse != newItem.jarvisResponse ||
+                    oldItem.fileArtifacts != newItem.fileArtifacts ||
+                    oldItem.emailActions != newItem.emailActions)) {
                 return PAYLOAD_RESPONSE_UPDATE
             }
             return null
@@ -412,7 +414,8 @@ class JarvisChatAdapter(
 
         fun refreshRenderedTheme(turn: ChatTurn) {
             boundTurn = turn
-            if (!streamingNow && turn.jarvisResponse.isNotBlank()) {
+            val hasCards = turn.resolvedFileArtifacts.isNotEmpty() || turn.resolvedEmailActions.isNotEmpty()
+            if (!streamingNow && (turn.jarvisResponse.isNotBlank() || hasCards)) {
                 renderAssistantContent(turn, isStreaming = false)
                 syncGlass()
             }
@@ -438,7 +441,10 @@ class JarvisChatAdapter(
 
         fun bindResponseUpdate(turn: ChatTurn) {
             boundTurn = turn
-            if (isTurnStreaming?.invoke(turn.id) == false && turn.jarvisResponse.isNotBlank()) {
+            val hasStructuredContent = turn.jarvisResponse.isNotBlank() ||
+                turn.resolvedFileArtifacts.isNotEmpty() ||
+                turn.resolvedEmailActions.isNotEmpty()
+            if (isTurnStreaming?.invoke(turn.id) == false && hasStructuredContent) {
                 applyStreamFinished(turn)
                 return
             }
@@ -484,9 +490,15 @@ class JarvisChatAdapter(
 
         private fun renderAssistantContent(turn: ChatTurn, isStreaming: Boolean) {
             val context = binding.root.context
-            if (turn.jarvisResponse.isBlank()) {
+            val fileArtifacts = turn.resolvedFileArtifacts
+            val emailActions = turn.resolvedEmailActions
+            val hasStructuredCards = fileArtifacts.isNotEmpty() || emailActions.isNotEmpty()
+
+            if (turn.jarvisResponse.isBlank() && !hasStructuredCards) {
                 binding.layoutAssistantContainer.visibility = View.GONE
                 binding.layoutAssistantImages.visibility = View.GONE
+                binding.layoutAssistantEmailActions.visibility = View.GONE
+                binding.layoutAssistantFileArtifacts.visibility = View.GONE
                 return
             }
             binding.layoutAssistantContainer.visibility = View.VISIBLE
@@ -500,6 +512,13 @@ class JarvisChatAdapter(
                     onEdit = { ref -> onEditImage?.invoke(ref.path) }
                 )
             } catch (_: Throwable) { binding.layoutAssistantImages.visibility = View.GONE }
+            try {
+                EmailReplyPreviewCardBinder.bind(binding.layoutAssistantEmailActions, emailActions)
+            } catch (_: Throwable) { binding.layoutAssistantEmailActions.visibility = View.GONE }
+            try {
+                ArtifactCardBinder.bind(binding.layoutAssistantFileArtifacts, turn.id, fileArtifacts)
+            } catch (_: Throwable) { binding.layoutAssistantFileArtifacts.visibility = View.GONE }
+
             if (rawResponse.isBlank()) {
                 binding.tvAssistantMessage.visibility = View.GONE
                 binding.layoutAssistantArtifacts.visibility = View.GONE

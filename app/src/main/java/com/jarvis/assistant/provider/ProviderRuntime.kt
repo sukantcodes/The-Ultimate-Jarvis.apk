@@ -89,8 +89,95 @@ object ProviderRuntime {
                 journal = WorkJournalStore(java.io.File(app.filesDir, "chatbox_work_journal.json")),
                 modeProvider = { ChatWorkModeStore.get(appCtx) },
                 dshExecutor = dshExecutor(appCtx),
-                builtinProviderFallback = { resolveBuiltinGemini(appCtx, app.preferences) }
+                builtinProviderFallback = { resolveBuiltinGemini(appCtx, app.preferences) },
+                preferNativeToolsForRequest = { text, mode, attachments, _ ->
+                    shouldUseNativeToolsForRequest(text, mode, attachments)
+                },
+                onTurnCompleted = { turnId, userText, answerText, toolArtifacts, beforeSnapshot ->
+                    attachArtifactsAndEmailActionsOnCompletion(
+                        appCtx = appCtx,
+                        repo = app.chatRepository,
+                        turnId = turnId,
+                        userText = userText,
+                        answerText = answerText,
+                        toolArtifacts = toolArtifacts,
+                        beforeSnapshot = beforeSnapshot
+                    )
+                }
             ).also { engine = it }
+        }
+    }
+
+    private fun shouldUseNativeToolsForRequest(
+        text: String,
+        mode: ChatWorkMode,
+        attachments: List<ChatAttachment>
+    ): Boolean {
+        if (attachments.isNotEmpty() || mode == ChatWorkMode.ASK) return true
+        val lower = text.trim().lowercase(java.util.Locale.ROOT)
+        val nativeToolHints = listOf(
+            "gmail", "email", "inbox", "mail", "draft", "subscription", "mandate",
+            "pdf report", "weekly report", "audit report", "reply to #", "reply to",
+            "yes, send it", "yes send it", "save as draft", "study board", "navigate to",
+            "open settings", "web_search", "search the web"
+        )
+        return nativeToolHints.any { lower.contains(it) }
+    }
+
+    private suspend fun attachArtifactsAndEmailActionsOnCompletion(
+        appCtx: Context,
+        repo: com.jarvis.assistant.data.repository.ChatRepository,
+        turnId: String,
+        userText: String,
+        answerText: String,
+        toolArtifacts: List<com.jarvis.assistant.tools.ToolArtifact>,
+        beforeSnapshot: Map<String, Long>?
+    ) {
+        com.jarvis.assistant.gmail.EmailActionCoordinator.activeUserInstructionText = null
+        val registry = com.jarvis.assistant.artifacts.UniversalArtifactRegistry.get(appCtx)
+        val coordinator = com.jarvis.assistant.gmail.EmailActionCoordinator(appCtx)
+        coordinator.flushStagedToChatTurn(turnId, userText, answerText)
+
+        val extras = ArrayList<com.jarvis.assistant.artifacts.ChatFileArtifact>()
+        for (tArt in toolArtifacts) {
+            if (tArt.mime.startsWith("image/", ignoreCase = true)) continue
+            val f = java.io.File(tArt.path)
+            val prepared = registry.prepareArtifactForTurn(
+                sourceFile = f,
+                turnId = turnId,
+                mimeType = tArt.mime,
+                sourceTag = "jarvis_tool",
+                displayName = tArt.name
+            )
+            if (prepared != null) extras.add(prepared)
+        }
+
+        val rt = runCatching { com.jarvis.assistant.tools.ToolRuntime.get(appCtx) }.getOrNull()
+        val roots = buildList {
+            rt?.workspace?.root?.let { add(it) }
+            runCatching { rt?.terminal?.get(com.jarvis.assistant.tools.terminal.TerminalManager.DEFAULT_ID)?.currentRemoteCwd() }
+                .getOrNull()?.let { add(java.io.File(it)) }
+        }.distinctBy { it.absolutePath }
+
+        if (roots.isNotEmpty()) {
+            val detected = com.jarvis.assistant.artifacts.TerminalArtifactDetector.detectCreatedOrUpdatedFiles(
+                beforeSnapshot = beforeSnapshot,
+                roots = roots,
+                commandOutputTexts = listOf(answerText),
+                additionalAllowedDirs = listOf(registry.artifactsDir())
+            )
+            for (file in detected) {
+                if (extras.any { it.internalPath == file.absolutePath }) continue
+                val prepared = registry.prepareArtifactForTurn(
+                    sourceFile = file,
+                    turnId = turnId,
+                    sourceTag = "terminal_or_workspace"
+                )
+                if (prepared != null) extras.add(prepared)
+            }
+        }
+        if (extras.isNotEmpty()) {
+            repo.attachArtifactsAndActions(turnId, newArtifacts = extras)
         }
     }
 
@@ -104,7 +191,12 @@ object ProviderRuntime {
             )
         }
         val routedModel = routing(context).get(WorkCategory.CHAT)?.modelId.orEmpty().trim()
-        val candidate = routedModel.ifBlank { prefs.aiModel.trim() }.removePrefix("models/")
+        val hubModel = com.jarvis.assistant.gmail.SkillHubStorage(context).selectedIntelligenceModel.trim()
+        val candidate = when {
+            com.jarvis.assistant.study.ai.GeminiModels.isTextModel(routedModel.removePrefix("models/")) -> routedModel.removePrefix("models/")
+            com.jarvis.assistant.study.ai.GeminiModels.isTextModel(hubModel.removePrefix("models/")) -> hubModel.removePrefix("models/")
+            else -> prefs.aiModel.trim().removePrefix("models/")
+        }
         val modelId = candidate.takeIf { com.jarvis.assistant.study.ai.GeminiModels.isTextModel(it) }
             ?: "gemini-2.5-flash"
         val endpoint = prefs.customEndpoint.trim()

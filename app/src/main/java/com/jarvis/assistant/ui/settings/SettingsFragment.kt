@@ -101,6 +101,7 @@ class SettingsFragment : Fragment() {
                 }
             }
         }
+        go(binding.rowCatSkillHub, ApiSkillHubActivity::class.java)
         go(binding.rowCatAi, AiSettingsActivity::class.java)
         go(binding.rowCatVoice, VoiceSettingsActivity::class.java)
         go(binding.rowCatSecurity, SecuritySettingsActivity::class.java)

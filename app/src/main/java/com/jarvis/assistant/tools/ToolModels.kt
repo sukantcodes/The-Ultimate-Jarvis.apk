@@ -33,7 +33,13 @@ data class ToolSpec(
 )
 
 /** Who asked. Recorded for audit only; every source follows the same rules. */
-data class ToolCall(val id: String, val name: String, val args: JsonObject, val source: String)
+data class ToolCall(
+    val id: String,
+    val name: String,
+    val args: JsonObject,
+    val source: String,
+    val thoughtSignature: String? = null
+)
 
 data class ToolArtifact(val path: String, val name: String, val mime: String)
 

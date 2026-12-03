@@ -1,0 +1,226 @@
+package com.jarvis.assistant.ui.chat
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.view.LayoutInflater
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.core.graphics.ColorUtils
+import com.jarvis.assistant.JarvisApp
+import com.jarvis.assistant.R
+import com.jarvis.assistant.artifacts.ArtifactDownloader
+import com.jarvis.assistant.artifacts.ArtifactOpener
+import com.jarvis.assistant.artifacts.ChatFileArtifact
+import com.jarvis.assistant.artifacts.JarvisFileProvider
+import com.jarvis.assistant.artifacts.UniversalArtifactRegistry
+import com.jarvis.assistant.ui.chat.liquid.LiquidMotion
+import com.jarvis.assistant.ui.chat.liquid.LiquidPane
+import com.jarvis.assistant.util.ThemeManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/**
+ * Renders universal downloadable/openable [ChatFileArtifact] cards inside existing chat bubbles.
+ * Synchronizes 100% with the active Jarvis theme via [ThemeManager] and [ChatThemeColors].
+ */
+object ArtifactCardBinder {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    fun bind(
+        container: LinearLayout,
+        turnId: String,
+        artifacts: List<ChatFileArtifact>,
+        onNeedLegacyStoragePermission: (() -> Unit)? = null
+    ) {
+        if (artifacts.isEmpty()) {
+            container.visibility = View.GONE
+            container.removeAllViews()
+            container.tag = null
+            return
+        }
+        container.visibility = View.VISIBLE
+        val sig = artifacts.joinToString("|") {
+            "${it.id}:${it.savedToDownloads}:${it.downloadedUri}:${it.fileMissing}:${it.fileSizeBytes}"
+        } + "::" + ChatThemeColors.signature()
+        if (container.tag == sig) return
+        container.tag = sig
+
+        container.removeAllViews()
+        val inflater = LayoutInflater.from(container.context)
+        for (artifact in artifacts) {
+            val view = inflater.inflate(R.layout.layout_file_artifact_card, container, false)
+            bindCardView(view, turnId, artifact, onNeedLegacyStoragePermission)
+            container.addView(view)
+        }
+    }
+
+    private fun bindCardView(
+        cardView: View,
+        turnId: String,
+        artifact: ChatFileArtifact,
+        onNeedLegacyStoragePermission: (() -> Unit)?
+    ) {
+        val ctx = cardView.context
+        val accent = ThemeManager.getThemeAccentColor()
+        val success = ThemeManager.getThemeSuccessColor()
+        val warning = ThemeManager.getThemeWarningColor()
+        val textPrimary = ChatThemeColors.textPrimary(ctx)
+        val textSecondary = ChatThemeColors.textSecondary(ctx)
+
+        cardView.background = LiquidPane.make(ctx, LiquidPane.Kind.INSET, 16f)
+
+        val badge = cardView.findViewById<TextView>(R.id.tvArtifactBadge)
+        val nameTv = cardView.findViewById<TextView>(R.id.tvArtifactName)
+        val metaTv = cardView.findViewById<TextView>(R.id.tvArtifactMeta)
+        val statusTv = cardView.findViewById<TextView>(R.id.tvArtifactStatus)
+        val btnOpen = cardView.findViewById<TextView>(R.id.btnArtifactOpen)
+        val btnDownload = cardView.findViewById<TextView>(R.id.btnArtifactDownload)
+        val btnShare = cardView.findViewById<TextView>(R.id.btnArtifactShare)
+
+        val internalExists = File(artifact.internalPath).isFile
+        val isMissing = artifact.fileMissing || (!internalExists && artifact.downloadedUri.isNullOrBlank())
+
+        badge.text = artifact.displayTypeBadge()
+        badge.setTextColor(accent)
+        badge.background = badgeBg(ctx, accent, 36)
+
+        nameTv.text = artifact.fileName
+        nameTv.setTextColor(textPrimary)
+
+        val sourceLabel = when (artifact.sourceTag) {
+            "gmail_audit_pdf" -> "Gmail Audit PDF"
+            "terminal_or_workspace" -> "Generated File"
+            else -> "Jarvis Artifact"
+        }
+        metaTv.text = "${artifact.formattedSize()} • ${artifact.mimeType} • $sourceLabel"
+        metaTv.setTextColor(textSecondary)
+
+        when {
+            isMissing -> {
+                statusTv.visibility = View.VISIBLE
+                statusTv.text = "⚠ Local file unavailable — re-generate or check Downloads/Jarvis"
+                statusTv.setTextColor(warning)
+            }
+            artifact.savedToDownloads -> {
+                statusTv.visibility = View.VISIBLE
+                statusTv.text = "✓ Saved to Downloads/Jarvis"
+                statusTv.setTextColor(success)
+            }
+            else -> {
+                statusTv.visibility = View.GONE
+            }
+        }
+
+        // Dynamic button styling (zero hardcoded colors)
+        btnOpen.background = badgeBg(ctx, accent, 34)
+        btnOpen.setTextColor(accent)
+        LiquidMotion.pressFeel(btnOpen)
+
+        val dlColor = if (artifact.savedToDownloads) success else textPrimary
+        btnDownload.background = badgeBg(
+            ctx,
+            if (artifact.savedToDownloads) success else accent,
+            if (artifact.savedToDownloads) 36 else 22
+        )
+        btnDownload.setTextColor(dlColor)
+        btnDownload.text = if (artifact.savedToDownloads) "Saved ✓" else "Download"
+        LiquidMotion.pressFeel(btnDownload)
+
+        btnShare.background = badgeBg(ctx, textSecondary, 22)
+        btnShare.setTextColor(textSecondary)
+        LiquidMotion.pressFeel(btnShare)
+
+        btnOpen.isEnabled = !isMissing
+        btnDownload.isEnabled = internalExists
+        btnShare.isEnabled = !isMissing
+
+        btnOpen.setOnClickListener {
+            when (val res = ArtifactOpener.openArtifact(ctx, artifact)) {
+                is ArtifactOpener.OpenOutcome.Failed ->
+                    Toast.makeText(ctx, res.reason, Toast.LENGTH_LONG).show()
+                else -> Unit
+            }
+        }
+
+        btnDownload.setOnClickListener {
+            btnDownload.isEnabled = false
+            btnDownload.text = "Saving…"
+            scope.launch {
+                val res = ArtifactDownloader.saveToDownloads(ctx, artifact)
+                when (res) {
+                    is ArtifactDownloader.Outcome.Saved -> {
+                        val updated = withContext(Dispatchers.IO) {
+                            val updatedArt = JarvisApp.instance.chatRepository.updateFileArtifact(turnId, artifact.id) { cur ->
+                                cur.copy(savedToDownloads = true, downloadedUri = res.uriString, fileMissing = false)
+                            } ?: artifact.copy(savedToDownloads = true, downloadedUri = res.uriString, fileMissing = false)
+                            UniversalArtifactRegistry.get(ctx).upsertArtifacts(listOf(updatedArt))
+                            updatedArt
+                        }
+                        btnDownload.text = "Saved ✓"
+                        btnDownload.setTextColor(success)
+                        btnDownload.background = badgeBg(ctx, success, 36)
+                        btnDownload.isEnabled = true
+                        statusTv.visibility = View.VISIBLE
+                        statusTv.text = "✓ Saved to ${res.displayLocation}"
+                        statusTv.setTextColor(success)
+                        Toast.makeText(ctx, "Saved to ${res.displayLocation}", Toast.LENGTH_SHORT).show()
+                        @Suppress("UNUSED_VARIABLE")
+                        val keep = updated
+                    }
+                    is ArtifactDownloader.Outcome.Failed -> {
+                        btnDownload.text = if (artifact.savedToDownloads) "Saved ✓" else "Download"
+                        btnDownload.isEnabled = true
+                        if (res.needsLegacyStoragePermission) {
+                            onNeedLegacyStoragePermission?.invoke()
+                        }
+                        Toast.makeText(ctx, res.reason, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+
+        btnShare.setOnClickListener {
+            shareArtifact(ctx, artifact)
+        }
+    }
+
+    private fun badgeBg(ctx: Context, color: Int, alpha: Int) = ThemeManager.createDynamicBadgeDrawable(
+        startColor = ColorUtils.setAlphaComponent(color, alpha),
+        endColor = ColorUtils.setAlphaComponent(color, (alpha * 0.7f).toInt().coerceIn(8, 255)),
+        cornerRadiusDp = 12f,
+        context = ctx
+    )
+
+    private fun shareArtifact(context: Context, artifact: ChatFileArtifact) {
+        val file = File(artifact.internalPath)
+        val uri: Uri? = when {
+            file.isFile -> runCatching { JarvisFileProvider.uriForFile(context, file) }.getOrNull()
+            !artifact.downloadedUri.isNullOrBlank() -> Uri.parse(artifact.downloadedUri)
+            else -> null
+        }
+        if (uri == null) {
+            Toast.makeText(context, "Unable to create share URI for this file.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = ChatFileArtifact.guessMimeType(artifact.fileName, artifact.mimeType)
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, artifact.fileName)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooser = Intent.createChooser(intent, "Share ${artifact.fileName}").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(chooser) }.onFailure {
+            Toast.makeText(context, "No share target available on device.", Toast.LENGTH_SHORT).show()
+        }
+    }
+}

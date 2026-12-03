@@ -424,8 +424,18 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
         if (::binding.isInitialized) openRequestedTab(intent)
     }
 
-    /** Lets a Device Network command open a specific tab (Home / Chat / Settings / Updates) on this device. */
+    /** Lets a Device Network command or Sunday Gmail notification open a specific tab/turn on this device. */
     private fun openRequestedTab(intent: Intent) {
+        val scrollTurnId = intent.getStringExtra(com.jarvis.assistant.gmail.GmailReportScheduler.EXTRA_SCROLL_TO_TURN_ID)
+        if (!scrollTurnId.isNullOrBlank()) {
+            intent.removeExtra(com.jarvis.assistant.gmail.GmailReportScheduler.EXTRA_SCROLL_TO_TURN_ID)
+            intent.removeExtra(EXTRA_OPEN_TAB)
+            selectTab(TAB_CHAT)
+            binding.fragmentContainer.postDelayed({
+                chatFragment.scrollToTurnId(scrollTurnId)
+            }, 180L)
+            return
+        }
         if (!intent.hasExtra(EXTRA_OPEN_TAB)) return
         val tab = intent.getIntExtra(EXTRA_OPEN_TAB, -1)
         intent.removeExtra(EXTRA_OPEN_TAB)

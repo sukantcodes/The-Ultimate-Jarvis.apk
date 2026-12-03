@@ -32,6 +32,7 @@ object AppNavigator {
         AppDestination("home", "Home (orb) and ChatBox", "Main", "The main screen with the orb, the ChatBox and the navigation drawer.", P + "ui.home.MainActivity"),
         AppDestination("updates", "App updates", "Main", "The updates page of the main screen.", P + "ui.home.MainActivity", mapOf("com.jarvis.assistant.OPEN_UPDATES" to true)),
         AppDestination("settings", "Settings", "Settings", "The full Settings screen.", P + "ui.settings.SettingsActivity"),
+        AppDestination("api_skill_hub", "API & Email Skill Hub", "Settings", "Gemini API intelligence, Gmail OAuth 2.0, Optional APIs, Autonomous Reply Mode & Sunday Auto-Report.", P + "ui.settings.ApiSkillHubActivity"),
         AppDestination("api_connection", "API connection", "Settings", "Custom AI providers: add, edit, test and switch the API.", P + "ui.settings.ApiConnectionActivity"),
         AppDestination("provider_editor", "Provider editor", "Settings", "Edit one provider's address, models and options. Give a provider id, or none to add a new provider.", P + "ui.settings.CustomProviderEditorActivity", argumentExtra = "provider_id", argumentHelp = "provider id from api_settings_read (leave out for a new provider)"),
         AppDestination("key_manager", "API key manager", "Settings", "The saved API keys and key rotation.", P + "ui.settings.KeyManagerActivity"),

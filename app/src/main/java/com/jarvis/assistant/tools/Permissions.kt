@@ -103,10 +103,13 @@ class PermissionPolicy(private val store: SettingsStore) {
         /** Tools that start navigation or save a named place: the user's spoken request is the permission. */
         const val MAPS_GROUP = "maps"
 
-        private val TRUSTED_WRITE_GROUPS = setOf(APP_CONTROL_GROUP, MAPS_GROUP)
+        /** Gmail OAuth tools: internet-gated; reply authorization is enforced by Mode A / Mode B in Skill Hub. */
+        const val GMAIL_GROUP = "gmail"
+
+        private val TRUSTED_WRITE_GROUPS = setOf(APP_CONTROL_GROUP, MAPS_GROUP, GMAIL_GROUP)
 
         /** Tool groups that reach the internet whatever their risk label says (GitHub pushes are "destructive", not "network"). */
-        val INTERNET_GROUPS = setOf("web", "github", "browser")
+        val INTERNET_GROUPS = setOf("web", "github", "browser", GMAIL_GROUP)
     }
 }
 

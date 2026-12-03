@@ -1,0 +1,1134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/screenRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?attr/themeBg">
+
+    <com.jarvis.assistant.ui.glass.GlassBackdropView
+        android:id="@+id/glassBackdrop"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no" />
+
+    <LinearLayout
+        android:id="@+id/contentColumn"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <!-- Top Navigation Header -->
+        <LinearLayout
+            android:id="@+id/topBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="18dp"
+            android:paddingBottom="10dp">
+
+            <com.jarvis.assistant.ui.glass.LiquidGlassLayout
+                android:id="@+id/glassBack"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                app:lgCornerRadius="24dp"
+                app:lgBezel="22"
+                app:lgRefraction="16"
+                app:lgVeil="0.08"
+                app:lgSource="@id/glassBackdrop"
+                app:lgPlainBackground="@drawable/bg_lg_card"
+                app:lgPlainElevation="0dp">
+
+                <ImageButton
+                    android:id="@+id/btnBack"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Back"
+                    android:src="@drawable/ic_back"
+                    app:tint="?attr/themeTextPrimary" />
+            </com.jarvis.assistant.ui.glass.LiquidGlassLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="14dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvScreenTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/jarvis_serif_semibold"
+                    android:maxLines="2"
+                    android:text="@string/set_skillhub_title"
+                    android:textColor="?attr/themeTextPrimary"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/jarvis_sans"
+                    android:maxLines="2"
+                    android:text="Gemini Intelligence • Gmail OAuth 2.0 • Autonomous Controls"
+                    android:textColor="?attr/themeTextSecondary"
+                    android:textSize="12sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <ScrollView
+            android:id="@+id/screenScroll"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            android:overScrollMode="never"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="32dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/hubContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <!-- 1. GEMINI API CONFIGURATION -->
+                <com.jarvis.assistant.ui.glass.LiquidGlassLayout
+                    android:id="@+id/glassCardHub"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp"
+                    app:lgCornerRadius="26dp"
+                    app:lgBezel="22"
+                    app:lgRefraction="16"
+                    app:lgVeil="0.08"
+                    app:lgSource="@id/glassBackdrop"
+                    app:lgPlainBackground="@drawable/bg_lg_card"
+                    app:lgPlainElevation="0dp">
+
+                    <LinearLayout
+                        android:id="@+id/cardGeminiHub"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="18dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:fontFamily="@font/jarvis_sans_medium"
+                                android:text="GEMINI INTELLIGENCE API"
+                                android:textColor="?attr/themeAccent"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvGeminiStatusBadge"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:paddingStart="10dp"
+                                android:paddingTop="4dp"
+                                android:paddingEnd="10dp"
+                                android:paddingBottom="4dp"
+                                android:text="NOT SET"
+                                android:textSize="11sp"
+                                android:textStyle="bold"
+                                android:textColor="?attr/themeAccent" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvGeminiKeyMasked"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:fontFamily="@font/jarvis_sans"
+                            android:text="Saved Key: None"
+                            android:textColor="?attr/themeTextPrimary"
+                            android:textSize="14sp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <EditText
+                                android:id="@+id/etGeminiKeyInput"
+                                android:layout_width="0dp"
+                                android:layout_height="48dp"
+                                android:layout_weight="1"
+                                android:hint="Enter new Gemini API key (AIza…)"
+                                android:importantForAutofill="no"
+                                android:inputType="textPassword"
+                                android:maxLines="1"
+                                android:paddingStart="12dp"
+                                android:paddingEnd="12dp"
+                                android:textColor="?attr/themeTextPrimary"
+                                android:textColorHint="?attr/themeTextMuted"
+                                android:textSize="14sp" />
+
+                            <TextView
+                                android:id="@+id/btnToggleGeminiVisibility"
+                                android:layout_width="wrap_content"
+                                android:layout_height="48dp"
+                                android:layout_marginStart="8dp"
+                                android:minWidth="56dp"
+                                android:minHeight="48dp"
+                                android:gravity="center"
+                                android:paddingStart="12dp"
+                                android:paddingEnd="12dp"
+                                android:text="Show"
+                                android:textColor="?attr/themeAccent"
+                                android:textSize="13sp"
+                                android:textStyle="bold"
+                                android:clickable="true"
+                                android:focusable="true" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:fontFamily="@font/jarvis_sans_medium"
+                            android:text="Intelligence Model (Flash / Pro)"
+                            android:textColor="?attr/themeTextSecondary"
+                            android:textSize="12.5sp" />
+
+                        <TextView
+                            android:id="@+id/btnSelectGeminiModel"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:minHeight="48dp"
+                            android:gravity="center_vertical"
+                            android:paddingStart="12dp"
+                            android:paddingTop="10dp"
+                            android:paddingEnd="12dp"
+                            android:paddingBottom="10dp"
+                            android:text="Gemini 2.5 Flash • Tap to switch"
+                            android:textColor="?attr/themeTextPrimary"
+                            android:textSize="14sp"
+                            android:clickable="true"
+                            android:focusable="true" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/btnGeminiSave"
+                                android:layout_width="0dp"
+                                android:layout_height="48dp"
+                                android:layout_weight="1"
+                                android:layout_marginEnd="6dp"
+                                android:gravity="center"
+                                android:text="Save"
+                                android:textSize="13.5sp"
+                                android:textStyle="bold"
+                                android:clickable="true"
+                                android:focusable="true" />
+
+                            <TextView
+                                android:id="@+id/btnGeminiTest"
+                                android:layout_width="0dp"
+                                android:layout_height="48dp"
+                                android:layout_weight="1.35"
+                                android:layout_marginEnd="6dp"
+                                android:gravity="center"
+                                android:text="Test Connection"
+                                android:textSize="13.5sp"
+                                android:textStyle="bold"
+                                android:clickable="true"
+                                android:focusable="true" />
+
+                            <TextView
+                                android:id="@+id/btnGeminiClear"
+                                android:layout_width="0dp"
+                                android:layout_height="48dp"
+                                android:layout_weight="0.85"
+                                android:gravity="center"
+                                android:text="Clear"
+                                android:textSize="13sp"
+                                android:textStyle="bold"
+                                android:clickable="true"
+                                android:focusable="true" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/layoutGeminiTestProgress"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:visibility="gone">
+
+                            <ProgressBar
+                                style="?android:attr/progressBarStyleSmall"
+                                android:layout_width="18dp"
+                                android:layout_height="18dp"
+                                android:indeterminate="true" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:text="Verifying Gemini API key with Google…"
+                                android:textColor="?attr/themeTextSecondary"
+                                android:textSize="12.5sp" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvGeminiFeedback"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:textSize="12.5sp"
+                            android:textColor="?attr/themeTextSecondary"
+                            android:visibility="gone" />
+                    </LinearLayout>
+                </com.jarvis.assistant.ui.glass.LiquidGlassLayout>
+
+                <!-- 2. GMAIL OAUTH 2.0 INTEGRATION -->
+                <com.jarvis.assistant.ui.glass.LiquidGlassLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp"
+                    app:lgCornerRadius="26dp"
+                    app:lgBezel="22"
+                    app:lgRefraction="16"
+                    app:lgVeil="0.08"
+                    app:lgSource="@id/glassBackdrop"
+                    app:lgPlainBackground="@drawable/bg_lg_card"
+                    app:lgPlainElevation="0dp">
+
+                    <LinearLayout
+                        android:id="@+id/cardGmailOAuth"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="18dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:fontFamily="@font/jarvis_sans_medium"
+                                android:text="GMAIL OAUTH 2.0 INTEGRATION"
+                                android:textColor="?attr/themeAccent"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvGmailStatusBadge"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:paddingStart="10dp"
+                                android:paddingTop="4dp"
+                                android:paddingEnd="10dp"
+                                android:paddingBottom="4dp"
+                                android:text="DISCONNECTED"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvGmailAccountEmail"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:fontFamily="@font/jarvis_sans_medium"
+                            android:text="Account: Not connected"
+                            android:textColor="?attr/themeTextPrimary"
+                            android:textSize="14.5sp" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="Scope: https://www.googleapis.com/auth/gmail.modify (Direct REST • Keystore Encrypted)"
+                            android:textColor="?attr/themeTextSecondary"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/tvGmailErrorBanner"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:textSize="12.5sp"
+                            android:textColor="?attr/themeTextSecondary"
+                            android:visibility="gone" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/btnConnectGmail"
+                                android:layout_width="0dp"
+                                android:layout_height="48dp"
+                                android:layout_weight="1.2"
+                                android:layout_marginEnd="6dp"
+                                android:gravity="center"
+                                android:text="Connect Gmail"
+                                android:textSize="13.5sp"
+                                android:textStyle="bold"
+                                android:clickable="true"
+                                android:focusable="true" />
+
+                            <TextView
+                                android:id="@+id/btnReauthGmail"
+                                android:layout_width="0dp"
+                                android:layout_height="48dp"
+                                android:layout_weight="1"
+                                android:layout_marginEnd="6dp"
+                                android:gravity="center"
+                                android:text="Re-authorize"
+                                android:textSize="13sp"
+                                android:textStyle="bold"
+                                android:clickable="true"
+                                android:focusable="true" />
+
+                            <TextView
+                                android:id="@+id/btnDisconnectGmail"
+                                android:layout_width="0dp"
+                                android:layout_height="48dp"
+                                android:layout_weight="0.95"
+                                android:gravity="center"
+                                android:text="Disconnect"
+                                android:textSize="13sp"
+                                android:textStyle="bold"
+                                android:clickable="true"
+                                android:focusable="true" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvOAuthConfigSummary"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:text="OAuth Config: Using app's default Android OAuth registration"
+                            android:textColor="?attr/themeTextSecondary"
+                            android:textSize="12sp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/btnImportOAuthJson"
+                                android:layout_width="0dp"
+                                android:layout_height="48dp"
+                                android:layout_weight="1.3"
+                                android:layout_marginEnd="6dp"
+                                android:gravity="center"
+                                android:text="Import Public OAuth JSON"
+                                android:textSize="12.5sp"
+                                android:textStyle="bold"
+                                android:clickable="true"
+                                android:focusable="true" />
+
+                            <TextView
+                                android:id="@+id/btnGmailSetupGuide"
+                                android:layout_width="0dp"
+                                android:layout_height="48dp"
+                                android:layout_weight="0.8"
+                                android:gravity="center"
+                                android:text="Setup Guide"
+                                android:textSize="12.5sp"
+                                android:textStyle="bold"
+                                android:clickable="true"
+                                android:focusable="true" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.jarvis.assistant.ui.glass.LiquidGlassLayout>
+
+                <!-- 3. EXPANDABLE OPTIONAL APIS -->
+                <com.jarvis.assistant.ui.glass.LiquidGlassLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp"
+                    app:lgCornerRadius="26dp"
+                    app:lgBezel="22"
+                    app:lgRefraction="16"
+                    app:lgVeil="0.08"
+                    app:lgSource="@id/glassBackdrop"
+                    app:lgPlainBackground="@drawable/bg_lg_card"
+                    app:lgPlainElevation="0dp">
+
+                    <LinearLayout
+                        android:id="@+id/cardOptionalApis"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="18dp">
+
+                        <LinearLayout
+                            android:id="@+id/rowOptionalHeader"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:clickable="true"
+                            android:focusable="true">
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="@font/jarvis_sans_medium"
+                                    android:text="OPTIONAL INTEGRATIONS &amp; APIS"
+                                    android:textColor="?attr/themeAccent"
+                                    android:textSize="12sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tvOptionalSummary"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="3dp"
+                                    android:text="Custom Search, GitHub PAT, Webhook, ElevenLabs • Tap to expand"
+                                    android:textColor="?attr/themeTextSecondary"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/tvOptionalChevron"
+                                android:layout_width="44dp"
+                                android:layout_height="44dp"
+                                android:gravity="center"
+                                android:text="▼"
+                                android:textColor="?attr/themeAccent"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/layoutOptionalBody"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:orientation="vertical"
+                            android:visibility="gone">
+
+                            <!-- 3a. Google Custom Search -->
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:fontFamily="@font/jarvis_sans_medium"
+                                    android:text="Google Custom Search API"
+                                    android:textColor="?attr/themeTextPrimary"
+                                    android:textSize="14sp"
+                                    android:textStyle="bold" />
+
+                                <androidx.appcompat.widget.SwitchCompat
+                                    android:id="@+id/switchCseEnabled"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="48dp"
+                                    android:minWidth="48dp" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/tvCseStatus"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="Optional • Falls back cleanly to keyless DuckDuckGo when off"
+                                android:textColor="?attr/themeTextSecondary"
+                                android:textSize="12sp" />
+
+                            <EditText
+                                android:id="@+id/etCseApiKey"
+                                android:layout_width="match_parent"
+                                android:layout_height="48dp"
+                                android:layout_marginTop="6dp"
+                                android:hint="Google Custom Search API Key"
+                                android:inputType="textPassword"
+                                android:paddingStart="12dp"
+                                android:paddingEnd="12dp"
+                                android:textColor="?attr/themeTextPrimary"
+                                android:textColorHint="?attr/themeTextMuted"
+                                android:textSize="13.5sp" />
+
+                            <EditText
+                                android:id="@+id/etCseEngineId"
+                                android:layout_width="match_parent"
+                                android:layout_height="48dp"
+                                android:layout_marginTop="6dp"
+                                android:hint="Search Engine ID (cx)"
+                                android:inputType="textNoSuggestions"
+                                android:paddingStart="12dp"
+                                android:paddingEnd="12dp"
+                                android:textColor="?attr/themeTextPrimary"
+                                android:textColorHint="?attr/themeTextMuted"
+                                android:textSize="13.5sp" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:layout_marginBottom="14dp"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:id="@+id/btnCseSave"
+                                    android:layout_width="0dp"
+                                    android:layout_height="48dp"
+                                    android:layout_weight="1"
+                                    android:layout_marginEnd="6dp"
+                                    android:gravity="center"
+                                    android:text="Save CSE"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold"
+                                    android:clickable="true"
+                                    android:focusable="true" />
+
+                                <TextView
+                                    android:id="@+id/btnCseTest"
+                                    android:layout_width="0dp"
+                                    android:layout_height="48dp"
+                                    android:layout_weight="1"
+                                    android:gravity="center"
+                                    android:text="Test Search"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold"
+                                    android:clickable="true"
+                                    android:focusable="true" />
+                            </LinearLayout>
+
+                            <!-- 3b. GitHub PAT -->
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="@font/jarvis_sans_medium"
+                                android:text="GitHub Personal Access Token"
+                                android:textColor="?attr/themeTextPrimary"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvGithubStatus"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="Not connected"
+                                android:textColor="?attr/themeTextSecondary"
+                                android:textSize="12sp" />
+
+                            <EditText
+                                android:id="@+id/etGithubPat"
+                                android:layout_width="match_parent"
+                                android:layout_height="48dp"
+                                android:layout_marginTop="6dp"
+                                android:hint="Enter GitHub PAT (ghp_… or github_pat_…)"
+                                android:inputType="textPassword"
+                                android:paddingStart="12dp"
+                                android:paddingEnd="12dp"
+                                android:textColor="?attr/themeTextPrimary"
+                                android:textColorHint="?attr/themeTextMuted"
+                                android:textSize="13.5sp" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:layout_marginBottom="14dp"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:id="@+id/btnGithubSave"
+                                    android:layout_width="0dp"
+                                    android:layout_height="48dp"
+                                    android:layout_weight="1"
+                                    android:layout_marginEnd="6dp"
+                                    android:gravity="center"
+                                    android:text="Save"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold"
+                                    android:clickable="true"
+                                    android:focusable="true" />
+
+                                <TextView
+                                    android:id="@+id/btnGithubTest"
+                                    android:layout_width="0dp"
+                                    android:layout_height="48dp"
+                                    android:layout_weight="1"
+                                    android:layout_marginEnd="6dp"
+                                    android:gravity="center"
+                                    android:text="Test"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold"
+                                    android:clickable="true"
+                                    android:focusable="true" />
+
+                                <TextView
+                                    android:id="@+id/btnGithubClear"
+                                    android:layout_width="0dp"
+                                    android:layout_height="48dp"
+                                    android:layout_weight="0.9"
+                                    android:gravity="center"
+                                    android:text="Remove"
+                                    android:textSize="12.5sp"
+                                    android:textStyle="bold"
+                                    android:clickable="true"
+                                    android:focusable="true" />
+                            </LinearLayout>
+
+                            <!-- 3c. Custom Webhook URL -->
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:fontFamily="@font/jarvis_sans_medium"
+                                    android:text="Custom Automation Webhook"
+                                    android:textColor="?attr/themeTextPrimary"
+                                    android:textSize="14sp"
+                                    android:textStyle="bold" />
+
+                                <androidx.appcompat.widget.SwitchCompat
+                                    android:id="@+id/switchWebhookEnabled"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="48dp"
+                                    android:minWidth="48dp" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/tvWebhookStatus"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="Not configured"
+                                android:textColor="?attr/themeTextSecondary"
+                                android:textSize="12sp" />
+
+                            <EditText
+                                android:id="@+id/etWebhookUrl"
+                                android:layout_width="match_parent"
+                                android:layout_height="48dp"
+                                android:layout_marginTop="6dp"
+                                android:hint="https://example.com/jarvis-webhook"
+                                android:inputType="textUri"
+                                android:paddingStart="12dp"
+                                android:paddingEnd="12dp"
+                                android:textColor="?attr/themeTextPrimary"
+                                android:textColorHint="?attr/themeTextMuted"
+                                android:textSize="13.5sp" />
+
+                            <EditText
+                                android:id="@+id/etWebhookSecret"
+                                android:layout_width="match_parent"
+                                android:layout_height="48dp"
+                                android:layout_marginTop="6dp"
+                                android:hint="Optional Signing Secret (masked after save)"
+                                android:inputType="textPassword"
+                                android:paddingStart="12dp"
+                                android:paddingEnd="12dp"
+                                android:textColor="?attr/themeTextPrimary"
+                                android:textColorHint="?attr/themeTextMuted"
+                                android:textSize="13.5sp" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:layout_marginBottom="14dp"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:id="@+id/btnWebhookSave"
+                                    android:layout_width="0dp"
+                                    android:layout_height="48dp"
+                                    android:layout_weight="1"
+                                    android:layout_marginEnd="6dp"
+                                    android:gravity="center"
+                                    android:text="Save Webhook"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold"
+                                    android:clickable="true"
+                                    android:focusable="true" />
+
+                                <TextView
+                                    android:id="@+id/btnWebhookTest"
+                                    android:layout_width="0dp"
+                                    android:layout_height="48dp"
+                                    android:layout_weight="1"
+                                    android:gravity="center"
+                                    android:text="Send Test Ping"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold"
+                                    android:clickable="true"
+                                    android:focusable="true" />
+                            </LinearLayout>
+
+                            <!-- 3d. ElevenLabs Voice Synthesis (Existing Jarvis Key) -->
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="@font/jarvis_sans_medium"
+                                android:text="ElevenLabs Voice Key (Optional)"
+                                android:textColor="?attr/themeTextPrimary"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvElevenLabsStatus"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="Not configured"
+                                android:textColor="?attr/themeTextSecondary"
+                                android:textSize="12sp" />
+
+                            <EditText
+                                android:id="@+id/etElevenLabsKey"
+                                android:layout_width="match_parent"
+                                android:layout_height="48dp"
+                                android:layout_marginTop="6dp"
+                                android:hint="Enter ElevenLabs API key"
+                                android:inputType="textPassword"
+                                android:paddingStart="12dp"
+                                android:paddingEnd="12dp"
+                                android:textColor="?attr/themeTextPrimary"
+                                android:textColorHint="?attr/themeTextMuted"
+                                android:textSize="13.5sp" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:id="@+id/btnElevenLabsSave"
+                                    android:layout_width="0dp"
+                                    android:layout_height="48dp"
+                                    android:layout_weight="1"
+                                    android:layout_marginEnd="6dp"
+                                    android:gravity="center"
+                                    android:text="Save"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold"
+                                    android:clickable="true"
+                                    android:focusable="true" />
+
+                                <TextView
+                                    android:id="@+id/btnElevenLabsClear"
+                                    android:layout_width="0dp"
+                                    android:layout_height="48dp"
+                                    android:layout_weight="1"
+                                    android:gravity="center"
+                                    android:text="Clear"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold"
+                                    android:clickable="true"
+                                    android:focusable="true" />
+                            </LinearLayout>
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.jarvis.assistant.ui.glass.LiquidGlassLayout>
+
+                <!-- 4. AUTONOMOUS REPLY CONFIGURATION -->
+                <com.jarvis.assistant.ui.glass.LiquidGlassLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp"
+                    app:lgCornerRadius="26dp"
+                    app:lgBezel="22"
+                    app:lgRefraction="16"
+                    app:lgVeil="0.08"
+                    app:lgSource="@id/glassBackdrop"
+                    app:lgPlainBackground="@drawable/bg_lg_card"
+                    app:lgPlainElevation="0dp">
+
+                    <LinearLayout
+                        android:id="@+id/cardReplyMode"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="18dp">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/jarvis_sans_medium"
+                            android:text="AUTONOMOUS REPLY POLICY"
+                            android:textColor="?attr/themeAccent"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <LinearLayout
+                            android:id="@+id/optionModeConfirmation"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:minHeight="60dp"
+                            android:orientation="vertical"
+                            android:padding="12dp"
+                            android:clickable="true"
+                            android:focusable="true">
+
+                            <TextView
+                                android:id="@+id/tvModeATitle"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="@font/jarvis_sans_medium"
+                                android:text="Mode A — Confirmation Required (Default)"
+                                android:textColor="?attr/themeTextPrimary"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="3dp"
+                                android:text="Always prepares an Email Reply Preview Card in ChatBox and waits for Send, Save Draft, Cancel, or voice 'Yes, send it.'"
+                                android:textColor="?attr/themeTextSecondary"
+                                android:textSize="12.5sp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/optionModeAutonomous"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:minHeight="60dp"
+                            android:orientation="vertical"
+                            android:padding="12dp"
+                            android:clickable="true"
+                            android:focusable="true">
+
+                            <TextView
+                                android:id="@+id/tvModeBTitle"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="@font/jarvis_sans_medium"
+                                android:text="Mode B — Authorized Autonomous Sending"
+                                android:textColor="?attr/themeTextPrimary"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="3dp"
+                                android:text="Sends immediately ONLY when you give an explicit send instruction. Never triggered from general inbox reports."
+                                android:textColor="?attr/themeTextSecondary"
+                                android:textSize="12.5sp" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.jarvis.assistant.ui.glass.LiquidGlassLayout>
+
+                <!-- 5. SUNDAY AUTO-REPORT CONFIGURATION -->
+                <com.jarvis.assistant.ui.glass.LiquidGlassLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp"
+                    app:lgCornerRadius="26dp"
+                    app:lgBezel="22"
+                    app:lgRefraction="16"
+                    app:lgVeil="0.08"
+                    app:lgSource="@id/glassBackdrop"
+                    app:lgPlainBackground="@drawable/bg_lg_card"
+                    app:lgPlainElevation="0dp">
+
+                    <LinearLayout
+                        android:id="@+id/cardSundayReport"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="18dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="@font/jarvis_sans_medium"
+                                    android:text="SUNDAY WEEKLY GMAIL AUTO-REPORT"
+                                    android:textColor="?attr/themeAccent"
+                                    android:textSize="12sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="Autonomous WorkManager Audit + Clickable PDF"
+                                    android:textColor="?attr/themeTextSecondary"
+                                    android:textSize="12sp" />
+                            </LinearLayout>
+
+                            <androidx.appcompat.widget.SwitchCompat
+                                android:id="@+id/switchSundayEnabled"
+                                android:layout_width="wrap_content"
+                                android:layout_height="48dp"
+                                android:minWidth="48dp" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/btnPickReportTime"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:minHeight="48dp"
+                            android:gravity="center_vertical"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:paddingTop="10dp"
+                            android:paddingBottom="10dp"
+                            android:text="Schedule: Every Sunday at 09:00 AM • Tap to edit"
+                            android:textColor="?attr/themeTextPrimary"
+                            android:textSize="14sp"
+                            android:clickable="true"
+                            android:focusable="true" />
+
+                        <TextView
+                            android:id="@+id/tvSundayNextRun"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="Next Scheduled Run: Calculating…"
+                            android:textColor="?attr/themeTextSecondary"
+                            android:textSize="12.5sp" />
+
+                        <TextView
+                            android:id="@+id/tvSundayLastSuccess"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="Last Successful Report: None yet"
+                            android:textColor="?attr/themeTextSecondary"
+                            android:textSize="12.5sp" />
+
+                        <TextView
+                            android:id="@+id/tvSundayLastStatus"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="Last Status: Not yet run"
+                            android:textColor="?attr/themeTextSecondary"
+                            android:textSize="12.5sp" />
+
+                        <LinearLayout
+                            android:id="@+id/layoutSundayRunProgress"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:visibility="gone">
+
+                            <ProgressBar
+                                style="?android:attr/progressBarStyleSmall"
+                                android:layout_width="18dp"
+                                android:layout_height="18dp"
+                                android:indeterminate="true" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:text="Auditing Gmail threads &amp; building PDF report…"
+                                android:textColor="?attr/themeTextSecondary"
+                                android:textSize="12.5sp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/btnSundayRunNow"
+                                android:layout_width="0dp"
+                                android:layout_height="48dp"
+                                android:layout_weight="1"
+                                android:layout_marginEnd="6dp"
+                                android:gravity="center"
+                                android:text="Run Now"
+                                android:textSize="13.5sp"
+                                android:textStyle="bold"
+                                android:clickable="true"
+                                android:focusable="true" />
+
+                            <TextView
+                                android:id="@+id/btnSundayOpenLastPdf"
+                                android:layout_width="0dp"
+                                android:layout_height="48dp"
+                                android:layout_weight="1"
+                                android:gravity="center"
+                                android:text="Open Last PDF"
+                                android:textSize="13.5sp"
+                                android:textStyle="bold"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:visibility="gone" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.jarvis.assistant.ui.glass.LiquidGlassLayout>
+
+            </LinearLayout>
+        </ScrollView>
+    </LinearLayout>
+</FrameLayout>

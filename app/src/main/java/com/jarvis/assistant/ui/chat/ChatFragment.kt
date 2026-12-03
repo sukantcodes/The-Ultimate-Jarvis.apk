@@ -1009,7 +1009,50 @@ class ChatFragment : Fragment() {
             }
             return
         }
+        if (text.isNotBlank() && JarvisApp.instance.chatRepository.latestPendingEmailAction() != null) {
+            val confirm = com.jarvis.assistant.gmail.EmailActionCoordinator.isVoiceConfirmationUtterance(text)
+            val draft = com.jarvis.assistant.gmail.EmailActionCoordinator.isVoiceDraftUtterance(text)
+            val cancel = com.jarvis.assistant.gmail.EmailActionCoordinator.isVoiceCancelEmailUtterance(text)
+            if (confirm || draft || cancel) {
+                binding.etMessageInput.text?.clear()
+                val appCtx = requireContext().applicationContext
+                viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+                    val coord = com.jarvis.assistant.gmail.EmailActionCoordinator(appCtx)
+                    val res = when {
+                        confirm -> coord.confirmLatestPendingByVoice()
+                        draft -> coord.saveLatestPendingAsDraftByVoice()
+                        else -> coord.cancelLatestPendingByVoice()
+                    }
+                    val msg = when (res) {
+                        is com.jarvis.assistant.gmail.EmailActionCoordinator.CardActionResult.Success ->
+                            res.message + res.action.threadUrl.takeIf { it.isNotBlank() }?.let { "\n[Open Thread]($it)" }.orEmpty()
+                        is com.jarvis.assistant.gmail.EmailActionCoordinator.CardActionResult.Failed ->
+                            res.message
+                    }
+                    JarvisApp.instance.chatRepository.addCompletedTurn(text, msg)
+                }
+                return
+            }
+        }
         sendViaProvider(text)
+    }
+
+    private var pendingScrollTurnId: String? = null
+
+    fun scrollToTurnId(turnId: String) {
+        val clean = turnId.trim()
+        if (clean.isEmpty()) return
+        pendingScrollTurnId = clean
+        val rv = _binding?.rvChatMessages ?: return
+        rv.post {
+            val list = chatAdapter.currentList
+            val idx = list.indexOfFirst { it.id == clean }
+            if (idx >= 0) {
+                stickToBottom = idx == list.lastIndex
+                rv.scrollToPosition(idx)
+                pendingScrollTurnId = null
+            }
+        }
     }
 
     private fun setPrompt(prompt: String) {
@@ -1091,11 +1134,21 @@ class ChatFragment : Fragment() {
                             chatAdapter.finishStreaming(settleId)
                         }
                         if (workTurns.isNotEmpty() && _binding != null) {
-                            val lm = binding.rvChatMessages.layoutManager as? LinearLayoutManager
-                            if (lm != null) {
-                                val lastVisible = lm.findLastVisibleItemPosition()
-                                if (stickToBottom || lastVisible < 0) {
-                                    binding.rvChatMessages.scrollToPosition(workTurns.size - 1)
+                            val scrollTarget = pendingScrollTurnId
+                            val targetIdx = if (!scrollTarget.isNullOrBlank()) {
+                                workTurns.indexOfFirst { it.id == scrollTarget }
+                            } else -1
+                            if (targetIdx >= 0) {
+                                pendingScrollTurnId = null
+                                stickToBottom = targetIdx == workTurns.lastIndex
+                                binding.rvChatMessages.scrollToPosition(targetIdx)
+                            } else {
+                                val lm = binding.rvChatMessages.layoutManager as? LinearLayoutManager
+                                if (lm != null) {
+                                    val lastVisible = lm.findLastVisibleItemPosition()
+                                    if (stickToBottom || lastVisible < 0) {
+                                        binding.rvChatMessages.scrollToPosition(workTurns.size - 1)
+                                    }
                                 }
                             }
                             binding.rvChatMessages.post { updateJumpButton() }

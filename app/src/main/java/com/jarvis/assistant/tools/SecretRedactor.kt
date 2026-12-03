@@ -32,6 +32,7 @@ class SecretRedactor {
             Regex("""\bgithub_pat_[A-Za-z0-9_]{20,}\b"""),
             Regex("""\bsk-[A-Za-z0-9_-]{16,}\b"""),
             Regex("""\bAIza[0-9A-Za-z_-]{30,}\b"""),
+            Regex("""\bya29\.[0-9A-Za-z._-]{20,}\b"""),
             Regex("""\bxox[abprs]-[A-Za-z0-9-]{10,}\b"""),
             Regex("""\bAKIA[0-9A-Z]{16}\b"""),
             Regex("""(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----""")

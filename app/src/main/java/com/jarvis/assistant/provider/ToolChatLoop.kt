@@ -2,11 +2,13 @@ package com.jarvis.assistant.provider
 
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
+import com.jarvis.assistant.tools.ToolArtifact
 import com.jarvis.assistant.tools.ToolBackend
 import com.jarvis.assistant.tools.ToolCall
 import com.jarvis.assistant.tools.ToolResult
 import com.jarvis.assistant.tools.ToolSchemas
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 
 /** Large builds need many steps; this is a safety net against a confused model, not a limit on real work. */
@@ -15,7 +17,13 @@ const val DEFAULT_MAX_ROUNDS = 400
 /** One tool round writes whole files while the model thinks, so it may legitimately take several minutes. */
 const val TOOL_ROUND_TIMEOUT_MS = 600_000L
 
-class ToolChatResult(val text: String, val toolCalls: Int, val rounds: Int, val stoppedEarly: String?)
+class ToolChatResult(
+    val text: String,
+    val toolCalls: Int,
+    val rounds: Int,
+    val stoppedEarly: String?,
+    val artifacts: List<ToolArtifact> = emptyList()
+)
 
 data class LiveToolStep(
     val toolName: String,
@@ -64,14 +72,15 @@ abstract class ToolChatLoop(protected val backend: ToolBackend, private val maxR
         var total = 0; val seen = HashMap<String, Int>(); val collected = StringBuilder()
         // Pictures the tools made. They are added to the end of the answer so they appear in the chat by themselves.
         val pictures = LinkedHashMap<String, String>()
+        val producedArtifacts = LinkedHashMap<String, ToolArtifact>()
         for (n in 1..maxRounds) {
             currentCoroutineContext().ensureActive()
             // No automatic retry: if a round fails the work stops and the owner decides whether to retry.
             val r: Round = round(request, state, results)
             state = r.state
             if (r.text.isNotBlank()) { if (collected.isNotEmpty()) collected.append("\n\n"); collected.append(r.text.trim()) }
-            if (r.truncated) return ToolChatResult(withPictures(collected.toString(), pictures), total, n, "The model's answer was cut off by the provider's output limit, so the work is not finished.")
-            if (r.calls.isEmpty()) return ToolChatResult(withPictures(collected.toString(), pictures), total, n, null)
+            if (r.truncated) return ToolChatResult(withPictures(collected.toString(), pictures), total, n, "The model's answer was cut off by the provider's output limit, so the work is not finished.", producedArtifacts.values.toList())
+            if (r.calls.isEmpty()) return ToolChatResult(withPictures(collected.toString(), pictures), total, n, null, producedArtifacts.values.toList())
             val out = ArrayList<Pair<ToolCall, String>>()
             for (c in r.calls.map { it.copy(source = source) }) {
                 currentCoroutineContext().ensureActive()
@@ -119,7 +128,10 @@ abstract class ToolChatLoop(protected val backend: ToolBackend, private val maxR
                 val res = try { backend.execute(c) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { ToolResult.Error("${e.javaClass.simpleName}: ${e.message?.take(120)}") }
                 if (res is ToolResult.Ok) {
                     val caption = (c.args.get("prompt") ?: c.args.get("instruction"))?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
-                    res.artifacts.filter { it.mime.startsWith("image/") }.forEach { pictures[it.path] = caption }
+                    res.artifacts.forEach { art ->
+                        producedArtifacts[art.path] = art
+                        if (art.mime.startsWith("image/")) pictures[art.path] = caption
+                    }
                 }
 
                 val finalOutput = when (c.name) {
@@ -153,10 +165,10 @@ abstract class ToolChatLoop(protected val backend: ToolBackend, private val maxR
             ) {
                 if (collected.isNotEmpty()) collected.append("\n\n")
                 collected.append(only.second.trim())
-                return ToolChatResult(withPictures(collected.toString(), pictures), total, n, null)
+                return ToolChatResult(withPictures(collected.toString(), pictures), total, n, null, producedArtifacts.values.toList())
             }
         }
-        return ToolChatResult(withPictures(collected.toString(), pictures), total, maxRounds, "Completed up to round limit ($maxRounds steps). All generated code and files are saved in the workspace.")
+        return ToolChatResult(withPictures(collected.toString(), pictures), total, maxRounds, "Completed up to round limit ($maxRounds steps). All generated code and files are saved in the workspace.", producedArtifacts.values.toList())
     }
 
     /** [text] followed by one picture line for every picture the tools made. */
@@ -170,7 +182,7 @@ abstract class ToolChatLoop(protected val backend: ToolBackend, private val maxR
 
     private fun clip(s: String) = if (s.length <= maxResultChars) s else s.take(maxResultChars) + "\n… (${s.length - maxResultChars} more characters were not sent to the model)"
 
-    private fun ToolCall.copy(source: String) = ToolCall(id, name, args, source)
+    private fun ToolCall.copy(source: String) = ToolCall(id, name, args, source, thoughtSignature)
 }
 
 /** OpenAI-compatible tool calling: `tools` + `tool_calls` + `role: tool` messages, one non-streaming request per round. */
@@ -241,7 +253,17 @@ class GeminiToolLoop(private val transport: HttpTransport, backend: ToolBackend,
         val st = state as State
         if (results.isNotEmpty()) st.contents.add(JsonObject().apply {
             addProperty("role", "user")
-            add("parts", JsonArray().apply { results.forEach { (c, text) -> add(JsonObject().apply { add("functionResponse", JsonObject().apply { addProperty("name", c.name); add("response", JsonObject().apply { addProperty("result", text) }) }) }) } })
+            add("parts", JsonArray().apply {
+                results.forEach { (c, text) ->
+                    add(JsonObject().apply {
+                        add("functionResponse", JsonObject().apply {
+                            if (!c.id.startsWith("gcall_")) addProperty("id", c.id)
+                            addProperty("name", c.name)
+                            add("response", JsonObject().apply { addProperty("result", text) })
+                        })
+                    })
+                }
+            })
         })
         val p = request.provider
         val base = (ProviderUrl.validateBase(p.baseUrl) as? ProviderUrl.Check.Ok)?.url ?: throw ProviderException(ProviderError(ProviderErrorKind.INVALID_ENDPOINT, "The provider's endpoint URL is not valid."))
@@ -262,15 +284,30 @@ class GeminiToolLoop(private val transport: HttpTransport, backend: ToolBackend,
             thinkingRejected = true
             resp = send(false)
         }
+        if (!resp.isSuccessful && (resp.code == 429 || resp.code == 503)) {
+            delay(1_200L)
+            resp = send(!thinkingRejected)
+        }
         if (!resp.isSuccessful) throw ProviderException(ProviderErrors.fromHttp(resp.code, resp.body, secretOf(p), ErrorContext.CHAT, resp.headers.entries.firstOrNull { it.key.equals("retry-after", true) }?.value))
         val root = parseObject(resp.body) ?: throw ProviderException(ProviderErrors.invalidResponse("Expected a JSON answer."))
         report(TokenUsageParser.gemini(root))
         val content = root.getAsJsonArrayOrNull("candidates")?.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject?.getAsJsonObjectOrNull("content")
         val parts = content?.getAsJsonArrayOrNull("parts") ?: JsonArray()
         val text = StringBuilder(); val fcs = JsonArray()
-        for (part in parts) { val o = part.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+        for (part in parts) {
+            val o = part.takeIf { it.isJsonObject }?.asJsonObject ?: continue
             if (o.has("text") && !(o.get("thought")?.asBoolean ?: false)) text.append(o.get("text").asString)
-            o.getAsJsonObjectOrNull("functionCall")?.let { fcs.add(it) } }
+            o.getAsJsonObjectOrNull("functionCall")?.let { fc ->
+                val sig = o.get("thoughtSignature")?.takeIf { it.isJsonPrimitive }?.asString
+                if (sig != null && !fc.has("thoughtSignature")) {
+                    val copyFc = fc.deepCopy()
+                    copyFc.addProperty("thoughtSignature", sig)
+                    fcs.add(copyFc)
+                } else {
+                    fcs.add(fc)
+                }
+            }
+        }
         val calls = ToolSchemas.parseGeminiCalls(fcs, "gemini-chat")
         if (text.isBlank() && calls.isEmpty()) throw ProviderException(ProviderErrors.invalidResponse("The model returned no answer (it may have been blocked)."))
         // Keep the model's own turn (including its function calls) in the conversation.

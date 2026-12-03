@@ -126,9 +126,10 @@ class JarvisApp : Application() {
         // Keep the "Hey Jarvis" check-in alarm armed whenever the person wants Jarvis listening.
         com.jarvis.assistant.background.WakeKeepAlive.scheduleWatchdog(this)
 
-        // Open the Keystore-backed provider store off the main thread so the first Chatbox open doesn't stall.
+        // Open the Keystore-backed provider store & Sunday Gmail report schedule off the main thread.
         Thread({
             try { com.jarvis.assistant.provider.ProviderRuntime.manager(this) } catch (_: Throwable) { }
+            try { com.jarvis.assistant.gmail.GmailReportScheduler.syncSchedule(this) } catch (_: Throwable) { }
         }, "provider-prewarm").start()
 
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {

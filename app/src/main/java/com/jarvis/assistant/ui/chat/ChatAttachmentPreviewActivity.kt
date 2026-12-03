@@ -100,8 +100,15 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.tvPreviewSubtitle).text = mime.ifBlank { "LOCAL ATTACHMENT" }.uppercase()
 
         val file = try { File(path).canonicalFile } catch (_: Exception) { null }
-        val privateDirectory = File(filesDir, "chat_attachments").canonicalFile
-        if (file == null || !file.isFile || !file.path.startsWith(privateDirectory.path + File.separator) ||
+        val allowedRoots = listOf(
+            File(filesDir, "chat_attachments"),
+            File(filesDir, "artifacts"),
+            File(filesDir, "workspace")
+        ).mapNotNull { runCatching { it.canonicalFile }.getOrNull() }
+        val inAllowedRoot = file != null && allowedRoots.any { root ->
+            file.path.startsWith(root.path + File.separator)
+        }
+        if (file == null || !file.isFile || !inAllowedRoot ||
             file.length() > MAX_PREVIEW_FILE_BYTES
         ) {
             showMessage("This attachment is no longer available or is too large to preview.")
@@ -117,6 +124,8 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
                 showVideo(file)
             mime == "application/pdf" || file.extension.equals("pdf", true) ->
                 openPdf(file)
+            file.extension.lowercase() in listOf("txt", "md", "json", "csv", "log", "html", "htm", "xml", "yaml", "yml", "py", "kt", "java", "js", "ts", "sh") ->
+                showPlainTextPreview(file)
             file.extension.lowercase() in listOf("xlsx", "pptx", "docx", "ods", "odp", "odt") ->
                 showOfficeText(file, name, mime)
             file.extension.lowercase() in listOf("xls", "ppt") ->
@@ -222,6 +231,43 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
             nextButton.isEnabled = index < renderer.pageCount - 1
         } catch (error: Exception) {
             showMessage("Couldn't render PDF page ${index + 1}: ${error.message.orEmpty()}")
+        }
+    }
+
+    private fun showPlainTextPreview(file: File) {
+        showMessage("Loading file preview…")
+        lifecycleScope.launch {
+            val preview = runCatching {
+                withContext(Dispatchers.IO) {
+                    val limitBytes = 256 * 1024
+                    val bytes = file.inputStream().use { input ->
+                        val buf = ByteArray(limitBytes)
+                        val read = input.read(buf)
+                        if (read <= 0) ByteArray(0) else buf.copyOf(read)
+                    }
+                    val text = String(bytes, Charsets.UTF_8)
+                    if (file.length() > limitBytes) {
+                        text + "\n\n— Preview truncated at 256 KB (${com.jarvis.assistant.artifacts.ChatFileArtifact.formatByteCount(file.length())} total). Tap Download to open full file. —"
+                    } else text
+                }
+            }
+            preview.onSuccess { text ->
+                content.removeAllViews()
+                val body = TextView(this@ChatAttachmentPreviewActivity).apply {
+                    setText(text.ifBlank { "(Empty file)" })
+                    setTextIsSelectable(true)
+                    setTextColor(resolveThemeTextColor())
+                    textSize = 13.5f
+                    typeface = android.graphics.Typeface.MONOSPACE
+                    setPadding(dp(14), dp(14), dp(14), dp(14))
+                }
+                val scroll = ScrollView(this@ChatAttachmentPreviewActivity).apply { addView(body) }
+                content.addView(scroll, FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+                ))
+            }.onFailure { error ->
+                showMessage(error.message ?: "JARVIS couldn't read this file.")
+            }
         }
     }
 

@@ -1,5 +1,8 @@
 package com.jarvis.assistant.data.repository
 
+import com.jarvis.assistant.artifacts.ChatFileArtifact
+import com.jarvis.assistant.artifacts.EmailActionStatus
+import com.jarvis.assistant.artifacts.EmailReplyAction
 import com.jarvis.assistant.data.model.ChatTurn
 import com.jarvis.assistant.data.preferences.AppPreferences
 import java.io.File
@@ -130,6 +133,124 @@ class ChatRepository(private val preferences: AppPreferences) {
         currentList[index] = currentList[index].copy(jarvisResponse = cleanResponse)
         _turns.value = currentList
         persist(currentList)
+    }
+
+    /** Appends a complete assistant/report turn with optional downloadable artifacts and email action cards. */
+    @Synchronized
+    fun addCompletedTurn(
+        userText: String,
+        jarvisText: String,
+        fileArtifacts: List<ChatFileArtifact> = emptyList(),
+        emailActions: List<EmailReplyAction> = emptyList()
+    ): ChatTurn {
+        val turnId = java.util.UUID.randomUUID().toString()
+        val taggedArtifacts = fileArtifacts.map { art ->
+            if (art.turnId == turnId) art else art.copy(turnId = turnId)
+        }.ifEmpty { null }
+        val taggedActions = emailActions.map { act ->
+            if (act.turnId == turnId) act else act.copy(turnId = turnId)
+        }.ifEmpty { null }
+        val turn = ChatTurn(
+            id = turnId,
+            userTranscript = userText.trim(),
+            jarvisResponse = jarvisText.trim(),
+            fileArtifacts = taggedArtifacts,
+            emailActions = taggedActions
+        )
+        val currentList = _turns.value + turn
+        _turns.value = currentList
+        persist(currentList)
+        return turn
+    }
+
+    /** Attaches or merges file artifacts and email reply cards onto an existing turn. */
+    @Synchronized
+    fun attachArtifactsAndActions(
+        turnId: String,
+        newArtifacts: List<ChatFileArtifact> = emptyList(),
+        newEmailActions: List<EmailReplyAction> = emptyList()
+    ): Boolean {
+        if (newArtifacts.isEmpty() && newEmailActions.isEmpty()) return false
+        var updated = false
+        val list = _turns.value.map { turn ->
+            if (turn.id != turnId) return@map turn
+            updated = true
+            val existingArts = turn.resolvedFileArtifacts
+            val mergedArts = existingArts.toMutableList()
+            for (item in newArtifacts) {
+                val tagged = if (item.turnId == turnId) item else item.copy(turnId = turnId)
+                val idx = mergedArts.indexOfFirst { it.id == tagged.id || it.internalPath == tagged.internalPath }
+                if (idx >= 0) mergedArts[idx] = tagged else mergedArts.add(tagged)
+            }
+            val existingActs = turn.resolvedEmailActions
+            val mergedActs = existingActs.toMutableList()
+            for (act in newEmailActions) {
+                val tagged = if (act.turnId == turnId) act else act.copy(turnId = turnId)
+                val idx = mergedActs.indexOfFirst { it.actionId == tagged.actionId }
+                if (idx >= 0) mergedActs[idx] = tagged else mergedActs.add(tagged)
+            }
+            turn.copy(
+                fileArtifacts = mergedArts.ifEmpty { null },
+                emailActions = mergedActs.ifEmpty { null }
+            )
+        }
+        if (updated) {
+            _turns.value = list
+            persist(list)
+        }
+        return updated
+    }
+
+    /** Updates a single attached file artifact (e.g., marking saved to Downloads/Jarvis). */
+    @Synchronized
+    fun updateFileArtifact(
+        turnId: String,
+        artifactId: String,
+        transform: (ChatFileArtifact) -> ChatFileArtifact
+    ): ChatFileArtifact? {
+        var result: ChatFileArtifact? = null
+        val list = _turns.value.map { turn ->
+            if (turn.id != turnId) return@map turn
+            val updated = turn.resolvedFileArtifacts.map { art ->
+                if (art.id == artifactId) transform(art).also { result = it } else art
+            }
+            turn.copy(fileArtifacts = updated.ifEmpty { null })
+        }
+        if (result != null) {
+            _turns.value = list
+            persist(list)
+        }
+        return result
+    }
+
+    /** Updates an interactive EmailReplyAction across chat history by [actionId]. */
+    @Synchronized
+    fun updateEmailAction(
+        actionId: String,
+        transform: (EmailReplyAction) -> EmailReplyAction
+    ): EmailReplyAction? {
+        var updatedAction: EmailReplyAction? = null
+        val list = _turns.value.map { turn ->
+            val current = turn.resolvedEmailActions
+            if (current.none { it.actionId == actionId }) return@map turn
+            val next = current.map { act ->
+                if (act.actionId == actionId) transform(act).also { updatedAction = it } else act
+            }
+            turn.copy(emailActions = next.ifEmpty { null })
+        }
+        if (updatedAction != null) {
+            _turns.value = list
+            persist(list)
+        }
+        return updatedAction
+    }
+
+    @Synchronized
+    fun latestPendingEmailAction(): EmailReplyAction? {
+        return _turns.value.asReversed()
+            .asSequence()
+            .flatMap { it.resolvedEmailActions.asReversed().asSequence() }
+            .firstOrNull { it.status == EmailActionStatus.PENDING_APPROVAL }
     }
 
     /** Turns that are finished and saved (a streaming answer is left alone). Oldest first. */

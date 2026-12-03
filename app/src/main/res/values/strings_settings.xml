@@ -10,6 +10,8 @@
     <string name="set_aiengine_subtitle">Choose Gemini Live or Groq</string>
     <string name="set_apiconnection_title">API Key &amp; Model</string>
     <string name="set_apiconnection_subtitle">Gemini key, model and connection test</string>
+    <string name="set_skillhub_title">API &amp; Email Skill Hub</string>
+    <string name="set_skillhub_subtitle">Gemini API, Gmail OAuth, Optional APIs &amp; Sunday Reports</string>
     <string name="set_language_title">Conversation Language</string>
     <string name="set_language_subtitle">Auto (all Indian languages)</string>
     <string name="set_personavoice_title">AI Persona</string>

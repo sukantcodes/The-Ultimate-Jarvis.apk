@@ -11,6 +11,8 @@ object SettingsIndex {
     }
 
     val entries: List<Entry> = listOf(
+        Entry("API & Email Skill Hub", "Gemini API key, Flash/Pro intelligence model, Gmail OAuth, Optional APIs & Sunday Auto-Report", "AI & Models", ApiSkillHubActivity::class.java, null, "api email skill hub gmail oauth gemini webhook search github elevenlabs sunday weekly report reply mode"),
+        Entry("Gmail Integration & Reports", "Connect Gmail OAuth 2.0, confirmation reply mode & Sunday 9 AM reports", "AI & Models", ApiSkillHubActivity::class.java, "cardGmailOAuth", "gmail email oauth disconnect reauthorize pdf report sunday schedule"),
         Entry("AI & Models", "Open AI & Models settings", "Settings", AiSettingsActivity::class.java, null, "ai model gemini groq engine key language persona"),
         Entry("Voice", "Open Voice settings", "Settings", VoiceSettingsActivity::class.java, null, "voice speech speak sound microphone"),
         Entry("Security", "Open Security settings", "Settings", SecuritySettingsActivity::class.java, null, "security lock privacy owner face unlock pin"),

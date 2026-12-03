@@ -62,6 +62,7 @@ class AiSettingsActivity : SettingsScreenActivity() {
 
         binding.rowAiEngine.setOnClickListener { showAiEngineDialog() }
         binding.rowApiConnection.setOnClickListener { open(ApiConnectionActivity::class.java) }
+        binding.rowApiSkillHub.setOnClickListener { open(ApiSkillHubActivity::class.java) }
         binding.rowLanguage.setOnClickListener { showLanguageDialog() }
         binding.rowPersonaVoice.setOnClickListener { open(PersonaActivity::class.java) }
         bindSwitchRow(binding.rowSilentMode, binding.switchSilentMode) { checked ->

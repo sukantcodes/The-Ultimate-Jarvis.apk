@@ -253,6 +253,16 @@
                 android:resource="@xml/study_file_paths" />
         </provider>
 
+        <provider
+            android:name=".artifacts.JarvisFileProvider"
+            android:authorities="${applicationId}.artifacts"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/jarvis_artifact_paths" />
+        </provider>
+
 
         <activity
             android:name=".ui.memory.MemoryActivity"
@@ -274,6 +284,12 @@
 
         <activity
             android:name=".ui.settings.ApiConnectionActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".ui.settings.ApiSkillHubActivity"
             android:exported="false"
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
@@ -486,6 +502,18 @@
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Re-aligns Sunday Weekly Gmail Report WorkManager schedule across boots and timezone/clock changes -->
+        <receiver
+            android:name=".gmail.GmailReportRescheduleReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
 
