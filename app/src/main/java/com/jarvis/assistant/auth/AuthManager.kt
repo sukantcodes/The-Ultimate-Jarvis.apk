@@ -19,8 +19,8 @@ enum class SessionCheck { SIGNED_IN, SIGNED_OUT, EXPIRED, OFFLINE_KEPT }
 sealed class GoogleSignInOutcome {
     object SignedIn : GoogleSignInOutcome()
     object Cancelled : GoogleSignInOutcome()
-    /** The picker is not set up or Supabase refused the token; the caller opens the browser sign-in instead. */
-    object Unavailable : GoogleSignInOutcome()
+    /** The picker is not set up or Supabase refused the token; the caller opens the browser sign-in instead. [reason] is for the on-screen note. */
+    data class Unavailable(val reason: String) : GoogleSignInOutcome()
     data class Failed(val message: String) : GoogleSignInOutcome()
 }
 
@@ -112,16 +112,16 @@ object AuthManager {
     /** Shows Google's account picker inside the app and signs in with the account the user chooses. */
     suspend fun signInWithGoogleAccountPicker(activity: android.app.Activity): GoogleSignInOutcome {
         val webClientId = GoogleNativeSignIn.webClientId(activity)
-        if (!SupabaseConfig.isConfigured || webClientId.isBlank()) return GoogleSignInOutcome.Unavailable
+        if (!SupabaseConfig.isConfigured || webClientId.isBlank()) return GoogleSignInOutcome.Unavailable("not configured")
         return when (val picked = GoogleNativeSignIn.requestIdToken(activity, webClientId)) {
             GoogleNativeSignIn.Outcome.Cancelled -> GoogleSignInOutcome.Cancelled
-            is GoogleNativeSignIn.Outcome.Unavailable -> GoogleSignInOutcome.Unavailable
+            is GoogleNativeSignIn.Outcome.Unavailable -> GoogleSignInOutcome.Unavailable(picked.reason)
             is GoogleNativeSignIn.Outcome.Token -> {
                 when (val result = client.signInWithGoogleIdToken(picked.idToken, picked.rawNonce)) {
                     is AuthResult.Success -> { adoptNewSignIn(result.value); GoogleSignInOutcome.SignedIn }
                     is AuthResult.Failure ->
                         if (result.error == AuthError.NETWORK) GoogleSignInOutcome.Failed(result.message)
-                        else GoogleSignInOutcome.Unavailable // Supabase refused the token: let the caller fall back to the browser flow.
+                        else GoogleSignInOutcome.Unavailable("Supabase refused the Google token (HTTP ${result.httpCode}): ${result.message}")
                 }
             }
         }

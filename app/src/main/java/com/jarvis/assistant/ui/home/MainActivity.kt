@@ -686,76 +686,13 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
         })
     }
 
+    /** Signed in: the separate Switch account / Log out screen. Guests go to sign-in. */
     private fun onAccountClicked() {
         if (!AuthManager.isSignedIn) {
             startActivity(AuthActivity.returnIntent(this))
             return
         }
-        val activeId = AuthManager.session.value?.userId
-        val accounts = AuthManager.savedAccounts()
-        val labels = accounts.map { account ->
-            val name = accountLabel(account)
-            if (account.userId == activeId) getString(R.string.drawer_account_active_format, name) else name
-        }
-        val items = (labels + getString(R.string.drawer_account_add) + getString(R.string.drawer_account_logout)).toTypedArray()
-        MaterialAlertDialogBuilder(this, com.jarvis.assistant.R.style.ThemeOverlay_Jarvis_MaterialDialog)
-            .setTitle(R.string.drawer_account_switch_title)
-            .setItems(items) { _, which ->
-                when {
-                    which < accounts.size -> switchToAccount(accounts[which])
-                    which == accounts.size -> startActivity(AuthActivity.returnIntent(this))
-                    else -> confirmLogout()
-                }
-            }
-            .setNegativeButton(R.string.drawer_account_cancel, null)
-            .show()
-    }
-
-    private fun accountLabel(account: com.jarvis.assistant.auth.AuthSession): String =
-        account.email.ifBlank { account.displayName.ifBlank { getString(R.string.drawer_account_fallback) } }
-
-    /** Makes a saved account the active one, then reloads the app so every screen shows that account's data. */
-    private fun switchToAccount(account: com.jarvis.assistant.auth.AuthSession) {
-        if (account.userId == AuthManager.session.value?.userId) return
-        lifecycleScope.launch {
-            when (val result = AuthManager.switchAccount(account.userId)) {
-                is com.jarvis.assistant.auth.AuthResult.Success -> {
-                    Toast.makeText(
-                        this@MainActivity,
-                        getString(R.string.drawer_account_switched, accountLabel(result.value)),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                    startActivity(
-                        Intent(this@MainActivity, MainActivity::class.java)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                    )
-                    finish()
-                }
-                is com.jarvis.assistant.auth.AuthResult.Failure -> {
-                    Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
-                    updateAccountMenuItem()
-                }
-            }
-        }
-    }
-
-    private fun confirmLogout() {
-        MaterialAlertDialogBuilder(this, com.jarvis.assistant.R.style.ThemeOverlay_Jarvis_MaterialDialog)
-            .setTitle(R.string.drawer_account_logout_title)
-            .setMessage(getString(R.string.drawer_account_logout_message, AuthManager.email ?: getString(R.string.drawer_account_fallback)))
-            .setPositiveButton(R.string.drawer_account_logout) { _, _ ->
-                lifecycleScope.launch {
-                    AuthManager.signOut()
-                    // Back to the auth screen with a clean back stack. Guest data on the device is untouched.
-                    startActivity(
-                        Intent(this@MainActivity, AuthActivity::class.java)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                    )
-                    finish()
-                }
-            }
-            .setNegativeButton(R.string.drawer_account_cancel, null)
-            .show()
+        startActivity(Intent(this, com.jarvis.assistant.ui.auth.AccountSwitcherActivity::class.java))
     }
 
     private fun fragmentForTab(tab: Int): Fragment = when (tab) {

@@ -23,6 +23,8 @@ import com.jarvis.assistant.auth.AuthResult
 import com.jarvis.assistant.auth.AuthValidators
 import com.jarvis.assistant.auth.CallbackOutcome
 import com.jarvis.assistant.auth.FieldIssue
+import com.jarvis.assistant.auth.AppSigning
+import com.jarvis.assistant.auth.GoogleFallbackPolicy
 import com.jarvis.assistant.auth.GoogleSignInOutcome
 import com.jarvis.assistant.auth.SignUpOutcome
 import com.jarvis.assistant.databinding.ActivityAuthBinding
@@ -48,6 +50,7 @@ class AuthActivity : AppCompatActivity() {
     private var mode = Mode.LOGIN
     private var busy = false
     private var lastGoogleLaunch = 0L
+    private var nativeCancelledAt = 0L
     // Captured once: the OAuth callback re-delivers a different intent that has no extras.
     private var returnMode = false
 
@@ -263,8 +266,10 @@ class AuthActivity : AppCompatActivity() {
         val now = SystemClock.elapsedRealtime()
         if (now - lastGoogleLaunch < 3000L) return
         hideStatus()
-        if (!AuthManager.canUseGoogleAccountPicker(this)) {
-            startGoogleInBrowser(now)
+        // Tapping Google again soon after the picker closed on its own goes to the browser, so sign-in is never stuck.
+        if (!AuthManager.canUseGoogleAccountPicker(this) || GoogleFallbackPolicy.useBrowser(nativeCancelledAt, now)) {
+            nativeCancelledAt = 0L
+            startGoogleInBrowser(now, null)
             return
         }
         // Google's own account picker opens inside the app; the user taps an account already on the phone.
@@ -272,23 +277,32 @@ class AuthActivity : AppCompatActivity() {
         run(R.string.auth_status_google_account) {
             when (val outcome = AuthManager.signInWithGoogleAccountPicker(this@AuthActivity)) {
                 GoogleSignInOutcome.SignedIn -> onAuthenticated()
-                GoogleSignInOutcome.Cancelled -> hideStatus()
+                GoogleSignInOutcome.Cancelled -> {
+                    nativeCancelledAt = SystemClock.elapsedRealtime()
+                    showStatus(getString(R.string.auth_status_google_cancelled, setupDetails()), error = false)
+                }
                 is GoogleSignInOutcome.Failed -> showStatus(outcome.message, error = true)
                 // The picker is not set up for this build, so use the browser sign-in rather than leaving the user stuck.
-                GoogleSignInOutcome.Unavailable -> startGoogleInBrowser(SystemClock.elapsedRealtime())
+                is GoogleSignInOutcome.Unavailable ->
+                    startGoogleInBrowser(SystemClock.elapsedRealtime(), outcome.reason + "\n" + setupDetails())
             }
         }
     }
 
+    /** What Google Cloud needs for the in-app account picker: this app's package name and signing SHA-1. */
+    private fun setupDetails(): String =
+        "$packageName\nSHA-1: ${AppSigning.sha1(this) ?: "unknown"}"
+
     /** Fallback: Supabase's Google sign-in in the system browser. The result returns through [handleCallbackIntent]. */
-    private fun startGoogleInBrowser(now: Long) {
+    private fun startGoogleInBrowser(now: Long, note: String?) {
         when (val r = AuthManager.beginGoogleSignIn()) {
             is AuthResult.Failure -> showStatus(r.message, error = true)
             is AuthResult.Success -> {
                 lastGoogleLaunch = now
                 try {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.value)))
-                    showStatus(getString(R.string.auth_status_google_browser), error = false)
+                    val base = getString(R.string.auth_status_google_browser)
+                    showStatus(if (note.isNullOrBlank()) base else getString(R.string.auth_status_google_browser_note, base, note), error = false)
                 } catch (_: ActivityNotFoundException) {
                     lastGoogleLaunch = 0L
                     showStatus(getString(R.string.auth_err_no_browser), error = true)
@@ -404,6 +418,7 @@ class AuthActivity : AppCompatActivity() {
 
     private fun showStatus(message: String, error: Boolean) = with(binding.tvStatus) {
         text = message
+        setTextIsSelectable(true)
         setTextColor(
             if (error) ContextCompat.getColor(context, R.color.status_red)
             else ContextCompat.getColor(context, R.color.status_green)

@@ -44,6 +44,8 @@
     <string name="auth_status_saving">Saving password…</string>
     <string name="auth_status_finishing">Finishing sign-in…</string>
     <string name="auth_status_google_account">Choose a Google account…</string>
+    <string name="auth_status_google_cancelled">The Google account list closed. If you picked an account and nothing happened, tap Google again to continue in your browser.\n\nFor in-app sign-in, register this app in Google Cloud (Android OAuth client):\n%1$s</string>
+    <string name="auth_status_google_browser_note">%1$s\n\nIn-app Google sign-in is not ready: %2$s</string>
     <string name="auth_status_google_browser">Continue in your browser. Return here when you\'re done.</string>
     <string name="auth_info_confirm_email">Almost there! Open the confirmation link we emailed you, then log in.</string>
     <string name="auth_info_reset_sent">If an account exists for that email, a reset link is on its way.</string>
@@ -60,6 +62,14 @@
     <string name="drawer_account_add">Add another account</string>
     <string name="drawer_account_active_format">%1$s  ✓ current</string>
     <string name="drawer_account_switched">Switched to %1$s</string>
+    <string name="account_screen_title">Account</string>
+    <string name="account_screen_subtitle">Switch or sign out</string>
+    <string name="account_active_chip">ACTIVE</string>
+    <string name="account_section_switch">Switch to</string>
+    <string name="account_none_other">No other accounts yet. Add one below.</string>
+    <string name="account_switch_to_format">Switch to %1$s</string>
+    <string name="account_switching_format">Switching to %1$s…</string>
+    <string name="account_logging_out">Logging out…</string>
     <string name="auth_session_expired_toast">Your session expired. Please sign in again.</string>
 
     <string name="auth_chip_voice">Voice first</string>
