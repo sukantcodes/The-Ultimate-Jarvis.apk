@@ -47,7 +47,7 @@ class SelfImproveActivity : AppCompatActivity() {
     private var textPrimary = Color.WHITE
     private var textMuted = Color.LTGRAY
     private var accent = Color.CYAN
-    private var background = Color.BLACK
+    private var screenColor = Color.BLACK
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.applyTheme(this)
@@ -61,7 +61,7 @@ class SelfImproveActivity : AppCompatActivity() {
         textPrimary = themeColor(R.attr.themeTextPrimary, textPrimary)
         textMuted = themeColor(R.attr.themeTextMuted, textMuted)
         accent = themeColor(R.attr.themeAccent, accent)
-        background = themeColor(R.attr.themeBg, background)
+        screenColor = themeColor(R.attr.themeBg, screenColor)
         setContentView(buildScreen())
     }
 
@@ -93,7 +93,7 @@ class SelfImproveActivity : AppCompatActivity() {
     private fun buildScreen(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(background)
+            setBackgroundColor(screenColor)
             fitsSystemWindows = true
         }
         val bar = LinearLayout(this).apply {
