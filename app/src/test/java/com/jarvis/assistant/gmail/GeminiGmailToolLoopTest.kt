@@ -33,8 +33,10 @@ import com.jarvis.assistant.tools.ToolExecutor
 import com.jarvis.assistant.tools.ToolRegistry
 import com.jarvis.assistant.tools.Workspace
 import kotlinx.coroutines.runBlocking
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -47,12 +49,14 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.ConcurrentLinkedQueue
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [30])
+@Config(sdk = [34], application = android.app.Application::class)
 class GeminiGmailToolLoopTest {
 
     private lateinit var gmailServer: MockWebServer
+    private val queue = ConcurrentLinkedQueue<MockResponse>()
     private lateinit var tempDir: File
 
     private class VaultMem : KeyVault {
@@ -66,7 +70,14 @@ class GeminiGmailToolLoopTest {
 
     @Before
     fun setUp() {
-        gmailServer = MockWebServer()
+        queue.clear()
+        gmailServer = MockWebServer().apply {
+            dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse =
+                    queue.poll() ?: MockResponse().setResponseCode(500)
+                        .setBody("""{"error":{"message":"Unexpected mock request: ${request.path}"}}""")
+            }
+        }
         gmailServer.start()
         tempDir = Files.createTempDirectory("jarvis-gemini-gmail").toFile()
     }
@@ -85,9 +96,9 @@ class GeminiGmailToolLoopTest {
         storage.saveGmailToken("me@gmail.com", "ya29.loop_token", System.currentTimeMillis() + 3_600_000L)
 
         // Gmail server responses for search_gmail + generate_pdf_report
-        gmailServer.enqueue(MockResponse().setResponseCode(200).setBody("""{"threads":[{"id":"t_loop_1","snippet":"Your flight itinerary"}]}"""))
-        gmailServer.enqueue(MockResponse().setResponseCode(200).setBody("""{"threads":[{"id":"t_loop_1","snippet":"Your flight itinerary"}]}"""))
-        gmailServer.enqueue(MockResponse().setResponseCode(200).setBody("""{"id":"t_loop_1","messages":[{"id":"m1","threadId":"t_loop_1","labelIds":["INBOX","UNREAD"],"internalDate":"1733201000000","snippet":"Flight confirmed","payload":{"mimeType":"text/plain","headers":[{"name":"Subject","value":"Flight Itinerary"},{"name":"From","value":"Airline <no-reply@air.com>"}]}}]}"""))
+        queue.add(MockResponse().setResponseCode(200).setBody("""{"threads":[{"id":"t_loop_1","snippet":"Your flight itinerary"}]}"""))
+        queue.add(MockResponse().setResponseCode(200).setBody("""{"threads":[{"id":"t_loop_1","snippet":"Your flight itinerary"}]}"""))
+        queue.add(MockResponse().setResponseCode(200).setBody("""{"id":"t_loop_1","messages":[{"id":"m1","threadId":"t_loop_1","labelIds":["INBOX","UNREAD"],"internalDate":"1733201000000","snippet":"Flight confirmed","payload":{"mimeType":"text/plain","headers":[{"name":"Subject","value":"Flight Itinerary"},{"name":"From","value":"Airline <no-reply@air.com>"}]}}]}"""))
 
         val repo = GmailRepository(
             GmailApiService(OkHttpTransport(), gmailServer.url("/").toString().trimEnd('/')),

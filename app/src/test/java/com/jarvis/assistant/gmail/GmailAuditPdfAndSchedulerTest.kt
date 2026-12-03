@@ -8,8 +8,10 @@ import com.jarvis.assistant.provider.HttpResponse
 import com.jarvis.assistant.provider.KeyVault
 import com.jarvis.assistant.provider.OkHttpTransport
 import kotlinx.coroutines.runBlocking
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -27,12 +29,14 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.Base64
+import java.util.concurrent.ConcurrentLinkedQueue
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [30])
+@Config(sdk = [34], application = android.app.Application::class)
 class GmailAuditPdfAndSchedulerTest {
 
     private lateinit var gmailServer: MockWebServer
+    private val queue = ConcurrentLinkedQueue<MockResponse>()
     private lateinit var tempDir: File
 
     private class VaultMem : KeyVault {
@@ -46,7 +50,14 @@ class GmailAuditPdfAndSchedulerTest {
 
     @Before
     fun setUp() {
-        gmailServer = MockWebServer()
+        queue.clear()
+        gmailServer = MockWebServer().apply {
+            dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse =
+                    queue.poll() ?: MockResponse().setResponseCode(500)
+                        .setBody("""{"error":{"message":"Unexpected mock request: ${request.path}"}}""")
+            }
+        }
         gmailServer.start()
         tempDir = Files.createTempDirectory("jarvis-pdf-audit").toFile()
     }
@@ -152,8 +163,8 @@ class GmailAuditPdfAndSchedulerTest {
         storage.saveGeminiApiKey("AIzaSyFakeKeyForTestPurposes1234567890")
 
         val bodyB64 = Base64.getUrlEncoder().withoutPadding().encodeToString("Please reply before 5 PM today.".toByteArray())
-        gmailServer.enqueue(MockResponse().setResponseCode(200).setBody("""{"threads":[{"id":"t_audit_1","snippet":"Please reply before 5 PM"}]}"""))
-        gmailServer.enqueue(MockResponse().setResponseCode(200).setBody("""{"id":"t_audit_1","messages":[{"id":"m1","threadId":"t_audit_1","labelIds":["INBOX","UNREAD"],"internalDate":"1733201000000","snippet":"Please reply before 5 PM","payload":{"mimeType":"text/plain","headers":[{"name":"Subject","value":"Action Required"},{"name":"From","value":"Lead <lead@corp.com>"},{"name":"To","value":"owner@gmail.com"},{"name":"Message-ID","value":"<m1@corp>"}],"body":{"data":"$bodyB64"}}}]}"""))
+        queue.add(MockResponse().setResponseCode(200).setBody("""{"threads":[{"id":"t_audit_1","snippet":"Please reply before 5 PM"}]}"""))
+        queue.add(MockResponse().setResponseCode(200).setBody("""{"id":"t_audit_1","messages":[{"id":"m1","threadId":"t_audit_1","labelIds":["INBOX","UNREAD"],"internalDate":"1733201000000","snippet":"Please reply before 5 PM","payload":{"mimeType":"text/plain","headers":[{"name":"Subject","value":"Action Required"},{"name":"From","value":"Lead <lead@corp.com>"},{"name":"To","value":"owner@gmail.com"},{"name":"Message-ID","value":"<m1@corp>"}],"body":{"data":"$bodyB64"}}}]}"""))
 
         val fakeGemini = FakeTransport().apply {
             addRule({ it.url.contains(":generateContent") }) {

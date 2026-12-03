@@ -3,8 +3,10 @@ package com.jarvis.assistant.gmail
 import com.google.gson.JsonParser
 import com.jarvis.assistant.provider.OkHttpTransport
 import kotlinx.coroutines.runBlocking
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,14 +16,27 @@ import org.junit.Before
 import org.junit.Test
 import java.nio.charset.StandardCharsets
 import java.util.Base64
+import java.util.concurrent.ConcurrentLinkedQueue
 
 class GmailParserAndRepositoryTest {
 
     private lateinit var server: MockWebServer
+    private val queue = ConcurrentLinkedQueue<MockResponse>()
+    private val recordedRequests = ArrayList<RecordedRequest>()
 
     @Before
     fun setUp() {
-        server = MockWebServer()
+        queue.clear()
+        recordedRequests.clear()
+        server = MockWebServer().apply {
+            dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    synchronized(recordedRequests) { recordedRequests.add(request) }
+                    return queue.poll() ?: MockResponse().setResponseCode(500)
+                        .setBody("""{"error":{"message":"Unexpected mock request: ${request.path}"}}""")
+                }
+            }
+        }
         server.start()
     }
 
@@ -118,23 +133,23 @@ class GmailParserAndRepositoryTest {
         )
 
         // 1. First request returns 401 -> second succeeds with nextPageToken -> third returns page 2
-        server.enqueue(MockResponse().setResponseCode(401).setBody("""{"error":{"message":"Invalid Credentials"}}"""))
-        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"threads":[{"id":"t1","snippet":"hello"}],"nextPageToken":"p2","resultSizeEstimate":2}"""))
-        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"threads":[{"id":"t2","snippet":"world"}],"resultSizeEstimate":2}"""))
+        queue.add(MockResponse().setResponseCode(401).setBody("""{"error":{"message":"Invalid Credentials"}}"""))
+        queue.add(MockResponse().setResponseCode(200).setBody("""{"threads":[{"id":"t1","snippet":"hello"}],"nextPageToken":"p2","resultSizeEstimate":2}"""))
+        queue.add(MockResponse().setResponseCode(200).setBody("""{"threads":[{"id":"t2","snippet":"world"}],"resultSizeEstimate":2}"""))
 
         val searchRes = repo.searchThreadsPaginated("is:unread newer_than:7d", maxResults = 50).getOrThrow()
         assertEquals(1, issuedRefreshCount)
         assertEquals(listOf("t1", "t2"), searchRes.threads.map { it.threadId })
 
-        val req0 = server.takeRequest()
-        val req1 = server.takeRequest()
-        val req2 = server.takeRequest()
+        val req0 = recordedRequests[0]
+        val req1 = recordedRequests[1]
+        val req2 = recordedRequests[2]
         assertEquals("Bearer ya29.stale_token", req0.getHeader("Authorization"))
         assertEquals("Bearer ya29.fresh_token", req1.getHeader("Authorization"))
         assertTrue(req2.path!!.contains("pageToken=p2"))
 
         // 2. Reply to email: builds RFC 2822 UTF-8 base64url + deduplicates identical second send
-        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"id":"sent_m1","threadId":"t1","labelIds":["SENT"]}"""))
+        queue.add(MockResponse().setResponseCode(200).setBody("""{"id":"sent_m1","threadId":"t1","labelIds":["SENT"]}"""))
         val send1 = repo.replyToEmail(
             threadId = "t1",
             to = "alice@example.com\r\nBcc: evil@attacker.com",
@@ -145,7 +160,7 @@ class GmailParserAndRepositoryTest {
         assertFalse(send1.deduplicated)
         assertEquals("sent_m1", send1.messageId)
 
-        val sendReq = server.takeRequest()
+        val sendReq = recordedRequests[3]
         val sendBodyJson = JsonParser.parseString(sendReq.body.readUtf8()).asJsonObject
         val decodedRaw = GmailThreadParser.decodeBase64Url(sendBodyJson.get("raw").asString)
         assertFalse(decodedRaw.contains("\r\nBcc: evil@attacker.com"))
@@ -165,8 +180,9 @@ class GmailParserAndRepositoryTest {
         assertTrue(send2.deduplicated)
         assertEquals("sent_m1", send2.messageId)
 
-        // 3. Draft creation
-        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"id":"draft_42","message":{"id":"m42","threadId":"t1"}}"""))
+        // 3. Draft creation (thread-associated draft looks up thread headers first, then creates draft)
+        queue.add(MockResponse().setResponseCode(200).setBody("""{"id":"t1","messages":[{"id":"m0","threadId":"t1","payload":{"headers":[{"name":"Message-ID","value":"<m0@example.com>"}]}}]}"""))
+        queue.add(MockResponse().setResponseCode(200).setBody("""{"id":"draft_42","message":{"id":"m42","threadId":"t1"}}"""))
         val draft = repo.createDraft(threadId = "t1", to = "bob@example.com", subject = "Quick Question", body = "Hi Bob").getOrThrow()
         assertNotNull(draft)
         assertEquals("draft_42", draft.draftId)

@@ -175,17 +175,28 @@ abstract class ArtifactDatabase : RoomDatabase() {
 
         @Volatile
         private var instance: ArtifactDatabase? = null
+        @Volatile
+        private var cachedContext: Context? = null
 
         fun getInstance(context: Context): ArtifactDatabase {
-            return instance ?: synchronized(this) {
-                instance ?: Room.databaseBuilder(
-                    context.applicationContext,
+            val appCtx = context.applicationContext
+            val existing = instance
+            if (existing != null && cachedContext === appCtx) return existing
+            return synchronized(this) {
+                val cur = instance
+                if (cur != null && cachedContext === appCtx) return@synchronized cur
+                runCatching { cur?.close() }
+                Room.databaseBuilder(
+                    appCtx,
                     ArtifactDatabase::class.java,
                     DB_NAME
                 )
                     .fallbackToDestructiveMigration()
                     .build()
-                    .also { instance = it }
+                    .also {
+                        cachedContext = appCtx
+                        instance = it
+                    }
             }
         }
     }

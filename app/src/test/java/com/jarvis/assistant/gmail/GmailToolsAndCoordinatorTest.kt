@@ -19,8 +19,10 @@ import com.jarvis.assistant.tools.ToolRegistry
 import com.jarvis.assistant.tools.ToolResult
 import com.jarvis.assistant.tools.Workspace
 import kotlinx.coroutines.runBlocking
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -32,12 +34,14 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.ConcurrentLinkedQueue
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [30])
+@Config(sdk = [34], application = android.app.Application::class)
 class GmailToolsAndCoordinatorTest {
 
     private lateinit var server: MockWebServer
+    private val queue = ConcurrentLinkedQueue<MockResponse>()
     private lateinit var tempDir: File
 
     private class MemoryVault : KeyVault {
@@ -51,7 +55,14 @@ class GmailToolsAndCoordinatorTest {
 
     @Before
     fun setUp() {
-        server = MockWebServer()
+        queue.clear()
+        server = MockWebServer().apply {
+            dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse =
+                    queue.poll() ?: MockResponse().setResponseCode(500)
+                        .setBody("""{"error":{"message":"Unexpected mock request: ${request.path}"}}""")
+            }
+        }
         server.start()
         tempDir = Files.createTempDirectory("jarvis-gmail-tools").toFile()
     }
@@ -136,7 +147,7 @@ class GmailToolsAndCoordinatorTest {
         assertEquals("Re: Interview Slot Confirmation", pending.subject)
 
         // Now user says "Yes, send it." -> coordinator sends once via Gmail API
-        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"id":"msg_sent_99","threadId":"th_recruiter_1","labelIds":["SENT"]}"""))
+        queue.add(MockResponse().setResponseCode(200).setBody("""{"id":"msg_sent_99","threadId":"th_recruiter_1","labelIds":["SENT"]}"""))
         val confirmOutcome = coordinator.confirmLatestPendingByVoice()
         assertTrue(confirmOutcome is EmailActionCoordinator.CardActionResult.Success)
         assertEquals(1, server.requestCount)
@@ -171,7 +182,7 @@ class GmailToolsAndCoordinatorTest {
         EmailActionCoordinator.drainStagedForCurrentTurn()
 
         // Explicit send instruction in Mode B sends immediately
-        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"id":"msg_auto_1","threadId":"th_a","labelIds":["SENT"]}"""))
+        queue.add(MockResponse().setResponseCode(200).setBody("""{"id":"msg_auto_1","threadId":"th_a","labelIds":["SENT"]}"""))
         val prepExplicit = coordinator.prepareOrExecuteReply(
             threadId = "th_a",
             to = "a@example.com",

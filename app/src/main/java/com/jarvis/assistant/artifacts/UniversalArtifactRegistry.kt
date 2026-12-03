@@ -122,11 +122,22 @@ class UniversalArtifactRegistry(context: Context) {
     companion object {
         @Volatile
         private var instance: UniversalArtifactRegistry? = null
+        @Volatile
+        private var cachedContext: Context? = null
 
-        fun get(context: Context): UniversalArtifactRegistry =
-            instance ?: synchronized(this) {
-                instance ?: UniversalArtifactRegistry(context.applicationContext).also { instance = it }
+        fun get(context: Context): UniversalArtifactRegistry {
+            val appCtx = context.applicationContext
+            val existing = instance
+            if (existing != null && cachedContext === appCtx) return existing
+            return synchronized(this) {
+                val cur = instance
+                if (cur != null && cachedContext === appCtx) return@synchronized cur
+                UniversalArtifactRegistry(appCtx).also {
+                    cachedContext = appCtx
+                    instance = it
+                }
             }
+        }
 
         private fun uniqueFileIn(dir: File, fileName: String): File {
             var candidate = File(dir, fileName)

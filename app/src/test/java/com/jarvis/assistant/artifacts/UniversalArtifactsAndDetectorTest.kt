@@ -25,7 +25,7 @@ import java.io.File
 import java.nio.file.Files
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [30])
+@Config(sdk = [34], application = android.app.Application::class)
 class UniversalArtifactsAndDetectorTest {
 
     private lateinit var wsRoot: File
