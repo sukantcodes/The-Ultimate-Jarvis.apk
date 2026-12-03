@@ -135,6 +135,7 @@ class ThemeSelectionBottomSheet : BottomSheetDialogFragment() {
         binding.btnOrbAurora.setOnClickListener { selectOrb("aurora_orb", "Aurora Orb", it) }
         binding.btnOrbCrystal.setOnClickListener { selectOrb("crystal_orb", "Crystal Orb", it) }
         binding.btnOrbUltron.setOnClickListener { selectOrb("ultron_orb", "Ultron Orb", it) }
+        setupUltronColorControls()
         binding.btnOrbIronMan.setOnClickListener { selectOrb("iron_man_head", "Iron Man 3D Helmet", it) }
         binding.btnOrbFullCharacter.setOnClickListener { selectOrb("full_human", "Full Human 3D Assistant", it) }
 
@@ -267,6 +268,41 @@ class ThemeSelectionBottomSheet : BottomSheetDialogFragment() {
             override fun onStartTrackingTouch(bar: android.widget.SeekBar?) {}
             override fun onStopTrackingTouch(bar: android.widget.SeekBar?) {}
         })
+    }
+
+    private fun setupUltronColorControls() {
+        binding.etUltronColor1.setText(preferences.ultronOrbColor1)
+        binding.etUltronColor2.setText(preferences.ultronOrbColor2)
+
+        fun home() = (activity as? MainActivity)?.supportFragmentManager?.fragments
+            ?.filterIsInstance<HomeFragment>()?.firstOrNull()
+
+        fun norm(v: String): String? {
+            val t = v.trim().let { if (it.startsWith("#")) it else "#$it" }
+            return if (Regex("^#[0-9a-fA-F]{6}$").matches(t)) t.uppercase() else null
+        }
+
+        binding.btnUltronColorsApply.setOnClickListener {
+            val c1 = norm(binding.etUltronColor1.text.toString())
+            val raw2 = binding.etUltronColor2.text.toString().trim()
+            val c2 = if (raw2.isEmpty()) c1 else norm(raw2)
+            if (c1 == null || c2 == null) {
+                Toast.makeText(requireContext(), "Use HEX colours like #00E5FF", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            preferences.ultronOrbColor1 = c1
+            preferences.ultronOrbColor2 = c2
+            home()?.refreshUltronColors()
+            Toast.makeText(requireContext(), "Ultron Orb colours applied", Toast.LENGTH_SHORT).show()
+        }
+        binding.btnUltronColorsReset.setOnClickListener {
+            preferences.ultronOrbColor1 = ""
+            preferences.ultronOrbColor2 = ""
+            binding.etUltronColor1.setText("")
+            binding.etUltronColor2.setText("")
+            home()?.refreshUltronColors()
+            Toast.makeText(requireContext(), "Ultron Orb now follows the app theme", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun selectOrb(style: String, label: String, tapped: View? = null) {

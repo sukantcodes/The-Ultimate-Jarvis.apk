@@ -368,6 +368,15 @@ class AppPreferences(context: Context) {
         get() = prefs.getString(KEY_CUSTOM_THEME_COLOR, "#FFFFFF") ?: "#FFFFFF"
         set(value) = prefs.edit().putString(KEY_CUSTOM_THEME_COLOR, value.trim()).apply()
 
+    /** Manual Ultron orb colours (#RRGGBB). Empty = follow the app theme. */
+    var ultronOrbColor1: String
+        get() = prefs.getString("ultron_orb_color_1", "") ?: ""
+        set(value) = prefs.edit().putString("ultron_orb_color_1", value.trim()).apply()
+
+    var ultronOrbColor2: String
+        get() = prefs.getString("ultron_orb_color_2", "") ?: ""
+        set(value) = prefs.edit().putString("ultron_orb_color_2", value.trim()).apply()
+
     /** Second colour of a two-colour blend; empty for a plain single-colour theme. */
     var customThemeColor2: String
         get() = prefs.getString(KEY_CUSTOM_THEME_COLOR_2, "") ?: ""

@@ -371,7 +371,10 @@ class HomeFragment : Fragment() {
             when {
                 wantsAurora -> "file:///android_asset/aurora_orb.html?hud=0&state=idle"
                 wantsCrystal -> "file:///android_asset/crystal_orb.html"
-                wantsUltron -> "file:///android_asset/ultron_orb.html?webview=1&transparent=1&hud=0"
+                wantsUltron -> {
+                    val (uc1, uc2) = ultronColors(pendingThemeKey ?: preferences.appTheme)
+                    "file:///android_asset/ultron_orb.html?webview=1&transparent=1&hud=0&c1=" + android.net.Uri.encode(uc1) + "&c2=" + android.net.Uri.encode(uc2)
+                }
                 wantsAlpha -> "file:///android_asset/alpha_orb.html?webview=1&transparent=1&skipIntro=1"
                 // "first=1" starts on the amoeba so the greeting can be played the moment Home is really on screen.
                 wantsEleptical -> "file:///android_asset/eleptical_orb.html" + (if (preferences.orbGreetingShown) "" else "?first=1")
@@ -447,6 +450,24 @@ class HomeFragment : Fragment() {
             android.content.res.ColorStateList.valueOf(com.jarvis.assistant.util.ThemeManager.getThemeAccentColor())
     }
 
+    private fun cleanHex(v: String): String? {
+        val t = v.trim().let { if (it.startsWith("#")) it else "#$it" }
+        return if (Regex("^#[0-9a-fA-F]{6}$").matches(t)) t.uppercase() else null
+    }
+
+    /** Ultron orb colours: manual override from the orb picker, else the app theme's two accent colours. */
+    private fun ultronColors(themeKey: String): Pair<String, String> {
+        val manual1 = cleanHex(preferences.ultronOrbColor1)
+        if (manual1 != null) return manual1 to (cleanHex(preferences.ultronOrbColor2) ?: manual1)
+        val (_, first, second) = com.jarvis.assistant.util.ThemeManager.getOrbThemeSpec(themeKey)
+        return first to second
+    }
+
+    /** Re-push colours after the manual Ultron colours changed (or were reset to follow the app). */
+    fun refreshUltronColors() {
+        setOrbTheme(pendingThemeKey ?: preferences.appTheme, pendingCustomHex ?: preferences.customThemeColor)
+    }
+
     fun setOrbTheme(themeKey: String, customHex: String?) {
         pendingThemeKey = themeKey
         pendingCustomHex = customHex
@@ -456,7 +477,9 @@ class HomeFragment : Fragment() {
             if (_binding == null) return@runOnUiThread
             if (loadedElepticalOrb || loadedAlphaOrb || loadedCrystalOrb || loadedUltronOrb) {
                 // Exact light/dark flag + the app's two accent colours (custom themes included).
-                val (isLight, first, second) = com.jarvis.assistant.util.ThemeManager.getOrbThemeSpec(themeKey)
+                val (isLight, first0, second0) = com.jarvis.assistant.util.ThemeManager.getOrbThemeSpec(themeKey)
+                // Ultron: the manual colours from the orb picker win; otherwise it follows the app theme.
+                val (first, second) = if (loadedUltronOrb) ultronColors(themeKey) else (first0 to second0)
                 binding.orbWebView.evaluateJavascript(
                     "window.JarvisOrb && window.JarvisOrb.setAppTheme && window.JarvisOrb.setAppTheme($isLight,'$first','$second');",
                     null

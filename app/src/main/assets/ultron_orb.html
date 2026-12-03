@@ -2126,8 +2126,10 @@
           state.extAudio.mid = m;
           state.extAudio.high = h;
         },
-        // The Ultron orb keeps its own Jarvis palette; app theme / style pushes are accepted and ignored.
-        setAppTheme: function () {},
+        // Particles, plasma, rings and shell all follow these two colours (shared uniforms).
+        setAppTheme: function (isLight, first, second) {
+          if (first || second) setOrbColors(first || second, second || first);
+        },
         setBackground: function () {},
         setStyle: function () {}
       };
@@ -2140,6 +2142,13 @@
           }
           const q = new URLSearchParams(window.location.search);
           embedded = q.get('webview') === '1' || q.get('hud') === '0' || q.get('hud') === 'false';
+          const c1 = q.get('c1'), c2 = q.get('c2');
+          if (/^#?[0-9a-fA-F]{6}$/.test(c1 || '')) {
+            const hex1 = c1[0] === '#' ? c1 : '#' + c1;
+            const hex2 = /^#?[0-9a-fA-F]{6}$/.test(c2 || '') ? (c2[0] === '#' ? c2 : '#' + c2) : hex1;
+            state.targetPrimary.set(hex1); state.primaryColor.set(hex1);
+            state.targetSecondary.set(hex2); state.secondaryColor.set(hex2);
+          }
           if (embedded) {
             applyBackdropIndex(0);
             setUIVisibility(false);
