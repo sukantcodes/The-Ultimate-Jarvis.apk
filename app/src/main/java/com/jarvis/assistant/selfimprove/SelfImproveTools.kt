@@ -98,7 +98,7 @@ class SelfImproveTools(
             val risk = args.str("risk").orEmpty().trim().lowercase()
             val problemText = validate(title, problem, plan, risk)
             if (problemText != null) return ToolResult.Error(problemText)
-            val hints = args.get("files_hint")?.takeIf { it.isJsonArray }?.asJsonArray?.mapNotNull { e -> e.takeIf { it.isJsonPrimitive }?.asString }.orEmpty()
+            val hints = args.get("files_hint")?.takeIf { it.isJsonArray }?.asJsonArray?.mapNotNull { e -> e.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString }.orEmpty()
                 .filter { HINT.matches(it) }.take(8)
             return when (val r = api.propose(title, problem, plan, risk, hints)) {
                 is SelfImproveResult.Ok -> {
