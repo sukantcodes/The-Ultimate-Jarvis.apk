@@ -905,7 +905,8 @@ class JarvisConversationService : Service() {
         val app = application as? JarvisApp ?: return ""
         com.jarvis.assistant.persona.KyraaPrompt.petName = com.jarvis.assistant.persona.KyraaMode.petName(applicationContext)
         return withContext(Dispatchers.IO) {
-            val memoryContext = app.memoryManager.getSystemPromptContext()
+            val memoryContext = app.memoryManager.getSystemPromptContext() +
+                com.jarvis.assistant.lifememory.LifeMemory.promptSection(applicationContext)
             val favSong = app.memoryManager.resolveSongQuery("my favorite song")
             val basePrompt = com.jarvis.assistant.util.PromptGenerator.generateSystemPrompt(
                 personality = preferences.personality,
@@ -1532,6 +1533,11 @@ class JarvisConversationService : Service() {
                             if (userUtterance.isNotEmpty() && isCurrentVoiceTurnAuthorized()) {
                                 app.memoryManager.learnPreferencesFromConversation(userUtterance)
                             }
+                            // Everything said is written to the lifelong journal at once, tagged with who was talking.
+                            com.jarvis.assistant.lifememory.LifeMemory.recordTurn(
+                                applicationContext, com.jarvis.assistant.lifememory.LifeMemory.personaName(kyraaOn),
+                                userUtterance, currentTurnAssistantText.toString()
+                            )
                             currentTurnWakeAuthorized = false
                             val assistantText = currentTurnAssistantText.toString().lowercase(Locale.ROOT)
                             val isConfused = assistantText.contains("not understand") ||
@@ -2733,6 +2739,40 @@ class JarvisConversationService : Service() {
                                 result.put("message", "No custom model is active. Tell the user to add a custom model first.")
                             }
                         }
+                    }
+
+                    "remember_this" -> {
+                        val text = args.optString("text", "").trim()
+                        if (text.isEmpty()) {
+                            result.put("success", false)
+                            result.put("message", "There was nothing to remember.")
+                        } else {
+                            val id = com.jarvis.assistant.lifememory.LifeMemory.remember(
+                                applicationContext,
+                                args.optString("kind", "fact").trim().lowercase(Locale.ROOT),
+                                text,
+                                args.optInt("importance", 3),
+                                com.jarvis.assistant.lifememory.LifeMemory.personaName(kyraaOn),
+                                com.jarvis.assistant.lifememory.MemoryDistiller.parseWhen(args.optString("remind_at", "").ifBlank { null })
+                            )
+                            result.put("success", id >= 0)
+                            result.put("message", if (id >= 0) "Saved to lifelong memory." else "Lifelong memory is switched off by the user.")
+                        }
+                    }
+
+                    "recall_memory" -> {
+                        val found = com.jarvis.assistant.lifememory.LifeMemory.recall(applicationContext, args.optString("query", ""))
+                        val list = org.json.JSONArray()
+                        found.forEach { list.put(it.text) }
+                        result.put("success", true)
+                        result.put("memories", list)
+                        result.put("message", if (found.isEmpty()) "Nothing remembered about that yet." else "Found ${found.size} remembered things.")
+                    }
+
+                    "forget_memory" -> {
+                        val removed = com.jarvis.assistant.lifememory.LifeMemory.forget(applicationContext, args.optString("query", ""))
+                        result.put("success", removed > 0)
+                        result.put("message", if (removed > 0) "Forgot $removed remembered things." else "Nothing matched, so nothing was forgotten.")
                     }
 
                     "switch_persona" -> {
@@ -3992,6 +4032,7 @@ class JarvisConversationService : Service() {
         com.jarvis.assistant.automation.agent.AgentTaskEngine.resetForSession()
         _isSessionOn.value = false
         finalizeTurn()
+        com.jarvis.assistant.lifememory.LifeMemory.endOfConversation(applicationContext)
 
 
         currentTurnAssistantText.clear()

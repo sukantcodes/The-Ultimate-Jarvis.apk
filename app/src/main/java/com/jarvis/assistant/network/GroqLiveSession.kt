@@ -611,7 +611,10 @@ class GroqLiveSession(
         val kyraa = if (com.jarvis.assistant.persona.KyraaMode.isActive(context)) {
             com.jarvis.assistant.persona.KyraaPrompt.compact(com.jarvis.assistant.persona.KyraaMode.mood(context))
         } else ""
-        return kyraa + base.take(3_500) + com.jarvis.assistant.util.ConfirmationPolicy.promptSection() + genderStore.promptSection() + skills + studyLive + "\n\n" + log + "\n\n" +
+        val lifeMemory = if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) "" else try {
+            kotlinx.coroutines.runBlocking { com.jarvis.assistant.lifememory.LifeMemory.compactSection(context) }
+        } catch (_: Throwable) { "" }
+        return kyraa + lifeMemory + base.take(3_500) + com.jarvis.assistant.util.ConfirmationPolicy.promptSection() + genderStore.promptSection() + skills + studyLive + "\n\n" + log + "\n\n" +
             "ENGINE NOTES: You are running on the $engineName engine. Reply in one to three short, natural spoken sentences in the " +
             "user's language. Never use markdown, lists, emojis or asterisks. When the user asks " +
             "you to do something on the phone, call the matching tool instead of describing it. " +

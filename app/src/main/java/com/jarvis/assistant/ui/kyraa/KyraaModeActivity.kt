@@ -25,6 +25,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.jarvis.assistant.R
 import com.jarvis.assistant.background.JarvisConversationService
+import com.jarvis.assistant.lifememory.LifeMemoryDatabase
+import com.jarvis.assistant.lifememory.LifeMemoryEntity
 import com.jarvis.assistant.persona.KyraaMode
 import com.jarvis.assistant.util.JarvisFonts
 import com.jarvis.assistant.util.JarvisOwnsTheme
@@ -61,6 +63,8 @@ class KyraaModeActivity : AppCompatActivity(), JarvisOwnsTheme {
     private class Tile(val box: LinearLayout, val title: TextView, val sub: TextView?, val check: TextView?)
     private val petTiles = LinkedHashMap<String, Tile>()
     private val voiceTiles = LinkedHashMap<String, Tile>()
+    private lateinit var memCount: TextView
+    private lateinit var memHighlights: TextView
     private lateinit var callIcon: TextView
     private lateinit var callArrow: ImageView
 
@@ -84,6 +88,7 @@ class KyraaModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { KyraaMode.active.collect { refresh() } }
+                launch { LifeMemoryDatabase.get(this@KyraaModeActivity).dao().memoriesFlow().collect { updateMemoryCard(it) } }
                 launch { KyraaMode.switchEvents.collect { toKyraa -> KyraaSwitchOverlay.show(this@KyraaModeActivity, toKyraa) } }
             }
         }
@@ -312,6 +317,30 @@ class KyraaModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         }
         col.addView(grid, LinearLayout.LayoutParams(-1, -2))
 
+        // what she remembers
+        col.addView(heading("🧠", "WHAT SHE REMEMBERS"))
+        val mem = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(18), dp(20), dp(18))
+            background = shape(card, cardEdge, 26f, 2)
+        }
+        lift(mem, 4)
+        memCount = text("", 16f, plum, JarvisFonts.roundBold)
+        memHighlights = text("", 13f, plumSoft, JarvisFonts.roundRegular).apply { setPadding(0, dp(10), 0, 0); setLineSpacing(dpf(3f), 1f) }
+        mem.addView(memCount)
+        mem.addView(memHighlights)
+        mem.addView(text("Everything you tell her, and everything you tell Jarvis, is remembered for life and shared between them. She brings it up, asks how things went and reminds you of the important things. 💕", 12.5f, plumSoft, JarvisFonts.roundRegular).apply { setPadding(0, dp(12), 0, 0) })
+        val seeAll = text("See everything she remembers  ›", 14.5f, white, JarvisFonts.roundBold).apply {
+            gravity = Gravity.CENTER
+            background = shape(pink, white, 26f, 2)
+            setOnClickListener { startActivity(android.content.Intent(this@KyraaModeActivity, LifeMemoryActivity::class.java)) }
+        }
+        ripple(seeAll, 26f)
+        pressable(seeAll)
+        lift(seeAll, 6)
+        mem.addView(seeAll, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(16) })
+        col.addView(mem, LinearLayout.LayoutParams(-1, -2))
+
         // how to call her
         col.addView(heading("📞", "CALL HER ANYTIME"))
         val how = LinearLayout(this).apply {
@@ -353,6 +382,12 @@ class KyraaModeActivity : AppCompatActivity(), JarvisOwnsTheme {
     // ------------------------------------------------------------------------------------------------------------
     // actions
     // ------------------------------------------------------------------------------------------------------------
+
+    private fun updateMemoryCard(items: List<LifeMemoryEntity>) {
+        if (!::memCount.isInitialized) return
+        memCount.text = "💭  ${items.size} things remembered"
+        memHighlights.text = if (items.isEmpty()) "She will start remembering the moment you talk to her." else items.sortedByDescending { it.importance * 1_000_000_000L + it.createdAt / 1000L }.take(3).joinToString("\n") { "•  " + it.text.take(110) }
+    }
 
     private fun tick(v: View) { v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY) }
 

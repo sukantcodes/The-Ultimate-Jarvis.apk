@@ -672,6 +672,43 @@ open class GeminiLiveWebSocket(
                             })
                         })
 
+                        // 14c1b. lifelong memory tools
+                        put(JSONObject().apply {
+                            put("name", "remember_this")
+                            put("description", "Saves something important about the user to lifelong memory, shared by Jarvis and Kyraa: a person in their life, a fact, a plan with a date, a promise, something they like or dislike, how they feel and why, a big moment, or how they sound (tired, hoarse, cheerful). Call it quietly whenever the user tells you something worth remembering. Do not announce it unless the user asked you to remember something. Never save passwords, card numbers or one-time codes.")
+                            put("parameters", JSONObject().apply {
+                                put("type", "OBJECT")
+                                put("properties", JSONObject().apply {
+                                    put("kind", JSONObject().apply { put("type", "STRING"); put("description", "One of: fact, person, like, dislike, feeling, routine, goal, plan, promise, voice, milestone.") })
+                                    put("text", JSONObject().apply { put("type", "STRING"); put("description", "One clear sentence about the user, in third person, that makes sense on its own (for example: The user's sister Riya has her exam on 12 December).") })
+                                    put("importance", JSONObject().apply { put("type", "INTEGER"); put("description", "1 to 5. 5 is life-important (family, health, big goals, deep feelings).") })
+                                    put("remind_at", JSONObject().apply { put("type", "STRING"); put("description", "Optional. When to remind the user, local time, as yyyy-MM-dd HH:mm or yyyy-MM-dd. Use for anything with a future date or time.") })
+                                })
+                                put("required", JSONArray().apply { put("kind"); put("text") })
+                            })
+                        })
+                        put(JSONObject().apply {
+                            put("name", "recall_memory")
+                            put("description", "Looks up what you remember about the user, from all past conversations with Jarvis and Kyraa. Use it when the user asks what they told you before, or when you need an older detail (a name, a date, a preference). Leave the query empty for the most important memories.")
+                            put("parameters", JSONObject().apply {
+                                put("type", "OBJECT")
+                                put("properties", JSONObject().apply {
+                                    put("query", JSONObject().apply { put("type", "STRING"); put("description", "A word or short phrase to look for, for example sister, exam, favourite food.") })
+                                })
+                            })
+                        })
+                        put(JSONObject().apply {
+                            put("name", "forget_memory")
+                            put("description", "Deletes remembered things that match a word or phrase, when the user asks you to forget something.")
+                            put("parameters", JSONObject().apply {
+                                put("type", "OBJECT")
+                                put("properties", JSONObject().apply {
+                                    put("query", JSONObject().apply { put("type", "STRING"); put("description", "What to forget.") })
+                                })
+                                put("required", JSONArray().apply { put("query") })
+                            })
+                        })
+
                         // 14c2. send_to_chatbox
                         put(JSONObject().apply {
                             put("name", "send_to_chatbox")

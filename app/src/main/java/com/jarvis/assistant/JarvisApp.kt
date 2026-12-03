@@ -69,6 +69,7 @@ class JarvisApp : Application() {
         com.jarvis.assistant.util.CrashReporter.install(this)
         SecurityManager.verify(this)
         instance = this
+        com.jarvis.assistant.lifememory.LifeReminders.reschedule(this)
         preferences = AppPreferences(this)
         com.jarvis.assistant.ui.glass.LiquidTouch.install(this)
         com.jarvis.assistant.ui.glass.AppFonts.install(this)
