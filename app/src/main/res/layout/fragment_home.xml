@@ -41,20 +41,14 @@
             android:layout_height="match_parent"
             android:layout_gravity="center"
             android:background="@drawable/bg_jarvis_orb_halo" />
-    </FrameLayout>
 
-    <!-- Orb layer. Same box as orbContainer by default (so every orb behaves as before). The Alpha Orb lifts it above
-         the other views and stretches it over the status text, so its far half sits behind that text and its near half
-         in front (see HomeFragment.configureOrbStage). -->
-    <com.jarvis.assistant.ui.home.OrbWebView
-        android:id="@+id/orbWebView"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:background="@android:color/transparent"
-        app:layout_constraintTop_toTopOf="@id/orbContainer"
-        app:layout_constraintBottom_toBottomOf="@id/orbContainer"
-        app:layout_constraintStart_toStartOf="@id/orbContainer"
-        app:layout_constraintEnd_toEndOf="@id/orbContainer" />
+        <WebView
+            android:id="@+id/orbWebView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_gravity="center"
+            android:background="@android:color/transparent" />
+    </FrameLayout>
 
     <!-- Top Action Bar -->
     <ImageButton

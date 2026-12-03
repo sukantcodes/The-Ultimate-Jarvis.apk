@@ -297,13 +297,7 @@
         // Signature Elliptical Jarvis Proportions
         const ELLIPSE_SCALE = new THREE.Vector3(1.04, 1.22, 1.00);
         const BASE_RADIUS = 1.54;
-        const FX3D = params.get('fx3d') !== '0';
-        const BASE_CAM_Z = isMobile ? 7.0 : 6.0;
-        // k < 1 = camera nearer + wider lens. The orb keeps the same size at its centre plane, but the near half
-        // becomes much larger than the far half, so the front visibly comes out of the screen.
-        const PERSP_K = FX3D ? 0.66 : 1.0;
-        const DEFAULT_CAM_Z = BASE_CAM_Z * PERSP_K;
-        const CAM_FOV = 2 * Math.atan(Math.tan(21 * Math.PI / 180) / PERSP_K) * 180 / Math.PI;
+        const DEFAULT_CAM_Z = isMobile ? 7.0 : 6.0;
 
         const THEMES = {
           alpha: {
@@ -343,7 +337,7 @@
         renderer.setClearColor(0x000000, 0);
 
         const scene = new THREE.Scene();
-        const camera = new THREE.PerspectiveCamera(CAM_FOV, window.innerWidth / window.innerHeight, 0.1, 100);
+        const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
         camera.position.set(0, 0, DEFAULT_CAM_Z);
 
         const orbGroup = new THREE.Group();
@@ -733,14 +727,7 @@
           uTouchActive: { value: 0.0 },
           // Realistic 3D lighting layer (set fx3d=0 in the URL to disable)
           uFx3d: { value: params.get('fx3d') === '0' ? 0.0 : 1.0 },
-          uLightDir: { value: new THREE.Vector3(-0.46, 0.62, 0.64).normalize() },
-          // Layering: two passes (far half, then near half) so UI text can sit between them
-          uSide: { value: FX3D ? -1.0 : 0.0 },          // -1 = far half only, +1 = near half only, 0 = whole orb
-          uDepthK: { value: PERSP_K },
-          uMaskRect: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
-          uMaskRad: { value: [0, 0, 0, 0] },
-          uBufSize: { value: new THREE.Vector2(1, 1) },
-          uCssSize: { value: new THREE.Vector2(1, 1) }
+          uLightDir: { value: new THREE.Vector3(-0.46, 0.62, 0.64).normalize() }
         };
 
         const vertexShader = `
@@ -764,8 +751,6 @@
           uniform float uTouchActive;
           uniform float uFx3d;
           uniform vec3 uLightDir;
-          uniform float uSide;
-          uniform float uDepthK;
 
           attribute vec3 aNormal;
           attribute vec3 aTextPos;
@@ -784,7 +769,6 @@
           varying float vLight;
           varying float vSpec;
           varying float vFill;
-          varying float vZrel;
 
           // Ultra-fast pure trigonometric 3D wave harmonic (zero Simplex overhead)
           float trigWave(vec3 p, float t) {
@@ -914,18 +898,6 @@
             float formMode = max(uMorphText, uMorphKrishna);
             vFresnel = mix(fresnel, 0.58 + fresnel * 0.42, formMode);
 
-            // Near/far split: depth of this particle relative to the orb's centre (view space, +ve = nearer the viewer).
-            // Intro text and the comet always belong to the near layer.
-            float zRel = mvPosition.z - (modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)).z;
-            vZrel = mix(zRel, 1.0, max(formMode, clamp(uComet * 2.0, 0.0, 1.0)));
-            if ((uSide > 0.5 && vZrel < 0.0) || (uSide < -0.5 && vZrel >= 0.0)) {
-              gl_Position = vec4(2.0, 2.0, 2.0, 1.0);   // other layer's particle: cull in the vertex stage
-              gl_PointSize = 0.0;
-              vFresnel = 0.0; vGrad = 0.0; vAlpha = 0.0; vCustomColor = vec3(0.0); vCustomWeight = 0.0;
-              vScanline = 0.0; vLight = 1.0; vSpec = 0.0; vFill = 0.0;
-              return;
-            }
-
             // Top-Left Royal Blue -> Bottom-Right Violet-Lilac Gradient
             vGrad = clamp(0.5 + (pos.x * 0.30 - pos.y * 0.34), 0.0, 1.0);
 
@@ -946,8 +918,7 @@
             wrapLight = wrapLight * wrapLight * (3.0 - 2.0 * wrapLight);
             float front = smoothstep(-0.80, 0.55, Nv.z);                    // 0 = far side of the shell, 1 = near side
             vec3 Hh = normalize(Lk + viewDir);
-            float nh = max(dot(Nv, Hh), 0.0);
-            float specular = (pow(nh, 54.0) + 0.30 * pow(nh, 12.0)) * smoothstep(-0.05, 0.35, Nv.z);   // tight glint + broad sheen
+            float specular = pow(max(dot(Nv, Hh), 0.0), 54.0) * smoothstep(-0.05, 0.35, Nv.z);
             float fillLight = pow(max(dot(Nv, normalize(vec3(0.72, -0.52, -0.46))), 0.0), 1.8); // cool bounce from lower-right/behind
             float lit = mix(0.50, 1.20, wrapLight) * mix(0.70, 1.0, front);
             vLight = mix(1.0, lit, fx);
@@ -957,15 +928,12 @@
             float hollowAlpha = mix(0.22, 0.96, vFresnel);
             vAlpha = mix(hollowAlpha, 0.96, formMode) * (1.0 - uComet * 0.5);
             vAlpha *= mix(1.0, mix(0.58, 1.0, front), fx);                  // far side recedes, near side reads solid
-            // Lit body: the near, lit side becomes denser and brighter so the orb reads as a solid sphere, not an empty shell
-            float body = wrapLight * front;
-            vAlpha = mix(vAlpha, max(vAlpha, 0.30 + 0.62 * body), fx * 0.85);
 
             // Size-compensated micro-dots so 5.5k-9k particles look silky-dense
             float baseSize = (mix(1.45, 2.45, vFresnel) + aRandom.y * 0.35) * uSizeBoost;
             baseSize *= (1.0 + uStateListen * uAudio * 0.16 + vRippleGlow * 0.25);
-            baseSize *= mix(1.0, (mix(0.84, 1.10, front) + vSpec * 0.55) * (1.0 + body * 0.25), fx);
-            gl_PointSize = clamp(baseSize * uPixelRatio * (5.8 * uDepthK / -mvPosition.z), 1.4, 7.0 + uFx3d * 3.6);
+            baseSize *= mix(1.0, mix(0.84, 1.10, front) + vSpec * 0.55, fx);
+            gl_PointSize = clamp(baseSize * uPixelRatio * (5.8 / -mvPosition.z), 1.4, 7.0);
           }
         `;
 
@@ -986,30 +954,6 @@
           varying float vLight;
           varying float vSpec;
           varying float vFill;
-          varying float vZrel;
-          uniform float uSide;
-          uniform vec4 uMaskRect[4];
-          uniform float uMaskRad[4];
-          uniform vec2 uBufSize;
-          uniform vec2 uCssSize;
-
-          // 1 inside a UI text box (rounded rect, feathered), 0 elsewhere. Used so the far half of the orb
-          // recedes behind text while the near half stays in front of it.
-          float textMask(vec2 fragCoord) {
-            vec2 p = vec2(fragCoord.x / uBufSize.x * uCssSize.x, (1.0 - fragCoord.y / uBufSize.y) * uCssSize.y);
-            float m = 0.0;
-            for (int i = 0; i < 4; i++) {
-              vec4 r = uMaskRect[i];
-              if (r.z < 1.0) continue;
-              vec2 hs = r.zw * 0.5;
-              vec2 c = r.xy + hs;
-              float rad = min(uMaskRad[i], min(hs.x, hs.y));
-              vec2 q = abs(p - c) - hs + vec2(rad);
-              float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rad;
-              m = max(m, 1.0 - smoothstep(-3.0, 12.0, d));
-            }
-            return m;
-          }
 
           void main() {
             vec2 uv = gl_PointCoord - vec2(0.5);
@@ -1029,11 +973,7 @@
             col += vec3(1.0, 0.97, 0.92) * vSpec * 1.25;                     // glossy specular glint
             col += vec3(0.75, 0.92, 1.0) * (vScanline + vRippleGlow * 0.65);
 
-            // Layering vs UI text: far half hides behind it, near half passes in front of it (slightly softened so text stays legible)
-            float overText = (uSide < -0.5 || uSide > 0.5) ? textMask(gl_FragCoord.xy) : 0.0;
-            float behindText = (uSide < -0.5) ? overText : 0.0;
-            float depthFade = (uSide < -0.5) ? (1.0 - 0.95 * behindText) : (1.0 - 0.34 * overText);
-            gl_FragColor = vec4(col * (1.08 + rimFactor * 0.32) * (1.0 - 0.35 * behindText), glow * vAlpha * depthFade);
+            gl_FragColor = vec4(col * (1.08 + rimFactor * 0.32), glow * vAlpha);
           }
         `;
 
@@ -1047,106 +987,42 @@
         });
 
         const particleShell = new THREE.Points(geometry, material);
-        particleShell.renderOrder = 0;
         orbGroup.add(particleShell);
 
-        // Second pass: same geometry + same uniform objects, near half only, drawn last (over the UI text layer).
-        let materialFront = null;
-        if (FX3D) {
-          materialFront = new THREE.ShaderMaterial({
-            uniforms: Object.assign({}, uniforms, { uSide: { value: 1.0 } }),
-            vertexShader,
-            fragmentShader,
-            transparent: true,
-            depthWrite: false,
-            blending: THREE.AdditiveBlending
-          });
-          const frontShell = new THREE.Points(geometry, materialFront);
-          frontShell.renderOrder = 3;
-          orbGroup.add(frontShell);
+        // ---- 3D extras: volumetric core glow behind the shell + floor reflection under the orb ----
+        function makeGlowTexture() {
+          const c = document.createElement('canvas'); c.width = c.height = 128;
+          const g = c.getContext('2d');
+          const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+          grad.addColorStop(0.0, 'rgba(255,255,255,0.95)');
+          grad.addColorStop(0.28, 'rgba(255,255,255,0.38)');
+          grad.addColorStop(0.62, 'rgba(255,255,255,0.09)');
+          grad.addColorStop(1.0, 'rgba(255,255,255,0)');
+          g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+          const tex = new THREE.CanvasTexture(c);
+          return tex;
         }
-
-        // ---- 3D extras: volumetric core glow behind the far half (masked like it, so it never washes over text) ----
+        const glowTex = makeGlowTexture();
         const fx3dOn = uniforms.uFx3d.value > 0.5;
-        const coreGlow = new THREE.Mesh(
-          new THREE.PlaneGeometry(1, 1),
-          new THREE.ShaderMaterial({
-            uniforms: {
-              uColor: { value: new THREE.Color(0x3b82f6) },
-              uOpacity: { value: 0.0 },
-              uMaskRect: uniforms.uMaskRect, uMaskRad: uniforms.uMaskRad,
-              uBufSize: uniforms.uBufSize, uCssSize: uniforms.uCssSize
-            },
-            vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-            fragmentShader: `
-              uniform vec3 uColor; uniform float uOpacity;
-              uniform vec4 uMaskRect[4]; uniform float uMaskRad[4];
-              uniform vec2 uBufSize; uniform vec2 uCssSize;
-              varying vec2 vUv;
-              float textMask(vec2 fragCoord) {
-                vec2 p = vec2(fragCoord.x / uBufSize.x * uCssSize.x, (1.0 - fragCoord.y / uBufSize.y) * uCssSize.y);
-                float m = 0.0;
-                for (int i = 0; i < 4; i++) {
-                  vec4 r = uMaskRect[i];
-                  if (r.z < 1.0) continue;
-                  vec2 hs = r.zw * 0.5; vec2 c = r.xy + hs;
-                  float rad = min(uMaskRad[i], min(hs.x, hs.y));
-                  vec2 q = abs(p - c) - hs + vec2(rad);
-                  float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rad;
-                  m = max(m, 1.0 - smoothstep(-3.0, 12.0, d));
-                }
-                return m;
-              }
-              void main() {
-                float d = length(vUv - 0.5) * 2.0;
-                float a = smoothstep(1.0, 0.0, d); a = a * a;
-                a *= uOpacity * (1.0 - 0.97 * textMask(gl_FragCoord.xy));
-                gl_FragColor = vec4(uColor, a);
-              }`,
-            transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending
-          })
-        );
+
+        const coreGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: glowTex, color: 0x3b82f6, transparent: true, opacity: 0.0,
+          depthWrite: false, blending: THREE.AdditiveBlending
+        }));
         coreGlow.scale.set(5.1, 5.9, 1);
         coreGlow.renderOrder = -2;
         coreGlow.visible = fx3dOn;
-        scene.add(coreGlow);
+        orbGroup.add(coreGlow);
 
-        // Stage: where the orb sits inside the WebView, plus the UI text boxes the far half must hide behind.
-        // Fractions (0..1) come from the app so this is independent of density / viewport scaling.
-        const stage = { ox: 0, oy: 0, scale: 1, cfg: null };
-        function applyStage(cfg) {
-          if (!cfg) return null;
-          stage.cfg = cfg;
-          const W = window.innerWidth, H = window.innerHeight;
-          uniforms.uCssSize.value.set(W, H);
-          const masks = (cfg.masks || []).slice(0, 4);
-          for (let i = 0; i < 4; i++) {
-            const m = masks[i];
-            if (m) {
-              uniforms.uMaskRect.value[i].set(m[0] * W, m[1] * H, m[2] * W, m[3] * H);
-              uniforms.uMaskRad.value[i] = (m[4] || 0) * H;
-            } else {
-              uniforms.uMaskRect.value[i].set(0, 0, 0, 0);
-              uniforms.uMaskRad.value[i] = 0;
-            }
-          }
-          // world units per CSS px at the orb's centre plane, at the default zoom
-          const u0 = (2 * DEFAULT_CAM_Z * Math.tan(CAM_FOV * Math.PI / 360)) / H;
-          let ryPx = BASE_RADIUS * ELLIPSE_SCALE.y / u0;
-          let rxPx = BASE_RADIUS * ELLIPSE_SCALE.x / u0;
-          let sc = 1;
-          const maxHalfW = W / 2 - 3;
-          if (rxPx * 1.05 > maxHalfW) sc = maxHalfW / (rxPx * 1.05);
-          ryPx *= sc; rxPx *= sc;
-          const cx = W / 2;
-          const pad = (cfg.pad || 0.01) * H;
-          const cy = cfg.anchor === 'bottom' ? Math.max(ryPx + 2, H - ryPx - pad) : H / 2;
-          stage.scale = sc;
-          stage.ox = (cx - W / 2) * u0;
-          stage.oy = -(cy - H / 2) * u0;
-          orbGroup.scale.setScalar(sc);
-          return { cx: cx / W, cy: cy / H, rx: rxPx / W, ry: ryPx / H };
-        }
+        const floorGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: glowTex, color: 0x8b5cf6, transparent: true, opacity: 0.0,
+          depthWrite: false, blending: THREE.AdditiveBlending
+        }));
+        floorGlow.scale.set(3.9, 0.62, 1);
+        floorGlow.position.set(0, -2.32, 0);
+        floorGlow.renderOrder = -3;
+        floorGlow.visible = fx3dOn;
+        scene.add(floorGlow);   // scene, not orbGroup: the reflection stays put while the orb spins
 
         // Gyro / tilt parallax: tilting the phone slides the camera and the key-light highlight
         let tiltX = 0, tiltY = 0, tiltTX = 0, tiltTY = 0;
@@ -1423,7 +1299,7 @@
 
         canvas.addEventListener('wheel', (e) => {
           e.preventDefault();
-          targetCamZ = Math.max(3.6 * PERSP_K, Math.min(9.5 * PERSP_K, targetCamZ + e.deltaY * 0.0045));
+          targetCamZ = Math.max(3.6, Math.min(9.5, targetCamZ + e.deltaY * 0.0045));
         }, { passive: false });
 
         canvas.addEventListener('touchstart', (e) => {
@@ -1465,7 +1341,7 @@
               e.touches[0].clientX - e.touches[1].clientX,
               e.touches[0].clientY - e.touches[1].clientY
             );
-            targetCamZ = Math.max(3.6 * PERSP_K, Math.min(9.5 * PERSP_K, pinchStartZ * (pinchStartDist / Math.max(dist, 1))));
+            targetCamZ = Math.max(3.6, Math.min(9.5, pinchStartZ * (pinchStartDist / Math.max(dist, 1))));
           }
         }, { passive: true });
 
@@ -1569,7 +1445,6 @@
           camera.aspect = window.innerWidth / window.innerHeight;
           camera.updateProjectionMatrix();
           applyQuality(currentQuality);
-          if (stage.cfg) applyStage(stage.cfg);
         });
 
         // Pause loop when tab/WebView is backgrounded to save battery & prevent lag
@@ -1629,7 +1504,6 @@
           lightMode = isLight;
           material.blending = isLight ? THREE.NormalBlending : THREE.AdditiveBlending;
           material.needsUpdate = true;
-          if (materialFront) { materialFront.blending = material.blending; materialFront.needsUpdate = true; }
         }
 
         function appSetTheme(isLight, primary, secondary) {
@@ -1669,12 +1543,6 @@
 
           // ---- Jarvis app methods ----
           setAppTheme: appSetTheme,
-          // Called by the app: places the orb in the screen stage and registers the UI text boxes it layers around.
-          setStage(cfg) {
-            try { if (typeof cfg === 'string') cfg = JSON.parse(cfg); } catch (e) { return null; }
-            const el = applyStage(cfg);
-            return el ? JSON.stringify(el) : null;
-          },
           set3D(v) { uniforms.uFx3d.value = Math.max(0, Math.min(1.5, Number(v) || 0)); },
           setBackground(hex, hex2) { applyLightMode(false); appSetTheme(false, hex, hex2); },
           setStyle() { /* single-style page: nothing to switch */ },
@@ -1804,20 +1672,23 @@
             const calm = 1.0 - form;
             // gentle levitation (stills while the intro text is formed)
             const bob = Math.sin(t * 0.9) * 0.065 * calm;
-            orbGroup.position.set(stage.ox, stage.oy + bob, 0);
-            // tilt parallax: camera slides, so near and far halves shift against each other
+            orbGroup.position.y = bob;
+            // tilt parallax + sliding highlight
             tiltX += (tiltTX - tiltX) * Math.min(1, dt * 4.0);
             tiltY += (tiltTY - tiltY) * Math.min(1, dt * 4.0);
             camera.position.x = tiltX * 0.34;
             camera.position.y = -tiltY * 0.24;
             camera.lookAt(0, 0, 0);
             uniforms.uLightDir.value.set(BASE_LIGHT.x + tiltX * 0.42, BASE_LIGHT.y - tiltY * 0.34, BASE_LIGHT.z).normalize();
-            // core glow follows the orb, breathes with audio
-            coreGlow.position.set(orbGroup.position.x, orbGroup.position.y, -0.4);
-            coreGlow.scale.set(5.1 * stage.scale, 5.9 * stage.scale, 1);
-            coreGlow.material.uniforms.uColor.value.copy(uniforms.uColorPrimary.value);
-            coreGlow.material.uniforms.uOpacity.value = lightMode ? 0.0 : (0.14 + smoothAudio * 0.12 + introGlow * 0.18) * calm;
-            renderer.getDrawingBufferSize(uniforms.uBufSize.value);
+            // core glow breathes with audio; floor reflection shrinks as the orb rises
+            const pc = uniforms.uColorPrimary.value, sc = uniforms.uColorSecondary.value;
+            coreGlow.material.color.copy(pc);
+            floorGlow.material.color.copy(sc);
+            const k = lightMode ? 0.0 : 1.0;
+            coreGlow.material.opacity = (0.13 + smoothAudio * 0.12 + introGlow * 0.18) * calm * k;
+            floorGlow.material.opacity = (0.30 + smoothAudio * 0.16) * (0.65 + calm * 0.35) * k;
+            const rise = 1.0 - bob * 2.2;
+            floorGlow.scale.set(3.9 * rise * (1.0 + smoothAudio * 0.12), 0.62 * rise, 1);
           }
 
           renderer.render(scene, camera);
