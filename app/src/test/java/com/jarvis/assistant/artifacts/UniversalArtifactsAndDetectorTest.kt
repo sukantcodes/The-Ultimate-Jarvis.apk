@@ -108,7 +108,7 @@ class UniversalArtifactsAndDetectorTest {
             }
         }
 
-        val provider = ConfigurableSearchProvider(ctx, fake, DuckDuckGoHtmlSearch(fake))
+        val provider = ConfigurableSearchProvider(ctx, fake, DuckDuckGoHtmlSearch(fake), storage = storage)
         val googleHits = provider.search("Jarvis report", 3)
         assertEquals(1, googleHits.size)
         assertEquals("Google Hit", googleHits.single().title)

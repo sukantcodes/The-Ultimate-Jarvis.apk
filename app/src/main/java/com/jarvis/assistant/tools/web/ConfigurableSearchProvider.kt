@@ -14,16 +14,15 @@ import java.nio.charset.StandardCharsets
  * API & Email Skill Hub, with seamless automatic fallback to DuckDuckGo HTML search when
  * Custom Search is disabled or unconfigured.
  */
-class ConfigurableSearchProvider(
+class ConfigurableSearchProvider @JvmOverloads constructor(
     context: Context,
     private val transport: HttpTransport,
-    private val fallback: SearchProvider = DuckDuckGoHtmlSearch(transport)
+    private val fallback: SearchProvider = DuckDuckGoHtmlSearch(transport),
+    private val storage: SkillHubStorage = SkillHubStorage(context.applicationContext)
 ) : SearchProvider {
 
-    private val appContext = context.applicationContext
-
     override suspend fun search(query: String, limit: Int): List<SearchResult> {
-        val cfg = runCatching { SkillHubStorage(appContext).getCustomSearchConfig() }.getOrNull()
+        val cfg = runCatching { storage.getCustomSearchConfig() }.getOrNull()
         if (cfg == null || !cfg.enabled || !cfg.isConfigured) {
             return fallback.search(query, limit)
         }

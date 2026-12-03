@@ -181,7 +181,8 @@ class GmailToolsAndCoordinatorTest {
         assertEquals(0, server.requestCount)
         EmailActionCoordinator.drainStagedForCurrentTurn()
 
-        // Explicit send instruction in Mode B sends immediately
+        // Explicit send instruction in Mode B sends immediately (getThread auto-header resolution + send)
+        queue.add(MockResponse().setResponseCode(200).setBody("""{"id":"th_a","messages":[{"id":"m0","threadId":"th_a","payload":{"headers":[{"name":"Message-ID","value":"<m0@example.com>"}]}}]}"""))
         queue.add(MockResponse().setResponseCode(200).setBody("""{"id":"msg_auto_1","threadId":"th_a","labelIds":["SENT"]}"""))
         val prepExplicit = coordinator.prepareOrExecuteReply(
             threadId = "th_a",
@@ -192,6 +193,6 @@ class GmailToolsAndCoordinatorTest {
             explicitToolConfirmed = true
         )
         assertTrue(prepExplicit is EmailActionCoordinator.ReplyPreparationResult.SentAutonomously)
-        assertEquals(1, server.requestCount)
+        assertEquals(2, server.requestCount)
     }
 }

@@ -18,7 +18,8 @@ class SkillHubStorage @JvmOverloads constructor(
     context: Context,
     private val vault: KeyVault = AndroidKeyVault(context.applicationContext),
     private val redactor: SecretRedactor? = null,
-    private val appPrefs: AppPreferences? = null
+    private val appPrefs: AppPreferences? = null,
+    private val useAppPrefsForGemini: Boolean = vault is AndroidKeyVault
 ) {
     private val appContext: Context = context.applicationContext
     private val prefs: SharedPreferences =
@@ -39,8 +40,16 @@ class SkillHubStorage @JvmOverloads constructor(
             prefs.edit().putString(KEY_GEMINI_MODEL, clean).apply()
         }
 
-    fun getGeminiApiKey(): String = prefsBackend().apiKey.trim().also {
-        if (it.isNotEmpty()) redactor?.register(it)
+    fun getGeminiApiKey(): String {
+        val raw = if (useAppPrefsForGemini) {
+            runCatching { prefsBackend().apiKey.trim() }.getOrElse {
+                vault.load(VAULT_GEMINI_API_KEY)?.reveal()?.trim().orEmpty()
+            }
+        } else {
+            vault.load(VAULT_GEMINI_API_KEY)?.reveal()?.trim().orEmpty()
+        }
+        if (raw.isNotEmpty()) redactor?.register(raw)
+        return raw
     }
 
     fun hasGeminiApiKey(): Boolean = getGeminiApiKey().isNotEmpty()
@@ -49,18 +58,29 @@ class SkillHubStorage @JvmOverloads constructor(
 
     fun saveGeminiApiKey(key: String) {
         val clean = key.trim()
-        val p = prefsBackend()
-        val previous = p.apiKey.trim()
+        val previous = getGeminiApiKey()
         if (previous.isNotEmpty()) redactor?.forget(previous)
-        p.apiKey = clean
+        if (useAppPrefsForGemini) {
+            runCatching { prefsBackend().apiKey = clean }.onFailure {
+                vault.store(VAULT_GEMINI_API_KEY, clean)
+            }
+        } else {
+            if (clean.isEmpty()) vault.delete(VAULT_GEMINI_API_KEY)
+            else vault.store(VAULT_GEMINI_API_KEY, clean)
+        }
         if (clean.isNotEmpty()) redactor?.register(clean)
     }
 
     fun clearGeminiApiKey() {
-        val p = prefsBackend()
-        val previous = p.apiKey.trim()
+        val previous = getGeminiApiKey()
         if (previous.isNotEmpty()) redactor?.forget(previous)
-        p.apiKey = ""
+        if (useAppPrefsForGemini) {
+            runCatching { prefsBackend().apiKey = "" }.onFailure {
+                vault.delete(VAULT_GEMINI_API_KEY)
+            }
+        } else {
+            vault.delete(VAULT_GEMINI_API_KEY)
+        }
     }
 
     // --- Gmail OAuth Credentials & Connection State ---
@@ -330,6 +350,7 @@ class SkillHubStorage @JvmOverloads constructor(
         private const val PREFS_NAME = "jarvis_skill_hub_prefs"
         private const val DEFAULT_INTELLIGENCE_MODEL = "gemini-2.5-flash"
 
+        private const val VAULT_GEMINI_API_KEY = "hub_secret_gemini_api_key"
         private const val VAULT_GMAIL_ACCESS_TOKEN = "hub_secret_gmail_access_token"
         private const val VAULT_CSE_API_KEY = "hub_secret_cse_api_key"
         private const val VAULT_WEBHOOK_URL = "hub_secret_webhook_url"
