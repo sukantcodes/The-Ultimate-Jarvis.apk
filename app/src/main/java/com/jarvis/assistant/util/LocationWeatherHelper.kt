@@ -12,6 +12,7 @@ import androidx.core.location.LocationListenerCompat
 import androidx.core.location.LocationManagerCompat
 import androidx.core.location.LocationRequestCompat
 import com.jarvis.assistant.R
+import com.jarvis.assistant.ui.weather.WeatherSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -33,7 +34,15 @@ data class WeatherData(
     val humidityPct: Int = 0,
     val windKmh: Int = 0,
     val uv: Int = 0,
-    val sky: Sky = Sky.CLEAR
+    val sky: Sky = Sky.CLEAR,
+    val lat: Double? = null,
+    val lon: Double? = null,
+    val tempC: Double = 0.0,
+    val feelsC: Double = 0.0,
+    val minC: Double = 0.0,
+    val maxC: Double = 0.0,
+    val windValue: String = "$windKmh",
+    val windLabel: String = "km/h wind"
 )
 
 object LocationWeatherHelper {
@@ -60,7 +69,22 @@ object LocationWeatherHelper {
         val lon = location.longitude
 
         val cityName = resolveCityName(context, lat, lon)
-        fetchOpenMeteoWeather(lat, lon, cityName)
+        fetchOpenMeteoWeather(context, lat, lon, cityName)
+    }
+
+    /** Re-formats an existing [WeatherData] snapshot with the user's current [WeatherSettings] units. */
+    fun formatForSettings(context: Context, w: WeatherData): WeatherData {
+        val cfg = WeatherSettings(context)
+        val unitSym = if (cfg.fahrenheit) "\u00B0F" else "\u00B0C"
+        val speedParts = cfg.speed(w.windKmh.toDouble()).split(" ", limit = 2)
+        val wVal = speedParts.getOrElse(0) { "${w.windKmh}" }
+        val wUnit = speedParts.getOrElse(1) { "km/h" } + " wind"
+        return w.copy(
+            temperature = "${cfg.temp(w.tempC)}$unitSym",
+            details = "Feels ${cfg.tempStr(w.feelsC)} \u2022 H ${cfg.tempStr(w.maxC)} \u2022 L ${cfg.tempStr(w.minC)}",
+            windValue = wVal,
+            windLabel = wUnit
+        )
     }
 
     /** Device coordinates + city name for the full Jarvis Weather screen; null without permission/location. */
@@ -165,7 +189,7 @@ object LocationWeatherHelper {
         }
     }
 
-    private fun fetchOpenMeteoWeather(lat: Double, lon: Double, cityName: String): WeatherData? {
+    private fun fetchOpenMeteoWeather(context: Context, lat: Double, lon: Double, cityName: String): WeatherData? {
         val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,uv_index_max&timezone=auto"
         val request = Request.Builder().url(url).build()
 
@@ -195,22 +219,26 @@ object LocationWeatherHelper {
                     }
                 } catch (e: Exception) { null }
 
-                val tempStr = "${Math.round(temp)}°C"
-                val conditionStr = "$condText • $cityName"
-                val detailsStr = "Feels ${Math.round(feelsLike)}° • H ${Math.round(maxTemp)}° • L ${Math.round(minTemp)}°"
-
-                WeatherData(
-                    temperature = tempStr,
+                val conditionStr = "$condText \u2022 $cityName"
+                val raw = WeatherData(
+                    temperature = "${Math.round(temp)}\u00B0C",
                     condition = conditionStr,
-                    details = detailsStr,
+                    details = "Feels ${Math.round(feelsLike)}\u00B0 \u2022 H ${Math.round(maxTemp)}\u00B0 \u2022 L ${Math.round(minTemp)}\u00B0",
                     iconResId = iconRes,
                     cityName = cityName,
                     aqi = aqi,
                     humidityPct = humidity,
                     windKmh = Math.round(wind).toInt(),
                     uv = Math.round(uv).toInt(),
-                    sky = WeatherText.sky(code)
+                    sky = WeatherText.sky(code),
+                    lat = lat,
+                    lon = lon,
+                    tempC = temp,
+                    feelsC = feelsLike,
+                    minC = minTemp,
+                    maxC = maxTemp
                 )
+                formatForSettings(context, raw)
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to fetch weather from Open-Meteo: ${e.message}")

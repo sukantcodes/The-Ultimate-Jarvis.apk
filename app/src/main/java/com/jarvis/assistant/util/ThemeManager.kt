@@ -114,6 +114,25 @@ object ThemeManager {
         activity.setTheme(themeRes)
         // The picked app font as a theme overlay: text without its own font, dialogs and sheets all start in it.
         try { activity.theme.applyStyle(AppFont.current.overlay, true); com.jarvis.assistant.ui.glass.AppFonts.stamp(activity) } catch (_: Throwable) {}
+        if (activity is JarvisAtmosphericScreen) {
+            activity.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                try { activity.window.setBackgroundBlurRadius(0) } catch (_: Throwable) {}
+            }
+            activity.window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            activity.window.decorView.background = ColorDrawable(Color.TRANSPARENT)
+            activity.window.statusBarColor = Color.TRANSPARENT
+            activity.window.navigationBarColor = Color.TRANSPARENT
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                activity.window.isStatusBarContrastEnforced = false
+                activity.window.isNavigationBarContrastEnforced = false
+            }
+            val controller = WindowInsetsControllerCompat(activity.window, activity.window.decorView)
+            controller.isAppearanceLightStatusBars = false
+            controller.isAppearanceLightNavigationBars = false
+            applyPreferredRefreshRate(activity)
+            return
+        }
         if (themeKey == "crystal") {
             // Transparent theme: ONE drawable on the window paints the chosen 4K Daydream scene (or lets the phone wallpaper show
             // through), with the dim and blur the person picked. It also owns the window's wallpaper flag and system blur.

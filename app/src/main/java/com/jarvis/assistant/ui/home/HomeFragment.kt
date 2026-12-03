@@ -240,7 +240,21 @@ class HomeFragment : Fragment() {
         }
         binding.cardWeather.setOnLongClickListener {
             it.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-            startActivity(Intent(requireContext(), com.jarvis.assistant.ui.weather.WeatherActivity::class.java))
+            com.jarvis.assistant.ui.glass.ViewSprings.pop(it, 0.94f, 1f)
+            val intent = Intent(requireContext(), com.jarvis.assistant.ui.weather.WeatherActivity::class.java).apply {
+                lastWeatherData?.let { w ->
+                    putExtra(com.jarvis.assistant.util.WeatherCache.EXTRA_PREVIEW_TEMP, w.tempC)
+                    putExtra(com.jarvis.assistant.util.WeatherCache.EXTRA_PREVIEW_CONDITION, w.condition.substringBefore(" \u2022 ").trim())
+                    putExtra(com.jarvis.assistant.util.WeatherCache.EXTRA_PREVIEW_CITY, w.cityName)
+                    putExtra(com.jarvis.assistant.util.WeatherCache.EXTRA_PREVIEW_SKY, w.sky.name)
+                    if (w.lat != null && w.lon != null) {
+                        putExtra("preview_lat", w.lat)
+                        putExtra("preview_lon", w.lon)
+                    }
+                }
+            }
+            val opts = androidx.core.app.ActivityOptionsCompat.makeClipRevealAnimation(it, 0, 0, it.width, it.height)
+            startActivity(intent, opts.toBundle())
             true
         }
 
@@ -496,6 +510,7 @@ class HomeFragment : Fragment() {
         updateHomeHeaderAndVoiceStatus()
         maybePlayOrbGreeting()
 
+        lastWeatherData?.let { applyWeatherToCard(LocationWeatherHelper.formatForSettings(requireContext(), it)) }
         if (PermissionHelper.hasLocationPermission(requireContext())) {
             fetchLiveWeather(force = false) // Home is resumed often; only refresh when the data is stale
         }
@@ -596,7 +611,7 @@ class HomeFragment : Fragment() {
             b.chipAqi.text = statText("$it", "AQI", c)
         }
         b.chipHumidity.text = statText("${w.humidityPct}%", "Humidity", base)
-        b.chipWind.text = statText("${w.windKmh}", "km/h wind", base)
+        b.chipWind.text = statText(w.windValue, w.windLabel, base)
         val uvColor = com.jarvis.assistant.util.WeatherText.uvColor(w.uv.toDouble())
         b.chipUv.setTextColor(uvColor)
         b.chipUv.text = statText("${w.uv}", "UV index", uvColor)
@@ -606,8 +621,20 @@ class HomeFragment : Fragment() {
         b.cardWeather.contentDescription = "Weather ${w.temperature}, ${w.condition}. Long press for full forecast."
     }
 
+    private var lastWeatherData: com.jarvis.assistant.util.WeatherData? = null
     private var lastWeatherAtMs = 0L
     private var weatherInFlight = false
+
+    private fun applyWeatherToCard(weather: com.jarvis.assistant.util.WeatherData) {
+        val b = _binding ?: return
+        lastWeatherData = weather
+        b.tvTemperature.text = weather.temperature
+        b.tvWeatherCondition.text = weather.condition
+        b.tvWeatherDetails.text = weather.details
+        b.ivWeatherIcon.setImageResource(weather.iconResId)
+        bindWeatherChips(weather)
+        preferences.userLocation = weather.cityName
+    }
 
     /**
      * [force] = false (a plain resume) skips the request while the shown weather is under 10 minutes old, so Home no longer
@@ -630,13 +657,7 @@ class HomeFragment : Fragment() {
             }
             if (_binding != null && weather != null) {
                 lastWeatherAtMs = now
-                binding.tvTemperature.text = weather.temperature
-                binding.tvWeatherCondition.text = weather.condition
-                binding.tvWeatherDetails.text = weather.details
-                binding.ivWeatherIcon.setImageResource(weather.iconResId)
-                bindWeatherChips(weather)
-                // Keep Jarvis's context aligned with the city shown on Home.
-                preferences.userLocation = weather.cityName
+                applyWeatherToCard(weather)
             } else if (_binding != null) {
                 binding.tvWeatherCondition.text = "Live Weather • Tap to retry"
             }
