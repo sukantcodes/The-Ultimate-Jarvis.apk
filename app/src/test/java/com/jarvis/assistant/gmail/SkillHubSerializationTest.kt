@@ -20,7 +20,7 @@ class SkillHubSerializationTest {
         )
         val saved = obsLog.add("test", "Release shrinker signature check succeeded")
         assertTrue(saved != null)
-        val reloaded = obsLog.load()
+        val reloaded = obsLog.list()
         assertEquals(1, reloaded.size)
         assertEquals("Release shrinker signature check succeeded", reloaded.single().text)
 
