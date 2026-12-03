@@ -49,11 +49,10 @@ on:
     branches: [ "main" ]
   pull_request:
     # This repository has no Terraform files, so the plan used to fail on every pull request. It now only runs
-    # when Terraform files (or this workflow) actually change.
+    # when Terraform files actually change.
     paths:
       - "**/*.tf"
       - "**/*.tfvars"
-      - ".github/workflows/terraform.yml"
 
 permissions:
   contents: read
