@@ -2708,7 +2708,7 @@ class JarvisConversationService : Service() {
                                 }
                                 else -> {
                                     result.put("success", false)
-                                    result.put("message", "No custom model is active. Tell the user to add a custom model first.")
+                                    result.put("message", "No API provider or Gemini key is configured for DeepSeek Harness. Ask the user to add one in Settings.")
                                 }
                             }
                         }

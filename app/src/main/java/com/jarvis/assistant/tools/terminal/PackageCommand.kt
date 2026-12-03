@@ -143,6 +143,7 @@ object PackageCommand {
                 "(claude-code-linux-arm64-android) is not published, so the install always ends with a stub that does not run. " +
                 "Use codex or agy instead (jpkg install codex / agy), or run Claude Code inside an Ubuntu environment (pkg install proot-distro)."),
         Installable("qwen", "Qwen Code", Installable.Kind.NPM, "@qwen-code/qwen-code", "qwen", "Qwen's coding agent in the terminal.", needs = listOf("nodejs")),
+        Installable("dsh", "DeepSeek Harness (dsh)", Installable.Kind.NPM, "@deepseek-ai/dsh", "dsh", "DeepSeek Harness headless execution engine.", needs = listOf("nodejs")),
         Installable("opencode", "opencode", Installable.Kind.NPM, "opencode-ai", "opencode", "Open-source coding agent.", needs = listOf("nodejs"),
             unsupported = "opencode's npm package lists only macOS, Linux and Windows, so npm refuses to install it on Android (Termux reports its system as android). Use codex or agy instead."),
         Installable("aider", "Aider", Installable.Kind.PIP, "aider-chat", "aider", "AI pair programmer that edits your git repo.", needs = listOf("python", "clang", "git"),

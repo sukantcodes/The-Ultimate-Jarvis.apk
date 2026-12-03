@@ -547,18 +547,23 @@ class ChatFragment : Fragment() {
         refreshProviderLabel()
     }
 
-    /** Shows which provider and model will answer, so the user is never unsure which brain is in use. */
+    /** Shows which provider and model DeepSeek Harness will use, so the user is never unsure which brain is active. */
     private fun refreshProviderLabel() {
         val b = _binding ?: return
         val ctx = context ?: return
         val view = b.tvProviderModel
         val active = providerManager.activeProfile()
-        if (active == null) {
-            view.visibility = View.GONE
-            return
+        val route = ProviderRuntime.routing(ctx).get(com.jarvis.assistant.provider.WorkCategory.CHAT)
+        view.text = if (active != null && route?.isGemini != true) {
+            val model = active.chatModel?.id ?: "no model selected"
+            "DSH · ${active.displayName} · $model"
+        } else {
+            val prefs = JarvisApp.instance.preferences
+            val routedModel = route?.modelId.orEmpty().trim()
+            val candidate = routedModel.ifBlank { prefs.aiModel.trim() }.removePrefix("models/")
+            val model = candidate.takeIf { com.jarvis.assistant.study.ai.GeminiModels.isTextModel(it) } ?: "gemini-2.5-flash"
+            "DSH · Gemini · $model"
         }
-        val model = active.chatModel?.id ?: "no model selected"
-        view.text = "Provider: ${active.displayName} · $model"
         view.setTextColor(ChatThemeColors.accent(ctx))
         view.visibility = View.VISIBLE
     }
@@ -671,10 +676,6 @@ class ChatFragment : Fragment() {
         binding.workModeSwitcher.onModeSelected = { mode ->
             com.jarvis.assistant.provider.ChatWorkModeStore.set(requireContext(), mode)
             applyWorkMode(mode, animate = true)
-            if (mode != com.jarvis.assistant.provider.ChatWorkMode.DEVELOP && !workModeNoticeShown && !customProviderActive()) {
-                workModeNoticeShown = true
-                Toast.makeText(requireContext(), "Modes work with your custom model. Add one in API Key & Model Settings.", Toast.LENGTH_LONG).show()
-            }
         }
     }
 
@@ -731,11 +732,7 @@ class ChatFragment : Fragment() {
         }.start()
     }
 
-    private fun customProviderActive(): Boolean {
-        if (providerManager.activeProfile() == null) return false
-        val route = ProviderRuntime.routing(requireContext()).get(com.jarvis.assistant.provider.WorkCategory.CHAT)
-        return route?.isGemini != true
-    }
+    private fun customProviderActive(): Boolean = true
 
     private fun sendViaProvider(text: String) {
         val document = selectedDocument
@@ -799,7 +796,7 @@ class ChatFragment : Fragment() {
                 SendOutcome.NotActive -> {
                     setSendEnabled(true)
                     refreshProviderLabel()
-                    Toast.makeText(requireContext(), "No custom provider is active any more.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(requireContext(), "No provider or API key is configured for DSH.", Toast.LENGTH_LONG).show()
                 }
                 is SendOutcome.Blocked -> {
                     setSendEnabled(true)
@@ -812,8 +809,8 @@ class ChatFragment : Fragment() {
 
     private fun showBlocked(reason: String) {
         MaterialAlertDialogBuilder(requireContext(), R.style.ThemeOverlay_Jarvis_MaterialDialog)
-            .setTitle("This provider can't answer")
-            .setMessage(reason + "\n\nJARVIS will not switch to another provider on its own. Change the model in API Key & Model Settings, or pick another chat engine.")
+            .setTitle("DeepSeek Harness can't execute")
+            .setMessage(reason + "\n\nJARVIS uses DeepSeek Harness permanently and will not silently switch execution engines. Configure a provider or Gemini key in Settings.")
             .setPositiveButton("OK", null)
             .setNeutralButton("Open settings") { _, _ ->
                 startActivity(Intent(requireContext(), com.jarvis.assistant.ui.settings.ApiConnectionActivity::class.java))
@@ -886,7 +883,7 @@ class ChatFragment : Fragment() {
                                 .setAction("Retry") {
                                     when (val o = providerEngine.retry(state.turnId)) {
                                         is SendOutcome.Blocked -> showBlocked(o.reason)
-                                        SendOutcome.NotActive -> Toast.makeText(requireContext(), "No custom provider is active.", Toast.LENGTH_LONG).show()
+                                        SendOutcome.NotActive -> Toast.makeText(requireContext(), "No API provider or Gemini key is configured for DeepSeek Harness.", Toast.LENGTH_LONG).show()
                                         else -> Unit
                                     }
                                 }
@@ -1012,59 +1009,7 @@ class ChatFragment : Fragment() {
             }
             return
         }
-        if (customProviderActive()) {
-            sendViaProvider(text)
-            return
-        }
-        val document = selectedDocument
-        if (document != null) {
-            val prompt = text.ifBlank { "Analyze this file and explain what it contains. Highlight key points and any issues." }
-            binding.etMessageInput.text?.clear()
-            setSendEnabled(false)
-            binding.btnStopChat.visibility = View.VISIBLE
-            setChatStatus("● ANALYZING", ChatStatusTone.ACTIVE)
-            Toast.makeText(requireContext(), "JARVIS is analyzing ${document.name}…", Toast.LENGTH_LONG).show()
-            fileAnalysisJob = viewLifecycleOwner.lifecycleScope.launch {
-                try {
-                    val key = (requireActivity().application as JarvisApp).preferences.apiKey
-                    val answer = DocumentAnalysisClient.analyze(requireContext(), document, prompt, key)
-                    JarvisApp.instance.chatRepository.addTurn("📎 ${document.name}\n$prompt", answer, document.savedPath, document.name, document.mimeType)
-                    selectedDocument = null
-                    if (_binding != null) { updateAttachmentPreview(); binding.etMessageInput.hint = workModeHint() }
-                } catch (error: kotlinx.coroutines.CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    val message = "I couldn't analyze ${document.name}. ${error.message ?: "Please check your Gemini API key, connection, and file format."} Your attachment remains selected so you can retry or choose another file."
-                    JarvisApp.instance.chatRepository.addTurn("📎 ${document.name}\n$prompt", message, document.savedPath, document.name, document.mimeType)
-                } finally {
-                    fileAnalysisJob = null
-                    if (_binding != null) {
-                        setSendEnabled(true)
-                        binding.btnStopChat.visibility = View.GONE
-                        setChatStatus("● READY", ChatStatusTone.READY)
-                    }
-                }
-            }
-            return
-        }
-
-        if (text.isBlank()) return
-        val forceGemini = selectedChatMode == "gemini"
-        if (forceGemini && JarvisApp.instance.preferences.apiKey.isBlank()) {
-            Toast.makeText(requireContext(), "Add your Gemini API key in Settings before choosing Gemini mode.", Toast.LENGTH_LONG).show()
-            return
-        }
-        try {
-            if (!JarvisConversationService.isServiceRunning()) JarvisConversationService.startTextChatSession(requireContext().applicationContext)
-            JarvisConversationService.sendTextMessage(text)
-        } catch (e: Exception) {
-            Toast.makeText(requireContext(), "Couldn't start the chat service: ${e.message ?: e.javaClass.simpleName}. Please try again.", Toast.LENGTH_LONG).show()
-            return
-        }
-        binding.etMessageInput.text?.clear()
-        setSendEnabled(false)
-        binding.btnStopChat.visibility = View.VISIBLE
-        setChatStatus("● THINKING", ChatStatusTone.ACTIVE)
+        sendViaProvider(text)
     }
 
     private fun setPrompt(prompt: String) {

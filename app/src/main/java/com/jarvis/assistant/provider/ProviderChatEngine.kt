@@ -89,7 +89,11 @@ class ProviderChatEngine(
     /** Remembers the progress of each job so Retry or "continue" resumes it instead of starting again. Null keeps the old behaviour. */
     private val journal: WorkJournalStore? = null,
     /** The mode picked in the ChatBox (Ask, Debug, Code or Develop). Null means Develop, the original behaviour. */
-    private val modeProvider: (() -> ChatWorkMode)? = null
+    private val modeProvider: (() -> ChatWorkMode)? = null,
+    /** Permanent DSH headless execution engine. When supplied, all ChatBox turns execute via `dsh --profile headless`. */
+    private val dshExecutor: com.jarvis.assistant.dsh.DshChatExecutor? = null,
+    /** Built-in provider resolution used when no custom provider profile is active. */
+    private val builtinProviderFallback: (() -> ChatResolution)? = null
 ) {
     /** Short live status lines while tools run ("Using web_search…"). */
     private val _activity = MutableSharedFlow<String>(extraBufferCapacity = 32)
@@ -117,10 +121,18 @@ class ProviderChatEngine(
     /** Text actually sent for a turn when it differs from what is displayed (an attached document's contents). */
     private val sentText = ConcurrentHashMap<String, String>()
     private val sentAttachments = ConcurrentHashMap<String, List<ChatAttachment>>()
+    private val sentAttachmentRefs = ConcurrentHashMap<String, AttachmentRef>()
     private val failedTurns = ConcurrentHashMap.newKeySet<String>()
     private val turnCategory = ConcurrentHashMap<String, WorkCategory>()
     /** The mode each turn was asked in, so a Retry or a resume keeps working the same way. */
     private val turnMode = ConcurrentHashMap<String, ChatWorkMode>()
+
+    private fun resolveEffectiveChat(category: WorkCategory, allowDefaultFallback: Boolean = false): ChatResolution {
+        val primary = config.resolveChat(category)
+        val afterCategory = if (primary is ChatResolution.NotActive && allowDefaultFallback) config.resolveChat() else primary
+        if (afterCategory !is ChatResolution.NotActive) return afterCategory
+        return builtinProviderFallback?.invoke() ?: ChatResolution.NotActive
+    }
 
     /**
      * Busy means an answer is still being produced. It follows the published state, not the coroutine: the job
@@ -155,8 +167,7 @@ class ProviderChatEngine(
                 ChatWorkMode.DEBUG, ChatWorkMode.CODE -> WorkCategory.CODING
                 ChatWorkMode.DEVELOP -> WorkClassifier.classify(displayText, attachments, hasDocument = attachmentRef != null || sendText != displayText)
             }
-            val res = config.resolveChat(category)
-            val resolved = if (res is ChatResolution.NotActive && categoryOverride != null) config.resolveChat() else res
+            val resolved = resolveEffectiveChat(category, allowDefaultFallback = categoryOverride != null)
             val provider = when (resolved) {
                 ChatResolution.NotActive -> return SendOutcome.NotActive
                 is ChatResolution.Blocked -> return SendOutcome.Blocked("${resolved.providerName}: ${resolved.reason}")
@@ -168,16 +179,17 @@ class ProviderChatEngine(
             turnMode[id] = workMode
             if (sendText != displayText) sentText[id] = sendText
             if (attachments.isNotEmpty()) sentAttachments[id] = attachments
+            if (attachmentRef != null) sentAttachmentRefs[id] = attachmentRef
             if (resumable != null) {
                 val carried = journal?.adopt(resumable.turnId, id)
                 if (carried != null) {
                     turnMode[id] = turnMode[resumable.turnId] ?: workMode
-                    launch(id, provider, WorkJournalStore.brief(carried, continueExtra.orEmpty()), attachments, resume = carried)
+                    launch(id, provider, WorkJournalStore.brief(carried, continueExtra.orEmpty()), attachments, attachmentRef, resume = carried)
                     return SendOutcome.Started(id, provider.label)
                 }
             }
             journal?.begin(id, sendText)
-            launch(id, provider, sendText, attachments)
+            launch(id, provider, sendText, attachments, attachmentRef)
             return SendOutcome.Started(id, provider.label)
         }
     }
@@ -194,7 +206,7 @@ class ProviderChatEngine(
             if (isBusy) return SendOutcome.Busy
             val store0 = journal ?: return SendOutcome.Blocked("There is no unfinished ChatBox work to continue.")
             val old = store0.latestResumable() ?: return SendOutcome.Blocked("There is no unfinished ChatBox work to continue.")
-            val provider = when (val r = config.resolveChat(WorkCategory.CODING)) {
+            val provider = when (val r = resolveEffectiveChat(WorkCategory.CODING)) {
                 ChatResolution.NotActive -> return SendOutcome.NotActive
                 is ChatResolution.Blocked -> return SendOutcome.Blocked("${r.providerName}: ${r.reason}")
                 is ChatResolution.Ready -> r.provider
@@ -203,7 +215,7 @@ class ProviderChatEngine(
             turnCategory[id] = WorkCategory.CODING
             turnMode[id] = turnMode[old.turnId] ?: ChatWorkMode.DEVELOP
             val carried = store0.adopt(old.turnId, id) ?: return SendOutcome.Blocked("There is no unfinished ChatBox work to continue.")
-            launch(id, provider, WorkJournalStore.brief(carried, extra), emptyList(), resume = carried)
+            launch(id, provider, WorkJournalStore.brief(carried, extra), emptyList(), null, resume = carried)
             return SendOutcome.Started(id, provider.label)
         }
     }
@@ -213,13 +225,14 @@ class ProviderChatEngine(
         synchronized(lock) {
             if (isBusy) return SendOutcome.Busy
             if (turnId !in failedTurns) return SendOutcome.Blocked("That message isn't waiting for a retry.")
-            val provider = when (val r = config.resolveChat(turnCategory[turnId] ?: WorkCategory.CHAT)) {
+            val provider = when (val r = resolveEffectiveChat(turnCategory[turnId] ?: WorkCategory.CHAT)) {
                 ChatResolution.NotActive -> return SendOutcome.NotActive
                 is ChatResolution.Blocked -> return SendOutcome.Blocked("${r.providerName}: ${r.reason}")
                 is ChatResolution.Ready -> r.provider
             }
             val display = store.userText(turnId) ?: return SendOutcome.Blocked("That message is no longer in the chat.")
             val attachments = sentAttachments[turnId].orEmpty()
+            val attachmentRef = sentAttachmentRefs[turnId]
             if (attachments.isEmpty() && display.startsWith("📎") && !sentText.containsKey(turnId)) {
                 return SendOutcome.Blocked("Attach the file again to retry this message.")
             }
@@ -229,10 +242,10 @@ class ProviderChatEngine(
             val carried = journal?.resumable(turnId)
             if (carried != null) {
                 // Same job, same files: the model is told what is already done and carries on from the last line.
-                launch(turnId, provider, WorkJournalStore.brief(carried), attachments, resume = carried)
+                launch(turnId, provider, WorkJournalStore.brief(carried), attachments, attachmentRef, resume = carried)
             } else {
                 journal?.begin(turnId, sentText[turnId] ?: display)
-                launch(turnId, provider, sentText[turnId] ?: display, attachments)
+                launch(turnId, provider, sentText[turnId] ?: display, attachments, attachmentRef)
             }
             return SendOutcome.Started(turnId, provider.label)
         }
@@ -255,7 +268,7 @@ class ProviderChatEngine(
         return null
     }
 
-    private fun launch(id: String, provider: ResolvedProvider, text: String, attachments: List<ChatAttachment>, resume: WorkJournal? = null) {
+    private fun launch(id: String, provider: ResolvedProvider, text: String, attachments: List<ChatAttachment>, attachmentRef: AttachmentRef? = null, resume: WorkJournal? = null) {
         _state.value = EngineState.Streaming(id, provider.label)
         journal?.running(id)
         build.begin(id, provider.label, provider.modelId)
@@ -311,6 +324,68 @@ class ProviderChatEngine(
                         )
                     }
                     try {
+                        if (dshExecutor != null) {
+                            val dshRes = dshExecutor.execute(
+                                provider = active,
+                                mode = mode,
+                                systemPrompt = sys0 + modeText,
+                                messages = messages,
+                                attachmentRef = attachmentRef,
+                                resume = resume,
+                                callbacks = com.jarvis.assistant.dsh.DshChatCallbacks(
+                                    onRequestSent = { build.requestSent() },
+                                    onActivity = { line -> _activity.tryEmit(line) },
+                                    onStep = { step ->
+                                        if (!step.isWriting) journal?.recordStep(id, step)
+                                        build.toolStep(step.toolName, step.target, step.isWriting)
+                                        turnWork.onStep(id, step)
+                                        val pct = minOf(95, 15 + ((step.round - 1) * 15) + (if (executedBlocks.isEmpty()) 10 else 18))
+                                        val nextPct = if (!step.isWriting) minOf(98, pct + 8) else pct
+                                        _workProgress.value = LiveWorkProgress(
+                                            isWorking = true,
+                                            percent = nextPct,
+                                            actionText = step.toolName,
+                                            target = step.target
+                                        )
+                                        turnWork.setProgress(id, nextPct)
+                                        if (step.codeOrOutput.isNotBlank() && mode != ChatWorkMode.ASK && (step.toolName in listOf("write", "edit", "bash", "web_fetch", "read", "grep", "glob", "write_file", "append_file", "terminal_run", "edit_file", "search_web", "web_search", "read_file"))) {
+                                            val fence = "```${step.language}:${step.target}\n${step.codeOrOutput}\n```"
+                                            val key = if (step.toolName == "bash" || step.toolName == "terminal_run" || step.toolName == "append_file") "${step.target} (#${step.round})" else step.target
+                                            executedBlocks[key] = fence
+                                            if (!step.isWriting) journal?.recordBlocks(id, executedBlocks)
+                                            val liveText = shownSoFar(partial, executedBlocks)
+                                            if (liveText.isNotBlank()) store.updatePartial(id, shown(liveText))
+                                        }
+                                    },
+                                    onPartialText = { streamed ->
+                                        if (partial.isEmpty()) build.generating()
+                                        partial.setLength(0)
+                                        partial.append(streamed)
+                                        val now = System.nanoTime() / 1_000_000L
+                                        if (now - lastUi >= uiThrottleMs) {
+                                            lastUi = now
+                                            store.updatePartial(id, shown(shownSoFar(partial, executedBlocks)))
+                                        }
+                                    },
+                                    onUsage = { used ->
+                                        usageRecorded = true
+                                        ChatTokenLedger.record(used)
+                                    }
+                                )
+                            )
+                            val blocksText = executedBlocks.values.joinToString("\n\n")
+                            partial.setLength(0)
+                            if (blocksText.isNotBlank()) {
+                                partial.append(blocksText)
+                                if (dshRes.text.isNotBlank()) partial.append("\n\n").append(dshRes.text.trim())
+                            } else {
+                                partial.append(dshRes.text)
+                            }
+                            lease?.let { pool?.reportSuccess(it.keyId) }
+                            _workProgress.value = LiveWorkProgress(isWorking = false, percent = 100, actionText = "Done")
+                            journal?.finished(id)
+                            break
+                        }
                         var toolLoopFailed = false
                         if (backend != null) {
                             try {

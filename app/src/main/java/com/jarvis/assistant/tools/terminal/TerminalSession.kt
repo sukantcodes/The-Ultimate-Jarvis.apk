@@ -95,6 +95,8 @@ class TerminalSession(
     /** Where a Termux command ended last (an absolute path inside Termux), or null before the first one. */
     @Volatile private var remoteCwd: String? = null
 
+    fun currentRemoteCwd(): String? = remoteCwd
+
     fun relativeCwd(): String = if (backend.isRemote) {
         remoteCwd?.replace(Regex("^/data/data/com\\.termux/files/home"), "~") ?: "~/jarvis-workspace"
     } else workspace.relative(cwd).ifEmpty { "." }
