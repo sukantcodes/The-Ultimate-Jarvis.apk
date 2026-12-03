@@ -399,6 +399,8 @@ class ProviderChatEngine(
                                             onStep = { step ->
                                                 lastProgressAt.set(System.currentTimeMillis())
                                                 if (!step.isWriting) {
+                                                    // Counted as each tool finishes, so a later error never replays work already done.
+                                                    toolsRan++
                                                     journal?.recordStep(id, step)
                                                     if (!step.failed && step.toolName in FILE_WRITE_TOOLS && step.target.isNotBlank()) {
                                                         touchedFiles.add(step.target)
@@ -457,16 +459,16 @@ class ProviderChatEngine(
 
                                 val effectiveStop = softStopReason.get() ?: res?.stoppedEarly
                                 if (res != null) {
-                                    toolsRan += res.toolCalls
                                     collectedToolArtifacts.addAll(res.artifacts)
                                 }
                                 val blocksText = executedBlocks.values.joinToString("\n\n")
                                 val responseText = res?.text.orEmpty().trim()
                                 if (blocksText.isNotBlank()) {
                                     partial.append(blocksText)
-                                    if (responseText.isNotBlank()) {
-                                        partial.append("\n\n").append(responseText)
+                                    val closing = responseText.ifBlank {
+                                        LocalTaskIntelligence.fallbackSummary(touchedFiles.toList(), collectedToolArtifacts, effectiveStop)
                                     }
+                                    partial.append("\n\n").append(closing)
                                 } else {
                                     partial.append(res?.text.orEmpty())
                                 }
@@ -667,7 +669,8 @@ class ProviderChatEngine(
                 partial.append("\n\n✅ Preview live at $url (hosted on localhost" + (if (opened) " and opened in Chrome browser" else "") + ")")
             }
         } catch (e: Exception) {
-            android.util.Log.e("ProviderChatEngine", "Auto-hosting preview failed", e)
+            // The log call itself must never fail a finished turn (it is not available in plain JVM tests).
+            runCatching { android.util.Log.e("ProviderChatEngine", "Auto-hosting preview failed", e) }
         }
     }
 

@@ -344,7 +344,8 @@ class OpenAiToolLoop @JvmOverloads constructor(
             msg.get("tool_calls")?.let { add("tool_calls", it) }
             msg.get("function_call")?.let { add("function_call", it) }
         })
-        if (effectiveContent.isBlank() && calls.isEmpty()) throw ProviderException(ProviderErrors.invalidResponse("The model returned an empty answer."))
+        // Silence is only an error as the very first answer. After tools have run it just means the model is done.
+        if (effectiveContent.isBlank() && calls.isEmpty() && results.isEmpty()) throw ProviderException(ProviderErrors.invalidResponse("The model returned an empty answer."))
         val cutOff = root.getAsJsonArrayOrNull("choices")?.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject?.stringOrNull("finish_reason") == "length"
         return Round(effectiveContent, calls, st, truncated = cutOff)
     }
@@ -467,7 +468,7 @@ class GeminiToolLoop @JvmOverloads constructor(
             }
         }
         val calls = ToolSchemas.parseGeminiCalls(fcs, "gemini-chat")
-        if (text.isBlank() && calls.isEmpty()) throw ProviderException(ProviderErrors.invalidResponse("The model returned no answer (it may have been blocked)."))
+        if (text.isBlank() && calls.isEmpty() && results.isEmpty()) throw ProviderException(ProviderErrors.invalidResponse("The model returned no answer (it may have been blocked)."))
         // Keep the model's own turn (including its function calls) in the conversation.
         content?.let { st.contents.add(it) }
         val cutOff = root.getAsJsonArrayOrNull("candidates")?.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject?.stringOrNull("finishReason") == "MAX_TOKENS"
