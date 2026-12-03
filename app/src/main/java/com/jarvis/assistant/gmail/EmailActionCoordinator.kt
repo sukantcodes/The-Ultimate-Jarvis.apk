@@ -2,6 +2,7 @@ package com.jarvis.assistant.gmail
 
 import android.content.Context
 import com.jarvis.assistant.JarvisApp
+import com.jarvis.assistant.artifacts.ArtifactDatabase
 import com.jarvis.assistant.artifacts.ChatFileArtifact
 import com.jarvis.assistant.artifacts.EmailActionStatus
 import com.jarvis.assistant.artifacts.EmailReplyAction

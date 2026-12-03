@@ -2,7 +2,7 @@ package com.jarvis.assistant.gmail
 
 import android.content.Context
 import com.google.gson.JsonObject
-import com.jarvis.assistant.tools.Permissions
+import com.jarvis.assistant.tools.PermissionPolicy
 import com.jarvis.assistant.tools.Risk
 import com.jarvis.assistant.tools.Tool
 import com.jarvis.assistant.tools.ToolArtifact
@@ -40,7 +40,7 @@ class GmailBackgroundTool(
                 ToolParam("page_token", "string", "Optional pagination token from a previous search_gmail result.")
             ),
             risk = Risk.NETWORK,
-            group = Permissions.GMAIL_GROUP
+            group = PermissionPolicy.GMAIL_GROUP
         )
 
         override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {
@@ -88,7 +88,7 @@ class GmailBackgroundTool(
                 ToolParam("max_messages", "integer", "Max messages from the thread to include (default 15).")
             ),
             risk = Risk.NETWORK,
-            group = Permissions.GMAIL_GROUP
+            group = PermissionPolicy.GMAIL_GROUP
         )
 
         override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {
@@ -146,7 +146,7 @@ class GmailBackgroundTool(
                 ToolParam("explicit_send_confirmed", "boolean", "Set true ONLY when the user explicitly instructed to send the email immediately.")
             ),
             risk = Risk.WRITE,
-            group = Permissions.GMAIL_GROUP
+            group = PermissionPolicy.GMAIL_GROUP
         )
 
         override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {
@@ -239,7 +239,7 @@ class GmailBackgroundTool(
                 ToolParam("references", "string", "Optional RFC 2822 References header.")
             ),
             risk = Risk.WRITE,
-            group = Permissions.GMAIL_GROUP
+            group = PermissionPolicy.GMAIL_GROUP
         )
 
         override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {
@@ -280,7 +280,7 @@ class GmailBackgroundTool(
                 ToolParam("remove_labels", "array", "Label IDs to remove (e.g. UNREAD, INBOX).")
             ),
             risk = Risk.WRITE,
-            group = Permissions.GMAIL_GROUP
+            group = PermissionPolicy.GMAIL_GROUP
         )
 
         override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {
@@ -315,7 +315,7 @@ class GmailBackgroundTool(
                 ToolParam("file_name", "string", "Optional output PDF filename ending in .pdf.")
             ),
             risk = Risk.WRITE,
-            group = Permissions.GMAIL_GROUP
+            group = PermissionPolicy.GMAIL_GROUP
         )
 
         override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {

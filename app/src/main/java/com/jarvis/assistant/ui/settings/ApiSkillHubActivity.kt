@@ -33,6 +33,7 @@ import com.jarvis.assistant.network.ApiKeyValidator
 import com.jarvis.assistant.provider.HttpBody
 import com.jarvis.assistant.provider.HttpRequestSpec
 import com.jarvis.assistant.provider.ProviderRuntime
+import com.jarvis.assistant.provider.Route
 import com.jarvis.assistant.provider.WorkCategory
 import com.jarvis.assistant.tools.ToolRuntime
 import com.jarvis.assistant.tools.web.ConfigurableSearchProvider
@@ -260,8 +261,12 @@ class ApiSkillHubActivity : SettingsScreenActivity() {
             ) { index ->
                 val chosen = models[index]
                 storage.selectedIntelligenceModel = chosen.id
-                // Sync built-in routing cleanly when user picks an intelligence model
-                ProviderRuntime.routing(applicationContext).set(WorkCategory.CHAT, null, chosen.id)
+                // Sync built-in Gemini routing when not actively overridden by a custom provider
+                val routing = ProviderRuntime.routing(applicationContext)
+                val existing = routing.get(WorkCategory.CHAT)
+                if (existing == null || existing.isGemini) {
+                    routing.set(WorkCategory.CHAT, Route(Route.GEMINI, chosen.id))
+                }
                 refreshGeminiState()
                 toast("Selected ${chosen.displayName}")
             }
