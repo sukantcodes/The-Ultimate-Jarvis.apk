@@ -50,6 +50,8 @@ class GmailAuditPdfAndSchedulerTest {
 
     @Before
     fun setUp() {
+        EmailActionCoordinator.drainStagedForCurrentTurn()
+        EmailActionCoordinator.activeUserInstructionText = null
         queue.clear()
         gmailServer = MockWebServer().apply {
             dispatcher = object : Dispatcher() {

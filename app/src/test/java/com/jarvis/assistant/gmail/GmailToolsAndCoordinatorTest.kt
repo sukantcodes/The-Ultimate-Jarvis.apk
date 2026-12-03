@@ -55,6 +55,8 @@ class GmailToolsAndCoordinatorTest {
 
     @Before
     fun setUp() {
+        EmailActionCoordinator.drainStagedForCurrentTurn()
+        EmailActionCoordinator.activeUserInstructionText = null
         queue.clear()
         server = MockWebServer().apply {
             dispatcher = object : Dispatcher() {

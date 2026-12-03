@@ -337,6 +337,7 @@ class ProviderChatEngine(
                     }.getOrNull()
                 } else null
                 val collectedToolArtifacts = ArrayList<com.jarvis.assistant.tools.ToolArtifact>()
+                com.jarvis.assistant.gmail.EmailActionCoordinator.drainStagedForCurrentTurn()
                 com.jarvis.assistant.gmail.EmailActionCoordinator.activeUserInstructionText = text
                 var toolsRan = 0
                 while (true) {

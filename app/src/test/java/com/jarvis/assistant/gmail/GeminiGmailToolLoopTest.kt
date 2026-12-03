@@ -70,6 +70,8 @@ class GeminiGmailToolLoopTest {
 
     @Before
     fun setUp() {
+        EmailActionCoordinator.drainStagedForCurrentTurn()
+        EmailActionCoordinator.activeUserInstructionText = null
         queue.clear()
         gmailServer = MockWebServer().apply {
             dispatcher = object : Dispatcher() {
