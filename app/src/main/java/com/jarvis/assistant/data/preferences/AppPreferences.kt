@@ -419,7 +419,7 @@ class AppPreferences(context: Context) {
 
     var orbAnimation: String
         get() {
-            val valid = listOf("default", "alpha_orb", "eleptical_orb", "aurora_orb", "iron_man_head", "full_human", "quantum_core", "siri_glow", "crystal_orb")
+            val valid = listOf("default", "alpha_orb", "eleptical_orb", "aurora_orb", "iron_man_head", "full_human", "quantum_core", "siri_glow", "crystal_orb", "ultron_orb")
             val stored = prefs.getString(KEY_ORB_ANIMATION, DEFAULT_ORB) ?: DEFAULT_ORB
             if (!prefs.getBoolean(KEY_ORB_ELEPTICAL_MIGRATED, false)) {
                 prefs.edit().apply {

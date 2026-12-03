@@ -11,7 +11,7 @@ import java.util.Locale
 object AppSettingsCatalog {
     private val HEX = Regex("^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$")
 
-    val ORB_STYLES = listOf("default", "alpha_orb", "eleptical_orb", "aurora_orb", "iron_man_head", "full_human", "quantum_core", "siri_glow", "crystal_orb")
+    val ORB_STYLES = listOf("default", "alpha_orb", "eleptical_orb", "aurora_orb", "iron_man_head", "full_human", "quantum_core", "siri_glow", "crystal_orb", "ultron_orb")
     val OVERLAY_AVATARS = listOf("alien", "blob", "cat", "circle", "cloud", "droid", "drop", "flower", "ghost", "hexagon", "mech", "pebble", "pill", "puddle", "square", "star", "triangle")
 
     fun build(p: AppPreferences): List<SettingDef> {

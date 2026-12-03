@@ -42,6 +42,7 @@ class HomeFragment : Fragment() {
     private var isPageLoaded = false
     private var loadedAuroraOrb = false
     private var loadedCrystalOrb = false
+    private var loadedUltronOrb = false
     private var loadedElepticalOrb = false
     private var loadedAlphaOrb = false
     private var pendingOrbState: String? = null
@@ -306,8 +307,8 @@ class HomeFragment : Fragment() {
                     val state = pendingOrbState ?: when (viewModel.conversationState.value) {
                         ConversationState.LISTENING -> "listening"
                         ConversationState.SPEAKING -> "speaking"
-                        ConversationState.THINKING -> if ((loadedElepticalOrb || loadedAlphaOrb) && taskActive) "working" else "thinking"
-                        ConversationState.IDLE -> if ((loadedElepticalOrb || loadedAlphaOrb) && taskActive) "working" else "idle"
+                        ConversationState.THINKING -> if ((loadedElepticalOrb || loadedAlphaOrb || loadedUltronOrb) && taskActive) "working" else "thinking"
+                        ConversationState.IDLE -> if ((loadedElepticalOrb || loadedAlphaOrb || loadedUltronOrb) && taskActive) "working" else "idle"
                     }
                     setOrbState(state)
                     maybePlayOrbGreeting()
@@ -358,6 +359,8 @@ class HomeFragment : Fragment() {
         val wantsEleptical = style == "eleptical_orb"
         val wantsAlpha = style == "alpha_orb"
         val wantsCrystal = style == "crystal_orb"
+        val wantsUltron = style == "ultron_orb"
+        loadedUltronOrb = wantsUltron
         loadedAuroraOrb = wantsAurora
         loadedElepticalOrb = wantsEleptical
         loadedAlphaOrb = wantsAlpha
@@ -368,6 +371,7 @@ class HomeFragment : Fragment() {
             when {
                 wantsAurora -> "file:///android_asset/aurora_orb.html?hud=0&state=idle"
                 wantsCrystal -> "file:///android_asset/crystal_orb.html"
+                wantsUltron -> "file:///android_asset/ultron_orb.html?webview=1&transparent=1&hud=0"
                 wantsAlpha -> "file:///android_asset/alpha_orb.html?webview=1&transparent=1&skipIntro=1"
                 // "first=1" starts on the amoeba so the greeting can be played the moment Home is really on screen.
                 wantsEleptical -> "file:///android_asset/eleptical_orb.html" + (if (preferences.orbGreetingShown) "" else "?first=1")
@@ -398,7 +402,7 @@ class HomeFragment : Fragment() {
         binding.orbHaloRing.scaleY = size
         // The Elliptical Orb paints its own elliptical halo inside the page; the round native halo
         // behind it would double the glow and not match its shape.
-        binding.orbHaloRing.alpha = if (style == "eleptical_orb" || style == "alpha_orb" || style == "crystal_orb") 0f else (glow / 1.5f).coerceIn(0f, 1f)
+        binding.orbHaloRing.alpha = if (style == "eleptical_orb" || style == "alpha_orb" || style == "crystal_orb" || style == "ultron_orb") 0f else (glow / 1.5f).coerceIn(0f, 1f)
         if (isPageLoaded) {
             activity?.runOnUiThread {
                 if (_binding != null) {
@@ -423,11 +427,12 @@ class HomeFragment : Fragment() {
         val wantsEleptical = style == "eleptical_orb"
         val wantsAlpha = style == "alpha_orb"
         val wantsCrystal = style == "crystal_orb"
-        if (wantsAurora != loadedAuroraOrb || wantsEleptical != loadedElepticalOrb || wantsAlpha != loadedAlphaOrb || wantsCrystal != loadedCrystalOrb) {
+        val wantsUltron = style == "ultron_orb"
+        if (wantsUltron != loadedUltronOrb || wantsAurora != loadedAuroraOrb || wantsEleptical != loadedElepticalOrb || wantsAlpha != loadedAlphaOrb || wantsCrystal != loadedCrystalOrb) {
             loadOrbPage(style)
             return
         }
-        if (!isPageLoaded || wantsAurora || wantsEleptical || wantsAlpha || wantsCrystal) return
+        if (!isPageLoaded || wantsAurora || wantsEleptical || wantsAlpha || wantsCrystal || wantsUltron) return
         val safeStyle = style.filter { it.isLetterOrDigit() || it == '_' }
         activity?.runOnUiThread {
             if (_binding == null || !isAdded) return@runOnUiThread
@@ -449,7 +454,7 @@ class HomeFragment : Fragment() {
         if (!isPageLoaded || loadedAuroraOrb) return
         activity?.runOnUiThread {
             if (_binding == null) return@runOnUiThread
-            if (loadedElepticalOrb || loadedAlphaOrb || loadedCrystalOrb) {
+            if (loadedElepticalOrb || loadedAlphaOrb || loadedCrystalOrb || loadedUltronOrb) {
                 // Exact light/dark flag + the app's two accent colours (custom themes included).
                 val (isLight, first, second) = com.jarvis.assistant.util.ThemeManager.getOrbThemeSpec(themeKey)
                 binding.orbWebView.evaluateJavascript(
@@ -835,8 +840,8 @@ class HomeFragment : Fragment() {
                                 }
                                 ConversationState.THINKING -> {
                                     val taskActive = com.jarvis.assistant.automation.agent.AgentTaskEngine.taskState.value != null
-                                    setOrbState(if ((loadedElepticalOrb || loadedAlphaOrb) && taskActive) "working" else "thinking")
-                                    binding.tvListeningStatus.text = if ((loadedElepticalOrb || loadedAlphaOrb) && taskActive) "WORKING..." else "THINKING..."
+                                    setOrbState(if ((loadedElepticalOrb || loadedAlphaOrb || loadedUltronOrb) && taskActive) "working" else "thinking")
+                                    binding.tvListeningStatus.text = if ((loadedElepticalOrb || loadedAlphaOrb || loadedUltronOrb) && taskActive) "WORKING..." else "THINKING..."
                                     binding.tvListeningStatus.setTextColor(Color.parseColor("#F59E0B"))
                                     binding.tvHoldHint.text = "Processing request..."
                                     binding.dotStatusGlow.backgroundTintList = ColorStateList.valueOf(
@@ -845,8 +850,8 @@ class HomeFragment : Fragment() {
                                 }
                                 ConversationState.IDLE -> {
                                     val taskActive = com.jarvis.assistant.automation.agent.AgentTaskEngine.taskState.value != null
-                                    setOrbState(if ((loadedElepticalOrb || loadedAlphaOrb) && taskActive) "working" else "idle")
-                                    binding.tvListeningStatus.text = if ((loadedElepticalOrb || loadedAlphaOrb) && taskActive) "WORKING..." else "MIC ON • READY"
+                                    setOrbState(if ((loadedElepticalOrb || loadedAlphaOrb || loadedUltronOrb) && taskActive) "working" else "idle")
+                                    binding.tvListeningStatus.text = if ((loadedElepticalOrb || loadedAlphaOrb || loadedUltronOrb) && taskActive) "WORKING..." else "MIC ON • READY"
                                     binding.tvListeningStatus.setTextColor(Color.parseColor("#10B981"))
                                     binding.tvHoldHint.text = "Tap to mute • Hold to power off"
                                     binding.dotStatusGlow.backgroundTintList = ColorStateList.valueOf(
@@ -1066,6 +1071,7 @@ class HomeFragment : Fragment() {
         isPageLoaded = false
         loadedAuroraOrb = false
         loadedCrystalOrb = false
+        loadedUltronOrb = false
         loadedElepticalOrb = false
         _binding = null
     }

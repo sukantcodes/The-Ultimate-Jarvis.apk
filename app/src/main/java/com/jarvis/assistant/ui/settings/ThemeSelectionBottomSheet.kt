@@ -134,6 +134,7 @@ class ThemeSelectionBottomSheet : BottomSheetDialogFragment() {
         binding.btnOrbEleptical.setOnClickListener { selectOrb("eleptical_orb", "Eleptical Orb", it) }
         binding.btnOrbAurora.setOnClickListener { selectOrb("aurora_orb", "Aurora Orb", it) }
         binding.btnOrbCrystal.setOnClickListener { selectOrb("crystal_orb", "Crystal Orb", it) }
+        binding.btnOrbUltron.setOnClickListener { selectOrb("ultron_orb", "Ultron Orb", it) }
         binding.btnOrbIronMan.setOnClickListener { selectOrb("iron_man_head", "Iron Man 3D Helmet", it) }
         binding.btnOrbFullCharacter.setOnClickListener { selectOrb("full_human", "Full Human 3D Assistant", it) }
 
@@ -183,6 +184,7 @@ class ThemeSelectionBottomSheet : BottomSheetDialogFragment() {
             "eleptical_orb" to binding.btnOrbEleptical,
             "aurora_orb" to binding.btnOrbAurora,
             "crystal_orb" to binding.btnOrbCrystal,
+            "ultron_orb" to binding.btnOrbUltron,
             "iron_man_head" to binding.btnOrbIronMan,
             "full_human" to binding.btnOrbFullCharacter
         )
@@ -213,6 +215,7 @@ class ThemeSelectionBottomSheet : BottomSheetDialogFragment() {
             "alpha_orb" -> "Alpha ORB"
             "aurora_orb" -> "Aurora Orb"
             "crystal_orb" -> "Crystal Orb"
+            "ultron_orb" -> "Ultron Orb"
             "eleptical_orb" -> "Eleptical Orb"
             "iron_man_head" -> "Iron Man 3D Helmet"
             "full_human" -> "Full Human 3D Assistant"

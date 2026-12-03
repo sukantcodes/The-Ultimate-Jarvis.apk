@@ -118,6 +118,15 @@
                     android:layout_marginBottom="6dp" />
 
                 <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnOrbUltron"
+                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:text="🔴  Ultron Orb • Particle Plasma Core"
+                    android:textAllCaps="false"
+                    android:layout_marginBottom="6dp" />
+
+                <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnOrbIronMan"
                     style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                     android:layout_width="match_parent"
