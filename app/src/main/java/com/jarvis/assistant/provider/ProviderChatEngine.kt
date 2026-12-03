@@ -268,6 +268,18 @@ class ProviderChatEngine(
         return null
     }
 
+    /** Serves [serveDir] on localhost, opens it in Chrome (or any browser) and returns the line to show in the chat. */
+    private fun hostAndOpenPreview(serveDir: java.io.File): String? {
+        val app = com.jarvis.assistant.JarvisApp.instance
+        val runtime = com.jarvis.assistant.tools.ToolRuntime.get(app)
+        val server = runtime.servers.servers.start(serveDir.name.ifBlank { "preview" }, serveDir, false)
+        val url = server.url
+        val base = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        val opened = com.jarvis.assistant.util.ActivityLauncherHelper.startActivitySafely(app, android.content.Intent(base).setPackage("com.android.chrome")) ||
+            com.jarvis.assistant.util.ActivityLauncherHelper.startActivitySafely(app, base)
+        return "✅ Preview live at $url (hosted on localhost" + (if (opened) " and opened in Chrome browser" else "") + ")"
+    }
+
     private fun launch(id: String, provider: ResolvedProvider, text: String, attachments: List<ChatAttachment>, attachmentRef: AttachmentRef? = null, resume: WorkJournal? = null) {
         _state.value = EngineState.Streaming(id, provider.label)
         journal?.running(id)
@@ -381,9 +393,31 @@ class ProviderChatEngine(
                             } else {
                                 partial.append(dshRes.text)
                             }
+                            dshRes.stoppedEarly?.let {
+                                partial.append("\n\n").append(it).append(" Say \"continue\" to carry on from here.")
+                                journal?.interrupted(id, it)
+                            }
+                            // Open the preview only for finished web work (same rule as before DSH): never for work that stopped halfway.
+                            val dshHtml = mode == ChatWorkMode.DEVELOP && dshRes.stoppedEarly == null && (
+                                dshRes.touchedFiles.any { it.endsWith(".html", ignoreCase = true) } ||
+                                    executedBlocks.keys.any { it.endsWith(".html", ignoreCase = true) })
+                            if (dshHtml) {
+                                _activity.tryEmit("Opening your preview…")
+                                try {
+                                    val app = com.jarvis.assistant.JarvisApp.instance
+                                    val runtime = com.jarvis.assistant.tools.ToolRuntime.get(app)
+                                    val pulled = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        com.jarvis.assistant.dsh.DshPreviewPuller.pull(app, dshRes.workdir, 90, runtime.workspace.root)
+                                    }
+                                    val msg = if (pulled != null) hostAndOpenPreview(pulled) else null
+                                    if (msg != null) partial.append("\n\n").append(msg)
+                                } catch (e: Exception) {
+                                    android.util.Log.e("ProviderChatEngine", "DSH preview failed", e)
+                                }
+                            }
                             lease?.let { pool?.reportSuccess(it.keyId) }
                             _workProgress.value = LiveWorkProgress(isWorking = false, percent = 100, actionText = "Done")
-                            journal?.finished(id)
+                            if (dshRes.stoppedEarly == null) journal?.finished(id)
                             break
                         }
                         var toolLoopFailed = false
