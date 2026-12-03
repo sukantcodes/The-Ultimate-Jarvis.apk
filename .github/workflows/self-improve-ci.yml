@@ -65,7 +65,24 @@ jobs:
         with:
           packages: "platform-tools platforms;android-34 build-tools;34.0.0"
       - name: Compile and run every unit test
-        run: ./gradlew testDebugUnitTest assembleDebug --stacktrace
+        id: build
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          ./gradlew testDebugUnitTest assembleDebug --stacktrace 2>&1 | tee gradle.log
+      - name: Show what went wrong (compiler errors and failing tests)
+        if: steps.build.outcome == 'failure'
+        run: |
+          python3 - <<'PY'
+          import sys
+          sys.path.insert(0, ".")
+          from scripts.self_improve import build_errors
+          text = build_errors.summarize_files("gradle.log", "app/build/test-results")
+          print(text)
+          msg = text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+          print(f"::error title=Android build failed::{msg}")
+          PY
+          exit 1
       - name: Upload test reports on failure
         if: failure()
         uses: actions/upload-artifact@v4
