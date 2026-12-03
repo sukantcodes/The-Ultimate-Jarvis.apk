@@ -15,6 +15,15 @@ import kotlinx.coroutines.sync.withLock
 /** Result of checking the stored session against the server. */
 enum class SessionCheck { SIGNED_IN, SIGNED_OUT, EXPIRED, OFFLINE_KEPT }
 
+/** What happened when the in-app Google account picker was used. */
+sealed class GoogleSignInOutcome {
+    object SignedIn : GoogleSignInOutcome()
+    object Cancelled : GoogleSignInOutcome()
+    /** The picker is not set up or Supabase refused the token; the caller opens the browser sign-in instead. [reason] is for the on-screen note. */
+    data class Unavailable(val reason: String) : GoogleSignInOutcome()
+    data class Failed(val message: String) : GoogleSignInOutcome()
+}
+
 /**
  * Single entry point for account state. Guest mode is simply "no session + guest chosen": no Supabase
  * account is created for guests, and nothing a guest has stored is touched by signing in or out.
@@ -40,6 +49,8 @@ object AuthManager {
             store = SessionStore(context)
             com.jarvis.assistant.owner.DeviceTelemetry.init(context)
             _session.value = store.loadSession()
+            // An account signed in before Switch account existed joins the saved list.
+            _session.value?.let { store.upsertAccount(it) }
             syncAccountProfile(_session.value)
             initialised = true
             _session.value?.let { saved ->
@@ -90,6 +101,30 @@ object AuthManager {
         val token = validAccessToken()
         if (token is AuthResult.Failure) return token
         return client.updatePassword((token as AuthResult.Success).value, newPassword)
+    }
+
+    // ── Google, in-app account picker (Credential Manager + Supabase ID-token sign-in) ──────────
+
+    /** True when the in-app Google account picker can be tried: Supabase and a Google Web client ID are configured. */
+    fun canUseGoogleAccountPicker(context: Context): Boolean =
+        SupabaseConfig.isConfigured && GoogleNativeSignIn.webClientId(context).isNotBlank()
+
+    /** Shows Google's account picker inside the app and signs in with the account the user chooses. */
+    suspend fun signInWithGoogleAccountPicker(activity: android.app.Activity): GoogleSignInOutcome {
+        val webClientId = GoogleNativeSignIn.webClientId(activity)
+        if (!SupabaseConfig.isConfigured || webClientId.isBlank()) return GoogleSignInOutcome.Unavailable("not configured")
+        return when (val picked = GoogleNativeSignIn.requestIdToken(activity, webClientId)) {
+            GoogleNativeSignIn.Outcome.Cancelled -> GoogleSignInOutcome.Cancelled
+            is GoogleNativeSignIn.Outcome.Unavailable -> GoogleSignInOutcome.Unavailable(picked.reason)
+            is GoogleNativeSignIn.Outcome.Token -> {
+                when (val result = client.signInWithGoogleIdToken(picked.idToken, picked.rawNonce)) {
+                    is AuthResult.Success -> { adoptNewSignIn(result.value); GoogleSignInOutcome.SignedIn }
+                    is AuthResult.Failure ->
+                        if (result.error == AuthError.NETWORK) GoogleSignInOutcome.Failed(result.message)
+                        else GoogleSignInOutcome.Unavailable("Supabase refused the Google token (HTTP ${result.httpCode}): ${result.message}")
+                }
+            }
+        }
     }
 
     // ── Google (Supabase OAuth, PKCE, system browser) ───────────────────────────────────────────
@@ -184,6 +219,7 @@ object AuthManager {
 
     private fun expire(): SessionCheck {
         com.jarvis.assistant.owner.OwnerSession.clear()
+        _session.value?.userId?.let { store.removeAccount(it) }
         store.clearSession()
         _session.value = null
         clearAccountProfile()
@@ -196,11 +232,67 @@ object AuthManager {
         // Revoke any owner-dashboard access first (needs the still-valid account session), then drop it locally.
         com.jarvis.assistant.owner.OwnerDashboardClient.endSession()
         val current = _session.value
+        // Only this account leaves the device; other saved accounts stay available to switch to.
+        current?.let { store.removeAccount(it.userId) }
         store.clearSession()
         _session.value = null
         clearAccountProfile()
         store.guestChosen = false
         if (current != null) client.signOut(current.accessToken)
+    }
+
+    // ── Switch account ──────────────────────────────────────────────────────────────────────────
+
+    /** Every account signed in on this device, in the order they were added. The active one is [session]. */
+    fun savedAccounts(): List<AuthSession> = store.loadAccounts()
+
+    private val switchLock = Mutex()
+
+    /**
+     * Makes another saved account the active one without asking for its password again. If that account's
+     * sign-in has expired it is removed from the list and the caller is told to sign in to it again.
+     * The current account stays saved.
+     */
+    suspend fun switchAccount(userId: String): AuthResult<AuthSession> = switchLock.withLock {
+        val current = _session.value
+        if (current?.userId == userId) return@withLock AuthResult.Success(current)
+        val target = store.loadAccounts().firstOrNull { it.userId == userId }
+            ?: return@withLock AuthResult.Failure(
+                AuthError.SESSION_INVALID,
+                "That account isn't saved on this device any more. Please sign in to it again."
+            )
+
+        var next = target
+        if (target.isExpired(nowSec())) {
+            when (val refreshed = client.refresh(target.refreshToken)) {
+                is AuthResult.Success -> next = refreshed.value.copy(
+                    displayName = refreshed.value.displayName.ifBlank { target.displayName },
+                    avatarUrl = refreshed.value.avatarUrl.ifBlank { target.avatarUrl }
+                )
+                is AuthResult.Failure -> {
+                    if (refreshed.error == AuthError.SESSION_INVALID || refreshed.error == AuthError.INVALID_CREDENTIALS) {
+                        store.removeAccount(userId)
+                        return@withLock AuthResult.Failure(
+                            AuthError.SESSION_INVALID,
+                            "That account's sign-in expired. Please sign in to it again."
+                        )
+                    }
+                    // Offline or a server hiccup: stay on the current account.
+                    return@withLock refreshed
+                }
+            }
+        }
+
+        // Leave the current account cleanly: end owner-dashboard access (needs its still-valid session) and drop its profile.
+        com.jarvis.assistant.owner.OwnerDashboardClient.endSession()
+        com.jarvis.assistant.owner.OwnerSession.clear()
+        clearAccountProfile()
+        store.saveSession(next)
+        _session.value = next
+        store.upsertAccount(next)
+        syncAccountProfile(next)
+        com.jarvis.assistant.owner.DeviceTelemetry.onSignedIn()
+        AuthResult.Success(next)
     }
 
     private fun adopt(session: AuthSession) {
@@ -214,6 +306,7 @@ object AuthManager {
             }
         )
         store.saveSession(merged)
+        store.upsertAccount(merged)
         _session.value = merged
         syncAccountProfile(merged)
     }

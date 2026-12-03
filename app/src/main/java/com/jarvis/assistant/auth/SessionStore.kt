@@ -5,6 +5,8 @@ import android.content.SharedPreferences
 import android.util.Log
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Persists the Supabase session in EncryptedSharedPreferences (AES-256, Android Keystore master key).
@@ -54,6 +56,70 @@ internal class SessionStore(context: Context) {
             ?.putString(K_DISPLAY_NAME, session.displayName)
             ?.putString(K_AVATAR_URL, session.avatarUrl)
             ?.apply()
+    }
+
+    // ── Saved accounts (for Switch account) ─────────────────────────────────────────────────────
+    // Every account signed in on this device keeps its own session here, in the same encrypted store. The JSON is written
+    // by hand (not Gson reflection) so field names survive code shrinking and app updates.
+
+    private var memoryAccounts: List<AuthSession> = emptyList()
+
+    fun loadAccounts(): List<AuthSession> {
+        val prefs = secure ?: return memoryAccounts
+        val raw = prefs.getString(K_ACCOUNTS, null) ?: return emptyList()
+        return try {
+            val array = JSONArray(raw)
+            (0 until array.length()).mapNotNull { index -> array.optJSONObject(index)?.let(::sessionFromJson) }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    /** Adds the account, or updates its tokens in place so the list order stays stable. */
+    fun upsertAccount(session: AuthSession) {
+        if (session.userId.isBlank()) return
+        val current = loadAccounts()
+        val next = if (current.any { it.userId == session.userId }) {
+            current.map { if (it.userId == session.userId) session else it }
+        } else {
+            current + session
+        }
+        saveAccounts(next)
+    }
+
+    fun removeAccount(userId: String) {
+        if (userId.isBlank()) return
+        saveAccounts(loadAccounts().filter { it.userId != userId })
+    }
+
+    private fun saveAccounts(list: List<AuthSession>) {
+        memoryAccounts = list
+        secure?.edit()?.putString(K_ACCOUNTS, JSONArray().apply { list.forEach { put(sessionToJson(it)) } }.toString())?.apply()
+    }
+
+    private fun sessionToJson(session: AuthSession): JSONObject = JSONObject()
+        .put(K_ACCESS, session.accessToken)
+        .put(K_REFRESH, session.refreshToken)
+        .put(K_EXPIRES, session.expiresAtEpochSec)
+        .put(K_USER_ID, session.userId)
+        .put(K_EMAIL, session.email)
+        .put(K_DISPLAY_NAME, session.displayName)
+        .put(K_AVATAR_URL, session.avatarUrl)
+
+    private fun sessionFromJson(json: JSONObject): AuthSession? {
+        val access = json.optString(K_ACCESS)
+        val refresh = json.optString(K_REFRESH)
+        val userId = json.optString(K_USER_ID)
+        if (access.isBlank() || refresh.isBlank() || userId.isBlank()) return null
+        return AuthSession(
+            accessToken = access,
+            refreshToken = refresh,
+            expiresAtEpochSec = json.optLong(K_EXPIRES, 0L),
+            userId = userId,
+            email = json.optString(K_EMAIL),
+            displayName = json.optString(K_DISPLAY_NAME),
+            avatarUrl = json.optString(K_AVATAR_URL)
+        )
     }
 
     fun clearSession() {
@@ -107,5 +173,6 @@ internal class SessionStore(context: Context) {
         const val K_VERIFIER = "pkce_verifier_"
         const val K_GUEST = "guest_chosen"
         const val K_NOTICE = "pending_notice"
+        const val K_ACCOUNTS = "saved_accounts"
     }
 }

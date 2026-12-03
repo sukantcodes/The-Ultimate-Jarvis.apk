@@ -44,6 +44,10 @@ object LiquidTouch {
         installed = true
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
+                // Screens that own their backdrop/contrast (Kyraa or full-bleed atmospheric sky screens) manage their own palette and spring touch.
+                if (activity is com.jarvis.assistant.util.JarvisOwnsTheme ||
+                    activity is com.jarvis.assistant.util.JarvisAtmosphericScreen
+                ) return
                 attach(activity)
                 TextRoles.refreshNow(activity.window)
             }
@@ -93,8 +97,10 @@ object LiquidTouch {
     private fun attach(activity: Activity) = attachWindow(activity.window, activity)
 
     private fun attachWindow(window: Window, context: Context) {
-        // The Study Board's white page must stay completely clean: no touch ripples or glass effects drawn over it.
-        if (context is com.jarvis.assistant.ui.studyboard.StudyBoardActivity) return
+        // The Study Board's white page and full-bleed atmospheric sky screens handle their own contrast and spring touch.
+        if (context is com.jarvis.assistant.ui.studyboard.StudyBoardActivity ||
+            context is com.jarvis.assistant.util.JarvisAtmosphericScreen
+        ) return
         // Liquid glass off: no ripple layer and no bubble sheen anywhere (the dock bar has its own touch effects).
         if (GlassMode.plain()) { TextRoles.attachPlain(window); return }
         try {

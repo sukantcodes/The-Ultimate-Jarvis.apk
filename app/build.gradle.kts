@@ -22,6 +22,9 @@ val verificationEndpoint = configuredValue("JARVIS_VERIFICATION_ENDPOINT").orEmp
 // Never use a service_role / secret key here. If unset, the build still works and auth reports "not configured".
 val supabaseUrl = configuredValue("SUPABASE_URL")?.ifBlank { null } ?: "https://yeggjbjcoaaoqntqyjdv.supabase.co"
 val supabasePublishableKey = configuredValue("SUPABASE_PUBLISHABLE_KEY")?.trim().orEmpty()
+// Optional. The Web application OAuth client ID that Supabase's Google provider uses (public, not a secret). It enables the in-app
+// Google account picker. If unset, the app falls back to the google_web_client_id string resource, and then to browser sign-in.
+val googleWebClientId = configuredValue("GOOGLE_WEB_CLIENT_ID")?.trim().orEmpty()
 // Optional Jarvis Weather keys. Radar (RainViewer), forecast/AQI (Open-Meteo) and US alerts (NWS) need no key.
 // GOOGLE_POLLEN_API_KEY enables pollen worldwide (incl. India); WEATHERAPI_KEY enables official alerts in many countries.
 // Both can also be pasted inside the app (Jarvis Weather > API keys).
@@ -59,6 +62,7 @@ android {
         buildConfigField("String", "WEATHERAPI_KEY", buildConfigString(weatherApiKey))
         buildConfigField("String", "SUPABASE_URL", buildConfigString(supabaseUrl))
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", buildConfigString(supabasePublishableKey))
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", buildConfigString(googleWebClientId))
     }
 
     signingConfigs {
@@ -166,6 +170,10 @@ dependencies {
 
     // Security Crypto for EncryptedSharedPreferences
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    // In-app Google account picker (Credential Manager). Versions chosen to build with compileSdk 34.
+    implementation("androidx.credentials:credentials:1.2.2")
+    implementation("androidx.credentials:credentials-play-services-auth:1.2.2")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.0")
 
     testImplementation("junit:junit:4.13.2")
     // Runs Android text classes (Spannable) on the JVM, so the streaming renderer can be checked against the full one.

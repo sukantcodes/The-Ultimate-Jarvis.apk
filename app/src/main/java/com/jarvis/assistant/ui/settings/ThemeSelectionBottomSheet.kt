@@ -129,7 +129,8 @@ class ThemeSelectionBottomSheet : BottomSheetDialogFragment() {
             binding.viewCustomPreview.backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor(customHex))
         } catch (_: Exception) {}
 
-        binding.btnOrbDefault.setOnClickListener { selectOrb("default", "Default Orb", it) }
+        binding.btnOrbAlpha.setOnClickListener { selectOrb("alpha_orb", "Alpha ORB", it) }
+        binding.btnOrbDefault.setOnClickListener { selectOrb("default", "Classic Orb", it) }
         binding.btnOrbEleptical.setOnClickListener { selectOrb("eleptical_orb", "Eleptical Orb", it) }
         binding.btnOrbAurora.setOnClickListener { selectOrb("aurora_orb", "Aurora Orb", it) }
         binding.btnOrbCrystal.setOnClickListener { selectOrb("crystal_orb", "Crystal Orb", it) }
@@ -177,6 +178,7 @@ class ThemeSelectionBottomSheet : BottomSheetDialogFragment() {
             requireContext().theme.resolveAttribute(com.jarvis.assistant.R.attr.themeTextPrimary, it, true)
         }.data
         val options = listOf(
+            "alpha_orb" to binding.btnOrbAlpha,
             "default" to binding.btnOrbDefault,
             "eleptical_orb" to binding.btnOrbEleptical,
             "aurora_orb" to binding.btnOrbAurora,
@@ -208,6 +210,7 @@ class ThemeSelectionBottomSheet : BottomSheetDialogFragment() {
     private fun setupOrbLookControls() {
         val style = preferences.orbAnimation
         binding.tvOrbControlsHint.text = "Applies to the selected orb: " + when (style) {
+            "alpha_orb" -> "Alpha ORB"
             "aurora_orb" -> "Aurora Orb"
             "crystal_orb" -> "Crystal Orb"
             "eleptical_orb" -> "Eleptical Orb"

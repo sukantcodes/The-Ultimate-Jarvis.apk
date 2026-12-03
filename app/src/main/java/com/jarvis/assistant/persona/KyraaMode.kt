@@ -33,6 +33,10 @@ object KyraaMode {
     private const val KEY_ACTIVE = "active"
     private const val KEY_MOOD = "mood"
     private const val KEY_VOICE = "voice"
+    private const val KEY_PET = "pet_name"
+
+    /** What she calls the user most. An empty choice means "use my name". */
+    val PET_NAMES: List<String> = listOf("Jaan", "Babu", "Sona", "Shona", "Baby", "Cutie", "")
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -67,6 +71,12 @@ object KyraaMode {
 
     fun setMood(ctx: Context, mood: Mood) {
         prefs(ctx).edit().putString(KEY_MOOD, mood.key).apply()
+    }
+
+    fun petName(ctx: Context): String = prefs(ctx).getString(KEY_PET, "Jaan") ?: "Jaan"
+
+    fun setPetName(ctx: Context, name: String) {
+        if (name in PET_NAMES) prefs(ctx).edit().putString(KEY_PET, name).apply()
     }
 
     /** Kyraa's own Gemini voice. Always a female voice from the catalogue. */

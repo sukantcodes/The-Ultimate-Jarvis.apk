@@ -75,6 +75,17 @@ internal class SupabaseAuthClient(
             body = JsonObject().apply { addProperty("auth_code", code); addProperty("code_verifier", verifier) }
         )
 
+    /** Exchanges the ID token from Google's in-app account picker for a Supabase session. */
+    suspend fun signInWithGoogleIdToken(idToken: String, rawNonce: String): AuthResult<AuthSession> =
+        session(
+            path = "/auth/v1/token", query = mapOf("grant_type" to "id_token"),
+            body = JsonObject().apply {
+                addProperty("provider", "google")
+                addProperty("id_token", idToken)
+                addProperty("nonce", rawNonce)
+            }
+        )
+
     suspend fun sendPasswordReset(email: String, challenge: String): AuthResult<Unit> =
         call(
             path = "/auth/v1/recover",

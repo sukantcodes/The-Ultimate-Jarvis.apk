@@ -84,6 +84,8 @@ class AppPreferences(context: Context) {
         private const val KEY_CUSTOM_THEME_COLOR_2 = "key_custom_theme_color_2"
         private const val KEY_ORB_ANIMATION = "key_orb_animation"
         private const val KEY_ORB_ELEPTICAL_MIGRATED = "key_orb_eleptical_default_v1"
+        private const val KEY_ALPHA_ORB_DEFAULT_MIGRATED = "key_alpha_orb_default_v1"
+        private const val KEY_ALPHA_ORB_INTRO_SHOWN = "key_alpha_orb_intro_shown_v1"
         private const val KEY_ORB_GREETING_SHOWN = "key_orb_greeting_shown_v1"
         private const val KEY_ORB_SPEED = "key_orb_speed"
         private const val KEY_ORB_GLOW = "key_orb_glow"
@@ -98,7 +100,7 @@ class AppPreferences(context: Context) {
         private const val KEY_SETUP_TUTORIAL_COMPLETED = "key_setup_tutorial_completed"
         private const val KEY_SETUP_TUTORIAL_STEP = "key_setup_tutorial_step"
         /** The orb shown on the home screen until the user picks another one. */
-        const val DEFAULT_ORB = "eleptical_orb"
+        const val DEFAULT_ORB = "alpha_orb"
         const val ORB_GLOW_MIN = 0f
         const val ORB_GLOW_MAX = 2f
         const val ORB_SIZE_MIN = 0.6f
@@ -417,12 +419,8 @@ class AppPreferences(context: Context) {
 
     var orbAnimation: String
         get() {
-            // The Eleptical Orb is the default. Removed orbs (plasma_core, holographic_pulse and their old aliases)
-            // fall back to it too. The original orb is still available as "default" for anyone who picks it.
-            val valid = listOf("default", "eleptical_orb", "aurora_orb", "iron_man_head", "full_human", "quantum_core", "siri_glow", "crystal_orb")
+            val valid = listOf("default", "alpha_orb", "eleptical_orb", "aurora_orb", "iron_man_head", "full_human", "quantum_core", "siri_glow", "crystal_orb")
             val stored = prefs.getString(KEY_ORB_ANIMATION, DEFAULT_ORB) ?: DEFAULT_ORB
-            // One-time switch for existing installs: anyone still on the original orb moves to the Eleptical Orb,
-            // so it shows as selected in the orb picker. Later choices, including picking the original again, stay.
             if (!prefs.getBoolean(KEY_ORB_ELEPTICAL_MIGRATED, false)) {
                 prefs.edit().apply {
                     if (stored == "default") putString(KEY_ORB_ANIMATION, DEFAULT_ORB)
@@ -430,9 +428,18 @@ class AppPreferences(context: Context) {
                 }.commit()
                 if (stored == "default") return DEFAULT_ORB
             }
+            // Promote the former default once, while preserving users who selected a different orb.
+            if (!prefs.getBoolean(KEY_ALPHA_ORB_DEFAULT_MIGRATED, false)) {
+                val promote = stored == "default" || stored == "eleptical_orb"
+                prefs.edit().apply {
+                    if (promote) putString(KEY_ORB_ANIMATION, DEFAULT_ORB)
+                    putBoolean(KEY_ALPHA_ORB_DEFAULT_MIGRATED, true)
+                }.commit()
+                if (promote) return DEFAULT_ORB
+            }
             return if (stored in valid) stored else DEFAULT_ORB
         }
-        set(value) { prefs.edit().putString(KEY_ORB_ANIMATION, value).commit() }
+        set(value) { prefs.edit().putString(KEY_ORB_ANIMATION, value).apply() }
 
     var orbSpeed: Float
         get() = prefs.getFloat(KEY_ORB_SPEED, 1.0f)
@@ -479,6 +486,11 @@ class AppPreferences(context: Context) {
     var touchGlowEnabled: Boolean
         get() = prefs.getBoolean(KEY_TOUCH_GLOW_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_TOUCH_GLOW_ENABLED, value).apply()
+
+    /** The Alpha ORB's cinematic welcome sequence has played once. */
+    var alphaOrbIntroShown: Boolean
+        get() = prefs.getBoolean(KEY_ALPHA_ORB_INTRO_SHOWN, false)
+        set(value) = prefs.edit().putBoolean(KEY_ALPHA_ORB_INTRO_SHOWN, value).apply()
 
     /** The orb's "WELCOME TO J.A.R.V.I.S BY SUKANT" particle greeting has played once. */
     var orbGreetingShown: Boolean

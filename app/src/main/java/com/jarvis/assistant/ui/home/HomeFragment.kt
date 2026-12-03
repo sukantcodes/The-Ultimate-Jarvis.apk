@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.RectF
 import android.os.Bundle
 import android.view.GestureDetector
 import android.view.LayoutInflater
@@ -43,6 +44,7 @@ class HomeFragment : Fragment() {
     private var loadedAuroraOrb = false
     private var loadedCrystalOrb = false
     private var loadedElepticalOrb = false
+    private var loadedAlphaOrb = false
     private var pendingOrbState: String? = null
     private var pendingThemeKey: String? = null
     private var pendingCustomHex: String? = null
@@ -238,7 +240,21 @@ class HomeFragment : Fragment() {
         }
         binding.cardWeather.setOnLongClickListener {
             it.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-            startActivity(Intent(requireContext(), com.jarvis.assistant.ui.weather.WeatherActivity::class.java))
+            com.jarvis.assistant.ui.glass.ViewSprings.pop(it, 0.94f, 1f)
+            val intent = Intent(requireContext(), com.jarvis.assistant.ui.weather.WeatherActivity::class.java).apply {
+                lastWeatherData?.let { w ->
+                    putExtra(com.jarvis.assistant.util.WeatherCache.EXTRA_PREVIEW_TEMP, w.tempC)
+                    putExtra(com.jarvis.assistant.util.WeatherCache.EXTRA_PREVIEW_CONDITION, w.condition.substringBefore(" \u2022 ").trim())
+                    putExtra(com.jarvis.assistant.util.WeatherCache.EXTRA_PREVIEW_CITY, w.cityName)
+                    putExtra(com.jarvis.assistant.util.WeatherCache.EXTRA_PREVIEW_SKY, w.sky.name)
+                    if (w.lat != null && w.lon != null) {
+                        putExtra("preview_lat", w.lat)
+                        putExtra("preview_lon", w.lon)
+                    }
+                }
+            }
+            val opts = androidx.core.app.ActivityOptionsCompat.makeClipRevealAnimation(it, 0, 0, it.width, it.height)
+            startActivity(intent, opts.toBundle())
             true
         }
 
@@ -285,14 +301,15 @@ class HomeFragment : Fragment() {
                     setOrbTheme(currentTheme, customHex)
                     setOrbStyle(pendingOrbStyle ?: preferences.orbAnimation)
                     applyOrbLook()
+                    configureOrbStage()
 
                     // Sync State
                     val taskActive = com.jarvis.assistant.automation.agent.AgentTaskEngine.taskState.value != null
                     val state = pendingOrbState ?: when (viewModel.conversationState.value) {
                         ConversationState.LISTENING -> "listening"
                         ConversationState.SPEAKING -> "speaking"
-                        ConversationState.THINKING -> if (loadedElepticalOrb && taskActive) "working" else "thinking"
-                        ConversationState.IDLE -> if (loadedElepticalOrb && taskActive) "working" else "idle"
+                        ConversationState.THINKING -> if ((loadedElepticalOrb || loadedAlphaOrb) && taskActive) "working" else "thinking"
+                        ConversationState.IDLE -> if ((loadedElepticalOrb || loadedAlphaOrb) && taskActive) "working" else "idle"
                     }
                     setOrbState(state)
                     maybePlayOrbGreeting()
@@ -341,16 +358,20 @@ class HomeFragment : Fragment() {
 
         val wantsAurora = style == "aurora_orb"
         val wantsEleptical = style == "eleptical_orb"
+        val wantsAlpha = style == "alpha_orb"
         val wantsCrystal = style == "crystal_orb"
         loadedAuroraOrb = wantsAurora
         loadedElepticalOrb = wantsEleptical
+        loadedAlphaOrb = wantsAlpha
         loadedCrystalOrb = wantsCrystal
         isPageLoaded = false
+        configureOrbStage()
         binding.orbWebView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
         binding.orbWebView.loadUrl(
             when {
                 wantsAurora -> "file:///android_asset/aurora_orb.html?hud=0&state=idle"
                 wantsCrystal -> "file:///android_asset/crystal_orb.html"
+                wantsAlpha -> "file:///android_asset/alpha_orb.html?webview=1&transparent=1&skipIntro=1"
                 // "first=1" starts on the amoeba so the greeting can be played the moment Home is really on screen.
                 wantsEleptical -> "file:///android_asset/eleptical_orb.html" + (if (preferences.orbGreetingShown) "" else "?first=1")
                 else -> "file:///android_asset/orb.html?embedded=1"
@@ -380,7 +401,7 @@ class HomeFragment : Fragment() {
         binding.orbHaloRing.scaleY = size
         // The Elliptical Orb paints its own elliptical halo inside the page; the round native halo
         // behind it would double the glow and not match its shape.
-        binding.orbHaloRing.alpha = if (style == "eleptical_orb" || style == "crystal_orb") 0f else (glow / 1.5f).coerceIn(0f, 1f)
+        binding.orbHaloRing.alpha = if (style == "eleptical_orb" || style == "alpha_orb" || style == "crystal_orb") 0f else (glow / 1.5f).coerceIn(0f, 1f)
         if (isPageLoaded) {
             activity?.runOnUiThread {
                 if (_binding != null) {
@@ -403,12 +424,13 @@ class HomeFragment : Fragment() {
         applyOrbLook(style)
         val wantsAurora = style == "aurora_orb"
         val wantsEleptical = style == "eleptical_orb"
+        val wantsAlpha = style == "alpha_orb"
         val wantsCrystal = style == "crystal_orb"
-        if (wantsAurora != loadedAuroraOrb || wantsEleptical != loadedElepticalOrb || wantsCrystal != loadedCrystalOrb) {
+        if (wantsAurora != loadedAuroraOrb || wantsEleptical != loadedElepticalOrb || wantsAlpha != loadedAlphaOrb || wantsCrystal != loadedCrystalOrb) {
             loadOrbPage(style)
             return
         }
-        if (!isPageLoaded || wantsAurora || wantsEleptical || wantsCrystal) return
+        if (!isPageLoaded || wantsAurora || wantsEleptical || wantsAlpha || wantsCrystal) return
         val safeStyle = style.filter { it.isLetterOrDigit() || it == '_' }
         activity?.runOnUiThread {
             if (_binding == null || !isAdded) return@runOnUiThread
@@ -430,7 +452,7 @@ class HomeFragment : Fragment() {
         if (!isPageLoaded || loadedAuroraOrb) return
         activity?.runOnUiThread {
             if (_binding == null) return@runOnUiThread
-            if (loadedElepticalOrb || loadedCrystalOrb) {
+            if (loadedElepticalOrb || loadedAlphaOrb || loadedCrystalOrb) {
                 // Exact light/dark flag + the app's two accent colours (custom themes included).
                 val (isLight, first, second) = com.jarvis.assistant.util.ThemeManager.getOrbThemeSpec(themeKey)
                 binding.orbWebView.evaluateJavascript(
@@ -488,6 +510,7 @@ class HomeFragment : Fragment() {
         updateHomeHeaderAndVoiceStatus()
         maybePlayOrbGreeting()
 
+        lastWeatherData?.let { applyWeatherToCard(LocationWeatherHelper.formatForSettings(requireContext(), it)) }
         if (PermissionHelper.hasLocationPermission(requireContext())) {
             fetchLiveWeather(force = false) // Home is resumed often; only refresh when the data is stale
         }
@@ -501,15 +524,18 @@ class HomeFragment : Fragment() {
      * spent while a tutorial or intro is still covering Home.
      */
     private fun maybePlayOrbGreeting() {
-        if (preferences.orbGreetingShown || !loadedElepticalOrb || _binding == null) return
+        if ((!loadedElepticalOrb && !loadedAlphaOrb) || _binding == null) return
+        if (loadedAlphaOrb && preferences.alphaOrbIntroShown) return
+        if (loadedElepticalOrb && preferences.orbGreetingShown) return
         if (greetingJob?.isActive == true) return
         greetingJob = viewLifecycleOwner.lifecycleScope.launch {
             repeat(60) {
                 kotlinx.coroutines.delay(700)
                 val b = _binding ?: return@launch
-                if (preferences.orbGreetingShown) return@launch
+                if (loadedAlphaOrb && preferences.alphaOrbIntroShown) return@launch
+                if (loadedElepticalOrb && preferences.orbGreetingShown) return@launch
                 if (isPageLoaded && isResumed && !isHidden && b.root.hasWindowFocus() && b.orbWebView.isShown) {
-                    preferences.orbGreetingShown = true
+                    if (loadedAlphaOrb) preferences.alphaOrbIntroShown = true else preferences.orbGreetingShown = true
                     b.orbWebView.evaluateJavascript("window.JarvisOrb && window.JarvisOrb.showGreeting && window.JarvisOrb.showGreeting(8);", null)
                     return@launch
                 }
@@ -585,7 +611,7 @@ class HomeFragment : Fragment() {
             b.chipAqi.text = statText("$it", "AQI", c)
         }
         b.chipHumidity.text = statText("${w.humidityPct}%", "Humidity", base)
-        b.chipWind.text = statText("${w.windKmh}", "km/h wind", base)
+        b.chipWind.text = statText(w.windValue, w.windLabel, base)
         val uvColor = com.jarvis.assistant.util.WeatherText.uvColor(w.uv.toDouble())
         b.chipUv.setTextColor(uvColor)
         b.chipUv.text = statText("${w.uv}", "UV index", uvColor)
@@ -595,8 +621,20 @@ class HomeFragment : Fragment() {
         b.cardWeather.contentDescription = "Weather ${w.temperature}, ${w.condition}. Long press for full forecast."
     }
 
+    private var lastWeatherData: com.jarvis.assistant.util.WeatherData? = null
     private var lastWeatherAtMs = 0L
     private var weatherInFlight = false
+
+    private fun applyWeatherToCard(weather: com.jarvis.assistant.util.WeatherData) {
+        val b = _binding ?: return
+        lastWeatherData = weather
+        b.tvTemperature.text = weather.temperature
+        b.tvWeatherCondition.text = weather.condition
+        b.tvWeatherDetails.text = weather.details
+        b.ivWeatherIcon.setImageResource(weather.iconResId)
+        bindWeatherChips(weather)
+        preferences.userLocation = weather.cityName
+    }
 
     /**
      * [force] = false (a plain resume) skips the request while the shown weather is under 10 minutes old, so Home no longer
@@ -619,13 +657,7 @@ class HomeFragment : Fragment() {
             }
             if (_binding != null && weather != null) {
                 lastWeatherAtMs = now
-                binding.tvTemperature.text = weather.temperature
-                binding.tvWeatherCondition.text = weather.condition
-                binding.tvWeatherDetails.text = weather.details
-                binding.ivWeatherIcon.setImageResource(weather.iconResId)
-                bindWeatherChips(weather)
-                // Keep Jarvis's context aligned with the city shown on Home.
-                preferences.userLocation = weather.cityName
+                applyWeatherToCard(weather)
             } else if (_binding != null) {
                 binding.tvWeatherCondition.text = "Live Weather • Tap to retry"
             }
@@ -806,8 +838,8 @@ class HomeFragment : Fragment() {
                                 }
                                 ConversationState.THINKING -> {
                                     val taskActive = com.jarvis.assistant.automation.agent.AgentTaskEngine.taskState.value != null
-                                    setOrbState(if (loadedElepticalOrb && taskActive) "working" else "thinking")
-                                    binding.tvListeningStatus.text = if (loadedElepticalOrb && taskActive) "WORKING..." else "THINKING..."
+                                    setOrbState(if ((loadedElepticalOrb || loadedAlphaOrb) && taskActive) "working" else "thinking")
+                                    binding.tvListeningStatus.text = if ((loadedElepticalOrb || loadedAlphaOrb) && taskActive) "WORKING..." else "THINKING..."
                                     binding.tvListeningStatus.setTextColor(Color.parseColor("#F59E0B"))
                                     binding.tvHoldHint.text = "Processing request..."
                                     binding.dotStatusGlow.backgroundTintList = ColorStateList.valueOf(
@@ -816,8 +848,8 @@ class HomeFragment : Fragment() {
                                 }
                                 ConversationState.IDLE -> {
                                     val taskActive = com.jarvis.assistant.automation.agent.AgentTaskEngine.taskState.value != null
-                                    setOrbState(if (loadedElepticalOrb && taskActive) "working" else "idle")
-                                    binding.tvListeningStatus.text = if (loadedElepticalOrb && taskActive) "WORKING..." else "MIC ON • READY"
+                                    setOrbState(if ((loadedElepticalOrb || loadedAlphaOrb) && taskActive) "working" else "idle")
+                                    binding.tvListeningStatus.text = if ((loadedElepticalOrb || loadedAlphaOrb) && taskActive) "WORKING..." else "MIC ON • READY"
                                     binding.tvListeningStatus.setTextColor(Color.parseColor("#10B981"))
                                     binding.tvHoldHint.text = "Tap to mute • Hold to power off"
                                     binding.dotStatusGlow.backgroundTintList = ColorStateList.valueOf(
@@ -1011,6 +1043,116 @@ class HomeFragment : Fragment() {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
+    // ---------------------------------------------------------------------------------------------------------
+    // Alpha Orb stage: the orb is a 3D sphere that layers *around* Home's text. Its far half is drawn behind the
+    // status text, its near half in front of it. The WebView is lifted above its siblings and stretched over the
+    // status block; the page is told where the text boxes are so it can hide the far half behind them.
+    // ---------------------------------------------------------------------------------------------------------
+    private var stageListenersAttached = false
+    private var stageLayoutQueued = false
+
+    private fun scheduleOrbStage() {
+        val b = _binding ?: return
+        if (stageLayoutQueued) return
+        stageLayoutQueued = true
+        b.root.post {
+            stageLayoutQueued = false
+            configureOrbStage()
+        }
+    }
+
+    private fun attachOrbStageListeners() {
+        val b = _binding ?: return
+        if (stageListenersAttached) return
+        stageListenersAttached = true
+        val onLayout = View.OnLayoutChangeListener { _, l, t, r, bt, ol, ot, or2, ob ->
+            if (l != ol || t != ot || r != or2 || bt != ob) scheduleOrbStage()
+        }
+        b.orbWebView.addOnLayoutChangeListener(onLayout)
+        b.layoutStatusIndicator.addOnLayoutChangeListener(onLayout)
+        b.layoutTitle.addOnLayoutChangeListener(onLayout)
+        b.cardWeather.addOnLayoutChangeListener(onLayout)
+    }
+
+    private fun configureOrbStage() {
+        val b = _binding ?: return
+        val wv = b.orbWebView
+        val lp = wv.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams ?: return
+        val layered = loadedAlphaOrb
+        val portrait = resources.configuration.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
+
+        // Alpha Orb in portrait reaches down over the status text; every other orb keeps the container's exact box.
+        val bottomTarget = if (layered && portrait) R.id.layoutStatusIndicator else R.id.orbContainer
+        // ...and a little past it, so the status pill sits inside the lower part of the sphere.
+        val bottomExtend = if (layered && portrait) -dp(40) else 0
+        if (lp.bottomToBottom != bottomTarget || lp.bottomMargin != bottomExtend) {
+            lp.bottomToBottom = bottomTarget
+            lp.bottomMargin = bottomExtend
+            wv.layoutParams = lp
+        }
+        wv.translationZ = if (layered) dp(24).toFloat() else 0f
+        attachOrbStageListeners()
+
+        if (!layered) {
+            wv.hitEllipse = null
+            return
+        }
+        val w = wv.width.toFloat()
+        val h = wv.height.toFloat()
+        if (w <= 0f || h <= 0f) return          // not laid out yet; the layout listener calls back
+        // Until the page answers, only a central disc takes touches so the buttons underneath keep working.
+        val r = minOf(w, h) * 0.4f
+        wv.hitEllipse = RectF(w / 2 - r, h / 2 - r, w / 2 + r, h / 2 + r)
+        if (!isPageLoaded) return
+
+        val loc = IntArray(2)
+        wv.getLocationInWindow(loc)
+        val sx = if (wv.scaleX != 0f) wv.scaleX else 1f
+        val sy = if (wv.scaleY != 0f) wv.scaleY else 1f
+        val masks = org.json.JSONArray()
+        fun addMask(v: View?, radiusPx: Float) {
+            if (v == null || !v.isShown || v.width <= 0 || v.height <= 0) return
+            val vl = IntArray(2)
+            v.getLocationInWindow(vl)
+            val x = (vl[0] - loc[0]) / sx
+            val y = (vl[1] - loc[1]) / sy
+            val bw = v.width / sx
+            val bh = v.height / sy
+            if (x + bw <= 0f || y + bh <= 0f || x >= w || y >= h) return   // doesn't touch the orb layer
+            masks.put(org.json.JSONArray().apply {
+                put((x / w).toDouble()); put((y / h).toDouble())
+                put((bw / w).toDouble()); put((bh / h).toDouble())
+                put((radiusPx / sy / h).toDouble())
+            })
+        }
+        val badge = b.tvListeningStatus.parent as? View
+        addMask(badge, (badge?.height ?: 0) / 2f)
+        addMask(b.tvHoldHint, dp(6).toFloat())
+        addMask(b.cardWeather, dp(22).toFloat())
+        addMask(b.layoutTitle, dp(14).toFloat())
+
+        val cfg = org.json.JSONObject().apply {
+            put("anchor", if (portrait) "bottom" else "center")
+            put("pad", 0.012)
+            put("masks", masks)
+        }
+        wv.evaluateJavascript(
+            "(window.JarvisOrb && window.JarvisOrb.setStage) ? window.JarvisOrb.setStage($cfg) : null"
+        ) { raw ->
+            val view = _binding?.orbWebView ?: return@evaluateJavascript
+            val json = try {
+                (org.json.JSONTokener(raw ?: "null").nextValue() as? String)?.let { org.json.JSONObject(it) }
+            } catch (_: Exception) { null }
+            if (json != null && loadedAlphaOrb) {
+                val cx = json.optDouble("cx", 0.5).toFloat() * view.width
+                val cy = json.optDouble("cy", 0.5).toFloat() * view.height
+                val rx = json.optDouble("rx", 0.3).toFloat() * view.width
+                val ry = json.optDouble("ry", 0.3).toFloat() * view.height
+                view.hitEllipse = RectF(cx - rx, cy - ry, cx + rx, cy + ry)
+            }
+        }
+    }
+
     private companion object {
         const val WEATHER_FRESH_MS = 10 * 60_000L
     }
@@ -1038,6 +1180,9 @@ class HomeFragment : Fragment() {
         loadedAuroraOrb = false
         loadedCrystalOrb = false
         loadedElepticalOrb = false
+        loadedAlphaOrb = false
+        stageListenersAttached = false
+        stageLayoutQueued = false
         _binding = null
     }
 }

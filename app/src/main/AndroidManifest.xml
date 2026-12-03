@@ -107,6 +107,7 @@
         <activity
             android:name=".ui.kyraa.KyraaModeActivity"
             android:exported="false"
+            android:theme="@style/Theme.Kyraa"
             android:screenOrientation="unspecified" />
 
         <activity
@@ -122,6 +123,12 @@
 
             
         </activity>
+
+        <!-- Switch account / Log out screen. -->
+        <activity
+            android:name=".ui.auth.AccountSwitcherActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
 
         <!-- Login / Register / Guest. singleTask so the OAuth callback returns to the existing instance.
              The deep link com.jarvis.assistant://auth-callback/{google|signup|recovery} must also be

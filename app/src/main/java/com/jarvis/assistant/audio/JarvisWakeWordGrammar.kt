@@ -7,18 +7,13 @@ package com.jarvis.assistant.audio
  * Keeping the grammar and final-result validation in one place prevents them drifting apart.
  */
 object JarvisWakeWordGrammar {
-    private val jarvisPhrases = listOf(
-        "jarvis",
-        "hey jarvis",
-        "hi jarvis",
-        "hello jarvis",
-        "ok jarvis",
-        "okay jarvis",
-        "wake up jarvis",
-        "sun jarvis",
-        "suno jarvis",
-        "jarvis jarvis"
-    )
+    /**
+     * Only "hey", "hello" and "suno" wake a sleeping assistant. A bare "Jarvis", "ok", "okay", "hi" and "sun" are far too
+     * common in ordinary speech (a classroom, a family room) and were waking Jarvis by themselves.
+     */
+    private val standbyGreetings = listOf("hey", "hello", "suno")
+
+    private val jarvisPhrases = standbyGreetings.map { "$it jarvis" }
 
     /**
      * Kyraa's name as the offline model may hear it. The model has no entry for the spelling "Kyraa", so the grammar lists the
@@ -39,9 +34,7 @@ object JarvisWakeWordGrammar {
 
     val jarvisNames: Set<String> = linkedSetOf("jarvis", "jervis", "jarvish", "jarwis")
 
-    private val kyraaGreetings = listOf("hey", "hello", "hi", "ok", "okay", "wake up", "suno", "sun")
-
-    val kyraaPhrases: Set<String> = kyraaGreetings.flatMap { g -> (kyraaNames + kyraaSpacedNames).map { "$g $it" } }.toCollection(linkedSetOf())
+    val kyraaPhrases: Set<String> = standbyGreetings.flatMap { g -> (kyraaNames + kyraaSpacedNames).map { "$g $it" } }.toCollection(linkedSetOf())
 
     val phrases: Set<String> = (jarvisPhrases + kyraaPhrases).toCollection(linkedSetOf())
 

@@ -4,6 +4,8 @@ import android.content.Context
 import android.util.Log
 import com.jarvis.assistant.BuildConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -96,13 +98,26 @@ object WeatherExtras {
     }
 
     // ------------------------------------------------------------------ alerts
-    /** Official alerts: NWS inside the US (no key) and WeatherAPI.com when a key exists. */
+    /** Official alerts: NWS inside the US (no key) and WeatherAPI.com when a key exists, fetched concurrently. */
     suspend fun officialAlerts(ctx: Context, lat: Double, lon: Double): List<WeatherAlert> = withContext(Dispatchers.IO) {
-        val out = mutableListOf<WeatherAlert>()
-        if (lat in 17.0..72.0 && lon in -179.0..-64.0) nws(lat, lon).let { out += it }
-        val key = WeatherKeys.weatherApi(ctx)
-        if (key.isNotEmpty()) out += weatherApiAlerts(key, lat, lon)
-        out.distinctBy { it.title.lowercase() }
+        coroutineScope {
+            val nwsDef = if (lat in 17.0..72.0 && lon in -179.0..-64.0) async { nws(lat, lon) } else null
+            val key = WeatherKeys.weatherApi(ctx)
+            val wapiDef = if (key.isNotEmpty()) async { weatherApiAlerts(key, lat, lon) } else null
+            val out = mutableListOf<WeatherAlert>()
+            nwsDef?.await()?.let { out += it }
+            wapiDef?.await()?.let { out += it }
+            out.distinctBy { it.title.lowercase() }
+        }
+    }
+
+    /** Fetches official alerts and pollen concurrently. */
+    suspend fun fetchAll(ctx: Context, lat: Double, lon: Double): Pair<List<WeatherAlert>, PollenReport?> = withContext(Dispatchers.IO) {
+        coroutineScope {
+            val a = async { officialAlerts(ctx, lat, lon) }
+            val p = async { pollen(ctx, lat, lon) }
+            a.await() to p.await()
+        }
     }
 
     private fun sev(s: String?) = when (s?.lowercase()) { "extreme" -> 3; "severe" -> 2; "moderate" -> 1; else -> 0 }
