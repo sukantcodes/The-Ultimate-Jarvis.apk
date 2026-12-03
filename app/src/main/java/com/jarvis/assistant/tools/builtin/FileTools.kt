@@ -13,7 +13,7 @@ private const val MAX_READ_BYTES = 2_000_000L
 private val PROTECTED_NAMES = setOf(".git", ".jarvis")
 
 object FileTools {
-    fun all(): List<Tool> = listOf(ListFiles, ReadFile, WriteFile, AppendFile, MakeDirectory, MovePath, DeletePath, SearchFiles)
+    fun all(): List<Tool> = listOf(ListFiles, ReadFile, WriteFile, EditFile, AppendFile, MakeDirectory, MovePath, DeletePath, SearchFiles)
 
     private fun isText(f: File): Boolean = f.inputStream().use { s ->
         val buf = ByteArray(minOf(4096, f.length().toInt())); val n = s.read(buf)
@@ -69,6 +69,75 @@ object FileTools {
             f.parentFile?.mkdirs()
             f.writeText(content)
             return ToolResult.Ok("Wrote ${ctx.workspace.relative(f)} (${f.length()} bytes).", listOf(ToolArtifact(f.path, f.name, mimeOf(f.name))))
+        }
+    }
+
+    object EditFile : Tool {
+        override val spec = ToolSpec(
+            "edit_file",
+            "Replace an exact existing snippet inside a workspace or device storage text file without rewriting the whole file.",
+            listOf(
+                ToolParam("path", required = true, description = "File path relative to workspace or absolute device path."),
+                ToolParam("target", required = true, description = "Exact existing text to replace (must match whitespace)."),
+                ToolParam("replacement", required = true, description = "Replacement text."),
+                ToolParam("replace_all", "boolean", "Replace every occurrence instead of requiring a single match.")
+            ),
+            Risk.WRITE,
+            "files"
+        )
+
+        override fun describe(args: JsonObject) = "Edit ${args.str("path")}"
+
+        override fun isDestructive(args: JsonObject, ctx: ToolContext): Boolean =
+            runCatching { ctx.workspace.resolve(args.str("path") ?: "").exists() }.getOrDefault(true)
+
+        override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {
+            val pathStr = args.str("path") ?: return ToolResult.Error("path is required.")
+            val f = ctx.workspace.resolve(pathStr)
+            if (!f.isFile) return ToolResult.Error("No such file: $pathStr")
+            if (f.name in PROTECTED_NAMES || f.path.contains("/.jarvis/") || f.path.contains("/.git/")) {
+                return ToolResult.Error("${f.name} is protected.")
+            }
+            if (f.length() > MAX_READ_BYTES) return ToolResult.Error("The file is too large to edit safely with edit_file.")
+            if (!isText(f)) return ToolResult.Error("This looks like a binary file; edit_file only modifies text files.")
+
+            val target = args.str("target") ?: args.str("old_text") ?: args.str("old_string")
+                ?: return ToolResult.Error("target text is required.")
+            if (target.isEmpty()) return ToolResult.Error("target text must not be empty.")
+            val replacement = args.str("replacement") ?: args.str("new_text") ?: args.str("new_string") ?: ""
+            val replaceAll = args.bool("replace_all") == true
+
+            val raw = f.readText()
+            // Normalize CRLF lookups smoothly if file uses CRLF while model supplied LF
+            val usesCrlf = "\r\n" in raw && "\r\n" !in target
+            val searchTarget = if (usesCrlf) target.replace("\n", "\r\n") else target
+            val applyReplacement = if (usesCrlf) replacement.replace("\n", "\r\n") else replacement
+
+            var count = 0
+            var idx = raw.indexOf(searchTarget)
+            while (idx >= 0) {
+                count++
+                idx = raw.indexOf(searchTarget, idx + searchTarget.length)
+            }
+            if (count == 0) {
+                return ToolResult.Error("Target text was not found in ${ctx.workspace.relative(f)}. Read the file again and copy exact lines and indentation.")
+            }
+            if (count > 1 && !replaceAll) {
+                return ToolResult.Error("Target text matches $count places in ${ctx.workspace.relative(f)}. Include more surrounding lines or pass replace_all=true.")
+            }
+            val updated = if (replaceAll) raw.replace(searchTarget, applyReplacement) else {
+                val at = raw.indexOf(searchTarget)
+                raw.substring(0, at) + applyReplacement + raw.substring(at + searchTarget.length)
+            }
+            if (f.path.startsWith(ctx.workspace.root.path) && ctx.workspace.sizeOf() + (updated.length - raw.length).coerceAtLeast(0) > MAX_WORKSPACE_BYTES) {
+                return ToolResult.Error("The workspace is full. Delete something first.")
+            }
+            f.writeText(updated)
+            val totalLines = updated.count { it == '\n' } + 1
+            return ToolResult.Ok(
+                "Updated ${ctx.workspace.relative(f)} ($count replacement${if (count == 1) "" else "s"}, now $totalLines lines).",
+                listOf(ToolArtifact(f.path, f.name, mimeOf(f.name)))
+            )
         }
     }
 

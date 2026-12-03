@@ -11,6 +11,7 @@ import com.jarvis.assistant.provider.ChatRequest
 import com.jarvis.assistant.provider.ChatResolution
 import com.jarvis.assistant.provider.ChatRole
 import com.jarvis.assistant.provider.ProviderRuntime
+import com.jarvis.assistant.provider.WorkCategory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withContext
@@ -74,7 +75,7 @@ object VoiceTextPolisher {
         // 1) the custom provider the person is using in the ChatBox
         try {
             val manager = ProviderRuntime.manager(app)
-            val res = manager.resolveChat()
+            val res = manager.resolveChat(WorkCategory.CHAT)
             if (res is ChatResolution.Ready) {
                 val client = ChatClientFactory.create(res.provider.protocol, ProviderRuntime.transport())
                 val out = client.complete(ChatRequest(res.provider, SYSTEM, listOf(ChatMessage(ChatRole.USER, text)), maxTokens = 600))

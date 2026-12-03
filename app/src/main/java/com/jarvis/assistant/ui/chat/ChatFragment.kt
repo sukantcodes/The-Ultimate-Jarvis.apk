@@ -79,8 +79,6 @@ class ChatFragment : Fragment() {
     private var selectedDocument: DocumentAnalysisClient.SelectedDocument? = null
     private var pendingExportText: String = ""
     private var fileAnalysisJob: Job? = null
-    private val chatModePrefs by lazy { requireContext().getSharedPreferences("jarvis_chatbox_preferences", Context.MODE_PRIVATE) }
-    private var selectedChatMode: String = "auto"
     private val providerManager by lazy { ProviderRuntime.manager(requireContext()) }
     private val providerEngine by lazy { ProviderRuntime.chatEngine(requireContext()) }
     private var retrySnackbar: com.google.android.material.snackbar.Snackbar? = null
@@ -304,8 +302,7 @@ class ChatFragment : Fragment() {
         LiquidMotion.headerIn(binding.layoutChatHeader)
         setupInlineActivity()
 
-        selectedChatMode = chatModePrefs.getString("chat_mode", "auto")?.takeIf { it == "auto" || it == "gemini" } ?: "auto"
-        refreshChatModeLabel()
+        refreshProviderLabel()
         updateAutoApproveHeaderStatus()
         binding.btnSendMessage.onSafeClick { sendMessage() }
         binding.etMessageInput.setOnEditorActionListener { _, actionId, event ->
@@ -522,47 +519,35 @@ class ChatFragment : Fragment() {
         com.jarvis.assistant.ui.glass.DockPods.setGlow(b.btnVoiceSpeaker, isSpeaking || autoVoiceReplyEnabled)
     }
 
-    private fun showChatModePicker() {
-        val active = providerManager.activeProfile()
-        val labels = arrayOf(
-            if (active != null) "Auto · ${active.displayName} (custom provider)" else "Auto · choose available brain",
-            "Gemini Live · online"
-        )
-        val values = arrayOf("auto", "gemini")
-        val selected = values.indexOf(selectedChatMode).coerceAtLeast(0)
-        MaterialAlertDialogBuilder(requireContext(), R.style.ThemeOverlay_Jarvis_MaterialDialog)
-            .setTitle("Choose chat engine")
-            .setSingleChoiceItems(labels, selected) { dialog, which ->
-                if (_binding == null || !isAdded) { dialog.dismiss(); return@setSingleChoiceItems }
-                selectedChatMode = values[which]
-                chatModePrefs.edit().putString("chat_mode", selectedChatMode).apply()
-                refreshChatModeLabel()
-                dialog.dismiss()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun refreshChatModeLabel() {
-        refreshProviderLabel()
-    }
-
-    /** Shows which provider and model DeepSeek Harness will use, so the user is never unsure which brain is active. */
+    /** Shows which provider and model ChatBox will use, so the user is never unsure which brain is active. */
     private fun refreshProviderLabel() {
         val b = _binding ?: return
         val ctx = context ?: return
         val view = b.tvProviderModel
         val active = providerManager.activeProfile()
         val route = ProviderRuntime.routing(ctx).get(com.jarvis.assistant.provider.WorkCategory.CHAT)
-        view.text = if (active != null && route?.isGemini != true) {
-            val model = active.chatModel?.id ?: "no model selected"
-            "DSH · ${active.displayName} · $model"
-        } else {
-            val prefs = JarvisApp.instance.preferences
-            val routedModel = route?.modelId.orEmpty().trim()
-            val candidate = routedModel.ifBlank { prefs.aiModel.trim() }.removePrefix("models/")
-            val model = candidate.takeIf { com.jarvis.assistant.study.ai.GeminiModels.isTextModel(it) } ?: "gemini-2.5-flash"
-            "DSH · Gemini · $model"
+        view.text = when {
+            route != null && route.isCustom -> {
+                val routedProfile = providerManager.profile(route.providerId)
+                if (routedProfile != null) {
+                    val model = route.modelId.ifBlank { routedProfile.chatModel?.id ?: "no model selected" }
+                    "${routedProfile.displayName} · $model"
+                } else {
+                    "Selected provider deleted"
+                }
+            }
+            active != null && route?.isGemini != true -> {
+                val model = route?.modelId?.ifBlank { null } ?: active.chatModel?.id ?: "no model selected"
+                "${active.displayName} · $model"
+            }
+            else -> {
+                val prefs = JarvisApp.instance.preferences
+                val hubModel = runCatching { com.jarvis.assistant.gmail.SkillHubStorage(ctx).selectedIntelligenceModel }.getOrDefault("")
+                val candidate = route?.modelId?.ifBlank { null } ?: hubModel.ifBlank { prefs.aiModel }
+                val clean = candidate.trim().removePrefix("models/")
+                val model = clean.takeIf { com.jarvis.assistant.study.ai.GeminiModels.isTextModel(it) } ?: "gemini-2.5-flash"
+                "Gemini · $model"
+            }
         }
         view.setTextColor(ChatThemeColors.accent(ctx))
         view.visibility = View.VISIBLE
@@ -796,7 +781,7 @@ class ChatFragment : Fragment() {
                 SendOutcome.NotActive -> {
                     setSendEnabled(true)
                     refreshProviderLabel()
-                    Toast.makeText(requireContext(), "No provider or API key is configured for DSH.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(requireContext(), "No AI provider or API key is configured. Add one in Settings.", Toast.LENGTH_LONG).show()
                 }
                 is SendOutcome.Blocked -> {
                     setSendEnabled(true)
@@ -808,14 +793,38 @@ class ChatFragment : Fragment() {
     }
 
     private fun showBlocked(reason: String) {
-        MaterialAlertDialogBuilder(requireContext(), R.style.ThemeOverlay_Jarvis_MaterialDialog)
-            .setTitle("DeepSeek Harness can't execute")
-            .setMessage(reason + "\n\nJARVIS uses DeepSeek Harness permanently and will not silently switch execution engines. Configure a provider or Gemini key in Settings.")
+        val active = providerManager.activeProfile()
+        val unverifiedCapability = active != null && reason.contains("hasn't been verified", ignoreCase = true)
+        val builder = MaterialAlertDialogBuilder(requireContext(), R.style.ThemeOverlay_Jarvis_MaterialDialog)
+            .setTitle("This provider can't answer")
+            .setMessage(reason + "\n\nJARVIS will not silently switch to another provider. Update your provider/model or API key in Settings.")
             .setPositiveButton("OK", null)
             .setNeutralButton("Open settings") { _, _ ->
                 startActivity(Intent(requireContext(), com.jarvis.assistant.ui.settings.ApiConnectionActivity::class.java))
             }
-            .show()
+        if (unverifiedCapability && active != null) {
+            builder.setNegativeButton("Verify model") { _, _ ->
+                val modelId = active.chatModel?.id ?: active.selectedModelId
+                if (modelId.isBlank()) return@setNegativeButton
+                Toast.makeText(requireContext(), "Checking compatibility for $modelId…", Toast.LENGTH_SHORT).show()
+                viewLifecycleOwner.lifecycleScope.launch {
+                    val report = providerManager.checkCompatibility(active, null, modelId, force = true)
+                    if (_binding == null || !isAdded) return@launch
+                    if (report.abort != null) {
+                        Toast.makeText(requireContext(), report.abort.message, Toast.LENGTH_LONG).show()
+                        return@launch
+                    }
+                    val updatedModels = if (active.models.any { it.id == report.model.id }) {
+                        active.models.map { if (it.id == report.model.id) report.model else it }
+                    } else {
+                        active.models + report.model.copy(manual = true)
+                    }
+                    providerManager.save(active.copy(models = updatedModels), null)
+                    Toast.makeText(requireContext(), "Verified $modelId. Tap Send to try again.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        builder.show()
     }
 
     private fun observeProviderEngine() {
@@ -883,7 +892,7 @@ class ChatFragment : Fragment() {
                                 .setAction("Retry") {
                                     when (val o = providerEngine.retry(state.turnId)) {
                                         is SendOutcome.Blocked -> showBlocked(o.reason)
-                                        SendOutcome.NotActive -> Toast.makeText(requireContext(), "No API provider or Gemini key is configured for DeepSeek Harness.", Toast.LENGTH_LONG).show()
+                                        SendOutcome.NotActive -> Toast.makeText(requireContext(), "No AI provider or Gemini key is configured in Settings.", Toast.LENGTH_LONG).show()
                                         else -> Unit
                                     }
                                 }
@@ -926,7 +935,9 @@ class ChatFragment : Fragment() {
             return true
         }
         if (JarvisApp.instance.preferences.apiKey.isBlank()) {
-            Toast.makeText(app, "Add your Gemini (Google AI Studio) API key in Settings to create and edit pictures.", Toast.LENGTH_LONG).show()
+            // If a custom provider is active without a Gemini key, let sendViaProvider handle it naturally.
+            if (providerManager.activeProfile() != null) return false
+            Toast.makeText(app, "Add your Gemini (Google AI Studio) API key or activate a custom provider in Settings.", Toast.LENGTH_LONG).show()
             return true
         }
         val edit = kind == com.jarvis.assistant.tools.image.ImageIntent.Kind.EDIT

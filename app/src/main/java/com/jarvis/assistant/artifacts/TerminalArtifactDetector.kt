@@ -4,7 +4,7 @@ import java.io.File
 import java.util.Locale
 
 /**
- * Detects real, verified, non-secret files produced by integrated Termux/DSH workflows or native
+ * Detects real, verified, non-secret files produced by integrated Termux/terminal workflows or native
  * tools so they can be promoted into universal downloadable [ChatFileArtifact] cards in ChatBox.
  */
 object TerminalArtifactDetector {
@@ -74,7 +74,7 @@ object TerminalArtifactDetector {
             }
         }
 
-        // 2. Scan terminal/DSH stdout/tool-result text for verified output paths inside allowed directories
+        // 2. Scan terminal/tool-result stdout text for verified output paths inside allowed directories
         for (text in commandOutputTexts) {
             if (text.isBlank()) continue
             for (match in PATH_TOKEN_REGEX.findAll(text)) {

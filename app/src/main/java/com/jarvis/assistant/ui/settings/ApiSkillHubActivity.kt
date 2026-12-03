@@ -251,7 +251,7 @@ class ApiSkillHubActivity : SettingsScreenActivity() {
                 ctx = this,
                 eyebrow = "GEMINI INTELLIGENCE",
                 title = "Select Flash / Pro Model",
-                message = "Used for Gmail analysis, PDF report synthesis, and ChatBox tool calling.",
+                message = "Used for Gmail audit synthesis, PDF report summaries, and built-in Gemini fallback when no custom provider is active.",
                 items = labels,
                 selected = currentIdx,
                 instant = false,
@@ -259,12 +259,6 @@ class ApiSkillHubActivity : SettingsScreenActivity() {
             ) { index ->
                 val chosen = models[index]
                 storage.selectedIntelligenceModel = chosen.id
-                // Sync built-in Gemini routing when not actively overridden by a custom provider
-                val routing = ProviderRuntime.routing(applicationContext)
-                val existing = routing.get(WorkCategory.CHAT)
-                if (existing == null || existing.isGemini) {
-                    routing.set(WorkCategory.CHAT, Route(Route.GEMINI, chosen.id))
-                }
                 refreshGeminiState()
                 toast("Selected ${chosen.displayName}")
             }

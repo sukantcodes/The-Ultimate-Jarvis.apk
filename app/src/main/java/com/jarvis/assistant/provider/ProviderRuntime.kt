@@ -32,7 +32,29 @@ object ProviderRuntime {
 
     /** Saved provider/model choice per kind of work (chat, coding, voice, ...). */
     fun routing(context: Context): RoutingStore = routingInstance ?: synchronized(this) {
-        routingInstance ?: RoutingStore(SharedPrefsKeyValueStore(context.applicationContext)).also { routingInstance = it }
+        routingInstance ?: run {
+            val app = context.applicationContext
+            RoutingStore(SharedPrefsKeyValueStore(app)).also { store ->
+                repairSkillHubChatOverrideOnce(app, store)
+                routingInstance = store
+            }
+        }
+    }
+
+    /**
+     * Older builds of API & Email Skill Hub inadvertently wrote a built-in Gemini route into [WorkCategory.CHAT]
+     * when picking a Gmail intelligence model, locking ChatBox away from active custom providers. Clear only
+     * that SkillHub-seeded entry once so ChatBox follows the active custom provider as intended.
+     */
+    internal fun repairSkillHubChatOverrideOnce(app: Context, store: RoutingStore) {
+        val prefs = app.getSharedPreferences("jarvis_provider_routing_fixes", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("cleared_skillhub_chat_override_v1", false)) return
+        val existing = store.get(WorkCategory.CHAT)
+        val hubModelIds = com.jarvis.assistant.gmail.SkillHubCatalog.INTELLIGENCE_MODELS.map { it.id }.toSet()
+        if (existing != null && existing.isGemini && existing.modelId in hubModelIds) {
+            store.clear(WorkCategory.CHAT)
+        }
+        prefs.edit().putBoolean("cleared_skillhub_chat_override_v1", true).apply()
     }
 
     fun keyRotation(context: Context): PoolKeyRotation = rotationInstance ?: synchronized(this) {
@@ -48,24 +70,6 @@ object ProviderRuntime {
     }
 
     @Volatile private var engine: ProviderChatEngine? = null
-    @Volatile private var dshExecutorInstance: com.jarvis.assistant.dsh.DshChatExecutor? = null
-
-    fun dshExecutor(context: Context): com.jarvis.assistant.dsh.DshChatExecutor =
-        dshExecutorInstance ?: synchronized(this) {
-            dshExecutorInstance ?: run {
-                val app = context.applicationContext
-                com.jarvis.assistant.dsh.DshChatExecutor(
-                    runner = com.jarvis.assistant.dsh.DshTermuxRunner(app),
-                    workdirProvider = {
-                        val rt = try { com.jarvis.assistant.tools.ToolRuntime.get(app) } catch (_: Exception) { null }
-                        rt?.terminal?.get(com.jarvis.assistant.tools.terminal.TerminalManager.DEFAULT_ID)?.currentRemoteCwd()
-                    },
-                    redactorProvider = {
-                        try { com.jarvis.assistant.tools.ToolRuntime.get(app).redactor } catch (_: Exception) { null }
-                    }
-                ).also { dshExecutorInstance = it }
-            }
-        }
 
     /** ChatBox's engine. It lives for the whole process so an answer keeps streaming while the user switches screens. */
     fun chatEngine(context: Context): ProviderChatEngine = engine ?: synchronized(this) {
@@ -88,10 +92,9 @@ object ProviderRuntime {
                 tokenModeProvider = { TokenModeStore.get(appCtx) },
                 journal = WorkJournalStore(java.io.File(app.filesDir, "chatbox_work_journal.json")),
                 modeProvider = { ChatWorkModeStore.get(appCtx) },
-                dshExecutor = dshExecutor(appCtx),
                 builtinProviderFallback = { resolveBuiltinGemini(appCtx, app.preferences) },
-                preferNativeToolsForRequest = { text, mode, attachments, _ ->
-                    shouldUseNativeToolsForRequest(text, mode, attachments)
+                workdirProvider = {
+                    runCatching { com.jarvis.assistant.tools.ToolRuntime.get(app).workspace.root.absolutePath }.getOrNull()
                 },
                 onTurnCompleted = { turnId, userText, answerText, toolArtifacts, beforeSnapshot ->
                     attachArtifactsAndEmailActionsOnCompletion(
@@ -106,22 +109,6 @@ object ProviderRuntime {
                 }
             ).also { engine = it }
         }
-    }
-
-    private fun shouldUseNativeToolsForRequest(
-        text: String,
-        mode: ChatWorkMode,
-        attachments: List<ChatAttachment>
-    ): Boolean {
-        if (attachments.isNotEmpty() || mode == ChatWorkMode.ASK) return true
-        val lower = text.trim().lowercase(java.util.Locale.ROOT)
-        val nativeToolHints = listOf(
-            "gmail", "email", "inbox", "mail", "draft", "subscription", "mandate",
-            "pdf report", "weekly report", "audit report", "reply to #", "reply to",
-            "yes, send it", "yes send it", "save as draft", "study board", "navigate to",
-            "open settings", "web_search", "search the web"
-        )
-        return nativeToolHints.any { lower.contains(it) }
     }
 
     private suspend fun attachArtifactsAndEmailActionsOnCompletion(
@@ -187,7 +174,7 @@ object ProviderRuntime {
         if (key.isEmpty()) {
             return ChatResolution.Blocked(
                 "Gemini (Built-in)",
-                "No API key is saved. Add your Gemini API key in Settings or activate a custom provider to execute tasks with DeepSeek Harness."
+                "No API key is saved. Add your Gemini API key in Settings or activate a custom provider to use ChatBox."
             )
         }
         val routedModel = routing(context).get(WorkCategory.CHAT)?.modelId.orEmpty().trim()

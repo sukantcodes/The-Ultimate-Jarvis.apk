@@ -62,37 +62,6 @@ class TermuxBackend(private val context: Context, private val spec: TermuxBridge
         }
     }
 
-    internal interface RawResultListener {
-        fun onResult(exitCode: Int?, err: Int?, errmsg: String?, stdout: String, stderr: String)
-    }
-
-    internal class RawHandle(val id: Int, private val onKill: () -> Unit) {
-        fun kill() = onKill()
-    }
-
-    /** Launches an untracked/pre-tracked raw script over the Termux RUN_COMMAND Intent bridge without LiveStream wrapping. */
-    internal fun launchRaw(trackedScript: String, killToken: String, listener: RawResultListener): RawHandle {
-        if (!isInstalled(context)) throw IllegalStateException("DeepSeek Harness requires Termux, which is not installed.")
-        val id = counter.incrementAndGet()
-        rawListeners[id] = listener
-        val result = Intent(context, TermuxResultReceiver::class.java).setAction("com.jarvis.assistant.TERMUX_RESULT").putExtra("id", id)
-        val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-        val i = commandIntent(trackedScript).putExtra(TermuxBridgeSpec.EXTRA_PENDING_INTENT, PendingIntent.getBroadcast(context, id, result, flags))
-        try {
-            startTermux(i)
-        } catch (e: SecurityException) {
-            rawListeners.remove(id)
-            throw SecurityException("Termux refused the command. Grant JARVIS the \"Run commands in Termux environment\" permission and set allow-external-apps=true in ~/.termux/termux.properties (type: jpkg setup).", e)
-        } catch (e: Exception) {
-            rawListeners.remove(id)
-            throw IllegalStateException("Could not reach Termux (${e.javaClass.simpleName}). Open Termux once, then try again.", e)
-        }
-        return RawHandle(id) {
-            rawListeners.remove(id)
-            remoteKill(killToken)
-        }
-    }
-
     private fun commandIntent(script: String): Intent = Intent(spec.action).setClassName(spec.packageName, spec.service)
         .putExtra(TermuxBridgeSpec.EXTRA_COMMAND_PATH, spec.shellPath)
         .putExtra(TermuxBridgeSpec.EXTRA_ARGUMENTS, arrayOf("-c", script))
@@ -150,15 +119,10 @@ class TermuxBackend(private val context: Context, private val spec: TermuxBridge
     companion object {
         private val counter = AtomicInteger(0)
         private val pending = ConcurrentHashMap<Int, Pending>()
-        private val rawListeners = ConcurrentHashMap<Int, RawResultListener>()
 
         fun isInstalled(context: Context): Boolean = try { context.packageManager.getPackageInfo("com.termux", 0); true } catch (e: Exception) { false }
 
         internal fun deliver(id: Int, stdout: String, stderr: String, exit: Int?, err: Int?, errmsg: String?) {
-            rawListeners.remove(id)?.let { listener ->
-                listener.onResult(exit, err, errmsg, stdout, stderr)
-                return
-            }
             val p = pending.remove(id) ?: return
             if (stdout.isNotEmpty()) p.onOutput(stdout)
             if (stderr.isNotEmpty()) p.onOutput(if (stdout.endsWith("\n") || stdout.isEmpty()) stderr else "\n$stderr")

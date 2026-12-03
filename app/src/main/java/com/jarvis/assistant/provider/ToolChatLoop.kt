@@ -38,11 +38,16 @@ data class LiveToolStep(
 )
 
 /**
- * Lets a model use the phone-workspace tools: ask → run the tools it requested (through the permission-checked
- * [ToolBackend]) → give it the results → repeat until it answers in words. Bounded in rounds, in repeated identical
- * calls, and in result size, so a confused model can never loop forever.
+ * Lets a model use the phone-workspace tools: ask -> run the tools it requested (through the permission-checked
+ * [ToolBackend]) -> give it the results -> repeat until it answers in words. Bounded in rounds, tool call budget,
+ * repeated identical calls, and result size, so a confused model can never loop forever.
  */
-abstract class ToolChatLoop(protected val backend: ToolBackend, private val maxRounds: Int = DEFAULT_MAX_ROUNDS, private val maxResultChars: Int = 32_000) {
+abstract class ToolChatLoop @JvmOverloads constructor(
+    protected val backend: ToolBackend,
+    private val maxRounds: Int = DEFAULT_MAX_ROUNDS,
+    private val maxResultChars: Int = 32_000,
+    private val maxToolCalls: Int = Int.MAX_VALUE
+) {
     protected abstract suspend fun round(request: ChatRequest, state: Any?, results: List<Pair<ToolCall, String>>): Round
     protected abstract fun newState(request: ChatRequest): Any?
     /** [truncated] is true when the provider cut the answer off at its own output limit, so the work is not complete. */
@@ -51,8 +56,15 @@ abstract class ToolChatLoop(protected val backend: ToolBackend, private val maxR
     /** Receives the provider's own token count for every answer it sends back, including answers that are then retried. */
     var onUsage: ((TokenUsage) -> Unit)? = null
 
+    /** Optional heartbeat / live progress callback invoked on every round, thinking trace, or tool progress update. */
+    var onHeartbeat: ((String?) -> Unit)? = null
+
     protected fun report(usage: TokenUsage?) {
         if (usage != null) onUsage?.invoke(usage)
+    }
+
+    protected fun pulse(message: String? = null) {
+        onHeartbeat?.invoke(message)
     }
 
     suspend fun run(
@@ -69,36 +81,73 @@ abstract class ToolChatLoop(protected val backend: ToolBackend, private val maxR
     ): ToolChatResult {
         var state = newState(request)
         var results: List<Pair<ToolCall, String>> = emptyList()
-        var total = 0; val seen = HashMap<String, Int>(); val collected = StringBuilder()
+        var total = 0
+        val seen = HashMap<String, Int>()
+        val collected = StringBuilder()
         // Pictures the tools made. They are added to the end of the answer so they appear in the chat by themselves.
         val pictures = LinkedHashMap<String, String>()
         val producedArtifacts = LinkedHashMap<String, ToolArtifact>()
         for (n in 1..maxRounds) {
             currentCoroutineContext().ensureActive()
+            pulse(null)
             // No automatic retry: if a round fails the work stops and the owner decides whether to retry.
             val r: Round = round(request, state, results)
+            pulse(null)
             state = r.state
-            if (r.text.isNotBlank()) { if (collected.isNotEmpty()) collected.append("\n\n"); collected.append(r.text.trim()) }
-            if (r.truncated) return ToolChatResult(withPictures(collected.toString(), pictures), total, n, "The model's answer was cut off by the provider's output limit, so the work is not finished.", producedArtifacts.values.toList())
-            if (r.calls.isEmpty()) return ToolChatResult(withPictures(collected.toString(), pictures), total, n, null, producedArtifacts.values.toList())
+            if (r.text.isNotBlank()) {
+                if (collected.isNotEmpty()) collected.append("\n\n")
+                collected.append(r.text.trim())
+            }
+            if (r.truncated) {
+                return ToolChatResult(
+                    withPictures(collected.toString(), pictures),
+                    total,
+                    n,
+                    "The model's answer was cut off by the provider's output limit, so the work is not finished.",
+                    producedArtifacts.values.toList()
+                )
+            }
+            if (r.calls.isEmpty()) {
+                return ToolChatResult(withPictures(collected.toString(), pictures), total, n, null, producedArtifacts.values.toList())
+            }
             val out = ArrayList<Pair<ToolCall, String>>()
             for (c in r.calls.map { it.copy(source = source) }) {
                 currentCoroutineContext().ensureActive()
+                if (total >= maxToolCalls) {
+                    return ToolChatResult(
+                        withPictures(collected.toString(), pictures),
+                        total,
+                        n,
+                        "I reached the tool-call budget for this kind of task ($maxToolCalls tool calls) and stopped safely so your progress is kept.",
+                        producedArtifacts.values.toList()
+                    )
+                }
                 val key = c.name + c.args.toString()
-                val times = (seen[key] ?: 0) + 1; seen[key] = times
+                val times = (seen[key] ?: 0) + 1
+                seen[key] = times
                 total++
-                if (times > 2) { out += c to "Error: this exact call was already made $times times with the same arguments. Do not repeat it; answer with what you have or try something different."; continue }
+                if (times > 2) {
+                    out += c to "Error: this exact call was already made $times times with the same arguments. Do not repeat it; answer with what you have or try something different."
+                    continue
+                }
 
                 val target = when (c.name) {
-                    "write_file", "append_file", "read_file", "edit_file", "delete_path" -> c.args.get("path")?.takeIf { it.isJsonPrimitive }?.asString ?: "file"
+                    "write_file", "append_file", "read_file", "edit_file", "delete_path", "create_document" ->
+                        c.args.get("path")?.takeIf { it.isJsonPrimitive }?.asString ?: "file"
+                    "project_create", "project_check", "preview_start" ->
+                        c.args.get("name")?.takeIf { it.isJsonPrimitive }?.asString ?: c.name
                     "terminal_run" -> c.args.get("command")?.takeIf { it.isJsonPrimitive }?.asString ?: "terminal"
                     "make_directory" -> c.args.get("path")?.takeIf { it.isJsonPrimitive }?.asString ?: "folder"
                     "search_web", "web_search" -> c.args.get("query")?.takeIf { it.isJsonPrimitive }?.asString ?: "web search"
                     else -> c.name
                 }
                 val content = when (c.name) {
-                    "write_file", "append_file" -> c.args.get("content")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
-                    "edit_file" -> c.args.get("replacement")?.takeIf { it.isJsonPrimitive }?.asString ?: c.args.get("content")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+                    "write_file", "append_file", "create_document" ->
+                        c.args.get("content")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+                    "edit_file" ->
+                        c.args.get("replacement")?.takeIf { it.isJsonPrimitive }?.asString
+                            ?: c.args.get("new_text")?.takeIf { it.isJsonPrimitive }?.asString
+                            ?: c.args.get("content")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
                     "terminal_run" -> "$ $target"
                     "search_web", "web_search" -> "Searching: $target…"
                     "read_file" -> "Reading $target…"
@@ -108,15 +157,18 @@ abstract class ToolChatLoop(protected val backend: ToolBackend, private val maxR
                     "terminal_run" -> "terminal"
                     "search_web", "web_search" -> "search"
                     "read_file" -> "read"
-                    "edit_file" -> "edit"
+                    "edit_file" -> target.substringAfterLast('.', "edit").takeIf { it.isNotBlank() } ?: "edit"
                     else -> target.substringAfterLast('.', "code")
                 }
 
                 onStep(LiveToolStep(c.name, target, lang, content, isWriting = true, n, maxRounds))
                 val activityStart = when (c.name) {
                     "write_file" -> "Creating $target…"
+                    "create_document" -> "Generating $target…"
                     "append_file" -> "Adding to $target…"
                     "edit_file" -> "Editing $target…"
+                    "project_check" -> "Checking $target…"
+                    "preview_start" -> "Starting preview for $target…"
                     "terminal_run" -> "Terminal: $target…"
                     "search_web", "web_search" -> "Searching web: $target…"
                     "read_file" -> "Reading $target…"
@@ -124,8 +176,16 @@ abstract class ToolChatLoop(protected val backend: ToolBackend, private val maxR
                 }
                 val activityLabel = if (c.name == "write_file") "Using write_file: Creating $target…" else activityStart
                 onActivity(activityLabel)
+                pulse(activityLabel)
 
-                val res = try { backend.execute(c) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { ToolResult.Error("${e.javaClass.simpleName}: ${e.message?.take(120)}") }
+                val res = try {
+                    backend.execute(c)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    ToolResult.Error("${e.javaClass.simpleName}: ${e.message?.take(120)}")
+                }
+                pulse(null)
                 if (res is ToolResult.Ok) {
                     val caption = (c.args.get("prompt") ?: c.args.get("instruction"))?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
                     res.artifacts.forEach { art ->
@@ -139,12 +199,14 @@ abstract class ToolChatLoop(protected val backend: ToolBackend, private val maxR
                     "search_web", "web_search" -> "Query: $target\n\n${res.text}"
                     "read_file" -> res.text
                     "edit_file" -> if (content.isNotBlank()) content else res.text
+                    "create_document" -> if (content.isNotBlank() && content.length <= 24_000) content else res.text
                     else -> content
                 }
                 onStep(LiveToolStep(c.name, target, lang, finalOutput, isWriting = false, n, maxRounds, failed = !res.isOk))
                 val activityDone = when (c.name) {
-                    "write_file" -> "Created $target"
+                    "write_file", "create_document" -> "Created $target"
                     "edit_file" -> "Updated $target"
+                    "project_check" -> "Checked $target"
                     "terminal_run" -> "Finished: $target"
                     "search_web", "web_search" -> "Retrieved: $target"
                     "read_file" -> "Read: $target"
@@ -178,21 +240,57 @@ abstract class ToolChatLoop(protected val backend: ToolBackend, private val maxR
         return if (text.isBlank()) lines else text.trimEnd() + "\n\n" + lines
     }
 
-    private val changingTools = setOf("write_file", "append_file", "edit_file", "delete_path", "move_path", "make_directory", "terminal_run")
+    private val changingTools = setOf("write_file", "append_file", "edit_file", "create_document", "project_create", "delete_path", "move_path", "make_directory", "terminal_run")
 
     private fun clip(s: String) = if (s.length <= maxResultChars) s else s.take(maxResultChars) + "\n… (${s.length - maxResultChars} more characters were not sent to the model)"
 
     private fun ToolCall.copy(source: String) = ToolCall(id, name, args, source, thoughtSignature)
 }
 
-/** OpenAI-compatible tool calling: `tools` + `tool_calls` + `role: tool` messages, one non-streaming request per round. */
-class OpenAiToolLoop(private val transport: HttpTransport, backend: ToolBackend, maxRounds: Int = DEFAULT_MAX_ROUNDS, maxResultChars: Int = 32_000) : ToolChatLoop(backend, maxRounds, maxResultChars) {
+/**
+ * OpenAI-compatible tool calling: `tools` + `tool_calls` + `role: tool` messages, one non-streaming request per round.
+ * Handles multimodal attachments, `reasoning_content` preservation for thinking models (DeepSeek/Qwen),
+ * `max_tokens`/`max_completion_tokens` adaptation, and stale tool-result compaction on long builds.
+ */
+class OpenAiToolLoop @JvmOverloads constructor(
+    private val transport: HttpTransport,
+    backend: ToolBackend,
+    maxRounds: Int = DEFAULT_MAX_ROUNDS,
+    maxResultChars: Int = 32_000,
+    maxToolCalls: Int = Int.MAX_VALUE
+) : ToolChatLoop(backend, maxRounds, maxResultChars, maxToolCalls) {
     private class State(val messages: JsonArray)
 
     override fun newState(request: ChatRequest): Any? {
         val m = JsonArray()
         if (request.system.isNotBlank()) m.add(JsonObject().apply { addProperty("role", "system"); addProperty("content", request.system) })
-        for (x in request.messages) m.add(JsonObject().apply { addProperty("role", if (x.role == ChatRole.USER) "user" else "assistant"); addProperty("content", x.text) })
+        for (x in request.messages) {
+            val role = if (x.role == ChatRole.USER) "user" else "assistant"
+            val obj = JsonObject().apply { addProperty("role", role) }
+            if (x.attachments.isEmpty()) {
+                obj.addProperty("content", x.text)
+            } else {
+                val parts = JsonArray()
+                if (x.text.isNotBlank()) parts.add(JsonObject().apply { addProperty("type", "text"); addProperty("text", x.text) })
+                for (a in x.attachments) {
+                    when (a) {
+                        is ChatAttachment.Image -> parts.add(JsonObject().apply {
+                            addProperty("type", "image_url")
+                            add("image_url", JsonObject().apply { addProperty("url", "data:${a.mimeType};base64,${a.base64}") })
+                        })
+                        is ChatAttachment.Pdf -> parts.add(JsonObject().apply {
+                            addProperty("type", "file")
+                            add("file", JsonObject().apply {
+                                addProperty("filename", a.fileName)
+                                addProperty("file_data", "data:application/pdf;base64,${a.base64}")
+                            })
+                        })
+                    }
+                }
+                obj.add("content", parts)
+            }
+            m.add(obj)
+        }
         return State(m)
     }
 
@@ -204,37 +302,78 @@ class OpenAiToolLoop(private val transport: HttpTransport, backend: ToolBackend,
             addProperty("name", c.name)
             addProperty("content", text)
         })
+        compactOldToolResultsIfNeeded(st.messages)
         val p = request.provider
         val base = (ProviderUrl.validateBase(p.baseUrl) as? ProviderUrl.Check.Ok)?.url ?: throw ProviderException(ProviderError(ProviderErrorKind.INVALID_ENDPOINT, "The provider's endpoint URL is not valid."))
-        val body = JsonObject().apply {
-            addProperty("model", p.modelId); add("messages", st.messages)
-            add("tools", ToolSchemas.toOpenAi(backend.specs())); addProperty("tool_choice", "auto")
-            p.temperature?.let { addProperty("temperature", it) }
+        val limitTokens = request.maxTokens ?: p.maxTokens
+
+        fun buildSpec(tokenParam: String): HttpRequestSpec {
+            val body = JsonObject().apply {
+                addProperty("model", p.modelId); add("messages", st.messages)
+                add("tools", ToolSchemas.toOpenAi(backend.specs())); addProperty("tool_choice", "auto")
+                p.temperature?.let { addProperty("temperature", it) }
+                limitTokens?.let { addProperty(tokenParam, it) }
+            }
+            return prepare(HttpRequestSpec("POST", ProviderUrl.join(base, "chat/completions"), mapOf("Accept" to "application/json"), HttpBody.Text(JSON_TYPE, body.toString()), TOOL_ROUND_TIMEOUT_MS), p)
         }
-        val spec = prepare(HttpRequestSpec("POST", ProviderUrl.join(base, "chat/completions"), mapOf("Accept" to "application/json"), HttpBody.Text(JSON_TYPE, body.toString()), TOOL_ROUND_TIMEOUT_MS), p)
-        val resp = try { transport.execute(spec) } catch (e: TransportException) { throw ProviderException(ProviderErrors.fromTransport(e)) }
+
+        var resp = try { transport.execute(buildSpec("max_tokens")) } catch (e: TransportException) { throw ProviderException(ProviderErrors.fromTransport(e)) }
+        if (!resp.isSuccessful && resp.code == 400 && limitTokens != null && resp.body.contains("max_completion_tokens")) {
+            resp = try { transport.execute(buildSpec("max_completion_tokens")) } catch (e: TransportException) { throw ProviderException(ProviderErrors.fromTransport(e)) }
+        }
         if (!resp.isSuccessful) throw ProviderException(ProviderErrors.fromHttp(resp.code, resp.body, secretOf(p), ErrorContext.CHAT, resp.headers.entries.firstOrNull { it.key.equals("retry-after", true) }?.value))
         val root = parseObject(resp.body) ?: throw ProviderException(ProviderErrors.invalidResponse("Expected a JSON chat completion."))
         report(TokenUsageParser.openAi(root))
         val msg = root.getAsJsonArrayOrNull("choices")?.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject?.getAsJsonObjectOrNull("message")
             ?: throw ProviderException(ProviderErrors.invalidResponse("The answer had no choices."))
         val content = msg.get("content")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+        val reasoning = msg.get("reasoning_content")?.takeIf { it.isJsonPrimitive }?.asString
+            ?: msg.get("reasoning")?.takeIf { it.isJsonPrimitive }?.asString
+        if (!reasoning.isNullOrBlank()) {
+            val snippet = reasoning.trim().lineSequence().lastOrNull().orEmpty().take(90)
+            if (snippet.isNotEmpty()) pulse("Thinking: $snippet")
+        }
         val calls = ToolSchemas.parseOpenAiCalls(msg, "custom-api")
-        // Echo the assistant turn (with its tool calls) back so the provider can match the results to it.
+        val effectiveContent = if (content.isBlank() && calls.isEmpty() && !reasoning.isNullOrBlank()) reasoning else content
+        // Echo the assistant turn (including tool_calls and reasoning_content when present) back to the provider.
         st.messages.add(JsonObject().apply {
             addProperty("role", "assistant")
             if (content.isNotEmpty()) addProperty("content", content) else add("content", com.google.gson.JsonNull.INSTANCE)
+            msg.get("reasoning_content")?.let { add("reasoning_content", it) }
+            msg.get("reasoning")?.let { add("reasoning", it) }
             msg.get("tool_calls")?.let { add("tool_calls", it) }
             msg.get("function_call")?.let { add("function_call", it) }
         })
-        if (content.isBlank() && calls.isEmpty()) throw ProviderException(ProviderErrors.invalidResponse("The model returned an empty answer."))
+        if (effectiveContent.isBlank() && calls.isEmpty()) throw ProviderException(ProviderErrors.invalidResponse("The model returned an empty answer."))
         val cutOff = root.getAsJsonArrayOrNull("choices")?.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject?.stringOrNull("finish_reason") == "length"
-        return Round(content, calls, st, truncated = cutOff)
+        return Round(effectiveContent, calls, st, truncated = cutOff)
+    }
+
+    /** Trims bulky tool outputs older than the most recent 10 messages if total context exceeds 140k chars. */
+    private fun compactOldToolResultsIfNeeded(messages: JsonArray) {
+        if (messages.size() <= 14) return
+        val approxChars = messages.sumOf { it.toString().length }
+        if (approxChars <= 140_000) return
+        val cutoffIndex = messages.size() - 10
+        for (i in 2 until cutoffIndex) {
+            val obj = messages[i].takeIf { it.isJsonObject }?.asJsonObject ?: continue
+            if (obj.stringOrNull("role") != "tool") continue
+            val content = obj.stringOrNull("content") ?: continue
+            if (content.length > 1200) {
+                obj.addProperty("content", content.take(800) + "\n… [older tool output compacted to keep context within model limits]")
+            }
+        }
     }
 }
 
 /** Gemini function calling over generateContent: `functionDeclarations`, `functionCall` parts, `functionResponse` parts. */
-class GeminiToolLoop(private val transport: HttpTransport, backend: ToolBackend, maxRounds: Int = DEFAULT_MAX_ROUNDS, maxResultChars: Int = 32_000) : ToolChatLoop(backend, maxRounds, maxResultChars) {
+class GeminiToolLoop @JvmOverloads constructor(
+    private val transport: HttpTransport,
+    backend: ToolBackend,
+    maxRounds: Int = DEFAULT_MAX_ROUNDS,
+    maxResultChars: Int = 32_000,
+    maxToolCalls: Int = Int.MAX_VALUE
+) : ToolChatLoop(backend, maxRounds, maxResultChars, maxToolCalls) {
     private class State(val contents: JsonArray)
 
     /** Set when the model refused a thinking setting, so later rounds are sent without it. */
@@ -242,10 +381,25 @@ class GeminiToolLoop(private val transport: HttpTransport, backend: ToolBackend,
 
     override fun newState(request: ChatRequest): Any? {
         val c = JsonArray()
-        for (x in request.messages) c.add(JsonObject().apply {
-            addProperty("role", if (x.role == ChatRole.USER) "user" else "model")
-            add("parts", JsonArray().apply { add(JsonObject().apply { addProperty("text", x.text.ifBlank { " " }) }) })
-        })
+        for (x in request.messages) {
+            val parts = JsonArray()
+            if (x.text.isNotBlank()) parts.add(JsonObject().apply { addProperty("text", x.text) })
+            for (a in x.attachments) {
+                val mime = if (a is ChatAttachment.Image) a.mimeType else "application/pdf"
+                val data = if (a is ChatAttachment.Image) a.base64 else (a as ChatAttachment.Pdf).base64
+                parts.add(JsonObject().apply {
+                    add("inlineData", JsonObject().apply {
+                        addProperty("mimeType", mime)
+                        addProperty("data", data)
+                    })
+                })
+            }
+            if (parts.size() == 0) parts.add(JsonObject().apply { addProperty("text", " ") })
+            c.add(JsonObject().apply {
+                addProperty("role", if (x.role == ChatRole.USER) "user" else "model")
+                add("parts", parts)
+            })
+        }
         return State(c)
     }
 
@@ -272,7 +426,11 @@ class GeminiToolLoop(private val transport: HttpTransport, backend: ToolBackend,
             if (request.system.isNotBlank()) add("systemInstruction", JsonObject().apply { add("parts", JsonArray().apply { add(JsonObject().apply { addProperty("text", request.system) }) }) })
             add("contents", st.contents)
             add("tools", tools)
-            if (withThinking) GeminiThinking.config(p.modelId, request.thinking)?.let { add("generationConfig", JsonObject().apply { add("thinkingConfig", it) }) }
+            val generation = JsonObject()
+            p.temperature?.let { generation.addProperty("temperature", it) }
+            (request.maxTokens ?: p.maxTokens)?.let { generation.addProperty("maxOutputTokens", it) }
+            if (withThinking) GeminiThinking.config(p.modelId, request.thinking)?.let { generation.add("thinkingConfig", it) }
+            if (generation.size() > 0) add("generationConfig", generation)
         }
         val url = ProviderUrl.join(base, "${ProviderUrl.geminiModelName(p.modelId)}:generateContent")
         suspend fun send(withThinking: Boolean): HttpResponse {
