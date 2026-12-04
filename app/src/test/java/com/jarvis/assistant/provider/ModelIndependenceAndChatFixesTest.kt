@@ -12,6 +12,7 @@ import com.jarvis.assistant.tools.ScriptedConfirmer
 import com.jarvis.assistant.tools.SecretRedactor
 import com.jarvis.assistant.tools.Tool
 import com.jarvis.assistant.tools.ToolContext
+import com.jarvis.assistant.tools.ToolExecutor
 import com.jarvis.assistant.tools.ToolParam
 import com.jarvis.assistant.tools.ToolRegistry
 import com.jarvis.assistant.tools.ToolResult
@@ -193,7 +194,11 @@ class ModelIndependenceAndChatFixesTest {
         val odtFile = File(tmpRoot, "brief.odt").apply { writeBytes(byteArrayOf(1, 2, 3)) }
         val glbFile = File(tmpRoot, "hero.glb").apply { writeBytes(byteArrayOf(1, 2, 3)) }
         val secretFile = File(tmpRoot, "server.pem").apply { writeBytes(byteArrayOf(1, 2, 3)) }
-        val found = TerminalArtifactDetector.detectFromOutput("Saved brief.odt and hero.glb alongside server.pem", listOf(tmpRoot))
+        val found = TerminalArtifactDetector.detectCreatedOrUpdatedFiles(
+            beforeSnapshot = null,
+            roots = listOf(tmpRoot),
+            commandOutputTexts = listOf("Saved ${odtFile.name} and ${glbFile.name} alongside ${secretFile.name}")
+        )
         val names = found.map { it.name }.toSet()
         assertTrue("brief.odt" in names)
         assertTrue("hero.glb" in names)
