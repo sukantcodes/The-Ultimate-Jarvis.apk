@@ -18,8 +18,9 @@ class DocumentGenerator(private val extractor: DocumentExtractor = DocumentExtra
     )
 
     /** [content] is plain text / markdown for documents, CSV text (with optional '=...' formulas) for xlsx/ods, "---" separated slides for pptx/odp. */
-    fun create(name: String, content: String): GeneratedFile {
+    fun create(name: String, rawContent: String): GeneratedFile {
         val ext = Mimes.ext(name)
+        val content = if (name.isBlank() || name.contains("..") || name.startsWith("/")) rawContent else JarvisMark.apply(ext, rawContent)
         if (name.isBlank() || name.contains("..") || name.startsWith("/")) throw GenerationException("Invalid file name.")
         val notes = ArrayList<String>()
         return when {

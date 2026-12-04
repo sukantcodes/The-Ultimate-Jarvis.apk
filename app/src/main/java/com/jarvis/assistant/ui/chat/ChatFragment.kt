@@ -755,12 +755,33 @@ class ChatFragment : Fragment() {
                     }
                     return@launch
                 }
+                // A custom model that can't take PDFs: the Gemini key reads the PDF and its text goes to the model instead.
+                var pdfText: String? = null
+                if (payload.attachments.any { it is com.jarvis.assistant.provider.ChatAttachment.Pdf } && !providerEngine.activeModelSupportsPdf()) {
+                    val geminiKey = JarvisApp.instance.preferences.apiKey.trim()
+                    if (geminiKey.isNotEmpty()) {
+                        if (_binding != null) Toast.makeText(requireContext(), "Reading the PDF with your Gemini key…", Toast.LENGTH_SHORT).show()
+                        pdfText = try {
+                            DocumentAnalysisClient.analyze(
+                                requireContext(), document,
+                                "Read this PDF completely. Return all of its text faithfully, including tables and any text inside images, organised by page. Add no commentary.",
+                                geminiKey
+                            )
+                        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+                        if (pdfText.isNullOrBlank() && _binding != null) {
+                            Toast.makeText(requireContext(), "Gemini couldn't read this PDF, so it can't be sent to the current model.", Toast.LENGTH_LONG).show()
+                            setSendEnabled(true)
+                            return@launch
+                        }
+                    }
+                }
                 display = "📎 ${document.name}\n$prompt"
                 sendText = buildString {
                     append("File name: ").append(document.name).append('\n').append(prompt)
-                    if (payload.inlineText.isNotEmpty()) append("\n\n").append(payload.inlineText)
+                    if (pdfText != null) append("\n\nPDF CONTENT (read by Gemini) BEGIN\n").append(pdfText).append("\nPDF CONTENT END")
+                    else if (payload.inlineText.isNotEmpty()) append("\n\n").append(payload.inlineText)
                 }
-                attachments = payload.attachments
+                attachments = if (pdfText != null) emptyList() else payload.attachments
                 ref = document.savedPath?.let { AttachmentRef(it, document.name, document.mimeType) }
             }
             if (_binding == null) return@launch

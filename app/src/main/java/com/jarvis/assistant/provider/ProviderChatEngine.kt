@@ -322,6 +322,12 @@ class ProviderChatEngine(
         _workProgress.value = LiveWorkProgress(isWorking = false, percent = 0)
     }
 
+    /** False only when the active custom model is known not to accept PDF files, so ChatBox must read them another way. */
+    fun activeModelSupportsPdf(): Boolean {
+        val ready = resolveEffectiveChat(WorkCategory.CHAT) as? ChatResolution.Ready ?: return true
+        return CapabilityPolicy.pdfInput(ready.provider.model).ok
+    }
+
     private fun checkAttachments(provider: ResolvedProvider, attachments: List<ChatAttachment>): String? {
         for (a in attachments) {
             val verdict = when (a) {
