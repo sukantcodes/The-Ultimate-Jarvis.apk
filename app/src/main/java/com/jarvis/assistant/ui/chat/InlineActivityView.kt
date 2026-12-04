@@ -780,6 +780,7 @@ class InlineActivityView @JvmOverloads constructor(context: Context, attrs: Attr
         typeface = com.jarvis.assistant.util.JarvisFonts.mono
     }
     private val bar = GlowProgressBarView(context)
+    private val stages = CreationStageView(context).apply { visibility = View.GONE }
     private val progressBlock = LinearLayout(context).apply { orientation = VERTICAL; visibility = GONE }
     private val stepsList = LinearLayout(context).apply { orientation = VERTICAL }
     private val stepsScroll = MaxHeightNestedScrollView(context).apply { isVerticalScrollBarEnabled = false; overScrollMode = OVER_SCROLL_NEVER }
@@ -837,6 +838,8 @@ class InlineActivityView @JvmOverloads constructor(context: Context, attrs: Attr
         barRow.addView(percentLabel, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
         progressBlock.addView(barRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         addView(progressBlock, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8); marginStart = dp(34) })
+
+        addView(stages, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
 
         stepsScroll.addView(stepsList, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         stepsFrame.background = LiquidPane.make(context, LiquidPane.Kind.INSET, 20f)
@@ -916,7 +919,16 @@ class InlineActivityView @JvmOverloads constructor(context: Context, attrs: Attr
         syncRows(activity, animateNewRows = !newTurn)
 
         val n = activity.steps.size
-        stepsInfo.text = if (n == 0) "" else if (n == 1) "1 step" else "$n steps"
+        val stage = CreationStages.of(activity)
+        if (stage >= 0) {
+            stages.visibility = View.VISIBLE
+            stages.show(stage, activity.failed, accent)
+        } else {
+            stages.visibility = View.GONE
+        }
+        val files = CreationStages.fileCount(activity)
+        val stepText = if (n == 0) "" else if (n == 1) "1 step" else "$n steps"
+        stepsInfo.text = if (stage < 0 || files == 0) stepText else if (files == 1) "1 file · $stepText" else "$files files · $stepText"
         chevron.visibility = if (n == 0) GONE else VISIBLE
 
         val liveStep = activity.steps.lastOrNull { it.state == StepState.RUNNING }

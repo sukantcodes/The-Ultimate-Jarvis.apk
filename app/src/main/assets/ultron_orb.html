@@ -967,6 +967,7 @@
         renderer.setClearColor(0x000000, 0);
         container.appendChild(renderer.domElement);
         lastW = width; lastH = height; lastDpr = dpr;
+        fitEmbeddedZoom(true);
 
         // Let the browser restore the GL context after a driver reset / backgrounding.
         renderer.domElement.addEventListener('webglcontextlost', (ev) => { ev.preventDefault(); });
@@ -989,11 +990,56 @@
         buildCoreParticles(dpr);
         buildInnerFilaments();
         buildMinimalistFraming(dpr);
+        buildLightWave();
+
+        // Remember every blended material so light themes can switch blending.
+        scene.traverse((o) => { if (o.material && o.material.blending === THREE.AdditiveBlending) blendMats.push(o.material); });
 
         setupInteractions(renderer.domElement);
         window.addEventListener('resize', onWindowResize);
         document.addEventListener('visibilitychange', onVisibilityChange);
         window.addEventListener('pagehide', disposeScene);
+      }
+
+      const blendMats = [];
+      const WAVE_HALF = 1.95;
+      function buildLightWave() {
+        const geo = new THREE.PlaneGeometry(WAVE_HALF * 2, WAVE_HALF * 2);
+        waveMat = new THREE.ShaderMaterial({
+          uniforms: { uProgress: { value: 2.0 }, uStrength: { value: 1.0 }, uColorPrimary: sharedPrimary, uColorSecondary: sharedSecondary },
+          vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+          fragmentShader: `
+            precision highp float;
+            varying vec2 vUv;
+            uniform float uProgress, uStrength;
+            uniform vec3 uColorPrimary, uColorSecondary;
+            float ringAt(float r, float p) {
+              if (p <= 0.0 || p >= 1.0) return 0.0;
+              float e = 1.0 - pow(1.0 - p, 2.4);              // fast out, slow settle
+              float rad = mix(0.64, 0.98, e);
+              float w = mix(0.030, 0.075, p);
+              float band = exp(-pow((r - rad) / w, 2.0));
+              float soft = exp(-pow((r - rad) / (w * 3.4), 2.0)) * 0.55;   // halo around the front
+              return (band * 1.35 + soft) * pow(1.0 - p, 1.05);
+            }
+            void main() {
+              float r = length(vUv - 0.5) * 2.0;
+              float a = ringAt(r, uProgress) + 0.42 * ringAt(r, uProgress - 0.14);
+              a *= smoothstep(1.0, 0.80, r) * uStrength;
+              vec3 col = mix(uColorPrimary, uColorSecondary, clamp(uProgress, 0.0, 1.0));
+              col = mix(col * 1.25, vec3(1.0), 0.40 * (1.0 - clamp(uProgress, 0.0, 1.0)));
+              gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
+            }`,
+          transparent: true,
+          depthWrite: false,
+          depthTest: false,
+          blending: THREE.AdditiveBlending
+        });
+        waveMesh = new THREE.Mesh(geo, waveMat);
+        waveMesh.renderOrder = -2;
+        waveMesh.visible = false;
+        scene.add(waveMesh);
+        disposables.push(geo, waveMat);
       }
 
       function buildNucleus() {
@@ -1287,8 +1333,18 @@
         setTargetLogZoom(Math.log(clamped));
       }
 
+      let zoomHomeLog = LOG_ZOOM_DEFAULT;
       function resetZoom() {
-        setTargetLogZoom(LOG_ZOOM_DEFAULT);
+        setTargetLogZoom(zoomHomeLog);
+      }
+      // In the app the orb + its light wave must fit the view width (portrait phones crop the sides).
+      function fitEmbeddedZoom(snap) {
+        if (!embedded) return;
+        const aspect = Math.min(1.0, camera.aspect || 1.0);
+        const dist = Math.max(4.6, Math.min(8.6, (WAVE_HALF / Math.tan(THREE.MathUtils.degToRad(20))) / aspect));
+        zoomHomeLog = Math.log(dist);
+        springs.logZoom.target = zoomHomeLog;
+        if (snap) { springs.logZoom.value = zoomHomeLog; springs.logZoom.velocity = 0; }
       }
 
       let zoomReadoutEl = null;
@@ -1532,6 +1588,7 @@
 
         camera.aspect = width / height;
         camera.updateProjectionMatrix();
+        fitEmbeddedZoom(false);
 
         renderer.setPixelRatio(dpr);
         renderer.setSize(width, height);
@@ -1663,6 +1720,9 @@
       // 8. 60FPS CONTINUOUS PHASE-INTEGRATED OPTICAL-FLOW ANIMATION LOOP
       // =========================================================================
       let realTime = 0;
+      let lastBeatIdx = -1;
+      let lightWaveT0 = -10;
+      let waveMat = null, waveMesh = null;
 
       function animate() {
         if (!isPageVisible) {
@@ -1722,11 +1782,29 @@
 
         state.magnetStrength += (state.targetMagnetStrength - state.magnetStrength) * (1.0 - Math.exp(-dt * 9.0));
 
-        // Idle living heartbeat shimmer every ~5 seconds
-        const hbPhase = realTime % 5.0;
-        const heartbeat = state.aiState === 'idle'
-          ? (Math.exp(-Math.pow((hbPhase - 0.35) * 9.0, 2.0)) + 0.65 * Math.exp(-Math.pow((hbPhase - 0.62) * 11.0, 2.0)))
-          : 0.0;
+        // Heartbeat: a "lub-dub" once every second, in every state.
+        const hbPhase = realTime % 1.0;
+        const hbAmp = state.aiState === 'idle' ? 1.0 : 0.8;
+        const heartbeat = hbAmp * (Math.exp(-Math.pow((hbPhase - 0.10) * 13.0, 2.0))
+                                 + 0.72 * Math.exp(-Math.pow((hbPhase - 0.34) * 15.0, 2.0)));
+
+        // Every beat (on the "lub") the orb emits a light wave.
+        const beatIdx = Math.floor(realTime - 0.06);
+        if (beatIdx !== lastBeatIdx) {
+          lastBeatIdx = beatIdx;
+          lightWaveT0 = realTime;
+          if (state.radialEnergy < 0.45) {       // don't stomp a stronger user-triggered burst
+            state.radialProgress = 0.0;
+            state.radialEnergy = 0.8;
+          }
+        }
+        const waveP = (realTime - lightWaveT0) / 1.15;
+        if (waveMat) {
+          waveMat.uniforms.uProgress.value = waveP;
+          waveMat.uniforms.uStrength.value = 0.85 + heartbeat * 0.25;
+          waveMesh.visible = waveP < 1.0;
+          waveMesh.position.y = orbGroup.position.y;
+        }
 
         // Directional Tap Shockwave progression
         if (state.tapWaveProgress < 1.4) {
@@ -1789,7 +1867,7 @@
         orbGroup.position.y = liftYVal * 0.12 + Math.sin(realTime * 1.2) * 0.015;
 
         const breathing = Math.sin(realTime * 1.3) * 0.010 + Math.sin(realTime * 0.55) * 0.008;
-        const totalScale = scaleVal + breathing + heartbeat * 0.014;
+        const totalScale = scaleVal + breathing + heartbeat * 0.042;
         orbGroup.scale.setScalar(totalScale);
 
         // Independent spring-damped gyroscopic lag on outer orbital rings
@@ -1808,7 +1886,7 @@
         // Update Nucleus uniforms
         nucleusMat.uniforms.uPhaseBase.value = state.phaseBase;
         nucleusMat.uniforms.uAudioBass.value = state.audioBass;
-        nucleusMat.uniforms.uGlow.value = state.currentGlow * userGlow;
+        nucleusMat.uniforms.uGlow.value = state.currentGlow * userGlow * (1.0 + heartbeat * 0.14);
         nucleusMat.uniforms.uHeartbeat.value = heartbeat;
         nucleusMat.uniforms.uCharge.value = state.chargeLevel;
         nucleusMat.uniforms.uRadialProgress.value = state.radialProgress;
@@ -1816,14 +1894,14 @@
         nucleusMat.uniforms.uVortexSplit.value = state.currentVortexSplit;
         nucleusMat.uniforms.uAlertFlash.value = alertFlash;
         nucleusMat.uniforms.uCameraDist.value = state.cameraDist;
-        nucleusMesh.scale.setScalar(1.0 + state.audioBass * 0.22 + heartbeat * 0.08 - state.chargeLevel * 0.16);
+        nucleusMesh.scale.setScalar(1.0 + state.audioBass * 0.22 + heartbeat * 0.20 - state.chargeLevel * 0.16);
 
         // Update Plasma Mantle uniforms
         plasmaMat.uniforms.uPhasePlasma.value = state.phasePlasma;
         plasmaMat.uniforms.uWaveAmp.value = state.currentWaveAmp;
         plasmaMat.uniforms.uAudioBass.value = state.audioBass;
         plasmaMat.uniforms.uAudioMid.value = state.audioMid;
-        plasmaMat.uniforms.uGlow.value = state.currentGlow * userGlow;
+        plasmaMat.uniforms.uGlow.value = state.currentGlow * userGlow * (1.0 + heartbeat * 0.14);
         plasmaMat.uniforms.uHeartbeat.value = heartbeat;
         plasmaMat.uniforms.uCharge.value = state.chargeLevel;
         plasmaMat.uniforms.uVortexSplit.value = state.currentVortexSplit;
@@ -1855,7 +1933,7 @@
         coreParticleMat.uniforms.uSuccessWave.value = successWave;
         coreParticleMat.uniforms.uAlertFlash.value = alertFlash;
         coreParticleMat.uniforms.uCameraDist.value = state.cameraDist;
-        coreParticleMat.uniforms.uGlow.value = state.currentGlow * userGlow;
+        coreParticleMat.uniforms.uGlow.value = state.currentGlow * userGlow * (1.0 + heartbeat * 0.14);
 
         // Update Inner Core Energy Filaments
         const innerRadial = Math.exp(-Math.pow((state.radialProgress - 0.65) * 5.0, 2.0)) * state.radialEnergy;
@@ -1953,6 +2031,14 @@
           if (!stateLabelEl) stateLabelEl = document.getElementById('state-label');
           if (stateLabelEl) stateLabelEl.textContent = 'JARVIS • ' + key.toUpperCase();
         }
+      }
+
+      let lightMode = false;
+      function applyLightMode(on) {
+        if (on === lightMode) return;
+        lightMode = on;
+        const mode = on ? THREE.NormalBlending : THREE.AdditiveBlending;
+        blendMats.forEach((m) => { m.blending = mode; m.needsUpdate = true; });
       }
 
       function setOrbColors(primaryHex, secondaryHex) {
@@ -2128,7 +2214,16 @@
         },
         // Particles, plasma, rings and shell all follow these two colours (shared uniforms).
         setAppTheme: function (isLight, first, second) {
-          if (first || second) setOrbColors(first || second, second || first);
+          applyLightMode(Boolean(isLight));
+          const deepen = (hex) => {
+            if (!hex) return hex;
+            if (!isLight) return hex;
+            const c = new THREE.Color(hex), hsl = {};
+            c.getHSL(hsl);
+            c.setHSL(hsl.h, Math.min(1, hsl.s * 1.1 + 0.08), Math.min(hsl.l, 0.48));
+            return '#' + c.getHexString();
+          };
+          if (first || second) setOrbColors(deepen(first || second), deepen(second || first));
         },
         setBackground: function () {},
         setStyle: function () {}

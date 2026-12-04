@@ -1,0 +1,78 @@
+package com.jarvis.assistant.provider
+
+/**
+ * Built-in design and building know-how, added to the system prompt only for requests that need it. It travels with
+ * the first request, so any model gets it without spending a tool round.
+ */
+object CraftLibrary {
+
+    private val web = Regex("(?i)\\b(web ?site|web ?page|web ?app|landing page|portfolio|home ?page|html|frontend|front end|dashboard|3d|three\\.?js)\\b|ওয়েবসাইট|वेबसाइट")
+    private val game = Regex("(?i)\\bgames?\\b|গেম|गेम")
+    private val three = Regex("(?i)\\b(3d|three\\.?js|webgl|immersive|globe|particles?)\\b")
+    private val document = Regex("(?i)\\b(pdf|pptx?|power ?point|presentation|slides?|docx|word (file|document)|excel|xlsx|spreadsheet|report|resume|cv|brochure|invoice)\\b|পিডিএফ|पीडीएफ")
+
+    const val DESIGN_RULES = """
+DESIGN RULES (a site must not look AI generated; the user's own wishes override them):
+1. Pick one concrete art direction from the subject (for example editorial, brutalist, luxury, retro, technical) and keep to it.
+2. No default purple-blue gradient on white or black. Choose 1 background, 1 text, 1 accent colour as CSS variables, taken from the subject.
+3. Two characterful fonts from Google Fonts (display and body), not Inter, Roboto or Arial alone. Large type contrast using clamp().
+4. Break the template: no centred hero followed by three identical icon cards. Use asymmetry, overlap, varied section layouts.
+5. Real, specific copy for this subject. No lorem ipsum, no "Unlock/Elevate/Seamless", no invented statistics, reviews or client logos.
+6. No emoji as icons. Use inline SVG icons drawn in one consistent style.
+7. Show the subject: canvas, SVG or CSS artwork made for it, never empty grey boxes or broken image links.
+8. Motion has a purpose: one signature moment plus quiet reveals and hover states; respect prefers-reduced-motion.
+9. Mobile first: works at 360px with no sideways scroll, touch targets 44px, readable contrast, visible focus.
+10. Finish the details: working navigation and buttons, forms with states, a real footer, favicon, page title, no console errors."""
+
+    private const val MOTION = """
+READY ELEMENTS (adapt colours and sizes to the art direction):
+- Reveal on scroll: const io=new IntersectionObserver(es=>es.forEach(e=>e.isIntersecting&&(e.target.classList.add('in'),io.unobserve(e.target))),{threshold:.15});document.querySelectorAll('.rv').forEach(n=>io.observe(n)); CSS .rv{opacity:0;transform:translateY(28px);transition:.7s cubic-bezier(.2,.7,.2,1)}.rv.in{opacity:1;transform:none}
+- 3D tilt card: el.onpointermove=e=>{const r=el.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;el.style.transform=`perspective(800px) rotateY(${'$'}{x*10}deg) rotateX(${'$'}{-y*10}deg)`};el.onpointerleave=()=>el.style.transform='';
+- Kinetic marquee: duplicate the row, animate transform translateX(0 to -50%) linear infinite.
+- Scroll-linked effects: GSAP with ScrollTrigger from https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js and .../ScrollTrigger.min.js
+- Smooth scrolling: https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js ; const l=new Lenis();(function f(t){l.raf(t);requestAnimationFrame(f)})(0)
+- Text stagger: wrap each word in a span and set transition-delay by index."""
+
+    private const val THREE = """
+3D SCENE (three.js, inside <script type="module">):
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const c=document.querySelector('#scene'),r=new THREE.WebGLRenderer({canvas:c,antialias:true,alpha:true});r.setPixelRatio(Math.min(devicePixelRatio,2));
+const s=new THREE.Scene(),cam=new THREE.PerspectiveCamera(45,1,.1,100);cam.position.z=6;
+s.add(new THREE.HemisphereLight(0xffffff,0x222233,1.4));const k=new THREE.DirectionalLight(0xffffff,2);k.position.set(3,4,5);s.add(k);
+const mesh=new THREE.Mesh(new THREE.TorusKnotGeometry(1.3,.38,180,32),new THREE.MeshStandardMaterial({metalness:.6,roughness:.25}));s.add(mesh);
+function size(){const w=c.clientWidth,h=c.clientHeight;r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}addEventListener('resize',size);size();
+r.setAnimationLoop(t=>{mesh.rotation.set(t*.0002,t*.0003,0);r.render(s,cam)});
+Shape the geometry, materials and particles (THREE.Points) around the subject; give the canvas a CSS size and a fallback background."""
+
+    private const val GAME = """
+GAME RULES: one self-contained index.html on a canvas. requestAnimationFrame loop with delta time capped at 0.033 s; canvas scaled by devicePixelRatio;
+touch controls (pointer events, touch-action:none) as well as keyboard; start, pause, game-over and restart screens; score and best score
+(localStorage inside try/catch); particles, screen shake and WebAudio sound effects for feedback; difficulty that rises gradually."""
+
+    private const val DOCUMENTS = """
+DOCUMENT CRAFT: deliver a finished, professional file on the first try with create_document. Plan the structure for the reader, then write full real
+content: '# Title', a '> one-line subtitle', ## sections with short paragraphs, bullets, a markdown table wherever things are compared, and a closing
+next-steps section. Slides: cover, agenda, one idea per slide, at most 6 bullets of under 12 words, separated by '---'. Spreadsheets: a clear header row, one fact per cell.
+Never invent figures, quotes or sources; if a number is an assumption, label it. Write in the user's language."""
+
+    private const val SPEED = """
+BUILD FAST: decide the design silently, then write each file complete in a single tool call (append_file only if it will not fit). For one website or game
+use one index.html with inline CSS and JavaScript in its own folder; install nothing. Do not re-read a file that was written successfully.
+Start the preview once, then answer in a few lines naming the files. Do not paste file contents into the reply."""
+
+    /** The extra instructions for [request], or an empty string when it is not a creation request. */
+    fun forRequest(request: String): String {
+        val isGame = game.containsMatchIn(request)
+        val isWeb = web.containsMatchIn(request)
+        val isDocument = document.containsMatchIn(request)
+        if (!isGame && !isWeb && !isDocument) return ""
+        val parts = ArrayList<String>()
+        if (isWeb || isGame) parts += DESIGN_RULES
+        if (isWeb) parts += MOTION
+        if (three.containsMatchIn(request)) parts += THREE
+        if (isGame) parts += GAME
+        if (isDocument) parts += DOCUMENTS
+        parts += SPEED
+        return "\n\n" + parts.joinToString("\n") { it.trim() }
+    }
+}
