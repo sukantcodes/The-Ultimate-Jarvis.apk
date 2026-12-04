@@ -584,7 +584,8 @@ class ProviderChatEngine(
                                 }
 
                                 lease?.let { pool?.reportSuccess(it.keyId) }
-                                _workProgress.value = LiveWorkProgress(isWorking = false, percent = 100, actionText = "Done")
+                                _workProgress.value = if (effectiveStop == null) LiveWorkProgress(isWorking = false, percent = 100, actionText = "Done")
+                                else LiveWorkProgress(isWorking = false, percent = 0, actionText = "Paused")
                                 if (effectiveStop == null) journal?.finished(id)
                                 break
                             } catch (e: ProviderException) {
@@ -725,15 +726,17 @@ class ProviderChatEngine(
                         onTurnCompleted.invoke(id, text, finalAnswerShown, collectedToolArtifacts.toList(), beforeSnapshot)
                     }
                 }
-                build.done()
-                turnWork.finish(id, failed = false)
+                // A job that stopped part-way is never reported as finished or delivered.
+                val pausedEarly = _resumeOffer.value != null
+                if (pausedEarly) build.stopped() else build.done()
+                turnWork.finish(id, failed = false, interrupted = pausedEarly)
                 _state.value = EngineState.Idle
                 _workProgress.value = LiveWorkProgress(isWorking = false, percent = 0)
             } catch (e: CancellationException) {
                 build.stopped()
                 journal?.recordBlocks(id, executedBlocks)
                 journal?.interrupted(id, "The work was stopped.")
-                turnWork.finish(id, failed = false)
+                turnWork.finish(id, failed = false, interrupted = true)
                 _workProgress.value = LiveWorkProgress(isWorking = false, percent = 0)
                 settleUsage(partial.toString())
                 val kept = partial.toString().trim()
