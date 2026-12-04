@@ -74,7 +74,7 @@ object DocumentTools {
     }
 
     object CreateDocument : Tool {
-        override val spec = ToolSpec("create_document", "Create a file in the workspace: txt, md, csv, json, xml, html, css, js, code, docx, xlsx (content is CSV), pptx (slides separated by a line '---'), or pdf. Office and PDF files are reopened to check they are valid.",
+        override val spec = ToolSpec("create_document", "Create a file in the workspace: txt, md, csv, json, xml, html, css, js, code, docx, xlsx (content is CSV), pptx (slides separated by a line '---', first line of each is its title, the first slide is the cover, at most 6 short bullets per slide), or pdf. For pdf and docx write structured markdown: start with '# Title' and a '> subtitle' line, then ## sections, bullets, '| tables |' and '> callouts'; the app applies the professional design. Always use this tool (never write_file or a script) for pdf, docx, xlsx and pptx.",
             listOf(ToolParam("path", required = true), ToolParam("content", required = true), ToolParam("overwrite", "boolean")), Risk.WRITE, "documents")
         override fun describe(args: JsonObject) = "Create ${args.str("path")}"
         override fun isDestructive(args: JsonObject, ctx: ToolContext) = runCatching { ctx.workspace.resolve(args.str("path") ?: "").exists() }.getOrDefault(false)

@@ -301,7 +301,6 @@ class ProviderChatEngine(
             val executedBlocks = LinkedHashMap<String, String>()
             if (resume != null) {
                 executedBlocks.putAll(resume.blocks)
-                if (executedBlocks.isNotEmpty()) store.updatePartial(id, executedBlocks.values.joinToString("\n\n"))
             }
             var lastUi = 0L
             // The provider's own token counts go straight into the chat total. Only when it reports none is an estimate added.
@@ -386,7 +385,8 @@ class ProviderChatEngine(
                                 }
                                 build.requestSent()
 
-                                val fullToolSystem = sys0 + TOOL_PROMPT + modeText + taskProfile.directive
+                                val craft = if (mode == ChatWorkMode.DEVELOP) CraftLibrary.forRequest(sentText[id] ?: text) else ""
+                                val fullToolSystem = sys0 + TOOL_PROMPT + modeText + taskProfile.directive + craft
                                 val res: ToolChatResult? = coroutineScope {
                                     val runTask = async {
                                         loop.run(
@@ -422,9 +422,8 @@ class ProviderChatEngine(
                                                     val fence = "```${step.language}:${step.target}\n${step.codeOrOutput}\n```"
                                                     val key = if (step.toolName == "append_file") step.target + " (+" + executedBlocks.size + ")" else step.target
                                                     executedBlocks[key] = fence
+                                                    // The blocks are kept for resume and failures; the chat shows the animated activity card instead.
                                                     if (!step.isWriting) journal?.recordBlocks(id, executedBlocks)
-                                                    val liveText = executedBlocks.values.joinToString("\n\n")
-                                                    store.updatePartial(id, liveText)
                                                 }
                                             }
                                         )
@@ -461,16 +460,14 @@ class ProviderChatEngine(
                                 if (res != null) {
                                     collectedToolArtifacts.addAll(res.artifacts)
                                 }
-                                val blocksText = executedBlocks.values.joinToString("\n\n")
                                 val responseText = res?.text.orEmpty().trim()
-                                if (blocksText.isNotBlank()) {
-                                    partial.append(blocksText)
-                                    val closing = responseText.ifBlank {
-                                        LocalTaskIntelligence.fallbackSummary(touchedFiles.toList(), collectedToolArtifacts, effectiveStop)
-                                    }
-                                    partial.append("\n\n").append(closing)
-                                } else {
-                                    partial.append(res?.text.orEmpty())
+                                // A finished job reports its files; their code stays inside the expandable activity steps.
+                                val answer = if (executedBlocks.isEmpty()) responseText else responseText.ifBlank {
+                                    LocalTaskIntelligence.fallbackSummary(touchedFiles.toList(), collectedToolArtifacts, effectiveStop)
+                                }
+                                partial.append(answer)
+                                if (touchedFiles.isNotEmpty()) {
+                                    partial.append("\n\n**Files**\n").append(touchedFiles.joinToString("\n") { "- `$it`" })
                                 }
                                 if (partial.isBlank() && mode != ChatWorkMode.ASK) {
                                     partial.append(LocalTaskIntelligence.fallbackSummary(touchedFiles.toList(), collectedToolArtifacts, effectiveStop))
@@ -508,7 +505,8 @@ class ProviderChatEngine(
                             build.requestSent()
                             val lastStreamActivity = AtomicLong(System.currentTimeMillis())
                             val streamSoftStop = AtomicReference<String?>(null)
-                            val streamSys = sys0 + modeText + taskProfile.directive
+                            val streamSys = sys0 + modeText + taskProfile.directive +
+                                (if (mode == ChatWorkMode.CODE) CraftLibrary.forRequest(sentText[id] ?: text) else "")
                             coroutineScope {
                                 val collectJob = launch {
                                     client.stream(ChatRequest(active, streamSys, messages, maxTokens = active.maxTokens ?: tokenMode.maxTokens)).collect { event ->
