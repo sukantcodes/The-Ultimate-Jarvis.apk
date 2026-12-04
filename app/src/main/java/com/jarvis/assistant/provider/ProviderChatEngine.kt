@@ -125,6 +125,44 @@ class ProviderChatEngine(
     private val _state = MutableStateFlow<EngineState>(EngineState.Idle)
     val state: StateFlow<EngineState> = _state.asStateFlow()
 
+    /** A create request waiting for the person to pick a time card. */
+    class TimeChoice(
+        val display: String,
+        val sendText: String,
+        val attachments: List<ChatAttachment>,
+        val attachmentRef: AttachmentRef?,
+        val mode: ChatWorkMode?
+    )
+    private val _timeChoice = MutableStateFlow<TimeChoice?>(null)
+    val timeChoice: StateFlow<TimeChoice?> = _timeChoice.asStateFlow()
+    @Volatile private var nextBudgetMin: Int? = null
+    @Volatile private var lastBudgetMin: Int? = null
+    private val turnBudget = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    /** True when [text] is a create request that has no time yet, so the time cards must be shown first. */
+    fun shouldAskTime(text: String, mode: ChatWorkMode? = null): Boolean {
+        val m = mode ?: modeProvider?.invoke() ?: ChatWorkMode.DEFAULT
+        if (!m.usesTools) return false
+        if (!CreateIntent.isCreateRequest(text) || ContinueIntent.match(text) != null) return false
+        return com.jarvis.assistant.util.MultilingualCommandHelper.parseQualityAndTime(text).second == null
+    }
+
+    fun askTime(display: String, sendText: String = display, attachments: List<ChatAttachment> = emptyList(), attachmentRef: AttachmentRef? = null, mode: ChatWorkMode? = null) {
+        _timeChoice.value = TimeChoice(display, sendText, attachments, attachmentRef, mode)
+    }
+
+    fun cancelTimeChoice() { _timeChoice.value = null }
+
+    fun sendWithTime(choice: TimeChoice, minutes: Int): SendOutcome {
+        _timeChoice.value = null
+        nextBudgetMin = minutes
+        return try {
+            send(choice.display, choice.sendText, choice.attachments, choice.attachmentRef, mode = choice.mode)
+        } finally {
+            nextBudgetMin = null
+        }
+    }
+
     /** Set when a job stopped part-way (time, stall, provider limit). ChatBox shows Continue and resumes it automatically. */
     data class ResumeOffer(val reason: String, val waitMs: Long = 0L, val serial: Long = System.nanoTime())
     private val _resumeOffer = MutableStateFlow<ResumeOffer?>(null)
@@ -198,6 +236,11 @@ class ProviderChatEngine(
             checkAttachments(provider, attachments)?.let { return SendOutcome.Blocked(it) }
             val id = store.begin(displayText, attachmentRef)
             _resumeOffer.value = null
+            (nextBudgetMin ?: (if (continueExtra != null) lastBudgetMin else null)
+                ?: com.jarvis.assistant.util.MultilingualCommandHelper.parseQualityAndTime(displayText).second)?.let {
+                turnBudget[id] = it
+                lastBudgetMin = it
+            }
             turnCategory[id] = category
             turnMode[id] = workMode
             if (sendText != displayText) sentText[id] = sendText
@@ -350,13 +393,17 @@ class ProviderChatEngine(
                     (if (skillContext.isNotBlank()) "\n\n$skillContext" else "") +
                     capNotesText
                 val workdir = workdirProvider?.invoke()
-                val taskProfile = LocalTaskIntelligence.classify(
+                val baseProfile = LocalTaskIntelligence.classify(
                     userText = text,
                     mode = mode,
                     hasAttachments = attachments.isNotEmpty(),
                     hasDocument = attachmentRef != null,
                     workdir = workdir
                 )
+                val budgetMin = turnBudget[id]
+                val taskProfile = if (budgetMin != null && mode.usesTools) {
+                    baseProfile.copy(directive = baseProfile.directive + TimeBudgetDirective.text(budgetMin))
+                } else baseProfile
                 inputEstimate = TokenEstimator.estimate(sys0) + messages.sumOf { TokenEstimator.estimate(it.text) }
                 val client = ChatClientFactory.create(provider.protocol, transport)
                 val pool = keyRotation?.takeIf { it.hasKeys(provider.profileId) }

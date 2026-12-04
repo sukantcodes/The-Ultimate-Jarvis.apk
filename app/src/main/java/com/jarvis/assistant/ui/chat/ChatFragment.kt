@@ -765,6 +765,12 @@ class ChatFragment : Fragment() {
             }
             if (_binding == null) return@launch
             retrySnackbar?.dismiss()
+            // A create request asks for time first: cards from 5 minutes to 1 hour; the work starts when one is tapped.
+            if (providerEngine.shouldAskTime(display)) {
+                providerEngine.askTime(display, sendText, attachments, ref)
+                setSendEnabled(true)
+                return@launch
+            }
             val outcome = try { providerEngine.send(display, sendText, attachments, ref) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
                 if (_binding != null) {
                     setSendEnabled(true)
@@ -876,6 +882,26 @@ class ChatFragment : Fragment() {
                         } else {
                             b.layoutWorkProgress.visibility = View.GONE
                         }
+                    }
+                }
+                launch {
+                    providerEngine.timeChoice.collect { choice ->
+                        if (_binding == null || choice == null) return@collect
+                        TimeCardSheet.show(requireContext(), choice.display, onPick = { minutes ->
+                            when (val o = providerEngine.sendWithTime(choice, minutes)) {
+                                is SendOutcome.Started -> {
+                                    if (_binding != null) {
+                                        binding.etMessageInput.text?.clear()
+                                        selectedDocument = null
+                                        updateAttachmentPreview()
+                                        binding.etMessageInput.hint = workModeHint()
+                                    }
+                                }
+                                is SendOutcome.Blocked -> showBlocked(o.reason)
+                                SendOutcome.NotActive -> Toast.makeText(requireContext(), "No AI provider or API key is configured. Add one in Settings.", Toast.LENGTH_LONG).show()
+                                SendOutcome.Busy -> Toast.makeText(requireContext(), "Jarvis is still working on the previous task.", Toast.LENGTH_SHORT).show()
+                            }
+                        }, onCancel = { providerEngine.cancelTimeChoice() })
                     }
                 }
                 launch {

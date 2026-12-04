@@ -2725,7 +2725,18 @@ class JarvisConversationService : Service() {
                             result.put("message", "No task was given.")
                         } else {
                             // One hand-off, never repeated: no retry, no improvement rounds, no second attempt.
-                            val sent = try { com.jarvis.assistant.provider.ProviderRuntime.chatEngine(applicationContext).send(task, mode = com.jarvis.assistant.provider.ChatWorkMode.DEVELOP) } catch (e: Exception) { null }
+                            val chatEngine = com.jarvis.assistant.provider.ProviderRuntime.chatEngine(applicationContext)
+                            if (chatEngine.shouldAskTime(task, com.jarvis.assistant.provider.ChatWorkMode.DEVELOP)) {
+                                chatEngine.askTime(task, mode = com.jarvis.assistant.provider.ChatWorkMode.DEVELOP)
+                                try {
+                                    startActivity(Intent(this@JarvisConversationService, MainActivity::class.java)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                        .putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_CHAT))
+                                } catch (_: Exception) { }
+                                result.put("success", true)
+                                result.put("message", "The ChatBox is now showing time cards from 5 minutes to 1 hour. Tell the user ONCE, in one short sentence in their language, to pick a time card and the work will start automatically. Do not send the task again.")
+                            } else {
+                            val sent = try { chatEngine.send(task, mode = com.jarvis.assistant.provider.ChatWorkMode.DEVELOP) } catch (e: Exception) { null }
                             when (sent) {
                                 is com.jarvis.assistant.provider.SendOutcome.Started -> {
                                     val spokenLanguage = com.jarvis.assistant.util.MultilingualCommandHelper.resolveLanguage(applicationContext, currentTurnUserText.toString())
@@ -2747,6 +2758,7 @@ class JarvisConversationService : Service() {
                                     result.put("success", false)
                                     result.put("message", "No AI provider or Gemini key is configured for ChatBox. Ask the user to add one in Settings.")
                                 }
+                            }
                             }
                         }
                     }
