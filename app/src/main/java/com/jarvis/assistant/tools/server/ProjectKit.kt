@@ -607,7 +607,7 @@ object ProjectBuilder {
                     if (!t.exists()) problems += "$rel refers to ${ref.take(80)} but that file does not exist."
                 }
             })
-            if (html == entry && !text.contains("viewport", ignoreCase = true)) {
+            if (html == entry && !pkg.isFile && text.length > 80 && !text.contains("viewport", ignoreCase = true)) {
                 notes += "$rel lacks a mobile <meta name=\"viewport\"> tag for 320px-768px scaling."
             }
         }

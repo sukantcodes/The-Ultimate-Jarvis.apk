@@ -165,7 +165,7 @@ class ModelIndependenceAndChatFixesTest {
         transport.onUrl("/models", 200, Fixtures.openAiModels("m1"))
         transport.addRule({ it.url.endsWith("/chat/completions") }) { req ->
             val body = transport.bodyOf(req)
-            if (body.contains("{\"ok\":true}")) {
+            if (body.contains("Return strictly valid JSON")) {
                 HttpResponse(200, Fixtures.completion("""{"ok":true}"""))
             } else {
                 HttpResponse(200, Fixtures.completion("OK"))

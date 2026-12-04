@@ -114,7 +114,7 @@ internal object OfficeDesigner {
                     if (trimmed.startsWith("=") && trimmed.length > 1) {
                         val fExpr = esc(trimmed.removePrefix("="))
                         if (ev?.isNumeric == true && ev.value != null) {
-                            sheet.append("<c r=\"$ref\" s=\"$style\"><f>$fExpr</f><v>${ev.value}</v></c>")
+                            sheet.append("<c r=\"$ref\" s=\"$style\"><f>$fExpr</f><v>${esc(ev.textValue)}</v></c>")
                         } else {
                             sheet.append("<c r=\"$ref\" s=\"$style\" t=\"str\"><f>$fExpr</f><v>${esc(ev?.textValue.orEmpty())}</v></c>")
                         }
