@@ -76,6 +76,17 @@ internal object AndroidPdfRenderer {
                     block.rows.forEachIndexed { r, row -> write(row.joinToString("   |   "), 10f, if (r == 0) night else ink, bold = r == 0, indent = 8f, after = 2f, shade = r % 2 == 0) }
                     y += 8f
                 }
+                is Block.Chart -> {
+                    write(block.title, 12f, night, bold = true, after = 4f)
+                    val maxVal = block.series.maxOfOrNull { kotlin.math.abs(it.second) }?.coerceAtLeast(1.0) ?: 1.0
+                    for ((lbl, v) in block.series) {
+                        val barW = ((kotlin.math.abs(v) / maxVal) * 240.0).coerceAtLeast(6.0).toFloat()
+                        if (y + 20f > height - 64f) next()
+                        write("${lbl.take(20)}: $v", 9.5f, ink, indent = 4f, after = 2f)
+                        page.canvas.drawRect(margin + 170f, (y - 12f).coerceAtLeast(margin), margin + 170f + barW, (y - 4f).coerceAtLeast(margin + 4f), Paint().apply { color = accent })
+                    }
+                    y += 8f
+                }
                 Block.Rule -> { y += 8f; page.canvas.drawRect(margin, y, width - margin, y + 1f, Paint().apply { color = Color.LTGRAY }); y += 10f }
             }
         }

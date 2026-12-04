@@ -293,7 +293,7 @@ export function mountShowcaseScene(canvas, telemetryEl) {
 
     frames++; fpsWindow += dt;
     if (fpsWindow >= 1 && telemetryEl) {
-      telemetryEl.textContent = `WebGL2 Active • ${frames} FPS • Tier: ${quality.toUpperCase()}`;
+      telemetryEl.textContent = `WebGL2 Active • ${'$'}{frames} FPS • Tier: ${'$'}{quality.toUpperCase()}`;
       frames = 0; fpsWindow = 0;
     }
   }

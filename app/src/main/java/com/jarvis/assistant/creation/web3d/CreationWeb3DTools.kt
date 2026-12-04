@@ -34,7 +34,7 @@ object CreationWeb3DTools {
                 ToolParam("screenshot", type = "boolean", description = "Capture a PNG screenshot when browser WebView is active (default true).")
             ),
             risk = Risk.READ,
-            category = "server"
+            group = "server"
         )
 
         override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {
@@ -70,7 +70,7 @@ object CreationWeb3DTools {
                 ToolParam("path", required = true, description = "Workspace-relative path to a .glb or .gltf file.")
             ),
             risk = Risk.READ,
-            category = "server"
+            group = "server"
         )
 
         override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {
@@ -94,7 +94,7 @@ object CreationWeb3DTools {
                 ToolParam("include_importmap", type = "boolean", description = "Include pinned Three.js importmap JSON.")
             ),
             risk = Risk.READ,
-            category = "server"
+            group = "server"
         )
 
         override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {

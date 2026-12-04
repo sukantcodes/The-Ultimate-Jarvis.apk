@@ -58,6 +58,12 @@ internal object OfficeDesigner {
                     }
                     body.append("</w:tbl><w:p/>")
                 }
+                is Block.Chart -> {
+                    body.append(para(b.title, "Heading3"))
+                    b.series.forEach { (lbl, v) ->
+                        body.append(para("$lbl: $v", "ListParagraph", "<w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"1\"/></w:numPr>"))
+                    }
+                }
                 Block.Rule -> body.append("<w:p><w:pPr><w:pBdr><w:bottom w:val=\"single\" w:sz=\"6\" w:color=\"D9DCEB\"/></w:pBdr></w:pPr></w:p>")
             }
         }

@@ -76,7 +76,7 @@ object ToolProfileSelector {
 
         val selected = LinkedHashSet<String>()
         for (spec in specs) {
-            val cat = spec.category.lowercase(Locale.ROOT)
+            val cat = spec.group.lowercase(Locale.ROOT)
             val name = spec.name.lowercase(Locale.ROOT)
             val include = when {
                 name in extraToolNames -> true
@@ -97,8 +97,8 @@ object ToolProfileSelector {
             return Selection("develop-full", null, specs.size, specs.size)
         }
 
-        // Respect models with tighter tool/context limits by prioritizing essential creation tools when > 36
-        val compactBudget = model?.contextLength?.let { it > 0 && it <= 16_384 } == true
+        // Respect models with tighter tool/context limits by prioritizing essential creation tools when > 26
+        val compactBudget = model?.contextWindow?.let { it > 0L && it <= 16_384L } == true
         val finalSet = if (compactBudget && selected.size > 26) {
             val priority = setOf(
                 "list_files", "read_file", "write_file", "edit_file", "delete_path", "search_files",

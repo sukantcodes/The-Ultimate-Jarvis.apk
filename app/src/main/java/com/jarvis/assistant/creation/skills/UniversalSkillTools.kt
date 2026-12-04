@@ -34,7 +34,7 @@ object UniversalSkillTools {
                 ToolParam("installed_only", type = "boolean", description = "Return only installed skills if true.")
             ),
             risk = Risk.READ,
-            category = "creation_skills"
+            group = "creation_skills"
         )
 
         override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {
@@ -86,7 +86,7 @@ object UniversalSkillTools {
                 ToolParam("max_skills", type = "integer", description = "Maximum complementary skills to load (1-4, default 3).")
             ),
             risk = Risk.READ,
-            category = "creation_skills"
+            group = "creation_skills"
         )
 
         override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {
@@ -123,7 +123,7 @@ object UniversalSkillTools {
                 ToolParam("force_refresh", type = "boolean", description = "Force re-verify and refresh core packs.")
             ),
             risk = Risk.WRITE,
-            category = "creation_skills"
+            group = "creation_skills"
         )
 
         override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {
@@ -150,7 +150,7 @@ object UniversalSkillTools {
                 ToolParam("approve_unlicensed", type = "boolean", description = "Confirm explicit manual approval when a repo lacks an explicit SPDX license.")
             ),
             risk = Risk.WRITE,
-            category = "creation_skills"
+            group = "creation_skills"
         )
 
         override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {
@@ -187,7 +187,7 @@ object UniversalSkillTools {
             description = "Roll back an updated Universal Skill in private storage to its previous verified commit snapshot.",
             params = listOf(ToolParam("skill_id", required = true, description = "Skill ID to roll back.")),
             risk = Risk.WRITE,
-            category = "creation_skills"
+            group = "creation_skills"
         )
 
         override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {
@@ -206,7 +206,7 @@ object UniversalSkillTools {
             description = "Uninstall a downloaded private-storage or dynamic GitHub skill (bundled APK skills stay protected).",
             params = listOf(ToolParam("skill_id", required = true, description = "Skill ID to remove.")),
             risk = Risk.WRITE,
-            category = "creation_skills"
+            group = "creation_skills"
         )
 
         override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {
@@ -225,7 +225,7 @@ object UniversalSkillTools {
             description = "Verify SHA-256 integrity, security status, license compliance, and update history of an installed creation skill.",
             params = listOf(ToolParam("skill_id", required = true, description = "Installed skill ID.")),
             risk = Risk.READ,
-            category = "creation_skills"
+            group = "creation_skills"
         )
 
         override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {

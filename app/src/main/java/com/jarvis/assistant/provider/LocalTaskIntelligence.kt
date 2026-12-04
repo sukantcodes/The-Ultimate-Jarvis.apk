@@ -199,7 +199,7 @@ object LocalTaskIntelligence {
             append("\n\nWeb & UI Craft Advice:")
             append("\n- Build inside workspace projects/<project-name>/ using project_create or write_file directly.")
             val is3DOrmodular = listOf("3d", "three", "webgl", "webgpu", "r3f", "shader", "glb", "gltf", "react", "vite", "gsap", "modular")
-                .any { trimmed.lowercase().contains(it) }
+                .any { userText.lowercase().contains(it) }
             if (tier == TaskTier.SIMPLE && !is3DOrmodular) {
                 append("\n- For lightweight single-screen utilities, you may use project_create or write a clean project inside projects/<project-name>/ (modular files or clean inline modules—always pick what stays maintainable).")
             } else {

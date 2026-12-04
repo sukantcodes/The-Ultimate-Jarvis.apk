@@ -113,7 +113,7 @@ object CapabilityPolicy {
         val visionOk = model.support(Capability.IMAGE_INPUT) == Support.YES
         val filesOk = model.support(Capability.FILE_INPUT) == Support.YES
         val fallback = model.support(Capability.TOOLS) == Support.NO
-        val ctxChars = model.contextLength?.takeIf { it > 0 }?.let { (it * 3).coerceIn(16_000, 400_000) } ?: 64_000
+        val ctxChars = model.contextWindow.takeIf { it > 0L }?.let { (it * 3L).coerceIn(16_000L, 400_000L).toInt() } ?: 64_000
 
         val notes = mutableListOf<String>()
         if (fallback) notes += "${model.id} lacks native function tools; using Jarvis structured-action execution fallback."

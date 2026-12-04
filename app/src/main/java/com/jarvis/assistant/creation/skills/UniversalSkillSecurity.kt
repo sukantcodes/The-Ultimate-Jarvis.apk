@@ -48,7 +48,7 @@ object UniversalSkillSecurity {
         ThreatRule(
             "DESTRUCTIVE_RM",
             "CRITICAL",
-            Regex("""(?i)\brm\s+-[a-z]*rf?\s+(/|/\*|~|\$HOME)\b"""),
+            Regex("(?i)\\brm\\s+-[a-z]*rf?\\s+(/|/\\*|~|\\\$HOME)\\b"),
             "Contains destructive root/home filesystem wipe command"
         ),
         ThreatRule(
