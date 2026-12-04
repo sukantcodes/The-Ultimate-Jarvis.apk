@@ -12,7 +12,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 
 /** Large builds need many steps; this is a safety net against a confused model, not a limit on real work. */
-const val DEFAULT_MAX_ROUNDS = 400
+const val DEFAULT_MAX_ROUNDS = 100_000
 
 /** One tool round writes whole files while the model thinks, so it may legitimately take several minutes. */
 const val TOOL_ROUND_TIMEOUT_MS = 600_000L

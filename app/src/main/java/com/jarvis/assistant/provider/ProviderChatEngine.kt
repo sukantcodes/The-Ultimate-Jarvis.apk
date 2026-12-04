@@ -125,6 +125,12 @@ class ProviderChatEngine(
     private val _state = MutableStateFlow<EngineState>(EngineState.Idle)
     val state: StateFlow<EngineState> = _state.asStateFlow()
 
+    /** Set when a job stopped part-way (time, stall, provider limit). ChatBox shows Continue and resumes it automatically. */
+    data class ResumeOffer(val reason: String, val waitMs: Long = 0L, val serial: Long = System.nanoTime())
+    private val _resumeOffer = MutableStateFlow<ResumeOffer?>(null)
+    val resumeOffer: StateFlow<ResumeOffer?> = _resumeOffer.asStateFlow()
+    fun clearResumeOffer() { _resumeOffer.value = null }
+
     /** Honest step-by-step status of the answer or build in progress, shown as the status card in ChatBox. */
     val build = BuildStatusTracker()
 
@@ -191,6 +197,7 @@ class ProviderChatEngine(
             }
             checkAttachments(provider, attachments)?.let { return SendOutcome.Blocked(it) }
             val id = store.begin(displayText, attachmentRef)
+            _resumeOffer.value = null
             turnCategory[id] = category
             turnMode[id] = workMode
             if (sendText != displayText) sentText[id] = sendText
@@ -433,9 +440,13 @@ class ProviderChatEngine(
                                                 }
                                                 build.toolStep(step.toolName, step.target, step.isWriting)
                                                 turnWork.onStep(id, step)
-                                                val denom = taskProfile.maxToolCalls.coerceIn(12, 140)
+                                                val denom = 140
                                                 val basePct = 15 + ((step.round * 78) / denom) + (if (executedBlocks.isEmpty()) 5 else 10)
-                                                val nextPct = (if (!step.isWriting) basePct + 4 else basePct).coerceIn(10, 96)
+                                                // The bar only ever moves forward.
+                                                val nextPct = maxOf(
+                                                    (if (!step.isWriting) basePct + 4 else basePct).coerceIn(10, 96),
+                                                    _workProgress.value.takeIf { it.isWorking }?.percent ?: 0
+                                                )
                                                 _workProgress.value = LiveWorkProgress(
                                                     isWorking = true,
                                                     percent = nextPct,
@@ -505,6 +516,7 @@ class ProviderChatEngine(
                                 effectiveStop?.let {
                                     partial.append("\n\n").append(it).append(" Say \"continue\" to carry on from here.")
                                     journal?.interrupted(id, it)
+                                    _resumeOffer.value = ResumeOffer(it)
                                 }
 
                                 // Auto-host & open HTML preview ONLY for finished web work in DEVELOP mode.

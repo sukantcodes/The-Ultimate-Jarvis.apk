@@ -108,10 +108,12 @@ object LocalTaskIntelligence {
         }
 
         val (timeoutMs, maxToolCalls, stallMs) = when (tier) {
-            TaskTier.CONVERSATIONAL -> Triple(3 * 60_000L, 12, 95_000L)
-            TaskTier.SIMPLE -> Triple(5 * 60_000L, 18, 110_000L)
-            TaskTier.STANDARD -> Triple(12 * 60_000L, 50, 150_000L)
-            TaskTier.COMPLEX -> Triple(35 * 60_000L, 140, 240_000L)
+            // No tool-call cap and a very long time budget: work runs until it is finished. A user-chosen
+            // build time (time cards) is passed to the model separately; stalls are still caught and auto-resumed.
+            TaskTier.CONVERSATIONAL -> Triple(6 * 60 * 60_000L, Int.MAX_VALUE, 180_000L)
+            TaskTier.SIMPLE -> Triple(6 * 60 * 60_000L, Int.MAX_VALUE, 180_000L)
+            TaskTier.STANDARD -> Triple(6 * 60 * 60_000L, Int.MAX_VALUE, 240_000L)
+            TaskTier.COMPLEX -> Triple(6 * 60 * 60_000L, Int.MAX_VALUE, 300_000L)
         }
 
         return TaskExecutionProfile(

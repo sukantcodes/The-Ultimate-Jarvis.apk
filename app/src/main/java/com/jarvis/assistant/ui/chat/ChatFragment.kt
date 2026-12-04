@@ -82,6 +82,9 @@ class ChatFragment : Fragment() {
     private val providerManager by lazy { ProviderRuntime.manager(requireContext()) }
     private val providerEngine by lazy { ProviderRuntime.chatEngine(requireContext()) }
     private var retrySnackbar: com.google.android.material.snackbar.Snackbar? = null
+    private var autoResumeJob: kotlinx.coroutines.Job? = null
+    private var autoResumeCount = 0
+    private var resumeSnackbar: com.google.android.material.snackbar.Snackbar? = null
     private var speechRecognizer: SpeechRecognizer? = null
     private var isVoiceListening: Boolean = false
     private var totalUsedTokens: Int = 0
@@ -875,6 +878,35 @@ class ChatFragment : Fragment() {
                         }
                     }
                 }
+                launch {
+                    providerEngine.resumeOffer.collect { offer ->
+                        if (_binding == null) return@collect
+                        resumeSnackbar?.dismiss()
+                        autoResumeJob?.cancel()
+                        if (offer == null) return@collect
+                        fun resumeNow() {
+                            autoResumeJob?.cancel()
+                            resumeSnackbar?.dismiss()
+                            providerEngine.clearResumeOffer()
+                            when (val o = providerEngine.send("Continue", "Continue", emptyList(), null)) {
+                                is SendOutcome.Blocked -> showBlocked(o.reason)
+                                SendOutcome.NotActive -> Toast.makeText(requireContext(), "No AI provider or API key is configured. Add one in Settings.", Toast.LENGTH_LONG).show()
+                                else -> Unit
+                            }
+                        }
+                        resumeSnackbar = com.google.android.material.snackbar.Snackbar
+                            .make(binding.root, offer.reason, com.google.android.material.snackbar.Snackbar.LENGTH_INDEFINITE)
+                            .setAction("Continue") { resumeNow() }
+                        resumeSnackbar?.show()
+                        if (autoResumeCount < MAX_AUTO_RESUMES) {
+                            autoResumeCount++
+                            autoResumeJob = viewLifecycleOwner.lifecycleScope.launch {
+                                kotlinx.coroutines.delay(offer.waitMs.coerceAtLeast(3_000L))
+                                if (_binding != null && providerEngine.resumeOffer.value?.serial == offer.serial) resumeNow()
+                            }
+                        }
+                    }
+                }
                 providerEngine.state.collect { state ->
                     if (_binding == null) return@collect
                     when (state) {
@@ -887,6 +919,16 @@ class ChatFragment : Fragment() {
                             binding.btnStopChat.visibility = View.GONE
                             setSendEnabled(true)
                             setChatStatus("● ERROR", ChatStatusTone.ERROR)
+                            // Temporary failures (limit, timeout, provider busy) resume by themselves after the wait the provider asked for.
+                            if (state.error.isTransient && autoResumeCount < MAX_AUTO_RESUMES) {
+                                autoResumeCount++
+                                val waitMs = (state.error.retryAfterMs ?: 8_000L).coerceIn(2_000L, 3_600_000L)
+                                autoResumeJob?.cancel()
+                                autoResumeJob = viewLifecycleOwner.lifecycleScope.launch {
+                                    kotlinx.coroutines.delay(waitMs)
+                                    if (_binding != null && providerEngine.state.value === state) providerEngine.retry(state.turnId)
+                                }
+                            }
                             retrySnackbar = com.google.android.material.snackbar.Snackbar
                                 .make(binding.root, state.error.message, com.google.android.material.snackbar.Snackbar.LENGTH_INDEFINITE)
                                 .setAction("Retry") {
@@ -900,6 +942,7 @@ class ChatFragment : Fragment() {
                         }
                         EngineState.Idle -> {
                             if (fileAnalysisJob == null) {
+                                if (providerEngine.resumeOffer.value == null) autoResumeCount = 0
                                 binding.btnStopChat.visibility = View.GONE
                                 setSendEnabled(true)
                                 setChatStatus("● READY", ChatStatusTone.READY)
@@ -1261,6 +1304,7 @@ class ChatFragment : Fragment() {
         }
     }
 
+    private val MAX_AUTO_RESUMES = 40
     private val PUBLIC_LINK_ASK = Regex("(?i)(\\b(public|shareable|sharable)\\b.{0,40}\\b(link|url)\\b)|(\\b(port.?forward|tunnel|expose)\\b)|(\\b(link|url)\\b.{0,30}\\b(share|anyone|public)\\b)")
     private var wakePausedForMic = false
     private var lastPartialText = ""
