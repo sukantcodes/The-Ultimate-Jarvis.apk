@@ -59,7 +59,7 @@ object ImageTools {
             val prompt = args.str("prompt") ?: return ToolResult.Error("The prompt is missing. Describe the picture.")
             ctx.progress("Creating your picture…")
             return when (val o = service.run(prompt, emptyList(), args.str("aspect_ratio"), args.str("size"))) {
-                is ImageOutcome.Failed -> ToolResult.Error(o.message)
+                is ImageOutcome.Failed -> ToolResult.Error(o.message + " If a real photo or illustration from the web would serve, call find_images once instead. Do not open a browser.")
                 is ImageOutcome.Done -> finish(o)
             }
         }

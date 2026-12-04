@@ -18,24 +18,24 @@ class DocumentGenerator(private val extractor: DocumentExtractor = DocumentExtra
     )
 
     /** [content] is plain text / markdown for documents, CSV text (with optional '=...' formulas) for xlsx/ods, "---" separated slides for pptx/odp. */
-    fun create(name: String, rawContent: String): GeneratedFile {
+    fun create(name: String, rawContent: String, images: Map<String, DocImage> = emptyMap()): GeneratedFile {
         val ext = Mimes.ext(name)
         val content = if (name.isBlank() || name.contains("..") || name.startsWith("/")) rawContent else JarvisMark.apply(ext, rawContent)
         if (name.isBlank() || name.contains("..") || name.startsWith("/")) throw GenerationException("Invalid file name.")
         val notes = ArrayList<String>()
         return when {
             ext in textExts -> validateText(name, ext, content, notes)
-            ext == "docx" -> check(name, docx(content), notes)
+            ext == "docx" -> check(name, docx(content, images), notes)
             ext == "xlsx" -> check(name, xlsx(content), notes)
-            ext == "pptx" -> check(name, pptx(content), notes)
+            ext == "pptx" -> check(name, pptx(content, images), notes)
             ext == "odt" -> check(name, OpenDocumentCodec.buildOdt(content), notes)
             ext == "ods" -> check(name, OpenDocumentCodec.buildOds(content), notes)
             ext == "odp" -> check(name, OpenDocumentCodec.buildOdp(content), notes)
             ext == "odg" -> check(name, OpenDocumentCodec.buildOdg(content), notes)
             // Scripts the built-in PDF fonts lack are drawn with the phone's own fonts when running on Android.
             ext == "pdf" && AndroidPdfRenderer.available && PdfDesigner.latin(content).second ->
-                GeneratedFile(name, Mimes.guess(name), AndroidPdfRenderer.render(content), listOf("Designed PDF drawn with the phone's fonts."), true)
-            ext == "pdf" -> { val (b, n) = pdf(content); notes += n; check(name, b, notes) }
+                GeneratedFile(name, Mimes.guess(name), AndroidPdfRenderer.render(content, images), listOf("Designed PDF drawn with the phone's fonts."), true)
+            ext == "pdf" -> { val (b, n) = pdf(content, images); notes += n; check(name, b, notes) }
             else -> throw GenerationException("Can not create .$ext files. Supported: ${(textExts + setOf("docx", "xlsx", "pptx", "pdf", "odt", "ods", "odp", "odg", "zip")).sorted().joinToString()}.")
         }
     }
@@ -75,24 +75,24 @@ class DocumentGenerator(private val extractor: DocumentExtractor = DocumentExtra
     }
 
     // ---------- Office, OpenDocument and PDF ----------
-    private fun zipOf(parts: List<Pair<String, String>>): ByteArray {
+    private fun zipOf(parts: List<Pair<String, String>>, media: Map<String, ByteArray> = emptyMap()): ByteArray {
         val out = ByteArrayOutputStream()
-        ZipOutputStream(out).use { z -> for ((n, c) in parts) { z.putNextEntry(ZipEntry(n)); z.write(c.toByteArray(Charsets.UTF_8)); z.closeEntry() } }
+        ZipOutputStream(out).use { z ->
+            for ((n, c) in parts) { z.putNextEntry(ZipEntry(n)); z.write(c.toByteArray(Charsets.UTF_8)); z.closeEntry() }
+            for ((n, b) in media) { z.putNextEntry(ZipEntry(n)); z.write(b); z.closeEntry() }
+        }
         return out.toByteArray()
     }
 
-    fun docx(content: String): ByteArray = zipOf(OfficeDesigner.docx(content))
+    fun docx(content: String, images: Map<String, DocImage> = emptyMap()): ByteArray = OfficeDesigner.docx(content, images).let { zipOf(it.parts, it.media) }
 
-    fun xlsx(csv: String): ByteArray {
-        val rows = SpreadsheetFormulaEvaluator.parseSpreadsheetRows(csv)
-        return zipOf(OfficeDesigner.xlsx(rows))
-    }
+    fun xlsx(content: String): ByteArray = zipOf(SheetDesigner.xlsx(content))
 
     /** Slides are separated by a line containing only "---". The first line of a slide is its title. */
-    fun pptx(content: String): ByteArray = zipOf(OfficeDesigner.pptx(content))
+    fun pptx(content: String, images: Map<String, DocImage> = emptyMap()): ByteArray = SlideDesigner.pptx(content, images).let { zipOf(it.parts, it.media) }
 
-    fun pdf(content: String): Pair<ByteArray, List<String>> {
-        val (bytes, lost) = PdfDesigner.render(content)
+    fun pdf(content: String, images: Map<String, DocImage> = emptyMap()): Pair<ByteArray, List<String>> {
+        val (bytes, lost) = PdfDesigner.render(content, images)
         val notes = if (lost) listOf("Characters outside Latin-1 (such as Bengali, Hindi or emoji) can not be drawn with the built-in PDF font and were replaced with '?'. Use DOCX or HTML for those scripts.") else emptyList()
         return bytes to notes
     }

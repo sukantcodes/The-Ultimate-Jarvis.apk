@@ -9,12 +9,20 @@ object JarvisMark {
     private val sheets = setOf("xlsx", "ods")
     private val html = setOf("html", "htm")
 
+    /** [content] without the mark lines, and whether it carried the mark. Used by designers that draw it themselves. */
+    fun split(content: String): Pair<String, Boolean> {
+        val lines = content.lines()
+        val rest = lines.filterNot { it.trim().equals(TEXT, ignoreCase = true) }
+        return rest.joinToString("\n").trim('\n') to (rest.size != lines.size)
+    }
+
     fun apply(ext: String, content: String): String {
         val e = ext.lowercase()
         if (content.contains(TEXT, ignoreCase = true)) return content
         return when (e) {
             in html -> markHtml(content)
-            "md", "txt", "docx", "odt" -> "$TEXT\n\n$content\n\n$TEXT"
+            "md", "txt", "odt" -> "$TEXT\n\n$content\n\n$TEXT"
+            "docx" -> "$content\n\n$TEXT"
             "pdf" -> "$content\n\n$TEXT"
             in slides -> content.split(Regex("(?m)^---\\s*$")).joinToString("\n---\n") { slide ->
                 if (slide.isBlank()) slide else slide.trimEnd() + "\n$TEXT\n"

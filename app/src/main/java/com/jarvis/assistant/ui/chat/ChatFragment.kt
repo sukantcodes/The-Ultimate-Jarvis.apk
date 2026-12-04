@@ -1013,6 +1013,27 @@ class ChatFragment : Fragment() {
         keyboard.showSoftInput(binding.etMessageInput, InputMethodManager.SHOW_IMPLICIT)
     }
 
+    /** "Find me 8 pictures of …", "download them" and "give me that file here" are done at once, without a model. */
+    private fun tryFindShortcut(text: String): Boolean {
+        if (selectedDocument != null || providerEngine.isBusy || fileAnalysisJob != null) return false
+        val app = requireContext().applicationContext
+        val search = com.jarvis.assistant.tools.image.ImageSearchIntent
+        if (search.isDownloadPrevious(text) && com.jarvis.assistant.tools.image.ImageSearchRunner.downloadLast(app, text)) {
+            binding.etMessageInput.text?.clear()
+            return true
+        }
+        val request = search.parse(text)
+        if (request != null) {
+            binding.etMessageInput.text?.clear()
+            com.jarvis.assistant.tools.image.ImageSearchRunner.start(app, text, request)
+            return true
+        }
+        val recall = com.jarvis.assistant.artifacts.FileRecall.parse(text) ?: return false
+        binding.etMessageInput.text?.clear()
+        com.jarvis.assistant.artifacts.FileRecallRunner.start(app, text, recall)
+        return true
+    }
+
     private fun tryImageShortcut(text: String): Boolean {
         val document = selectedDocument
         val isImage = document != null && (document.mimeType.startsWith("image/") ||
@@ -1090,6 +1111,7 @@ class ChatFragment : Fragment() {
     private fun sendMessage() {
         val text = binding.etMessageInput.text?.toString()?.trim().orEmpty()
         stickToBottom = true
+        if (tryFindShortcut(text)) return
         if (tryImageShortcut(text)) return
         if (text.isNotBlank() && PUBLIC_LINK_ASK.containsMatchIn(text)) {
             val appCtx = requireContext().applicationContext

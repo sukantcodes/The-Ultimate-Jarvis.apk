@@ -117,6 +117,12 @@ object ToolRuntime {
 
         com.jarvis.assistant.tools.image.ImageTools.all(com.jarvis.assistant.tools.image.ImageRuntime.service(app)) { workspace }.forEach(registry::register)
 
+        val imageSearch = com.jarvis.assistant.tools.image.ImageSearchRunner.search(app)
+        registry.register(com.jarvis.assistant.tools.image.FindImagesTool(imageSearch))
+        com.jarvis.assistant.tools.files.DocumentTools.imageSource = com.jarvis.assistant.tools.files.AppDocImageSource(
+            imageSearch, com.jarvis.assistant.tools.image.ImageRuntime.service(app)
+        )
+
         val terminal = try { TerminalManager(workspace, com.jarvis.assistant.tools.terminal.SwitchingBackend(app), redactor) } catch (e: Exception) { null }
         terminal?.let { TerminalTools.all(it).forEach(registry::register) }
         val tunnels = terminal?.let {

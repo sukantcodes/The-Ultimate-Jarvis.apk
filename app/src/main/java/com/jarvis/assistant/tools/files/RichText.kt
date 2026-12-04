@@ -10,6 +10,8 @@ internal sealed class Block {
     data class Table(val rows: List<List<String>>) : Block()
     data class Chart(val title: String, val series: List<Pair<String, Double>>) : Block()
     object Rule : Block()
+    /** A picture on its own line. [source] is "image: words", "ai: description" or a file path. */
+    data class Image(val caption: String, val source: String) : Block()
 }
 
 internal object RichText {
@@ -17,6 +19,8 @@ internal object RichText {
     private val bullet = Regex("^\\s*[-*+]\\s+(.*)")
     private val numbered = Regex("^\\s*(\\d{1,3})[.)]\\s+(.*)")
     private val separator = Regex("^\\s*\\|?[\\s:|-]*-{2,}[\\s:|-]*\\|?\\s*$")
+
+    val picture = Regex("^!\\[([^\\]]*)]\\((.+)\\)\\s*$")
 
     /** Removes inline markdown marks, keeping the words. */
     fun plain(s: String): String = s
@@ -69,6 +73,7 @@ internal object RichText {
             val n = numbered.find(l)
             when {
                 t.isEmpty() -> Unit
+                picture.matches(t) -> picture.find(t)!!.let { out += Block.Image(plain(it.groupValues[1]), it.groupValues[2].trim()) }
                 t == "---" || t == "***" -> out += Block.Rule
                 h != null -> out += Block.Heading(h.groupValues[1].length, plain(h.groupValues[2]))
                 t.startsWith(">") -> out += Block.Quote(plain(t.removePrefix(">").trim()))

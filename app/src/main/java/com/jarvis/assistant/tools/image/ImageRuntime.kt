@@ -19,7 +19,7 @@ object ImageRuntime {
             val app = context.applicationContext
             ImageService(
                 transport = ProviderRuntime.transport(),
-                apiKey = { JarvisApp.instance.preferences.apiKey },
+                apiKey = { JarvisApp.instance.preferences.apiKey.ifBlank { runCatching { com.jarvis.assistant.gmail.SkillHubStorage(app).getGeminiApiKey() }.getOrDefault("") } },
                 outDir = File(app.filesDir, "generated_images"),
                 preferredModel = { app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_MODEL, "").orEmpty() }
             ).also { instance = it }

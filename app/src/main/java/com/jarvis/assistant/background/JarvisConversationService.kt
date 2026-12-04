@@ -2718,6 +2718,33 @@ class JarvisConversationService : Service() {
                         }
                     }
 
+                    "show_images" -> {
+                        val query = args.optString("query", "").trim()
+                        val download = args.optBoolean("download", false)
+                        val open = android.content.Intent(applicationContext, com.jarvis.assistant.ui.home.MainActivity::class.java)
+                            .putExtra(com.jarvis.assistant.ui.home.MainActivity.EXTRA_OPEN_TAB, com.jarvis.assistant.ui.home.MainActivity.TAB_CHAT)
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        if (query.isEmpty()) {
+                            if (download && com.jarvis.assistant.tools.image.ImageSearchRunner.downloadLast(applicationContext, "Download those pictures")) {
+                                result.put("success", true)
+                                result.put("message", "The pictures are being saved to Pictures/JARVIS. Tell the user in one short sentence.")
+                            } else {
+                                result.put("success", false)
+                                result.put("message", "No topic was given and there are no pictures to save.")
+                            }
+                        } else {
+                            val count = args.optInt("count", 6).coerceIn(1, com.jarvis.assistant.tools.image.ImageSearchIntent.MAX_COUNT)
+                            com.jarvis.assistant.tools.image.ImageSearchRunner.start(
+                                applicationContext, "Show me $count pictures of $query",
+                                com.jarvis.assistant.tools.image.ImageSearchIntent.Request(query, count, download)
+                            )
+                            val opened = com.jarvis.assistant.util.ActivityLauncherHelper.startActivitySafely(applicationContext, open)
+                            result.put("success", true)
+                            result.put("message", "Fetching $count pictures of $query into the ChatBox" + (if (download) " and saving them to the phone" else "") +
+                                (if (opened) "; the ChatBox is opening." else "; ask the user to open the ChatBox.") + " Say this in one short sentence and do not describe pictures you have not seen.")
+                        }
+                    }
+
                     "send_to_chatbox" -> {
                         val task = args.optString("task", "").trim()
                         if (task.isBlank()) {
