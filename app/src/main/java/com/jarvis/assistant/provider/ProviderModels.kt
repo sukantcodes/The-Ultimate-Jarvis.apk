@@ -40,6 +40,7 @@ enum class Capability(val label: String) {
     TEXT("Text"),
     STREAMING("Streaming"),
     TOOLS("Tools"),
+    STRUCTURED_OUTPUT("Structured JSON"),
     IMAGE_INPUT("Image input"),
     FILE_INPUT("Files / PDF"),
     AUDIO_INPUT("Audio input"),

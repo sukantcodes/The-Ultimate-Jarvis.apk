@@ -271,11 +271,17 @@ object DocumentAnalysisClient {
                 throw IllegalArgumentException("This attachment is missing or exceeds the 14 MB preview limit.")
             }
             val extension = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
-            if (extension !in listOf("docx", "xlsx", "pptx", "odt", "ods", "odp")) {
-                throw IllegalArgumentException("In-app preview supports modern Office (.docx, .xlsx, .pptx) and OpenDocument files. Convert legacy .xls/.ppt files to .xlsx/.pptx to preview them.")
+            if (extension !in listOf("docx", "xlsx", "pptx", "odt", "ods", "odp", "odg")) {
+                throw IllegalArgumentException("In-app preview supports modern Office (.docx, .xlsx, .pptx) and OpenDocument (.odt, .ods, .odp, .odg) files. Convert legacy .xls/.ppt files to .xlsx/.pptx to preview them.")
             }
             val bytes = FileInputStream(file).use { readLimited(it) }
-            extractText(bytes, extension, mimeType.lowercase(Locale.ROOT))
+            val structured = runCatching {
+                val doc = com.jarvis.assistant.tools.files.DocumentExtractor().extract(
+                    com.jarvis.assistant.tools.files.FileSource(fileName, mimeType, bytes)
+                )
+                if (doc.hasText) com.jarvis.assistant.tools.files.ContextPacker.pack(doc, null, MAX_TEXT_CHARS).text else ""
+            }.getOrDefault("")
+            if (structured.isNotBlank()) structured else extractText(bytes, extension, mimeType.lowercase(Locale.ROOT))
         }
 
     private fun extractText(bytes: ByteArray, extension: String, mime: String): String {

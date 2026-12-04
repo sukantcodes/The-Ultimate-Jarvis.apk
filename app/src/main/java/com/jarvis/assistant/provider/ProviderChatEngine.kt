@@ -319,7 +319,29 @@ class ProviderChatEngine(
                 val tokenMode = tokenModeProvider?.invoke() ?: TokenMode.HIGH
                 val history = store.completedTurns(excludingId = id).map { it.copy(user = sentText[it.id] ?: it.user) }
                 val messages = ChatContext.build(history, text, attachments, budgetChars = tokenMode.budgetChars)
-                val sys0 = systemPrompt() + (try { extraContext?.invoke(text) } catch (_: Exception) { null }.orEmpty())
+                val skillContext = runCatching {
+                    if (mode != ChatWorkMode.ASK && text.isNotBlank()) {
+                        val skillEngine = com.jarvis.assistant.creation.skills.UniversalSkillRuntime.get(com.jarvis.assistant.JarvisApp.instance)
+                        com.jarvis.assistant.creation.skills.SkillOrchestrator(skillEngine).selectForRequest(text).isolatedPromptBlock
+                    } else ""
+                }.getOrDefault("")
+                val execCaps = CapabilityPolicy.executionProfile(provider.model)
+                val capNotesText = if (execCaps.notes.isNotEmpty() && mode != ChatWorkMode.ASK) {
+                    "\n\n[MODEL_CAPABILITY_NOTES]\n" + execCaps.notes.joinToString("\n")
+                } else ""
+                val attachmentSupportWarning = buildString {
+                    if (attachments.any { it is ChatAttachment.Image } && provider.model.support(Capability.IMAGE_INPUT) == Support.NO) {
+                        appendLine("Selected model (${provider.modelId}) reports no image input support; image attachments may be rejected.")
+                    }
+                    if (attachments.any { it is ChatAttachment.Pdf } && provider.model.support(Capability.FILE_INPUT) == Support.NO) {
+                        appendLine("Selected model (${provider.modelId}) reports no direct PDF binary input support.")
+                    }
+                }.trim()
+                if (attachmentSupportWarning.isNotBlank()) _activity.tryEmit(attachmentSupportWarning)
+                val sys0 = systemPrompt() +
+                    (try { extraContext?.invoke(text) } catch (_: Exception) { null }.orEmpty()) +
+                    (if (skillContext.isNotBlank()) "\n\n$skillContext" else "") +
+                    capNotesText
                 val workdir = workdirProvider?.invoke()
                 val taskProfile = LocalTaskIntelligence.classify(
                     userText = text,
@@ -333,9 +355,12 @@ class ProviderChatEngine(
                 val pool = keyRotation?.takeIf { it.hasKeys(provider.profileId) }
                 val tried = HashSet<String>()
                 var previousLabel: String? = null
-                val backend = toolBackend?.invoke()
-                    ?.takeIf { mode.usesTools && provider.model.support(Capability.TOOLS) != Support.NO }
-                    ?.let { b -> mode.allowedTools?.let { FilteredToolBackend(b, it) } ?: b }
+                val rawBackend = toolBackend?.invoke()
+                val toolProfile = rawBackend?.let { ToolProfileSelector.select(mode, text, it.specs(), provider.model) }
+                val profiledBackend = if (rawBackend != null && mode.usesTools) {
+                    toolProfile?.allowedToolNames?.let { FilteredToolBackend(rawBackend, it) } ?: rawBackend
+                } else null
+                val backend = profiledBackend?.takeIf { provider.model.support(Capability.TOOLS) != Support.NO }
                 val beforeSnapshot = if (onTurnCompleted != null || (mode == ChatWorkMode.DEVELOP && backend != null)) {
                     runCatching {
                         val rt = com.jarvis.assistant.tools.ToolRuntime.get(com.jarvis.assistant.JarvisApp.instance)
@@ -418,12 +443,17 @@ class ProviderChatEngine(
                                                     target = step.target
                                                 )
                                                 turnWork.setProgress(id, nextPct)
-                                                if (step.codeOrOutput.isNotBlank() && (step.toolName in STREAM_CODE_BLOCK_TOOLS)) {
+                                                if (!step.failed && step.codeOrOutput.isNotBlank() && (step.toolName in STREAM_CODE_BLOCK_TOOLS)) {
                                                     val fence = "```${step.language}:${step.target}\n${step.codeOrOutput}\n```"
                                                     val key = if (step.toolName == "append_file") step.target + " (+" + executedBlocks.size + ")" else step.target
                                                     executedBlocks[key] = fence
                                                     // The blocks are kept for resume and failures; the chat shows the animated activity card instead.
                                                     if (!step.isWriting) journal?.recordBlocks(id, executedBlocks)
+                                                } else if (step.failed && step.toolName in STREAM_CODE_BLOCK_TOOLS && step.target.isNotBlank()) {
+                                                    if (!step.isWriting) {
+                                                        executedBlocks.remove(step.target)
+                                                        journal?.recordBlocks(id, executedBlocks)
+                                                    }
                                                 }
                                             }
                                         )
@@ -505,8 +535,13 @@ class ProviderChatEngine(
                             build.requestSent()
                             val lastStreamActivity = AtomicLong(System.currentTimeMillis())
                             val streamSoftStop = AtomicReference<String?>(null)
-                            val streamSys = sys0 + modeText + taskProfile.directive +
-                                (if (mode == ChatWorkMode.CODE) CraftLibrary.forRequest(sentText[id] ?: text) else "")
+                            val fallbackActive = mode.usesTools && profiledBackend != null
+                            val fallbackInstruction = if (fallbackActive) {
+                                _activity.tryEmit("Running capability-aware structured execution for ${active.modelId}…")
+                                "\n\n" + StructuredFallbackExecutor.buildPromptInstruction(profiledBackend!!.specs())
+                            } else ""
+                            val craft = if (mode == ChatWorkMode.CODE || mode == ChatWorkMode.DEVELOP) CraftLibrary.forRequest(sentText[id] ?: text) else ""
+                            val streamSys = sys0 + modeText + taskProfile.directive + craft + fallbackInstruction
                             coroutineScope {
                                 val collectJob = launch {
                                     client.stream(ChatRequest(active, streamSys, messages, maxTokens = active.maxTokens ?: tokenMode.maxTokens)).collect { event ->
@@ -555,6 +590,47 @@ class ProviderChatEngine(
                                 } finally {
                                     watchdog.cancel()
                                 }
+                            }
+                            if (fallbackActive && partial.isNotBlank()) {
+                                val execReport = StructuredFallbackExecutor.execute(partial.toString(), profiledBackend!!) { step ->
+                                    journal?.recordStep(id, step)
+                                    build.toolStep(step.toolName, step.target, isWriting = false)
+                                    turnWork.onStep(id, step)
+                                    if (!step.failed && step.codeOrOutput.isNotBlank() && step.toolName in STREAM_CODE_BLOCK_TOOLS) {
+                                        val key = step.target
+                                        executedBlocks[key] = "```${step.language}:${step.target}\n${step.codeOrOutput}\n```"
+                                        journal?.recordBlocks(id, executedBlocks)
+                                    }
+                                }
+                                if (execReport.parsedCalls > 0) {
+                                    toolsRan += execReport.succeeded
+                                    touchedFiles.addAll(execReport.touchedFiles)
+                                    collectedToolArtifacts.addAll(execReport.artifacts)
+                                    val cleaned = execReport.cleanedResponseText
+                                    partial.setLength(0)
+                                    val blockOut = executedBlocks.values.joinToString("\n\n")
+                                    if (blockOut.isNotBlank()) {
+                                        partial.append(blockOut)
+                                        if (cleaned.isNotBlank()) partial.append("\n\n").append(cleaned)
+                                    } else if (cleaned.isNotBlank()) {
+                                        partial.append(cleaned)
+                                    }
+                                    if (execReport.summaryLines.isNotEmpty()) {
+                                        partial.append("\n\nExecuted actions (${execReport.succeeded}/${execReport.parsedCalls}):\n- ")
+                                        partial.append(execReport.summaryLines.joinToString("\n- "))
+                                    }
+                                    if (execReport.failedMessages.isNotEmpty()) {
+                                        partial.append("\n\nAction errors:\n- ")
+                                        partial.append(execReport.failedMessages.joinToString("\n- "))
+                                    }
+                                }
+                            }
+                            if (mode == ChatWorkMode.DEVELOP && (
+                                touchedFiles.any { it.endsWith(".html", ignoreCase = true) || it.endsWith(".htm", ignoreCase = true) } ||
+                                    collectedToolArtifacts.any { it.name.endsWith(".html", ignoreCase = true) }
+                                )
+                            ) {
+                                hostFinishedTurnHtmlPreview(partial, collectedToolArtifacts, touchedFiles, beforeSnapshot)
                             }
                             lease?.let { pool?.reportSuccess(it.keyId) }
                             _workProgress.value = LiveWorkProgress(isWorking = false, percent = 100, actionText = "Done")
@@ -653,19 +729,30 @@ class ProviderChatEngine(
 
             val htmlFile = createdOrUpdatedHtml.firstOrNull { it.name.equals("index.html", ignoreCase = true) }
                 ?: createdOrUpdatedHtml.maxByOrNull { it.lastModified() }
-                ?: wsRoot.walkTopDown().filter { it.isFile && it.name.equals("index.html", ignoreCase = true) }.maxByOrNull { it.lastModified() }
-                ?: wsRoot.walkTopDown().filter { it.isFile && it.name.endsWith(".html", ignoreCase = true) }.maxByOrNull { it.lastModified() }
+                ?: return
 
-            if (htmlFile != null) {
-                val serveDir = htmlFile.parentFile ?: wsRoot
-                val server = runtime.servers.servers.start(serveDir.name.ifBlank { "preview" }, serveDir, false)
-                val url = server.url
-                val uri = android.net.Uri.parse(url)
-                val base = android.content.Intent(android.content.Intent.ACTION_VIEW, uri).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                val opened = com.jarvis.assistant.util.ActivityLauncherHelper.startActivitySafely(app, android.content.Intent(base).setPackage("com.android.chrome")) ||
-                    com.jarvis.assistant.util.ActivityLauncherHelper.startActivitySafely(app, base)
-                partial.append("\n\n✅ Preview live at $url (hosted on localhost" + (if (opened) " and opened in Chrome browser" else "") + ")")
+            val baseDir = htmlFile.parentFile ?: wsRoot
+            val compiledDist = File(baseDir, "dist/index.html").takeIf { it.isFile }
+                ?: File(baseDir, "build/index.html").takeIf { it.isFile }
+            if (compiledDist == null && com.jarvis.assistant.tools.server.ProjectBuilder.isUnbuiltSourceProject(baseDir)) {
+                val report = com.jarvis.assistant.tools.server.ProjectBuilder.check(baseDir, runtime.servers.isNodeAvailable())
+                partial.append("\n\n⚠️ Unbuilt source project detected at ${baseDir.name}: compiled dist/index.html does not exist yet.\n${report.text()}")
+                return
             }
+
+            val serveDir = compiledDist?.parentFile ?: baseDir
+            val checkReport = com.jarvis.assistant.tools.server.ProjectBuilder.check(serveDir, runtime.servers.isNodeAvailable())
+            if (!checkReport.ok) {
+                partial.append("\n\n⚠️ Preview blocked: ${checkReport.text()}")
+                return
+            }
+            val server = runtime.servers.servers.start(serveDir.name.ifBlank { "preview" }, serveDir, false)
+            val url = server.url
+            val uri = android.net.Uri.parse(url)
+            val base = android.content.Intent(android.content.Intent.ACTION_VIEW, uri).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            val opened = com.jarvis.assistant.util.ActivityLauncherHelper.startActivitySafely(app, android.content.Intent(base).setPackage("com.android.chrome")) ||
+                com.jarvis.assistant.util.ActivityLauncherHelper.startActivitySafely(app, base)
+            partial.append("\n\n✅ Verified & live at $url (hosted on localhost" + (if (opened) " and opened in Chrome browser" else "") + ")")
         } catch (e: Exception) {
             // The log call itself must never fail a finished turn (it is not available in plain JVM tests).
             runCatching { android.util.Log.e("ProviderChatEngine", "Auto-hosting preview failed", e) }

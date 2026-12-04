@@ -123,7 +123,7 @@ class LocalServer(val root: File, val port: Int = 0, private val spaFallback: Bo
 
     private fun respond(c: Socket, code: Int, reason: String, type: String, body: ByteArray, headOnly: Boolean, extra: Map<String, String> = emptyMap()) {
         val out = c.getOutputStream()
-        val h = StringBuilder("HTTP/1.1 $code $reason\r\nContent-Type: $type\r\nContent-Length: ${body.size}\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n")
+        val h = StringBuilder("HTTP/1.1 $code $reason\r\nContent-Type: $type\r\nContent-Length: ${body.size}\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nAccess-Control-Allow-Origin: *\r\n")
         extra.forEach { (k, v) -> h.append(k).append(": ").append(v).append("\r\n") }
         h.append("\r\n"); out.write(h.toString().toByteArray(Charsets.ISO_8859_1))
         if (!headOnly) out.write(body); out.flush()
@@ -156,10 +156,16 @@ class LocalServer(val root: File, val port: Int = 0, private val spaFallback: Bo
 
         private val FORBIDDEN = File("/\u0000forbidden")
         fun mimeFor(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
-            "html", "htm" -> "text/html; charset=utf-8"; "css" -> "text/css; charset=utf-8"; "js", "mjs" -> "text/javascript; charset=utf-8"
-            "json", "map" -> "application/json; charset=utf-8"; "svg" -> "image/svg+xml"; "png" -> "image/png"; "jpg", "jpeg" -> "image/jpeg"
-            "gif" -> "image/gif"; "webp" -> "image/webp"; "ico" -> "image/x-icon"; "txt", "md" -> "text/plain; charset=utf-8"; "xml" -> "application/xml"
-            "woff" -> "font/woff"; "woff2" -> "font/woff2"; "ttf" -> "font/ttf"; "mp3" -> "audio/mpeg"; "mp4" -> "video/mp4"; "pdf" -> "application/pdf"; "wasm" -> "application/wasm"
+            "html", "htm" -> "text/html; charset=utf-8"; "css" -> "text/css; charset=utf-8"; "js", "mjs", "jsx", "ts", "tsx" -> "text/javascript; charset=utf-8"
+            "json", "map" -> "application/json; charset=utf-8"; "webmanifest" -> "application/manifest+json; charset=utf-8"
+            "svg" -> "image/svg+xml"; "png" -> "image/png"; "jpg", "jpeg" -> "image/jpeg"
+            "gif" -> "image/gif"; "webp" -> "image/webp"; "avif" -> "image/avif"; "ico" -> "image/x-icon"
+            "txt", "md", "glsl", "vert", "frag", "wgsl", "obj", "mtl" -> "text/plain; charset=utf-8"; "xml" -> "application/xml"
+            "gltf" -> "model/gltf+json"; "glb" -> "model/gltf-binary"; "usdz" -> "model/vnd.usdz+zip"
+            "hdr" -> "image/vnd.radiance"; "exr" -> "image/x-exr"; "ktx2" -> "image/ktx2"
+            "woff" -> "font/woff"; "woff2" -> "font/woff2"; "ttf" -> "font/ttf"; "otf" -> "font/otf"
+            "mp3" -> "audio/mpeg"; "wav" -> "audio/wav"; "ogg" -> "audio/ogg"; "mp4" -> "video/mp4"; "webm" -> "video/webm"
+            "pdf" -> "application/pdf"; "wasm" -> "application/wasm"
             else -> "application/octet-stream"
         }
     }

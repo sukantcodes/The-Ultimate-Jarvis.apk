@@ -74,13 +74,15 @@ internal object OfficeDesigner {
             "<w:pPr><w:ind w:left=\"720\" w:hanging=\"360\"/></w:pPr><w:rPr><w:color w:val=\"454FDB\"/></w:rPr></w:lvl></w:abstractNum>"
         val numbering = XML + "<w:numbering xmlns:w=\"$W\">" + list(1, "bullet", "•") + list(2, "decimal", "%1.") +
             "<w:num w:numId=\"1\"><w:abstractNumId w:val=\"1\"/></w:num><w:num w:numId=\"2\"><w:abstractNumId w:val=\"2\"/></w:num></w:numbering>"
+        val footerXml = XML + "<w:ftr xmlns:w=\"$W\"><w:p><w:pPr><w:jc w:val=\"right\"/></w:pPr><w:r><w:rPr><w:sz w:val=\"18\"/><w:color w:val=\"8A90A6\"/></w:rPr><w:t xml:space=\"preserve\">Page </w:t></w:r><w:fldSimple w:instr=\"PAGE\"/><w:r><w:rPr><w:sz w:val=\"18\"/><w:color w:val=\"8A90A6\"/></w:rPr><w:t xml:space=\"preserve\"> of </w:t></w:r><w:fldSimple w:instr=\"NUMPAGES\"/></w:p></w:ftr>"
         return listOf(
-            "[Content_Types].xml" to types(listOf("word/document.xml" to "wordprocessingml.document.main", "word/styles.xml" to "wordprocessingml.styles", "word/numbering.xml" to "wordprocessingml.numbering")),
+            "[Content_Types].xml" to types(listOf("word/document.xml" to "wordprocessingml.document.main", "word/styles.xml" to "wordprocessingml.styles", "word/numbering.xml" to "wordprocessingml.numbering", "word/footer1.xml" to "wordprocessingml.footer")),
             "_rels/.rels" to rels("officeDocument" to "word/document.xml"),
-            "word/_rels/document.xml.rels" to rels("styles" to "styles.xml", "numbering" to "numbering.xml"),
+            "word/_rels/document.xml.rels" to rels("styles" to "styles.xml", "numbering" to "numbering.xml", "footer" to "footer1.xml"),
             "word/styles.xml" to styles,
             "word/numbering.xml" to numbering,
-            "word/document.xml" to XML + "<w:document xmlns:w=\"$W\"><w:body>$body<w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/><w:pgMar w:top=\"1134\" w:right=\"1134\" w:bottom=\"1134\" w:left=\"1134\" w:header=\"567\" w:footer=\"567\" w:gutter=\"0\"/></w:sectPr></w:body></w:document>"
+            "word/footer1.xml" to footerXml,
+            "word/document.xml" to XML + "<w:document xmlns:w=\"$W\" xmlns:r=\"$DOC_REL\"><w:body>$body<w:sectPr><w:footerReference w:type=\"default\" r:id=\"rId3\"/><w:pgSz w:w=\"11906\" w:h=\"16838\"/><w:pgMar w:top=\"1134\" w:right=\"1134\" w:bottom=\"1134\" w:left=\"1134\" w:header=\"567\" w:footer=\"567\" w:gutter=\"0\"/></w:sectPr></w:body></w:document>"
         )
     }
 
@@ -89,15 +91,32 @@ internal object OfficeDesigner {
 
     fun xlsx(rows: List<List<String>>): List<Pair<String, String>> {
         val cols = rows.maxOfOrNull { it.size } ?: 0
+        val evaluated = SpreadsheetFormulaEvaluator.evaluateAll(rows)
         val sheet = StringBuilder()
         rows.forEachIndexed { r, row ->
             sheet.append("<row r=\"${r + 1}\">")
             row.forEachIndexed { c, v ->
                 val ref = colName(c) + (r + 1)
-                val style = if (r == 0) 1 else 2
-                if (v.isNotEmpty()) {
-                    if (v.toDoubleOrNull() != null && !v.startsWith("0") || v == "0") sheet.append("<c r=\"$ref\" s=\"$style\"><v>$v</v></c>")
-                    else sheet.append("<c r=\"$ref\" s=\"$style\" t=\"inlineStr\"><is><t xml:space=\"preserve\">${esc(v)}</t></is></c>")
+                val trimmed = v.trim()
+                val ev = evaluated.getOrNull(r)?.getOrNull(c)
+                val style = when {
+                    r == 0 -> 1
+                    trimmed.startsWith("=") -> 3
+                    else -> 2
+                }
+                if (trimmed.isNotEmpty()) {
+                    if (trimmed.startsWith("=") && trimmed.length > 1) {
+                        val fExpr = esc(trimmed.removePrefix("="))
+                        if (ev?.isNumeric == true && ev.value != null) {
+                            sheet.append("<c r=\"$ref\" s=\"$style\"><f>$fExpr</f><v>${ev.value}</v></c>")
+                        } else {
+                            sheet.append("<c r=\"$ref\" s=\"$style\" t=\"str\"><f>$fExpr</f><v>${esc(ev?.textValue.orEmpty())}</v></c>")
+                        }
+                    } else if (v.toDoubleOrNull() != null && (!v.startsWith("0") || v == "0" || v.startsWith("0."))) {
+                        sheet.append("<c r=\"$ref\" s=\"$style\"><v>$v</v></c>")
+                    } else {
+                        sheet.append("<c r=\"$ref\" s=\"$style\" t=\"inlineStr\"><is><t xml:space=\"preserve\">${esc(v)}</t></is></c>")
+                    }
                 }
             }
             sheet.append("</row>")
@@ -107,10 +126,10 @@ internal object OfficeDesigner {
             "<col min=\"${i + 1}\" max=\"${i + 1}\" width=\"$w\" customWidth=\"1\"/>"
         } + "</cols>"
         val filter = if (rows.size > 1 && cols > 0) "<autoFilter ref=\"A1:${colName(cols - 1)}${rows.size}\"/>" else ""
-        val styles = XML + "<styleSheet xmlns=\"$S\"><fonts count=\"2\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font><font><b/><sz val=\"11\"/><color rgb=\"FFFFFFFF\"/><name val=\"Calibri\"/></font></fonts>" +
+        val styles = XML + "<styleSheet xmlns=\"$S\"><fonts count=\"3\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font><font><b/><sz val=\"11\"/><color rgb=\"FFFFFFFF\"/><name val=\"Calibri\"/></font><font><b/><sz val=\"11\"/><color rgb=\"FF12172E\"/><name val=\"Calibri\"/></font></fonts>" +
             "<fills count=\"3\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF12172E\"/></patternFill></fill></fills>" +
-            "<borders count=\"2\"><border/><border><bottom style=\"thin\"><color rgb=\"FFD9DCEB\"/></bottom></border></borders>" +
-            "<cellStyleXfs count=\"1\"><xf/></cellStyleXfs><cellXfs count=\"3\"><xf/><xf fontId=\"1\" fillId=\"2\" borderId=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/><xf borderId=\"1\" applyBorder=\"1\"/></cellXfs></styleSheet>"
+            "<borders count=\"3\"><border/><border><bottom style=\"thin\"><color rgb=\"FFD9DCEB\"/></bottom></border><border><top style=\"thin\"><color rgb=\"FF454FDB\"/></top><bottom style=\"double\"><color rgb=\"FF12172E\"/></bottom></border></borders>" +
+            "<cellStyleXfs count=\"1\"><xf/></cellStyleXfs><cellXfs count=\"4\"><xf/><xf fontId=\"1\" fillId=\"2\" borderId=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/><xf borderId=\"1\" applyBorder=\"1\"/><xf fontId=\"2\" borderId=\"2\" applyFont=\"1\" applyBorder=\"1\"/></cellXfs></styleSheet>"
         return listOf(
             "[Content_Types].xml" to types(listOf("xl/workbook.xml" to "spreadsheetml.sheet.main", "xl/worksheets/sheet1.xml" to "spreadsheetml.worksheet", "xl/styles.xml" to "spreadsheetml.styles")),
             "_rels/.rels" to rels("officeDocument" to "xl/workbook.xml"),
@@ -174,10 +193,22 @@ internal object OfficeDesigner {
             "ppt/slideLayouts/slideLayout1.xml" to "presentationml.slideLayout", "ppt/theme/theme1.xml" to "theme"
         )
         val ids = StringBuilder()
-        slides.forEachIndexed { i, s ->
+        slides.forEachIndexed { i, rawSlide ->
+            val noteSplit = Regex("""(?im)^Notes?:\s*""").split(rawSlide, limit = 2)
+            val s = noteSplit[0]
+            val notesText = noteSplit.getOrNull(1)?.trim().orEmpty()
             val lines = s.lines().filter { it.isNotBlank() }.map { RichText.plain(it.trim().replace(Regex("^(#{1,6}|[-*+])\\s+"), "")) }
             parts += "ppt/slides/slide${i + 1}.xml" to slide(lines, i, slides.size)
-            parts += "ppt/slides/_rels/slide${i + 1}.xml.rels" to rels("slideLayout" to "../slideLayouts/slideLayout1.xml")
+            if (notesText.isNotEmpty()) {
+                val notesXml = XML + "<p:notes $P><p:cSld><p:spTree>$TREE" +
+                    box(2, 457200, 457200, 8229600, 5000000, null, line(notesText, 1200, "212633")) +
+                    "</p:spTree></p:cSld></p:notes>"
+                parts += "ppt/notesSlides/notesSlide${i + 1}.xml" to notesXml
+                overrides += "ppt/notesSlides/notesSlide${i + 1}.xml" to "presentationml.notesSlide"
+                parts += "ppt/slides/_rels/slide${i + 1}.xml.rels" to rels("slideLayout" to "../slideLayouts/slideLayout1.xml", "notesSlide" to "../notesSlides/notesSlide${i + 1}.xml")
+            } else {
+                parts += "ppt/slides/_rels/slide${i + 1}.xml.rels" to rels("slideLayout" to "../slideLayouts/slideLayout1.xml")
+            }
             overrides += "ppt/slides/slide${i + 1}.xml" to "presentationml.slide"
             ids.append("<p:sldId id=\"${256 + i}\" r:id=\"rId${i + 2}\"/>")
         }

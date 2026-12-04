@@ -85,4 +85,49 @@ object CapabilityPolicy {
         }
         return "$chatText · $voiceText"
     }
+
+    data class CreationExecutionCapability(
+        val supportsNativeTools: Boolean,
+        val supportsStructuredJson: Boolean,
+        val supportsVision: Boolean,
+        val supportsFiles: Boolean,
+        val estimatedContextChars: Int,
+        val needsStructuredActionFallback: Boolean,
+        val notes: List<String>
+    )
+
+    fun executionProfile(model: ModelInfo?): CreationExecutionCapability {
+        if (model == null) {
+            return CreationExecutionCapability(
+                supportsNativeTools = true,
+                supportsStructuredJson = false,
+                supportsVision = false,
+                supportsFiles = false,
+                estimatedContextChars = 64_000,
+                needsStructuredActionFallback = false,
+                notes = listOf("No probed model metadata; defaulting to standard tool attempt with fallback recovery.")
+            )
+        }
+        val nativeTools = model.support(Capability.TOOLS) != Support.NO
+        val jsonOk = model.support(Capability.STRUCTURED_OUTPUT) == Support.YES
+        val visionOk = model.support(Capability.IMAGE_INPUT) == Support.YES
+        val filesOk = model.support(Capability.FILE_INPUT) == Support.YES
+        val fallback = model.support(Capability.TOOLS) == Support.NO
+        val ctxChars = model.contextLength?.takeIf { it > 0 }?.let { (it * 3).coerceIn(16_000, 400_000) } ?: 64_000
+
+        val notes = mutableListOf<String>()
+        if (fallback) notes += "${model.id} lacks native function tools; using Jarvis structured-action execution fallback."
+        if (!visionOk && model.support(Capability.IMAGE_INPUT) == Support.NO) notes += "Image attachments unsupported by ${model.id}."
+        if (!filesOk && model.support(Capability.FILE_INPUT) == Support.NO) notes += "Direct PDF binary input unsupported by ${model.id} (Jarvis text extraction still works)."
+
+        return CreationExecutionCapability(
+            supportsNativeTools = nativeTools,
+            supportsStructuredJson = jsonOk,
+            supportsVision = visionOk,
+            supportsFiles = filesOk,
+            estimatedContextChars = ctxChars,
+            needsStructuredActionFallback = fallback,
+            notes = notes
+        )
+    }
 }

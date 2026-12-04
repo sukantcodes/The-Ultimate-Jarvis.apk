@@ -4,33 +4,55 @@ import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.pdf.PdfRenderer
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.MediaController
 import android.widget.ScrollView
+import android.widget.TableLayout
+import android.widget.TableRow
 import android.widget.TextView
 import android.widget.VideoView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import com.jarvis.assistant.R
+import com.jarvis.assistant.creation.web3d.GlbAssetInspector
+import com.jarvis.assistant.tools.files.DocumentExtractor
 import com.jarvis.assistant.ui.chat.liquid.LiquidPane
 import com.jarvis.assistant.util.ThemeManager
 import java.io.File
+import java.io.FileInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private object PreviewMimeHelper {
+    fun mimeFor(file: File): String = com.jarvis.assistant.tools.files.Mimes.guess(file.name)
+}
 
 /**
  * Private, in-app attachment viewer. Synchronizes completely with the active JARVIS theme,
@@ -54,7 +76,10 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
     private var pdfDescriptor: ParcelFileDescriptor? = null
     private var pdfRenderer: PdfRenderer? = null
     private var pdfPageIndex = 0
+    private var pdfZoomScale = 1.0f
     private var videoView: VideoView? = null
+    private var mediaPlayer: MediaPlayer? = null
+    private var webView: WebView? = null
     private var currentPdfBitmap: Bitmap? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -117,18 +142,27 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
 
         previousButton.setOnClickListener { renderPdfPage(pdfPageIndex - 1) }
         nextButton.setOnClickListener { renderPdfPage(pdfPageIndex + 1) }
+        val ext = file.extension.lowercase()
         when {
-            mime.startsWith("image/") || file.extension.lowercase() in listOf("png", "jpg", "jpeg", "webp", "gif") ->
+            mime.startsWith("image/") && ext != "svg" || ext in listOf("png", "jpg", "jpeg", "webp", "gif", "bmp") ->
                 showImage(file)
-            mime.startsWith("video/") || file.extension.lowercase() in listOf("mp4", "m4v", "3gp", "webm", "mov") ->
+            mime.startsWith("video/") || ext in listOf("mp4", "m4v", "3gp", "webm", "mov") ->
                 showVideo(file)
-            mime == "application/pdf" || file.extension.equals("pdf", true) ->
+            mime.startsWith("audio/") || ext in listOf("mp3", "wav", "ogg", "m4a", "aac") ->
+                showAudio(file)
+            mime == "application/pdf" || ext == "pdf" ->
                 openPdf(file)
-            file.extension.lowercase() in listOf("txt", "md", "json", "csv", "log", "html", "htm", "xml", "yaml", "yml", "py", "kt", "java", "js", "ts", "sh") ->
-                showPlainTextPreview(file)
-            file.extension.lowercase() in listOf("xlsx", "pptx", "docx", "ods", "odp", "odt") ->
+            ext in listOf("html", "htm", "svg") ->
+                showHtmlOrSvgPreview(file, ext == "svg")
+            ext in listOf("glb", "gltf") ->
+                show3DModelReport(file)
+            ext in listOf("xlsx", "ods", "csv", "tsv") ->
+                showSpreadsheetGrid(file, name, mime)
+            ext in listOf("txt", "md", "markdown", "json", "log", "xml", "yaml", "yml", "py", "kt", "java", "js", "mjs", "ts", "tsx", "jsx", "css", "sh", "sql") ->
+                showCodeOrMarkdownPreview(file)
+            ext in listOf("pptx", "docx", "odp", "odt", "odg") ->
                 showOfficeText(file, name, mime)
-            file.extension.lowercase() in listOf("xls", "ppt") ->
+            ext in listOf("xls", "ppt") ->
                 showMessage("This is a legacy binary Office file. Convert it to .xlsx or .pptx to preview it inside JARVIS. Your original attachment is unchanged.")
             else -> showOfficeText(file, name, mime)
         }
@@ -190,11 +224,38 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
             pdfRenderer = PdfRenderer(pdfDescriptor!!)
             if (pdfRenderer!!.pageCount <= 0) throw IllegalStateException("The PDF has no pages.")
             pdfPageIndex = 0
+            pdfZoomScale = 1.0f
+            ensurePdfZoomControls()
             pageControls.visibility = View.VISIBLE
             renderPdfPage(0)
         } catch (error: Exception) {
             showMessage("JARVIS couldn't render this PDF: ${error.message ?: "unsupported or damaged PDF"}.")
         }
+    }
+
+    private fun ensurePdfZoomControls() {
+        val bar = pageControls as? LinearLayout ?: return
+        if (bar.findViewWithTag<View>("pdf_zoom_out") != null) return
+        val accent = ChatThemeColors.accent(this)
+        val onAccent = ChatThemeColors.onColor(accent)
+        fun zoomBtn(label: String, tag: String, delta: Float) = Button(this).apply {
+            this.tag = tag
+            text = label
+            minWidth = dp(48)
+            minHeight = dp(48)
+            isAllCaps = false
+            backgroundTintList = ColorStateList.valueOf(accent)
+            setTextColor(onAccent)
+            setOnClickListener {
+                val next = (pdfZoomScale + delta).coerceIn(0.8f, 2.5f)
+                if (next != pdfZoomScale) {
+                    pdfZoomScale = next
+                    renderPdfPage(pdfPageIndex)
+                }
+            }
+        }
+        bar.addView(zoomBtn("−", "pdf_zoom_out", -0.35f), 0)
+        bar.addView(zoomBtn("+", "pdf_zoom_in", 0.35f))
     }
 
     private fun renderPdfPage(index: Int) {
@@ -204,9 +265,9 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
         content.removeAllViews()
         try {
             renderer.openPage(index).use { page ->
-                val availableWidth = minOf(MAX_RENDER_WIDTH, resources.displayMetrics.widthPixels - dp(56)).coerceAtLeast(320)
+                val availableWidth = ((resources.displayMetrics.widthPixels - dp(56)) * pdfZoomScale).toInt().coerceIn(320, 2400)
                 val widthScale = availableWidth.toFloat() / page.width.toFloat()
-                val pixelBudgetScale = kotlin.math.sqrt(8_000_000.0 / (page.width.toDouble() * page.height.toDouble())).toFloat()
+                val pixelBudgetScale = kotlin.math.sqrt(10_000_000.0 / (page.width.toDouble() * page.height.toDouble())).toFloat()
                 val scale = minOf(widthScale, pixelBudgetScale).coerceAtLeast(0.01f)
                 val targetWidth = (page.width * scale).toInt().coerceAtLeast(1)
                 val targetHeight = (page.height * scale).toInt().coerceAtLeast(1)
@@ -217,16 +278,22 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
                 page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                 val image = ImageView(this).apply {
                     setImageBitmap(bitmap)
-                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    scaleType = ImageView.ScaleType.FIT_START
                     adjustViewBounds = true
+                    layoutParams = ViewGroup.LayoutParams(targetWidth, ViewGroup.LayoutParams.WRAP_CONTENT)
                     contentDescription = "PDF page ${index + 1}"
+                    setOnClickListener {
+                        pdfZoomScale = if (pdfZoomScale > 1.2f) 1.0f else 1.7f
+                        renderPdfPage(pdfPageIndex)
+                    }
                 }
-                val scroll = ScrollView(this).apply { addView(image) }
-                content.addView(scroll, FrameLayout.LayoutParams(
+                val hScroll = HorizontalScrollView(this).apply { addView(image) }
+                val vScroll = ScrollView(this).apply { addView(hScroll) }
+                content.addView(vScroll, FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
                 ))
             }
-            pageLabel.text = "${index + 1} / ${renderer.pageCount}"
+            pageLabel.text = "${index + 1}/${renderer.pageCount} (${(pdfZoomScale * 100).toInt()}%)"
             previousButton.isEnabled = index > 0
             nextButton.isEnabled = index < renderer.pageCount - 1
         } catch (error: Exception) {
@@ -234,7 +301,210 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
         }
     }
 
-    private fun showPlainTextPreview(file: File) {
+    private fun showAudio(file: File) {
+        val accent = ChatThemeColors.accent(this)
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(24), dp(24), dp(24), dp(24))
+        }
+        val title = TextView(this).apply {
+            text = file.name
+            textSize = 18f
+            typeface = com.jarvis.assistant.util.JarvisFonts.bold
+            setTextColor(resolveThemeTextColor())
+            gravity = Gravity.CENTER
+        }
+        val status = TextView(this).apply {
+            text = "Ready to play audio clip"
+            textSize = 13f
+            setTextColor(ChatThemeColors.textSecondary(this@ChatAttachmentPreviewActivity))
+            setPadding(0, dp(8), 0, dp(18))
+            gravity = Gravity.CENTER
+        }
+        val playBtn = Button(this).apply {
+            text = "Play Audio"
+            minWidth = dp(120)
+            minHeight = dp(48)
+            isAllCaps = false
+            backgroundTintList = ColorStateList.valueOf(accent)
+            setTextColor(ChatThemeColors.onColor(accent))
+        }
+        container.addView(title)
+        container.addView(status)
+        container.addView(playBtn)
+        content.addView(container, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        try {
+            val mp = MediaPlayer().apply {
+                setDataSource(file.absolutePath)
+                prepare()
+            }
+            mediaPlayer = mp
+            mp.setOnCompletionListener {
+                playBtn.text = "Play Again"
+                status.text = "Playback finished (${mp.duration / 1000}s)"
+            }
+            playBtn.setOnClickListener {
+                if (mp.isPlaying) {
+                    mp.pause()
+                    playBtn.text = "Resume Audio"
+                    status.text = "Paused at ${mp.currentPosition / 1000}s / ${mp.duration / 1000}s"
+                } else {
+                    mp.start()
+                    playBtn.text = "Pause Audio"
+                    status.text = "Playing (${mp.duration / 1000}s)…"
+                }
+            }
+        } catch (e: Exception) {
+            showMessage("Audio codec or file could not be decoded: ${e.message}")
+        }
+    }
+
+    private fun showHtmlOrSvgPreview(file: File, isSvg: Boolean) {
+        val wrapper = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val accent = ChatThemeColors.accent(this)
+        var showingSource = false
+        val toggleBtn = Button(this).apply {
+            text = if (isSvg) "View SVG Source" else "View Source Code"
+            minHeight = dp(48)
+            isAllCaps = false
+            backgroundTintList = ColorStateList.valueOf(accent)
+            setTextColor(ChatThemeColors.onColor(accent))
+        }
+        val stage = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+        wrapper.addView(toggleBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        wrapper.addView(stage)
+        content.addView(wrapper, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        fun renderWeb() {
+            stage.removeAllViews()
+            val baseRoot = (file.parentFile ?: filesDir).canonicalFile
+            val wv = WebView(this).apply {
+                settings.javaScriptEnabled = !isSvg
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                settings.domStorageEnabled = false
+                webViewClient = object : WebViewClient() {
+                    override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                        val u = request?.url ?: return null
+                        if (u.host == "appassets.jarvis.local" && u.scheme == "https") {
+                            val rel = u.path?.trimStart('/') ?: return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), "".byteInputStream())
+                            val target = runCatching { File(baseRoot, rel).canonicalFile }.getOrNull()
+                            if (target != null && target.isFile && target.path.startsWith(baseRoot.path + File.separator)) {
+                                return WebResourceResponse(PreviewMimeHelper.mimeFor(target), "utf-8", FileInputStream(target))
+                            }
+                            return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), "".byteInputStream())
+                        }
+                        return super.shouldInterceptRequest(view, request)
+                    }
+                }
+            }
+            webView = wv
+            if (isSvg) {
+                val svgText = file.readText(Charsets.UTF_8)
+                val htmlWrap = "<!doctype html><html><body style='margin:0;display:flex;justify-content:center;align-items:center;min-height:100vh;'>$svgText</body></html>"
+                wv.loadDataWithBaseURL("https://appassets.jarvis.local/", htmlWrap, "text/html", "utf-8", null)
+            } else {
+                wv.loadUrl("https://appassets.jarvis.local/${file.name}")
+            }
+            stage.addView(wv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+
+        fun renderSource() {
+            stage.removeAllViews()
+            webView?.destroy()
+            webView = null
+            val raw = file.readText(Charsets.UTF_8).take(120_000)
+            val tv = TextView(this).apply {
+                text = highlightCode(raw, file.extension.lowercase())
+                setTextIsSelectable(true)
+                setTextColor(resolveThemeTextColor())
+                textSize = 13f
+                typeface = Typeface.MONOSPACE
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+            }
+            stage.addView(ScrollView(this).apply { addView(tv) })
+        }
+
+        renderWeb()
+        toggleBtn.setOnClickListener {
+            showingSource = !showingSource
+            if (showingSource) {
+                toggleBtn.text = "Live Preview"
+                renderSource()
+            } else {
+                toggleBtn.text = if (isSvg) "View SVG Source" else "View Source Code"
+                renderWeb()
+            }
+        }
+    }
+
+    private fun show3DModelReport(file: File) {
+        showMessage("Inspecting 3D model geometry & animations…")
+        lifecycleScope.launch {
+            val text = withContext(Dispatchers.IO) { GlbAssetInspector.inspect(file).format() }
+            content.removeAllViews()
+            val body = TextView(this@ChatAttachmentPreviewActivity).apply {
+                this.text = text
+                setTextIsSelectable(true)
+                setTextColor(resolveThemeTextColor())
+                textSize = 13.5f
+                typeface = Typeface.MONOSPACE
+                setPadding(dp(16), dp(16), dp(16), dp(16))
+            }
+            content.addView(ScrollView(this@ChatAttachmentPreviewActivity).apply { addView(body) })
+        }
+    }
+
+    private fun showSpreadsheetGrid(file: File, name: String, mime: String) {
+        showMessage("Rendering table preview…")
+        lifecycleScope.launch {
+            val rowsResult = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bytes = file.readBytes()
+                    val doc = DocumentExtractor().extract(com.jarvis.assistant.tools.files.FileSource(name, mime, bytes))
+                    doc.tables.firstOrNull()?.rows ?: emptyList()
+                }
+            }
+            val rows = rowsResult.getOrDefault(emptyList())
+            if (rows.isEmpty()) {
+                showCodeOrMarkdownPreview(file)
+                return@launch
+            }
+            content.removeAllViews()
+            val accent = ChatThemeColors.accent(this@ChatAttachmentPreviewActivity)
+            val primaryText = resolveThemeTextColor()
+            val headerBg = ColorUtils.setAlphaComponent(accent, 44)
+            val zebraBg = ColorUtils.setAlphaComponent(accent, 14)
+
+            val table = TableLayout(this@ChatAttachmentPreviewActivity).apply {
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+            }
+            rows.take(250).forEachIndexed { rIdx, rCells ->
+                val tr = TableRow(this@ChatAttachmentPreviewActivity)
+                if (rIdx == 0) tr.setBackgroundColor(headerBg) else if (rIdx % 2 == 0) tr.setBackgroundColor(zebraBg)
+                rCells.take(20).forEach { cell ->
+                    tr.addView(TextView(this@ChatAttachmentPreviewActivity).apply {
+                        text = cell
+                        setTextColor(if (rIdx == 0) accent else primaryText)
+                        textSize = 13f
+                        typeface = if (rIdx == 0) com.jarvis.assistant.util.JarvisFonts.bold else Typeface.DEFAULT
+                        setPadding(dp(12), dp(9), dp(12), dp(9))
+                        setTextIsSelectable(true)
+                    })
+                }
+                table.addView(tr)
+            }
+            val hScroll = HorizontalScrollView(this@ChatAttachmentPreviewActivity).apply { addView(table) }
+            val vScroll = ScrollView(this@ChatAttachmentPreviewActivity).apply { addView(hScroll) }
+            content.addView(vScroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+    }
+
+    private fun showCodeOrMarkdownPreview(file: File) {
         showMessage("Loading file preview…")
         lifecycleScope.launch {
             val preview = runCatching {
@@ -251,14 +521,16 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
                     } else text
                 }
             }
-            preview.onSuccess { text ->
+            preview.onSuccess { raw ->
                 content.removeAllViews()
+                val ext = file.extension.lowercase()
+                val highlighted = if (raw.isBlank()) "(Empty file)" else highlightCode(raw, ext)
                 val body = TextView(this@ChatAttachmentPreviewActivity).apply {
-                    setText(text.ifBlank { "(Empty file)" })
+                    text = highlighted
                     setTextIsSelectable(true)
                     setTextColor(resolveThemeTextColor())
                     textSize = 13.5f
-                    typeface = android.graphics.Typeface.MONOSPACE
+                    typeface = if (ext in listOf("md", "markdown", "txt")) Typeface.DEFAULT else Typeface.MONOSPACE
                     setPadding(dp(14), dp(14), dp(14), dp(14))
                 }
                 val scroll = ScrollView(this@ChatAttachmentPreviewActivity).apply { addView(body) }
@@ -269,6 +541,37 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
                 showMessage(error.message ?: "JARVIS couldn't read this file.")
             }
         }
+    }
+
+    private fun highlightCode(source: String, ext: String): CharSequence {
+        val sb = SpannableStringBuilder(source)
+        val accent = ChatThemeColors.accent(this)
+        val success = ThemeManager.getThemeSuccessColor()
+        val muted = ChatThemeColors.textSecondary(this)
+
+        if (ext in listOf("md", "markdown")) {
+            Regex("""(?m)^#{1,4}\s+.+$""").findAll(source).forEach { m ->
+                sb.setSpan(ForegroundColorSpan(accent), m.range.first, m.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                sb.setSpan(StyleSpan(Typeface.BOLD), m.range.first, m.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            return sb
+        }
+
+        // Comments
+        Regex("""(?m)(//[^\n]*|#[^\n]*|/\*[\s\S]*?\*/)""").findAll(source).forEach { m ->
+            sb.setSpan(ForegroundColorSpan(muted), m.range.first, m.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(StyleSpan(Typeface.ITALIC), m.range.first, m.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        // Quoted strings / keys
+        Regex("""("([^"\\]|\\.)*"|'([^'\\]|\\.)*')""").findAll(source).forEach { m ->
+            sb.setSpan(ForegroundColorSpan(success), m.range.first, m.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        // Language keywords
+        Regex("""\b(fun|val|var|class|object|interface|enum|return|if|else|when|for|while|import|package|const|let|export|async|await|function|def|true|false|null|public|private|override|suspend|data)\b""").findAll(source).forEach { m ->
+            sb.setSpan(ForegroundColorSpan(accent), m.range.first, m.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(StyleSpan(Typeface.BOLD), m.range.first, m.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        return sb
     }
 
     private fun showOfficeText(file: File, name: String, mime: String) {
@@ -323,11 +626,16 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
 
     override fun onPause() {
         videoView?.pause()
+        if (mediaPlayer?.isPlaying == true) mediaPlayer?.pause()
         super.onPause()
     }
 
     override fun onDestroy() {
         videoView?.stopPlayback()
+        runCatching { mediaPlayer?.release() }
+        mediaPlayer = null
+        webView?.destroy()
+        webView = null
         pdfRenderer?.close()
         pdfDescriptor?.close()
         currentPdfBitmap?.recycle()

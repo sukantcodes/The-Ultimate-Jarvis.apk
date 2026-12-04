@@ -198,13 +198,19 @@ object LocalTaskIntelligence {
         if (DomainLens.WEB_UI in lenses && mode == ChatWorkMode.DEVELOP) {
             append("\n\nWeb & UI Craft Advice:")
             append("\n- Build inside workspace projects/<project-name>/ using project_create or write_file directly.")
-            if (tier == TaskTier.SIMPLE) {
-                append("\n- For single-page sites or utilities, create ONE polished, self-contained projects/<project-name>/index.html (inline CSS & JS; Google Fonts optional) in one write_file call—no npm/build chain needed.")
+            val is3DOrmodular = listOf("3d", "three", "webgl", "webgpu", "r3f", "shader", "glb", "gltf", "react", "vite", "gsap", "modular")
+                .any { trimmed.lowercase().contains(it) }
+            if (tier == TaskTier.SIMPLE && !is3DOrmodular) {
+                append("\n- For lightweight single-screen utilities, you may use project_create or write a clean project inside projects/<project-name>/ (modular files or clean inline modules—always pick what stays maintainable).")
             } else {
-                append("\n- Organize clean HTML/CSS/JS modules (or requested framework) with consistent design tokens (:root CSS variables), fluid responsive typography (clamp), flex/grid layouts, and zero horizontal overflow on 320px+ mobile screens.")
+                append("\n- Organize clean modular files under projects/<project-name>/ (index.html, styles/*.css, src/*.js or ES modules) with consistent design tokens (:root CSS variables), fluid responsive typography (clamp), flex/grid layouts, and zero horizontal overflow on 320px+ mobile screens.")
+            }
+            if (is3DOrmodular) {
+                append("\n- 3D Web Architecture: Build REAL interactive WebGL/Three.js scenes (or R3F/Babylon when bundler builds cleanly to dist/). Include WebGL capability checks + styled fallback, Studio PMREM lighting + shadows, OrbitControls + raycasting/interaction, clamped delta animation loop, resize handling, resource disposal, mobile quality tiering, and prefers-reduced-motion support.")
+                append("\n- Use pinned verified library versions (e.g. three@0.187.0 ESM importmap for instant no-build previews; never serve raw unbuilt .tsx as index.html). Run project_check and project_validate_browser before reporting ready.")
             }
             append("\n- Accessibility & Polish: >=44x44px interactive touch targets, strong text contrast, keyboard navigation, subtle GPU-friendly micro-interactions, empty/loading/error states, and safe DOM updates (textContent for dynamic/untrusted strings).")
-            append("\n- Always run project_check on the project before finishing; Jarvis automatically hosts and opens the local preview when your finished project contains index.html.")
+            append("\n- Always run project_check (and project_validate_browser for interactive/3D web projects) on the project before finishing; Jarvis hosts runnable built projects once verified.")
         }
 
         if (DomainLens.GAME_INTERACTIVE in lenses && mode == ChatWorkMode.DEVELOP) {
@@ -223,8 +229,8 @@ object LocalTaskIntelligence {
 
         if (DomainLens.DOCUMENTS_ARTIFACTS in lenses && mode.usesTools) {
             append("\n\nDocument & Artifact Delivery Advice:")
-            append("\n- To read PDF/DOCX/XLSX/PPTX/ZIP/code files accurately, use read_document or search_document rather than raw binary reads.")
-            append("\n- To deliver downloadable reports or office docs in ChatBox, use create_document (pdf, docx, xlsx, pptx, csv, json, html), generate_pdf_report, or create_archive.")
+            append("\n- To read PDF/DOCX/XLSX/PPTX/ODT/ODS/ODP/ODG/ZIP/code files accurately, use read_document or search_document rather than raw binary reads.")
+            append("\n- To deliver downloadable reports, spreadsheets, presentations, or OpenDocument files in ChatBox, use create_document (pdf, docx, xlsx, pptx, odt, ods, odp, odg, csv, json, html, md), generate_pdf_report, or create_archive.")
         }
 
         if (DomainLens.GMAIL_AUTOMATION in lenses && mode.usesTools) {

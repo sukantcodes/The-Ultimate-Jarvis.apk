@@ -32,7 +32,7 @@ object DocumentTools {
         catch (e: IllegalArgumentException) { ToolResult.Error(e.message ?: "Invalid arguments") }
 
     object ReadDocument : Tool {
-        override val spec = ToolSpec("read_document", "Read a document (PDF, DOCX, XLSX, PPTX, CSV, JSON, HTML, ZIP, code, text) as text. If it is too long, pass a query to get the most relevant parts; the result always says what was left out.",
+        override val spec = ToolSpec("read_document", "Read a document (PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, ODG, CSV, JSON, HTML, ZIP, code, text) as text. If it is too long, pass a query to get the most relevant parts; the result always says what was left out.",
             listOf(ToolParam("path", required = true), ToolParam("query", description = "Topic to focus on when the document is long."), ToolParam("max_chars", "integer", "Size budget (default 30000).")), Risk.READ, "documents")
         override suspend fun run(args: JsonObject, ctx: ToolContext) = guard {
             val (_, d) = load(args, ctx)
@@ -74,7 +74,7 @@ object DocumentTools {
     }
 
     object CreateDocument : Tool {
-        override val spec = ToolSpec("create_document", "Create a file in the workspace: txt, md, csv, json, xml, html, css, js, code, docx, xlsx (content is CSV), pptx (slides separated by a line '---', first line of each is its title, the first slide is the cover, at most 6 short bullets per slide), or pdf. For pdf and docx write structured markdown: start with '# Title' and a '> subtitle' line, then ## sections, bullets, '| tables |' and '> callouts'; the app applies the professional design. Always use this tool (never write_file or a script) for pdf, docx, xlsx and pptx.",
+        override val spec = ToolSpec("create_document", "Create a file in the workspace: txt, md, csv, json, xml, svg, html, css, js, code, docx, xlsx (CSV + Excel =SUM/=AVERAGE/=IF formulas), pptx (slides separated by a line '---', first line is title, first slide is cover, at most 6 bullets per slide), pdf (designed A4 markdown '# Title', '> subtitle', '## sections', tables & callouts), odt, ods, odp, or odg. Office, OpenDocument and PDF files are reopened to check integrity.",
             listOf(ToolParam("path", required = true), ToolParam("content", required = true), ToolParam("overwrite", "boolean")), Risk.WRITE, "documents")
         override fun describe(args: JsonObject) = "Create ${args.str("path")}"
         override fun isDestructive(args: JsonObject, ctx: ToolContext) = runCatching { ctx.workspace.resolve(args.str("path") ?: "").exists() }.getOrDefault(false)

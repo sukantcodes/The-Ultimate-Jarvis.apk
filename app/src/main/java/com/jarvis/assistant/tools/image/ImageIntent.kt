@@ -41,6 +41,11 @@ object ImageIntent {
         RegexOption.IGNORE_CASE
     )
 
+    private val WEB_IMAGE_SEARCH_WORDS = Regex(
+        """\b(search|find|fetch|browse|stock|real|online|from web|from the web|royalty[- ]free|copyright[- ]free|cc0|openverse|wikimedia|pexels|unsplash|reference photo|multiple images|multiple photos)\b""",
+        RegexOption.IGNORE_CASE
+    )
+
     fun classify(text: String, hasImageAttachment: Boolean): Kind {
         val t = text.trim()
         if (t.isEmpty() || t.length > 1500) return Kind.NONE
@@ -51,6 +56,11 @@ object ImageIntent {
             return if (EDIT_WORDS.any { containsWord(lower, it) }) Kind.EDIT else Kind.NONE
         }
         if (QUESTION_START.containsMatchIn(lower)) return Kind.NONE
+        if (WEB_IMAGE_SEARCH_WORDS.containsMatchIn(lower) &&
+            !Regex("""\b(generate|ai generated|paint|draw|banao)\b""", RegexOption.IGNORE_CASE).containsMatchIn(lower)
+        ) {
+            return Kind.NONE
+        }
         val hasNoun = NOUNS.any { containsWord(lower, it) }
         if (!hasNoun) return Kind.NONE
         val hasVerb = CREATE_VERBS.any { containsWord(lower, it) }

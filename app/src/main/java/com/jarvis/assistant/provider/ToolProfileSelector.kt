@@ -1,0 +1,123 @@
+package com.jarvis.assistant.provider
+
+import com.jarvis.assistant.tools.ToolSpec
+import java.util.Locale
+
+/**
+ * Selects a focused, task-appropriate subset of tools for ChatWorkMode.DEVELOP instead of
+ * overwhelming every model (especially local or smaller-context models) with ~70 unrelated tool schemas.
+ *
+ * ChatWorkMode.DEVELOP.allowedTools itself stays `null` so broad/multi-domain capabilities remain intact;
+ * filtering narrows out noisy domain tools (maps, phone hardware settings, gmail, study board, self-improve)
+ * unless the prompt actually involves them.
+ */
+object ToolProfileSelector {
+
+    data class Selection(
+        val profileName: String,
+        val allowedToolNames: Set<String>?,
+        val totalRegistered: Int,
+        val selectedCount: Int
+    )
+
+    private val coreCreationCategories = setOf(
+        "files",
+        "documents",
+        "server",
+        "creation_skills",
+        "web",
+        "tasks"
+    )
+
+    fun select(
+        mode: ChatWorkMode,
+        prompt: String,
+        specs: List<ToolSpec>,
+        model: ModelInfo? = null
+    ): Selection {
+        if (!mode.usesTools) {
+            return Selection(mode.key, emptySet(), specs.size, 0)
+        }
+        mode.allowedTools?.let { fixed ->
+            val count = specs.count { it.name in fixed }
+            return Selection(mode.key, fixed, specs.size, count)
+        }
+
+        val lower = prompt.lowercase(Locale.ROOT)
+        val enabledCategories = coreCreationCategories.toMutableSet()
+        val extraToolNames = mutableSetOf("open_url")
+
+        val isCodeOrBuildTask = listOf(
+            "code", "build", "website", "3d", "three", "webgl", "react", "vite", "node", "npm",
+            "python", "kotlin", "script", "test", "debug", "terminal", "run ", "pdf", "docx",
+            "xlsx", "pptx", "odt", "ods", "odp", "odg", "shader", "glb", "gltf", "project"
+        ).any { lower.contains(it) }
+
+        val mentionsTerminal = isCodeOrBuildTask || listOf("termux", "shell", "command", "bash", "pip", "cli").any { lower.contains(it) }
+        val mentionsImage = listOf(
+            "image", "photo", "picture", "visual", "hero", "banner", "thumbnail", "texture",
+            "poster", "logo", "illustration", "wallpaper", "gallery", "3d", "website", "landing",
+            "portfolio", "ecommerce", "product", "presentation", "deck", "pptx", "odp"
+        ).any { lower.contains(it) }
+        val mentionsGitHub = listOf("github", "git ", "repository", "repo ", "commit", "branch", "pull request", "clone", "release", "skill_").any { lower.contains(it) }
+        val mentionsTunnel = listOf("tunnel", "public url", "public link", "share online", "cloudflare", "ngrok").any { lower.contains(it) }
+        val mentionsGmail = listOf("gmail", "email", "inbox", "draft", "reply_to_email", "mail ").any { lower.contains(it) }
+        val mentionsMaps = listOf("map", "maps", "location", "directions", "nearby", "gps", "navigate", "route").any { lower.contains(it) }
+        val mentionsAppControl = listOf("open app", "launch app", "brightness", "volume", "bluetooth", "wifi", "alarm", "torch", "settings", "jarvis setting").any { lower.contains(it) }
+        val mentionsHistory = listOf("chat history", "previous chat", "earlier conversation", "remember", "memory", "forgot").any { lower.contains(it) }
+        val mentionsStudy = listOf("study board", "study ", "flashcard", "quiz", "syllabus", "homework", "assignment").any { lower.contains(it) }
+        val mentionsSelfImprove = listOf("self improve", "blueprint", "jarvis source", "inspect_app").any { lower.contains(it) }
+
+        if (mentionsTerminal) enabledCategories += "terminal"
+        if (mentionsHistory) enabledCategories += "memory"
+        if (mentionsImage) enabledCategories += "image"
+        if (mentionsGitHub) enabledCategories += setOf("github", "github_skills")
+        if (mentionsTunnel) enabledCategories += "tunnel"
+
+        val selected = LinkedHashSet<String>()
+        for (spec in specs) {
+            val cat = spec.category.lowercase(Locale.ROOT)
+            val name = spec.name.lowercase(Locale.ROOT)
+            val include = when {
+                name in extraToolNames -> true
+                cat in enabledCategories -> true
+                mentionsGmail && ("gmail" in name || "gmail" in cat) -> true
+                mentionsMaps && ("maps" in name || "maps" in cat) -> true
+                mentionsAppControl && ("appcontrol" in cat || name.startsWith("app_") || name.startsWith("device_")) -> true
+                mentionsHistory && ("chat" in cat || name.startsWith("chat_")) -> true
+                mentionsStudy && ("study" in cat || name.startsWith("study_")) -> true
+                mentionsSelfImprove && ("self" in cat || "improve" in name) -> true
+                else -> false
+            }
+            if (include) selected += spec.name
+        }
+
+        // If nothing domain-specific matched (very open-ended prompt), keep memory & terminal available too
+        if (selected.isEmpty()) {
+            return Selection("develop-full", null, specs.size, specs.size)
+        }
+
+        // Respect models with tighter tool/context limits by prioritizing essential creation tools when > 36
+        val compactBudget = model?.contextLength?.let { it > 0 && it <= 16_384 } == true
+        val finalSet = if (compactBudget && selected.size > 26) {
+            val priority = setOf(
+                "list_files", "read_file", "write_file", "edit_file", "delete_path", "search_files",
+                "project_create", "project_check", "project_validate_browser", "preview_start",
+                "create_document", "read_document", "inspect_3d_model", "asset_search", "asset_import",
+                "creation_skill_select", "terminal_run", "web_search", "web_fetch", "open_url"
+            )
+            selected.filter { it in priority }.toSet().ifEmpty { selected }
+        } else {
+            selected
+        }
+
+        val profileTag = when {
+            lower.contains("3d") || lower.contains("three") || lower.contains("webgl") -> "creation-3d"
+            lower.contains("pdf") || lower.contains("docx") || lower.contains("xlsx") || lower.contains("pptx") ||
+                lower.contains("odt") || lower.contains("ods") || lower.contains("odp") -> "creation-documents"
+            lower.contains("website") || lower.contains("landing") || lower.contains("html") -> "creation-web"
+            else -> "creation-focused"
+        }
+        return Selection(profileTag, finalSet, specs.size, finalSet.size)
+    }
+}

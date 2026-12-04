@@ -1,7 +1,6 @@
 package com.jarvis.assistant.tools.files
 
 import java.io.ByteArrayOutputStream
-import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -10,11 +9,15 @@ class GenerationException(message: String) : Exception(message)
 /** The output of creating a file: the bytes plus what was checked afterwards. */
 class GeneratedFile(val name: String, val mime: String, val bytes: ByteArray, val notes: List<String>, val validated: Boolean)
 
-/** Creates real files (not renamed text). Office and PDF outputs are read back with the extractor to prove they open. */
+/** Creates real files (not renamed text). Office, OpenDocument and PDF outputs are read back with the extractor to prove they open. */
 class DocumentGenerator(private val extractor: DocumentExtractor = DocumentExtractor()) {
-    private val textExts = setOf("txt", "md", "csv", "tsv", "json", "xml", "html", "htm", "css", "js", "ts", "kt", "java", "py", "sh", "sql", "yaml", "yml", "svg", "c", "cpp", "go", "rs", "php", "rb", "swift")
+    private val textExts = setOf(
+        "txt", "md", "csv", "tsv", "json", "xml", "html", "htm", "css", "js", "ts", "tsx", "jsx", "mjs",
+        "kt", "java", "py", "sh", "sql", "yaml", "yml", "svg", "c", "cpp", "go", "rs", "php", "rb", "swift",
+        "toml", "glsl", "vert", "frag"
+    )
 
-    /** [content] is plain text / markdown for documents, CSV text for xlsx, "---" separated slides for pptx. */
+    /** [content] is plain text / markdown for documents, CSV text (with optional '=...' formulas) for xlsx/ods, "---" separated slides for pptx/odp. */
     fun create(name: String, content: String): GeneratedFile {
         val ext = Mimes.ext(name)
         if (name.isBlank() || name.contains("..") || name.startsWith("/")) throw GenerationException("Invalid file name.")
@@ -24,11 +27,15 @@ class DocumentGenerator(private val extractor: DocumentExtractor = DocumentExtra
             ext == "docx" -> check(name, docx(content), notes)
             ext == "xlsx" -> check(name, xlsx(content), notes)
             ext == "pptx" -> check(name, pptx(content), notes)
+            ext == "odt" -> check(name, OpenDocumentCodec.buildOdt(content), notes)
+            ext == "ods" -> check(name, OpenDocumentCodec.buildOds(content), notes)
+            ext == "odp" -> check(name, OpenDocumentCodec.buildOdp(content), notes)
+            ext == "odg" -> check(name, OpenDocumentCodec.buildOdg(content), notes)
             // Scripts the built-in PDF fonts lack are drawn with the phone's own fonts when running on Android.
             ext == "pdf" && AndroidPdfRenderer.available && PdfDesigner.latin(content).second ->
                 GeneratedFile(name, Mimes.guess(name), AndroidPdfRenderer.render(content), listOf("Designed PDF drawn with the phone's fonts."), true)
             ext == "pdf" -> { val (b, n) = pdf(content); notes += n; check(name, b, notes) }
-            else -> throw GenerationException("Can not create .$ext files. Supported: ${(textExts + setOf("docx", "xlsx", "pptx", "pdf", "zip")).sorted().joinToString()}.")
+            else -> throw GenerationException("Can not create .$ext files. Supported: ${(textExts + setOf("docx", "xlsx", "pptx", "pdf", "odt", "ods", "odp", "odg", "zip")).sorted().joinToString()}.")
         }
     }
 
@@ -66,7 +73,7 @@ class DocumentGenerator(private val extractor: DocumentExtractor = DocumentExtra
         return GeneratedFile(name, "application/zip", out.toByteArray(), listOf("Archive checked: ${files.size} files."), true)
     }
 
-    // ---------- Office and PDF (the designs live in OfficeDesigner and PdfDesigner) ----------
+    // ---------- Office, OpenDocument and PDF ----------
     private fun zipOf(parts: List<Pair<String, String>>): ByteArray {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { z -> for ((n, c) in parts) { z.putNextEntry(ZipEntry(n)); z.write(c.toByteArray(Charsets.UTF_8)); z.closeEntry() } }

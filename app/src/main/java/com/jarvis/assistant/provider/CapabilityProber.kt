@@ -26,11 +26,13 @@ class ProbeReport(
  */
 class CapabilityProber(private val transport: HttpTransport) {
 
+    @JvmOverloads
     suspend fun probe(
         provider: ResolvedProvider,
         known: ModelInfo,
         sttModelId: String = "",
-        force: Boolean = false
+        force: Boolean = false,
+        verifyStructuredOutput: Boolean = false
     ): ProbeReport {
         val client = ChatClientFactory.create(provider.protocol, transport)
         val caps = LinkedHashMap(known.capabilities)
@@ -99,6 +101,36 @@ class CapabilityProber(private val transport: HttpTransport) {
                     },
                     ms
                 )
+            }
+            if (verifyStructuredOutput && !settled(Capability.STRUCTURED_OUTPUT)) {
+                val started = System.currentTimeMillis()
+                val outcome = attempt {
+                    client.complete(
+                        ChatRequest(
+                            provider,
+                            "Return strictly valid JSON with no markdown fences.",
+                            listOf(ChatMessage(ChatRole.USER, "Return JSON: {\"ok\":true}")),
+                            32
+                        )
+                    )
+                }
+                val ms = System.currentTimeMillis() - started
+                val result = when (outcome) {
+                    is Attempt.Ok -> {
+                        val trimmed = outcome.value.text.trim()
+                            .removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+                        val validJson = runCatching {
+                            com.google.gson.JsonParser.parseString(trimmed).isJsonObject
+                        }.getOrDefault(false)
+                        if (validJson) {
+                            CapabilityResult(Support.YES, Evidence.PROBE, "Returned valid structured JSON")
+                        } else {
+                            CapabilityResult(Support.NO, Evidence.PROBE, "Did not return valid JSON structure")
+                        }
+                    }
+                    is Attempt.Failed -> if (outcome.error.isAuth) return finish(abort = outcome.error) else verdict(outcome.error)
+                }
+                record(Capability.STRUCTURED_OUTPUT, result, ms)
             }
             if (!settled(Capability.IMAGE_INPUT)) {
                 val started = System.currentTimeMillis()

@@ -60,3 +60,6 @@
 -keep class com.jarvis.assistant.tools.tasks.TaskStep { *; }
 -keep class com.jarvis.assistant.tools.tasks.TaskRecord { *; }
 -keepclassmembers enum com.jarvis.assistant.tools.tasks.** { *; }
+-keep class com.jarvis.assistant.creation.** { *; }
+-keepclassmembers enum com.jarvis.assistant.creation.** { *; }
+-keep class com.jarvis.assistant.tools.files.** { *; }

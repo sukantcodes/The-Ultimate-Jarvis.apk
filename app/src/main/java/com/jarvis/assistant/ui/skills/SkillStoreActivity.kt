@@ -1,7 +1,6 @@
 package com.jarvis.assistant.ui.skills
 
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.util.TypedValue
 import android.view.Gravity
@@ -20,28 +19,43 @@ import androidx.appcompat.widget.SwitchCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.jarvis.assistant.R
+import com.jarvis.assistant.creation.skills.InstallStage
+import com.jarvis.assistant.creation.skills.InstalledUniversalSkill
+import com.jarvis.assistant.creation.skills.LicenseStatus
+import com.jarvis.assistant.creation.skills.SecurityStatus
+import com.jarvis.assistant.creation.skills.SkillCatalogEntry
+import com.jarvis.assistant.creation.skills.SkillDeliveryMode
+import com.jarvis.assistant.creation.skills.SkillInstallProgress
+import com.jarvis.assistant.creation.skills.UniversalSkillCatalog
+import com.jarvis.assistant.creation.skills.UniversalSkillEngine
+import com.jarvis.assistant.creation.skills.UniversalSkillRuntime
 import com.jarvis.assistant.skills.CatalogEntry
 import com.jarvis.assistant.skills.Skill
 import com.jarvis.assistant.skills.SkillParser
 import com.jarvis.assistant.skills.SkillStore
 import com.jarvis.assistant.util.ThemeManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Settings > Skill Store. Two cards:
- *  - Installed skills: every skill with an on/off switch. Enabled ones are offered to the AI.
- *  - Skill store: the downloadable skills of a GitHub store, with Install / Update buttons and a Refresh button.
+ * Settings > Skill Store. Unified management hub for:
+ *  - Voice Playbooks (installed + downloadable GitHub store)
+ *  - Native Universal Creation Skills Engine (Bundled APK, Private-Storage Core auto-packs,
+ *    and Verified 18-Repo Dynamic GitHub Skills with security inspection, licensing & rollback)
  */
 class SkillStoreActivity : AppCompatActivity() {
 
     private val store by lazy { SkillStore.get(applicationContext) }
+    private val creationEngine: UniversalSkillEngine by lazy { UniversalSkillRuntime.get(applicationContext) }
     private lateinit var root: LinearLayout
     private lateinit var content: LinearLayout
     private var catalog: List<CatalogEntry> = emptyList()
     private var catalogStatus: String = "Tap Refresh to see what is available."
     private var loading = false
+    private var creationBusy = false
+    private var creationProgress = SkillInstallProgress()
     private var query = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -68,6 +82,12 @@ class SkillStoreActivity : AppCompatActivity() {
 
         catalog = store.cachedCatalog()
         if (catalog.isNotEmpty()) catalogStatus = "${catalog.size} skills (saved list). Refreshing..."
+        lifecycleScope.launch {
+            creationEngine.progress.collectLatest { p ->
+                creationProgress = p
+                render()
+            }
+        }
         render()
         refreshCatalog()
     }
@@ -78,14 +98,17 @@ class SkillStoreActivity : AppCompatActivity() {
         imeOptions = EditorInfo.IME_ACTION_SEARCH
         contentDescription = "Search skills"
         textSize = 14f
-        setTextColor(themeColor(R.attr.themeTextPrimary, 0xFFFFFFFF.toInt()))
-        setHintTextColor(themeColor(R.attr.themeTextMuted, 0xFF9AA4B2.toInt()))
+        minHeight = dp(48)
+        setTextColor(themeColor(R.attr.themeTextPrimary, ThemeManager.getThemeAccentColor()))
+        setHintTextColor(themeColor(R.attr.themeTextMuted, ThemeManager.getThemeSecondaryColor()))
         setPadding(dp(18), dp(12), dp(18), dp(12))
-        background = GradientDrawable().apply {
-            cornerRadius = dp(22).toFloat()
-            setColor(themeColor(R.attr.themeCardBg, 0x33FFFFFF))
-            setStroke(dp(1), themeColor(R.attr.themeCardBorder, 0x33FFFFFF))
-        }
+        background = ThemeManager.createDynamicCardDrawable(
+            strokeColor = themeColor(R.attr.themeCardBorder, ThemeManager.getThemeAccentColor()),
+            fillColor = themeColor(R.attr.themeCardBg, ThemeManager.getThemeSecondaryColor()),
+            cornerRadiusDp = 22f,
+            strokeWidthDp = 1f,
+            context = this@SkillStoreActivity
+        )
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(14)
         }
@@ -168,6 +191,329 @@ class SkillStoreActivity : AppCompatActivity() {
         footer.addView(button(if (loading) "..." else "Refresh") { if (!loading) refreshCatalog() })
         storeCard.addView(footer)
         content.addView(storeCard)
+
+        renderUniversalCreationSkillsSection()
+    }
+
+    private fun renderUniversalCreationSkillsSection() {
+        val installedCreation = creationEngine.listInstalled()
+            .filter {
+                query.isEmpty() ||
+                    it.name.lowercase().contains(query) ||
+                    it.repository.lowercase().contains(query) ||
+                    it.supportedFormats.any { f -> f.lowercase().contains(query) } ||
+                    it.triggers.any { t -> t.lowercase().contains(query) }
+            }
+
+        val engineCard = card()
+        engineCard.addView(text("Universal Creation Skills Engine", 18f, primary = true, bold = true))
+        val bundledCount = creationEngine.listInstalled().count { it.deliveryMode == SkillDeliveryMode.BUNDLED_APK }
+        val privateCount = creationEngine.listInstalled().count { it.deliveryMode != SkillDeliveryMode.BUNDLED_APK }
+        val summaryLine = buildString {
+            append("$bundledCount bundled offline • $privateCount private-storage GitHub pack(s)")
+            if (creationProgress.stage != InstallStage.IDLE && creationProgress.message.isNotBlank()) {
+                append("\n${creationProgress.message}")
+            }
+            if (creationProgress.failedSkills.isNotEmpty()) {
+                append("\nRetry needed: ${creationProgress.failedSkills.keys.joinToString()}")
+            }
+        }
+        engineCard.addView(text(summaryLine, 12f, primary = false).apply { setPadding(0, dp(4), 0, dp(10)) })
+
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, dp(8))
+        }
+        controls.addView(button(if (creationBusy) "Syncing..." else "Sync Core Packs") {
+            if (!creationBusy) syncCoreCreationPacks()
+        }.apply {
+            isEnabled = !creationBusy
+            alpha = if (creationBusy) 0.55f else 1f
+            (layoutParams as LinearLayout.LayoutParams).marginStart = 0
+        })
+        controls.addView(button("Add GitHub Repo") { askForCustomGitHubSkill() })
+        engineCard.addView(controls)
+
+        installedCreation.forEachIndexed { idx, skill ->
+            if (idx > 0) engineCard.addView(divider())
+            engineCard.addView(creationInstalledRow(skill))
+        }
+        content.addView(engineCard)
+
+        val catalogCard = card()
+        catalogCard.addView(text("Verified 18-Repo Creation Catalog", 18f, primary = true, bold = true))
+        catalogCard.addView(
+            text(
+                "Deduplicated UI/UX, 3D WebGL/R3F/GSAP, OOXML/PDF, and OpenDocument sources.",
+                12f,
+                primary = false
+            ).apply { setPadding(0, dp(2), 0, dp(8)) }
+        )
+
+        val matchingEntries = UniversalSkillCatalog.entries.filter { e ->
+            query.isEmpty() ||
+                e.name.lowercase().contains(query) ||
+                e.description.lowercase().contains(query) ||
+                e.canonicalRepository.lowercase().contains(query) ||
+                e.triggers.any { it.lowercase().contains(query) } ||
+                e.supportedFormats.any { it.lowercase().contains(query) }
+        }
+        val installedIds = creationEngine.listInstalled().associateBy { it.skillId }
+        if (matchingEntries.isEmpty()) {
+            catalogCard.addView(text("No catalog entry matches \"$query\".", 13f, primary = false))
+        }
+        matchingEntries.forEachIndexed { idx, entry ->
+            if (idx > 0) catalogCard.addView(divider())
+            catalogCard.addView(creationCatalogRow(entry, installedIds[entry.id]))
+        }
+        content.addView(catalogCard)
+    }
+
+    private fun creationInstalledRow(skill: InstalledUniversalSkill): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, dp(10))
+        }
+        val info = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        header.addView(text(skill.name, 15f, primary = true, bold = true).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        header.addView(statusBadge(skill.securityStatus.name, skill.securityStatus == SecurityStatus.VERIFIED))
+        info.addView(header)
+
+        info.addView(
+            text(
+                "${skill.deliveryMode.name.lowercase().replace('_', ' ')} • ${skill.licenseSpdx} • ${skill.commitHash.take(10)}",
+                12f,
+                primary = false
+            ).apply { setPadding(0, dp(2), dp(8), dp(4)) }
+        )
+
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        actions.addView(actionLink("Inspect") { showCreationSkillInspectDialog(skill) })
+        if (!skill.rollbackCommitHash.isNullOrBlank()) {
+            actions.addView(actionLink("Rollback") {
+                lifecycleScope.launch {
+                    val res = creationEngine.rollbackSkill(skill.skillId)
+                    Toast.makeText(
+                        this@SkillStoreActivity,
+                        res.fold({ "Rolled back ${it.name}" }, { it.message ?: "Rollback failed" }),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    render()
+                }
+            })
+        }
+        if (skill.deliveryMode != SkillDeliveryMode.BUNDLED_APK) {
+            actions.addView(actionLink("Remove") {
+                lifecycleScope.launch {
+                    creationEngine.removeSkill(skill.skillId)
+                    render()
+                }
+            })
+        }
+        info.addView(actions)
+        row.addView(info)
+
+        val toggle = SwitchCompat(this).apply {
+            minWidth = dp(48)
+            minHeight = dp(48)
+            isChecked = skill.enabled && !skill.quarantined
+            isEnabled = !skill.quarantined
+            ThemeManager.tintSwitch(this)
+            contentDescription = "Enable creation skill ${skill.name}"
+            setOnCheckedChangeListener { _, checked ->
+                lifecycleScope.launch {
+                    creationEngine.setSkillEnabled(skill.skillId, checked)
+                    render()
+                }
+            }
+        }
+        row.addView(toggle)
+        return row
+    }
+
+    private fun creationCatalogRow(entry: SkillCatalogEntry, installed: InstalledUniversalSkill?): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, dp(10))
+        }
+        val info = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        info.addView(text(entry.name, 15f, primary = true, bold = true))
+        info.addView(
+            text(
+                "${entry.canonicalRepository} @ ${entry.pinnedCommitSha.take(8)} • ${entry.licenseSpdx}\n${entry.description}",
+                12f,
+                primary = false
+            ).apply { setPadding(0, dp(2), dp(8), dp(2)) }
+        )
+        if (entry.licenseStatus == LicenseStatus.UNSPECIFIED_LICENSE) {
+            info.addView(
+                text("Manual approval required: no explicit SPDX license file.", 11f, primary = false).apply {
+                    setTextColor(ThemeManager.getThemeWarningColor())
+                }
+            )
+        }
+        row.addView(info)
+
+        val label = when {
+            installed == null -> "Install"
+            installed.commitHash != entry.pinnedCommitSha -> "Update"
+            else -> "Installed"
+        }
+        val btn = button(label) {
+            if (creationBusy) return@button
+            if (entry.licenseStatus == LicenseStatus.UNSPECIFIED_LICENSE) {
+                MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
+                    .setTitle("Verify Unspecified License")
+                    .setMessage("${entry.canonicalRepository} has no explicit SPDX LICENSE file. ${entry.licenseNote}\n\nProceed with security-scanned private installation?")
+                    .setPositiveButton("Approve & Install") { _, _ -> installCatalogSkill(entry.id, approveUnlicensed = true) }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            } else {
+                installCatalogSkill(entry.id, approveUnlicensed = false)
+            }
+        }.apply {
+            isEnabled = !creationBusy && label != "Installed"
+            alpha = if (isEnabled) 1f else 0.55f
+        }
+        row.addView(btn)
+        return row
+    }
+
+    private fun syncCoreCreationPacks() {
+        creationBusy = true
+        render()
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                creationEngine.ensureCorePrivateSkillsInstalled(forceRefresh = false)
+            }
+            creationBusy = false
+            creationProgress = result
+            Toast.makeText(this@SkillStoreActivity, result.message, Toast.LENGTH_LONG).show()
+            render()
+        }
+    }
+
+    private fun installCatalogSkill(entryId: String, approveUnlicensed: Boolean) {
+        creationBusy = true
+        render()
+        lifecycleScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                creationEngine.installCatalogEntry(entryId, allowManualUnlicensed = approveUnlicensed)
+            }
+            creationBusy = false
+            res.fold(
+                onSuccess = { Toast.makeText(this@SkillStoreActivity, "${it.name} ready", Toast.LENGTH_SHORT).show() },
+                onFailure = { Toast.makeText(this@SkillStoreActivity, it.message ?: "Install failed", Toast.LENGTH_LONG).show() }
+            )
+            render()
+        }
+    }
+
+    private fun askForCustomGitHubSkill() {
+        val input = EditText(this).apply {
+            hint = "owner/repo or https://github.com/owner/repo"
+            setSingleLine()
+            setPadding(dp(20), dp(12), dp(20), dp(12))
+        }
+        MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
+            .setTitle("Install GitHub Skill")
+            .setMessage("Enter a GitHub repository containing SKILL.md. JARVIS inspects scripts, secrets patterns, and license metadata before loading.")
+            .setView(input)
+            .setPositiveButton("Inspect & Install") { _, _ ->
+                val raw = input.text.toString().trim()
+                if (raw.isNotEmpty()) {
+                    creationBusy = true
+                    render()
+                    lifecycleScope.launch {
+                        val res = withContext(Dispatchers.IO) {
+                            creationEngine.installFromGitHubUrlOrRepo(raw, allowManualApproval = false)
+                        }
+                        creationBusy = false
+                        res.fold(
+                            onSuccess = { Toast.makeText(this@SkillStoreActivity, "Installed ${it.name}", Toast.LENGTH_SHORT).show() },
+                            onFailure = { Toast.makeText(this@SkillStoreActivity, it.message ?: "Security/download error", Toast.LENGTH_LONG).show() }
+                        )
+                        render()
+                    }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showCreationSkillInspectDialog(skill: InstalledUniversalSkill) {
+        val body = creationEngine.readSkillInstructions(skill.skillId)
+            ?: "Skill content unavailable or quarantined (${skill.securityStatus})."
+        val details = buildString {
+            appendLine("ID: ${skill.skillId}")
+            appendLine("Repo: ${skill.canonicalRepository} @ ${skill.commitHash}")
+            appendLine("Author: ${skill.author}")
+            appendLine("License: ${skill.licenseSpdx} (${skill.licenseStatus})")
+            appendLine("Security: ${skill.securityStatus} | Quarantined=${skill.quarantined}")
+            appendLine("Location: ${skill.installLocation}")
+            if (skill.securityFindings.isNotEmpty()) {
+                appendLine("\nSecurity findings:")
+                skill.securityFindings.forEach { appendLine("- [${it.severity}] ${it.code}: ${it.detail}") }
+            }
+            if (skill.updateHistory.isNotEmpty()) {
+                appendLine("\nHistory:")
+                skill.updateHistory.takeLast(5).forEach { appendLine("- ${it.action}: ${it.summary}") }
+            }
+            appendLine("\n--- Playbook Preview ---\n")
+            append(body.take(3000))
+        }
+        val tv = TextView(this).apply {
+            text = details
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextIsSelectable(true)
+            setPadding(dp(22), dp(10), dp(22), dp(10))
+        }
+        MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
+            .setTitle(skill.name)
+            .setView(ScrollView(this).apply { addView(tv) })
+            .setPositiveButton("Close", null)
+            .show()
+    }
+
+    private fun actionLink(label: String, onClick: () -> Unit) = TextView(this).apply {
+        text = label
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        typeface = com.jarvis.assistant.util.JarvisFonts.bold
+        setTextColor(ThemeManager.getThemeAccentColor())
+        minWidth = dp(48)
+        minHeight = dp(44)
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(0, dp(6), dp(14), dp(6))
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { onClick() }
+    }
+
+    private fun statusBadge(label: String, verified: Boolean) = TextView(this).apply {
+        text = label
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        typeface = com.jarvis.assistant.util.JarvisFonts.bold
+        setTextColor(themeColor(R.attr.themeTextPrimary, ThemeManager.getThemeAccentColor()))
+        val start = if (verified) ThemeManager.getThemeSuccessColor() else ThemeManager.getThemeWarningColor()
+        val end = ThemeManager.getThemeSecondaryColor()
+        background = ThemeManager.createDynamicBadgeDrawable(start, end, 10f, this@SkillStoreActivity).apply {
+            alpha = 90
+        }
+        setPadding(dp(8), dp(3), dp(8), dp(3))
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            marginStart = dp(8)
+        }
     }
 
     /** Full steps of a skill, so you can read exactly what the AI will be told before you switch it on. */
@@ -225,7 +571,10 @@ class SkillStoreActivity : AppCompatActivity() {
         row.addView(info)
 
         val toggle = SwitchCompat(this).apply {
+            minWidth = dp(48)
+            minHeight = dp(48)
             isChecked = store.isEnabled(skill.name)
+            ThemeManager.tintSwitch(this)
             contentDescription = "Enable ${skill.name}"
             setOnCheckedChangeListener { _, checked ->
                 store.setEnabled(skill.name, checked)
@@ -360,37 +709,47 @@ class SkillStoreActivity : AppCompatActivity() {
     private fun text(value: String, sizeSp: Float, primary: Boolean, bold: Boolean = false) = TextView(this).apply {
         text = value
         setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
-        setTextColor(themeColor(if (primary) R.attr.themeTextPrimary else R.attr.themeTextMuted, if (primary) 0xFFFFFFFF.toInt() else 0xFF9AA4B2.toInt()))
+        setTextColor(
+            themeColor(
+                if (primary) R.attr.themeTextPrimary else R.attr.themeTextMuted,
+                if (primary) ThemeManager.getThemeAccentColor() else ThemeManager.getThemeSecondaryColor()
+            )
+        )
         if (bold) typeface = com.jarvis.assistant.util.JarvisFonts.bold
     }
 
     private fun card() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(18), dp(16), dp(18), dp(16))
-        background = GradientDrawable().apply {
-            cornerRadius = dp(24).toFloat()
-            setColor(themeColor(R.attr.themeCardBg, 0x33FFFFFF))
-            setStroke(dp(1), themeColor(R.attr.themeCardBorder, 0x33FFFFFF))
-        }
+        background = ThemeManager.createDynamicCardDrawable(
+            strokeColor = themeColor(R.attr.themeCardBorder, ThemeManager.getThemeAccentColor()),
+            fillColor = themeColor(R.attr.themeCardBg, ThemeManager.getThemeSecondaryColor()),
+            cornerRadiusDp = 24f,
+            strokeWidthDp = 1f,
+            context = this@SkillStoreActivity
+        )
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(16)
         }
     }
 
     private fun divider() = View(this).apply {
-        setBackgroundColor(themeColor(R.attr.themeCardBorder, 0x22FFFFFF))
+        setBackgroundColor(themeColor(R.attr.themeCardBorder, ThemeManager.getThemeSecondaryColor()))
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
     }
 
     private fun badge(label: String) = TextView(this).apply {
         text = label
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-        setTextColor(themeColor(R.attr.themeTextMuted, 0xFF9AA4B2.toInt()))
+        setTextColor(themeColor(R.attr.themeTextMuted, ThemeManager.getThemeSecondaryColor()))
         setPadding(dp(8), dp(2), dp(8), dp(2))
-        background = GradientDrawable().apply {
-            cornerRadius = dp(10).toFloat()
-            setColor(themeColor(R.attr.themeChipBg, 0x22FFFFFF))
-        }
+        background = ThemeManager.createDynamicCardDrawable(
+            strokeColor = themeColor(R.attr.themeCardBorder, ThemeManager.getThemeAccentColor()),
+            fillColor = themeColor(R.attr.themeChipBg, ThemeManager.getThemeSecondaryColor()),
+            cornerRadiusDp = 10f,
+            strokeWidthDp = 1f,
+            context = this@SkillStoreActivity
+        )
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             marginStart = dp(8)
         }
@@ -399,14 +758,19 @@ class SkillStoreActivity : AppCompatActivity() {
     private fun button(label: String, onClick: () -> Unit) = TextView(this).apply {
         text = label
         gravity = Gravity.CENTER
+        minWidth = dp(48)
+        minHeight = dp(48)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         typeface = com.jarvis.assistant.util.JarvisFonts.bold
-        setTextColor(themeColor(R.attr.themeTextPrimary, 0xFFFFFFFF.toInt()))
-        setPadding(dp(16), dp(8), dp(16), dp(8))
-        background = GradientDrawable().apply {
-            cornerRadius = dp(18).toFloat()
-            setColor(themeColor(R.attr.themeChipBg, 0x22FFFFFF))
-        }
+        setTextColor(themeColor(R.attr.themeTextPrimary, ThemeManager.getThemeAccentColor()))
+        setPadding(dp(16), dp(10), dp(16), dp(10))
+        background = ThemeManager.createDynamicCardDrawable(
+            strokeColor = ThemeManager.getThemeAccentColor(),
+            fillColor = themeColor(R.attr.themeChipBg, ThemeManager.getThemeSecondaryColor()),
+            cornerRadiusDp = 18f,
+            strokeWidthDp = 1f,
+            context = this@SkillStoreActivity
+        )
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             marginStart = dp(8)
         }

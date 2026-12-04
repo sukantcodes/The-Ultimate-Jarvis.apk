@@ -8,6 +8,7 @@ internal sealed class Block {
     data class Quote(val text: String) : Block()
     data class Code(val lines: List<String>) : Block()
     data class Table(val rows: List<List<String>>) : Block()
+    data class Chart(val title: String, val series: List<Pair<String, Double>>) : Block()
     object Rule : Block()
 }
 
@@ -38,6 +39,21 @@ internal object RichText {
                 while (i < lines.size && !lines[i].trim().startsWith("```")) code += lines[i++]
                 i++
                 out += Block.Code(code)
+                continue
+            }
+            if (t.startsWith("[CHART", ignoreCase = true) && t.endsWith("]")) {
+                val title = t.removePrefix("[CHART").removePrefix("[chart").removeSuffix("]").trim().ifBlank { "Chart" }
+                i++
+                val pairs = ArrayList<Pair<String, Double>>()
+                while (i < lines.size && lines[i].contains(':')) {
+                    val parts = lines[i].split(':', limit = 2)
+                    val num = parts[1].trim().removeSuffix("%").toDoubleOrNull()
+                    if (parts[0].isNotBlank() && num != null) {
+                        pairs += plain(parts[0].trim()) to num
+                        i++
+                    } else break
+                }
+                if (pairs.isNotEmpty()) out += Block.Chart(plain(title), pairs)
                 continue
             }
             if (t.startsWith("|") && i + 1 < lines.size && separator.matches(lines[i + 1])) {

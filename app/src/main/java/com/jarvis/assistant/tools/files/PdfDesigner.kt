@@ -156,8 +156,27 @@ internal object PdfDesigner {
             is Block.Quote -> panel(c, wrap(b.text, REGULAR, 11.0, TEXT_W - 34.0), REGULAR, 11.0, true)
             is Block.Code -> panel(c, b.lines.flatMap { l -> l.chunked(((TEXT_W - 34.0) / 5.1).toInt()).ifEmpty { listOf("") } }, MONO, 8.5, false)
             is Block.Table -> table(c, b.rows)
+            is Block.Chart -> chart(c, b.title, b.series)
             Block.Rule -> { c.room(20.0); c.y -= 8.0; c.rect(M, c.y, TEXT_W, 0.8, LINE); c.y -= 10.0 }
         }
+    }
+
+    private fun chart(c: Canvas, title: String, series: List<Pair<String, Double>>) {
+        val needed = 34.0 + series.size * 22.0
+        c.room(needed.coerceAtMost(240.0))
+        c.y -= 12.0
+        c.text(title, M, c.y, BOLD, 11.5, NIGHT)
+        c.y -= 18.0
+        val maxVal = series.maxOf { kotlin.math.abs(it.second) }.coerceAtLeast(1.0)
+        for ((label, v) in series) {
+            c.room(22.0)
+            val barW = ((kotlin.math.abs(v) / maxVal) * (TEXT_W - 190.0)).coerceAtLeast(4.0)
+            c.text(label.take(22), M, c.y, REGULAR, 9.5, INK)
+            c.rect(M + 135.0, c.y - 2.0, barW, 11.0, ACCENT)
+            c.text(v.toString(), M + 142.0 + barW, c.y, REGULAR, 9.0, MUTED)
+            c.y -= 20.0
+        }
+        c.y -= 8.0
     }
 
     private fun panel(c: Canvas, lines: List<String>, font: String, size: Double, bar: Boolean) {
