@@ -156,14 +156,16 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
                 showHtmlOrSvgPreview(file, ext == "svg")
             ext in listOf("glb", "gltf") ->
                 show3DModelReport(file)
-            ext in listOf("xlsx", "ods", "csv", "tsv") ->
+            ext in listOf("xlsx", "xls") ->
+                showSheets(file, ext, name, mime)
+            ext in listOf("ods", "csv", "tsv") ->
                 showSpreadsheetGrid(file, name, mime)
             ext in listOf("txt", "md", "markdown", "json", "log", "xml", "yaml", "yml", "py", "kt", "java", "js", "mjs", "ts", "tsx", "jsx", "css", "sh", "sql") ->
                 showCodeOrMarkdownPreview(file)
-            ext in listOf("pptx", "docx", "odp", "odt", "odg") ->
+            ext in listOf("pptx", "ppt") ->
+                showSlides(file, ext, name, mime)
+            ext in listOf("docx", "odp", "odt", "odg") ->
                 showOfficeText(file, name, mime)
-            ext in listOf("xls", "ppt") ->
-                showMessage("This is a legacy binary Office file. Convert it to .xlsx or .pptx to preview it inside JARVIS. Your original attachment is unchanged.")
             else -> showOfficeText(file, name, mime)
         }
     }
@@ -187,11 +189,9 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
             showMessage("This image format isn't supported by the device image decoder.")
             return
         }
-        val image = ImageView(this).apply {
+        val image = ZoomImageView(this).apply {
             setImageBitmap(bitmap)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            adjustViewBounds = true
-            contentDescription = "Preview of ${file.name}"
+            contentDescription = "Preview of ${file.name} (pinch or double-tap to zoom)"
         }
         content.addView(image, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
@@ -247,11 +247,7 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
             backgroundTintList = ColorStateList.valueOf(accent)
             setTextColor(onAccent)
             setOnClickListener {
-                val next = (pdfZoomScale + delta).coerceIn(0.8f, 2.5f)
-                if (next != pdfZoomScale) {
-                    pdfZoomScale = next
-                    renderPdfPage(pdfPageIndex)
-                }
+                (content.getChildAt(0) as? ZoomImageView)?.zoomBy(if (delta > 0f) 1.35f else 1f / 1.35f)
             }
         }
         bar.addView(zoomBtn("−", "pdf_zoom_out", -0.35f), 0)
@@ -265,7 +261,7 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
         content.removeAllViews()
         try {
             renderer.openPage(index).use { page ->
-                val availableWidth = ((resources.displayMetrics.widthPixels - dp(56)) * pdfZoomScale).toInt().coerceIn(320, 2400)
+                val availableWidth = (resources.displayMetrics.widthPixels * 2).coerceIn(640, 2400)
                 val widthScale = availableWidth.toFloat() / page.width.toFloat()
                 val pixelBudgetScale = kotlin.math.sqrt(10_000_000.0 / (page.width.toDouble() * page.height.toDouble())).toFloat()
                 val scale = minOf(widthScale, pixelBudgetScale).coerceAtLeast(0.01f)
@@ -276,24 +272,15 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
                 currentPdfBitmap = bitmap
                 bitmap.eraseColor(Color.WHITE)
                 page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                val image = ImageView(this).apply {
+                val image = ZoomImageView(this).apply {
                     setImageBitmap(bitmap)
-                    scaleType = ImageView.ScaleType.FIT_START
-                    adjustViewBounds = true
-                    layoutParams = ViewGroup.LayoutParams(targetWidth, ViewGroup.LayoutParams.WRAP_CONTENT)
-                    contentDescription = "PDF page ${index + 1}"
-                    setOnClickListener {
-                        pdfZoomScale = if (pdfZoomScale > 1.2f) 1.0f else 1.7f
-                        renderPdfPage(pdfPageIndex)
-                    }
+                    contentDescription = "PDF page ${index + 1} (pinch or double-tap to zoom)"
                 }
-                val hScroll = HorizontalScrollView(this).apply { addView(image) }
-                val vScroll = ScrollView(this).apply { addView(hScroll) }
-                content.addView(vScroll, FrameLayout.LayoutParams(
+                content.addView(image, FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
                 ))
             }
-            pageLabel.text = "${index + 1}/${renderer.pageCount} (${(pdfZoomScale * 100).toInt()}%)"
+            pageLabel.text = "${index + 1}/${renderer.pageCount}"
             previousButton.isEnabled = index > 0
             nextButton.isEnabled = index < renderer.pageCount - 1
         } catch (error: Exception) {
@@ -598,6 +585,143 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
             }.onFailure { error ->
                 showMessage(error.message ?: "JARVIS couldn't preview this document.")
             }
+        }
+    }
+
+    private fun buildTable(rows: List<List<String>>): View {
+        val accent = ChatThemeColors.accent(this)
+        val primaryText = resolveThemeTextColor()
+        val headerBg = ColorUtils.setAlphaComponent(accent, 44)
+        val zebraBg = ColorUtils.setAlphaComponent(accent, 14)
+        val table = TableLayout(this).apply { setPadding(dp(8), dp(8), dp(8), dp(8)) }
+        rows.forEachIndexed { rIdx, rCells ->
+            val tr = TableRow(this)
+            if (rIdx == 0) tr.setBackgroundColor(headerBg) else if (rIdx % 2 == 0) tr.setBackgroundColor(zebraBg)
+            rCells.forEach { cell ->
+                tr.addView(TextView(this).apply {
+                    text = cell
+                    setTextColor(if (rIdx == 0) accent else primaryText)
+                    textSize = 13f
+                    typeface = if (rIdx == 0) com.jarvis.assistant.util.JarvisFonts.bold else Typeface.DEFAULT
+                    setPadding(dp(12), dp(9), dp(12), dp(9))
+                    setTextIsSelectable(true)
+                })
+            }
+            table.addView(tr)
+        }
+        val hScroll = HorizontalScrollView(this).apply { addView(table) }
+        return ScrollView(this).apply { addView(hScroll) }
+    }
+
+    /** .xlsx and .xls: every sheet, with tabs along the top. */
+    private fun showSheets(file: File, ext: String, name: String, mime: String) {
+        showMessage("Rendering spreadsheet preview…")
+        lifecycleScope.launch {
+            val sheets = withContext(Dispatchers.IO) {
+                runCatching {
+                    if (ext == "xls") OfficePreviewKit.readXls(file) else OfficePreviewKit.readXlsx(file)
+                }.getOrNull().orEmpty().filter { sh -> sh.rows.any { r -> r.any { c -> c.isNotBlank() } } }
+            }
+            if (sheets.isEmpty()) {
+                if (ext == "xlsx") showSpreadsheetGrid(file, name, mime)
+                else showMessage("JARVIS couldn't read this .xls spreadsheet. It may be password protected or damaged.")
+                return@launch
+            }
+            content.removeAllViews()
+            pageControls.visibility = View.GONE
+            val accent = ChatThemeColors.accent(this@ChatAttachmentPreviewActivity)
+            val root = LinearLayout(this@ChatAttachmentPreviewActivity).apply { orientation = LinearLayout.VERTICAL }
+            val tabs = LinearLayout(this@ChatAttachmentPreviewActivity).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(8), dp(6), dp(8), dp(6)) }
+            val tableHolder = FrameLayout(this@ChatAttachmentPreviewActivity)
+            val tabViews = ArrayList<TextView>()
+            fun select(i: Int) {
+                tabViews.forEachIndexed { idx, tv ->
+                    tv.setTextColor(if (idx == i) ChatThemeColors.onColor(accent) else resolveThemeTextColor())
+                    tv.background = ChatThemeColors.pillDrawable(this@ChatAttachmentPreviewActivity, if (idx == i) accent else ColorUtils.setAlphaComponent(accent, 30), if (idx == i) accent else ColorUtils.setAlphaComponent(accent, 30), 18f)
+                }
+                tableHolder.removeAllViews()
+                tableHolder.addView(buildTable(sheets[i].rows.take(600).map { it.take(40) }), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            }
+            sheets.forEachIndexed { i, sh ->
+                val tv = TextView(this@ChatAttachmentPreviewActivity).apply {
+                    text = sh.name
+                    textSize = 13f
+                    setPadding(dp(14), dp(8), dp(14), dp(8))
+                    setOnClickListener { select(i) }
+                }
+                tabViews += tv
+                tabs.addView(tv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
+            }
+            if (sheets.size > 1) root.addView(HorizontalScrollView(this@ChatAttachmentPreviewActivity).apply { addView(tabs) })
+            root.addView(tableHolder, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            content.addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            select(0)
+        }
+    }
+
+    /** .pptx and .ppt: one card per slide with its title, text and pictures; Previous / Next move between slides. */
+    private fun showSlides(file: File, ext: String, name: String, mime: String) {
+        showMessage("Rendering slides…")
+        lifecycleScope.launch {
+            val slides = withContext(Dispatchers.IO) {
+                runCatching { if (ext == "ppt") OfficePreviewKit.readPpt(file) else OfficePreviewKit.readPptx(file) }.getOrNull().orEmpty()
+                    .filter { it.title.isNotBlank() || it.lines.isNotEmpty() || it.images.isNotEmpty() }
+            }
+            if (slides.isEmpty()) {
+                if (ext == "pptx") showOfficeText(file, name, mime)
+                else showMessage("JARVIS couldn't read any slides in this .ppt file. It may be password protected or damaged.")
+                return@launch
+            }
+            var index = 0
+            fun render() {
+                content.removeAllViews()
+                val s = slides[index]
+                val accent = ChatThemeColors.accent(this@ChatAttachmentPreviewActivity)
+                val card = LinearLayout(this@ChatAttachmentPreviewActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(20), dp(22), dp(20), dp(22))
+                    background = ChatThemeColors.cardDrawable(this@ChatAttachmentPreviewActivity, ColorUtils.setAlphaComponent(accent, 20), ColorUtils.setAlphaComponent(accent, 90), 18f)
+                }
+                if (s.title.isNotBlank()) card.addView(TextView(this@ChatAttachmentPreviewActivity).apply {
+                    text = s.title
+                    textSize = 22f
+                    typeface = com.jarvis.assistant.util.JarvisFonts.bold
+                    setTextColor(resolveThemeTextColor())
+                    setTextIsSelectable(true)
+                    setPadding(0, 0, 0, dp(12))
+                })
+                s.lines.forEach { line ->
+                    card.addView(TextView(this@ChatAttachmentPreviewActivity).apply {
+                        text = "•  $line"
+                        textSize = 15f
+                        setTextColor(resolveThemeTextColor())
+                        setTextIsSelectable(true)
+                        setPadding(0, dp(3), 0, dp(3))
+                    })
+                }
+                s.images.forEach { data ->
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
+                    var sample = 1
+                    while (bounds.outWidth / sample > 1600) sample *= 2
+                    val bmp = BitmapFactory.decodeByteArray(data, 0, data.size, BitmapFactory.Options().apply { inSampleSize = sample })
+                    if (bmp != null) card.addView(ImageView(this@ChatAttachmentPreviewActivity).apply {
+                        setImageBitmap(bmp)
+                        adjustViewBounds = true
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        setPadding(0, dp(12), 0, 0)
+                    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                }
+                val scroll = ScrollView(this@ChatAttachmentPreviewActivity).apply { setPadding(dp(12), dp(12), dp(12), dp(12)); addView(card) }
+                content.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                pageLabel.text = "Slide ${index + 1}/${slides.size}"
+                previousButton.isEnabled = index > 0
+                nextButton.isEnabled = index < slides.size - 1
+            }
+            pageControls.visibility = View.VISIBLE
+            previousButton.setOnClickListener { if (index > 0) { index--; render() } }
+            nextButton.setOnClickListener { if (index < slides.size - 1) { index++; render() } }
+            render()
         }
     }
 
