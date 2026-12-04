@@ -122,6 +122,33 @@ class TermuxBackend(private val context: Context, private val spec: TermuxBridge
 
         fun isInstalled(context: Context): Boolean = try { context.packageManager.getPackageInfo("com.termux", 0); true } catch (e: Exception) { false }
 
+        fun hasRunCommandPermission(context: Context): Boolean =
+            context.checkSelfPermission("com.termux.permission.RUN_COMMAND") == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+        fun diagnostics(context: Context, workspaceRoot: File? = null): String {
+            val installed = isInstalled(context)
+            val perm = hasRunCommandPermission(context)
+            val externalStorageAccess = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                android.os.Environment.isExternalStorageManager()
+            } else {
+                true
+            }
+            val sharedNote = workspaceRoot?.let {
+                if (it.absolutePath.contains("/Android/data/")) {
+                    "App-private workspace (${it.absolutePath}) requires explicit copy to ~/storage/shared before Termux commands can read it directly."
+                } else {
+                    "Shared storage path (${it.absolutePath}) accessible across JARVIS and Termux when storage is linked (termux-setup-storage)."
+                }
+            }.orEmpty()
+            return buildString {
+                appendLine("Termux installed: $installed")
+                appendLine("RUN_COMMAND permission granted: $perm")
+                appendLine("All files / shared storage permission: $externalStorageAccess")
+                if (sharedNote.isNotBlank()) appendLine(sharedNote)
+                if (installed && !perm) append("Action needed: Grant JARVIS 'Run commands in Termux environment' permission and ensure allow-external-apps=true in ~/.termux/termux.properties.")
+            }.trim()
+        }
+
         internal fun deliver(id: Int, stdout: String, stderr: String, exit: Int?, err: Int?, errmsg: String?) {
             val p = pending.remove(id) ?: return
             if (stdout.isNotEmpty()) p.onOutput(stdout)

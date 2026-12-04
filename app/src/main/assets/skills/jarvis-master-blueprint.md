@@ -96,3 +96,8 @@ Update this built-in skill whenever Activities, Fragments, resource IDs, skills,
 
 ## Device cleanup feature map
 Device Diagnostics now has seven cleanup routes: Junk Clean, Boost, Battery Saver, Large Files Cleanup, WhatsApp Clean, Photos Clean and App Uninstaller. These routes use the phone-care skill. Keep the skill and architecture map synchronized with implementation. Voice commands must invoke the same actions, resolve targets, request confirmation for deletion/uninstall, and verify results.
+
+## 11. Universal Creation & 3D Web
+- Creation Skills: `UniversalSkillEngine` (`assets/creation_skills/`, private core sync, 18 GitHub repos, security/rollback; UI: `SkillStoreActivity`).
+- Model-Independent: `ToolProfileSelector` + `StructuredFallbackExecutor` use the selected model cleanly.
+- 3D & Docs: `ProjectScaffolder`, `WebPreviewValidator`, `GlbAssetInspector`, `DocumentGenerator`, `OpenDocumentCodec`.

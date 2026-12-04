@@ -47,6 +47,53 @@ object ArtifactDownloader {
             }
         }
 
+    /** Packages multiple workspace/chat artifacts into a validated ZIP and exports it to Downloads/Jarvis. */
+    suspend fun saveBatchAsZipToDownloads(
+        context: Context,
+        zipBaseName: String,
+        artifacts: List<ChatFileArtifact>
+    ): Outcome = withContext(Dispatchers.IO) {
+        val sources = artifacts.mapNotNull { art ->
+            File(art.internalPath).takeIf { it.isFile && it.canRead() && it.length() > 0 }?.let { art to it }
+        }
+        if (sources.isEmpty()) {
+            return@withContext Outcome.Failed("No valid internal files are available to package into ZIP.")
+        }
+        val cleanBase = sanitizeDownloadName(zipBaseName).removeSuffix(".zip") + ".zip"
+        val tempDir = File(context.cacheDir, "artifact_zips").apply { mkdirs() }
+        val zipFile = File(tempDir, cleanBase)
+        try {
+            val usedNames = HashSet<String>()
+            java.util.zip.ZipOutputStream(FileOutputStream(zipFile)).use { zos ->
+                for ((art, src) in sources) {
+                    var entryName = sanitizeDownloadName(art.fileName)
+                    var counter = 1
+                    while (entryName in usedNames) {
+                        val stem = art.fileName.substringBeforeLast('.', art.fileName)
+                        val ext = art.fileName.substringAfterLast('.', "")
+                        entryName = if (ext.isNotEmpty() && art.fileName.contains('.')) "${stem}_${counter++}.$ext" else "${stem}_${counter++}"
+                    }
+                    usedNames += entryName
+                    zos.putNextEntry(java.util.zip.ZipEntry(entryName))
+                    FileInputStream(src).use { it.copyTo(zos) }
+                    zos.closeEntry()
+                }
+            }
+            if (!zipFile.isFile || zipFile.length() <= 0) {
+                return@withContext Outcome.Failed("Generated ZIP archive was empty.")
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                saveViaMediaStoreQ(context, zipFile, cleanBase, "application/zip")
+            } else {
+                saveLegacyPreQ(context, zipFile, cleanBase)
+            }
+        } catch (t: Throwable) {
+            Outcome.Failed("ZIP export failed: ${t.message ?: t.javaClass.simpleName}")
+        } finally {
+            zipFile.delete()
+        }
+    }
+
     private fun saveViaMediaStoreQ(
         context: Context,
         source: File,

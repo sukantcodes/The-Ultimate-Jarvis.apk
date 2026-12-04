@@ -53,11 +53,15 @@ touch controls (pointer events, touch-action:none) as well as keyboard; start, p
 DOCUMENT CRAFT: deliver a finished, professional file on the first try with create_document. Plan the structure for the reader, then write full real
 content: '# Title', a '> one-line subtitle', ## sections with short paragraphs, bullets, a markdown table wherever things are compared, and a closing
 next-steps section. Slides: cover, agenda, one idea per slide, at most 6 bullets of under 12 words, separated by '---'. Spreadsheets: a clear header row, one fact per cell.
+Pick a look with a first line 'theme: <name>' (midnight, emerald, sunset, ocean, plum, graphite, crimson) that suits the subject, and vary it between files.
+Pictures: ![caption](image: precise search words) on its own line (2-5 in a long document or deck). Slides: bullets written 'value | label' become big number cards,
+2-4 short bullets become feature cards, a slide with a picture gets a split layout. Spreadsheets: start another sheet with a line '=== Sheet name', use real formulas
+such as =B2*C2, and a Status column (Done, Pending, Overdue) gets colour coded.
 Never invent figures, quotes or sources; if a number is an assumption, label it. Write in the user's language."""
 
     private const val SPEED = """
-BUILD FAST: decide the design silently, then write each file complete in a single tool call (append_file only if it will not fit). For one website or game
-use one index.html with inline CSS and JavaScript in its own folder; install nothing. Do not re-read a file that was written successfully.
+BUILD FAST: decide the design silently, then write each file complete in a single tool call (append_file only if it will not fit). A website is a folder with index.html,
+styles.css and script.js; a small game may be one index.html. Install nothing. Do not re-read a file that was written successfully.
 Start the preview once, then answer in a few lines naming the files. Do not paste file contents into the reply."""
 
     /** The extra instructions for [request], or an empty string when it is not a creation request. */

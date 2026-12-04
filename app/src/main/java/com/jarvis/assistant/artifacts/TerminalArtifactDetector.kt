@@ -11,6 +11,8 @@ object TerminalArtifactDetector {
 
     private val SUPPORTED_EXTENSIONS = setOf(
         "pdf", "zip", "html", "htm", "pptx", "docx", "xlsx",
+        "odt", "ods", "odp", "odg", "glb", "gltf",
+        "png", "jpg", "jpeg", "webp", "gif",
         "txt", "json", "csv", "md", "apk", "svg", "tar", "gz", "tgz"
     )
 
@@ -19,7 +21,7 @@ object TerminalArtifactDetector {
     )
 
     private val PATH_TOKEN_REGEX = Regex(
-        """(?:"([^"\n]+\.[A-Za-z0-9]{1,8})"|'([^'\n]+\.[A-Za-z0-9]{1,8})'|((?:/|~/)[^\s"'<>|;,\]]+\.[A-Za-z0-9]{1,8})|\b([A-Za-z0-9_./-]+\.(?:pdf|zip|html?|pptx|docx|xlsx|txt|json|csv|md|apk|svg))\b)"""
+        """(?:"([^"\n]+\.[A-Za-z0-9]{1,8})"|'([^'\n]+\.[A-Za-z0-9]{1,8})'|((?:/|~/)[^\s"'<>|;,\]]+\.[A-Za-z0-9]{1,8})|\b([A-Za-z0-9_./-]+\.(?:pdf|zip|html?|pptx|docx|xlsx|odt|ods|odp|odg|glb|gltf|png|jpe?g|webp|txt|json|csv|md|apk|svg))\b)"""
     )
 
     /**

@@ -39,4 +39,19 @@ class DesignedDocumentsTest {
         assertTrue(deck.text.contains("Clean power"))
         assertTrue(ex.extract(FileSource("cost.xlsx", null, make("cost.xlsx", "Item,Qty\nPanel,8\nInverter,1"))).text.contains("Inverter"))
     }
+
+    @Test fun picturesThemesSheetsAndAnimationsAreWritten() {
+        val jpg = File("src/test/resources/sample.jpg").readBytes()
+        val size = DocImages.jpegSize(jpg)!!
+        val images = mapOf("image: roof" to DocImage(jpg, size.first, size.second))
+        fun save(name: String, content: String) = gen.create(name, content, images).bytes.also { File("build/samples").apply { mkdirs() }.resolve(name).writeBytes(it) }
+        for (theme in listOf("emerald", "sunset", "graphite")) {
+            assertTrue(ex.extract(FileSource("a.pdf", null, save("$theme.pdf", "theme: $theme\n" + report + "\n![A roof](image: roof)"))).text.contains("Overview"))
+        }
+        save("rich.docx", "theme: ocean\n# Roof\n![A roof](image: roof)\nText")
+        val deck = save("rich.pptx", "theme: plum\nSolar Plan\nFor a family home\n---\nNumbers\n- 40% | lower bills\n- 25 yrs | panel life\n- 6 kW | system\n---\nThe roof\n![r](image: roof)\n- South facing\n- No shade\n---\nSteps\n- Survey\n- Quote\n- Install\n---\nThank you\nQuestions welcome")
+        assertEquals(5, ex.extract(FileSource("d.pptx", null, deck)).pageCount)
+        val book = save("rich.xlsx", "theme: emerald\n=== Costs\nItem,Qty,Cost,Status\nPanel,8,96000,Done\nInverter,1,45000,Pending\nWiring,2,8000,Overdue\n=== Plan\nStep,Year\nSurvey,2026\nInstall,2027")
+        assertTrue(ex.extract(FileSource("b.xlsx", null, book)).text.contains("Inverter"))
+    }
 }

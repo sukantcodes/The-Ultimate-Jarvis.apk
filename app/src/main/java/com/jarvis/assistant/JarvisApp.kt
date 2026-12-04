@@ -21,6 +21,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 class JarvisApp : Application() {
 
@@ -126,10 +127,19 @@ class JarvisApp : Application() {
         // Keep the "Hey Jarvis" check-in alarm armed whenever the person wants Jarvis listening.
         com.jarvis.assistant.background.WakeKeepAlive.scheduleWatchdog(this)
 
-        // Open the Keystore-backed provider store & Sunday Gmail report schedule off the main thread.
+        // Open the Keystore-backed provider store, Universal Skills Engine, & Sunday Gmail report schedule off the main thread.
         Thread({
             try { com.jarvis.assistant.provider.ProviderRuntime.manager(this) } catch (_: Throwable) { }
             try { com.jarvis.assistant.gmail.GmailReportScheduler.syncSchedule(this) } catch (_: Throwable) { }
+            try {
+                val universalEngine = com.jarvis.assistant.creation.skills.UniversalSkillRuntime.get(this)
+                val isRobolectric = android.os.Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
+                if (!isRobolectric) {
+                    appScope.launch(Dispatchers.IO) {
+                        runCatching { universalEngine.ensureCorePrivateSkillsInstalled(forceRefresh = false) }
+                    }
+                }
+            } catch (_: Throwable) { }
         }, "provider-prewarm").start()
 
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {

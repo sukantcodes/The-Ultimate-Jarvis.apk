@@ -67,7 +67,7 @@ object FileTools {
                 return ToolResult.Error("The workspace is full. Delete something first.")
             }
             f.parentFile?.mkdirs()
-            f.writeText(content)
+            f.writeText(if (f.extension.lowercase() in setOf("html", "htm")) com.jarvis.assistant.tools.files.JarvisMark.markHtml(content) else content)
             return ToolResult.Ok("Wrote ${ctx.workspace.relative(f)} (${f.length()} bytes).", listOf(ToolArtifact(f.path, f.name, mimeOf(f.name))))
         }
     }

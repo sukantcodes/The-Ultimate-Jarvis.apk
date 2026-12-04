@@ -108,10 +108,12 @@ object LocalTaskIntelligence {
         }
 
         val (timeoutMs, maxToolCalls, stallMs) = when (tier) {
-            TaskTier.CONVERSATIONAL -> Triple(3 * 60_000L, 12, 95_000L)
-            TaskTier.SIMPLE -> Triple(5 * 60_000L, 18, 110_000L)
-            TaskTier.STANDARD -> Triple(12 * 60_000L, 50, 150_000L)
-            TaskTier.COMPLEX -> Triple(35 * 60_000L, 140, 240_000L)
+            // No tool-call cap and a very long time budget: work runs until it is finished. A user-chosen
+            // build time (time cards) is passed to the model separately; stalls are still caught and auto-resumed.
+            TaskTier.CONVERSATIONAL -> Triple(6 * 60 * 60_000L, Int.MAX_VALUE, 180_000L)
+            TaskTier.SIMPLE -> Triple(6 * 60 * 60_000L, Int.MAX_VALUE, 180_000L)
+            TaskTier.STANDARD -> Triple(6 * 60 * 60_000L, Int.MAX_VALUE, 240_000L)
+            TaskTier.COMPLEX -> Triple(6 * 60 * 60_000L, Int.MAX_VALUE, 300_000L)
         }
 
         return TaskExecutionProfile(
@@ -120,7 +122,7 @@ object LocalTaskIntelligence {
             timeoutMs = timeoutMs,
             maxToolCalls = maxToolCalls,
             stallMs = stallMs,
-            directive = composeAgenticDirective(tier, mode, lenses, workdir)
+            directive = composeAgenticDirective(tier, mode, lenses, workdir, lowerPrompt = t)
         )
     }
 
@@ -166,7 +168,8 @@ object LocalTaskIntelligence {
         tier: TaskTier,
         mode: ChatWorkMode,
         lenses: Set<DomainLens>,
-        workdir: String?
+        workdir: String?,
+        lowerPrompt: String = ""
     ): String = buildString {
         append("\n\n[JARVIS LOCAL INTELLIGENCE ENGINE — RULES & ADVICE]")
         if (!workdir.isNullOrBlank()) {
@@ -198,13 +201,21 @@ object LocalTaskIntelligence {
         if (DomainLens.WEB_UI in lenses && mode == ChatWorkMode.DEVELOP) {
             append("\n\nWeb & UI Craft Advice:")
             append("\n- Build inside workspace projects/<project-name>/ using project_create or write_file directly.")
-            if (tier == TaskTier.SIMPLE) {
-                append("\n- For single-page sites or utilities, create ONE polished, self-contained projects/<project-name>/index.html (inline CSS & JS; Google Fonts optional) in one write_file call—no npm/build chain needed.")
+            val is3DOrmodular = listOf("3d", "three", "webgl", "webgpu", "r3f", "shader", "glb", "gltf", "react", "vite", "gsap", "modular")
+                .any { lowerPrompt.contains(it) }
+            if (tier == TaskTier.SIMPLE && !is3DOrmodular && DomainLens.GAME_INTERACTIVE in lenses) {
+                append("\n- Create ONE polished, self-contained projects/<project-name>/index.html in one write_file call; no npm/build chain.")
+            } else if (tier == TaskTier.SIMPLE && !is3DOrmodular) {
+                append("\n- Create a real website project in projects/<project-name>/: index.html, styles.css and script.js (plus more pages if useful), one write_file call each, written with write_file and never create_document; no npm/build chain.")
             } else {
-                append("\n- Organize clean HTML/CSS/JS modules (or requested framework) with consistent design tokens (:root CSS variables), fluid responsive typography (clamp), flex/grid layouts, and zero horizontal overflow on 320px+ mobile screens.")
+                append("\n- Organize clean modular files under projects/<project-name>/ (index.html, styles/*.css, src/*.js or ES modules) with consistent design tokens (:root CSS variables), fluid responsive typography (clamp), flex/grid layouts, and zero horizontal overflow on 320px+ mobile screens.")
+            }
+            if (is3DOrmodular) {
+                append("\n- 3D Web Architecture: Build REAL interactive WebGL/Three.js scenes (or R3F/Babylon when bundler builds cleanly to dist/). Include WebGL capability checks + styled fallback, Studio PMREM lighting + shadows, OrbitControls + raycasting/interaction, clamped delta animation loop, resize handling, resource disposal, mobile quality tiering, and prefers-reduced-motion support.")
+                append("\n- Use pinned verified library versions (e.g. three@0.187.0 ESM importmap for instant no-build previews; never serve raw unbuilt .tsx as index.html). Run project_check and project_validate_browser before reporting ready.")
             }
             append("\n- Accessibility & Polish: >=44x44px interactive touch targets, strong text contrast, keyboard navigation, subtle GPU-friendly micro-interactions, empty/loading/error states, and safe DOM updates (textContent for dynamic/untrusted strings).")
-            append("\n- Always run project_check on the project before finishing; Jarvis automatically hosts and opens the local preview when your finished project contains index.html.")
+            append("\n- Always run project_check (and project_validate_browser for interactive/3D web projects) on the project before finishing; Jarvis automatically hosts and opens the local preview and offers every project file for download, so zip only if the person asks.")
         }
 
         if (DomainLens.GAME_INTERACTIVE in lenses && mode == ChatWorkMode.DEVELOP) {
@@ -223,8 +234,10 @@ object LocalTaskIntelligence {
 
         if (DomainLens.DOCUMENTS_ARTIFACTS in lenses && mode.usesTools) {
             append("\n\nDocument & Artifact Delivery Advice:")
-            append("\n- To read PDF/DOCX/XLSX/PPTX/ZIP/code files accurately, use read_document or search_document rather than raw binary reads.")
-            append("\n- To deliver downloadable reports or office docs in ChatBox, use create_document (pdf, docx, xlsx, pptx, csv, json, html), generate_pdf_report, or create_archive.")
+            append("\n- To read PDF/DOCX/XLSX/PPTX/ODT/ODS/ODP/ODG/ZIP/code files accurately, use read_document or search_document rather than raw binary reads.")
+            append("\n- To deliver a pdf, docx, xlsx, pptx or OpenDocument file, write the full content and call create_document ONCE, straight away: no web search, no browser, no terminal, no scripts and no checking run unless the person asked for research.")
+            append("\n- Pictures inside a document: put ![caption](image: precise search words) on its own line; the app fetches them. Use ![caption](ai: description) only when the person wants an AI-made picture.")
+            append("\n- Deliver only the requested file. Keep it in the workspace (relative path); never save to Download or /sdcard unless the person asks. To hand over a file that already exists, call deliver_file once.")
         }
 
         if (DomainLens.GMAIL_AUTOMATION in lenses && mode.usesTools) {

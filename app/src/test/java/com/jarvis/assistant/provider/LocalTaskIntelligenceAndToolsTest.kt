@@ -67,7 +67,7 @@ class LocalTaskIntelligenceAndToolsTest {
             ChatWorkMode.DEVELOP
         )
         assertEquals(TaskTier.COMPLEX, complex.tier)
-        assertEquals(140, complex.maxToolCalls)
+        assertEquals(Int.MAX_VALUE, complex.maxToolCalls)
         assertTrue(complex.directive.contains("VERIFY REALITY FIRST"))
         assertTrue(complex.directive.contains("edit_file"))
 

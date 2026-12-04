@@ -126,18 +126,14 @@ object ProviderRuntime {
         coordinator.flushStagedToChatTurn(turnId, userText, answerText)
 
         val extras = ArrayList<com.jarvis.assistant.artifacts.ChatFileArtifact>()
-        for (tArt in toolArtifacts) {
-            if (tArt.mime.startsWith("image/", ignoreCase = true)) continue
-            val f = java.io.File(tArt.path)
-            val prepared = registry.prepareArtifactForTurn(
-                sourceFile = f,
-                turnId = turnId,
-                mimeType = tArt.mime,
-                sourceTag = "jarvis_tool",
-                displayName = tArt.name
-            )
-            if (prepared != null) extras.add(prepared)
+        // Only the files made in this job are delivered: no bundled zip of the whole project, no old or generated folders.
+        val wantsArchive = Regex("(?i)\\b(zip|archive|compress|export)\\b").containsMatchIn(userText)
+        fun notDeliverable(path: String): Boolean {
+            val p = path.replace('\\', '/')
+            if (!wantsArchive && p.endsWith(".zip", ignoreCase = true)) return true
+            return p.contains("/node_modules/") || p.contains("/.git/") || p.contains("/exports/") || p.contains("/snapshots/") || p.contains("/build/")
         }
+        val made = toolArtifacts.filterNot { it.mime.startsWith("image/", ignoreCase = true) || notDeliverable(it.path) }.map { java.io.File(it.path) }
 
         val rt = runCatching { com.jarvis.assistant.tools.ToolRuntime.get(appCtx) }.getOrNull()
         val roots = buildList {
@@ -146,22 +142,29 @@ object ProviderRuntime {
                 .getOrNull()?.let { add(java.io.File(it)) }
         }.distinctBy { it.absolutePath }
 
-        if (roots.isNotEmpty()) {
-            val detected = com.jarvis.assistant.artifacts.TerminalArtifactDetector.detectCreatedOrUpdatedFiles(
-                beforeSnapshot = beforeSnapshot,
-                roots = roots,
-                commandOutputTexts = listOf(answerText),
-                additionalAllowedDirs = listOf(registry.artifactsDir())
-            )
-            for (file in detected) {
-                if (extras.any { it.internalPath == file.absolutePath }) continue
-                val prepared = registry.prepareArtifactForTurn(
-                    sourceFile = file,
-                    turnId = turnId,
-                    sourceTag = "terminal_or_workspace"
-                )
-                if (prepared != null) extras.add(prepared)
-            }
+        val detected = if (roots.isEmpty()) emptyList() else com.jarvis.assistant.artifacts.TerminalArtifactDetector.detectCreatedOrUpdatedFiles(
+            beforeSnapshot = beforeSnapshot,
+            roots = roots,
+            // File names mentioned in the answer only count when no tool reported a file itself.
+            commandOutputTexts = if (made.isEmpty()) listOf(answerText) else emptyList(),
+            additionalAllowedDirs = listOf(registry.artifactsDir())
+        ).filterNot { notDeliverable(it.absolutePath) }
+
+        // Only what was asked for is handed over: a website gives each of its files, or one zip when an archive was asked for.
+        val deliveries = com.jarvis.assistant.artifacts.ArtifactSelection.select(userText, made, detected, rt?.workspace?.root, zipProjects = wantsArchive)
+        for (delivery in deliveries) {
+            val file = when (delivery) {
+                is com.jarvis.assistant.artifacts.ArtifactSelection.Delivery.Single -> delivery.file
+                is com.jarvis.assistant.artifacts.ArtifactSelection.Delivery.Project -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        val zip = com.jarvis.assistant.tools.files.DocumentGenerator().zip(delivery.zipName, delivery.files.mapValues { it.value.readBytes() })
+                        val dir = java.io.File(registry.artifactsDir(), "sites/$turnId").apply { mkdirs() }
+                        java.io.File(dir, delivery.zipName).apply { writeBytes(zip.bytes) }
+                    }.getOrNull()
+                }
+            } ?: continue
+            val mime = toolArtifacts.firstOrNull { it.path == file.absolutePath }?.mime
+            registry.prepareArtifactForTurn(sourceFile = file, turnId = turnId, mimeType = mime, sourceTag = "jarvis_tool")?.let { extras.add(it) }
         }
         if (extras.isNotEmpty()) {
             repo.attachArtifactsAndActions(turnId, newArtifacts = extras)

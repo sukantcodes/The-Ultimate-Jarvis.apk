@@ -104,9 +104,14 @@ object Mimes {
         "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        "odt" -> "application/vnd.oasis.opendocument.text"
+        "ods" -> "application/vnd.oasis.opendocument.spreadsheet"
+        "odp" -> "application/vnd.oasis.opendocument.presentation"
+        "odg" -> "application/vnd.oasis.opendocument.graphics"
+        "svg" -> "image/svg+xml"; "glb" -> "model/gltf-binary"; "gltf" -> "model/gltf+json"; "hdr" -> "image/vnd.radiance"
         "png" -> "image/png"; "jpg", "jpeg" -> "image/jpeg"; "gif" -> "image/gif"; "webp" -> "image/webp"; "bmp" -> "image/bmp"
-        "css" -> "text/css"; "js", "mjs" -> "text/javascript"
-        "kt", "kts", "java", "py", "c", "h", "cpp", "go", "rs", "rb", "php", "swift", "sh", "sql", "ts" -> "text/plain"
+        "css" -> "text/css"; "js", "mjs", "jsx", "tsx" -> "text/javascript"
+        "kt", "kts", "java", "py", "c", "h", "cpp", "go", "rs", "rb", "php", "swift", "sh", "sql", "ts", "yaml", "yml" -> "text/plain"
         else -> "application/octet-stream"
     }
 }

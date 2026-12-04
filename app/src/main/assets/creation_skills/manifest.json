@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "packId": "jarvis-bundled-creation-core",
+  "description": "Lightweight bundled essential creation skills shipped inside the JARVIS APK for zero-network day-one website, 3D WebGL, document, and software engineering excellence.",
+  "skills": [
+    {
+      "id": "bundled:frontend-design-system",
+      "file": "frontend-design-system.md",
+      "name": "Frontend Design System & Impeccable Critique",
+      "category": "FRONTEND_DESIGN",
+      "priority": 100,
+      "formats": ["html", "css", "js", "ts", "tsx", "jsx", "svg"],
+      "triggers": ["website", "landing", "ui", "ux", "dashboard", "portfolio", "frontend", "responsive", "design"]
+    },
+    {
+      "id": "bundled:immersive-3d-web-architect",
+      "file": "immersive-3d-web-architect.md",
+      "name": "Immersive 3D Web Architect (Three.js & WebGL2)",
+      "category": "THREE_D_WEB",
+      "priority": 100,
+      "formats": ["html", "js", "mjs", "ts", "glsl", "glb", "gltf"],
+      "triggers": ["3d", "three", "threejs", "webgl", "webgl2", "webgpu", "shader", "glsl", "glb", "gltf", "orbit", "scene", "product showcase", "interactive 3d", "metaverse", "spline"]
+    },
+    {
+      "id": "bundled:r3f-scroll-cinema",
+      "file": "r3f-scroll-cinema.md",
+      "name": "R3F, Drei, GSAP Scroll & Motion Choreography",
+      "category": "ANIMATION_MOTION",
+      "priority": 95,
+      "formats": ["tsx", "jsx", "ts", "js", "html"],
+      "triggers": ["r3f", "react three fiber", "drei", "gsap", "scrolltrigger", "lenis", "framer", "motion", "theatre", "rapier", "postprocessing", "scroll", "parallax", "cinematic"]
+    },
+    {
+      "id": "bundled:document-craft-ooxml-pdf",
+      "file": "document-craft-ooxml-pdf.md",
+      "name": "Professional PDF & OOXML Documents (DOCX/XLSX/PPTX)",
+      "category": "DOCUMENT_OOXML",
+      "priority": 100,
+      "formats": ["pdf", "docx", "xlsx", "pptx", "csv"],
+      "triggers": ["pdf", "docx", "word", "xlsx", "excel", "spreadsheet", "pptx", "powerpoint", "presentation", "deck", "report", "invoice", "resume"]
+    },
+    {
+      "id": "bundled:opendocument-craft",
+      "file": "opendocument-craft.md",
+      "name": "OpenDocument Standards (ODT/ODS/ODP/ODG)",
+      "category": "DOCUMENT_ODF",
+      "priority": 90,
+      "formats": ["odt", "ods", "odp", "odg"],
+      "triggers": ["odt", "ods", "odp", "odg", "opendocument", "libreoffice", "openoffice"]
+    },
+    {
+      "id": "bundled:software-engineering-core",
+      "file": "software-engineering-core.md",
+      "name": "Production Software Engineering & QA",
+      "category": "SOFTWARE_ENGINEERING",
+      "priority": 90,
+      "formats": ["kt", "java", "py", "ts", "js", "sh", "json", "yaml", "xml", "sql"],
+      "triggers": ["code", "build", "debug", "refactor", "app", "api", "script", "algorithm", "test", "cli", "tool"]
+    },
+    {
+      "id": "bundled:skill-discovery-security",
+      "file": "skill-discovery-security.md",
+      "name": "Universal Skill Discovery, Security & Routing",
+      "category": "SKILL_ROUTING",
+      "priority": 85,
+      "formats": ["md", "json"],
+      "triggers": ["skill", "skills", "github", "plugin", "install skill", "catalog", "ecosystem"]
+    }
+  ]
+}

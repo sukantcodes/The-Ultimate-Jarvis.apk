@@ -25,7 +25,9 @@ data class TurnActivity(
     val steps: List<ActivityStep> = emptyList(),
     /** 0..100 while the work reports progress, -1 when it does not. */
     val percent: Int = -1,
-    val failed: Boolean = false
+    val failed: Boolean = false,
+    /** The job stopped part-way (time, limit, stall or Stop) and can be continued; it is not finished or delivered. */
+    val interrupted: Boolean = false
 ) {
     val running: Boolean get() = endedAt == 0L
     fun elapsedMs(now: Long): Long = ((if (endedAt > 0L) endedAt else now) - startedAt).coerceAtLeast(0L)
@@ -79,11 +81,11 @@ class WorkActivityStore(private val clock: () -> Long = System::currentTimeMilli
         put(cur.copy(percent = percent.coerceIn(0, 100)))
     }
 
-    fun finish(turnId: String, failed: Boolean) {
+    fun finish(turnId: String, failed: Boolean, interrupted: Boolean = false) {
         val cur = get(turnId) ?: return
         if (!cur.running) return
         val steps = cur.steps.map { if (it.state == StepState.RUNNING) it.copy(state = if (failed) StepState.FAILED else StepState.DONE) else it }
-        put(cur.copy(endedAt = clock(), failed = failed, steps = steps, percent = -1))
+        put(cur.copy(endedAt = clock(), failed = failed, interrupted = interrupted, steps = steps, percent = -1))
     }
 
     private fun put(a: TurnActivity) {

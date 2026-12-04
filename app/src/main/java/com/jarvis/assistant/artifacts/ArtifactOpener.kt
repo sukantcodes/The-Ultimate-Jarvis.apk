@@ -55,21 +55,16 @@ object ArtifactOpener {
             return launchInAppPreview(context, internal, artifact.fileName, mime)
         }
 
-        if (ext == "html" || ext == "htm") {
-            val uri = when {
-                !artifact.downloadedUri.isNullOrBlank() -> Uri.parse(artifact.downloadedUri)
-                hasInternal -> runCatching { JarvisFileProvider.uriForFile(context, internal) }.getOrNull()
-                else -> null
+        if (ext == "html" || ext == "htm" || ext == "svg") {
+            if (hasInternal) {
+                return launchInAppPreview(context, internal, artifact.fileName, if (ext == "svg") "image/svg+xml" else "text/html")
             }
-            if (uri != null && canResolveViewIntent(context, uri, "text/html")) {
-                val external = launchViewUri(context, uri, "text/html")
+            val dlUri = artifact.downloadedUri?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
+            if (dlUri != null && canResolveViewIntent(context, dlUri, "text/html")) {
+                val external = launchViewUri(context, dlUri, "text/html")
                 if (external is OpenOutcome.OpenedExternally) return external
             }
-            // Safe fallback: preview source cleanly as text without privileged WebView JS execution
-            if (hasInternal) {
-                return launchInAppPreview(context, internal, artifact.fileName, "text/plain")
-            }
-            return OpenOutcome.Failed("No viewer available for HTML file.")
+            return OpenOutcome.Failed("No viewer available for HTML/SVG file.")
         }
 
         if (hasInternal) {
@@ -90,11 +85,12 @@ object ArtifactOpener {
     }
 
     private fun isInAppPreviewSupported(ext: String, mime: String): Boolean {
-        if (mime.startsWith("image/") || mime.startsWith("video/") || mime.startsWith("text/")) return true
+        if (mime.startsWith("image/") || mime.startsWith("video/") || mime.startsWith("audio/") || mime.startsWith("text/")) return true
         return ext in setOf(
-            "pdf", "txt", "md", "json", "csv", "log", "xml", "yaml", "yml",
-            "docx", "pptx", "xlsx", "odt", "odp", "ods",
-            "png", "jpg", "jpeg", "webp", "gif", "mp4", "webm"
+            "pdf", "txt", "md", "json", "csv", "tsv", "log", "xml", "yaml", "yml",
+            "html", "htm", "svg", "css", "js", "mjs", "ts", "tsx", "jsx", "kt", "java", "py", "sh", "sql",
+            "docx", "pptx", "xlsx", "odt", "odp", "ods", "odg", "glb", "gltf",
+            "png", "jpg", "jpeg", "webp", "gif", "mp3", "wav", "ogg", "m4a", "mp4", "webm"
         )
     }
 

@@ -82,6 +82,9 @@ class ChatFragment : Fragment() {
     private val providerManager by lazy { ProviderRuntime.manager(requireContext()) }
     private val providerEngine by lazy { ProviderRuntime.chatEngine(requireContext()) }
     private var retrySnackbar: com.google.android.material.snackbar.Snackbar? = null
+    private var autoResumeJob: kotlinx.coroutines.Job? = null
+    private var autoResumeCount = 0
+    private var resumeSnackbar: com.google.android.material.snackbar.Snackbar? = null
     private var speechRecognizer: SpeechRecognizer? = null
     private var isVoiceListening: Boolean = false
     private var totalUsedTokens: Int = 0
@@ -752,16 +755,43 @@ class ChatFragment : Fragment() {
                     }
                     return@launch
                 }
+                // A custom model that can't take PDFs: the Gemini key reads the PDF and its text goes to the model instead.
+                var pdfText: String? = null
+                if (payload.attachments.any { it is com.jarvis.assistant.provider.ChatAttachment.Pdf } && !providerEngine.activeModelSupportsPdf()) {
+                    val geminiKey = JarvisApp.instance.preferences.apiKey.trim()
+                    if (geminiKey.isNotEmpty()) {
+                        if (_binding != null) Toast.makeText(requireContext(), "Reading the PDF with your Gemini key…", Toast.LENGTH_SHORT).show()
+                        pdfText = try {
+                            DocumentAnalysisClient.analyze(
+                                requireContext(), document,
+                                "Read this PDF completely. Return all of its text faithfully, including tables and any text inside images, organised by page. Add no commentary.",
+                                geminiKey
+                            )
+                        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+                        if (pdfText.isNullOrBlank() && _binding != null) {
+                            Toast.makeText(requireContext(), "Gemini couldn't read this PDF, so it can't be sent to the current model.", Toast.LENGTH_LONG).show()
+                            setSendEnabled(true)
+                            return@launch
+                        }
+                    }
+                }
                 display = "📎 ${document.name}\n$prompt"
                 sendText = buildString {
                     append("File name: ").append(document.name).append('\n').append(prompt)
-                    if (payload.inlineText.isNotEmpty()) append("\n\n").append(payload.inlineText)
+                    if (pdfText != null) append("\n\nPDF CONTENT (read by Gemini) BEGIN\n").append(pdfText).append("\nPDF CONTENT END")
+                    else if (payload.inlineText.isNotEmpty()) append("\n\n").append(payload.inlineText)
                 }
-                attachments = payload.attachments
+                attachments = if (pdfText != null) emptyList() else payload.attachments
                 ref = document.savedPath?.let { AttachmentRef(it, document.name, document.mimeType) }
             }
             if (_binding == null) return@launch
             retrySnackbar?.dismiss()
+            // A create request asks for time first: cards from 5 minutes to 1 hour; the work starts when one is tapped.
+            if (providerEngine.shouldAskTime(display)) {
+                providerEngine.askTime(display, sendText, attachments, ref)
+                setSendEnabled(true)
+                return@launch
+            }
             val outcome = try { providerEngine.send(display, sendText, attachments, ref) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
                 if (_binding != null) {
                     setSendEnabled(true)
@@ -875,6 +905,55 @@ class ChatFragment : Fragment() {
                         }
                     }
                 }
+                launch {
+                    providerEngine.timeChoice.collect { choice ->
+                        if (_binding == null || choice == null) return@collect
+                        TimeCardSheet.show(requireContext(), choice.display, onPick = { minutes ->
+                            when (val o = providerEngine.sendWithTime(choice, minutes)) {
+                                is SendOutcome.Started -> {
+                                    if (_binding != null) {
+                                        binding.etMessageInput.text?.clear()
+                                        selectedDocument = null
+                                        updateAttachmentPreview()
+                                        binding.etMessageInput.hint = workModeHint()
+                                    }
+                                }
+                                is SendOutcome.Blocked -> showBlocked(o.reason)
+                                SendOutcome.NotActive -> Toast.makeText(requireContext(), "No AI provider or API key is configured. Add one in Settings.", Toast.LENGTH_LONG).show()
+                                SendOutcome.Busy -> Toast.makeText(requireContext(), "Jarvis is still working on the previous task.", Toast.LENGTH_SHORT).show()
+                            }
+                        }, onCancel = { providerEngine.cancelTimeChoice() })
+                    }
+                }
+                launch {
+                    providerEngine.resumeOffer.collect { offer ->
+                        if (_binding == null) return@collect
+                        resumeSnackbar?.dismiss()
+                        autoResumeJob?.cancel()
+                        if (offer == null) return@collect
+                        fun resumeNow() {
+                            autoResumeJob?.cancel()
+                            resumeSnackbar?.dismiss()
+                            providerEngine.clearResumeOffer()
+                            when (val o = providerEngine.send("Continue", "Continue", emptyList(), null)) {
+                                is SendOutcome.Blocked -> showBlocked(o.reason)
+                                SendOutcome.NotActive -> Toast.makeText(requireContext(), "No AI provider or API key is configured. Add one in Settings.", Toast.LENGTH_LONG).show()
+                                else -> Unit
+                            }
+                        }
+                        resumeSnackbar = com.google.android.material.snackbar.Snackbar
+                            .make(binding.root, offer.reason, com.google.android.material.snackbar.Snackbar.LENGTH_INDEFINITE)
+                            .setAction("Continue") { resumeNow() }
+                        resumeSnackbar?.show()
+                        if (autoResumeCount < MAX_AUTO_RESUMES) {
+                            autoResumeCount++
+                            autoResumeJob = viewLifecycleOwner.lifecycleScope.launch {
+                                kotlinx.coroutines.delay(offer.waitMs.coerceAtLeast(3_000L))
+                                if (_binding != null && providerEngine.resumeOffer.value?.serial == offer.serial) resumeNow()
+                            }
+                        }
+                    }
+                }
                 providerEngine.state.collect { state ->
                     if (_binding == null) return@collect
                     when (state) {
@@ -887,6 +966,16 @@ class ChatFragment : Fragment() {
                             binding.btnStopChat.visibility = View.GONE
                             setSendEnabled(true)
                             setChatStatus("● ERROR", ChatStatusTone.ERROR)
+                            // Temporary failures (limit, timeout, provider busy) resume by themselves after the wait the provider asked for.
+                            if (state.error.isTransient && autoResumeCount < MAX_AUTO_RESUMES) {
+                                autoResumeCount++
+                                val waitMs = (state.error.retryAfterMs ?: 8_000L).coerceIn(2_000L, 3_600_000L)
+                                autoResumeJob?.cancel()
+                                autoResumeJob = viewLifecycleOwner.lifecycleScope.launch {
+                                    kotlinx.coroutines.delay(waitMs)
+                                    if (_binding != null && providerEngine.state.value === state) providerEngine.retry(state.turnId)
+                                }
+                            }
                             retrySnackbar = com.google.android.material.snackbar.Snackbar
                                 .make(binding.root, state.error.message, com.google.android.material.snackbar.Snackbar.LENGTH_INDEFINITE)
                                 .setAction("Retry") {
@@ -900,6 +989,7 @@ class ChatFragment : Fragment() {
                         }
                         EngineState.Idle -> {
                             if (fileAnalysisJob == null) {
+                                if (providerEngine.resumeOffer.value == null) autoResumeCount = 0
                                 binding.btnStopChat.visibility = View.GONE
                                 setSendEnabled(true)
                                 setChatStatus("● READY", ChatStatusTone.READY)
@@ -921,6 +1011,27 @@ class ChatFragment : Fragment() {
         binding.etMessageInput.requestFocus()
         val keyboard = requireContext().getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         keyboard.showSoftInput(binding.etMessageInput, InputMethodManager.SHOW_IMPLICIT)
+    }
+
+    /** "Find me 8 pictures of …", "download them" and "give me that file here" are done at once, without a model. */
+    private fun tryFindShortcut(text: String): Boolean {
+        if (selectedDocument != null || providerEngine.isBusy || fileAnalysisJob != null) return false
+        val app = requireContext().applicationContext
+        val search = com.jarvis.assistant.tools.image.ImageSearchIntent
+        if (search.isDownloadPrevious(text) && com.jarvis.assistant.tools.image.ImageSearchRunner.downloadLast(app, text)) {
+            binding.etMessageInput.text?.clear()
+            return true
+        }
+        val request = search.parse(text)
+        if (request != null) {
+            binding.etMessageInput.text?.clear()
+            com.jarvis.assistant.tools.image.ImageSearchRunner.start(app, text, request)
+            return true
+        }
+        val recall = com.jarvis.assistant.artifacts.FileRecall.parse(text) ?: return false
+        binding.etMessageInput.text?.clear()
+        com.jarvis.assistant.artifacts.FileRecallRunner.start(app, text, recall)
+        return true
     }
 
     private fun tryImageShortcut(text: String): Boolean {
@@ -1000,6 +1111,7 @@ class ChatFragment : Fragment() {
     private fun sendMessage() {
         val text = binding.etMessageInput.text?.toString()?.trim().orEmpty()
         stickToBottom = true
+        if (tryFindShortcut(text)) return
         if (tryImageShortcut(text)) return
         if (text.isNotBlank() && PUBLIC_LINK_ASK.containsMatchIn(text)) {
             val appCtx = requireContext().applicationContext
@@ -1261,6 +1373,7 @@ class ChatFragment : Fragment() {
         }
     }
 
+    private val MAX_AUTO_RESUMES = 40
     private val PUBLIC_LINK_ASK = Regex("(?i)(\\b(public|shareable|sharable)\\b.{0,40}\\b(link|url)\\b)|(\\b(port.?forward|tunnel|expose)\\b)|(\\b(link|url)\\b.{0,30}\\b(share|anyone|public)\\b)")
     private var wakePausedForMic = false
     private var lastPartialText = ""

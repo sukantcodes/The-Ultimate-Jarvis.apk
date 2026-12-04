@@ -10,7 +10,7 @@ class DocumentExtractor(
     private val handlers: List<FileHandler> = defaultHandlers(),
     val limits: ExtractionLimits = ExtractionLimits()
 ) {
-    fun canExtract(name: String): Boolean = handlers.any { it.id != "text-sniffed" && it.canHandle(name, null, ByteArray(0)) } || Mimes.ext(name) in setOf("docx", "xlsx", "pptx", "pdf", "zip")
+    fun canExtract(name: String): Boolean = handlers.any { it.id != "text-sniffed" && it.canHandle(name, null, ByteArray(0)) } || Mimes.ext(name) in setOf("docx", "xlsx", "pptx", "pdf", "zip", "odt", "ods", "odp", "odg")
 
     fun extract(file: File, options: ExtractOptions = ExtractOptions()): ExtractedDocument {
         if (!file.isFile) throw UnsupportedFileException("${file.name} is not a file.")
@@ -42,7 +42,7 @@ class DocumentExtractor(
 
     companion object {
         fun defaultHandlers(): List<FileHandler> = listOf(
-            PdfHandler(), DocxHandler(), XlsxHandler(), PptxHandler(), ZipArchiveHandler(), LegacyDocHandler(), ImageHandler(),
+            PdfHandler(), DocxHandler(), XlsxHandler(), PptxHandler(), OpenDocumentHandler(), ZipArchiveHandler(), LegacyDocHandler(), ImageHandler(),
             CsvHandler(), JsonHandler(), HtmlHandler(), XmlHandler(), PlainTextHandler(), SniffedTextHandler()
         )
     }

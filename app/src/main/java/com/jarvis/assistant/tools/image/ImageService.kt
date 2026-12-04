@@ -60,8 +60,10 @@ class ImageService(
                     lastProblem = parsed.failure ?: lastProblem
                     if (parsed.failure?.contains("refused") == true || parsed.failure?.contains("safety") == true) return ImageOutcome.Failed(lastProblem)
                 }
-                response.code == 401 || response.code == 403 -> return ImageOutcome.Failed("The Gemini API key was not accepted for image generation (${response.code}). Check the key and that image generation is enabled for it.")
-                response.code == 429 -> return ImageOutcome.Failed("The image quota or rate limit was reached. Wait a little, or use another key.")
+                response.code == 401 -> return ImageOutcome.Failed("The Gemini API key was not accepted (401). Check the key in Settings.")
+                // Quota and access differ per model (the larger ones often have none on a free key), so the next one is tried.
+                response.code == 403 -> lastProblem = "This Gemini key is not allowed to make pictures (403): " + (apiMessage(response.body) ?: "access denied")
+                response.code == 429 -> lastProblem = "No image quota is left on this Gemini key (free keys often have none for image models): " + (apiMessage(response.body) ?: "rate limit reached")
                 response.code == 404 || response.code == 400 -> lastProblem = apiMessage(response.body) ?: "Model $model is not available for this key."
                 else -> lastProblem = apiMessage(response.body) ?: "The image service answered with an error (${response.code})."
             }

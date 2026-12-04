@@ -709,6 +709,20 @@ open class GeminiLiveWebSocket(
                             })
                         })
 
+                        // 14c1b. show_images
+                        put(JSONObject().apply {
+                            put("name", "show_images")
+                            put("description", "Finds real pictures of a topic in the background, opens the Jarvis ChatBox on the phone and shows them there with download buttons. Use it whenever the user asks to find, show, get or create several images or photos. Never open a browser for pictures and never use send_to_chatbox for this. Set download true when the user asks to download or save them; to save pictures already shown, call it with download true and no query.")
+                            put("parameters", JSONObject().apply {
+                                put("type", "OBJECT")
+                                put("properties", JSONObject().apply {
+                                    put("query", JSONObject().apply { put("type", "STRING"); put("description", "Precise search words in English.") })
+                                    put("count", JSONObject().apply { put("type", "INTEGER"); put("description", "How many pictures the user asked for.") })
+                                    put("download", JSONObject().apply { put("type", "BOOLEAN"); put("description", "True to save them to the phone gallery.") })
+                                })
+                            })
+                        })
+
                         // 14c2. send_to_chatbox
                         put(JSONObject().apply {
                             put("name", "send_to_chatbox")

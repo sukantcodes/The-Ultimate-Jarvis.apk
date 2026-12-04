@@ -104,7 +104,7 @@ object TerminalTools {
     }
 
     class TerminalEnvironmentTool(private val m: TerminalManager) : Tool {
-        override val spec = ToolSpec("terminal_environment", "Report which shell, working folder and programs (git, node, npm, python, ...) the terminal can really use.", emptyList(), Risk.READ, "terminal")
+        override val spec = ToolSpec("terminal_environment", "Report which shell, HOME/PREFIX/PATH, working folder and programs (git, node, npm, vite, python, playwright, ...) the terminal can really use.", emptyList(), Risk.READ, "terminal")
         override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult = ToolResult.Ok(TerminalEnvironment.detect(m).format())
     }
 

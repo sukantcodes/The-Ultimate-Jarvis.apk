@@ -95,8 +95,15 @@ object ToolRuntime {
         }
         com.jarvis.assistant.gmail.GmailBackgroundTool(app).all().forEach(registry::register)
 
-        val servers = ServerTools(nodeAvailable = { onPath("node") })
+        val servers = ServerTools(nodeAvailable = {
+            onPath("node") || com.jarvis.assistant.tools.terminal.TermuxBackend.isInstalled(app)
+        })
         servers.all().forEach(registry::register)
+        com.jarvis.assistant.creation.web3d.CreationWeb3DTools.all(
+            appContext = app,
+            nodeAvailable = { servers.isNodeAvailable() }
+        ).forEach(registry::register)
+        com.jarvis.assistant.creation.assets.AssetDiscoveryTools.all().forEach(registry::register)
         registry.register(OpenUrlTool(app, servers.servers))
         AndroidConfirmer.init(app)
 
@@ -104,8 +111,17 @@ object ToolRuntime {
         tokens.get()?.let { redactor.register(it) }
         val gh = GitHubClient(transport, tokens, redactor, JavaNetDownloader())
         GitHubTools.all(gh, InstalledSkillRegistry(File(workspace.root, ".jarvis/skills.json")), tokens).forEach(registry::register)
+        com.jarvis.assistant.creation.skills.UniversalSkillTools.all(
+            com.jarvis.assistant.creation.skills.UniversalSkillRuntime.get(app)
+        ).forEach(registry::register)
 
         com.jarvis.assistant.tools.image.ImageTools.all(com.jarvis.assistant.tools.image.ImageRuntime.service(app)) { workspace }.forEach(registry::register)
+
+        val imageSearch = com.jarvis.assistant.tools.image.ImageSearchRunner.search(app)
+        registry.register(com.jarvis.assistant.tools.image.FindImagesTool(imageSearch))
+        com.jarvis.assistant.tools.files.DocumentTools.imageSource = com.jarvis.assistant.tools.files.AppDocImageSource(
+            imageSearch, com.jarvis.assistant.tools.image.ImageRuntime.service(app)
+        )
 
         val terminal = try { TerminalManager(workspace, com.jarvis.assistant.tools.terminal.SwitchingBackend(app), redactor) } catch (e: Exception) { null }
         terminal?.let { TerminalTools.all(it).forEach(registry::register) }
@@ -173,8 +189,10 @@ object ToolRuntime {
         return Built(workspace, registry, executor, backend, audit, policy, redactor, terminal, servers, web, tokens, memory, tasks, tunnels)
     }
 
-    private fun onPath(program: String): Boolean =
-        (System.getenv("PATH") ?: "").split(':').any { it.isNotEmpty() && File(it, program).canExecute() }
+    private fun onPath(program: String): Boolean {
+        val dirs = (System.getenv("PATH") ?: "").split(':') + listOf("/data/data/com.termux/files/usr/bin", "/usr/bin", "/bin")
+        return dirs.any { it.isNotEmpty() && File(it, program).canExecute() }
+    }
 
     private class PrefsSettings(private val p: SharedPreferences) : PermissionPolicy.SettingsStore {
         override fun get(key: String): String? = p.getString(key, null)

@@ -460,10 +460,10 @@
           float innerFade = smoothstep(0.08, 0.55, uCameraDist);
           float insideGlow = mix(0.45, 1.0, innerFade);
 
-          vec3 col = mix(baseHue, vec3(1.0, 0.99, 0.98), clamp(coreHot * 0.92 + energyBoost * 0.55, 0.0, 1.0));
-          float alpha = (coreHot * 0.86 + softHalo * 0.30 + energyBoost * 0.38) * uGlow * (0.90 + uAudioBass * 0.42) * insideGlow;
+          vec3 col = mix(baseHue * 1.25, vec3(1.0, 0.99, 0.98), clamp(coreHot * 0.30 + energyBoost * 0.20, 0.0, 0.40));
+          float alpha = (coreHot * 0.55 + softHalo * 0.26 + energyBoost * 0.30) * uGlow * (0.90 + uAudioBass * 0.42) * insideGlow;
 
-          gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.96));
+          gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.78));
         }
       `;
 
@@ -553,7 +553,7 @@
           float radialBand = exp(-pow((uRadialProgress - 0.46) * 5.0, 2.0)) * uRadialEnergy;
 
           vec3 col = mix(uColorPrimary, uColorSecondary, colorMix);
-          col = mix(col, vec3(1.0, 0.99, 0.98), stream * 0.26 + radialBand * 0.42 + uCharge * 0.24 + uHeartbeat * 0.18 + uAlertFlash * 0.30);
+          col = mix(col * 1.2, vec3(1.0, 0.99, 0.98), clamp(stream * 0.12 + radialBand * 0.22 + uCharge * 0.20 + uHeartbeat * 0.10 + uAlertFlash * 0.30, 0.0, 0.5));
 
           // Smoothly dissolve plasma wall when zooming through r = 0.85
           float zoomWallFade = smoothstep(0.28, 1.15, uCameraDist);
@@ -659,8 +659,8 @@
                              + uAudioBass * 0.042
                              + magnetPull * 0.082
                              + tapWave * 0.068
-                             + radialWave * 0.075
-                             + uHeartbeat * 0.018
+                             + radialWave * 0.13
+                             + uHeartbeat * 0.030
                              + uSuccessWave * 0.055;
 
           vec3 finalPos = dir * (baseR * compress + radialOffset);
@@ -677,9 +677,9 @@
 
           // Zoom-adaptive inverse-perspective point sizing: crystal-clear 1.0px - 6.2px even at max macro zoom
           float highSparkle = 1.0 + uAudioHigh * 0.32 * step(0.60, fract(aPhase * 2.71));
-          float size = aScale * highSparkle * (1.0 + magnetPull * 0.16 + tapWave * 0.22 + radialWave * 0.20) * uPixelRatio;
+          float size = aScale * highSparkle * (1.0 + magnetPull * 0.16 + tapWave * 0.22 + radialWave * 0.55 + uHeartbeat * 0.18) * uPixelRatio;
           float perspectiveScale = 34.0 / (viewDepth + 0.42);
-          gl_PointSize = clamp(size * perspectiveScale, 1.0, 6.2);
+          gl_PointSize = clamp(size * perspectiveScale * 1.45, 1.5, 11.0);
 
           // Autonomous micro-twinkling wave
           float twinkle = 0.72 + 0.28 * sin(uPhaseBase * 2.6 + aPhase * 4.3 + dir.y * 3.0);
@@ -691,7 +691,7 @@
             0.0, 1.0
           );
           vAlpha = mix(0.95, 0.36, depthNorm) * twinkle * nearLensFade
-                 * (0.84 + tapWave * 0.55 + radialWave * 0.50 + magnetPull * 0.30 + uCharge * 0.25 + uHeartbeat * 0.22 + uAlertFlash * 0.35);
+                 * (0.90 + tapWave * 0.55 + radialWave * 1.10 + magnetPull * 0.30 + uCharge * 0.25 + uHeartbeat * 0.30 + uAlertFlash * 0.35);
         }
       `;
 
@@ -710,12 +710,13 @@
           if (dist > 0.5) discard;
 
           // Razor-sharp anti-aliased disc + tight pinpoint core (zero blurry blobs)
-          float crispDisc = smoothstep(0.48, 0.22, dist);
-          float pinpointCore = exp(-dist * dist * 46.0);
-          float dotProfile = crispDisc * 0.52 + pinpointCore * 0.92;
+          // Bright pinpoint + wide soft bloom so every particle glows in the theme colour
+          float pinpointCore = exp(-dist * dist * 62.0);
+          float bloom = exp(-dist * dist * 13.0);
+          float dotProfile = pinpointCore * 0.80 + bloom * 0.40;
 
-          vec3 col = mix(uColorPrimary, uColorSecondary, vColorMix);
-          col = mix(col, vec3(1.0, 0.995, 0.99), pinpointCore * (0.48 + vFocus * 0.42));
+          vec3 col = mix(uColorPrimary, uColorSecondary, vColorMix) * 1.12;
+          col = mix(col, vec3(1.0, 0.995, 0.99), pinpointCore * (0.06 + vFocus * 0.06));
 
           float alpha = dotProfile * vAlpha * uGlow;
           gl_FragColor = vec4(col, clamp(alpha, 0.0, 1.0));
@@ -990,7 +991,6 @@
         buildCoreParticles(dpr);
         buildInnerFilaments();
         buildMinimalistFraming(dpr);
-        buildLightWave();
 
         // Remember every blended material so light themes can switch blending.
         scene.traverse((o) => { if (o.material && o.material.blending === THREE.AdditiveBlending) blendMats.push(o.material); });
@@ -1002,45 +1002,7 @@
       }
 
       const blendMats = [];
-      const WAVE_HALF = 1.95;
-      function buildLightWave() {
-        const geo = new THREE.PlaneGeometry(WAVE_HALF * 2, WAVE_HALF * 2);
-        waveMat = new THREE.ShaderMaterial({
-          uniforms: { uProgress: { value: 2.0 }, uStrength: { value: 1.0 }, uColorPrimary: sharedPrimary, uColorSecondary: sharedSecondary },
-          vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-          fragmentShader: `
-            precision highp float;
-            varying vec2 vUv;
-            uniform float uProgress, uStrength;
-            uniform vec3 uColorPrimary, uColorSecondary;
-            float ringAt(float r, float p) {
-              if (p <= 0.0 || p >= 1.0) return 0.0;
-              float e = 1.0 - pow(1.0 - p, 2.4);              // fast out, slow settle
-              float rad = mix(0.64, 0.98, e);
-              float w = mix(0.030, 0.075, p);
-              float band = exp(-pow((r - rad) / w, 2.0));
-              float soft = exp(-pow((r - rad) / (w * 3.4), 2.0)) * 0.55;   // halo around the front
-              return (band * 1.35 + soft) * pow(1.0 - p, 1.05);
-            }
-            void main() {
-              float r = length(vUv - 0.5) * 2.0;
-              float a = ringAt(r, uProgress) + 0.42 * ringAt(r, uProgress - 0.14);
-              a *= smoothstep(1.0, 0.80, r) * uStrength;
-              vec3 col = mix(uColorPrimary, uColorSecondary, clamp(uProgress, 0.0, 1.0));
-              col = mix(col * 1.25, vec3(1.0), 0.40 * (1.0 - clamp(uProgress, 0.0, 1.0)));
-              gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
-            }`,
-          transparent: true,
-          depthWrite: false,
-          depthTest: false,
-          blending: THREE.AdditiveBlending
-        });
-        waveMesh = new THREE.Mesh(geo, waveMat);
-        waveMesh.renderOrder = -2;
-        waveMesh.visible = false;
-        scene.add(waveMesh);
-        disposables.push(geo, waveMat);
-      }
+      const FIT_HALF = 1.62;   // orb shell (r≈1.26) fills ~78% of the view width
 
       function buildNucleus() {
         const geo = new THREE.SphereGeometry(0.44, 24, 24);
@@ -1341,7 +1303,7 @@
       function fitEmbeddedZoom(snap) {
         if (!embedded) return;
         const aspect = Math.min(1.0, camera.aspect || 1.0);
-        const dist = Math.max(4.6, Math.min(8.6, (WAVE_HALF / Math.tan(THREE.MathUtils.degToRad(20))) / aspect));
+        const dist = Math.max(4.6, Math.min(8.6, (FIT_HALF / Math.tan(THREE.MathUtils.degToRad(20))) / aspect));
         zoomHomeLog = Math.log(dist);
         springs.logZoom.target = zoomHomeLog;
         if (snap) { springs.logZoom.value = zoomHomeLog; springs.logZoom.velocity = 0; }
@@ -1721,8 +1683,6 @@
       // =========================================================================
       let realTime = 0;
       let lastBeatIdx = -1;
-      let lightWaveT0 = -10;
-      let waveMat = null, waveMesh = null;
 
       function animate() {
         if (!isPageVisible) {
@@ -1792,18 +1752,10 @@
         const beatIdx = Math.floor(realTime - 0.06);
         if (beatIdx !== lastBeatIdx) {
           lastBeatIdx = beatIdx;
-          lightWaveT0 = realTime;
           if (state.radialEnergy < 0.45) {       // don't stomp a stronger user-triggered burst
             state.radialProgress = 0.0;
-            state.radialEnergy = 0.8;
+            state.radialEnergy = 1.0;
           }
-        }
-        const waveP = (realTime - lightWaveT0) / 1.15;
-        if (waveMat) {
-          waveMat.uniforms.uProgress.value = waveP;
-          waveMat.uniforms.uStrength.value = 0.85 + heartbeat * 0.25;
-          waveMesh.visible = waveP < 1.0;
-          waveMesh.position.y = orbGroup.position.y;
         }
 
         // Directional Tap Shockwave progression
@@ -1867,7 +1819,7 @@
         orbGroup.position.y = liftYVal * 0.12 + Math.sin(realTime * 1.2) * 0.015;
 
         const breathing = Math.sin(realTime * 1.3) * 0.010 + Math.sin(realTime * 0.55) * 0.008;
-        const totalScale = scaleVal + breathing + heartbeat * 0.042;
+        const totalScale = scaleVal + breathing + heartbeat * 0.055;
         orbGroup.scale.setScalar(totalScale);
 
         // Independent spring-damped gyroscopic lag on outer orbital rings
@@ -1894,7 +1846,7 @@
         nucleusMat.uniforms.uVortexSplit.value = state.currentVortexSplit;
         nucleusMat.uniforms.uAlertFlash.value = alertFlash;
         nucleusMat.uniforms.uCameraDist.value = state.cameraDist;
-        nucleusMesh.scale.setScalar(1.0 + state.audioBass * 0.22 + heartbeat * 0.20 - state.chargeLevel * 0.16);
+        nucleusMesh.scale.setScalar(1.0 + state.audioBass * 0.22 + heartbeat * 0.14 - state.chargeLevel * 0.16);
 
         // Update Plasma Mantle uniforms
         plasmaMat.uniforms.uPhasePlasma.value = state.phasePlasma;

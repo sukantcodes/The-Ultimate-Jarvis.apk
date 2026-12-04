@@ -20,6 +20,21 @@ jobs:
       with:
         packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
     - run: chmod +x gradlew && ./gradlew testDebugUnitTest assembleDebug --stacktrace
+      env: { LIVE_NET: '1' }
+    - if: always()
+      run: |
+        python3 - <<'PY'
+        import glob,re
+        import xml.etree.ElementTree as E
+        for f in glob.glob('app/build/test-results/testDebugUnitTest/*.xml'):
+            r=E.parse(f).getroot()
+            for c in r.iter('testcase'):
+                for x in c.findall('failure'):
+                    print('FAILED',c.get('classname'),c.get('name'),'::',(x.get('message') or '')[:600])
+            for o in r.iter('system-out'):
+                for l in (o.text or '').splitlines():
+                    if l.startswith('LIVE'): print(l[:900])
+        PY
     - uses: actions/upload-artifact@v4
       if: always()
       with:

@@ -448,8 +448,14 @@ class GlowProgressBarView @JvmOverloads constructor(context: Context, attrs: Att
     private var progressAnimator: ValueAnimator? = null
     private var sweepAnimator: ValueAnimator? = null
 
+    fun resetPercent() {
+        progressAnimator?.cancel()
+        shown = 0f
+        invalidate()
+    }
+
     fun setPercent(percent: Int) {
-        val target = percent.coerceIn(0, 100).toFloat()
+        val target = maxOf(percent.coerceIn(0, 100).toFloat(), shown)
         progressAnimator?.cancel()
         if (!GlassMotion.animationsOn(this)) {
             shown = target
@@ -775,6 +781,7 @@ class InlineActivityView @JvmOverloads constructor(context: Context, attrs: Attr
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
+    private var peakPercent = 0
     private val percentLabel = TextView(context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         typeface = com.jarvis.assistant.util.JarvisFonts.mono
@@ -922,7 +929,7 @@ class InlineActivityView @JvmOverloads constructor(context: Context, attrs: Attr
         val stage = CreationStages.of(activity)
         if (stage >= 0) {
             stages.visibility = View.VISIBLE
-            stages.show(stage, activity.failed, accent)
+            stages.show(stage, activity.failed || (activity.interrupted && stage < CreationStages.LABELS.size), accent)
         } else {
             stages.visibility = View.GONE
         }
@@ -951,11 +958,14 @@ class InlineActivityView @JvmOverloads constructor(context: Context, attrs: Attr
             ticker.visibility = GONE
         }
 
+        if (newTurn) { peakPercent = 0; bar.resetPercent() }
         if (activity.running && activity.percent >= 0) {
             progressBlock.visibility = VISIBLE
             bar.accent = accent
-            bar.setPercent(activity.percent)
-            percentLabel.text = "${activity.percent}%"
+            // The bar and the number only ever go up.
+            peakPercent = maxOf(peakPercent, activity.percent)
+            bar.setPercent(peakPercent)
+            percentLabel.text = "${peakPercent}%"
         } else {
             progressBlock.visibility = GONE
         }

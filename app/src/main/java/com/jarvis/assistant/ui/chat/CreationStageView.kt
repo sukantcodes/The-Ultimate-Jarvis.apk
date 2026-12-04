@@ -20,17 +20,23 @@ object CreationStages {
     private val checking = setOf("project_check", "terminal_run", "read_file", "read_document")
     private val delivering = setOf("preview_start", "port_forward_start")
 
-    /** The active stage index, LABELS.size when finished, or -1 when this turn is not creating anything. */
+    /**
+     * The active stage index, LABELS.size when finished and delivered, or -1 when this turn is not creating anything.
+     * The stage only ever moves forward: once checking or delivering has started it never goes back to creating, and a
+     * job that stopped part-way, failed or made no file is never shown as delivered.
+     */
     fun of(activity: TurnActivity): Int {
         val first = activity.steps.indexOfFirst { it.toolName in writing }
         if (first < 0) return -1
-        if (!activity.running && !activity.failed) return LABELS.size
         val after = activity.steps.drop(first)
-        return when {
-            after.last().toolName in delivering -> 3
-            after.last().toolName in checking -> 2
+        val reached = when {
+            after.any { it.toolName in delivering } -> 3
+            after.any { it.toolName in checking } -> 2
             else -> 1
         }
+        if (activity.running) return reached
+        val delivered = !activity.failed && !activity.interrupted && fileCount(activity) > 0 && after.lastOrNull()?.state != StepState.FAILED
+        return if (delivered) LABELS.size else reached
     }
 
     fun fileCount(activity: TurnActivity): Int =

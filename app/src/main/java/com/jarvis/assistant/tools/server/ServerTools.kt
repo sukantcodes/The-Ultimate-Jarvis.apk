@@ -8,6 +8,7 @@ import java.io.File
 /** Website tools shared by every provider. Previews are local to this device (127.0.0.1) and say so. */
 class ServerTools(val servers: ServerManager = ServerManager(), private val nodeAvailable: () -> Boolean = { false }) {
     fun all(): List<Tool> = listOf(Create(), Check(), PreviewStart(), PreviewStop(), PreviewStatus(), Snapshot(), Restore(), Export())
+    fun isNodeAvailable(): Boolean = nodeAvailable()
 
     private fun dir(args: JsonObject, ctx: ToolContext): File {
         val name = args.str("name") ?: throw IllegalArgumentException("name is required")
@@ -19,12 +20,13 @@ class ServerTools(val servers: ServerManager = ServerManager(), private val node
         catch (e: java.io.IOException) { ToolResult.Error(e.message ?: "File error") }
 
     inner class Create : Tool {
-        override val spec = ToolSpec("project_create", "Create a website project from a template (static, landing, app). Then edit its files with the file tools.",
+        override val spec = ToolSpec("project_create", "Create a website project from a template (static, landing, app, game, showcase_3d, product_viewer_3d). Then inspect or edit its modular files.",
             listOf(ToolParam("name", required = true), ToolParam("template", enumValues = ProjectScaffolder.Template.values().map { it.name.lowercase() }), ToolParam("title")), Risk.WRITE, "server")
         override suspend fun run(args: JsonObject, ctx: ToolContext) = guard {
             val d = dir(args, ctx)
             if (d.listFiles()?.isNotEmpty() == true) return@guard ToolResult.Error("The project ${d.name} already exists and is not empty.")
-            val t = ProjectScaffolder.Template.values().firstOrNull { it.name.equals(args.str("template") ?: "static", true) } ?: return@guard ToolResult.Error("Unknown template. Use static, landing or app.")
+            val t = ProjectScaffolder.Template.values().firstOrNull { it.name.equals(args.str("template") ?: "static", true) }
+                ?: return@guard ToolResult.Error("Unknown template. Use static, landing, app, game, showcase_3d or product_viewer_3d.")
             val files = ProjectScaffolder.create(d, t, args.str("title") ?: d.name)
             ToolResult.Ok("Created project \"${d.name}\" (${t.label}): ${files.joinToString()} in projects/${d.name}.")
         }

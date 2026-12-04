@@ -54,12 +54,173 @@ object ArtifactCardBinder {
         container.tag = sig
 
         container.removeAllViews()
-        val inflater = LayoutInflater.from(container.context)
-        for (artifact in artifacts) {
-            val view = inflater.inflate(R.layout.layout_file_artifact_card, container, false)
-            bindCardView(view, turnId, artifact, onNeedLegacyStoragePermission)
-            container.addView(view)
+        // One "Artifact" button per answer. The files Jarvis created are inside it, each one downloadable on its own.
+        container.addView(buildArtifactButton(container.context, turnId, artifacts, onNeedLegacyStoragePermission))
+    }
+
+    private fun buildArtifactButton(
+        ctx: Context,
+        turnId: String,
+        artifacts: List<ChatFileArtifact>,
+        onNeedLegacyStoragePermission: (() -> Unit)?
+    ): View {
+        val density = ctx.resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+        val accent = ThemeManager.getThemeAccentColor()
+        val row = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = LiquidPane.make(ctx, LiquidPane.Kind.INSET, 14f)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) }
+            isClickable = true
+            isFocusable = true
         }
+        val col = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        col.addView(TextView(ctx).apply {
+            text = "Artifact"
+            setTextColor(ChatThemeColors.textPrimary(ctx))
+            textSize = 14.5f
+            typeface = com.jarvis.assistant.util.JarvisFonts.bold
+        })
+        col.addView(TextView(ctx).apply {
+            text = if (artifacts.size == 1) artifacts[0].fileName else "${artifacts.size} files created by Jarvis"
+            setTextColor(ChatThemeColors.textSecondary(ctx))
+            textSize = 12f
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        row.addView(col)
+        row.addView(TextView(ctx).apply {
+            text = "Open"
+            setTextColor(accent)
+            textSize = 12.5f
+            typeface = com.jarvis.assistant.util.JarvisFonts.bold
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = badgeBg(ctx, accent, 34)
+        })
+        LiquidMotion.pressFeel(row)
+        row.setOnClickListener { showArtifactSheet(ctx, turnId, artifacts, onNeedLegacyStoragePermission) }
+        return row
+    }
+
+    private fun showArtifactSheet(
+        ctx: Context,
+        turnId: String,
+        artifacts: List<ChatFileArtifact>,
+        onNeedLegacyStoragePermission: (() -> Unit)?
+    ) {
+        val density = ctx.resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+        val dialog = com.google.android.material.bottomsheet.BottomSheetDialog(ctx)
+        val list = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        val root = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(20), dp(16), dp(20))
+        }
+        root.addView(TextView(ctx).apply {
+            text = "Artifact • ${artifacts.size} file(s)"
+            setTextColor(ChatThemeColors.textPrimary(ctx))
+            textSize = 17f
+            typeface = com.jarvis.assistant.util.JarvisFonts.bold
+            setPadding(dp(4), 0, 0, dp(10))
+        })
+        val inflater = LayoutInflater.from(ctx)
+        for (artifact in artifacts) {
+            val view = inflater.inflate(R.layout.layout_file_artifact_card, list, false)
+            bindCardView(view, turnId, artifact, onNeedLegacyStoragePermission)
+            list.addView(view)
+        }
+        root.addView(android.widget.ScrollView(ctx).apply { addView(list) })
+        dialog.setContentView(root)
+        ChatThemeColors.applyBottomSheetSurface(dialog, root)
+        dialog.show()
+    }
+
+    private fun buildBatchZipBanner(
+        ctx: Context,
+        artifacts: List<ChatFileArtifact>,
+        onNeedLegacyStoragePermission: (() -> Unit)?
+    ): View {
+        val density = ctx.resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+        val accent = ThemeManager.getThemeAccentColor()
+        val success = ThemeManager.getThemeSuccessColor()
+        val textPrimary = ChatThemeColors.textPrimary(ctx)
+        val textSecondary = ChatThemeColors.textSecondary(ctx)
+        val validCount = artifacts.count { File(it.internalPath).let { f -> f.isFile && f.length() > 0 } }
+
+        val row = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = LiquidPane.make(ctx, LiquidPane.Kind.INSET, 14f)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) }
+        }
+        val labelCol = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        labelCol.addView(TextView(ctx).apply {
+            text = "Collection • ${artifacts.size} artifact(s)"
+            setTextColor(textPrimary)
+            textSize = 13.5f
+            typeface = com.jarvis.assistant.util.JarvisFonts.bold
+        })
+        labelCol.addView(TextView(ctx).apply {
+            text = "$validCount ready on device • Package all into ZIP"
+            setTextColor(textSecondary)
+            textSize = 11.5f
+        })
+        row.addView(labelCol)
+
+        val zipBtn = TextView(ctx).apply {
+            text = "Download All ZIP"
+            gravity = android.view.Gravity.CENTER
+            minWidth = dp(48)
+            minHeight = dp(44)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            textSize = 12f
+            typeface = com.jarvis.assistant.util.JarvisFonts.bold
+            setTextColor(accent)
+            background = badgeBg(ctx, accent, 34)
+            isEnabled = validCount > 0
+            alpha = if (validCount > 0) 1f else 0.5f
+        }
+        LiquidMotion.pressFeel(zipBtn)
+        zipBtn.setOnClickListener {
+            zipBtn.isEnabled = false
+            zipBtn.text = "Zipping…"
+            scope.launch {
+                val res = ArtifactDownloader.saveBatchAsZipToDownloads(ctx, "jarvis_collection_${System.currentTimeMillis() / 1000}", artifacts)
+                when (res) {
+                    is ArtifactDownloader.Outcome.Saved -> {
+                        zipBtn.text = "ZIP Saved ✓"
+                        zipBtn.setTextColor(success)
+                        zipBtn.background = badgeBg(ctx, success, 34)
+                        zipBtn.isEnabled = true
+                        Toast.makeText(ctx, "Saved ${res.displayLocation}", Toast.LENGTH_SHORT).show()
+                    }
+                    is ArtifactDownloader.Outcome.Failed -> {
+                        zipBtn.text = "Download All ZIP"
+                        zipBtn.isEnabled = true
+                        if (res.needsLegacyStoragePermission) onNeedLegacyStoragePermission?.invoke()
+                        Toast.makeText(ctx, res.reason, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+        row.addView(zipBtn)
+        return row
     }
 
     private fun bindCardView(

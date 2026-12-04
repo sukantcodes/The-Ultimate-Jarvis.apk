@@ -28,7 +28,7 @@ object ImageGenProtocol {
     const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta/"
 
     /** Tried in this order when the model list can not be read. Newest-looking first; discovery replaces these. */
-    val FALLBACK_MODELS = listOf("gemini-3-pro-image", "gemini-3.1-flash-image", "gemini-2.5-flash-image")
+    val FALLBACK_MODELS = listOf("gemini-3.1-flash-image", "gemini-2.5-flash-image", "gemini-3-pro-image")
 
     val ASPECT_RATIOS = listOf("1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9")
     val SIZES = listOf("1K", "2K", "4K")
@@ -124,9 +124,9 @@ object ImageGenProtocol {
         return found
     }
 
-    /** Orders discovered models: stable names before previews and experiments, higher quality tiers first. */
+    /** Orders discovered models: stable names before previews and experiments, fast Flash models (which have quota more often) before Pro. */
     fun rank(models: List<String>): List<String> = models.distinct().sortedWith(
-        compareBy<String>({ if (it.contains("preview") || it.contains("exp")) 1 else 0 }, { if (it.contains("lite")) 1 else 0 }, { if (it.contains("pro")) 0 else 1 })
+        compareBy<String>({ if (it.contains("preview") || it.contains("exp")) 1 else 0 }, { if (it.contains("lite")) 1 else 0 }, { if (it.contains("pro")) 1 else 0 })
     )
 
     /** Picks a MIME type from a file name. */

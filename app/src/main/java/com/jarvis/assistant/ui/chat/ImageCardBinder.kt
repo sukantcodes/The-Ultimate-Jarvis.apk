@@ -44,7 +44,71 @@ object ImageCardBinder {
         if (container.tag == signature) return
         container.tag = signature
         container.removeAllViews()
-        for (ref in refs) container.addView(card(container.context, ref, onOpen, onEdit))
+        if (refs.size == 1) container.addView(card(container.context, refs[0], onOpen, onEdit))
+        else grid(container, refs, onOpen)
+    }
+
+    /** Several pictures: a two-column gallery. Tap opens one; every tile saves; one button saves them all. */
+    private fun grid(container: LinearLayout, refs: List<ChatImageRef>, onOpen: (ChatImageRef) -> Unit) {
+        val context = container.context
+        val d = context.resources.displayMetrics.density
+        fun dp(v: Float) = (v * d).toInt()
+        val accent = ChatThemeColors.accent(context)
+        fun label(value: String, onClick: () -> Unit) = TextView(context).apply {
+            text = value
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTypeface(com.jarvis.assistant.util.JarvisFonts.bold, Typeface.BOLD)
+            setTextColor(accent)
+            gravity = Gravity.CENTER
+            minHeight = dp(44f)
+            minimumWidth = dp(44f)
+            background = LiquidPane.make(context, LiquidPane.Kind.INSET, 14f)
+            isClickable = true
+            isFocusable = true
+            LiquidMotion.pressFeel(this)
+            setOnClickListener { onClick() }
+        }
+        fun save(files: List<File>) {
+            val app = context.applicationContext
+            loader.execute {
+                val saved = files.count { ImageExporter.saveToGallery(app, it) != null }
+                container.post { Toast.makeText(app, "Saved $saved of ${files.size} to Pictures/JARVIS", Toast.LENGTH_SHORT).show() }
+            }
+        }
+        refs.chunked(2).forEach { pair ->
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8f) }
+            }
+            for (i in 0..1) {
+                val cell = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i == 0) marginEnd = dp(8f) }
+                }
+                pair.getOrNull(i)?.let { ref ->
+                    val image = ImageView(context).apply {
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(136f))
+                        background = LiquidPane.make(context, LiquidPane.Kind.INSET, 14f)
+                        contentDescription = ref.caption.ifBlank { "Picture" }
+                        clipToOutline = true
+                        outlineProvider = object : ViewOutlineProvider() {
+                            override fun getOutline(view: View, outline: Outline) { outline.setRoundRect(0, 0, view.width, view.height, 14f * d) }
+                        }
+                        tag = ref.path
+                        LiquidMotion.pressFeel(this)
+                        setOnClickListener { onOpen(ref) }
+                    }
+                    cell.addView(image)
+                    load(image, ref.path, context.resources.displayMetrics.widthPixels.coerceAtMost(1400) / 2)
+                    cell.addView(label("⬇  Save") { save(listOf(File(ref.path))) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4f) })
+                }
+                row.addView(cell)
+            }
+            container.addView(row)
+        }
+        container.addView(label("⬇  Save all ${refs.size} pictures") { save(refs.map { File(it.path) }) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10f) })
     }
 
     private fun card(context: Context, ref: ChatImageRef, onOpen: (ChatImageRef) -> Unit, onEdit: (ChatImageRef) -> Unit): View {
