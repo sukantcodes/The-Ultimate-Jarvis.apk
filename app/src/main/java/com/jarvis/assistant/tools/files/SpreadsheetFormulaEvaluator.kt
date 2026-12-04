@@ -14,6 +14,81 @@ object SpreadsheetFormulaEvaluator {
 
     data class EvalResult(val value: Double?, val textValue: String, val isNumeric: Boolean)
 
+    /**
+     * Parses CSV or TSV spreadsheet rows while preserving commas inside `=...(...)` formulas
+     * (e.g. `=IF(C2>B2,1,0)`, `=ROUND(3.14159,2)`) even when the caller omits outer CSV quotes.
+     */
+    fun parseSpreadsheetRows(csvOrTsv: String, maxRows: Int = 25_000): List<List<String>> {
+        val text = csvOrTsv.replace("\r\n", "\n").replace('\r', '\n').trimEnd('\n')
+        if (text.isBlank()) return emptyList()
+        val delim = if (text.lineSequence().firstOrNull()?.contains('\t') == true) '\t' else ','
+
+        val rows = ArrayList<List<String>>()
+        var row = ArrayList<String>()
+        val cell = StringBuilder()
+        var inCsvQuote = false
+        var inFormulaCell = false
+        var parenDepth = 0
+        var inFormulaQuote = false
+        var i = 0
+
+        fun finishCell() {
+            row += cell.toString()
+            cell.setLength(0)
+            inFormulaCell = false
+            parenDepth = 0
+            inFormulaQuote = false
+        }
+
+        while (i < text.length && rows.size < maxRows) {
+            val ch = text[i]
+            when {
+                inCsvQuote -> {
+                    if (ch == '"') {
+                        if (i + 1 < text.length && text[i + 1] == '"') {
+                            cell.append('"')
+                            i += 2
+                            continue
+                        } else {
+                            inCsvQuote = false
+                        }
+                    } else {
+                        cell.append(ch)
+                    }
+                }
+                cell.isEmpty() && ch == '"' -> {
+                    inCsvQuote = true
+                }
+                ch == delim && parenDepth == 0 && !inFormulaQuote -> {
+                    finishCell()
+                }
+                ch == '\n' && parenDepth == 0 && !inFormulaQuote -> {
+                    finishCell()
+                    rows += row
+                    row = ArrayList()
+                }
+                else -> {
+                    if (!inFormulaCell && ch == '=' && cell.all { it.isWhitespace() }) {
+                        inFormulaCell = true
+                    } else if (inFormulaCell) {
+                        when (ch) {
+                            '"' -> inFormulaQuote = !inFormulaQuote
+                            '(' -> if (!inFormulaQuote) parenDepth++
+                            ')' -> if (!inFormulaQuote && parenDepth > 0) parenDepth--
+                        }
+                    }
+                    cell.append(ch)
+                }
+            }
+            i++
+        }
+        if (cell.isNotEmpty() || row.isNotEmpty()) {
+            finishCell()
+            rows += row
+        }
+        return rows
+    }
+
     fun evaluateAll(rawRows: List<List<String>>): Array<Array<EvalResult>> {
         val rowCount = rawRows.size
         val colCount = rawRows.maxOfOrNull { it.size } ?: 0

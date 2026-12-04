@@ -83,7 +83,7 @@ class DocumentGenerator(private val extractor: DocumentExtractor = DocumentExtra
     fun docx(content: String): ByteArray = zipOf(OfficeDesigner.docx(content))
 
     fun xlsx(csv: String): ByteArray {
-        val (rows, _) = Text.parseCsv(csv, if (csv.lineSequence().firstOrNull()?.contains('\t') == true) '\t' else ',', 1_000_000)
+        val rows = SpreadsheetFormulaEvaluator.parseSpreadsheetRows(csv)
         return zipOf(OfficeDesigner.xlsx(rows))
     }
 

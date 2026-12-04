@@ -119,8 +119,7 @@ object OpenDocumentCodec {
     }
 
     fun buildOds(csvOrTsv: String): ByteArray {
-        val delim = if (csvOrTsv.lineSequence().firstOrNull()?.contains('\t') == true) '\t' else ','
-        val (rawRows, _) = Text.parseCsv(csvOrTsv, delim, 200_000)
+        val rawRows = SpreadsheetFormulaEvaluator.parseSpreadsheetRows(csvOrTsv)
         val evaluated = SpreadsheetFormulaEvaluator.evaluateAll(rawRows)
         val maxCols = rawRows.maxOfOrNull { it.size } ?: 1
 
