@@ -120,7 +120,7 @@ object LocalTaskIntelligence {
             timeoutMs = timeoutMs,
             maxToolCalls = maxToolCalls,
             stallMs = stallMs,
-            directive = composeAgenticDirective(tier, mode, lenses, workdir)
+            directive = composeAgenticDirective(tier, mode, lenses, workdir, lowerPrompt = t)
         )
     }
 
@@ -166,7 +166,8 @@ object LocalTaskIntelligence {
         tier: TaskTier,
         mode: ChatWorkMode,
         lenses: Set<DomainLens>,
-        workdir: String?
+        workdir: String?,
+        lowerPrompt: String = ""
     ): String = buildString {
         append("\n\n[JARVIS LOCAL INTELLIGENCE ENGINE — RULES & ADVICE]")
         if (!workdir.isNullOrBlank()) {
@@ -199,7 +200,7 @@ object LocalTaskIntelligence {
             append("\n\nWeb & UI Craft Advice:")
             append("\n- Build inside workspace projects/<project-name>/ using project_create or write_file directly.")
             val is3DOrmodular = listOf("3d", "three", "webgl", "webgpu", "r3f", "shader", "glb", "gltf", "react", "vite", "gsap", "modular")
-                .any { userText.lowercase().contains(it) }
+                .any { lowerPrompt.contains(it) }
             if (tier == TaskTier.SIMPLE && !is3DOrmodular) {
                 append("\n- For lightweight single-screen utilities, you may use project_create or write a clean project inside projects/<project-name>/ (modular files or clean inline modules—always pick what stays maintainable).")
             } else {
