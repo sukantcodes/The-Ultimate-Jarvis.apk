@@ -41,14 +41,13 @@ object AssetDiscoveryTools {
         }
 
         private fun fetchSync(url: String, maxBytes: Long): Result<HttpPayload> {
-            return try {
+            try {
                 var current = URL(url)
-                if (!current.protocol.equals("https", true)) {
-                    val isLocal = allowHttpLocalhostOnly && current.protocol.equals("http", true) && current.host in setOf("127.0.0.1", "localhost")
-                    if (!isLocal) return Result.failure(SecurityException("Blocked non-HTTPS asset URL"))
-                }
-                var hops = 0
-                while (true) {
+                for (hop in 0..4) {
+                    if (!current.protocol.equals("https", true)) {
+                        val isLocal = allowHttpLocalhostOnly && current.protocol.equals("http", true) && current.host in setOf("127.0.0.1", "localhost")
+                        if (!isLocal) return Result.failure<HttpPayload>(SecurityException("Blocked non-HTTPS asset URL"))
+                    }
                     val conn = (current.openConnection() as HttpURLConnection).apply {
                         instanceFollowRedirects = false
                         connectTimeout = connectTimeoutMs
@@ -59,13 +58,13 @@ object AssetDiscoveryTools {
                     try {
                         val code = conn.responseCode
                         if (code in intArrayOf(301, 302, 303, 307, 308)) {
-                            if (++hops > 4) return Result.failure(IllegalStateException("Too many redirects"))
-                            val loc = conn.getHeaderField("Location") ?: return Result.failure(IllegalStateException("Missing redirect Location"))
+                            val loc = conn.getHeaderField("Location")
+                                ?: return Result.failure<HttpPayload>(IllegalStateException("Missing redirect Location"))
                             current = URL(current, loc)
                             continue
                         }
                         if (code !in 200..299) {
-                            return Result.failure(IllegalStateException("HTTP $code fetching $url"))
+                            return Result.failure<HttpPayload>(IllegalStateException("HTTP $code fetching $url"))
                         }
                         val stream = conn.inputStream
                         val buf = ByteArray(8192)
@@ -75,7 +74,9 @@ object AssetDiscoveryTools {
                             val n = stream.read(buf)
                             if (n < 0) break
                             total += n
-                            if (total > maxBytes) return Result.failure(IllegalStateException("Asset exceeds ${maxBytes / (1024 * 1024)} MB cap"))
+                            if (total > maxBytes) {
+                                return Result.failure<HttpPayload>(IllegalStateException("Asset exceeds ${maxBytes / (1024 * 1024)} MB cap"))
+                            }
                             out.write(buf, 0, n)
                         }
                         return Result.success(HttpPayload(out.toByteArray(), conn.contentType.orEmpty()))
@@ -83,8 +84,9 @@ object AssetDiscoveryTools {
                         conn.disconnect()
                     }
                 }
+                return Result.failure<HttpPayload>(IllegalStateException("Too many redirects"))
             } catch (t: Throwable) {
-                Result.failure(t)
+                return Result.failure<HttpPayload>(t)
             }
         }
     }
