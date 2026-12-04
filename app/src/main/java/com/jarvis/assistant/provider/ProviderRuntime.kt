@@ -126,7 +126,15 @@ object ProviderRuntime {
         coordinator.flushStagedToChatTurn(turnId, userText, answerText)
 
         val extras = ArrayList<com.jarvis.assistant.artifacts.ChatFileArtifact>()
+        // Only the files made in this job are delivered: no bundled zip of the whole project, no old or generated folders.
+        val wantsArchive = Regex("(?i)\\b(zip|archive|compress|export)\\b").containsMatchIn(userText)
+        fun notDeliverable(path: String): Boolean {
+            val p = path.replace('\\', '/')
+            if (!wantsArchive && p.endsWith(".zip", ignoreCase = true)) return true
+            return p.contains("/node_modules/") || p.contains("/.git/") || p.contains("/exports/") || p.contains("/snapshots/") || p.contains("/build/")
+        }
         for (tArt in toolArtifacts) {
+            if (notDeliverable(tArt.path)) continue
             if (tArt.mime.startsWith("image/", ignoreCase = true)) continue
             val f = java.io.File(tArt.path)
             val prepared = registry.prepareArtifactForTurn(
@@ -154,6 +162,7 @@ object ProviderRuntime {
                 additionalAllowedDirs = listOf(registry.artifactsDir())
             )
             for (file in detected) {
+                if (notDeliverable(file.absolutePath)) continue
                 if (extras.any { it.internalPath == file.absolutePath }) continue
                 val prepared = registry.prepareArtifactForTurn(
                     sourceFile = file,
