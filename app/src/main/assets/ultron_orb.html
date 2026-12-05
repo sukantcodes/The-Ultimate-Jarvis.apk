@@ -397,9 +397,9 @@
       const CORES = navigator.hardwareConcurrency || 4;
       const IS_MOBILE = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
       const QUALITY_TIERS = {
-        lite:     { particles: 2400, sparks: 100, maxDpr: 1.25, antialias: false, sizeBoost: 1.42, clearcoat: 0.0 },
-        balanced: { particles: 3400, sparks: 150, maxDpr: 1.50, antialias: true,  sizeBoost: 1.22, clearcoat: 0.0 },
-        high:     { particles: 5200, sparks: 220, maxDpr: 1.85, antialias: true,  sizeBoost: 1.05, clearcoat: 1.0 }
+        lite:     { particles: 1800, sparks: 80,  maxDpr: 1.0,  antialias: true,  sizeBoost: 1.60, clearcoat: 0.0 },
+        balanced: { particles: 2600, sparks: 120, maxDpr: 1.15, antialias: true,  sizeBoost: 1.38, clearcoat: 0.0 },
+        high:     { particles: 4600, sparks: 200, maxDpr: 1.60, antialias: true,  sizeBoost: 1.10, clearcoat: 1.0 }
       };
       // Phones are never 'high': 8-core phones report big memory but their GPUs can't afford it.
       const tierKey = IS_MOBILE ? ((CORES <= 6 || MEM <= 4) ? 'lite' : 'balanced') : (MEM >= 6 && CORES >= 8 ? 'high' : 'balanced');
@@ -411,7 +411,7 @@
       const LOG_ZOOM_MIN = Math.log(ZOOM_MIN);
       const LOG_ZOOM_DEFAULT = Math.log(ZOOM_DEFAULT);
       const LOG_ZOOM_MAX = Math.log(ZOOM_MAX);
-      const FIT_HALF = 1.66; // Outer gimbal halo (r=1.42 + nodes) fits portrait & landscape phones cleanly
+      const FIT_HALF = 1.52; // Outer gimbal halo (r=1.42 + nodes) fits portrait & landscape phones cleanly
 
       const THEMES = {
         crimson: { primary: '#ff3b4e', secondary: '#ff9538' },
@@ -1332,7 +1332,7 @@
         studioEnvTex = createStudioEnvironment(renderer);
         scene.environment = studioEnvTex;
 
-        camera = new THREE.PerspectiveCamera(40, width / height, 0.02, 50.0);
+        camera = new THREE.PerspectiveCamera(46, width / height, 0.02, 50.0);
         camera.position.set(0, 0, ZOOM_DEFAULT);
         lastW = width; lastH = height; lastDpr = dpr;
         fitEmbeddedZoom(true);
@@ -2014,7 +2014,7 @@
       function fitEmbeddedZoom(snap) {
         if (!embedded) return;
         const aspect = Math.min(1.0, camera.aspect || 1.0);
-        const dist = Math.max(4.65, Math.min(8.8, (FIT_HALF / Math.tan(THREE.MathUtils.degToRad(20))) / aspect));
+        const dist = Math.max(4.65, Math.min(8.8, (FIT_HALF / Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5))) / aspect));
         zoomHomeLog = Math.log(dist);
         springs.logZoom.target = zoomHomeLog;
         if (snap) { springs.logZoom.value = zoomHomeLog; springs.logZoom.velocity = 0; }
@@ -2397,6 +2397,13 @@
       let lastBeatIdx = -1;
       const tmpCamPos = new THREE.Vector3();
 
+      let tiltX = 0, tiltY = 0, tiltTargetX = 0, tiltTargetY = 0;
+      window.addEventListener('deviceorientation', (e) => {
+        if (e.gamma == null || e.beta == null) return;
+        tiltTargetX = Math.max(-1, Math.min(1, e.gamma / 40)) * 0.30;
+        tiltTargetY = Math.max(-1, Math.min(1, (e.beta - 55) / 40)) * -0.22;
+      }, { passive: true });
+
       function animate() {
         if (!isPageVisible || !renderer) {
           animFrameId = null;
@@ -2431,7 +2438,15 @@
         // Step critically damped springs
         const currentLogZoom = springs.logZoom.step(dt);
         state.cameraDist = Math.exp(currentLogZoom);
-        camera.position.z = state.cameraDist;
+        // Camera parallax: slow idle orbit + phone tilt, so plates, rings and particles shift against each
+        // other and the orb reads as a real object with depth (not a flat sprite).
+        tiltX += (tiltTargetX - tiltX) * (1.0 - Math.exp(-dt * 5.0));
+        tiltY += (tiltTargetY - tiltY) * (1.0 - Math.exp(-dt * 5.0));
+        const camAz = Math.sin(realTime * 0.42) * 0.085 + tiltX;
+        const camEl = Math.cos(realTime * 0.31) * 0.055 + tiltY;
+        const cd = state.cameraDist;
+        camera.position.set(Math.sin(camAz) * Math.cos(camEl) * cd, Math.sin(camEl) * cd, Math.cos(camAz) * Math.cos(camEl) * cd);
+        camera.lookAt(0, 0, 0);
         updateZoomReadout(state.cameraDist);
 
         springs.assemble.step(dt);
