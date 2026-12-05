@@ -67,10 +67,17 @@ class UltronOrbAssetTest {
         for (token in listOf("PMREMGenerator", "MeshPhysicalMaterial", "ACESFilmicToneMapping", "InstancedMesh", "ExtrudeGeometry", "TubeGeometry")) {
             assertTrue("Missing 3D feature $token", html.contains(token))
         }
-        // Adreno/Mali WebGL1 safety: no custom precision overrides, no dFdx/dFdy derivatives, no bumpMap derivative chunk
+        // Adreno/Mali WebGL1 safety: verify actual GLSL shader strings (not comments) avoid precision/derivatives
         val script = html.substringAfter("<script>").substringBefore("</script>")
-        assertFalse("Shaders must not use dFdx/dFdy derivatives", Regex("\\b(dFdx|dFdy|fwidth)\\b").containsMatchIn(script))
-        assertFalse("Shaders must not inject duplicate precision headers", Regex("\\bprecision\\s+(lowp|mediump|highp)\\b").containsMatchIn(script))
+        val shaderStrings = Regex("const\\s+\\w*(Vertex|Fragment)Shader\\s*=\\s*`([\\s\\S]*?)`")
+            .findAll(script)
+            .map { it.groupValues[2] }
+            .toList()
+        assertTrue("Expected custom GLSL shaders", shaderStrings.size >= 10)
+        for (shader in shaderStrings) {
+            assertFalse("Shaders must not use dFdx/dFdy derivatives", Regex("\\b(dFdx|dFdy|fwidth)\\b").containsMatchIn(shader))
+            assertFalse("Shaders must not inject duplicate precision headers", Regex("\\bprecision\\s+(lowp|mediump|highp)\\b").containsMatchIn(shader))
+        }
         assertFalse("Materials must avoid bumpMap derivatives on instanced meshes", script.contains("bumpMap"))
     }
 }
