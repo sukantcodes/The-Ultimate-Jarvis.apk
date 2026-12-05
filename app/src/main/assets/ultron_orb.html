@@ -397,11 +397,12 @@
       const CORES = navigator.hardwareConcurrency || 4;
       const IS_MOBILE = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
       const QUALITY_TIERS = {
-        lite:     { particles: 3200, sparks: 140, maxDpr: 1.25, antialias: false, sizeBoost: 1.28 },
-        balanced: { particles: 4800, sparks: 210, maxDpr: 1.50, antialias: true,  sizeBoost: 1.12 },
-        high:     { particles: 6400, sparks: 280, maxDpr: 1.85, antialias: true,  sizeBoost: 1.00 }
+        lite:     { particles: 2400, sparks: 100, maxDpr: 1.25, antialias: false, sizeBoost: 1.42, clearcoat: 0.0 },
+        balanced: { particles: 3400, sparks: 150, maxDpr: 1.50, antialias: true,  sizeBoost: 1.22, clearcoat: 0.0 },
+        high:     { particles: 5200, sparks: 220, maxDpr: 1.85, antialias: true,  sizeBoost: 1.05, clearcoat: 1.0 }
       };
-      const tierKey = (IS_MOBILE && CORES <= 4) ? 'lite' : (MEM >= 6 && CORES >= 8 ? 'high' : 'balanced');
+      // Phones are never 'high': 8-core phones report big memory but their GPUs can't afford it.
+      const tierKey = IS_MOBILE ? ((CORES <= 6 || MEM <= 4) ? 'lite' : 'balanced') : (MEM >= 6 && CORES >= 8 ? 'high' : 'balanced');
       const TIER = QUALITY_TIERS[tierKey];
 
       const ZOOM_MIN = 0.14;
@@ -1060,7 +1061,7 @@
           envScene.background = new THREE.Color(0x060a14);
 
           const envGeo1 = new THREE.PlaneGeometry(14, 14);
-          const envMat1 = new THREE.MeshBasicMaterial({ color: 0xf4f8ff, side: THREE.DoubleSide });
+          const envMat1 = new THREE.MeshBasicMaterial({ color: 0x5a6a8c, side: THREE.DoubleSide });
           const topPanel = new THREE.Mesh(envGeo1, envMat1);
           topPanel.position.set(0, 9, 3);
           topPanel.lookAt(0, 0, 0);
@@ -1324,7 +1325,7 @@
         renderer.setClearColor(0x000000, 0);
         renderer.outputEncoding = THREE.sRGBEncoding;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.18;
+        renderer.toneMappingExposure = 1.0;
         container.appendChild(renderer.domElement);
 
         scene = new THREE.Scene();
@@ -1343,10 +1344,10 @@
         });
 
         // 3-Point Sculptural Lighting + Internal Core Point Light
-        hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x0f172a, 0.72);
+        hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x0f172a, 0.42);
         scene.add(hemiLight);
 
-        keyLight = new THREE.DirectionalLight(0xffffff, 2.35);
+        keyLight = new THREE.DirectionalLight(0xffffff, 1.75);
         keyLight.position.set(-3.5, 4.6, 5.2);
         scene.add(keyLight);
 
@@ -1570,22 +1571,22 @@
       }
 
       function buildArmorShell() {
-        const maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy() || 1);
+        const maxAniso = Math.min(2, renderer.capabilities.getMaxAnisotropy() || 1);
         const { roughMap, emissiveMap } = createArmorMaps(maxAniso);
         const plateGeo = buildArmorPlateGeometry();
 
         armorMat = new THREE.MeshPhysicalMaterial({
           color: 0xffffff,
-          metalness: 0.90,
-          roughness: 0.22,
-          clearcoat: 0.90,
+          metalness: 0.96,
+          roughness: 0.30,
+          clearcoat: 0.90 * TIER.clearcoat,
           clearcoatRoughness: 0.12,
           envMap: studioEnvTex,
-          envMapIntensity: 1.85,
+          envMapIntensity: 1.0,
           roughnessMap: roughMap,
           emissive: state.primaryColor.clone(),
           emissiveMap: emissiveMap,
-          emissiveIntensity: 1.20
+          emissiveIntensity: 1.75
         });
 
         // 5 Geodesic Latitude Bands = 38 interlocking sculpted Ultron plates
@@ -1603,10 +1604,10 @@
 
         // Gunmetal-titanium F0 specular reflectance values so studio reflections gleam over dark shadow troughs
         const cPalette = [
-          new THREE.Color(0x5b677d),
-          new THREE.Color(0x6c7a94),
-          new THREE.Color(0x4f5a70),
-          new THREE.Color(0x7987a1)
+          new THREE.Color(0x2a3345),
+          new THREE.Color(0x343f55),
+          new THREE.Color(0x232b3b),
+          new THREE.Color(0x3d4962)
         ];
 
         let idx = 0;
@@ -1646,9 +1647,9 @@
           color: 0x6a7892,
           metalness: 0.92,
           roughness: 0.20,
-          clearcoat: 0.92,
+          clearcoat: 0.92 * TIER.clearcoat,
           envMap: studioEnvTex,
-          envMapIntensity: 1.9
+          envMapIntensity: 1.1
         });
         [1, -1].forEach((sign) => {
           const cg = new THREE.Group();
@@ -1711,10 +1712,10 @@
           color: 0x64728c,
           metalness: 0.92,
           roughness: 0.20,
-          clearcoat: 0.92,
+          clearcoat: 0.92 * TIER.clearcoat,
           clearcoatRoughness: 0.11,
           envMap: studioEnvTex,
-          envMapIntensity: 1.9
+          envMapIntensity: 1.1
         });
         const crystalMat = new THREE.MeshPhysicalMaterial({
           color: 0xffffff,
@@ -1722,7 +1723,7 @@
           emissiveIntensity: 1.35,
           metalness: 0.2,
           roughness: 0.1,
-          clearcoat: 1.0,
+          clearcoat: 1.0 * TIER.clearcoat,
           envMap: studioEnvTex
         });
         disposables.push(gimbalMetalMat, crystalMat);
@@ -2722,8 +2723,8 @@
         state.lightMode = next;
         sharedLightMode.value = next ? 1.0 : 0.0;
         blendMats.forEach((m) => applyBlendModeToMat(m, next));
-        if (hemiLight) hemiLight.intensity = next ? 0.96 : 0.72;
-        if (keyLight) keyLight.intensity = next ? 2.60 : 2.35;
+        if (hemiLight) hemiLight.intensity = next ? 0.62 : 0.42;
+        if (keyLight) keyLight.intensity = next ? 2.0 : 1.75;
       }
 
       function applyHueShiftIfNeeded() {
