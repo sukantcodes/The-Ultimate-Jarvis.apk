@@ -372,8 +372,10 @@ class HomeFragment : Fragment() {
                 wantsAurora -> "file:///android_asset/aurora_orb.html?hud=0&state=idle"
                 wantsCrystal -> "file:///android_asset/crystal_orb.html"
                 wantsUltron -> {
-                    val (uc1, uc2) = ultronColors(pendingThemeKey ?: preferences.appTheme)
-                    "file:///android_asset/ultron_orb.html?webview=1&transparent=1&hud=0&c1=" + android.net.Uri.encode(uc1) + "&c2=" + android.net.Uri.encode(uc2)
+                    val themeKey = pendingThemeKey ?: preferences.appTheme
+                    val (uc1, uc2) = ultronColors(themeKey)
+                    val isLight = com.jarvis.assistant.util.ThemeManager.getOrbThemeSpec(themeKey).first
+                    "file:///android_asset/ultron_orb.html?webview=1&transparent=1&hud=0&light=${if (isLight) 1 else 0}&c1=" + android.net.Uri.encode(uc1) + "&c2=" + android.net.Uri.encode(uc2)
                 }
                 wantsAlpha -> "file:///android_asset/alpha_orb.html?webview=1&transparent=1&skipIntro=1"
                 // "first=1" starts on the amoeba so the greeting can be played the moment Home is really on screen.
@@ -407,9 +409,14 @@ class HomeFragment : Fragment() {
         // behind it would double the glow and not match its shape.
         binding.orbHaloRing.alpha = if (style == "eleptical_orb" || style == "alpha_orb" || style == "crystal_orb" || style == "ultron_orb") 0f else (glow / 1.5f).coerceIn(0f, 1f)
         if (isPageLoaded) {
+            val speed = preferences.orbSpeed.takeIf { it.isFinite() }?.coerceIn(0.25f, 3f) ?: 1f
+            val hue = preferences.orbHue.takeIf { it.isFinite() }?.coerceIn(-1f, 360f) ?: -1f
             activity?.runOnUiThread {
                 if (_binding != null) {
-                    binding.orbWebView.evaluateJavascript("window.JarvisOrb && window.JarvisOrb.setGlow && window.JarvisOrb.setGlow($glow);", null)
+                    binding.orbWebView.evaluateJavascript(
+                        "if(window.JarvisOrb){window.JarvisOrb.setGlow&&window.JarvisOrb.setGlow($glow);window.JarvisOrb.setSpeed&&window.JarvisOrb.setSpeed($speed);window.JarvisOrb.setHue&&window.JarvisOrb.setHue($hue);}",
+                        null
+                    )
                 }
             }
         }
