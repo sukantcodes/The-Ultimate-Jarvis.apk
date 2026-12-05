@@ -20,7 +20,7 @@ internal object RichText {
     private val numbered = Regex("^\\s*(\\d{1,3})[.)]\\s+(.*)")
     private val separator = Regex("^\\s*\\|?[\\s:|-]*-{2,}[\\s:|-]*\\|?\\s*$")
 
-    val picture = Regex("^!\\[([^\\]]*)]\\((.+)\\)\\s*$")
+    val picture = Regex("^!\\[([^\\]]*)\\]\\((.+)\\)\\s*$")
 
     /** Removes inline markdown marks, keeping the words. */
     fun plain(s: String): String = s

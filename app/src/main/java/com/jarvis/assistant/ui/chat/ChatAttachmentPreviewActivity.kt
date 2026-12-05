@@ -1,6 +1,8 @@
 package com.jarvis.assistant.ui.chat
 
+import android.content.pm.ActivityInfo
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -42,10 +44,13 @@ import androidx.lifecycle.lifecycleScope
 import com.jarvis.assistant.R
 import com.jarvis.assistant.creation.web3d.GlbAssetInspector
 import com.jarvis.assistant.tools.files.DocumentExtractor
+import com.jarvis.assistant.ui.chat.pptx.PptxHtmlRenderer
+import com.jarvis.assistant.ui.chat.pptx.PptxViewerColors
 import com.jarvis.assistant.ui.chat.liquid.LiquidPane
 import com.jarvis.assistant.util.ThemeManager
 import java.io.File
 import java.io.FileInputStream
+import java.util.zip.ZipFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -66,6 +71,7 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
         const val EXTRA_MIME = "chat_preview_mime"
         private const val MAX_PREVIEW_FILE_BYTES = 256L * 1024L * 1024L
         private const val MAX_RENDER_WIDTH = 1600
+        private const val PPTX_ORIGIN = "https://appassets.jarvis.local/"
     }
 
     private lateinit var content: FrameLayout
@@ -81,6 +87,7 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
     private var mediaPlayer: MediaPlayer? = null
     private var webView: WebView? = null
     private var currentPdfBitmap: Bitmap? = null
+    private var deckMedia: ZipFile? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -162,7 +169,9 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
                 showSpreadsheetGrid(file, name, mime)
             ext in listOf("txt", "md", "markdown", "json", "log", "xml", "yaml", "yml", "py", "kt", "java", "js", "mjs", "ts", "tsx", "jsx", "css", "sh", "sql") ->
                 showCodeOrMarkdownPreview(file)
-            ext in listOf("pptx", "ppt") ->
+            ext == "pptx" ->
+                showDeck(file, name, mime)
+            ext == "ppt" ->
                 showSlides(file, ext, name, mime)
             ext in listOf("docx", "odp", "odt", "odg") ->
                 showOfficeText(file, name, mime)
@@ -659,7 +668,76 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
         }
     }
 
-    /** .pptx and .ppt: one card per slide with its title, text and pictures; Previous / Next move between slides. */
+    /** .pptx: every slide drawn as designed, with its transitions and animations. */
+    private fun showDeck(file: File, name: String, mime: String) {
+        showMessage("Rendering slides…")
+        val background = ChatThemeColors.opaqueThemeBase(this)
+        val accent = ChatThemeColors.accent(this)
+        val colors = PptxViewerColors(
+            cssColor(background), cssColor(resolveThemeTextColor()), cssColor(accent), cssColor(ChatThemeColors.onColor(accent))
+        )
+        lifecycleScope.launch {
+            val deck = withContext(Dispatchers.IO) {
+                runCatching {
+                    fun asset(path: String) = assets.open(path).bufferedReader().use { it.readText() }
+                    PptxHtmlRenderer.render(file, colors, asset("pptx_player/player.js"), asset("pptx_player/player.css")) { part ->
+                        PPTX_ORIGIN + "media/" + Uri.encode(part, "/")
+                    }
+                }
+            }.getOrNull()
+            if (deck == null) {
+                showSlides(file, "pptx", name, mime)
+                return@launch
+            }
+            val media = withContext(Dispatchers.IO) { runCatching { ZipFile(file) }.getOrNull() }
+            if (media == null || isDestroyed) {
+                media?.close()
+                return@launch
+            }
+            deckMedia = media
+            content.removeAllViews()
+            pageControls.visibility = View.GONE
+            findViewById<TextView>(R.id.tvPreviewSubtitle).text = "${deck.slideCount} SLIDES"
+            val view = WebView(this@ChatAttachmentPreviewActivity).apply {
+                setBackgroundColor(background)
+                settings.javaScriptEnabled = true
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                settings.domStorageEnabled = false
+                settings.textZoom = 100
+                settings.minimumFontSize = 1
+                settings.minimumLogicalFontSize = 1
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                        if (request?.url?.path == "/__rotate") toggleOrientation()
+                        return true
+                    }
+
+                    override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                        val url = request?.url ?: return null
+                        if (url.scheme == "data") return null
+                        val part = url.path.orEmpty().removePrefix("/media/")
+                        val entry = if (url.host == "appassets.jarvis.local" && part.startsWith("ppt/media/")) media.getEntry(part) else null
+                        // The deck is self-contained, so every other request is refused.
+                        return if (entry == null) WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), "".byteInputStream())
+                        else WebResourceResponse(PreviewMimeHelper.mimeFor(File(part)), null, media.getInputStream(entry))
+                    }
+                }
+            }
+            webView = view
+            content.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            view.loadDataWithBaseURL(PPTX_ORIGIN, deck.html, "text/html", "utf-8", null)
+        }
+    }
+
+    private fun toggleOrientation() {
+        requestedOrientation = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    }
+
+    private fun cssColor(color: Int): String = String.format(java.util.Locale.US, "#%06x", color and 0xFFFFFF)
+
+    /** Legacy .ppt, and any .pptx that cannot be drawn: one card per slide with its text and pictures. */
     private fun showSlides(file: File, ext: String, name: String, mime: String) {
         showMessage("Rendering slides…")
         lifecycleScope.launch {
@@ -760,6 +838,8 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
         mediaPlayer = null
         webView?.destroy()
         webView = null
+        deckMedia?.close()
+        deckMedia = null
         pdfRenderer?.close()
         pdfDescriptor?.close()
         currentPdfBitmap?.recycle()

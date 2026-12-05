@@ -24,7 +24,7 @@ object ImageSearchParsers {
         .replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
 
     /** Bing image results carry a JSON description of every picture in the `m` attribute. */
-    fun bing(html: String): List<ImageHit> = Regex("""\sm="(\{[^"]*})"""").findAll(html).mapNotNull { m ->
+    fun bing(html: String): List<ImageHit> = Regex("""\sm="(\{[^"]*\})"""").findAll(html).mapNotNull { m ->
         runCatching {
             val o = JsonParser.parseString(unescape(m.groupValues[1])).asJsonObject
             val url = o.get("murl")?.asString.orEmpty()

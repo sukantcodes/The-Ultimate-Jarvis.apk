@@ -3,50 +3,43 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Jarvis Ultron Orb</title>
-
-  <!-- Three.js r128 bundled with the app (works offline) -->
+  <title>Jarvis — Ultron 3D Kinetic Singularity Orb</title>
   <script src="three.min.js"></script>
-
-  <!-- Pre-compiled utility CSS (replaces the Tailwind CDN runtime) -->
-  <style>*,:after,:before{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgba(59,130,246,.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgba(59,130,246,.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/*! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com*/*,:after,:before{box-sizing:border-box;border:0 solid #e5e7eb}:after,:before{--tw-content:""}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;-o-tab-size:4;tab-size:4;font-family:ui-sans-serif,system-ui,sans-serif,Apple Color Emoji,Segoe UI Emoji,Segoe UI Symbol,Noto Color Emoji;font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,Liberation Mono,Courier New,monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0}fieldset,legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::-moz-placeholder,textarea::-moz-placeholder{opacity:1;color:#9ca3af}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.pointer-events-none{pointer-events:none}.pointer-events-auto{pointer-events:auto}.visible{visibility:visible}.fixed{position:fixed}.bottom-3{bottom:.75rem}.left-1\/2{left:50%}.left-3{left:.75rem}.right-3{right:.75rem}.top-14{top:3.5rem}.top-3{top:.75rem}.z-20{z-index:20}.z-30{z-index:30}.mx-0\.5{margin-left:.125rem;margin-right:.125rem}.block{display:block}.flex{display:flex}.grid{display:grid}.hidden{display:none}.h-2{height:.5rem}.h-3{height:.75rem}.h-3\.5{height:.875rem}.h-4{height:1rem}.h-5{height:1.25rem}.w-2{width:.5rem}.w-3{width:.75rem}.w-3\.5{width:.875rem}.w-4{width:1rem}.w-5{width:1.25rem}.w-full{width:100%}.w-px{width:1px}.min-w-\[38px\]{min-width:38px}.max-w-\[440px\]{max-width:440px}.flex-1{flex:1 1 0%}.shrink-0{flex-shrink:0}.-translate-x-1\/2{--tw-translate-x:-50%}.-translate-x-1\/2,.transform{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.resize{resize:both}.grid-cols-4{grid-template-columns:repeat(4,minmax(0,1fr))}.flex-col{flex-direction:column}.items-center{align-items:center}.justify-center{justify-content:center}.justify-between{justify-content:space-between}.gap-1{gap:.25rem}.gap-1\.5{gap:.375rem}.gap-2{gap:.5rem}.overflow-hidden{overflow:hidden}.rounded-2xl{border-radius:1rem}.rounded-full{border-radius:9999px}.rounded-xl{border-radius:.75rem}.border{border-width:1px}.border-2{border-width:2px}.border-x{border-left-width:1px;border-right-width:1px}.border-white{--tw-border-opacity:1;border-color:rgb(255 255 255/var(--tw-border-opacity,1))}.border-white\/10{border-color:hsla(0,0%,100%,.1)}.border-white\/25{border-color:hsla(0,0%,100%,.25)}.bg-cyan-400{--tw-bg-opacity:1;background-color:rgb(34 211 238/var(--tw-bg-opacity,1))}.bg-transparent{background-color:transparent}.bg-white\/15{background-color:hsla(0,0%,100%,.15)}.bg-white\/5{background-color:hsla(0,0%,100%,.05)}.p-2{padding:.5rem}.p-2\.5{padding:.625rem}.px-1\.5{padding-left:.375rem;padding-right:.375rem}.px-2{padding-left:.5rem;padding-right:.5rem}.px-2\.5{padding-left:.625rem;padding-right:.625rem}.px-3{padding-left:.75rem;padding-right:.75rem}.px-3\.5{padding-left:.875rem;padding-right:.875rem}.py-1{padding-top:.25rem;padding-bottom:.25rem}.py-1\.5{padding-top:.375rem;padding-bottom:.375rem}.pt-0\.5{padding-top:.125rem}.text-center{text-align:center}.text-\[10px\]{font-size:10px}.text-\[11px\]{font-size:11px}.text-xs{font-size:.75rem;line-height:1rem}.font-medium{font-weight:500}.font-semibold{font-weight:600}.uppercase{text-transform:uppercase}.tracking-wider{letter-spacing:.05em}.text-amber-300{--tw-text-opacity:1;color:rgb(252 211 77/var(--tw-text-opacity,1))}.text-cyan-300{--tw-text-opacity:1;color:rgb(103 232 249/var(--tw-text-opacity,1))}.text-slate-100{--tw-text-opacity:1;color:rgb(241 245 249/var(--tw-text-opacity,1))}.text-slate-200{--tw-text-opacity:1;color:rgb(226 232 240/var(--tw-text-opacity,1))}.text-slate-300{--tw-text-opacity:1;color:rgb(203 213 225/var(--tw-text-opacity,1))}.text-slate-400{--tw-text-opacity:1;color:rgb(148 163 184/var(--tw-text-opacity,1))}.opacity-0{opacity:0}.shadow-\[0_0_8px_\#38bdf8\]{--tw-shadow:0 0 8px #38bdf8;--tw-shadow-colored:0 0 8px var(--tw-shadow-color)}.shadow-\[0_0_8px_\#38bdf8\],.shadow-sm{box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}.shadow-sm{--tw-shadow:0 1px 2px 0 rgba(0,0,0,.05);--tw-shadow-colored:0 1px 2px 0 var(--tw-shadow-color)}.blur{--tw-blur:blur(8px);filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}.backdrop-filter{-webkit-backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia);backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia)}.transition{transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,-webkit-backdrop-filter;transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,backdrop-filter;transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,backdrop-filter,-webkit-backdrop-filter;transition-timing-function:cubic-bezier(.4,0,.2,1);transition-duration:.15s}.transition-opacity{transition-property:opacity;transition-timing-function:cubic-bezier(.4,0,.2,1);transition-duration:.15s}.duration-200{transition-duration:.2s}.hover\:text-white:hover{--tw-text-opacity:1;color:rgb(255 255 255/var(--tw-text-opacity,1))}.active\:scale-90:active{--tw-scale-x:.9;--tw-scale-y:.9}.active\:scale-90:active,.active\:scale-95:active{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.active\:scale-95:active{--tw-scale-x:.95;--tw-scale-y:.95}@media (min-width:640px){.sm\:block{display:block}}</style>
-
   <style>
-    * {
-      box-sizing: border-box;
-      -webkit-tap-highlight-color: transparent;
+    :root {
+      --orb-primary: #38bdf8;
+      --orb-secondary: #fbbf24;
+      --hud-glass: rgba(10, 14, 24, 0.72);
+      --hud-border: rgba(255, 255, 255, 0.14);
+      --hud-text: #f1f5f9;
+      --hud-muted: #94a3b8;
     }
 
-    html, body {
+    * {
+      box-sizing: border-box;
       margin: 0;
       padding: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background-color: transparent;
+      -webkit-tap-highlight-color: transparent;
       user-select: none;
       -webkit-user-select: none;
     }
 
-    /* Backdrop Modes (Default: True Alpha Transparent for Android WebView Overlay) */
-    body.bg-transparent {
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, sans-serif;
       background: transparent;
+      color: var(--hud-text);
+      touch-action: none;
     }
 
+    body.bg-transparent { background: transparent !important; }
     body.bg-dark {
-      background: radial-gradient(circle at 50% 45%, #0a1222 0%, #050811 68%, #020307 100%);
+      background: radial-gradient(circle at 50% 46%, #0b1222 0%, #050811 66%, #020307 100%);
     }
-
-    body.bg-grid {
-      background-color: #0b0f17;
-      background-image:
-        linear-gradient(45deg, #141c2b 25%, transparent 25%),
-        linear-gradient(-45deg, #141c2b 25%, transparent 25%),
-        linear-gradient(45deg, transparent 75%, #141c2b 75%),
-        linear-gradient(-45deg, transparent 75%, #141c2b 75%);
-      background-size: 24px 24px;
-      background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+    body.bg-light-preview {
+      background: radial-gradient(circle at 50% 46%, #fff4ef 0%, #eef2f9 68%, #e2e8f0 100%);
     }
 
     #canvas-container {
@@ -62,151 +55,314 @@
       width: 100%;
       height: 100%;
       background: transparent !important;
+      cursor: grab;
     }
 
-    /* Lightweight Liquid-Glass Frosted Dock (60fps Mobile Safe) */
-    .liquid-glass {
-      background: rgba(12, 16, 26, 0.64);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      box-shadow:
-        0 10px 28px rgba(0, 0, 0, 0.42),
-        inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    #canvas-container canvas:active {
+      cursor: grabbing;
+    }
+
+    /* WebGL Unavailable Graceful Fallback */
+    #webgl-fallback {
+      display: none;
+      position: fixed;
+      inset: 0;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+    #webgl-fallback.visible { display: flex; }
+    .fallback-core {
+      width: 56vmin;
+      height: 56vmin;
+      border-radius: 50%;
+      position: relative;
+      background: radial-gradient(circle at 40% 35%, #1e293b 0%, #090d16 58%, transparent 72%);
+      border: 2px solid var(--orb-primary);
+      box-shadow: 0 0 36px var(--orb-primary), inset 0 0 28px var(--orb-secondary);
+      animation: fallbackPulse 2s ease-in-out infinite;
+    }
+    @keyframes fallbackPulse {
+      0%, 100% { transform: scale(0.96); }
+      50% { transform: scale(1.04); }
+    }
+
+    /* Standalone Showcase HUD (Completely hidden in Android WebView embedded mode) */
+    .ui-layer {
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    body.ui-hidden .ui-layer,
+    body.webview-mode .ui-layer,
+    body.webview-mode #show-ui-btn {
+      opacity: 0 !important;
+      pointer-events: none !important;
+      display: none !important;
+    }
+
+    .glass-pill {
+      background: var(--hud-glass);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--hud-border);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    }
+
+    #top-bar {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+
+    #status-badge {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      min-height: 44px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    #state-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--orb-primary);
+      box-shadow: 0 0 10px var(--orb-primary);
+    }
+
+    .icon-btn {
+      pointer-events: auto;
+      min-width: 44px;
+      min-height: 44px;
+      border-radius: 999px;
+      color: var(--hud-text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.2s ease;
+    }
+    .icon-btn:active { transform: scale(0.92); }
+
+    #show-ui-btn {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      z-index: 30;
+      display: none;
+    }
+    #show-ui-btn.visible { display: inline-flex; }
+
+    #toast-msg {
+      position: fixed;
+      top: 64px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 30;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      white-space: nowrap;
+    }
+
+    #bottom-dock-wrap {
+      position: fixed;
+      bottom: 12px;
+      left: 12px;
+      right: 12px;
+      z-index: 20;
+      display: flex;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    #bottom-dock {
+      pointer-events: auto;
+      width: 100%;
+      max-width: 480px;
+      border-radius: 20px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .dock-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .state-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+      flex: 1;
+      min-width: 220px;
     }
 
     .pill-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.05);
+      color: #cbd5e1;
+      border-radius: 12px;
+      min-height: 44px;
+      padding: 0 10px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
       transition: transform 0.14s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
     }
-
-    .pill-btn:active {
-      transform: scale(0.94);
+    .pill-btn:active { transform: scale(0.94); }
+    .pill-btn.active {
+      background: color-mix(in srgb, var(--orb-primary) 24%, transparent);
+      border-color: var(--orb-primary);
+      color: #ffffff;
+      box-shadow: 0 0 14px color-mix(in srgb, var(--orb-primary) 30%, transparent);
     }
 
-    .pill-btn.active {
-      background: rgba(56, 189, 248, 0.22);
-      border-color: rgba(56, 189, 248, 0.65);
-      color: #ffffff;
-      box-shadow: 0 0 12px rgba(56, 189, 248, 0.22);
+    .zoom-group {
+      display: flex;
+      align-items: center;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.04);
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .zoom-group .pill-btn {
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      padding: 0 10px;
+      min-width: 40px;
+    }
+    #zoom-reset-btn {
+      border-left: 1px solid rgba(255, 255, 255, 0.1);
+      border-right: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--orb-primary);
+      min-width: 46px;
+    }
+
+    .swatch-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .theme-btn {
+      width: 28px;
+      height: 28px;
+      padding: 8px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255, 255, 255, 0.28);
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .theme-btn.active {
+      border: 2.5px solid #ffffff;
+      transform: scale(1.12);
     }
 
     input[type="color"] {
       -webkit-appearance: none;
       appearance: none;
-      border: none;
+      width: 28px;
+      height: 28px;
+      border: 0;
       padding: 0;
       background: transparent;
       cursor: pointer;
     }
-
-    input[type="color"]::-webkit-color-swatch-wrapper {
-      padding: 0;
-    }
-
+    input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
     input[type="color"]::-webkit-color-swatch {
-      border: 1.5px solid rgba(255, 255, 255, 0.35);
-      border-radius: 9999px;
-    }
-
-    .ui-layer {
-      transition: opacity 0.24s ease, transform 0.24s ease;
-    }
-
-    .ui-hidden .ui-layer {
-      opacity: 0;
-      pointer-events: none;
-      transform: translateY(10px);
+      border: 1.5px solid rgba(255, 255, 255, 0.38);
+      border-radius: 50%;
     }
   </style>
 </head>
-<body class="bg-transparent text-slate-100">
+<body class="bg-transparent">
 
-  <!-- Fullscreen Transparent 3D WebGL Canvas -->
   <div id="canvas-container"></div>
+  <div id="webgl-fallback" aria-hidden="true"><div class="fallback-core"></div></div>
 
-  <!-- Top Status Pill & Floating HUD Eye Button -->
-  <div class="ui-layer fixed top-3 left-3 right-3 z-20 flex items-center justify-between pointer-events-none">
-    <div class="liquid-glass pointer-events-auto flex items-center gap-2 px-3 py-1.5 rounded-full text-[11px] font-medium tracking-wider">
-      <span id="state-dot" class="w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_8px_#38bdf8]"></span>
-      <span id="state-label" class="text-slate-200 uppercase">JARVIS • IDLE</span>
+  <!-- Standalone Showcase HUD (Auto-hidden in Jarvis Android WebView) -->
+  <div id="top-bar" class="ui-layer">
+    <div id="status-badge" class="glass-pill">
+      <span id="state-dot"></span>
+      <span id="state-label">ULTRON • IDLE</span>
     </div>
-
-    <div class="flex items-center gap-2 pointer-events-auto">
-      <div class="liquid-glass px-2.5 py-1 rounded-full text-[10px] text-slate-400 hidden sm:block">
-        Pinch / Scroll to zoom • Tap ripple • Hold charge • Drag spin
-      </div>
-      <button id="hide-ui-btn" class="liquid-glass pill-btn p-2 rounded-full text-slate-200 hover:text-white" title="Hide HUD (Double-tap or H)">
-        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
-        </svg>
-      </button>
-    </div>
+    <button id="hide-ui-btn" class="glass-pill icon-btn" title="Hide HUD (H)">
+      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M3 3l18 18" />
+      </svg>
+    </button>
   </div>
 
-  <!-- Minimal Floating Restore Eye Button when HUD is Hidden -->
-  <button id="show-ui-btn" class="hidden fixed top-3 right-3 z-30 liquid-glass p-2 rounded-full text-slate-200 hover:text-white active:scale-95 transition" title="Show HUD">
-    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+  <button id="show-ui-btn" class="glass-pill icon-btn" title="Show HUD">
+    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
       <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
       <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
     </svg>
   </button>
 
-  <!-- Non-Blocking Toast Message -->
-  <div id="toast-msg" class="pointer-events-none fixed top-14 left-1/2 -translate-x-1/2 z-30 liquid-glass px-3.5 py-1.5 rounded-full text-xs text-slate-100 opacity-0 transition-opacity duration-200"></div>
+  <div id="toast-msg" class="glass-pill"></div>
 
-  <!-- Compact Liquid-Glass Bottom Dock -->
-  <div class="ui-layer fixed bottom-3 left-3 right-3 z-20 flex justify-center pointer-events-none">
-    <div class="liquid-glass pointer-events-auto w-full max-w-[440px] rounded-2xl p-2.5 flex flex-col gap-2">
-
-      <!-- Row 1: AI State Pills + Compact Zoom Pill (- | 1.0x | Max) -->
-      <div class="flex items-center gap-1.5">
-        <div class="grid grid-cols-4 gap-1 flex-1">
-          <button data-state="idle" class="state-btn pill-btn active py-1.5 px-1.5 rounded-xl border border-white/10 text-[11px] font-medium text-slate-300">Idle</button>
-          <button data-state="listen" class="state-btn pill-btn py-1.5 px-1.5 rounded-xl border border-white/10 text-[11px] font-medium text-slate-300">Listen</button>
-          <button data-state="think" class="state-btn pill-btn py-1.5 px-1.5 rounded-xl border border-white/10 text-[11px] font-medium text-slate-300">Think</button>
-          <button data-state="speak" class="state-btn pill-btn py-1.5 px-1.5 rounded-xl border border-white/10 text-[11px] font-medium text-slate-300">Speak</button>
+  <div id="bottom-dock-wrap" class="ui-layer">
+    <div id="bottom-dock" class="glass-pill">
+      <div class="dock-row">
+        <div class="state-grid">
+          <button data-state="idle" class="state-btn pill-btn active">Idle</button>
+          <button data-state="listen" class="state-btn pill-btn">Listen</button>
+          <button data-state="think" class="state-btn pill-btn">Think</button>
+          <button data-state="speak" class="state-btn pill-btn">Speak</button>
         </div>
-
-        <!-- Compact Zoom Controls (-, 1x Reset/Readout, Max) -->
-        <div class="flex items-center rounded-xl border border-white/10 bg-white/5 overflow-hidden shrink-0">
-          <button id="zoom-out-btn" class="pill-btn px-2 py-1.5 text-[11px] font-semibold text-slate-300 hover:text-white" title="Zoom Out">-</button>
-          <button id="zoom-reset-btn" class="pill-btn px-1.5 py-1.5 text-[10px] font-semibold text-cyan-300 hover:text-white min-w-[38px] text-center border-x border-white/10" title="Reset Zoom (1x)">1.0x</button>
-          <button id="zoom-max-btn" class="pill-btn px-2 py-1.5 text-[10px] font-semibold text-amber-300 hover:text-white" title="Zoom Into Core (Max)">Max</button>
+        <div class="zoom-group">
+          <button id="zoom-out-btn" class="pill-btn" title="Zoom Out">-</button>
+          <button id="zoom-reset-btn" class="pill-btn" title="Reset Zoom">1.0x</button>
+          <button id="zoom-max-btn" class="pill-btn" title="Core Zoom">Max</button>
         </div>
       </div>
 
-      <!-- Row 2: 5 Color Themes, Pickers & Action Pills -->
-      <div class="flex items-center justify-between gap-1.5 pt-0.5">
-        <!-- Curated Themes + Custom Color Pickers -->
-        <div class="flex items-center gap-1.5">
-          <button data-theme="jarvis" class="theme-btn w-5 h-5 rounded-full border-2 border-white shadow-sm transition transform active:scale-90" style="background: linear-gradient(135deg, #38bdf8 50%, #fbbf24 50%);" title="Jarvis"></button>
-          <button data-theme="arc" class="theme-btn w-5 h-5 rounded-full border border-white/25 transition transform active:scale-90" style="background: linear-gradient(135deg, #2563eb 50%, #7dd3fc 50%);" title="Arc"></button>
-          <button data-theme="quantum" class="theme-btn w-5 h-5 rounded-full border border-white/25 transition transform active:scale-90" style="background: linear-gradient(135deg, #a855f7 50%, #22d3ee 50%);" title="Quantum"></button>
-          <button data-theme="emerald" class="theme-btn w-5 h-5 rounded-full border border-white/25 transition transform active:scale-90" style="background: linear-gradient(135deg, #10b981 50%, #fde047 50%);" title="Emerald"></button>
-          <button data-theme="crimson" class="theme-btn w-5 h-5 rounded-full border border-white/25 transition transform active:scale-90" style="background: linear-gradient(135deg, #ef4444 50%, #fb923c 50%);" title="Crimson"></button>
-
-          <div class="w-px h-4 bg-white/15 mx-0.5"></div>
-
-          <input id="primary-picker" type="color" value="#38bdf8" class="w-5 h-5 rounded-full" title="Primary Color" />
-          <input id="secondary-picker" type="color" value="#fbbf24" class="w-5 h-5 rounded-full" title="Secondary Color" />
+      <div class="dock-row">
+        <div class="swatch-row">
+          <button data-theme="crimson" class="theme-btn active" style="background: linear-gradient(135deg, #ff3b4e 50%, #ff9538 50%);" title="Ultron Crimson"></button>
+          <button data-theme="jarvis" class="theme-btn" style="background: linear-gradient(135deg, #38bdf8 50%, #fbbf24 50%);" title="Jarvis Gold"></button>
+          <button data-theme="arc" class="theme-btn" style="background: linear-gradient(135deg, #3b82f6 50%, #67e8f9 50%);" title="Arc Reactor"></button>
+          <button data-theme="quantum" class="theme-btn" style="background: linear-gradient(135deg, #a855f7 50%, #22d3ee 50%);" title="Quantum Violet"></button>
+          <button data-theme="emerald" class="theme-btn" style="background: linear-gradient(135deg, #10b981 50%, #fde047 50%);" title="Bio Emerald"></button>
+          <input id="primary-picker" type="color" value="#ff3b4e" title="Primary Accent" />
+          <input id="secondary-picker" type="color" value="#ff9538" title="Secondary Accent" />
         </div>
-
-        <!-- Action Pills: Mic, Wave, Pulse, Backdrop Switcher -->
-        <div class="flex items-center gap-1">
-          <button id="mic-btn" class="pill-btn flex items-center gap-1 px-2 py-1 rounded-xl border border-white/10 text-[11px] font-medium text-slate-300" title="Live 3-Band Microphone Reactivity">
-            <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z" />
-              <path stroke-linecap="round" stroke-linejoin="round" d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8" />
-            </svg>
-            <span>Mic</span>
-          </button>
-
-          <button id="wave-btn" class="pill-btn px-2 py-1 rounded-xl border border-white/10 text-[11px] font-medium text-slate-300" title="Lifelike Multi-Syllable Voice Simulator">Wave</button>
-          <button id="pulse-btn" class="pill-btn px-2 py-1 rounded-xl border border-white/10 text-[11px] font-medium text-slate-200" title="Trigger Radial Energy Pulse">Pulse</button>
-          <button id="bg-cycle-btn" class="pill-btn px-2 py-1 rounded-xl border border-white/10 text-[11px] font-medium text-slate-200" title="Switch Backdrop: Alpha / Dark / Grid">Alpha</button>
+        <div class="swatch-row">
+          <button id="mic-btn" class="pill-btn" title="Live Microphone">Mic</button>
+          <button id="wave-btn" class="pill-btn" title="Voice Simulator">Wave</button>
+          <button id="pulse-btn" class="pill-btn" title="Energy Burst">Pulse</button>
+          <button id="bg-cycle-btn" class="pill-btn" title="Switch Backdrop">Alpha</button>
         </div>
       </div>
-
     </div>
   </div>
 
@@ -225,11 +381,7 @@
           this.stiffness = stiffness;
           this.damping = damping;
         }
-
-        impulse(v) {
-          this.velocity += v;
-        }
-
+        impulse(v) { this.velocity += v; }
         step(dt) {
           const force = (this.target - this.value) * this.stiffness - this.velocity * this.damping;
           this.velocity += force * dt;
@@ -239,104 +391,80 @@
       }
 
       // =========================================================================
-      // 2. CONSTANTS, ZOOM RANGE, THEMES & EXPRESSIVE AI STATE PROFILES
+      // 2. ADAPTIVE DEVICE TIERS, ZOOM BOUNDS & CHOREOGRAPHY PROFILES
       // =========================================================================
-      const CORE_PARTICLE_COUNT = 6000;
-      const AMBIENT_SPARK_COUNT = 260;
+      const MEM = navigator.deviceMemory || 4;
+      const CORES = navigator.hardwareConcurrency || 4;
       const IS_MOBILE = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+      const QUALITY_TIERS = {
+        lite:     { particles: 3200, sparks: 140, maxDpr: 1.25, antialias: false, sizeBoost: 1.28 },
+        balanced: { particles: 4800, sparks: 210, maxDpr: 1.50, antialias: true,  sizeBoost: 1.12 },
+        high:     { particles: 6400, sparks: 280, maxDpr: 1.85, antialias: true,  sizeBoost: 1.00 }
+      };
+      const tierKey = (IS_MOBILE && CORES <= 4) ? 'lite' : (MEM >= 6 && CORES >= 8 ? 'high' : 'balanced');
+      const TIER = QUALITY_TIERS[tierKey];
 
-      // Maximum-range logarithmic zoom bounds (zoom right into the singularity core)
-      const ZOOM_MIN = 0.10;
-      const ZOOM_DEFAULT = 4.60;
-      const ZOOM_MAX = 11.0;
+      const ZOOM_MIN = 0.14;
+      const ZOOM_DEFAULT = 4.65;
+      const ZOOM_MAX = 10.5;
       const LOG_ZOOM_MIN = Math.log(ZOOM_MIN);
       const LOG_ZOOM_DEFAULT = Math.log(ZOOM_DEFAULT);
       const LOG_ZOOM_MAX = Math.log(ZOOM_MAX);
+      const FIT_HALF = 1.66; // Outer gimbal halo (r=1.42 + nodes) fits portrait & landscape phones cleanly
 
       const THEMES = {
+        crimson: { primary: '#ff3b4e', secondary: '#ff9538' },
         jarvis:  { primary: '#38bdf8', secondary: '#fbbf24' },
-        arc:     { primary: '#2563eb', secondary: '#7dd3fc' },
+        arc:     { primary: '#3b82f6', secondary: '#67e8f9' },
         quantum: { primary: '#a855f7', secondary: '#22d3ee' },
         emerald: { primary: '#10b981', secondary: '#fde047' },
-        crimson: { primary: '#ef4444', secondary: '#fb923c' }
+        dark:    { primary: '#5b8cff', secondary: '#a78bfa' },
+        red:     { primary: '#ff4d5e', secondary: '#fb7185' },
+        sunset:  { primary: '#ff6a3d', secondary: '#e879a8' },
+        light:   { primary: '#2f6bff', secondary: '#8b5cf6' }
       };
 
       const STATES = {
         idle: {
-          speed: 1.00,
-          flowSpeed: 0.34,
-          waveAmp: 0.020,
-          ringSpeed: 0.52,
-          innerRingSpeed: 0.85,
-          glow: 0.96,
-          scale: 1.00,
-          vortexSplit: 0.0,
-          radarAlign: 0.0,
-          coreTighten: 1.00,
-          cymaticMix: 0.08,
-          dataPacketSpeed: 1.0
+          speed: 1.00, flowSpeed: 0.36, waveAmp: 0.022, ringSpeed: 0.54, innerRingSpeed: 0.88,
+          glow: 1.00, scale: 1.00, vortexSplit: 0.0, radarAlign: 0.0, irisOpen: 0.0,
+          coreTighten: 1.00, cymaticMix: 0.08, dataPacketSpeed: 1.0
         },
         listen: {
-          speed: 1.32,
-          flowSpeed: 0.52,
-          waveAmp: 0.030,
-          ringSpeed: 0.92,
-          innerRingSpeed: 1.48,
-          glow: 1.12,
-          scale: 0.96,
-          vortexSplit: 0.15,
-          radarAlign: 0.78,
-          coreTighten: 0.93,
-          cymaticMix: 0.22,
-          dataPacketSpeed: 1.5
+          speed: 1.32, flowSpeed: 0.56, waveAmp: 0.032, ringSpeed: 0.96, innerRingSpeed: 1.52,
+          glow: 1.15, scale: 0.98, vortexSplit: 0.14, radarAlign: 0.82, irisOpen: 1.0,
+          coreTighten: 0.94, cymaticMix: 0.24, dataPacketSpeed: 1.55
         },
         think: {
-          speed: 2.15,
-          flowSpeed: 1.05,
-          waveAmp: 0.042,
-          ringSpeed: 2.25,
-          innerRingSpeed: 3.45,
-          glow: 1.20,
-          scale: 0.99,
-          vortexSplit: 1.00,
-          radarAlign: 0.28,
-          coreTighten: 0.96,
-          cymaticMix: 0.35,
-          dataPacketSpeed: 3.2
+          speed: 2.05, flowSpeed: 1.08, waveAmp: 0.044, ringSpeed: 2.20, innerRingSpeed: 3.30,
+          glow: 1.24, scale: 1.01, vortexSplit: 1.00, radarAlign: 0.22, irisOpen: 0.38,
+          coreTighten: 0.97, cymaticMix: 0.42, dataPacketSpeed: 3.1
         },
         speak: {
-          speed: 1.58,
-          flowSpeed: 0.68,
-          waveAmp: 0.050,
-          ringSpeed: 1.38,
-          innerRingSpeed: 2.08,
-          glow: 1.24,
-          scale: 1.03,
-          vortexSplit: 0.25,
-          radarAlign: 0.18,
-          coreTighten: 1.03,
-          cymaticMix: 1.00,
-          dataPacketSpeed: 1.9
+          speed: 1.56, flowSpeed: 0.72, waveAmp: 0.052, ringSpeed: 1.42, innerRingSpeed: 2.15,
+          glow: 1.28, scale: 1.03, vortexSplit: 0.24, radarAlign: 0.25, irisOpen: 0.65,
+          coreTighten: 1.02, cymaticMix: 1.00, dataPacketSpeed: 2.0
         }
       };
 
       const BACKDROP_MODES = [
         { key: 'transparent', label: 'Alpha', bodyClass: 'bg-transparent' },
         { key: 'dark',        label: 'Dark',  bodyClass: 'bg-dark' },
-        { key: 'grid',        label: 'Grid',  bodyClass: 'bg-grid' }
+        { key: 'light',       label: 'Light', bodyClass: 'bg-light-preview' }
       ];
 
       // =========================================================================
-      // 3. APPLICATION STATE, CONTINUOUS PHASES & SPRING INSTANCES
+      // 3. RUNTIME STATE & CONTINUOUS PHASE INTEGRATORS
       // =========================================================================
       const state = {
         aiState: 'idle',
-        primaryColor: new THREE.Color(THEMES.jarvis.primary),
-        secondaryColor: new THREE.Color(THEMES.jarvis.secondary),
-        targetPrimary: new THREE.Color(THEMES.jarvis.primary),
-        targetSecondary: new THREE.Color(THEMES.jarvis.secondary),
+        primaryColor: new THREE.Color(THEMES.crimson.primary),
+        secondaryColor: new THREE.Color(THEMES.crimson.secondary),
+        targetPrimary: new THREE.Color(THEMES.crimson.primary),
+        targetSecondary: new THREE.Color(THEMES.crimson.secondary),
+        basePrimary: new THREE.Color(THEMES.crimson.primary),
+        baseSecondary: new THREE.Color(THEMES.crimson.secondary),
 
-        // Smoothly cross-faded choreography parameters
         currentSpeed: STATES.idle.speed,
         currentFlowSpeed: STATES.idle.flowSpeed,
         currentWaveAmp: STATES.idle.waveAmp,
@@ -345,79 +473,79 @@
         currentGlow: STATES.idle.glow,
         currentVortexSplit: STATES.idle.vortexSplit,
         currentRadarAlign: STATES.idle.radarAlign,
+        currentIrisOpen: STATES.idle.irisOpen,
         currentCoreTighten: STATES.idle.coreTighten,
         currentCymaticMix: STATES.idle.cymaticMix,
         currentDataPacketSpeed: STATES.idle.dataPacketSpeed,
 
-        // Continuous phase integrators (guarantees 100% jump-free optical flow)
         phaseBase: 0.0,
         phaseFlow: 0.0,
         phasePlasma: 0.0,
         phasePacket: 0.0,
-
-        // Camera zoom distance
         cameraDist: ZOOM_DEFAULT,
 
-        // 3-band audio levels (bass, mid, high)
         audioBass: 0.0,
         audioMid: 0.0,
         audioHigh: 0.0,
         extAudio: { active: false, bass: 0, mid: 0, high: 0 },
 
-        // Magnetic pointer/touch field
         magnetDir: new THREE.Vector3(0, 0, 1),
         magnetStrength: 0.0,
         targetMagnetStrength: 0.0,
 
-        // Directional Tap Shockwave (originates from exact 3D tap point)
         tapOrigin: new THREE.Vector3(0, 0, 1),
         tapWaveProgress: 2.5,
         tapWaveEnergy: 0.0,
 
-        // Radial Energy Burst / Pulse Shockwave
         radialProgress: 2.0,
         radialEnergy: 0.0,
 
-        // Press & Hold Energy Charge
         isHolding: false,
         holdStartTime: 0,
         chargeLevel: 0.0,
 
-        // Micro-reaction sequencer (ack, success, alert)
         reaction: { type: null, timer: 0, duration: 0 },
-
         simWave: false,
         micActive: false,
         working: false,
+        lightMode: false,
         backdropIndex: 0,
-        uiVisible: true
+        uiVisible: true,
+        speedMultiplier: 1.0,
+        hueOverride: -1.0,
+        userScale: 1.0
       };
 
-      // Critically damped logarithmic zoom spring (zeta = damping / (2*sqrt(stiffness)) ~= 1.0)
       const springs = {
         logZoom:   new Spring(LOG_ZOOM_DEFAULT, 88, 18.8),
         scale:     new Spring(1.0, 155, 14),
         gazeX:     new Spring(0.0, 75, 13),
         gazeY:     new Spring(0.0, 75, 13),
-        charge:    new Spring(0.0, 110, 15),
-        ringLagX:  new Spring(0.0, 58, 9.5),
-        ringLagY:  new Spring(0.0, 58, 9.5),
-        ringLag2X: new Spring(0.0, 42, 8.2),
-        ringLag2Y: new Spring(0.0, 42, 8.2),
+        charge:    new Spring(0.0, 115, 15),
+        burstKick: new Spring(0.0, 175, 12.5),
+        assemble:  new Spring(0.0, 72, 13.5),
+        ringLag1X: new Spring(0.0, 62, 9.6),
+        ringLag1Y: new Spring(0.0, 62, 9.6),
+        ringLag2X: new Spring(0.0, 44, 8.2),
+        ringLag2Y: new Spring(0.0, 44, 8.2),
+        ringLag3X: new Spring(0.0, 32, 7.2),
+        ringLag3Y: new Spring(0.0, 32, 7.2),
         nodX:      new Spring(0.0, 210, 14),
         liftY:     new Spring(0.0, 140, 13)
       };
 
       // =========================================================================
-      // 4. ADRENO-SAFE GLSL SHADERS (NO precision HEADERS, NO dFdx/dFdy)
+      // 4. ADRENO/MALI-SAFE GLSL SHADERS (NO precision HEADER, NO dFdx/dFdy)
       // =========================================================================
 
-      // --- 1. Inner Singularity Nucleus (r = 0.44) ---
-      const nucleusVertexShader = `
+      // --- 4A. Relativistic Singularity Eye (r = 0.23, depthWrite = true) ---
+      const singularityVertexShader = `
         varying vec3 vNormal;
         varying vec3 vViewPos;
+        varying vec3 vLocalDir;
 
         void main() {
+          vLocalDir = normalize(position);
           vNormal = normalize(normalMatrix * normal);
           vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
           vViewPos = -mvPosition.xyz;
@@ -425,7 +553,7 @@
         }
       `;
 
-      const nucleusFragmentShader = `
+      const singularityFragmentShader = `
         uniform float uPhaseBase;
         uniform float uAudioBass;
         uniform float uGlow;
@@ -435,39 +563,42 @@
         uniform float uRadialEnergy;
         uniform float uVortexSplit;
         uniform float uAlertFlash;
+        uniform float uLightMode;
         uniform float uCameraDist;
         uniform vec3 uColorPrimary;
         uniform vec3 uColorSecondary;
 
         varying vec3 vNormal;
         varying vec3 vViewPos;
+        varying vec3 vLocalDir;
 
         void main() {
           vec3 N = normalize(vNormal);
           vec3 V = normalize(vViewPos);
           float ndotv = clamp(abs(dot(N, V)), 0.0, 1.0);
 
-          float coreHot = pow(ndotv, 2.75);
-          float softHalo = pow(ndotv, 1.25);
+          // Deep obsidian singularity pupil with blazing relativistic photon horizon
+          float horizon = pow(1.0 - ndotv, 2.6);
+          float innerCore = pow(ndotv, 4.2);
+          float swirl = 0.5 + 0.5 * sin(vLocalDir.x * 6.0 + vLocalDir.y * 5.0 - uPhaseBase * 3.4);
 
-          float osc = 0.5 + 0.5 * sin(uPhaseBase * 3.2);
-          vec3 baseHue = mix(uColorPrimary, uColorSecondary, osc * (0.22 + uVortexSplit * 0.58));
+          vec3 accent = mix(uColorPrimary, uColorSecondary, swirl * (0.35 + uVortexSplit * 0.45));
+          float radialFlash = exp(-pow((uRadialProgress - 0.14) * 7.5, 2.0)) * uRadialEnergy;
+          float boost = uHeartbeat * 0.48 + uCharge * 0.80 + radialFlash * 0.65 + uAlertFlash * 0.55 + uAudioBass * 0.45;
 
-          float radialFlash = exp(-pow((uRadialProgress - 0.16) * 7.0, 2.0)) * uRadialEnergy;
-          float energyBoost = uHeartbeat * 0.35 + uCharge * 0.55 + radialFlash * 0.60 + uAlertFlash * 0.45;
+          vec3 pupilVoid = mix(vec3(0.015, 0.02, 0.045), accent * 0.25, uLightMode * 0.2);
+          vec3 hotCorona = mix(accent * 1.45, vec3(1.0, 0.98, 0.96), clamp(horizon * 0.35 + boost * 0.28, 0.0, 0.65));
 
-          // Gracefully soften brightness when camera is deep inside the singularity core
-          float innerFade = smoothstep(0.08, 0.55, uCameraDist);
-          float insideGlow = mix(0.45, 1.0, innerFade);
+          vec3 col = mix(pupilVoid, hotCorona, clamp(horizon * 0.92 + innerCore * (0.28 + boost * 0.45), 0.0, 1.0));
+          col += accent * (uGlow * (0.35 + boost * 0.55)) * horizon;
 
-          vec3 col = mix(baseHue * 1.25, vec3(1.0, 0.99, 0.98), clamp(coreHot * 0.30 + energyBoost * 0.20, 0.0, 0.40));
-          float alpha = (coreHot * 0.55 + softHalo * 0.26 + energyBoost * 0.30) * uGlow * (0.90 + uAudioBass * 0.42) * insideGlow;
-
-          gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.78));
+          float innerZoomFade = smoothstep(0.06, 0.35, uCameraDist);
+          float alpha = mix(0.35, 0.98, innerZoomFade);
+          gl_FragColor = vec4(clamp(col, 0.0, 1.0), alpha);
         }
       `;
 
-      // --- 2. Silky Helical Plasma Mantle (r = 0.85) ---
+      // --- 4B. 3D Volumetric Parallax Plasma Nebula (r = 0.60, 4-step interior raymarch) ---
       const plasmaVertexShader = `
         uniform float uPhasePlasma;
         uniform float uWaveAmp;
@@ -477,22 +608,17 @@
 
         varying vec3 vNormal;
         varying vec3 vViewPos;
-        varying vec3 vLocalDir;
-        varying float vWave;
+        varying vec3 vLocalPos;
 
         void main() {
           vec3 dir = normalize(position);
-          vLocalDir = dir;
+          float w1 = sin(dir.x * 3.6 + dir.y * 2.8 + uPhasePlasma * 1.15);
+          float w2 = cos(dir.z * 3.4 - dir.x * 2.5 + uPhasePlasma * 0.92);
+          float amp = uWaveAmp + uAudioBass * 0.024 + uAudioMid * 0.030;
+          float compress = 1.0 - uCharge * 0.13;
+          vec3 displaced = position * compress + dir * ((w1 * 0.55 + w2 * 0.45) * amp);
 
-          float w1 = sin(dir.x * 3.4 + dir.y * 2.6 + uPhasePlasma * 1.15);
-          float w2 = cos(dir.z * 3.2 - dir.x * 2.4 + uPhasePlasma * 0.92);
-          float wave = w1 * 0.55 + w2 * 0.45;
-          vWave = wave;
-
-          float amp = uWaveAmp + uAudioBass * 0.024 + uAudioMid * 0.032;
-          float compress = 1.0 - uCharge * 0.11;
-          vec3 displaced = position * compress + dir * (wave * amp);
-
+          vLocalPos = displaced;
           vNormal = normalize(normalMatrix * dir);
           vec4 mvPosition = modelViewMatrix * vec4(displaced, 1.0);
           vViewPos = -mvPosition.xyz;
@@ -512,59 +638,74 @@
         uniform float uRadialEnergy;
         uniform float uAlertFlash;
         uniform float uCameraDist;
+        uniform float uLightMode;
+        uniform vec3 uLocalCamPos;
         uniform vec3 uColorPrimary;
         uniform vec3 uColorSecondary;
 
         varying vec3 vNormal;
         varying vec3 vViewPos;
-        varying vec3 vLocalDir;
-        varying float vWave;
+        varying vec3 vLocalPos;
+
+        float evalPlasmaField(vec3 p, float t, float vortex) {
+          vec3 q = p * 2.4;
+          vec3 warp = vec3(
+            sin(q.y * 1.45 + q.z * 0.95 + t),
+            cos(q.z * 1.40 - q.x * 0.90 - t * 0.85),
+            sin(q.x * 1.35 + q.y * 1.05 + t * 0.78)
+          );
+          q += warp * (0.55 + vortex * 0.28);
+          float h1 = sin(q.x * 2.1 + q.y * 1.7 - t * 0.9);
+          float h2 = cos(q.y * 1.9 - q.z * 2.2 + t * 0.75);
+          return pow(clamp(1.0 - abs(h1 * 0.54 + h2 * 0.46), 0.0, 1.0), 1.85);
+        }
 
         void main() {
+          float zoomFade = smoothstep(0.22, 0.92, uCameraDist);
+          if (zoomFade <= 0.005) discard;
+
           vec3 N = normalize(vNormal);
           vec3 V = normalize(vViewPos);
           float ndotv = clamp(abs(dot(N, V)), 0.0, 1.0);
+          float rimSoft = smoothstep(0.02, 0.52, ndotv);
 
-          // 2-pass analytic domain-warped helical plasma with continuous phase
-          vec3 p = normalize(vLocalDir);
+          vec3 rd = normalize(vLocalPos - uLocalCamPos);
           float t = uPhasePlasma;
 
-          vec3 warp1 = vec3(
-            sin(p.y * 3.0 + p.z * 1.8 + t),
-            cos(p.z * 2.9 - p.x * 1.7 - t * 0.85),
-            sin(p.x * 2.8 + p.y * 1.9 + t * 0.75)
-          );
-          vec3 p1 = p + warp1 * 0.36;
+          // True 3D parallax interior volumetric marching (4 fixed steps, Adreno-safe)
+          vec3 accumCol = vec3(0.0);
+          float accumDens = 0.0;
+          for (int i = 0; i < 4; i++) {
+            float depthStep = 0.08 + float(i) * 0.16;
+            vec3 sp = vLocalPos + rd * depthStep;
+            float rNorm = length(sp) / 0.60;
+            float radialMask = smoothstep(1.04, 0.24, rNorm);
+            float f = evalPlasmaField(sp, t + float(i) * 0.22, uVortexSplit) * radialMask;
+            float hueMix = clamp(0.25 + f * 0.65 + (0.5 + 0.5 * sin(sp.y * 4.5 - t * 2.4)) * (0.20 + uVortexSplit * 0.42), 0.0, 1.0);
+            vec3 stepCol = mix(uColorPrimary, uColorSecondary, hueMix);
+            float w = (1.0 - float(i) * 0.15) * (0.24 + f * 0.76);
+            accumCol += stepCol * f * w;
+            accumDens += f * w * 0.34;
+          }
 
-          vec3 warp2 = vec3(
-            cos(p1.z * 2.5 - p1.y * 2.1 - t * 0.65),
-            sin(p1.x * 2.6 + p1.z * 1.9 + t * 0.70),
-            cos(p1.y * 2.4 - p1.x * 2.2 - t * 0.60)
-          );
-          vec3 p2 = p1 + warp2 * (0.18 + uVortexSplit * 0.10);
+          float radialBand = exp(-pow((uRadialProgress - 0.38) * 5.0, 2.0)) * uRadialEnergy;
+          float energy = 0.85 + uAudioBass * 0.35 + uAudioMid * 0.38 + uHeartbeat * 0.32 + uCharge * 0.45 + radialBand * 0.55 + uAlertFlash * 0.45;
 
-          float helixA = sin(p2.x * 4.2 + p2.y * 3.1 - t * 0.82);
-          float helixB = cos(p2.y * 3.8 - p2.z * 3.9 + t * 0.70);
-          float stream = pow(clamp(1.0 - abs(helixA * 0.55 + helixB * 0.45), 0.0, 1.0), 1.65);
+          vec3 baseCol = accumCol / max(accumDens * 2.2, 0.35);
+          vec3 hotCol = mix(baseCol * 1.15, vec3(1.0, 0.98, 0.95), clamp(accumDens * 0.24 + radialBand * 0.26 + uCharge * 0.22 + uAlertFlash * 0.30, 0.0, 0.48));
 
-          float interference = 0.5 + 0.5 * sin(p.y * 5.2 - t * 3.6);
-          float colorMix = clamp(stream * 0.70 + vWave * 0.22 + interference * uVortexSplit * 0.48, 0.0, 1.0);
+          // On Light themes, add subtle dark reactor depth behind plasma so strands never wash out
+          vec3 darkVoid = mix(uColorPrimary, uColorSecondary, 0.5) * 0.22;
+          vec3 finalCol = mix(hotCol, mix(darkVoid, hotCol * 1.05, clamp(accumDens * 1.2, 0.18, 1.0)), uLightMode);
 
-          float radialBand = exp(-pow((uRadialProgress - 0.46) * 5.0, 2.0)) * uRadialEnergy;
+          float alpha = (0.16 + accumDens * 0.72 + radialBand * 0.28) * rimSoft * clamp(uGlow, 0.12, 1.8) * energy * zoomFade;
+          alpha = clamp(alpha, 0.0, uLightMode > 0.5 ? 0.86 : 0.82);
 
-          vec3 col = mix(uColorPrimary, uColorSecondary, colorMix);
-          col = mix(col * 1.2, vec3(1.0, 0.99, 0.98), clamp(stream * 0.12 + radialBand * 0.22 + uCharge * 0.20 + uHeartbeat * 0.10 + uAlertFlash * 0.30, 0.0, 0.5));
-
-          // Smoothly dissolve plasma wall when zooming through r = 0.85
-          float zoomWallFade = smoothstep(0.28, 1.15, uCameraDist);
-          float edgeSoft = smoothstep(0.05, 0.58, ndotv);
-          float alpha = (0.15 + stream * 0.40 + radialBand * 0.30 + uCharge * 0.16) * edgeSoft * uGlow * (0.88 + uAudioBass * 0.22 + uAudioMid * 0.26) * mix(0.22, 1.0, zoomWallFade);
-
-          gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.76));
+          gl_FragColor = vec4(clamp(finalCol, 0.0, 1.0), alpha);
         }
       `;
 
-      // --- 3. 6,000 Crystal-Clear Micro-Pinpoint Core Particles with Divergence-Free Optical Flow ---
+      // --- 4C. Theme-Colored Optical-Flow Core Particles (r = 0.63..1.03) ---
       const coreParticleVertexShader = `
         attribute float aScale;
         attribute float aPhase;
@@ -592,6 +733,7 @@
         uniform float uAlertFlash;
         uniform float uCameraDist;
         uniform float uPixelRatio;
+        uniform float uSizeBoost;
 
         varying float vColorMix;
         varying float vAlpha;
@@ -601,20 +743,14 @@
           float baseR = length(position);
           vec3 p0 = position / max(baseR, 0.0001);
 
-          // Continuous phase-integrated counter-rotating base orbital flow
-          float layerDir = mix(1.0, -0.78 - uVortexSplit * 0.65, aLayer);
+          float layerDir = mix(1.0, -0.82 - uVortexSplit * 0.70, aLayer);
           float baseAngle = uPhaseFlow * layerDir + aPhase * 0.20;
           float sb = sin(baseAngle);
           float cb = cos(baseAngle);
 
-          vec3 dir = vec3(
-            p0.x * cb - p0.z * sb,
-            p0.y,
-            p0.x * sb + p0.z * cb
-          );
+          vec3 dir = vec3(p0.x * cb - p0.z * sb, p0.y, p0.x * sb + p0.z * cb);
 
-          // Divergence-free spherical optical flow:
-          // Tangent-plane curl streamlines (cross(gradPhi, dir)) so particles glide in silky rivers of light
+          // Divergence-free curl streamline advection on the sphere
           float fT = uPhaseFlow * 0.85;
           vec3 gradPhi = vec3(
             cos(dir.y * 2.8 + fT) - sin(dir.z * 2.4 - fT * 0.7),
@@ -623,75 +759,63 @@
           );
           vec3 tangentCurl = cross(gradPhi, dir);
 
-          // Organic curvature around the magnetic touch/cursor point
           vec3 mDir = normalize(uMagnetDir);
           float align = max(dot(dir, mDir), 0.0);
           float magnetPull = pow(align, 4.0) * uMagnetStrength;
           vec3 magnetSwirl = cross(mDir, dir) * (pow(align, 2.2) * uMagnetStrength * 0.24);
 
-          // Advect along tangent plane & re-normalize onto the sphere (divergence-free)
-          float flowAmp = 0.085 + uVortexSplit * 0.065 + uAudioMid * 0.055;
+          float flowAmp = 0.085 + uVortexSplit * 0.070 + uAudioMid * 0.055;
           dir = normalize(dir + tangentCurl * flowAmp + magnetSwirl);
 
-          // Organic harmonic surface wave
           float h1 = sin(dir.x * 3.6 + dir.y * 2.9 + uPhaseBase * 1.45 + aPhase);
           float h2 = cos(dir.z * 3.8 - dir.x * 2.4 + uPhaseBase * 1.15 - aPhase * 0.6);
           float harmonic = h1 * 0.55 + h2 * 0.45;
 
-          // 3D Spherical Harmonic / Cymatic Standing-Wave Ripples
           float cym1 = sin(dir.y * 7.5 + uPhaseBase * 3.8) * cos(dir.x * 6.0 - dir.z * 6.0);
           float cym2 = sin((dir.x * dir.z) * 10.0 - uPhaseBase * 4.8);
           float cymatic = (cym1 * 0.65 + cym2 * 0.35) * (uCymaticMix * (0.28 + uAudioMid * 1.15));
 
-          // Directional Tap Shockwave sweeping cleanly from exact 3D tap point
           float tapDist = acos(clamp(dot(dir, normalize(uTapOrigin)), -1.0, 1.0)) / 3.1415926;
           float tapWave = exp(-pow((tapDist - uTapProgress) * 9.5, 2.0)) * uTapEnergy;
 
-          // Radial Energy Burst / Pulse Shockwave
-          float shellTarget = mix(0.55, 0.82, aLayer);
-          float radialWave = exp(-pow((uRadialProgress - shellTarget) * 5.0, 2.0)) * uRadialEnergy;
+          // 1-second heartbeat light wave sweeping through shell radii & elevation
+          float shellTarget = mix(0.48, 0.92, aLayer);
+          float radialWave = exp(-pow((uRadialProgress - shellTarget) * 4.8, 2.0)) * uRadialEnergy;
 
-          // Press & Hold compression
           float compress = uCoreTighten - uCharge * 0.14;
-
           float radialOffset = harmonic * (uWaveAmp + uAudioMid * 0.045)
                              + cymatic * 0.058
-                             + uAudioBass * 0.042
+                             + uAudioBass * 0.046
                              + magnetPull * 0.082
-                             + tapWave * 0.068
-                             + radialWave * 0.13
-                             + uHeartbeat * 0.030
-                             + uSuccessWave * 0.055;
+                             + tapWave * 0.072
+                             + radialWave * 0.135
+                             + uHeartbeat * 0.032
+                             + uSuccessWave * 0.060;
 
           vec3 finalPos = dir * (baseR * compress + radialOffset);
           vec4 mvPosition = modelViewMatrix * vec4(finalPos, 1.0);
           gl_Position = projectionMatrix * mvPosition;
 
           float viewDepth = -mvPosition.z;
-
-          // Soft near-lens dissolve below depth 0.14 so particles glide past the camera cleanly
-          float nearLensFade = smoothstep(0.03, 0.14, viewDepth);
-
+          float nearLensFade = smoothstep(0.03, 0.15, viewDepth);
           float depthNorm = clamp((viewDepth - max(0.3, uCameraDist - 1.25)) / 1.95, 0.0, 1.0);
           vFocus = 1.0 - depthNorm;
 
-          // Zoom-adaptive inverse-perspective point sizing: crystal-clear 1.0px - 6.2px even at max macro zoom
-          float highSparkle = 1.0 + uAudioHigh * 0.32 * step(0.60, fract(aPhase * 2.71));
-          float size = aScale * highSparkle * (1.0 + magnetPull * 0.16 + tapWave * 0.22 + radialWave * 0.55 + uHeartbeat * 0.18) * uPixelRatio;
+          float highSparkle = 1.0 + uAudioHigh * 0.36 * step(0.60, fract(aPhase * 2.71));
+          float size = aScale * uSizeBoost * highSparkle * (1.0 + magnetPull * 0.18 + tapWave * 0.26 + radialWave * 0.56 + uHeartbeat * 0.18) * uPixelRatio;
           float perspectiveScale = 34.0 / (viewDepth + 0.42);
-          gl_PointSize = clamp(size * perspectiveScale * 1.45, 1.5, 11.0);
+          gl_PointSize = clamp(size * perspectiveScale * 1.32, 1.4, 10.5);
 
-          // Autonomous micro-twinkling wave
           float twinkle = 0.72 + 0.28 * sin(uPhaseBase * 2.6 + aPhase * 4.3 + dir.y * 3.0);
           float thinkColorWave = 0.5 + 0.5 * sin(dir.y * 4.5 - uPhaseFlow * 3.5 + aPhase);
 
           vColorMix = clamp(
-            0.36 + harmonic * 0.38 + aLayer * 0.26 + magnetPull * 0.35
-            + thinkColorWave * uVortexSplit * 0.42 + tapWave * 0.45,
+            0.34 + harmonic * 0.36 + aLayer * 0.26 + magnetPull * 0.35
+            + thinkColorWave * uVortexSplit * 0.44 + tapWave * 0.48 + radialWave * 0.35,
             0.0, 1.0
           );
-          vAlpha = mix(0.95, 0.36, depthNorm) * twinkle * nearLensFade
-                 * (0.90 + tapWave * 0.55 + radialWave * 1.10 + magnetPull * 0.30 + uCharge * 0.25 + uHeartbeat * 0.30 + uAlertFlash * 0.35);
+          vAlpha = mix(0.95, 0.38, depthNorm) * twinkle * nearLensFade
+                 * (0.86 + tapWave * 0.55 + radialWave * 1.15 + magnetPull * 0.32 + uCharge * 0.28 + uHeartbeat * 0.32 + uAlertFlash * 0.35);
         }
       `;
 
@@ -699,6 +823,7 @@
         uniform vec3 uColorPrimary;
         uniform vec3 uColorSecondary;
         uniform float uGlow;
+        uniform float uLightMode;
 
         varying float vColorMix;
         varying float vAlpha;
@@ -709,31 +834,28 @@
           float dist = length(uv);
           if (dist > 0.5) discard;
 
-          // Razor-sharp anti-aliased disc + tight pinpoint core (zero blurry blobs)
-          // Bright pinpoint + wide soft bloom so every particle glows in the theme colour
-          float pinpointCore = exp(-dist * dist * 62.0);
-          float bloom = exp(-dist * dist * 13.0);
-          float dotProfile = pinpointCore * 0.80 + bloom * 0.40;
+          float pinpointCore = exp(-dist * dist * 58.0);
+          float bloom = exp(-dist * dist * 13.5);
+          float dotProfile = pinpointCore * 0.78 + bloom * 0.42;
 
-          vec3 col = mix(uColorPrimary, uColorSecondary, vColorMix) * 1.12;
-          col = mix(col, vec3(1.0, 0.995, 0.99), pinpointCore * (0.06 + vFocus * 0.06));
+          vec3 col = mix(uColorPrimary, uColorSecondary, vColorMix) * mix(1.12, 0.92, uLightMode);
+          col = mix(col, vec3(1.0, 0.995, 0.99), pinpointCore * mix(0.14 + vFocus * 0.12, 0.05, uLightMode));
 
-          float alpha = dotProfile * vAlpha * uGlow;
-          gl_FragColor = vec4(col, clamp(alpha, 0.0, 1.0));
+          float alpha = clamp(dotProfile * vAlpha * clamp(uGlow, 0.08, 1.75), 0.0, 1.0);
+          gl_FragColor = vec4(clamp(col, 0.0, 1.0), alpha);
         }
       `;
 
-      // --- 4. Energy Filaments with Continuous-Phase Data-Pulse Packets ---
-      const filamentVertexShader = `
+      // --- 4D. Synaptic Conduit & Gimbal Pulse Filaments ---
+      const conduitVertexShader = `
         varying vec2 vUv;
-
         void main() {
           vUv = uv;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `;
 
-      const filamentFragmentShader = `
+      const conduitFragmentShader = `
         uniform float uPhasePacket;
         uniform float uDirSign;
         uniform float uPhase;
@@ -742,6 +864,8 @@
         uniform float uCharge;
         uniform float uRadialWave;
         uniform float uAlertFlash;
+        uniform float uGlow;
+        uniform float uLightMode;
         uniform vec3 uColorPrimary;
         uniform vec3 uColorSecondary;
 
@@ -749,21 +873,22 @@
 
         void main() {
           float angle = vUv.x * 6.2831853;
-          float w1 = sin(angle * 2.0 - uPhasePacket * uDirSign + uPhase);
-          float w2 = cos(angle * 3.0 + uPhasePacket * 0.65 * uDirSign - uPhase);
+          float w1 = sin(angle * 3.0 - uPhasePacket * uDirSign + uPhase);
+          float w2 = cos(angle * 5.0 + uPhasePacket * 0.7 * uDirSign - uPhase);
 
-          float pulse = pow(clamp(w1 * 0.5 + 0.5, 0.0, 1.0), 4.4);
+          float pulse = pow(clamp(w1 * 0.5 + 0.5, 0.0, 1.0), 4.2);
           float shimmer = 0.5 + 0.5 * w2;
 
-          vec3 col = mix(uColorPrimary, uColorSecondary, pulse * 0.64 + 0.18);
-          col = mix(col, vec3(1.0), pulse * (0.36 + uAudioHigh * 0.35 + uCharge * 0.35) + uRadialWave * 0.38 + uAlertFlash * 0.35);
+          vec3 col = mix(uColorPrimary, uColorSecondary, pulse * 0.65 + 0.18);
+          col = mix(col, vec3(1.0), pulse * (0.38 + uAudioHigh * 0.35 + uCharge * 0.35) + uRadialWave * 0.40 + uAlertFlash * 0.35);
 
-          float alpha = uBaseOpacity + shimmer * 0.06 + pulse * (0.56 + uAudioHigh * 0.34 + uCharge * 0.28) + uRadialWave * 0.45 + uAlertFlash * 0.25;
-          gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.94));
+          float alpha = (uBaseOpacity + shimmer * 0.08 + pulse * (0.62 + uAudioHigh * 0.36 + uCharge * 0.30) + uRadialWave * 0.46 + uAlertFlash * 0.25) * clamp(uGlow, 0.15, 1.65);
+          alpha = clamp(alpha, 0.0, 0.96);
+          gl_FragColor = vec4(clamp(col, 0.0, 1.0), alpha);
         }
       `;
 
-      // --- 5. Liquid-Glass Fresnel Shell (r = 1.26) with Smooth Zoom-Through Fade ---
+      // --- 4E. Precision Crystal Containment Lens (r = 1.04) ---
       const glassVertexShader = `
         varying vec3 vNormal;
         varying vec3 vViewPos;
@@ -792,14 +917,14 @@
         uniform float uAudioHigh;
         uniform float uAlertFlash;
         uniform float uCameraDist;
+        uniform float uLightMode;
 
         varying vec3 vNormal;
         varying vec3 vViewPos;
         varying vec3 vLocalDir;
 
         void main() {
-          // Gracefully fade glass shell as camera approaches & passes through r = 1.26
-          float shellZoomFade = smoothstep(1.22, 2.05, uCameraDist);
+          float shellZoomFade = smoothstep(1.12, 1.95, uCameraDist);
           if (shellZoomFade <= 0.002) discard;
 
           vec3 N = normalize(vNormal);
@@ -807,38 +932,38 @@
           vec3 LDir = normalize(vLocalDir);
           float ndotv = clamp(dot(N, V), 0.0, 1.0);
 
-          float fresnel = pow(1.0 - ndotv, 3.4);
-          vec3 rimColor = mix(uColorPrimary, uColorSecondary, fresnel * 0.38);
+          float fresnel = pow(1.0 - ndotv, 3.6);
+          vec3 rimColor = mix(uColorPrimary, uColorSecondary, fresnel * 0.42);
 
           vec3 keyLight = normalize(vec3(-0.55, 0.74, 0.58));
           vec3 halfVec = normalize(keyLight + V);
-          float spec = pow(max(dot(N, halfVec), 0.0), 44.0) * 0.46;
-          float softSheen = pow(max(dot(N, halfVec), 0.0), 10.0) * 0.07;
+          float spec = pow(max(dot(N, halfVec), 0.0), 64.0) * 0.55;
+          float softSheen = pow(max(dot(N, halfVec), 0.0), 14.0) * 0.06;
 
           float magnetAlign = max(dot(LDir, normalize(uMagnetDir)), 0.0);
-          float magnetGlow = pow(magnetAlign, 4.4) * uMagnetStrength * (0.22 + fresnel * 0.40);
+          float magnetGlow = pow(magnetAlign, 4.4) * uMagnetStrength * (0.20 + fresnel * 0.36);
 
           float tapDist = acos(clamp(dot(LDir, normalize(uTapOrigin)), -1.0, 1.0)) / 3.1415926;
-          float tapRing = exp(-pow((tapDist - uTapProgress) * 11.0, 2.0)) * uTapEnergy * (0.24 + fresnel * 0.32);
+          float tapRing = exp(-pow((tapDist - uTapProgress) * 11.0, 2.0)) * uTapEnergy * (0.26 + fresnel * 0.34);
 
-          float radialRipple = exp(-pow((uRadialProgress - 0.96) * 5.0, 2.0)) * uRadialEnergy * (0.18 + fresnel * 0.32);
+          float radialRipple = exp(-pow((uRadialProgress - 0.94) * 5.0, 2.0)) * uRadialEnergy * (0.16 + fresnel * 0.30);
 
-          vec3 col = rimColor * (fresnel * (1.15 + uAudioHigh * 0.45 + uAlertFlash * 0.45))
+          vec3 col = rimColor * (fresnel * (0.95 + uAudioHigh * 0.40 + uAlertFlash * 0.40))
                    + vec3(0.98, 0.99, 1.0) * (spec + softSheen + tapRing * 0.45)
                    + mix(uColorPrimary, uColorSecondary, 0.45) * (magnetGlow + tapRing + radialRipple);
 
-          float alpha = (fresnel * (0.42 + uAudioBass * 0.14 + uAudioHigh * 0.20 + uAlertFlash * 0.22)
-                      + spec * 0.62
+          float alpha = (fresnel * mix(0.28, 0.22, uLightMode)
+                      + spec * 0.58
                       + softSheen
                       + magnetGlow
                       + tapRing
                       + radialRipple) * shellZoomFade;
 
-          gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.74));
+          gl_FragColor = vec4(clamp(col, 0.0, 1.0), clamp(alpha, 0.0, 0.68));
         }
       `;
 
-      // --- 6. 260 Outer Crystal-Clear Micro-Sparks ---
+      // --- 4F. Ambient Orbital Micro-Sparks (r = 1.18..1.66) ---
       const sparkVertexShader = `
         attribute float aScale;
         attribute float aPhase;
@@ -863,19 +988,20 @@
           float nearLensFade = smoothstep(0.03, 0.14, viewDepth);
           float depthAtten = clamp(1.0 - (viewDepth - 3.2) / 3.0, 0.28, 1.0);
 
-          float radialBoost = exp(-pow((uRadialProgress - 1.28) * 4.4, 2.0)) * uRadialEnergy;
-          float highFlare = 1.0 + uAudioHigh * 0.34 * step(0.55, fract(aPhase * 2.13));
+          float radialBoost = exp(-pow((uRadialProgress - 1.24) * 4.4, 2.0)) * uRadialEnergy;
+          float highFlare = 1.0 + uAudioHigh * 0.38 * step(0.55, fract(aPhase * 2.13));
 
-          gl_PointSize = clamp(aScale * highFlare * (1.0 + radialBoost * 0.24) * uPixelRatio * (34.0 / (viewDepth + 0.45)), 1.0, 4.8);
+          gl_PointSize = clamp(aScale * highFlare * (1.0 + radialBoost * 0.28) * uPixelRatio * (34.0 / (viewDepth + 0.45)), 1.2, 5.2);
 
-          float twinkle = 0.48 + 0.52 * sin(uPhaseBase * 2.2 + aPhase * 3.5);
-          vAlpha = twinkle * depthAtten * nearLensFade * (0.74 + radialBoost * 0.46);
+          float twinkle = 0.46 + 0.54 * sin(uPhaseBase * 2.2 + aPhase * 3.5);
+          vAlpha = twinkle * depthAtten * nearLensFade * (0.72 + radialBoost * 0.50);
         }
       `;
 
       const sparkFragmentShader = `
         uniform vec3 uColorPrimary;
         uniform vec3 uColorSecondary;
+        uniform float uGlow;
 
         varying float vAlpha;
 
@@ -884,32 +1010,42 @@
           float dist = length(uv);
           if (dist > 0.5) discard;
 
-          float crispDisc = smoothstep(0.48, 0.22, dist);
+          float crispDisc = smoothstep(0.48, 0.20, dist);
           float pinpoint = exp(-dist * dist * 46.0);
           float dotShape = crispDisc * 0.52 + pinpoint * 0.90;
 
           vec3 col = mix(uColorPrimary, uColorSecondary, 0.45);
-          col = mix(col, vec3(1.0), pinpoint * 0.65);
+          col = mix(col, vec3(1.0), pinpoint * 0.55);
 
-          gl_FragColor = vec4(col, clamp(dotShape * vAlpha, 0.0, 1.0));
+          gl_FragColor = vec4(clamp(col, 0.0, 1.0), clamp(dotShape * vAlpha * clamp(uGlow, 0.15, 1.6), 0.0, 1.0));
         }
       `;
 
       // =========================================================================
-      // 5. THREE.JS SCENE & GEOMETRY BUILDERS
+      // 5. PROCEDURAL STUDIO HDRI & PBR PLATE TEXTURE GENERATORS
       // =========================================================================
-      let scene, camera, renderer, orbGroup, outerRingGroup1, outerRingGroup2;
-      let nucleusMesh, nucleusMat;
+      let scene, camera, renderer, studioEnvTex = null;
+      let orbGroup, armorGroup, conduitGroup;
+      let gimbalGroup1, gimbalGroup2, gimbalGroup3;
+      let hemiLight, keyLight, rimLight, coreLight;
+      let singularityMesh, singularityMat;
       let plasmaMesh, plasmaMat;
       let corePoints, coreParticleMat;
       let glassMesh, glassMat;
       let sparkPoints, sparkMat;
-      const innerFilaments = [];
-      const outerFilaments = [];
+      let armorInstanced, armorMat, tickInstanced;
+      const polarCrowns = [];
+      const armorMeta = [];
+      const conduits = [];
+      const gimbalConduits = [];
+      const relayCrystals = [];
+      const blendMats = [];
       const disposables = [];
 
       const sharedPrimary = { value: state.primaryColor };
       const sharedSecondary = { value: state.secondaryColor };
+      const sharedLightMode = { value: 0.0 };
+      const sharedLocalCam = { value: new THREE.Vector3(0, 0, ZOOM_DEFAULT) };
       let userGlow = 1.0;
       let embedded = false;
 
@@ -917,31 +1053,251 @@
       let isPageVisible = !document.hidden;
       let animFrameId = null;
 
-      // Tactile drag/flick inertia + multi-touch pointer map for 2-finger pinch zoom
-      const activePointers = new Map();
-      let isPinching = false;
-      let pinchStartDist = 0;
-      let pinchStartLogZoom = LOG_ZOOM_DEFAULT;
+      function createStudioEnvironment(glRenderer) {
+        try {
+          const pmrem = new THREE.PMREMGenerator(glRenderer);
+          const envScene = new THREE.Scene();
+          envScene.background = new THREE.Color(0x060a14);
 
-      let isDragging = false;
-      let prevPointer = { x: 0, y: 0 };
-      let dragDistance = 0;
-      let dragRotX = 0;
-      let dragRotY = 0;
-      let velRotX = 0;
-      let velRotY = 0;
-      let autoDriftY = 0;
+          const envGeo1 = new THREE.PlaneGeometry(14, 14);
+          const envMat1 = new THREE.MeshBasicMaterial({ color: 0xf4f8ff, side: THREE.DoubleSide });
+          const topPanel = new THREE.Mesh(envGeo1, envMat1);
+          topPanel.position.set(0, 9, 3);
+          topPanel.lookAt(0, 0, 0);
+          envScene.add(topPanel);
 
-      // Raycasting for 3D tap origin & magnetic attraction
-      const raycaster = new THREE.Raycaster();
-      const pointerNDC = new THREE.Vector2();
-      const hitSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 1.32);
-      const hitWorld = new THREE.Vector3();
-      const tmpLocal = new THREE.Vector3();
-      const tmpApprox = new THREE.Vector3();
+          const envGeo2 = new THREE.PlaneGeometry(3.4, 16);
+          const envMat2 = new THREE.MeshBasicMaterial({ color: 0xcbe8ff, side: THREE.DoubleSide });
+          const leftStrip = new THREE.Mesh(envGeo2, envMat2);
+          leftStrip.position.set(-8.5, 3, 4);
+          leftStrip.lookAt(0, 0, 0);
+          envScene.add(leftStrip);
 
-      function getTargetDPR() {
-        return Math.min(window.devicePixelRatio || 1, 1.5);
+          const envGeo3 = new THREE.PlaneGeometry(3.8, 15);
+          const envMat3 = new THREE.MeshBasicMaterial({ color: 0xa5b4fc, side: THREE.DoubleSide });
+          const rightStrip = new THREE.Mesh(envGeo3, envMat3);
+          rightStrip.position.set(8.5, -1, -2);
+          rightStrip.lookAt(0, 0, 0);
+          envScene.add(rightStrip);
+
+          const envGeo4 = new THREE.PlaneGeometry(18, 18);
+          const envMat4 = new THREE.MeshBasicMaterial({ color: 0x162238, side: THREE.DoubleSide });
+          const floorPanel = new THREE.Mesh(envGeo4, envMat4);
+          floorPanel.position.set(0, -9, 0);
+          floorPanel.lookAt(0, 0, 0);
+          envScene.add(floorPanel);
+
+          const envGeo5 = new THREE.CircleGeometry(2.6, 24);
+          const envMat5 = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+          const catchDisc = new THREE.Mesh(envGeo5, envMat5);
+          catchDisc.position.set(-3.2, 4.8, 8.2);
+          catchDisc.lookAt(0, 0, 0);
+          envScene.add(catchDisc);
+
+          const rt = pmrem.fromScene(envScene, 0.035);
+          [envGeo1, envGeo2, envGeo3, envGeo4, envGeo5, envMat1, envMat2, envMat3, envMat4, envMat5].forEach((d) => d.dispose());
+          pmrem.dispose();
+          disposables.push(rt);
+          return rt.texture;
+        } catch (err) {
+          // Graceful Equirectangular Studio Canvas fallback
+          const c = document.createElement('canvas');
+          c.width = 256; c.height = 128;
+          const g = c.getContext('2d');
+          const bg = g.createLinearGradient(0, 0, 0, 128);
+          bg.addColorStop(0.0, '#d9ebff');
+          bg.addColorStop(0.28, '#1b263b');
+          bg.addColorStop(0.65, '#070b14');
+          bg.addColorStop(1.0, '#1e293b');
+          g.fillStyle = bg;
+          g.fillRect(0, 0, 256, 128);
+          g.fillStyle = 'rgba(255,255,255,0.9)';
+          g.fillRect(42, 16, 48, 22);
+          g.fillStyle = 'rgba(180,225,255,0.85)';
+          g.fillRect(160, 28, 18, 64);
+          const tex = new THREE.CanvasTexture(c);
+          tex.mapping = THREE.EquirectangularReflectionMapping;
+          tex.encoding = THREE.sRGBEncoding;
+          disposables.push(tex);
+          return tex;
+        }
+      }
+
+      function createArmorMaps(maxAniso) {
+        const S = 256;
+
+        // 1. Brushed Metallic Roughness / Micro-Seam Map
+        const rCan = document.createElement('canvas');
+        rCan.width = S; rCan.height = S;
+        const rCtx = rCan.getContext('2d');
+        rCtx.fillStyle = '#484848';
+        rCtx.fillRect(0, 0, S, S);
+        for (let y = 0; y < S; y += 2) {
+          const v = 64 + Math.floor(Math.random() * 24);
+          rCtx.fillStyle = `rgb(${v},${v},${v})`;
+          rCtx.fillRect(0, y, S, 1);
+        }
+        rCtx.strokeStyle = '#909090';
+        rCtx.lineWidth = 4;
+        rCtx.strokeRect(24, 24, S - 48, S - 48);
+
+        const roughMap = new THREE.CanvasTexture(rCan);
+        roughMap.anisotropy = maxAniso;
+
+        // 2. Ultron Circuit Runes & Glowing Bevel Rim Emissive Map
+        const eCan = document.createElement('canvas');
+        eCan.width = S; eCan.height = S;
+        const eCtx = eCan.getContext('2d');
+        eCtx.fillStyle = '#000000';
+        eCtx.fillRect(0, 0, S, S);
+
+        // Outer border band (mapped onto bevel & side chamfer faces [0.00..0.09])
+        eCtx.strokeStyle = '#ffffff';
+        eCtx.lineWidth = 24;
+        eCtx.strokeRect(0, 0, S, S);
+
+        // Symmetrical Ultron Y-chevron cybernetic runes inside face [0.12..0.88]
+        eCtx.lineCap = 'round';
+        eCtx.lineJoin = 'round';
+        eCtx.strokeStyle = '#d8d8d8';
+        eCtx.lineWidth = 5;
+        eCtx.beginPath();
+        eCtx.moveTo(S * 0.28, S * 0.34);
+        eCtx.lineTo(S * 0.44, S * 0.48);
+        eCtx.lineTo(S * 0.44, S * 0.72);
+        eCtx.moveTo(S * 0.72, S * 0.34);
+        eCtx.lineTo(S * 0.56, S * 0.48);
+        eCtx.lineTo(S * 0.56, S * 0.72);
+        eCtx.stroke();
+
+        // Central micro-slit jewel accent
+        eCtx.fillStyle = '#ffffff';
+        eCtx.beginPath();
+        eCtx.moveTo(S * 0.50, S * 0.24);
+        eCtx.lineTo(S * 0.54, S * 0.34);
+        eCtx.lineTo(S * 0.50, S * 0.44);
+        eCtx.lineTo(S * 0.46, S * 0.34);
+        eCtx.closePath();
+        eCtx.fill();
+
+        const emissiveMap = new THREE.CanvasTexture(eCan);
+        emissiveMap.anisotropy = maxAniso;
+
+        disposables.push(roughMap, emissiveMap);
+        return { roughMap, emissiveMap };
+      }
+
+      // =========================================================================
+      // 6. SCENE & SCULPTED 3D GEOMETRY BUILDERS
+      // =========================================================================
+      function buildArmorPlateGeometry() {
+        const shape = new THREE.Shape();
+        shape.moveTo(0, 0.205);
+        shape.lineTo(0.160, 0.080);
+        shape.lineTo(0.130, -0.110);
+        shape.lineTo(0, -0.195);
+        shape.lineTo(-0.130, -0.110);
+        shape.lineTo(-0.160, 0.080);
+        shape.closePath();
+
+        const geo = new THREE.ExtrudeGeometry(shape, {
+          depth: 0.028,
+          bevelEnabled: true,
+          bevelThickness: 0.016,
+          bevelSize: 0.014,
+          bevelSegments: 2,
+          curveSegments: 1
+        });
+        geo.center();
+
+        const pos = geo.attributes.position;
+        const norm = geo.attributes.normal;
+        const uv = geo.attributes.uv;
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+
+        // Curve plate smoothly to wrap the spherical contour of the orb
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i);
+          const y = pos.getY(i);
+          const z = pos.getZ(i);
+          pos.setZ(i, z - (x * x * 0.58 + y * y * 0.46));
+          if (x < minX) minX = x; if (x > maxX) maxX = x;
+          if (y < minY) minY = y; if (y > maxY) maxY = y;
+        }
+        const spanX = Math.max(0.001, maxX - minX);
+        const spanY = Math.max(0.001, maxY - minY);
+
+        // Map front/back faces cleanly to centered runes [0.12..0.88] and bevel edges to glowing border [0.02]
+        for (let i = 0; i < pos.count; i++) {
+          const nz = Math.abs(norm.getZ(i));
+          if (nz > 0.65) {
+            const u = 0.12 + ((pos.getX(i) - minX) / spanX) * 0.76;
+            const v = 0.12 + ((pos.getY(i) - minY) / spanY) * 0.76;
+            uv.setXY(i, u, v);
+          } else {
+            uv.setXY(i, 0.02, 0.02);
+          }
+        }
+        geo.computeVertexNormals();
+        uv.needsUpdate = true;
+        pos.needsUpdate = true;
+        return geo;
+      }
+
+      function buildArcBladeGeometry(innerR, outerR, startAng, endAng, depth) {
+        const shape = new THREE.Shape();
+        const segs = 26;
+        // Outer smooth sweeping curve
+        for (let i = 0; i <= segs; i++) {
+          const t = i / segs;
+          const a = startAng + (endAng - startAng) * t;
+          const taper = Math.sin(t * Math.PI);
+          const r = innerR + (outerR - innerR) * (0.28 + 0.72 * Math.pow(taper, 0.45));
+          const x = Math.cos(a) * r;
+          const y = Math.sin(a) * r;
+          if (i === 0) shape.moveTo(x, y);
+          else shape.lineTo(x, y);
+        }
+        // Inner concave edge back
+        for (let i = segs; i >= 0; i--) {
+          const t = i / segs;
+          const a = startAng + (endAng - startAng) * t;
+          shape.lineTo(Math.cos(a) * innerR, Math.sin(a) * innerR);
+        }
+        shape.closePath();
+
+        const geo = new THREE.ExtrudeGeometry(shape, {
+          depth: depth,
+          bevelEnabled: true,
+          bevelThickness: 0.011,
+          bevelSize: 0.009,
+          bevelSegments: 2,
+          curveSegments: 1
+        });
+        geo.translate(0, 0, -depth * 0.5);
+        geo.computeVertexNormals();
+        return geo;
+      }
+
+      function registerBlendedMat(mat) {
+        blendMats.push(mat);
+        applyBlendModeToMat(mat, state.lightMode);
+        return mat;
+      }
+
+      function applyBlendModeToMat(mat, isLight) {
+        if (isLight) {
+          mat.blending = THREE.NormalBlending;
+        } else {
+          mat.blending = THREE.CustomBlending;
+          mat.blendEquation = THREE.AddEquation;
+          mat.blendSrc = THREE.SrcAlphaFactor;
+          mat.blendDst = THREE.OneFactor;
+          mat.blendEquationAlpha = THREE.AddEquation;
+          mat.blendSrcAlpha = THREE.OneFactor;
+          mat.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+        }
+        mat.needsUpdate = true;
       }
 
       function initThree() {
@@ -950,92 +1306,125 @@
         const height = container.clientHeight || window.innerHeight;
         const dpr = getTargetDPR();
 
-        scene = new THREE.Scene();
+        try {
+          renderer = new THREE.WebGLRenderer({
+            alpha: true,
+            premultipliedAlpha: true,
+            antialias: TIER.antialias,
+            powerPreference: 'high-performance',
+            stencil: false
+          });
+        } catch (err) {
+          document.getElementById('webgl-fallback').classList.add('visible');
+          return false;
+        }
 
-        // near = 0.02, far = 50.0 enables seamless maximum macro zoom right into the core
-        camera = new THREE.PerspectiveCamera(40, width / height, 0.02, 50.0);
-        camera.position.set(0, 0, ZOOM_DEFAULT);
-
-        renderer = new THREE.WebGLRenderer({
-          alpha: true,
-          premultipliedAlpha: false,
-          antialias: !IS_MOBILE,
-          powerPreference: 'high-performance',
-          stencil: false
-        });
         renderer.setSize(width, height);
         renderer.setPixelRatio(dpr);
         renderer.setClearColor(0x000000, 0);
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.18;
         container.appendChild(renderer.domElement);
+
+        scene = new THREE.Scene();
+        studioEnvTex = createStudioEnvironment(renderer);
+        scene.environment = studioEnvTex;
+
+        camera = new THREE.PerspectiveCamera(40, width / height, 0.02, 50.0);
+        camera.position.set(0, 0, ZOOM_DEFAULT);
         lastW = width; lastH = height; lastDpr = dpr;
         fitEmbeddedZoom(true);
 
-        // Let the browser restore the GL context after a driver reset / backgrounding.
         renderer.domElement.addEventListener('webglcontextlost', (ev) => { ev.preventDefault(); });
         renderer.domElement.addEventListener('webglcontextrestored', () => {
           clock.getDelta();
           if (isPageVisible && !animFrameId) animate();
         });
 
+        // 3-Point Sculptural Lighting + Internal Core Point Light
+        hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x0f172a, 0.72);
+        scene.add(hemiLight);
+
+        keyLight = new THREE.DirectionalLight(0xffffff, 2.35);
+        keyLight.position.set(-3.5, 4.6, 5.2);
+        scene.add(keyLight);
+
+        rimLight = new THREE.DirectionalLight(state.secondaryColor, 2.1);
+        rimLight.position.set(4.2, -2.4, -4.4);
+        scene.add(rimLight);
+
         orbGroup = new THREE.Group();
         scene.add(orbGroup);
 
-        // Independent gyroscopic lag containers for the 2 outer orbital rings
-        outerRingGroup1 = new THREE.Group();
-        outerRingGroup2 = new THREE.Group();
-        scene.add(outerRingGroup1);
-        scene.add(outerRingGroup2);
+        coreLight = new THREE.PointLight(state.primaryColor, 3.4, 4.8, 1.5);
+        coreLight.position.set(0, 0, 0);
+        orbGroup.add(coreLight);
 
-        buildNucleus();
-        buildPlasmaMantle();
+        armorGroup = new THREE.Group();
+        conduitGroup = new THREE.Group();
+        orbGroup.add(armorGroup);
+        orbGroup.add(conduitGroup);
+
+        gimbalGroup1 = new THREE.Group();
+        gimbalGroup2 = new THREE.Group();
+        gimbalGroup3 = new THREE.Group();
+        scene.add(gimbalGroup1);
+        scene.add(gimbalGroup2);
+        scene.add(gimbalGroup3);
+
+        buildSingularityCore();
+        buildVolumetricPlasma();
+        buildSynapticConduits();
         buildCoreParticles(dpr);
-        buildInnerFilaments();
-        buildMinimalistFraming(dpr);
+        buildArmorShell();
+        buildContainmentGlass();
+        buildGyroGimbals();
+        buildAmbientSparks(dpr);
 
-        // Remember every blended material so light themes can switch blending.
-        scene.traverse((o) => { if (o.material && o.material.blending === THREE.AdditiveBlending) blendMats.push(o.material); });
+        // Start 0.85s kinetic assembly intro
+        springs.assemble.value = 0.0;
+        springs.assemble.target = 1.0;
 
         setupInteractions(renderer.domElement);
         window.addEventListener('resize', onWindowResize);
         document.addEventListener('visibilitychange', onVisibilityChange);
         window.addEventListener('pagehide', disposeScene);
+        return true;
       }
 
-      const blendMats = [];
-      const FIT_HALF = 1.62;   // orb shell (r≈1.26) fills ~78% of the view width
-
-      function buildNucleus() {
-        const geo = new THREE.SphereGeometry(0.44, 24, 24);
-        nucleusMat = new THREE.ShaderMaterial({
-          vertexShader: nucleusVertexShader,
-          fragmentShader: nucleusFragmentShader,
+      function buildSingularityCore() {
+        const geo = new THREE.SphereGeometry(0.23, 28, 28);
+        singularityMat = new THREE.ShaderMaterial({
+          vertexShader: singularityVertexShader,
+          fragmentShader: singularityFragmentShader,
           uniforms: {
             uPhaseBase: { value: 0 },
             uAudioBass: { value: 0 },
-            uGlow: { value: state.currentGlow },
+            uGlow: { value: 1 },
             uHeartbeat: { value: 0 },
             uCharge: { value: 0 },
             uRadialProgress: { value: 2.0 },
             uRadialEnergy: { value: 0 },
             uVortexSplit: { value: 0 },
             uAlertFlash: { value: 0 },
+            uLightMode: sharedLightMode,
             uCameraDist: { value: ZOOM_DEFAULT },
             uColorPrimary: sharedPrimary,
             uColorSecondary: sharedSecondary
           },
           transparent: true,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-          blending: THREE.AdditiveBlending
+          depthWrite: true,
+          blending: THREE.NormalBlending
         });
-        nucleusMesh = new THREE.Mesh(geo, nucleusMat);
-        orbGroup.add(nucleusMesh);
-        disposables.push(geo, nucleusMat);
+        singularityMesh = new THREE.Mesh(geo, singularityMat);
+        orbGroup.add(singularityMesh);
+        disposables.push(geo, singularityMat);
       }
 
-      function buildPlasmaMantle() {
-        const geo = new THREE.SphereGeometry(0.85, 32, 32);
-        plasmaMat = new THREE.ShaderMaterial({
+      function buildVolumetricPlasma() {
+        const geo = new THREE.SphereGeometry(0.60, 32, 32);
+        plasmaMat = registerBlendedMat(new THREE.ShaderMaterial({
           vertexShader: plasmaVertexShader,
           fragmentShader: plasmaFragmentShader,
           uniforms: {
@@ -1043,7 +1432,7 @@
             uWaveAmp: { value: state.currentWaveAmp },
             uAudioBass: { value: 0 },
             uAudioMid: { value: 0 },
-            uGlow: { value: state.currentGlow },
+            uGlow: { value: 1 },
             uHeartbeat: { value: 0 },
             uCharge: { value: 0 },
             uVortexSplit: { value: 0 },
@@ -1051,41 +1440,84 @@
             uRadialEnergy: { value: 0 },
             uAlertFlash: { value: 0 },
             uCameraDist: { value: ZOOM_DEFAULT },
+            uLightMode: sharedLightMode,
+            uLocalCamPos: sharedLocalCam,
             uColorPrimary: sharedPrimary,
             uColorSecondary: sharedSecondary
           },
           transparent: true,
           depthWrite: false,
-          side: THREE.DoubleSide,
-          blending: THREE.AdditiveBlending
-        });
+          side: THREE.FrontSide
+        }));
         plasmaMesh = new THREE.Mesh(geo, plasmaMat);
         orbGroup.add(plasmaMesh);
         disposables.push(geo, plasmaMat);
       }
 
-      function buildCoreParticles(dpr) {
-        const positions = new Float32Array(CORE_PARTICLE_COUNT * 3);
-        const scales = new Float32Array(CORE_PARTICLE_COUNT);
-        const phases = new Float32Array(CORE_PARTICLE_COUNT);
-        const layers = new Float32Array(CORE_PARTICLE_COUNT);
+      function buildSynapticConduits() {
+        const specs = [
+          { r: 0.69, tiltX: 0.92, tiltY: 0.35, dir: 1.4, phase: 0.2, spin: 0.52 },
+          { r: 0.72, tiltX: -0.84, tiltY: -0.48, dir: -1.3, phase: 2.1, spin: -0.45 },
+          { r: 0.75, tiltX: 0.38, tiltY: 1.05, dir: 1.15, phase: 4.0, spin: 0.38 },
+          { r: 0.71, tiltX: -1.18, tiltY: 0.24, dir: -1.5, phase: 1.1, spin: -0.60 }
+        ];
+        specs.forEach((sp) => {
+          const pts = [];
+          const steps = 48;
+          for (let i = 0; i < steps; i++) {
+            const a = (i / steps) * Math.PI * 2;
+            const wave = Math.sin(a * 3.0 + sp.phase) * 0.045;
+            pts.push(new THREE.Vector3(Math.cos(a) * (sp.r + wave), Math.sin(a * 2.0 + sp.phase) * 0.06, Math.sin(a) * (sp.r - wave)));
+          }
+          const curve = new THREE.CatmullRomCurve3(pts, true);
+          const geo = new THREE.TubeGeometry(curve, 68, 0.0058, 5, true);
+          const mat = registerBlendedMat(new THREE.ShaderMaterial({
+            vertexShader: conduitVertexShader,
+            fragmentShader: conduitFragmentShader,
+            uniforms: {
+              uPhasePacket: { value: 0 },
+              uDirSign: { value: sp.dir },
+              uPhase: { value: sp.phase },
+              uBaseOpacity: { value: 0.16 },
+              uAudioHigh: { value: 0 },
+              uCharge: { value: 0 },
+              uRadialWave: { value: 0 },
+              uAlertFlash: { value: 0 },
+              uGlow: { value: 1.0 },
+              uLightMode: sharedLightMode,
+              uColorPrimary: sharedPrimary,
+              uColorSecondary: sharedSecondary
+            },
+            transparent: true,
+            depthWrite: false
+          }));
+          const mesh = new THREE.Mesh(geo, mat);
+          mesh.rotation.set(sp.tiltX, sp.tiltY, 0);
+          conduitGroup.add(mesh);
+          conduits.push({ mesh, mat, baseTiltX: sp.tiltX, baseTiltY: sp.tiltY, spin: sp.spin });
+          disposables.push(geo, mat);
+        });
+      }
 
+      function buildCoreParticles(dpr) {
+        const count = TIER.particles;
+        const positions = new Float32Array(count * 3);
+        const scales = new Float32Array(count);
+        const phases = new Float32Array(count);
+        const layers = new Float32Array(count);
         const goldenAngle = Math.PI * (3.0 - Math.sqrt(5.0));
 
-        for (let i = 0; i < CORE_PARTICLE_COUNT; i++) {
-          const y = 1.0 - (i / (CORE_PARTICLE_COUNT - 1)) * 2.0;
+        for (let i = 0; i < count; i++) {
+          const y = 1.0 - (i / (count - 1)) * 2.0;
           const radiusAtY = Math.sqrt(Math.max(0.0, 1.0 - y * y));
           const theta = goldenAngle * i;
-
-          // Dual-layer Fibonacci shell (r = 0.78 to 1.04)
           const layerMix = i % 2 === 0 ? Math.random() * 0.48 : 0.52 + Math.random() * 0.48;
-          const r = 0.78 + layerMix * (1.04 - 0.78);
+          const r = 0.63 + layerMix * (1.01 - 0.63);
 
           positions[i * 3]     = Math.cos(theta) * radiusAtY * r;
           positions[i * 3 + 1] = y * r;
           positions[i * 3 + 2] = Math.sin(theta) * radiusAtY * r;
-
-          scales[i] = 0.55 + Math.pow(Math.random(), 2.4) * 0.85;
+          scales[i] = 0.55 + Math.pow(Math.random(), 2.2) * 0.85;
           phases[i] = Math.random() * Math.PI * 2.0;
           layers[i] = layerMix;
         }
@@ -1096,7 +1528,7 @@
         geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
         geo.setAttribute('aLayer', new THREE.BufferAttribute(layers, 1));
 
-        coreParticleMat = new THREE.ShaderMaterial({
+        coreParticleMat = registerBlendedMat(new THREE.ShaderMaterial({
           vertexShader: coreParticleVertexShader,
           fragmentShader: coreParticleFragmentShader,
           uniforms: {
@@ -1122,59 +1554,130 @@
             uAlertFlash: { value: 0 },
             uCameraDist: { value: ZOOM_DEFAULT },
             uPixelRatio: { value: dpr },
+            uSizeBoost: { value: TIER.sizeBoost },
             uColorPrimary: sharedPrimary,
             uColorSecondary: sharedSecondary,
-            uGlow: { value: state.currentGlow }
+            uGlow: { value: 1.0 },
+            uLightMode: sharedLightMode
           },
           transparent: true,
-          depthWrite: false,
-          blending: THREE.AdditiveBlending
-        });
+          depthWrite: false
+        }));
 
         corePoints = new THREE.Points(geo, coreParticleMat);
         orbGroup.add(corePoints);
         disposables.push(geo, coreParticleMat);
       }
 
-      function buildInnerFilaments() {
-        const specs = [
-          { radius: 0.92, tube: 0.0040, tiltX: 0.96, tiltY: 0.34, dirSign: 1.45, phase: 0.4, spinZ: 0.56 },
-          { radius: 0.92, tube: 0.0040, tiltX: -0.88, tiltY: -0.42, dirSign: -1.32, phase: 2.9, spinZ: -0.48 }
+      function buildArmorShell() {
+        const maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy() || 1);
+        const { roughMap, emissiveMap } = createArmorMaps(maxAniso);
+        const plateGeo = buildArmorPlateGeometry();
+
+        armorMat = new THREE.MeshPhysicalMaterial({
+          color: 0xffffff,
+          metalness: 0.90,
+          roughness: 0.22,
+          clearcoat: 0.90,
+          clearcoatRoughness: 0.12,
+          envMap: studioEnvTex,
+          envMapIntensity: 1.85,
+          roughnessMap: roughMap,
+          emissive: state.primaryColor.clone(),
+          emissiveMap: emissiveMap,
+          emissiveIntensity: 1.20
+        });
+
+        // 5 Geodesic Latitude Bands = 38 interlocking sculpted Ultron plates
+        const bands = [
+          { latDeg:  61, count:  5, lonOff: 0.0,            sx: 0.72, sy: 0.78, dir:  1.25, bandIdx:  2 },
+          { latDeg:  30, count:  9, lonOff: Math.PI / 9,    sx: 0.94, sy: 0.94, dir: -1.05, bandIdx:  1 },
+          { latDeg:   0, count: 10, lonOff: 0.0,            sx: 1.06, sy: 1.04, dir:  1.35, bandIdx:  0 },
+          { latDeg: -30, count:  9, lonOff: Math.PI / 9,    sx: 0.94, sy: 0.94, dir: -1.05, bandIdx: -1 },
+          { latDeg: -61, count:  5, lonOff: 0.0,            sx: 0.72, sy: 0.78, dir:  1.25, bandIdx: -2 }
         ];
 
-        specs.forEach((spec) => {
-          const geo = new THREE.TorusGeometry(spec.radius, spec.tube, 6, 80);
-          const mat = new THREE.ShaderMaterial({
-            vertexShader: filamentVertexShader,
-            fragmentShader: filamentFragmentShader,
-            uniforms: {
-              uPhasePacket: { value: 0 },
-              uDirSign: { value: spec.dirSign },
-              uPhase: { value: spec.phase },
-              uBaseOpacity: { value: 0.14 },
-              uAudioHigh: { value: 0 },
-              uCharge: { value: 0 },
-              uRadialWave: { value: 0 },
-              uAlertFlash: { value: 0 },
-              uColorPrimary: sharedPrimary,
-              uColorSecondary: sharedSecondary
-            },
-            transparent: true,
-            depthWrite: false,
-            blending: THREE.AdditiveBlending
-          });
+        const totalPlates = bands.reduce((acc, b) => acc + b.count, 0);
+        armorInstanced = new THREE.InstancedMesh(plateGeo, armorMat, totalPlates);
+        armorInstanced.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
-          const mesh = new THREE.Mesh(geo, mat);
-          mesh.rotation.set(spec.tiltX, spec.tiltY, 0);
-          orbGroup.add(mesh);
-          innerFilaments.push({ mesh, mat, baseTiltX: spec.tiltX, baseTiltY: spec.tiltY, spinZ: spec.spinZ });
-          disposables.push(geo, mat);
+        // Gunmetal-titanium F0 specular reflectance values so studio reflections gleam over dark shadow troughs
+        const cPalette = [
+          new THREE.Color(0x5b677d),
+          new THREE.Color(0x6c7a94),
+          new THREE.Color(0x4f5a70),
+          new THREE.Color(0x7987a1)
+        ];
+
+        let idx = 0;
+        bands.forEach((b) => {
+          const lat = THREE.MathUtils.degToRad(b.latDeg);
+          const cosLat = Math.cos(lat);
+          const sinLat = Math.sin(lat);
+          for (let k = 0; k < b.count; k++) {
+            const lon = (k / b.count) * Math.PI * 2 + b.lonOff;
+            const nx = cosLat * Math.cos(lon);
+            const ny = sinLat;
+            const nz = cosLat * Math.sin(lon);
+            armorMeta.push({
+              lat,
+              lon,
+              dir: new THREE.Vector3(nx, ny, nz).normalize(),
+              sx: b.sx,
+              sy: b.sy,
+              bandDir: b.dir,
+              bandIdx: b.bandIdx,
+              phase: idx * 0.47 + (b.bandIdx * 0.8),
+              flipSign: (k % 2 === 0 ? 1 : -1)
+            });
+            armorInstanced.setColorAt(idx, cPalette[(idx + k) % cPalette.length]);
+            idx++;
+          }
         });
+        if (armorInstanced.instanceColor) armorInstanced.instanceColor.needsUpdate = true;
+
+        armorGroup.add(armorInstanced);
+        disposables.push(plateGeo, armorMat);
+
+        // North & South Precision Polar Crown Collars framing the core openings
+        const crownMetalGeo = new THREE.TorusGeometry(0.245, 0.018, 10, 42);
+        const crownGlowGeo = new THREE.TorusGeometry(0.224, 0.0065, 6, 42);
+        const crownMat = new THREE.MeshPhysicalMaterial({
+          color: 0x6a7892,
+          metalness: 0.92,
+          roughness: 0.20,
+          clearcoat: 0.92,
+          envMap: studioEnvTex,
+          envMapIntensity: 1.9
+        });
+        [1, -1].forEach((sign) => {
+          const cg = new THREE.Group();
+          cg.position.y = sign * 0.80;
+          cg.rotation.x = Math.PI * 0.5;
+          const m = new THREE.Mesh(crownMetalGeo, crownMat);
+          const gm = registerBlendedMat(new THREE.ShaderMaterial({
+            vertexShader: conduitVertexShader,
+            fragmentShader: conduitFragmentShader,
+            uniforms: {
+              uPhasePacket: { value: 0 }, uDirSign: { value: sign * 1.4 }, uPhase: { value: sign * 1.1 },
+              uBaseOpacity: { value: 0.35 }, uAudioHigh: { value: 0 }, uCharge: { value: 0 },
+              uRadialWave: { value: 0 }, uAlertFlash: { value: 0 }, uGlow: { value: 1 },
+              uLightMode: sharedLightMode, uColorPrimary: sharedPrimary, uColorSecondary: sharedSecondary
+            },
+            transparent: true, depthWrite: false
+          }));
+          const gMesh = new THREE.Mesh(crownGlowGeo, gm);
+          cg.add(m);
+          cg.add(gMesh);
+          armorGroup.add(cg);
+          polarCrowns.push({ group: cg, mat: gm, sign });
+          disposables.push(gm);
+        });
+        disposables.push(crownMetalGeo, crownGlowGeo, crownMat);
       }
 
-      function buildMinimalistFraming(dpr) {
-        // Liquid-Glass Fresnel Shell (r = 1.26, 36x36)
-        const glassGeo = new THREE.SphereGeometry(1.26, 36, 36);
+      function buildContainmentGlass() {
+        const geo = new THREE.SphereGeometry(1.03, 36, 36);
         glassMat = new THREE.ShaderMaterial({
           vertexShader: glassVertexShader,
           fragmentShader: glassFragmentShader,
@@ -1191,77 +1694,174 @@
             uAudioBass: { value: 0 },
             uAudioHigh: { value: 0 },
             uAlertFlash: { value: 0 },
-            uCameraDist: { value: ZOOM_DEFAULT }
+            uCameraDist: { value: ZOOM_DEFAULT },
+            uLightMode: sharedLightMode
           },
           transparent: true,
           depthWrite: false,
-          blending: THREE.AdditiveBlending
+          blending: THREE.NormalBlending
         });
-        glassMesh = new THREE.Mesh(glassGeo, glassMat);
+        glassMesh = new THREE.Mesh(geo, glassMat);
         orbGroup.add(glassMesh);
-        disposables.push(glassGeo, glassMat);
+        disposables.push(geo, glassMat);
+      }
 
-        // 2 Outer Orbital Pulse Filaments (r = 1.52 and 1.66) in independent gyroscopic lag groups
-        const outerSpecs = [
-          { group: outerRingGroup1, radius: 1.52, tube: 0.0040, tiltX: 1.14, tiltY: 0.32, dirSign: 1.15, phase: 0.0, spinZ: 0.30 },
-          { group: outerRingGroup2, radius: 1.66, tube: 0.0036, tiltX: -0.98, tiltY: 0.46, dirSign: -1.02, phase: 2.2, spinZ: -0.24 }
-        ];
+      function buildGyroGimbals() {
+        const gimbalMetalMat = new THREE.MeshPhysicalMaterial({
+          color: 0x64728c,
+          metalness: 0.92,
+          roughness: 0.20,
+          clearcoat: 0.92,
+          clearcoatRoughness: 0.11,
+          envMap: studioEnvTex,
+          envMapIntensity: 1.9
+        });
+        const crystalMat = new THREE.MeshPhysicalMaterial({
+          color: 0xffffff,
+          emissive: state.secondaryColor.clone(),
+          emissiveIntensity: 1.35,
+          metalness: 0.2,
+          roughness: 0.1,
+          clearcoat: 1.0,
+          envMap: studioEnvTex
+        });
+        disposables.push(gimbalMetalMat, crystalMat);
 
-        outerSpecs.forEach((spec) => {
-          const geo = new THREE.TorusGeometry(spec.radius, spec.tube, 6, 88);
-          const mat = new THREE.ShaderMaterial({
-            vertexShader: filamentVertexShader,
-            fragmentShader: filamentFragmentShader,
+        function makeConduitMat(dirSign, phase, baseOp) {
+          const mat = registerBlendedMat(new THREE.ShaderMaterial({
+            vertexShader: conduitVertexShader,
+            fragmentShader: conduitFragmentShader,
             uniforms: {
               uPhasePacket: { value: 0 },
-              uDirSign: { value: spec.dirSign },
-              uPhase: { value: spec.phase },
-              uBaseOpacity: { value: 0.11 },
+              uDirSign: { value: dirSign },
+              uPhase: { value: phase },
+              uBaseOpacity: { value: baseOp },
               uAudioHigh: { value: 0 },
               uCharge: { value: 0 },
               uRadialWave: { value: 0 },
               uAlertFlash: { value: 0 },
+              uGlow: { value: 1.0 },
+              uLightMode: sharedLightMode,
               uColorPrimary: sharedPrimary,
               uColorSecondary: sharedSecondary
             },
             transparent: true,
-            depthWrite: false,
-            blending: THREE.AdditiveBlending
-          });
+            depthWrite: false
+          }));
+          disposables.push(mat);
+          return mat;
+        }
 
-          const mesh = new THREE.Mesh(geo, mat);
-          mesh.rotation.set(spec.tiltX, spec.tiltY, 0);
-          spec.group.add(mesh);
-          outerFilaments.push({ mesh, mat, baseTiltX: spec.tiltX, baseTiltY: spec.tiltY, spinZ: spec.spinZ });
-          disposables.push(geo, mat);
+        // --- Gimbal 1: Inner Precision Stabilizer Collar (r = 1.15) ---
+        const g1Assembly = new THREE.Group();
+        const g1MetalGeo = new THREE.TorusGeometry(1.15, 0.016, 10, 84);
+        const g1GlowGeo = new THREE.TorusGeometry(1.132, 0.0065, 6, 84);
+        const g1GlowMat = makeConduitMat(1.25, 0.0, 0.22);
+        const clampGeo = new THREE.OctahedronGeometry(0.036, 0);
+        g1Assembly.add(new THREE.Mesh(g1MetalGeo, gimbalMetalMat));
+        g1Assembly.add(new THREE.Mesh(g1GlowGeo, g1GlowMat));
+        for (let i = 0; i < 4; i++) {
+          const a = (i / 4) * Math.PI * 2;
+          const clamp = new THREE.Mesh(clampGeo, gimbalMetalMat);
+          clamp.position.set(Math.cos(a) * 1.15, Math.sin(a) * 1.15, 0);
+          clamp.rotation.z = a;
+          clamp.scale.set(1.0, 0.65, 1.45);
+          g1Assembly.add(clamp);
+        }
+        g1Assembly.rotation.set(1.05, 0.34, 0.15);
+        gimbalGroup1.add(g1Assembly);
+        gimbalConduits.push({ assembly: g1Assembly, mat: g1GlowMat, baseX: 1.05, baseY: 0.34, spinZ: 0.42, radRef: 0.98 });
+        disposables.push(g1MetalGeo, g1GlowGeo, clampGeo);
+
+        // --- Gimbal 2: Ultron Twin-Blade Kinetic Crown (r = 1.28) ---
+        const g2Assembly = new THREE.Group();
+        const bladeGeo = buildArcBladeGeometry(1.245, 1.325, -Math.PI * 0.29, Math.PI * 0.29, 0.024);
+        const arcGlowGeo = new THREE.TorusGeometry(1.236, 0.0065, 6, 36, Math.PI * 0.54);
+        const g2GlowMat = makeConduitMat(-1.15, 1.8, 0.28);
+        const relayGeo = new THREE.OctahedronGeometry(0.034, 0);
+
+        [0, Math.PI].forEach((rotZ) => {
+          const blade = new THREE.Mesh(bladeGeo, gimbalMetalMat);
+          blade.rotation.z = rotZ;
+          g2Assembly.add(blade);
+
+          const arc = new THREE.Mesh(arcGlowGeo, g2GlowMat);
+          arc.rotation.z = rotZ - Math.PI * 0.27;
+          g2Assembly.add(arc);
         });
+        [Math.PI * 0.5, -Math.PI * 0.5].forEach((ang) => {
+          const relay = new THREE.Mesh(relayGeo, crystalMat);
+          relay.position.set(Math.cos(ang) * 1.275, Math.sin(ang) * 1.275, 0);
+          relay.scale.set(0.85, 1.35, 0.85);
+          g2Assembly.add(relay);
+        });
+        g2Assembly.rotation.set(-0.88, -0.44, 0.2);
+        gimbalGroup2.add(g2Assembly);
+        gimbalConduits.push({ assembly: g2Assembly, mat: g2GlowMat, baseX: -0.88, baseY: -0.44, spinZ: -0.32, radRef: 1.12 });
+        relayCrystals.push(crystalMat);
+        disposables.push(bladeGeo, arcGlowGeo, relayGeo);
 
-        // 260 Outer Crystal-Clear Micro-Sparks
-        const positions = new Float32Array(AMBIENT_SPARK_COUNT * 3);
-        const scales = new Float32Array(AMBIENT_SPARK_COUNT);
-        const phases = new Float32Array(AMBIENT_SPARK_COUNT);
+        // --- Gimbal 3: Outer Quantum Telemetry Halo (r = 1.42) ---
+        const g3Assembly = new THREE.Group();
+        const g3RailGeo = new THREE.TorusGeometry(1.42, 0.0075, 6, 96);
+        const g3GlowGeo = new THREE.TorusGeometry(1.406, 0.005, 5, 96);
+        const g3GlowMat = makeConduitMat(1.02, 3.1, 0.18);
+        g3Assembly.add(new THREE.Mesh(g3RailGeo, gimbalMetalMat));
+        g3Assembly.add(new THREE.Mesh(g3GlowGeo, g3GlowMat));
 
-        for (let i = 0; i < AMBIENT_SPARK_COUNT; i++) {
+        const tickGeo = new THREE.BoxGeometry(0.012, 0.044, 0.016);
+        tickInstanced = new THREE.InstancedMesh(tickGeo, gimbalMetalMat, 16);
+        const dummy = new THREE.Object3D();
+        for (let i = 0; i < 16; i++) {
+          const a = (i / 16) * Math.PI * 2;
+          dummy.position.set(Math.cos(a) * 1.435, Math.sin(a) * 1.435, 0);
+          dummy.rotation.set(0, 0, a + Math.PI * 0.5);
+          dummy.scale.setScalar(1.0);
+          dummy.updateMatrix();
+          tickInstanced.setMatrixAt(i, dummy.matrix);
+        }
+        tickInstanced.instanceMatrix.needsUpdate = true;
+        g3Assembly.add(tickInstanced);
+
+        const microNodeGeo = new THREE.OctahedronGeometry(0.024, 0);
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          const node = new THREE.Mesh(microNodeGeo, crystalMat);
+          node.position.set(Math.cos(a) * 1.42, Math.sin(a) * 1.42, 0);
+          g3Assembly.add(node);
+        }
+        g3Assembly.rotation.set(0.42, -0.78, 0.0);
+        gimbalGroup3.add(g3Assembly);
+        gimbalConduits.push({ assembly: g3Assembly, mat: g3GlowMat, baseX: 0.42, baseY: -0.78, spinZ: 0.22, radRef: 1.24 });
+        disposables.push(g3RailGeo, g3GlowGeo, tickGeo, microNodeGeo);
+      }
+
+      function buildAmbientSparks(dpr) {
+        const count = TIER.sparks;
+        const positions = new Float32Array(count * 3);
+        const scales = new Float32Array(count);
+        const phases = new Float32Array(count);
+
+        for (let i = 0; i < count; i++) {
           const u = Math.random();
           const v = Math.random();
           const theta = u * 2.0 * Math.PI;
           const phi = Math.acos(2.0 * v - 1.0);
-          const r = 1.34 + Math.random() * (1.88 - 1.34);
+          const r = 1.18 + Math.random() * (1.66 - 1.18);
 
           positions[i * 3]     = r * Math.sin(phi) * Math.cos(theta);
           positions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
           positions[i * 3 + 2] = r * Math.cos(phi);
-
-          scales[i] = 0.50 + Math.random() * 0.80;
+          scales[i] = 0.55 + Math.random() * 0.80;
           phases[i] = Math.random() * Math.PI * 2.0;
         }
 
-        const sparkGeo = new THREE.BufferGeometry();
-        sparkGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-        sparkGeo.setAttribute('aScale', new THREE.BufferAttribute(scales, 1));
-        sparkGeo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geo.setAttribute('aScale', new THREE.BufferAttribute(scales, 1));
+        geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
 
-        sparkMat = new THREE.ShaderMaterial({
+        sparkMat = registerBlendedMat(new THREE.ShaderMaterial({
           vertexShader: sparkVertexShader,
           fragmentShader: sparkFragmentShader,
           uniforms: {
@@ -1270,22 +1870,132 @@
             uRadialProgress: { value: 2.0 },
             uRadialEnergy: { value: 0 },
             uPixelRatio: { value: dpr },
+            uGlow: { value: 1.0 },
             uColorPrimary: sharedPrimary,
             uColorSecondary: sharedSecondary
           },
           transparent: true,
-          depthWrite: false,
-          blending: THREE.AdditiveBlending
-        });
+          depthWrite: false
+        }));
 
-        sparkPoints = new THREE.Points(sparkGeo, sparkMat);
+        sparkPoints = new THREE.Points(geo, sparkMat);
         orbGroup.add(sparkPoints);
-        disposables.push(sparkGeo, sparkMat);
+        disposables.push(geo, sparkMat);
       }
 
       // =========================================================================
-      // 6. LOGARITHMIC ZOOM HELPERS & TACTILE INTERACTIONS
+      // 7. KINETIC 3D ARMOR PLATE ANIMATION SOLVER (ZERO PER-FRAME ALLOCATIONS)
       // =========================================================================
+      const scratchDir = new THREE.Vector3();
+      const scratchWorldDir = new THREE.Vector3();
+      const scratchRight = new THREE.Vector3();
+      const scratchUp = new THREE.Vector3();
+      const scratchBasis = new THREE.Matrix4();
+      const scratchPos = new THREE.Vector3();
+      const scratchScale = new THREE.Vector3();
+      const scratchQuat = new THREE.Quaternion();
+      const scratchLocalQuat = new THREE.Quaternion();
+      const scratchEuler = new THREE.Euler();
+      const scratchMat = new THREE.Matrix4();
+      const WORLD_UP = new THREE.Vector3(0, 1, 0);
+
+      function updateArmorPlates(elapsed, heartbeat, alertFlash, successWave) {
+        if (!armorInstanced) return;
+
+        const assemble = Math.min(1.15, Math.max(0.0, springs.assemble.value));
+        const assembleExpand = Math.max(0.0, 1.0 - assemble);
+        const vortex = state.currentVortexSplit;
+        const irisOpen = state.currentIrisOpen;
+        const cymaticMix = state.currentCymaticMix;
+        const burstKick = springs.burstKick.value;
+        const zoomPlateFade = THREE.MathUtils.smoothstep(state.cameraDist, 0.85, 1.80);
+
+        for (let i = 0; i < armorMeta.length; i++) {
+          const m = armorMeta[i];
+
+          // 1. Band Counter-Rotation during Thinking / Working
+          const bandSpin = state.phaseFlow * m.bandDir * vortex * 1.15;
+          const lon = m.lon + bandSpin;
+          const cosLat = Math.cos(m.lat);
+          scratchDir.set(cosLat * Math.cos(lon), Math.sin(m.lat), cosLat * Math.sin(lon)).normalize();
+
+          // 2. Transform into world space to compute camera-facing iris opening
+          scratchWorldDir.copy(scratchDir).applyQuaternion(orbGroup.quaternion);
+          const frontFacing = THREE.MathUtils.smoothstep(scratchWorldDir.z, 0.05, 0.78);
+
+          // 3. 1-Second Heartbeat Travelling Mechanical Wave
+          const beatTarget = 0.45 + (scratchDir.y * 0.5 + 0.5) * 0.42;
+          const beatWave = Math.exp(-Math.pow((state.radialProgress - beatTarget) * 5.2, 2.0)) * state.radialEnergy;
+
+          // 4. Tap Directional Physical Shockwave
+          const tapDot = THREE.MathUtils.clamp(scratchDir.dot(state.tapOrigin), -1, 1);
+          const tapDist = Math.acos(tapDot) / Math.PI;
+          const tapWave = Math.exp(-Math.pow((tapDist - state.tapWaveProgress) * 8.2, 2.0)) * state.tapWaveEnergy;
+
+          // 5. Speaking Cymatic Harmonic Wave
+          const cymatic = Math.sin(scratchDir.y * 5.6 - state.phaseBase * 4.2)
+                        * Math.cos(lon * 3.0 + state.phaseBase * 2.8)
+                        * cymaticMix * (0.32 + state.audioMid * 1.15);
+
+          // 6. Magnetic pointer attraction + Hold Compression
+          const magAlign = Math.max(0, scratchDir.dot(state.magnetDir));
+          const magPull = Math.pow(magAlign, 3.6) * state.magnetStrength;
+          const holdJitter = state.chargeLevel > 0.05 ? Math.sin(elapsed * 46.0 + m.phase) * 0.008 * state.chargeLevel : 0;
+
+          const baseRadius = 0.855 * (1.0 - state.chargeLevel * 0.13) + assembleExpand * 0.48;
+          const radius = baseRadius
+                       + beatWave * 0.058
+                       + heartbeat * 0.022
+                       + Math.sin(state.phaseBase * 1.4 + m.phase) * 0.012
+                       + frontFacing * irisOpen * 0.135
+                       + Math.abs(m.bandIdx) * 0.036 * vortex
+                       + cymatic * 0.056
+                       + state.audioBass * 0.095
+                       + tapWave * 0.145
+                       + magPull * 0.055
+                       + successWave * 0.085
+                       + burstKick * 0.22
+                       + holdJitter;
+
+          scratchPos.copy(scratchDir).multiplyScalar(radius);
+          scratchPos.y += m.bandIdx * 0.045 * vortex;
+
+          // Meridian-locked spherical tangent basis: zero twist glitches across 0..360 deg
+          scratchRight.crossVectors(WORLD_UP, scratchDir).normalize();
+          scratchUp.crossVectors(scratchDir, scratchRight).normalize();
+          scratchBasis.makeBasis(scratchRight, scratchUp, scratchDir);
+          scratchQuat.setFromRotationMatrix(scratchBasis);
+
+          // True 3D hinged iris tilt, helical twist & shockwave feathering
+          const hingeOpen = frontFacing * irisOpen * 0.48 + beatWave * 0.18 + tapWave * 0.42 + assembleExpand * 0.72;
+          const vortexTwist = Math.sin(state.phaseBase * 2.2 + m.phase) * 0.28 * vortex * m.flipSign;
+          const cymTilt = cymatic * 0.24;
+          scratchEuler.set(-hingeOpen + cymTilt, vortexTwist, vortex * 0.20 * m.bandDir + Math.sin(elapsed * 1.3 + m.phase) * 0.03);
+          scratchLocalQuat.setFromEuler(scratchEuler);
+          scratchQuat.multiply(scratchLocalQuat);
+
+          const scaleFade = zoomPlateFade * Math.min(1.0, assemble * 1.15) * (1.0 + heartbeat * 0.02 + state.audioHigh * 0.035);
+          scratchScale.set(m.sx * scaleFade, m.sy * scaleFade, scaleFade);
+
+          scratchMat.compose(scratchPos, scratchQuat, scratchScale);
+          armorInstanced.setMatrixAt(i, scratchMat);
+        }
+        armorInstanced.instanceMatrix.needsUpdate = true;
+
+        // Dynamic metallic emissive energy veins & alert strobe
+        const pulseGlow = 0.95 + heartbeat * 0.55 + state.audioHigh * 0.85 + state.chargeLevel * 1.35 + alertFlash * 1.60 + state.radialEnergy * 0.42;
+        armorMat.emissive.copy(state.primaryColor).lerp(state.secondaryColor, 0.25 + vortex * 0.45);
+        armorMat.emissiveIntensity = pulseGlow * Math.max(0.15, userGlow);
+        armorInstanced.visible = zoomPlateFade > 0.02;
+      }
+
+      // =========================================================================
+      // 8. LOGARITHMIC ZOOM HELPERS & TACTILE 3D INTERACTIONS
+      // =========================================================================
+      function getTargetDPR() {
+        return Math.min(window.devicePixelRatio || 1, TIER.maxDpr);
+      }
+
       function setTargetLogZoom(logVal) {
         springs.logZoom.target = Math.max(LOG_ZOOM_MIN, Math.min(LOG_ZOOM_MAX, logVal));
       }
@@ -1299,11 +2009,11 @@
       function resetZoom() {
         setTargetLogZoom(zoomHomeLog);
       }
-      // In the app the orb + its light wave must fit the view width (portrait phones crop the sides).
+
       function fitEmbeddedZoom(snap) {
         if (!embedded) return;
         const aspect = Math.min(1.0, camera.aspect || 1.0);
-        const dist = Math.max(4.6, Math.min(8.6, (FIT_HALF / Math.tan(THREE.MathUtils.degToRad(20))) / aspect));
+        const dist = Math.max(4.65, Math.min(8.8, (FIT_HALF / Math.tan(THREE.MathUtils.degToRad(20))) / aspect));
         zoomHomeLog = Math.log(dist);
         springs.logZoom.target = zoomHomeLog;
         if (snap) { springs.logZoom.value = zoomHomeLog; springs.logZoom.velocity = 0; }
@@ -1322,6 +2032,13 @@
           zoomReadoutEl.textContent = text;
         }
       }
+
+      const raycaster = new THREE.Raycaster();
+      const pointerNDC = new THREE.Vector2();
+      const hitSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 1.36);
+      const hitWorld = new THREE.Vector3();
+      const tmpLocal = new THREE.Vector3();
+      const tmpApprox = new THREE.Vector3();
 
       function getPointerLocalDir(clientX, clientY) {
         const rect = renderer.domElement.getBoundingClientRect();
@@ -1344,8 +2061,8 @@
 
       function updateMagneticAndGaze(clientX, clientY, strength) {
         const res = getPointerLocalDir(clientX, clientY);
-        const gazeScale = state.aiState === 'listen' ? 0.28 : 0.16;
-        springs.gazeY.target = Math.max(-0.32, Math.min(0.32, res.ndcX * gazeScale));
+        const gazeScale = state.aiState === 'listen' ? 0.30 : 0.16;
+        springs.gazeY.target = Math.max(-0.34, Math.min(0.34, res.ndcX * gazeScale));
         springs.gazeX.target = Math.max(-0.28, Math.min(0.28, -res.ndcY * gazeScale));
 
         if (res.hit && res.localDir) {
@@ -1369,7 +2086,8 @@
         else state.tapOrigin.set(0, 0, 1);
         state.tapWaveProgress = 0.0;
         state.tapWaveEnergy = 1.0;
-        springs.scale.impulse(0.65);
+        springs.scale.impulse(0.62);
+        springs.burstKick.impulse(0.45);
       }
 
       function triggerRadialPulse(intensity = 1.0) {
@@ -1377,13 +2095,14 @@
         state.radialProgress = 0.0;
         state.radialEnergy = amp;
         springs.scale.impulse(0.85 * amp);
+        springs.burstKick.impulse(0.75 * amp);
       }
 
       function triggerMicroReaction(type) {
         const key = String(type || '').toLowerCase();
         if (key === 'burst') {
-          triggerRadialPulse(1.35);
-          springs.scale.impulse(1.4);
+          triggerRadialPulse(1.40);
+          springs.burstKick.impulse(1.85);
           return;
         }
         if (key === 'ack') {
@@ -1394,6 +2113,7 @@
           state.reaction = { type: 'success', timer: 0, duration: 1.0 };
           springs.liftY.impulse(1.1);
           springs.scale.impulse(1.15);
+          springs.burstKick.impulse(1.1);
           triggerRadialPulse(1.25);
         } else if (key === 'alert') {
           state.reaction = { type: 'alert', timer: 0, duration: 0.78 };
@@ -1401,6 +2121,19 @@
           triggerRadialPulse(1.1);
         }
       }
+
+      const activePointers = new Map();
+      let isPinching = false;
+      let pinchStartDist = 0;
+      let pinchStartLogZoom = LOG_ZOOM_DEFAULT;
+      let isDragging = false;
+      let prevPointer = { x: 0, y: 0 };
+      let dragDistance = 0;
+      let dragRotX = 0;
+      let dragRotY = 0;
+      let velRotX = 0;
+      let velRotY = 0;
+      let autoDriftY = 0;
 
       function getPinchDistance() {
         const pts = Array.from(activePointers.values());
@@ -1411,7 +2144,6 @@
       function setupInteractions(domElem) {
         let lastTapTime = 0;
 
-        // Smooth mouse wheel & trackpad pinch zoom on desktop
         domElem.addEventListener('wheel', (e) => {
           e.preventDefault();
           const zoomDelta = e.ctrlKey ? e.deltaY * 0.011 : e.deltaY * 0.0018;
@@ -1422,7 +2154,6 @@
           activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
           if (activePointers.size === 2) {
-            // Clean 1-finger to 2-finger pinch handoff: cancel drag, hold & tap
             isPinching = true;
             isDragging = false;
             state.isHolding = false;
@@ -1454,7 +2185,6 @@
             const currDist = getPinchDistance();
             if (currDist > 10 && pinchStartDist > 10) {
               const ratio = currDist / pinchStartDist;
-              // Logarithmic pinch ratio: spreading fingers zooms smoothly all the way in
               setTargetLogZoom(pinchStartLogZoom - Math.log(ratio) * 1.15);
             }
             return;
@@ -1465,14 +2195,11 @@
             const dy = e.clientY - prevPointer.y;
             dragDistance += Math.hypot(dx, dy);
 
-            if (dragDistance > 14) {
-              state.isHolding = false;
-            }
+            if (dragDistance > 14) state.isHolding = false;
 
-            // Scale drag sensitivity smoothly when deeply zoomed in
             const zoomSens = Math.min(1.0, Math.max(0.35, state.cameraDist / ZOOM_DEFAULT));
-            velRotY += dx * 0.0028 * zoomSens;
-            velRotX += dy * 0.0028 * zoomSens;
+            velRotY += dx * 0.0030 * zoomSens;
+            velRotX += dy * 0.0030 * zoomSens;
 
             prevPointer.x = e.clientX;
             prevPointer.y = e.clientY;
@@ -1486,9 +2213,7 @@
           activePointers.delete(e.pointerId);
 
           if (isPinching) {
-            if (activePointers.size === 0) {
-              isPinching = false;
-            }
+            if (activePointers.size === 0) isPinching = false;
             isDragging = false;
             state.isHolding = false;
             state.targetMagnetStrength = 0.0;
@@ -1499,11 +2224,12 @@
           state.isHolding = false;
 
           if (wasCharged) {
-            triggerRadialPulse(1.0 + state.chargeLevel * 0.6);
+            triggerRadialPulse(1.0 + state.chargeLevel * 0.65);
             springs.scale.impulse(1.35 * state.chargeLevel);
+            springs.burstKick.impulse(1.95 * state.chargeLevel);
           } else if (isDragging && dragDistance < 12) {
             const now = Date.now();
-            if (now - lastTapTime < 280) {
+            if (!embedded && now - lastTapTime < 280) {
               toggleUI();
               lastTapTime = 0;
             } else {
@@ -1521,7 +2247,6 @@
 
         window.addEventListener('pointerup', handlePointerEnd);
         window.addEventListener('pointercancel', handlePointerEnd);
-
         domElem.addEventListener('pointerleave', () => {
           if (!isDragging && !isPinching) {
             state.targetMagnetStrength = 0.0;
@@ -1542,13 +2267,14 @@
       let lastW = 0, lastH = 0, lastDpr = 0;
       function onWindowResize() {
         const container = document.getElementById('canvas-container');
+        if (!container || !renderer) return;
         const width = container.clientWidth || window.innerWidth;
         const height = container.clientHeight || window.innerHeight;
         const dpr = getTargetDPR();
         if (width === lastW && height === lastH && dpr === lastDpr) return;
         lastW = width; lastH = height; lastDpr = dpr;
 
-        camera.aspect = width / height;
+        camera.aspect = width / Math.max(1, height);
         camera.updateProjectionMatrix();
         fitEmbeddedZoom(false);
 
@@ -1569,35 +2295,26 @@
 
       function disposeScene() {
         if (animFrameId) cancelAnimationFrame(animFrameId);
+        animFrameId = null;
         disposables.forEach((d) => { if (d && d.dispose) d.dispose(); });
         if (renderer) renderer.dispose();
       }
 
       // =========================================================================
-      // 7. LIVE 3-BAND MICROPHONE & LIFELIKE MULTI-SYLLABLE VOICE SIMULATOR
+      // 9. LIVE 3-BAND MICROPHONE & LIFELIKE MULTI-SYLLABLE VOICE SIMULATOR
       // =========================================================================
-      let audioCtx = null;
-      let analyser = null;
-      let micStream = null;
-      let freqData = null;
+      let audioCtx = null, analyser = null, micStream = null, freqData = null;
 
       async function toggleMic() {
         const micBtn = document.getElementById('mic-btn');
         if (state.micActive) {
           state.micActive = false;
-          if (micStream) {
-            micStream.getTracks().forEach((t) => t.stop());
-            micStream = null;
-          }
-          if (audioCtx) {
-            audioCtx.close();
-            audioCtx = null;
-          }
-          micBtn.classList.remove('active');
+          if (micStream) { micStream.getTracks().forEach((t) => t.stop()); micStream = null; }
+          if (audioCtx) { audioCtx.close(); audioCtx = null; }
+          if (micBtn) micBtn.classList.remove('active');
           showToast('Microphone off');
           return;
         }
-
         try {
           if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
             showToast('Microphone unavailable');
@@ -1614,7 +2331,7 @@
           freqData = new Uint8Array(analyser.frequencyBinCount);
 
           state.micActive = true;
-          micBtn.classList.add('active');
+          if (micBtn) micBtn.classList.add('active');
           if (state.aiState === 'idle') setOrbState('listen');
           showToast('3-band microphone active');
         } catch (err) {
@@ -1629,7 +2346,6 @@
           for (let i = 1; i < 6; i++) bassSum += freqData[i];
           for (let i = 6; i < 24; i++) midSum += freqData[i];
           for (let i = 24; i < 56; i++) highSum += freqData[i];
-
           return {
             bass: Math.min(1.0, (bassSum / (5 * 255)) * 2.0),
             mid:  Math.min(1.0, (midSum / (18 * 255)) * 2.4),
@@ -1644,7 +2360,6 @@
           const wordBurst = Math.pow(0.5 + 0.5 * Math.sin(elapsed * 5.8 + Math.sin(elapsed * 1.9)), 1.3);
           const syllable = Math.pow(0.5 + 0.5 * Math.sin(elapsed * 14.2 + Math.sin(elapsed * 3.7)), 1.7);
           const consonant = Math.pow(0.5 + 0.5 * Math.sin(elapsed * 27.5), 3.6);
-
           return {
             bass: Math.min(1.0, phraseGate * emphasis * (0.28 + wordBurst * 0.68)),
             mid:  Math.min(1.0, phraseGate * (0.18 + syllable * 0.82) * emphasis),
@@ -1653,11 +2368,7 @@
         }
 
         if (state.extAudio.active) {
-          return {
-            bass: state.extAudio.bass,
-            mid:  state.extAudio.mid,
-            high: state.extAudio.high
-          };
+          return { bass: state.extAudio.bass, mid: state.extAudio.mid, high: state.extAudio.high };
         }
 
         if (state.aiState === 'speak') {
@@ -1665,8 +2376,8 @@
           const syll = 0.5 + 0.5 * Math.sin(elapsed * 9.5);
           return {
             bass: 0.28 * phrase,
-            mid:  0.42 * phrase * syll,
-            high: 0.30 * phrase * Math.pow(0.5 + 0.5 * Math.sin(elapsed * 18.0), 2.5)
+            mid:  0.44 * phrase * syll,
+            high: 0.32 * phrase * Math.pow(0.5 + 0.5 * Math.sin(elapsed * 18.0), 2.5)
           };
         }
 
@@ -1679,46 +2390,52 @@
       }
 
       // =========================================================================
-      // 8. 60FPS CONTINUOUS PHASE-INTEGRATED OPTICAL-FLOW ANIMATION LOOP
+      // 10. 60FPS CONTINUOUS PHASE-INTEGRATED 3D ANIMATION LOOP
       // =========================================================================
       let realTime = 0;
       let lastBeatIdx = -1;
+      const tmpCamPos = new THREE.Vector3();
 
       function animate() {
-        if (!isPageVisible) {
+        if (!isPageVisible || !renderer) {
           animFrameId = null;
           return;
         }
         animFrameId = requestAnimationFrame(animate);
 
         const dt = Math.min(clock.getDelta(), 0.05);
-        realTime += dt;
-        const target = STATES[(state.working && state.aiState === 'idle') ? 'think' : state.aiState] || STATES.idle;
+        const speedMul = state.speedMultiplier;
+        realTime += dt * speedMul;
 
-        // Smooth choreography cross-fade
+        const effectiveState = (state.working && state.aiState === 'idle') ? 'think' : state.aiState;
+        const target = STATES[effectiveState] || STATES.idle;
+
         const lerpRate = 1.0 - Math.exp(-dt * 4.8);
-        state.currentSpeed += (target.speed - state.currentSpeed) * lerpRate;
-        state.currentFlowSpeed += (target.flowSpeed - state.currentFlowSpeed) * lerpRate;
+        state.currentSpeed += (target.speed * speedMul - state.currentSpeed) * lerpRate;
+        state.currentFlowSpeed += (target.flowSpeed * speedMul - state.currentFlowSpeed) * lerpRate;
         state.currentWaveAmp += (target.waveAmp - state.currentWaveAmp) * lerpRate;
-        state.currentRingSpeed += (target.ringSpeed - state.currentRingSpeed) * lerpRate;
-        state.currentInnerRingSpeed += (target.innerRingSpeed - state.currentInnerRingSpeed) * lerpRate;
+        state.currentRingSpeed += (target.ringSpeed * speedMul - state.currentRingSpeed) * lerpRate;
+        state.currentInnerRingSpeed += (target.innerRingSpeed * speedMul - state.currentInnerRingSpeed) * lerpRate;
         state.currentGlow += (target.glow - state.currentGlow) * lerpRate;
         state.currentVortexSplit += (target.vortexSplit - state.currentVortexSplit) * lerpRate;
         state.currentRadarAlign += (target.radarAlign - state.currentRadarAlign) * lerpRate;
+        state.currentIrisOpen += (target.irisOpen - state.currentIrisOpen) * lerpRate;
         state.currentCoreTighten += (target.coreTighten - state.currentCoreTighten) * lerpRate;
         state.currentCymaticMix += (target.cymaticMix - state.currentCymaticMix) * lerpRate;
-        state.currentDataPacketSpeed += (target.dataPacketSpeed - state.currentDataPacketSpeed) * lerpRate;
+        state.currentDataPacketSpeed += (target.dataPacketSpeed * speedMul - state.currentDataPacketSpeed) * lerpRate;
 
         state.primaryColor.lerp(state.targetPrimary, lerpRate);
         state.secondaryColor.lerp(state.targetSecondary, lerpRate);
 
-        // Step critically damped logarithmic zoom spring
+        // Step critically damped springs
         const currentLogZoom = springs.logZoom.step(dt);
         state.cameraDist = Math.exp(currentLogZoom);
         camera.position.z = state.cameraDist;
         updateZoomReadout(state.cameraDist);
 
-        // Press & Hold Energy Charge
+        springs.assemble.step(dt);
+        springs.burstKick.step(dt);
+
         if (state.isHolding && (performance.now() - state.holdStartTime) > 220) {
           springs.charge.target = 1.0;
         } else {
@@ -1726,15 +2443,13 @@
         }
         state.chargeLevel = Math.max(0.0, springs.charge.step(dt));
 
-        // Audio 3-band sampling
         const bands = sampleAudioBands(realTime);
         const audioLerp = 1.0 - Math.exp(-dt * 15.0);
         state.audioBass += (bands.bass - state.audioBass) * audioLerp;
         state.audioMid  += (bands.mid  - state.audioMid)  * audioLerp;
         state.audioHigh += (bands.high - state.audioHigh) * audioLerp;
 
-        // Continuous phase integration (100% seamless, jump-free optical flow)
-        const chargeBoost = state.chargeLevel * 1.4;
+        const chargeBoost = state.chargeLevel * 1.45;
         state.phaseBase   += dt * (state.currentSpeed + chargeBoost);
         state.phaseFlow   += dt * (state.currentFlowSpeed + state.audioMid * 0.42 + chargeBoost * 0.85);
         state.phasePlasma += dt * (0.85 * state.currentSpeed + state.currentVortexSplit * 0.55 + chargeBoost * 0.65);
@@ -1742,23 +2457,21 @@
 
         state.magnetStrength += (state.targetMagnetStrength - state.magnetStrength) * (1.0 - Math.exp(-dt * 9.0));
 
-        // Heartbeat: a "lub-dub" once every second, in every state.
+        // Heartbeat: 1.0s "lub-dub" cardiac pulse + travelling radial light wave
         const hbPhase = realTime % 1.0;
-        const hbAmp = state.aiState === 'idle' ? 1.0 : 0.8;
+        const hbAmp = state.aiState === 'idle' ? 1.0 : 0.82;
         const heartbeat = hbAmp * (Math.exp(-Math.pow((hbPhase - 0.10) * 13.0, 2.0))
                                  + 0.72 * Math.exp(-Math.pow((hbPhase - 0.34) * 15.0, 2.0)));
 
-        // Every beat (on the "lub") the orb emits a light wave.
         const beatIdx = Math.floor(realTime - 0.06);
         if (beatIdx !== lastBeatIdx) {
           lastBeatIdx = beatIdx;
-          if (state.radialEnergy < 0.45) {       // don't stomp a stronger user-triggered burst
+          if (state.radialEnergy < 0.45) {
             state.radialProgress = 0.0;
             state.radialEnergy = 1.0;
           }
         }
 
-        // Directional Tap Shockwave progression
         if (state.tapWaveProgress < 1.4) {
           state.tapWaveProgress += dt * 1.85;
           state.tapWaveEnergy = Math.max(0.0, 1.0 - state.tapWaveProgress / 1.35);
@@ -1766,7 +2479,6 @@
           state.tapWaveEnergy = 0.0;
         }
 
-        // Radial Energy Burst progression
         if (state.radialProgress < 1.7) {
           state.radialProgress += dt * 1.80;
           state.radialEnergy = Math.max(0.0, state.radialEnergy * Math.exp(-dt * 1.4));
@@ -1774,9 +2486,7 @@
           state.radialEnergy = 0.0;
         }
 
-        // Expressive One-Shot Micro-Reactions (ack, success, alert)
-        let successWave = 0.0;
-        let alertFlash = 0.0;
+        let successWave = 0.0, alertFlash = 0.0;
         if (state.reaction.type) {
           state.reaction.timer += dt;
           const t = state.reaction.timer;
@@ -1787,68 +2497,60 @@
           } else if (state.reaction.type === 'alert') {
             alertFlash = Math.exp(-Math.pow((t - 0.14) * 14.0, 2.0)) + Math.exp(-Math.pow((t - 0.42) * 14.0, 2.0));
           }
-          if (t >= state.reaction.duration) {
-            state.reaction.type = null;
-          }
+          if (t >= state.reaction.duration) state.reaction.type = null;
         }
 
-        // Step second-order springs
-        springs.scale.target = target.scale - state.chargeLevel * 0.09 + state.audioBass * 0.07;
+        springs.scale.target = target.scale * state.userScale - state.chargeLevel * 0.09 + state.audioBass * 0.06;
         const scaleVal = springs.scale.step(dt);
         const gazeXVal = springs.gazeX.step(dt);
         const gazeYVal = springs.gazeY.step(dt);
         const nodXVal  = springs.nodX.step(dt);
         const liftYVal = springs.liftY.step(dt);
 
-        // Tactile drag/flick inertia
         if (!isDragging) {
-          autoDriftY += dt * 0.14 * state.currentSpeed;
-          dragRotX *= Math.exp(-dt * 1.8);
-          dragRotY *= Math.exp(-dt * 1.2);
+          autoDriftY += dt * 0.20 * state.currentSpeed;
+          dragRotX *= Math.exp(-dt * 1.7);
+          dragRotY *= Math.exp(-dt * 1.1);
         }
         dragRotX += velRotX;
         dragRotY += velRotY;
         velRotX *= 0.91;
         velRotY *= 0.91;
 
-        const orbRotX = dragRotX + gazeXVal + nodXVal * 0.14;
+        const orbRotX = dragRotX + gazeXVal + nodXVal * 0.14 + Math.sin(realTime * 0.65) * 0.07;
         const orbRotY = autoDriftY + dragRotY + gazeYVal;
 
         orbGroup.rotation.x = orbRotX;
         orbGroup.rotation.y = orbRotY;
-        orbGroup.position.y = liftYVal * 0.12 + Math.sin(realTime * 1.2) * 0.015;
+        orbGroup.position.y = liftYVal * 0.12 + Math.sin(realTime * 1.25) * 0.020;
 
         const breathing = Math.sin(realTime * 1.3) * 0.010 + Math.sin(realTime * 0.55) * 0.008;
-        const totalScale = scaleVal + breathing + heartbeat * 0.055;
+        const totalScale = scaleVal + breathing + heartbeat * 0.048;
         orbGroup.scale.setScalar(totalScale);
 
-        // Independent spring-damped gyroscopic lag on outer orbital rings
-        springs.ringLagX.target = orbRotX;
-        springs.ringLagY.target = orbRotY;
-        springs.ringLag2X.target = orbRotX;
-        springs.ringLag2Y.target = orbRotY;
+        // Compute camera position in orbGroup's local space for true 3D volumetric raymarching
+        orbGroup.updateMatrixWorld();
+        sharedLocalCam.value.copy(orbGroup.worldToLocal(tmpCamPos.copy(camera.position)));
 
-        outerRingGroup1.rotation.set(springs.ringLagX.step(dt), springs.ringLagY.step(dt), 0);
-        outerRingGroup2.rotation.set(springs.ringLag2X.step(dt), springs.ringLag2Y.step(dt), 0);
-        outerRingGroup1.position.y = orbGroup.position.y;
-        outerRingGroup2.position.y = orbGroup.position.y;
-        outerRingGroup1.scale.setScalar(totalScale);
-        outerRingGroup2.scale.setScalar(totalScale);
+        // Internal Core Light & Rim Light Synchronization
+        coreLight.color.copy(state.primaryColor).lerp(state.secondaryColor, 0.35 * state.currentVortexSplit + heartbeat * 0.25);
+        coreLight.intensity = (2.6 + heartbeat * 1.8 + state.audioBass * 1.6 + state.chargeLevel * 2.4 + alertFlash * 2.0) * Math.max(0.2, userGlow);
+        rimLight.color.copy(state.secondaryColor);
 
-        // Update Nucleus uniforms
-        nucleusMat.uniforms.uPhaseBase.value = state.phaseBase;
-        nucleusMat.uniforms.uAudioBass.value = state.audioBass;
-        nucleusMat.uniforms.uGlow.value = state.currentGlow * userGlow * (1.0 + heartbeat * 0.14);
-        nucleusMat.uniforms.uHeartbeat.value = heartbeat;
-        nucleusMat.uniforms.uCharge.value = state.chargeLevel;
-        nucleusMat.uniforms.uRadialProgress.value = state.radialProgress;
-        nucleusMat.uniforms.uRadialEnergy.value = state.radialEnergy;
-        nucleusMat.uniforms.uVortexSplit.value = state.currentVortexSplit;
-        nucleusMat.uniforms.uAlertFlash.value = alertFlash;
-        nucleusMat.uniforms.uCameraDist.value = state.cameraDist;
-        nucleusMesh.scale.setScalar(1.0 + state.audioBass * 0.22 + heartbeat * 0.14 - state.chargeLevel * 0.16);
+        // Singularity Eye Update
+        singularityMat.uniforms.uPhaseBase.value = state.phaseBase;
+        singularityMat.uniforms.uAudioBass.value = state.audioBass;
+        singularityMat.uniforms.uGlow.value = state.currentGlow * userGlow * (1.0 + heartbeat * 0.16);
+        singularityMat.uniforms.uHeartbeat.value = heartbeat;
+        singularityMat.uniforms.uCharge.value = state.chargeLevel;
+        singularityMat.uniforms.uRadialProgress.value = state.radialProgress;
+        singularityMat.uniforms.uRadialEnergy.value = state.radialEnergy;
+        singularityMat.uniforms.uVortexSplit.value = state.currentVortexSplit;
+        singularityMat.uniforms.uAlertFlash.value = alertFlash;
+        singularityMat.uniforms.uCameraDist.value = state.cameraDist;
+        singularityMesh.scale.setScalar(1.0 + state.audioBass * 0.24 + heartbeat * 0.18 - state.chargeLevel * 0.18);
 
-        // Update Plasma Mantle uniforms
+        // 3D Volumetric Raymarched Plasma Update
         plasmaMat.uniforms.uPhasePlasma.value = state.phasePlasma;
         plasmaMat.uniforms.uWaveAmp.value = state.currentWaveAmp;
         plasmaMat.uniforms.uAudioBass.value = state.audioBass;
@@ -1861,9 +2563,24 @@
         plasmaMat.uniforms.uRadialEnergy.value = state.radialEnergy;
         plasmaMat.uniforms.uAlertFlash.value = alertFlash;
         plasmaMat.uniforms.uCameraDist.value = state.cameraDist;
-        plasmaMesh.rotation.y += dt * 0.14 * state.currentSpeed;
+        plasmaMesh.rotation.y += dt * 0.18 * state.currentSpeed;
 
-        // Update 6,000 Optical-Flow Core Particles uniforms
+        // 6 Synaptic Core Conduits Update
+        const conduitRadial = Math.exp(-Math.pow((state.radialProgress - 0.56) * 5.0, 2.0)) * state.radialEnergy;
+        conduitGroup.rotation.y -= dt * 0.24 * state.currentSpeed;
+        conduits.forEach((c, idx) => {
+          c.mat.uniforms.uPhasePacket.value = state.phasePacket;
+          c.mat.uniforms.uAudioHigh.value = state.audioHigh;
+          c.mat.uniforms.uCharge.value = state.chargeLevel;
+          c.mat.uniforms.uRadialWave.value = conduitRadial;
+          c.mat.uniforms.uAlertFlash.value = alertFlash;
+          c.mat.uniforms.uGlow.value = userGlow;
+          const sign = idx % 2 === 0 ? 1 : -1;
+          c.mesh.scale.setScalar(state.currentCoreTighten - state.chargeLevel * 0.10 + state.audioMid * 0.045);
+          c.mesh.rotation.z += dt * c.spin * (state.currentInnerRingSpeed + state.audioHigh * 1.4) * sign;
+        });
+
+        // 4,800 Core Optical-Flow Particles Update
         coreParticleMat.uniforms.uPhaseBase.value = state.phaseBase;
         coreParticleMat.uniforms.uPhaseFlow.value = state.phaseFlow;
         coreParticleMat.uniforms.uVortexSplit.value = state.currentVortexSplit;
@@ -1885,27 +2602,22 @@
         coreParticleMat.uniforms.uSuccessWave.value = successWave;
         coreParticleMat.uniforms.uAlertFlash.value = alertFlash;
         coreParticleMat.uniforms.uCameraDist.value = state.cameraDist;
-        coreParticleMat.uniforms.uGlow.value = state.currentGlow * userGlow * (1.0 + heartbeat * 0.14);
+        coreParticleMat.uniforms.uGlow.value = state.currentGlow * userGlow * (1.0 + heartbeat * 0.16);
 
-        // Update Inner Core Energy Filaments
-        const innerRadial = Math.exp(-Math.pow((state.radialProgress - 0.65) * 5.0, 2.0)) * state.radialEnergy;
-        innerFilaments.forEach((f, idx) => {
-          f.mat.uniforms.uPhasePacket.value = state.phasePacket;
-          f.mat.uniforms.uAudioHigh.value = state.audioHigh;
-          f.mat.uniforms.uCharge.value = state.chargeLevel;
-          f.mat.uniforms.uRadialWave.value = innerRadial;
-          f.mat.uniforms.uAlertFlash.value = alertFlash;
-          f.mat.uniforms.uColorPrimary.value.copy(state.primaryColor);
-          f.mat.uniforms.uColorSecondary.value.copy(state.secondaryColor);
-
-          const sign = idx === 0 ? 1 : -1;
-          f.mesh.scale.setScalar(state.currentCoreTighten - state.chargeLevel * 0.10 + state.audioMid * 0.04);
-          f.mesh.rotation.x = f.baseTiltX * (1.0 - state.currentRadarAlign * 0.60);
-          f.mesh.rotation.y = f.baseTiltY * (1.0 - state.currentRadarAlign * 0.60);
-          f.mesh.rotation.z += dt * f.spinZ * (state.currentInnerRingSpeed + state.audioHigh * 1.6 + state.chargeLevel * 2.2) * sign;
+        // 38 Sculpted Curved Beveled 3D Armor Plates + Polar Crowns
+        updateArmorPlates(realTime, heartbeat, alertFlash, successWave);
+        polarCrowns.forEach((pc) => {
+          pc.group.rotation.z += dt * pc.sign * (0.45 + state.currentVortexSplit * 1.4) * speedMul;
+          pc.group.position.y = pc.sign * (0.80 + state.currentVortexSplit * 0.08 + heartbeat * 0.025 + springs.burstKick.value * 0.12);
+          pc.mat.uniforms.uPhasePacket.value = state.phasePacket;
+          pc.mat.uniforms.uAudioHigh.value = state.audioHigh;
+          pc.mat.uniforms.uCharge.value = state.chargeLevel;
+          pc.mat.uniforms.uRadialWave.value = conduitRadial;
+          pc.mat.uniforms.uAlertFlash.value = alertFlash;
+          pc.mat.uniforms.uGlow.value = userGlow;
         });
 
-        // Update Liquid-Glass Fresnel Shell
+        // Optical Crystal Containment Shell
         glassMat.uniforms.uMagnetDir.value.copy(state.magnetDir);
         glassMat.uniforms.uMagnetStrength.value = state.magnetStrength;
         glassMat.uniforms.uTapOrigin.value.copy(state.tapOrigin);
@@ -1918,36 +2630,60 @@
         glassMat.uniforms.uAlertFlash.value = alertFlash;
         glassMat.uniforms.uCameraDist.value = state.cameraDist;
 
-        // Update Outer Orbital Pulse Filaments
-        const outerRadial = Math.exp(-Math.pow((state.radialProgress - 1.08) * 4.8, 2.0)) * state.radialEnergy;
-        outerFilaments.forEach((f, idx) => {
-          f.mat.uniforms.uPhasePacket.value = state.phasePacket;
-          f.mat.uniforms.uAudioHigh.value = state.audioHigh;
-          f.mat.uniforms.uCharge.value = state.chargeLevel;
-          f.mat.uniforms.uRadialWave.value = outerRadial;
-          f.mat.uniforms.uAlertFlash.value = alertFlash;
-          f.mat.uniforms.uColorPrimary.value.copy(state.primaryColor);
-          f.mat.uniforms.uColorSecondary.value.copy(state.secondaryColor);
+        // 3 Articulated Gyroscopic Gimbal Assemblies (Second-Order Lag + Multi-Axis Precession)
+        springs.ringLag1X.target = orbRotX; springs.ringLag1Y.target = orbRotY;
+        springs.ringLag2X.target = orbRotX; springs.ringLag2Y.target = orbRotY;
+        springs.ringLag3X.target = orbRotX; springs.ringLag3Y.target = orbRotY;
 
-          const sign = idx === 0 ? 1 : -1;
-          const precess = Math.sin(state.phaseBase * 0.85 + idx * 1.6) * 0.05;
-          f.mesh.rotation.x = f.baseTiltX * (1.0 - state.currentRadarAlign * 0.72) + precess;
-          f.mesh.rotation.y = f.baseTiltY * (1.0 - state.currentRadarAlign * 0.65);
-          f.mesh.rotation.z += dt * f.spinZ * (state.currentRingSpeed + state.audioHigh * 1.7 + state.chargeLevel * 2.0) * sign;
+        const gGroups = [gimbalGroup1, gimbalGroup2, gimbalGroup3];
+        const gSprings = [
+          [springs.ringLag1X.step(dt), springs.ringLag1Y.step(dt)],
+          [springs.ringLag2X.step(dt), springs.ringLag2Y.step(dt)],
+          [springs.ringLag3X.step(dt), springs.ringLag3Y.step(dt)]
+        ];
+        const zoomRingFade = THREE.MathUtils.smoothstep(state.cameraDist, 1.35, 2.15);
+        const gimbalScale = totalScale * (1.0 + springs.burstKick.value * 0.14 + state.audioBass * 0.03) * (0.35 + 0.65 * zoomRingFade);
+
+        relayCrystals.forEach((cm) => {
+          cm.emissive.copy(state.secondaryColor).lerp(state.primaryColor, heartbeat * 0.4);
+          cm.emissiveIntensity = (1.1 + heartbeat * 0.65 + state.audioHigh * 0.8 + alertFlash * 1.4) * Math.max(0.2, userGlow);
         });
 
-        // Update 260 Outer Micro-Sparks
+        gimbalConduits.forEach((gc, idx) => {
+          const grp = gGroups[idx];
+          grp.visible = zoomRingFade > 0.02;
+          grp.rotation.set(gSprings[idx][0], gSprings[idx][1], 0);
+          grp.position.y = orbGroup.position.y;
+          grp.scale.setScalar(gimbalScale);
+
+          const precessX = Math.sin(state.phaseBase * 0.62 + idx * 1.7) * (0.08 + state.currentVortexSplit * 0.45);
+          const precessY = Math.cos(state.phaseBase * 0.48 + idx * 1.3) * (0.08 + state.currentVortexSplit * 0.45);
+          gc.assembly.rotation.x = gc.baseX * (1.0 - state.currentRadarAlign * 0.78) + precessX;
+          gc.assembly.rotation.y = gc.baseY * (1.0 - state.currentRadarAlign * 0.78) + precessY;
+          gc.assembly.rotation.z += dt * gc.spinZ * (state.currentRingSpeed + state.audioHigh * 1.6 + state.chargeLevel * 2.2);
+
+          const ringRadial = Math.exp(-Math.pow((state.radialProgress - gc.radRef) * 4.8, 2.0)) * state.radialEnergy;
+          gc.mat.uniforms.uPhasePacket.value = state.phasePacket;
+          gc.mat.uniforms.uAudioHigh.value = state.audioHigh;
+          gc.mat.uniforms.uCharge.value = state.chargeLevel;
+          gc.mat.uniforms.uRadialWave.value = ringRadial;
+          gc.mat.uniforms.uAlertFlash.value = alertFlash;
+          gc.mat.uniforms.uGlow.value = userGlow;
+        });
+
+        // 210 Ambient Micro-Sparks
         sparkMat.uniforms.uPhaseBase.value = state.phaseBase;
         sparkMat.uniforms.uAudioHigh.value = state.audioHigh;
         sparkMat.uniforms.uRadialProgress.value = state.radialProgress;
         sparkMat.uniforms.uRadialEnergy.value = state.radialEnergy;
-        sparkPoints.rotation.y -= dt * 0.055 * state.currentSpeed;
+        sparkMat.uniforms.uGlow.value = userGlow;
+        sparkPoints.rotation.y -= dt * 0.06 * state.currentSpeed;
 
         renderer.render(scene, camera);
       }
 
       // =========================================================================
-      // 9. UI CONTROLS & ANDROID WEBVIEW BRIDGE (window.JarvisOrb)
+      // 11. UI CONTROLS, THEME ADAPTATION & ANDROID WEBVIEW BRIDGE
       // =========================================================================
       let toastTimer = null;
       function showToast(msg) {
@@ -1962,80 +2698,86 @@
       function normalizeStateKey(raw) {
         const key = String(raw || 'idle').toLowerCase();
         if (key === 'listening') return 'listen';
-        if (key === 'thinking')  return 'think';
-        if (key === 'speaking')  return 'speak';
-        if (key === 'working')   return 'think';
+        if (key === 'thinking' || key === 'working' || key === 'processing') return 'think';
+        if (key === 'speaking' || key === 'talking') return 'speak';
         return STATES[key] ? key : null;
       }
 
-      let stateBtns = null;
-      let stateLabelEl = null;
+      let stateBtns = null, stateLabelEl = null;
       function setOrbState(newState) {
         const key = normalizeStateKey(newState);
         if (!key) return;
         state.aiState = key;
-
         if (!embedded) {
           if (!stateBtns) stateBtns = document.querySelectorAll('.state-btn');
-          stateBtns.forEach((btn) => {
-            btn.classList.toggle('active', btn.dataset.state === key);
-          });
+          stateBtns.forEach((btn) => btn.classList.toggle('active', btn.dataset.state === key));
           if (!stateLabelEl) stateLabelEl = document.getElementById('state-label');
-          if (stateLabelEl) stateLabelEl.textContent = 'JARVIS • ' + key.toUpperCase();
+          if (stateLabelEl) stateLabelEl.textContent = 'ULTRON • ' + key.toUpperCase();
         }
       }
 
-      let lightMode = false;
       function applyLightMode(on) {
-        if (on === lightMode) return;
-        lightMode = on;
-        const mode = on ? THREE.NormalBlending : THREE.AdditiveBlending;
-        blendMats.forEach((m) => { m.blending = mode; m.needsUpdate = true; });
+        const next = Boolean(on);
+        if (next === state.lightMode) return;
+        state.lightMode = next;
+        sharedLightMode.value = next ? 1.0 : 0.0;
+        blendMats.forEach((m) => applyBlendModeToMat(m, next));
+        if (hemiLight) hemiLight.intensity = next ? 0.96 : 0.72;
+        if (keyLight) keyLight.intensity = next ? 2.60 : 2.35;
+      }
+
+      function applyHueShiftIfNeeded() {
+        if (state.hueOverride >= 0) {
+          const hNorm = (state.hueOverride % 360) / 360;
+          const hsl1 = {}, hsl2 = {};
+          state.basePrimary.getHSL(hsl1);
+          state.baseSecondary.getHSL(hsl2);
+          state.targetPrimary.setHSL(hNorm, Math.max(0.65, hsl1.s), hsl1.l);
+          state.targetSecondary.setHSL((hNorm + 0.10) % 1.0, Math.max(0.65, hsl2.s), hsl2.l);
+        } else {
+          state.targetPrimary.copy(state.basePrimary);
+          state.targetSecondary.copy(state.baseSecondary);
+        }
+        syncHudAccentVars();
       }
 
       function setOrbColors(primaryHex, secondaryHex) {
         if (primaryHex) {
-          state.targetPrimary.set(primaryHex);
+          state.basePrimary.set(primaryHex);
           const pPicker = document.getElementById('primary-picker');
-          if (pPicker) pPicker.value = '#' + state.targetPrimary.getHexString();
+          if (pPicker) pPicker.value = '#' + state.basePrimary.getHexString();
         }
         if (secondaryHex) {
-          state.targetSecondary.set(secondaryHex);
+          state.baseSecondary.set(secondaryHex);
           const sPicker = document.getElementById('secondary-picker');
-          if (sPicker) sPicker.value = '#' + state.targetSecondary.getHexString();
+          if (sPicker) sPicker.value = '#' + state.baseSecondary.getHexString();
         }
-        updateStatusDot();
+        applyHueShiftIfNeeded();
+      }
+
+      function syncHudAccentVars() {
+        const pHex = '#' + state.targetPrimary.getHexString();
+        const sHex = '#' + state.targetSecondary.getHexString();
+        document.documentElement.style.setProperty('--orb-primary', pHex);
+        document.documentElement.style.setProperty('--orb-secondary', sHex);
       }
 
       function setOrbTheme(themeName) {
         const key = String(themeName || '').toLowerCase();
         const theme = THEMES[key];
         if (!theme) return;
-
         setOrbColors(theme.primary, theme.secondary);
         document.querySelectorAll('.theme-btn').forEach((btn) => {
-          const isMatch = btn.dataset.theme === key;
-          btn.classList.toggle('border-2', isMatch);
-          btn.classList.toggle('border-white', isMatch);
-          btn.classList.toggle('border', !isMatch);
-          btn.classList.toggle('border-white/25', !isMatch);
+          btn.classList.toggle('active', btn.dataset.theme === key);
         });
-      }
-
-      function updateStatusDot() {
-        const dot = document.getElementById('state-dot');
-        if (!dot) return;
-        const hex = '#' + state.targetPrimary.getHexString();
-        dot.style.backgroundColor = hex;
-        dot.style.boxShadow = '0 0 8px ' + hex;
       }
 
       function applyBackdropIndex(idx) {
         state.backdropIndex = ((idx % BACKDROP_MODES.length) + BACKDROP_MODES.length) % BACKDROP_MODES.length;
         const mode = BACKDROP_MODES[state.backdropIndex];
-        document.body.classList.remove('bg-transparent', 'bg-dark', 'bg-grid');
+        document.body.classList.remove('bg-transparent', 'bg-dark', 'bg-light-preview');
         document.body.classList.add(mode.bodyClass);
-
+        applyLightMode(mode.key === 'light');
         const cycleBtn = document.getElementById('bg-cycle-btn');
         if (cycleBtn) cycleBtn.textContent = mode.label;
       }
@@ -2044,7 +2786,7 @@
         state.uiVisible = Boolean(visible);
         document.body.classList.toggle('ui-hidden', !state.uiVisible);
         const showBtn = document.getElementById('show-ui-btn');
-        if (showBtn) showBtn.classList.toggle('hidden', state.uiVisible || embedded);
+        if (showBtn) showBtn.classList.toggle('visible', !state.uiVisible && !embedded);
       }
 
       function toggleUI() {
@@ -2056,39 +2798,22 @@
         document.querySelectorAll('.state-btn').forEach((btn) => {
           btn.addEventListener('click', () => setOrbState(btn.dataset.state));
         });
-
         document.querySelectorAll('.theme-btn').forEach((btn) => {
           btn.addEventListener('click', () => setOrbTheme(btn.dataset.theme));
         });
-
-        document.getElementById('primary-picker').addEventListener('input', (e) => {
-          setOrbColors(e.target.value, null);
-        });
-
-        document.getElementById('secondary-picker').addEventListener('input', (e) => {
-          setOrbColors(null, e.target.value);
-        });
-
-        document.getElementById('zoom-out-btn').addEventListener('click', () => {
-          setTargetLogZoom(springs.logZoom.target + 0.55);
-        });
-
+        document.getElementById('primary-picker').addEventListener('input', (e) => setOrbColors(e.target.value, null));
+        document.getElementById('secondary-picker').addEventListener('input', (e) => setOrbColors(null, e.target.value));
+        document.getElementById('zoom-out-btn').addEventListener('click', () => setTargetLogZoom(springs.logZoom.target + 0.55));
         document.getElementById('zoom-reset-btn').addEventListener('click', resetZoom);
-
-        document.getElementById('zoom-max-btn').addEventListener('click', () => {
-          setTargetLogZoom(LOG_ZOOM_MIN);
-        });
-
+        document.getElementById('zoom-max-btn').addEventListener('click', () => setTargetLogZoom(LOG_ZOOM_MIN));
         document.getElementById('mic-btn').addEventListener('click', toggleMic);
-
         document.getElementById('wave-btn').addEventListener('click', () => {
           state.simWave = !state.simWave;
           document.getElementById('wave-btn').classList.toggle('active', state.simWave);
           if (state.simWave && state.aiState === 'idle') setOrbState('speak');
           if (!state.simWave && !state.micActive && state.aiState === 'speak') setOrbState('idle');
         });
-
-        document.getElementById('pulse-btn').addEventListener('click', () => triggerRadialPulse(1.0));
+        document.getElementById('pulse-btn').addEventListener('click', () => triggerRadialPulse(1.15));
         document.getElementById('bg-cycle-btn').addEventListener('click', () => applyBackdropIndex(state.backdropIndex + 1));
         document.getElementById('hide-ui-btn').addEventListener('click', () => setUIVisibility(false));
         document.getElementById('show-ui-btn').addEventListener('click', () => setUIVisibility(true));
@@ -2096,86 +2821,81 @@
 
       // Public Android WebView Integration API
       window.JarvisOrb = {
-        setState: function (newState) {
-          setOrbState(newState);
-        },
-        setColors: function (primaryHex, secondaryHex) {
-          setOrbColors(primaryHex, secondaryHex);
-        },
-        setTheme: function (themeName) {
-          setOrbTheme(themeName);
-        },
+        setState: function (newState) { setOrbState(newState); },
+        getState: function () { return state.aiState; },
+        setColors: function (primaryHex, secondaryHex) { setOrbColors(primaryHex, secondaryHex); },
+        setTheme: function (themeName) { setOrbTheme(themeName); },
         setAudioLevel: function (level) {
-          const v = Math.max(0, Math.min(1, Number(level) || 0));
+          const v = Math.max(0, Math.min(1.5, Number(level) || 0));
           state.extAudio.active = v > 0.001;
           state.extAudio.bass = v;
           state.extAudio.mid = v * 0.85;
           state.extAudio.high = v * 0.72;
         },
         setAudioBands: function (bass, mid, high) {
-          const b = Math.max(0, Math.min(1, Number(bass) || 0));
-          const m = Math.max(0, Math.min(1, Number(mid) || 0));
-          const h = Math.max(0, Math.min(1, Number(high) || 0));
+          const b = Math.max(0, Math.min(1.5, Number(bass) || 0));
+          const m = Math.max(0, Math.min(1.5, Number(mid) || 0));
+          const h = Math.max(0, Math.min(1.5, Number(high) || 0));
           state.extAudio.active = (b + m + h) > 0.002;
           state.extAudio.bass = b;
           state.extAudio.mid = m;
           state.extAudio.high = h;
         },
-        pulse: function (intensity) {
-          triggerRadialPulse(intensity === undefined ? 1.0 : intensity);
+        pulse: function (intensity) { triggerRadialPulse(intensity === undefined ? 1.0 : intensity); },
+        triggerPulse: function (intensity) { triggerRadialPulse(intensity === undefined ? 1.0 : intensity); },
+        react: function (type) { triggerMicroReaction(type); },
+        setZoom: function (val) {
+          const v = Number(val);
+          if (isNaN(v)) return;
+          if (v >= 0 && v <= 1) setTargetLogZoom(LOG_ZOOM_MAX + v * (LOG_ZOOM_MIN - LOG_ZOOM_MAX));
+          else setZoomDistance(v);
         },
-        react: function (type) {
-          triggerMicroReaction(type);
-        },
-        setZoom: function (distanceOrNormalized) {
-          const val = Number(distanceOrNormalized);
-          if (isNaN(val)) return;
-          // If 0..1 normalized (0 = far maxDist, 1 = max macro zoom minDist), map logarithmically; otherwise treat as direct camera distance
-          if (val >= 0 && val <= 1) {
-            const logVal = LOG_ZOOM_MAX + val * (LOG_ZOOM_MIN - LOG_ZOOM_MAX);
-            setTargetLogZoom(logVal);
-          } else {
-            setZoomDistance(val);
-          }
-        },
-        resetZoom: function () {
-          resetZoom();
-        },
-        setTransparent: function (bool) {
-          applyBackdropIndex(bool ? 0 : 1);
-        },
-        setUI: function (visible) {
-          setUIVisibility(visible);
-        },
-        // --- Jarvis app integration (same surface as the other orb pages) ---
-        setWorking: function (on) {
-          state.working = Boolean(on);
-        },
+        resetZoom: function () { resetZoom(); },
+        setTransparent: function (bool) { applyBackdropIndex(bool ? 0 : 1); },
+        setUI: function (visible) { setUIVisibility(visible); },
+        setWorking: function (on) { state.working = Boolean(on); },
         setGlow: function (g) {
           const v = Number(g);
-          if (isFinite(v)) userGlow = Math.max(0.2, Math.min(1.6, v));
+          if (isFinite(v)) userGlow = Math.max(0.0, Math.min(2.0, v));
+        },
+        setSpeed: function (s) {
+          const v = Number(s);
+          if (isFinite(v)) state.speedMultiplier = Math.max(0.25, Math.min(3.0, v));
+        },
+        setScale: function (s) {
+          const v = Number(s);
+          if (isFinite(v)) state.userScale = Math.max(0.4, Math.min(2.0, v));
+        },
+        setHue: function (deg) {
+          const v = Number(deg);
+          if (!isFinite(v) || v < 0) {
+            state.hueOverride = -1;
+          } else {
+            state.hueOverride = v;
+          }
+          applyHueShiftIfNeeded();
         },
         setExternalAudio: function (amp, bass, high) {
-          const m = Math.max(0, Math.min(1, Number(amp) || 0));
-          const b = Math.max(0, Math.min(1, Number(bass) || 0));
-          const h = Math.max(0, Math.min(1, Number(high) || 0));
+          const m = Math.max(0, Math.min(1.5, Number(amp) || 0));
+          const b = Math.max(0, Math.min(1.5, Number(bass) || 0));
+          const h = Math.max(0, Math.min(1.5, Number(high) || 0));
           state.extAudio.active = (b + m + h) > 0.002;
           state.extAudio.bass = b;
           state.extAudio.mid = m;
           state.extAudio.high = h;
         },
-        // Particles, plasma, rings and shell all follow these two colours (shared uniforms).
         setAppTheme: function (isLight, first, second) {
           applyLightMode(Boolean(isLight));
           const deepen = (hex) => {
-            if (!hex) return hex;
-            if (!isLight) return hex;
+            if (!hex || !isLight) return hex;
             const c = new THREE.Color(hex), hsl = {};
             c.getHSL(hsl);
-            c.setHSL(hsl.h, Math.min(1, hsl.s * 1.1 + 0.08), Math.min(hsl.l, 0.48));
+            c.setHSL(hsl.h, Math.min(1.0, hsl.s * 1.12 + 0.08), Math.min(hsl.l, 0.48));
             return '#' + c.getHexString();
           };
-          if (first || second) setOrbColors(deepen(first || second), deepen(second || first));
+          if (first || second) {
+            setOrbColors(deepen(first || second), deepen(second || first));
+          }
         },
         setBackground: function () {},
         setStyle: function () {}
@@ -2184,28 +2904,42 @@
       window.addEventListener('load', () => {
         try {
           if (typeof window.THREE === 'undefined') {
-            showToast('Three.js failed to load — check network');
+            document.getElementById('webgl-fallback').classList.add('visible');
+            showToast('Three.js failed to load');
             return;
           }
           const q = new URLSearchParams(window.location.search);
           embedded = q.get('webview') === '1' || q.get('hud') === '0' || q.get('hud') === 'false';
+          const initialLight = q.get('light') === '1';
           const c1 = q.get('c1'), c2 = q.get('c2');
+
+          if (embedded) {
+            document.body.classList.add('webview-mode');
+            applyBackdropIndex(0);
+            setUIVisibility(false);
+          } else {
+            applyBackdropIndex(1);
+          }
+
+          if (initialLight) applyLightMode(true);
+
           if (/^#?[0-9a-fA-F]{6}$/.test(c1 || '')) {
             const hex1 = c1[0] === '#' ? c1 : '#' + c1;
             const hex2 = /^#?[0-9a-fA-F]{6}$/.test(c2 || '') ? (c2[0] === '#' ? c2 : '#' + c2) : hex1;
-            state.targetPrimary.set(hex1); state.primaryColor.set(hex1);
-            state.targetSecondary.set(hex2); state.secondaryColor.set(hex2);
+            window.JarvisOrb.setAppTheme(initialLight, hex1, hex2);
+            state.primaryColor.copy(state.targetPrimary);
+            state.secondaryColor.copy(state.targetSecondary);
+          } else {
+            syncHudAccentVars();
           }
-          if (embedded) {
-            applyBackdropIndex(0);
-            setUIVisibility(false);
+
+          if (initThree()) {
+            bindUIEvents();
+            animate();
           }
-          initThree();
-          bindUIEvents();
-          updateStatusDot();
-          animate();
         } catch (err) {
           console.error('JarvisOrb initialization error:', err);
+          document.getElementById('webgl-fallback').classList.add('visible');
           showToast('WebGL initialization issue');
         }
       });
