@@ -111,6 +111,25 @@ class CloudflareFluxClientTest {
         assertTrue(status.ok)
         assertEquals(999L, status.testedAtMs)
         assertEquals(2, tr.requests.size)
+        assertEquals("GET", tr.requests[0].method)
+        assertTrue(tr.requests[0].url.endsWith("/user/tokens/verify"))
+        assertNull(tr.requests[0].body)
+        assertEquals("GET", tr.requests[1].method)
+        assertNull(tr.requests[1].body)
+    }
+
+    @Test
+    fun tokenVerifyUrlInProxyFieldIsRejectedInsteadOfPostingToCloudflare() {
+        val tr = FakeTransport()
+        val config = flux1Config().copy(
+            proxyUrl = "https://api.cloudflare.com/client/v4/user/tokens/verify"
+        )
+
+        val status = runBlocking { CloudflareFluxClient(tr).testConnection(config) }
+
+        assertFalse(status.ok)
+        assertTrue(status.message.contains("Clear the Proxy URL field"))
+        assertTrue(tr.requests.isEmpty())
     }
 
     @Test
