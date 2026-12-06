@@ -71,7 +71,7 @@ class IntroStepFragment : StepFragment() {
                 else -> "HOLOGRAPHIC CORE NOMINAL · 100% READY"
             }
             restyle(corePill, msg, if (taps % 3 == 2) Palette.VIOLET else Palette.MINT)
-            ViewSprings.pop(corePill)
+            ViewSprings.pop(corePill, 0.94f, 1f)
         }
 
         val welcome = fitted(WELCOME, 29f, 18f, Palette.TEXT, bold = true, lines = 2).apply {
@@ -138,7 +138,7 @@ class IntroStepFragment : StepFragment() {
                     marginEnd = if (idx < pillars.lastIndex) ctx.dp(8) else 0
                 }
                 setOnClickListener {
-                    ViewSprings.pop(it)
+                    ViewSprings.pop(it, 0.94f, 1f)
                     selectPillar(idx)
                 }
             }

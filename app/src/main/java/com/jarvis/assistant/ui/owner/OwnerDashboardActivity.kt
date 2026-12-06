@@ -1,10 +1,10 @@
 package com.jarvis.assistant.ui.owner
 
-import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.Editable
@@ -42,7 +42,6 @@ import com.jarvis.assistant.ui.glass.ViewSprings
 import com.jarvis.assistant.ui.premium.PremiumDialog
 import com.jarvis.assistant.ui.premium.PremiumOptionList
 import com.jarvis.assistant.ui.premium.PremiumPalette
-import com.jarvis.assistant.ui.theme.ChatThemeColors
 import com.jarvis.assistant.util.ImmersiveStatusBar
 import com.jarvis.assistant.util.JarvisFonts
 import com.jarvis.assistant.util.JarvisHandlesInsets
@@ -87,43 +86,43 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
         binding = ActivityOwnerDashboardBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        ImmersiveStatusBar.apply(this, !ThemeManager.isCurrentThemeLight(this))
+        ImmersiveStatusBar.apply(window)
         GlassBackdropView.refreshAll()
         applyWindowInsets()
         applyChromeStyling()
 
         binding.btnBack.setOnClickListener {
-            ViewSprings.pop(it)
+            ViewSprings.pop(it, 0.94f, 1f)
             finish()
         }
         binding.btnRefresh.setOnClickListener { btn ->
-            ViewSprings.pop(btn)
+            ViewSprings.pop(btn, 0.94f, 1f)
             btn.animate().rotationBy(360f).setDuration(460L)
                 .setInterpolator(DecelerateInterpolator()).start()
             load()
         }
         binding.btnRetry.setOnClickListener {
-            ViewSprings.pop(it)
+            ViewSprings.pop(it, 0.94f, 1f)
             load()
         }
         binding.btnPrev.setOnClickListener {
-            ViewSprings.pop(it)
+            ViewSprings.pop(it, 0.94f, 1f)
             if (page > 0) {
                 page--
                 load()
             }
         }
         binding.btnNext.setOnClickListener {
-            ViewSprings.pop(it)
+            ViewSprings.pop(it, 0.94f, 1f)
             page++
             load()
         }
         binding.btnAddBlock.setOnClickListener {
-            ViewSprings.pop(it)
+            ViewSprings.pop(it, 0.94f, 1f)
             showAddBlockDialog()
         }
         binding.btnToggleDefinitions.setOnClickListener {
-            ViewSprings.pop(it)
+            ViewSprings.pop(it, 0.94f, 1f)
             definitionsExpanded = !definitionsExpanded
             binding.tvDefinitions.visibility = if (definitionsExpanded) View.VISIBLE else View.GONE
             binding.btnToggleDefinitions.text =
@@ -144,6 +143,27 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
         GlassBackdropView.refreshAll()
     }
 
+    private fun onColorInk(bg: Int): Int =
+        if (ThemeManager.isLight(bg)) Color.rgb(11, 16, 32) else Color.WHITE
+
+    private fun cardSurface(tone: Int? = null, cornerDp: Float = 18f, strokeDp: Float = 1.15f) =
+        ThemeManager.createDynamicCardDrawable(
+            strokeColor = ColorUtils.setAlphaComponent(tone ?: ThemeManager.getThemeAccentColor(), if (tone != null) 145 else 72),
+            fillColor = resolveAttrColor(
+                R.attr.themeCardBg,
+                if (ThemeManager.isCurrentThemeLight()) Color.argb(215, 255, 255, 255) else Color.argb(46, 20, 30, 52)
+            ),
+            cornerRadiusDp = cornerDp,
+            strokeWidthDp = strokeDp,
+            context = this
+        )
+
+    private fun badgeSurface(tone: Int) = GradientDrawable().apply {
+        cornerRadius = dp(12).toFloat()
+        setColor(ColorUtils.setAlphaComponent(tone, 36))
+        setStroke(dp(1), ColorUtils.setAlphaComponent(tone, 130))
+    }
+
     private fun applyWindowInsets() {
         val baseTop = dp(10)
         val baseBottom = dp(10)
@@ -155,57 +175,37 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
     }
 
     private fun applyChromeStyling() {
-        val accent = ThemeManager.getThemeAccentColor(this)
-        val secondary = ThemeManager.getThemeSecondaryColor(this)
+        val accent = ThemeManager.getThemeAccentColor()
+        val secondary = ThemeManager.getThemeSecondaryColor()
 
-        binding.headerCard.background = ThemeManager.createDynamicCardDrawable(
-            this,
-            radiusDp = 20f,
-            strokeWidthDp = 1.2f,
-            accentColor = accent
-        )
+        binding.headerCard.background = cardSurface(accent, 20f, 1.2f)
         LiquidGlass.applySoft(binding.headerCard, radiusDp = 20f)
 
-        binding.btnBack.background = ThemeManager.createDynamicCardDrawable(this, radiusDp = 14f, strokeWidthDp = 1f)
-        binding.btnRefresh.background = ThemeManager.createDynamicCardDrawable(
-            this,
-            radiusDp = 14f,
-            strokeWidthDp = 1f,
-            accentColor = accent
-        )
-        binding.tvSessionTimer.background = ThemeManager.createDynamicBadgeDrawable(this, accent)
+        binding.btnBack.background = cardSurface(null, 14f, 1f)
+        binding.btnRefresh.background = cardSurface(accent, 14f, 1f)
+        binding.tvSessionTimer.background = badgeSurface(accent)
         binding.tvSessionTimer.setTextColor(accent)
 
-        binding.etSearch.background = ThemeManager.createDynamicCardDrawable(
-            this,
-            radiusDp = 14f,
-            strokeWidthDp = 1f,
-            accentColor = secondary
-        )
+        binding.etSearch.background = cardSurface(secondary, 14f, 1f)
         binding.btnAddBlock.background = GradientDrawable().apply {
             cornerRadius = dp(16).toFloat()
             setColor(ColorUtils.setAlphaComponent(accent, 238))
         }
-        binding.btnAddBlock.setTextColor(ChatThemeColors.onColor(accent))
+        binding.btnAddBlock.setTextColor(onColorInk(accent))
 
-        binding.btnToggleDefinitions.background = ThemeManager.createDynamicCardDrawable(this, radiusDp = 14f, strokeWidthDp = 1f)
-        binding.tvDefinitions.background = ThemeManager.createDynamicCardDrawable(this, radiusDp = 16f, strokeWidthDp = 1f)
-        binding.tvProNote.background = ThemeManager.createDynamicCardDrawable(
-            this,
-            radiusDp = 16f,
-            strokeWidthDp = 1f,
-            accentColor = secondary
-        )
-        binding.tvRetention.background = ThemeManager.createDynamicCardDrawable(this, radiusDp = 14f, strokeWidthDp = 1f)
+        binding.btnToggleDefinitions.background = cardSurface(null, 14f, 1f)
+        binding.tvDefinitions.background = cardSurface(null, 16f, 1f)
+        binding.tvProNote.background = cardSurface(secondary, 16f, 1f)
+        binding.tvRetention.background = cardSurface(null, 14f, 1f)
 
-        binding.stateBox.background = ThemeManager.createDynamicCardDrawable(this, radiusDp = 20f, strokeWidthDp = 1.1f)
+        binding.stateBox.background = cardSurface(null, 20f, 1.1f)
         binding.btnRetry.background = GradientDrawable().apply {
             cornerRadius = dp(14).toFloat()
             setColor(ColorUtils.setAlphaComponent(accent, 238))
         }
-        binding.btnRetry.setTextColor(ChatThemeColors.onColor(accent))
+        binding.btnRetry.setTextColor(onColorInk(accent))
 
-        binding.pager.background = ThemeManager.createDynamicCardDrawable(this, radiusDp = 18f, strokeWidthDp = 1f)
+        binding.pager.background = cardSurface(null, 18f, 1f)
         LiquidGlass.applySoft(binding.pager, radiusDp = 18f)
     }
 
@@ -219,9 +219,9 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
                 val secs = totalSec % 60
                 binding.tvSessionTimer.text = String.format(Locale.US, "LOCK %02d:%02d", mins, secs)
                 val warnColor = if (totalSec <= 120) {
-                    ThemeManager.getThemeWarningColor(this@OwnerDashboardActivity)
+                    ThemeManager.getThemeWarningColor()
                 } else {
-                    ThemeManager.getThemeAccentColor(this@OwnerDashboardActivity)
+                    ThemeManager.getThemeAccentColor()
                 }
                 binding.tvSessionTimer.setTextColor(warnColor)
                 delay(1000L)
@@ -243,7 +243,7 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
                 minHeight = dp(48)
                 setPadding(dp(16), dp(10), dp(16), dp(10))
                 setOnClickListener {
-                    ViewSprings.pop(it)
+                    ViewSprings.pop(it, 0.94f, 1f)
                     selectTab(t)
                 }
                 layoutParams = LinearLayout.LayoutParams(
@@ -287,8 +287,8 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
     }
 
     private fun updateTabStyles() {
-        val accent = ThemeManager.getThemeAccentColor(this)
-        val inkOnAccent = ChatThemeColors.onColor(accent)
+        val accent = ThemeManager.getThemeAccentColor()
+        val inkOnAccent = onColorInk(accent)
         val muted = resolveAttrColor(R.attr.themeTextSecondary, accent)
         for (i in 0 until binding.tabs.childCount) {
             val tv = binding.tabs.getChildAt(i) as? TextView ?: continue
@@ -299,7 +299,7 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
                     setColor(ColorUtils.setAlphaComponent(accent, 238))
                 }
             } else {
-                ThemeManager.createDynamicCardDrawable(this, radiusDp = 16f, strokeWidthDp = 1f)
+                cardSurface(null, 16f, 1f)
             }
             tv.setTextColor(if (selected) inkOnAccent else muted)
             tv.typeface = if (selected) JarvisFonts.bold else JarvisFonts.medium
@@ -329,8 +329,8 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
     private fun renderChips(items: List<Pair<Int, () -> Unit>>) {
         binding.chipFilters.removeAllViews()
         if (items.isEmpty()) return
-        val accent = ThemeManager.getThemeAccentColor(this)
-        val inkOnAccent = ChatThemeColors.onColor(accent)
+        val accent = ThemeManager.getThemeAccentColor()
+        val inkOnAccent = onColorInk(accent)
         val muted = resolveAttrColor(R.attr.themeTextSecondary, accent)
 
         var selectedIdx = when (tab) {
@@ -356,7 +356,7 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
                         setColor(ColorUtils.setAlphaComponent(accent, 232))
                     }
                 } else {
-                    ThemeManager.createDynamicCardDrawable(this, radiusDp = 14f, strokeWidthDp = 1f)
+                    cardSurface(null, 14f, 1f)
                 }
                 tv.setTextColor(if (sel) inkOnAccent else muted)
                 tv.typeface = if (sel) JarvisFonts.bold else JarvisFonts.medium
@@ -375,7 +375,7 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply { marginEnd = dp(8) }
                 setOnClickListener {
-                    ViewSprings.pop(it)
+                    ViewSprings.pop(it, 0.94f, 1f)
                     selectedIdx = idx
                     paintChips()
                     action()
@@ -505,10 +505,10 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
 
         val nf = NumberFormat.getIntegerInstance()
         val notTracked = getString(R.string.owner_not_tracked)
-        val accent = ThemeManager.getThemeAccentColor(this)
-        val secondary = ThemeManager.getThemeSecondaryColor(this)
-        val success = ThemeManager.getThemeSuccessColor(this)
-        val warning = ThemeManager.getThemeWarningColor(this)
+        val accent = ThemeManager.getThemeAccentColor()
+        val secondary = ThemeManager.getThemeSecondaryColor()
+        val success = ThemeManager.getThemeSuccessColor()
+        val warning = ThemeManager.getThemeWarningColor()
 
         data class Kpi(val labelRes: Int, val rawNum: Long?, val display: String, val tone: Int, val note: String)
         val stats = listOf(
@@ -526,12 +526,7 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
         val inf = LayoutInflater.from(this)
         stats.forEachIndexed { idx, kpi ->
             val card = inf.inflate(R.layout.item_owner_stat, binding.statGrid, false)
-            card.background = ThemeManager.createDynamicCardDrawable(
-                this,
-                radiusDp = 18f,
-                strokeWidthDp = 1.1f,
-                accentColor = ColorUtils.setAlphaComponent(kpi.tone, 150)
-            )
+            card.background = cardSurface(kpi.tone, 18f, 1.1f)
             val tvVal = card.findViewById<TextView>(R.id.tvStatValue)
             val tvLabel = card.findViewById<TextView>(R.id.tvStatLabel)
             val dot = card.findViewById<View>(R.id.vStatAccent)
@@ -559,7 +554,7 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
             }
 
             card.setOnClickListener {
-                ViewSprings.pop(it)
+                ViewSprings.pop(it, 0.94f, 1f)
                 PremiumDialog.info(
                     this,
                     "KPI TELEMETRY",
@@ -601,10 +596,10 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
         val box = binding.insightsContainer
         box.removeAllViews()
 
-        val accent = ThemeManager.getThemeAccentColor(this)
-        val secondary = ThemeManager.getThemeSecondaryColor(this)
-        val success = ThemeManager.getThemeSuccessColor(this)
-        val warning = ThemeManager.getThemeWarningColor(this)
+        val accent = ThemeManager.getThemeAccentColor()
+        val secondary = ThemeManager.getThemeSecondaryColor()
+        val success = ThemeManager.getThemeSuccessColor()
+        val warning = ThemeManager.getThemeWarningColor()
         val errorColor = resolveAttrColor(R.attr.themeError, warning)
 
         val seriesList = listOf(
@@ -636,7 +631,7 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
                 typeface = JarvisFonts.semibold
                 gravity = Gravity.CENTER
                 minHeight = dp(48)
-                background = ThemeManager.createDynamicBadgeDrawable(this@OwnerDashboardActivity, s.color)
+                background = badgeSurface(s.color)
                 setPadding(dp(12), dp(6), dp(12), dp(6))
                 layoutParams = LinearLayout.LayoutParams(
                     0,
@@ -644,7 +639,7 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
                     1f
                 ).apply { marginEnd = dp(6) }
                 setOnClickListener { btn ->
-                    ViewSprings.pop(btn)
+                    ViewSprings.pop(btn, 0.94f, 1f)
                     val next = !chart.isSeriesVisible(s.name)
                     chart.setSeriesVisible(s.name, next)
                     btn.alpha = if (next) 1f else 0.42f
@@ -704,7 +699,7 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
                 textSize = 14f
                 typeface = JarvisFonts.hudBold
                 setTextColor(col)
-                background = ThemeManager.createDynamicBadgeDrawable(this@OwnerDashboardActivity, col)
+                background = badgeSurface(col)
                 setPadding(dp(12), dp(4), dp(12), dp(4))
             })
             sec.addView(r)
@@ -714,12 +709,7 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
 
     private fun insightCard(heading: String, tone: Int, content: View): View = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        background = ThemeManager.createDynamicCardDrawable(
-            this@OwnerDashboardActivity,
-            radiusDp = 20f,
-            strokeWidthDp = 1.15f,
-            accentColor = ColorUtils.setAlphaComponent(tone, 150)
-        )
+        background = cardSurface(tone, 20f, 1.15f)
         setPadding(dp(16), dp(14), dp(16), dp(14))
         layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -767,7 +757,8 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
 
         val body = row.detail.ifBlank { listOf(row.line2, row.line3).filter { it.isNotBlank() }.joinToString("\n\n") }
         val tone = OwnerRowAdapter.resolveTone(this, row.tone)
-        val palette = PremiumPalette.from(this)
+        val light = ThemeManager.isCurrentThemeLight()
+        val ink = resolveAttrColor(R.attr.themeTextPrimary, if (light) Color.rgb(15, 23, 42) else Color.WHITE)
 
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         if (row.badge.isNotBlank()) {
@@ -777,7 +768,7 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
                 typeface = JarvisFonts.hudBold
                 letterSpacing = 0.08f
-                background = ThemeManager.createDynamicBadgeDrawable(this@OwnerDashboardActivity, tone)
+                background = badgeSurface(tone)
                 setPadding(dp(12), dp(5), dp(12), dp(5))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -787,16 +778,11 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
         }
         content.addView(TextView(this).apply {
             text = body
-            setTextColor(palette.ink)
+            setTextColor(ink)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             typeface = JarvisFonts.mono
             setLineSpacing(dp(2).toFloat(), 1f)
-            background = ThemeManager.createDynamicCardDrawable(
-                this@OwnerDashboardActivity,
-                radiusDp = 14f,
-                strokeWidthDp = 1f,
-                accentColor = tone
-            )
+            background = cardSurface(tone, 14f, 1f)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         })
 
@@ -818,7 +804,7 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
         if (rows.isEmpty()) {
             container.addView(TextView(this).apply {
                 text = getString(R.string.owner_empty)
-                setTextColor(resolveAttrColor(R.attr.themeTextMuted, ThemeManager.getThemeAccentColor(this@OwnerDashboardActivity)))
+                setTextColor(resolveAttrColor(R.attr.themeTextMuted, ThemeManager.getThemeAccentColor()))
                 textSize = 13f
                 setPadding(dp(4), dp(6), dp(4), dp(6))
             })
@@ -829,7 +815,7 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
             val v = inf.inflate(R.layout.item_owner_row, container, false)
             OwnerRowAdapter.bindRow(v, row)
             v.setOnClickListener {
-                ViewSprings.pop(it)
+                ViewSprings.pop(it, 0.94f, 1f)
                 showDetail(row)
             }
             container.addView(v)
@@ -842,7 +828,7 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
         var selected = 0
 
         val palette = PremiumPalette.from(this)
-        val accent = ThemeManager.getThemeAccentColor(this)
+        val accent = ThemeManager.getThemeAccentColor()
         val optionList = PremiumOptionList(this, palette, types, selected) { idx ->
             selected = idx
         }
@@ -864,7 +850,7 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(PremiumDialog.fieldLabel(this@OwnerDashboardActivity, "IDENTIFIER TYPE", accent))
-            addView(optionList)
+            addView(optionList.view)
             addView(PremiumDialog.spacer(this@OwnerDashboardActivity, 10f))
             addView(PremiumDialog.fieldLabel(this@OwnerDashboardActivity, "TARGET IDENTIFIER", accent))
             addView(input)

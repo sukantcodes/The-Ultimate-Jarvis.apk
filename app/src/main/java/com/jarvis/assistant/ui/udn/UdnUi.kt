@@ -48,12 +48,12 @@ class UdnTheme(val ctx: Context) {
     }
     val text1 = attr(
         R.attr.themeTextPrimary,
-        com.jarvis.assistant.ui.theme.ChatThemeColors.onColor(bg)
+        if (ThemeManager.isLight(bg)) Color.rgb(15, 23, 42) else Color.WHITE
     )
     val text2 = attr(R.attr.themeTextSecondary, ColorUtils.setAlphaComponent(text1, 0xB8))
     val muted = attr(R.attr.themeTextMuted, ColorUtils.setAlphaComponent(text1, 0x80))
     val accent = try { ThemeManager.getThemeAccentColor() } catch (_: Throwable) { attr(R.attr.themeAccent, themeAccentFallback) }
-    val accent2 = try { ThemeManager.getThemeSecondaryColor() } catch (_: Throwable) { attr(R.attr.themeSecondary, themeSecondaryFallback) }
+    val accent2 = try { ThemeManager.getThemeSecondaryColor() } catch (_: Throwable) { themeSecondaryFallback }
     val success = attr(R.attr.themeSuccess, themeSuccessFallback)
     val warning = attr(R.attr.themeWarning, themeWarningFallback)
     val error = attr(R.attr.themeError, themeWarningFallback)
@@ -70,7 +70,7 @@ class UdnTheme(val ctx: Context) {
         R.attr.themeCardBorder,
         ColorUtils.setAlphaComponent(if (light) text1 else Color.WHITE, if (light) 0x24 else 0x42)
     )
-    val onAccent: Int get() = com.jarvis.assistant.ui.theme.ChatThemeColors.onColor(accent)
+    val onAccent: Int get() = if (ThemeManager.isLight(accent)) Color.rgb(11, 16, 32) else Color.WHITE
 
     fun alpha(c: Int, a: Int) = ColorUtils.setAlphaComponent(c, a)
 

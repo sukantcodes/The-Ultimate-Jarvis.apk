@@ -17,7 +17,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import com.jarvis.assistant.ui.glass.ViewSprings
-import com.jarvis.assistant.ui.theme.ChatThemeColors
 import com.jarvis.assistant.util.JarvisFonts
 import com.jarvis.assistant.util.ThemeManager
 
@@ -148,7 +147,8 @@ fun primaryButton(context: Context, label: String, onClick: () -> Unit): Button 
     letterSpacing = 0.04f
     val cStart = Palette.CYAN
     val cEnd = Palette.VIOLET
-    setTextColor(ChatThemeColors.onColor(ColorUtils.blendARGB(cStart, cEnd, 0.45f)))
+    val blended = ColorUtils.blendARGB(cStart, cEnd, 0.45f)
+    setTextColor(if (ThemeManager.isLight(blended)) Color.rgb(11, 16, 32) else Color.WHITE)
     minHeight = context.dp(54)
     setPadding(context.dp(24), context.dp(14), context.dp(24), context.dp(14))
     stateListAnimator = null
@@ -162,7 +162,7 @@ fun primaryButton(context: Context, label: String, onClick: () -> Unit): Button 
     }
     background = RippleDrawable(ColorStateList.valueOf(withAlpha(Palette.TEXT, 84)), shape, null)
     setOnClickListener {
-        ViewSprings.pop(it)
+        ViewSprings.pop(it, 0.94f, 1f)
         onClick()
     }
 }
@@ -184,7 +184,7 @@ fun secondaryButton(
     val shape = glass(context, 24, accent)
     background = RippleDrawable(ColorStateList.valueOf(withAlpha(accent, 68)), shape, null)
     setOnClickListener {
-        ViewSprings.pop(it)
+        ViewSprings.pop(it, 0.94f, 1f)
         onClick()
     }
 }
@@ -204,7 +204,7 @@ fun textButton(context: Context, label: String, color: Int = Palette.TEXT_DIM, o
     }
     background = RippleDrawable(ColorStateList.valueOf(withAlpha(Palette.CYAN, 48)), null, mask)
     setOnClickListener {
-        ViewSprings.pop(it)
+        ViewSprings.pop(it, 0.94f, 1f)
         onClick()
     }
 }

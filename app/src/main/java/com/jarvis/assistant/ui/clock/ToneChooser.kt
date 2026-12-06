@@ -55,7 +55,7 @@ object ToneChooser {
         PremiumDialog.create(activity)
             .eyebrow("AUDIO SIGNAL")
             .title(activity.getString(titleRes))
-            .add(PremiumDialog.scrollOf(activity, optionList, 0.50f))
+            .add(PremiumDialog.scrollOf(activity, optionList.view, 0.50f))
             .negative(activity.getString(R.string.clock_cancel))
             .positive(activity.getString(R.string.clock_ok)) {
                 onChosen(choices[selected])

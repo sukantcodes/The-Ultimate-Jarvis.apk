@@ -90,7 +90,7 @@ class UdnActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisHandles
         settings = UdnSettings.get(applicationContext)
         th = UdnTheme(this)
         window.setBackgroundDrawable(StaticBackdrop.forCurrentTheme(th))
-        ImmersiveStatusBar.apply(this, !th.light)
+        ImmersiveStatusBar.apply(window)
         @Suppress("DEPRECATION") overridePendingTransition(R.anim.udn_open_enter, R.anim.udn_open_exit)
         buildShell()
         GlassBackdropView.refreshAll()
@@ -130,6 +130,7 @@ class UdnActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisHandles
 
     override fun onResume() {
         super.onResume()
+        GlassBackdropView.refreshAll()
         lifecycleScope.launch {
             mgr.ensureJoined()
             if (mgr.state.value.enrolled) { mgr.refreshSelf(); if (mgr.state.value.authorized) mgr.refreshRegistry() }
@@ -169,7 +170,7 @@ class UdnActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisHandles
         // header: back + eyebrow + title + live subtitle + live link chip
         val back = FrameLayout(this).apply {
             background = th.glass(18); isClickable = true; isFocusable = true
-            setOnClickListener { ViewSprings.pop(it); finish() }
+            setOnClickListener { ViewSprings.pop(it, 0.94f, 1f); finish() }
             addView(th.icon(R.drawable.udn_ic_back, 20, th.text1), FrameLayout.LayoutParams(th.dp(20), th.dp(20), Gravity.CENTER))
         }
         th.pressable(back)
@@ -285,11 +286,6 @@ class UdnActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisHandles
             tabBar.visibility = if (ime.bottom > 0) View.GONE else View.VISIBLE   // the keyboard takes the dock's place
             insets
         }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        GlassBackdropView.refreshAll()
     }
 
     private fun buildTabBar(): FrameLayout {
@@ -487,7 +483,7 @@ class UdnActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisHandles
         th.pressable(this)
         if (iconRes != null) addView(th.icon(iconRes, 16, if (primary) th.onAccent else th.text1).also { it.layoutParams = LinearLayout.LayoutParams(th.dp(16), th.dp(16)).apply { marginEnd = th.dp(8) } })
         addView(th.text(label, 13f, if (primary) th.onAccent else th.text1, UdnTheme.Weight.Medium))
-        setOnClickListener { ViewSprings.pop(it); onClick() }
+        setOnClickListener { ViewSprings.pop(it, 0.94f, 1f); onClick() }
     }
 
     private fun row(vararg children: View): LinearLayout = LinearLayout(this).apply {
@@ -539,21 +535,21 @@ class UdnActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisHandles
         val authorized = s.devices.filter { it.isAuthorized }
         val tileOnline = statTile(authorized.count { it.online }.toString(), "Online").apply {
             isClickable = true; isFocusable = true; th.pressable(this)
-            setOnClickListener { ViewSprings.pop(it); pager.setCurrentItem(PAGE_DEVICES, true) }
+            setOnClickListener { ViewSprings.pop(it, 0.94f, 1f); pager.setCurrentItem(PAGE_DEVICES, true) }
         }
         val tileDevices = statTile(authorized.size.toString(), "Devices").apply {
             isClickable = true; isFocusable = true; th.pressable(this)
-            setOnClickListener { ViewSprings.pop(it); pager.setCurrentItem(PAGE_DEVICES, true) }
+            setOnClickListener { ViewSprings.pop(it, 0.94f, 1f); pager.setCurrentItem(PAGE_DEVICES, true) }
         }
         val tileThird = if (s.isParent) {
             statTile(authorized.count { it.isParent }.toString(), "Parents").apply {
                 isClickable = true; isFocusable = true; th.pressable(this)
-                setOnClickListener { ViewSprings.pop(it); pager.setCurrentItem(PAGE_DEVICES, true) }
+                setOnClickListener { ViewSprings.pop(it, 0.94f, 1f); pager.setCurrentItem(PAGE_DEVICES, true) }
             }
         } else {
             statTile(s.circles.count { it.myStatus == "member" }.toString(), "Circles").apply {
                 isClickable = true; isFocusable = true; th.pressable(this)
-                setOnClickListener { ViewSprings.pop(it); pager.setCurrentItem(PAGE_CIRCLES, true) }
+                setOnClickListener { ViewSprings.pop(it, 0.94f, 1f); pager.setCurrentItem(PAGE_CIRCLES, true) }
             }
         }
         val tiles = row(
@@ -707,7 +703,7 @@ class UdnActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisHandles
                 setPadding(th.dp(8), th.dp(12), th.dp(8), th.dp(10)); isClickable = true; isFocusable = true
                 th.pressable(this)
                 addView(th.icon(icon, 20, tint)); addView(th.text(label, 11.5f, th.text1, UdnTheme.Weight.Medium), th.lp(top = 8, w = ViewGroup.LayoutParams.WRAP_CONTENT))
-                setOnClickListener { ViewSprings.pop(it); on() }
+                setOnClickListener { ViewSprings.pop(it, 0.94f, 1f); on() }
             }
             val quickList = ArrayList<View>().apply {
                 add(action("Battery", R.drawable.udn_ic_battery, th.accent) { quick(UdnCapabilities.DEVICE_BATTERY) })
@@ -716,7 +712,7 @@ class UdnActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisHandles
                 if (s.isParent && !d.isParent) {
                     add(action("Rename", R.drawable.udn_ic_edit, th.text1) { dialog.dismiss(); rename(d) })
                     add(action("Remove", R.drawable.udn_ic_remove, th.error) {
-                        confirm("Remove ${d.name}?", "It loses access immediately and can rejoin only by joining the network again.") { dialog.dismiss(); run({ mgr.revokeDevice(d.id) }) }
+                        confirm("Remove ${d.name}?", "It loses access immediately and can rejoin only by joining the network again.") { dialog.dismiss(); this@UdnActivity.run({ mgr.revokeDevice(d.id) }) }
                     })
                 }
             }
@@ -893,10 +889,11 @@ class UdnActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisHandles
                 ctx = this,
                 eyebrow = "DEVICE NETWORK",
                 title = "New Group",
-                hint = "Group name",
-                confirmLabel = "Create"
+                message = null,
+                initial = "",
+                hint = "Group name"
             ) { n ->
-                n.trim().takeIf { it.isNotEmpty() }?.let { run({ mgr.createGroup(it) }) }
+                n.trim().takeIf { it.isNotEmpty() }?.let { this@UdnActivity.run({ mgr.createGroup(it) }) }
             }
         }))
         val c = card(null, 16)
@@ -1127,10 +1124,11 @@ class UdnActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisHandles
             ctx = this,
             eyebrow = "TRUSTED CIRCLES",
             title = "New Circle",
-            hint = "Circle name",
-            confirmLabel = "Create"
+            message = null,
+            initial = "",
+            hint = "Circle name"
         ) { n ->
-            n.trim().takeIf { it.isNotEmpty() }?.let { run({ mgr.createCircle(it) }) }
+            n.trim().takeIf { it.isNotEmpty() }?.let { this@UdnActivity.run({ mgr.createCircle(it) }) }
         }
     }
 
@@ -1146,10 +1144,12 @@ class UdnActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisHandles
                         ctx = this@UdnActivity,
                         eyebrow = "CIRCLE INVITATION",
                         title = "Invite to “${c.name}”",
-                        options = options.map { it.name + if (it.online) " (Online)" else " (Offline)" },
-                        selectedIndex = 0
+                        items = options.map { it.name + if (it.online) " (Online)" else " (Offline)" },
+                        selected = 0,
+                        instant = false,
+                        confirmLabel = "Invite"
                     ) { i ->
-                        run({ mgr.inviteToCircle(c.id, options[i].id) }, { toast("Invitation sent to ${options[i].name}.") })
+                        this@UdnActivity.run({ mgr.inviteToCircle(c.id, options[i].id) }, { toast("Invitation sent to ${options[i].name}.") })
                     }
                 }
             }
@@ -1172,11 +1172,11 @@ class UdnActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisHandles
             ctx = this,
             eyebrow = "DEVICE IDENTITY",
             title = "Rename Device",
-            hint = "Device name",
+            message = null,
             initial = d.name,
-            confirmLabel = "Save"
+            hint = "Device name"
         ) { n ->
-            n.trim().takeIf { it.isNotEmpty() }?.let { run({ mgr.renameDevice(d.id, it) }) }
+            n.trim().takeIf { it.isNotEmpty() }?.let { this@UdnActivity.run({ mgr.renameDevice(d.id, it) }) }
         }
     }
 

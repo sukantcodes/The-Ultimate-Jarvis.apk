@@ -3,6 +3,7 @@ package com.jarvis.assistant.ui.owner
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.util.TypedValue
@@ -27,7 +28,6 @@ import com.jarvis.assistant.selfimprove.SelfImproveActivity
 import com.jarvis.assistant.ui.glass.GlassBackdropView
 import com.jarvis.assistant.ui.glass.LiquidGlass
 import com.jarvis.assistant.ui.glass.ViewSprings
-import com.jarvis.assistant.ui.theme.ChatThemeColors
 import com.jarvis.assistant.util.ImmersiveStatusBar
 import com.jarvis.assistant.util.JarvisHandlesInsets
 import com.jarvis.assistant.util.ThemeManager
@@ -46,7 +46,7 @@ class OwnerPasswordActivity : AppCompatActivity(), JarvisHandlesInsets {
         binding = ActivityOwnerPasswordBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        ImmersiveStatusBar.apply(this, !ThemeManager.isCurrentThemeLight(this))
+        ImmersiveStatusBar.apply(window)
         GlassBackdropView.refreshAll()
         applyWindowInsets()
         applyCrystalTheme()
@@ -60,11 +60,11 @@ class OwnerPasswordActivity : AppCompatActivity(), JarvisHandlesInsets {
         }
 
         binding.btnBack.setOnClickListener {
-            ViewSprings.pop(it)
+            ViewSprings.pop(it, 0.94f, 1f)
             finish()
         }
         binding.btnUnlock.setOnClickListener {
-            ViewSprings.pop(it)
+            ViewSprings.pop(it, 0.94f, 1f)
             submit()
         }
         binding.etPassword.setOnEditorActionListener { _, actionId, _ ->
@@ -94,6 +94,27 @@ class OwnerPasswordActivity : AppCompatActivity(), JarvisHandlesInsets {
         super.onDestroy()
     }
 
+    private fun onColorInk(bg: Int): Int =
+        if (ThemeManager.isLight(bg)) Color.rgb(11, 16, 32) else Color.WHITE
+
+    private fun cardSurface(tone: Int? = null, cornerDp: Float = 20f, strokeDp: Float = 1.2f) =
+        ThemeManager.createDynamicCardDrawable(
+            strokeColor = ColorUtils.setAlphaComponent(tone ?: ThemeManager.getThemeAccentColor(), if (tone != null) 145 else 72),
+            fillColor = resolveAttrColor(
+                R.attr.themeCardBg,
+                if (ThemeManager.isCurrentThemeLight()) Color.argb(215, 255, 255, 255) else Color.argb(46, 20, 30, 52)
+            ),
+            cornerRadiusDp = cornerDp,
+            strokeWidthDp = strokeDp,
+            context = this
+        )
+
+    private fun badgeSurface(tone: Int) = GradientDrawable().apply {
+        cornerRadius = dp(12f).toFloat()
+        setColor(ColorUtils.setAlphaComponent(tone, 36))
+        setStroke(dp(1f), ColorUtils.setAlphaComponent(tone, 130))
+    }
+
     private fun applyWindowInsets() {
         val baseTop = dp(12f)
         val baseBottom = dp(24f)
@@ -107,16 +128,11 @@ class OwnerPasswordActivity : AppCompatActivity(), JarvisHandlesInsets {
     }
 
     private fun applyCrystalTheme() {
-        val accent = ThemeManager.getThemeAccentColor(this)
-        val errorColor = resolveAttrColor(R.attr.themeError, ThemeManager.getThemeWarningColor(this))
+        val accent = ThemeManager.getThemeAccentColor()
+        val errorColor = resolveAttrColor(R.attr.themeError, ThemeManager.getThemeWarningColor())
 
-        binding.btnBack.background = ThemeManager.createDynamicCardDrawable(this, radiusDp = 16f, strokeWidthDp = 1f)
-        binding.lockHeroCard.background = ThemeManager.createDynamicCardDrawable(
-            this,
-            radiusDp = 24f,
-            strokeWidthDp = 1.3f,
-            accentColor = accent
-        )
+        binding.btnBack.background = cardSurface(null, 16f, 1f)
+        binding.lockHeroCard.background = cardSurface(accent, 24f, 1.3f)
         LiquidGlass.applySoft(binding.lockHeroCard, radiusDp = 24f)
 
         binding.lockEmblemContainer.background = GradientDrawable().apply {
@@ -131,17 +147,17 @@ class OwnerPasswordActivity : AppCompatActivity(), JarvisHandlesInsets {
             start()
         }
 
-        binding.tvTargetBadge.background = ThemeManager.createDynamicBadgeDrawable(this, accent)
+        binding.tvTargetBadge.background = badgeSurface(accent)
         binding.tvTargetBadge.setTextColor(accent)
 
-        binding.tvPasswordError.background = ThemeManager.createDynamicBadgeDrawable(this, errorColor)
+        binding.tvPasswordError.background = badgeSurface(errorColor)
         binding.tvPasswordError.setTextColor(errorColor)
 
         binding.btnUnlock.background = GradientDrawable().apply {
             cornerRadius = dp(16f).toFloat()
             setColor(ColorUtils.setAlphaComponent(accent, 238))
         }
-        binding.btnUnlock.setTextColor(ChatThemeColors.onColor(accent))
+        binding.btnUnlock.setTextColor(onColorInk(accent))
     }
 
     private fun submit() {

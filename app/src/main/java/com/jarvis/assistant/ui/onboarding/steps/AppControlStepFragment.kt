@@ -1,6 +1,7 @@
 package com.jarvis.assistant.ui.onboarding.steps
 
 import android.content.Intent
+import android.view.Gravity
 import android.view.View
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
@@ -67,7 +68,7 @@ class AppControlStepFragment : StepFragment() {
                 minHeight = ctx.dp(48)
                 setPadding(ctx.dp(16), ctx.dp(10), ctx.dp(16), ctx.dp(10))
                 setOnClickListener {
-                    com.jarvis.assistant.ui.glass.ViewSprings.pop(it)
+                    com.jarvis.assistant.ui.glass.ViewSprings.pop(it, 0.94f, 1f)
                     select(i)
                 }
             }

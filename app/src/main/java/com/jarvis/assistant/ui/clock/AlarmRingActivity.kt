@@ -4,6 +4,7 @@ import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.app.KeyguardManager
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
@@ -33,7 +34,6 @@ import com.jarvis.assistant.clock.RingState
 import com.jarvis.assistant.clock.VolumeKeyAction
 import com.jarvis.assistant.ui.glass.GlassBackdropView
 import com.jarvis.assistant.ui.glass.ViewSprings
-import com.jarvis.assistant.ui.theme.ChatThemeColors
 import com.jarvis.assistant.util.ImmersiveStatusBar
 import com.jarvis.assistant.util.JarvisFonts
 import com.jarvis.assistant.util.JarvisHandlesInsets
@@ -64,7 +64,7 @@ class AlarmRingActivity : AppCompatActivity(), JarvisHandlesInsets {
         showOverLockScreen()
         startedAt = System.currentTimeMillis()
         buildUi()
-        ImmersiveStatusBar.apply(this, !ThemeManager.isCurrentThemeLight(this))
+        ImmersiveStatusBar.apply(window)
         GlassBackdropView.refreshAll()
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = Unit
@@ -94,6 +94,9 @@ class AlarmRingActivity : AppCompatActivity(), JarvisHandlesInsets {
         haloAnimators.clear()
         super.onDestroy()
     }
+
+    private fun onColorInk(bg: Int): Int =
+        if (ThemeManager.isLight(bg)) Color.rgb(11, 16, 32) else Color.WHITE
 
     private fun showOverLockScreen() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
@@ -157,11 +160,14 @@ class AlarmRingActivity : AppCompatActivity(), JarvisHandlesInsets {
     }
 
     private fun buildUi() {
-        val accent = ThemeManager.getThemeAccentColor(this)
-        val secondary = ThemeManager.getThemeSecondaryColor(this)
-        val warning = ThemeManager.getThemeWarningColor(this)
-        val bg = themeColorOr(R.attr.themeBg, ThemeManager.getThemeBgColor(this))
-        val primaryInk = themeColorOr(R.attr.themeTextPrimary, ChatThemeColors.onColor(bg))
+        val accent = ThemeManager.getThemeAccentColor()
+        val secondary = ThemeManager.getThemeSecondaryColor()
+        val warning = ThemeManager.getThemeWarningColor()
+        val bg = themeColorOr(
+            R.attr.themeBg,
+            if (ThemeManager.isCurrentThemeLight()) Color.WHITE else Color.rgb(8, 12, 24)
+        )
+        val primaryInk = themeColorOr(R.attr.themeTextPrimary, onColorInk(bg))
         val mutedInk = themeColorOr(R.attr.themeTextSecondary, ColorUtils.setAlphaComponent(primaryInk, 185))
         val errorTone = themeColorOr(R.attr.themeError, warning)
 
@@ -177,7 +183,6 @@ class AlarmRingActivity : AppCompatActivity(), JarvisHandlesInsets {
             setPadding(dp(24), dp(42), dp(24), dp(36))
         }
 
-        // Cosmic Pulsing Wake Halo
         val haloBox = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(180), dp(180)).apply { bottomMargin = dp(18) }
         }
@@ -215,7 +220,10 @@ class AlarmRingActivity : AppCompatActivity(), JarvisHandlesInsets {
             letterSpacing = 0.24f
             gravity = Gravity.CENTER
         }
-        haloBox.addView(eyebrow, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        haloBox.addView(
+            eyebrow,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
+        )
         col.addView(haloBox)
 
         dateView = label(15f, mutedInk)
@@ -271,7 +279,7 @@ class AlarmRingActivity : AppCompatActivity(), JarvisHandlesInsets {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
         typeface = JarvisFonts.hudBold
         letterSpacing = 0.08f
-        setTextColor(ChatThemeColors.onColor(filledColor))
+        setTextColor(onColorInk(filledColor))
         background = GradientDrawable().apply {
             cornerRadius = dp(28).toFloat()
             setColor(ColorUtils.setAlphaComponent(filledColor, 240))
@@ -283,7 +291,7 @@ class AlarmRingActivity : AppCompatActivity(), JarvisHandlesInsets {
         isClickable = true
         isFocusable = true
         setOnClickListener {
-            ViewSprings.pop(it)
+            ViewSprings.pop(it, 0.94f, 1f)
             onClick()
         }
     }

@@ -230,7 +230,7 @@ class AccessibilityStepFragment : StepFragment() {
                 gravity = android.view.Gravity.CENTER
                 minHeight = ctx.dp(48)
                 setOnClickListener {
-                    com.jarvis.assistant.ui.glass.ViewSprings.pop(it)
+                    com.jarvis.assistant.ui.glass.ViewSprings.pop(it, 0.94f, 1f)
                     selectCapability(i)
                 }
                 setPadding(ctx.dp(16), ctx.dp(10), ctx.dp(16), ctx.dp(10))

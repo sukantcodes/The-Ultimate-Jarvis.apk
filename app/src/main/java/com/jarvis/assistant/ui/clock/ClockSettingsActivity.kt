@@ -8,7 +8,6 @@ import android.os.Handler
 import android.os.Looper
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
@@ -19,11 +18,9 @@ import com.jarvis.assistant.R
 import com.jarvis.assistant.clock.AlarmDraft
 import com.jarvis.assistant.clock.ClockFormat
 import com.jarvis.assistant.clock.ClockResult
-import com.jarvis.assistant.clock.ClockSettings
 import com.jarvis.assistant.clock.ClockTimerManager
 import com.jarvis.assistant.ui.glass.ViewSprings
 import com.jarvis.assistant.ui.premium.PremiumDialog
-import com.jarvis.assistant.ui.theme.ChatThemeColors
 import com.jarvis.assistant.util.JarvisFonts
 import com.jarvis.assistant.util.ThemeManager
 import java.time.Instant
@@ -100,8 +97,8 @@ class ClockSettingsActivity : ClockPageActivity() {
     }
 
     private fun addSuiteTabs(container: LinearLayout) {
-        val accent = ThemeManager.getThemeAccentColor(this)
-        val inkOnAccent = ChatThemeColors.onColor(accent)
+        val accent = ThemeManager.getThemeAccentColor()
+        val inkOnAccent = onColorInk(accent)
         val scroller = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             isFillViewport = true
@@ -130,13 +127,13 @@ class ClockSettingsActivity : ClockPageActivity() {
                         setColor(ColorUtils.setAlphaComponent(accent, 238))
                     }
                 } else {
-                    ThemeManager.createDynamicCardDrawable(this@ClockSettingsActivity, radiusDp = 16f, strokeWidthDp = 1f)
+                    cardSurface(null, 16f, 1f)
                 }
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                     marginEnd = if (idx < SuiteTab.values().lastIndex) dp(8) else 0
                 }
                 setOnClickListener {
-                    ViewSprings.pop(it)
+                    ViewSprings.pop(it, 0.94f, 1f)
                     if (activeTab != tab) {
                         activeTab = tab
                         render()
@@ -152,12 +149,12 @@ class ClockSettingsActivity : ClockPageActivity() {
 
     private fun buildClockTab(container: LinearLayout) {
         val settings = engine.settings()
-        val accent = ThemeManager.getThemeAccentColor(this)
+        val accent = ThemeManager.getThemeAccentColor()
 
         val dialCard = card(accentTone = accent)
         val dial = JarvisChronometerView(this).apply {
             updateSettings(settings)
-            setOnClickListener { ViewSprings.pop(it) }
+            setOnClickListener { ViewSprings.pop(it, 0.94f, 1f) }
         }
         dialCard.addView(dial)
 
@@ -165,7 +162,7 @@ class ClockSettingsActivity : ClockPageActivity() {
         val nextPill = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = ThemeManager.createDynamicBadgeDrawable(this@ClockSettingsActivity, accent)
+            background = badgeSurface(accent, 14f)
             setPadding(dp(12), dp(8), dp(12), dp(8))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -174,7 +171,7 @@ class ClockSettingsActivity : ClockPageActivity() {
             isClickable = true
             isFocusable = true
             setOnClickListener {
-                ViewSprings.pop(it)
+                ViewSprings.pop(it, 0.94f, 1f)
                 startActivity(Intent(this@ClockSettingsActivity, AlarmsActivity::class.java))
             }
         }
@@ -195,7 +192,6 @@ class ClockSettingsActivity : ClockPageActivity() {
         dialCard.addView(nextPill)
         container.addView(dialCard)
 
-        // World clocks card
         val worldCard = card()
         val worldHead = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -262,7 +258,6 @@ class ClockSettingsActivity : ClockPageActivity() {
         worldClockRows = builtRows
         container.addView(worldCard)
 
-        // Original Clock Settings Pages Card (100% preserved navigation)
         val pagesCard = card()
         val pages = listOf(
             Triple(R.string.clock_alarms_title, R.string.clock_alarms_subtitle, AlarmsActivity::class.java),
@@ -290,8 +285,11 @@ class ClockSettingsActivity : ClockPageActivity() {
             ctx = this,
             eyebrow = "GLOBAL TIMEZONES",
             title = "Add World Clock",
-            options = choices.map { "${it.city} (${it.offsetBadge})" },
-            selectedIndex = 0
+            message = null,
+            items = choices.map { "${it.city} (${it.offsetBadge})" },
+            selected = 0,
+            instant = true,
+            confirmLabel = "Add"
         ) { which ->
             ClockTimerManager.addWorldZone(this, choices[which].zoneId)
             render()
@@ -302,7 +300,7 @@ class ClockSettingsActivity : ClockPageActivity() {
 
     private fun buildAlarmsTab(container: LinearLayout) {
         val settings = engine.settings()
-        val accent = ThemeManager.getThemeAccentColor(this)
+        val accent = ThemeManager.getThemeAccentColor()
         val next = engine.nextAlarm()
 
         val summary = card(accentTone = accent)
@@ -337,7 +335,6 @@ class ClockSettingsActivity : ClockPageActivity() {
         })
         container.addView(summary)
 
-        // One-tap quick alarms
         val quickCard = card()
         quickCard.addView(sectionTitle("One-Tap Quick Alarms", "Schedule an instant wake alert from now"))
         val presetRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -356,7 +353,6 @@ class ClockSettingsActivity : ClockPageActivity() {
         quickCard.addView(presetRow)
         container.addView(quickCard)
 
-        // Saved alarms quick toggle card
         val alarms = engine.alarms().sortedWith(compareBy({ it.hour }, { it.minute }))
         if (alarms.isNotEmpty()) {
             val listCard = card()
@@ -382,7 +378,7 @@ class ClockSettingsActivity : ClockPageActivity() {
     // ── Tab 3: Countdown Timer ───────────────────────────────────────────────────────────────────
 
     private fun buildTimerTab(container: LinearLayout) {
-        val accent = ThemeManager.getThemeAccentColor(this)
+        val accent = ThemeManager.getThemeAccentColor()
         val running = ClockTimerManager.isTimerRunning(this)
         val rem = ClockTimerManager.timerRemainingMs(this)
         val total = ClockTimerManager.timerTotalMs(this)
@@ -467,9 +463,9 @@ class ClockSettingsActivity : ClockPageActivity() {
             ctx = this,
             eyebrow = "CUSTOM COUNTDOWN",
             title = "Set Timer Duration",
-            hint = "Minutes (e.g., 12 or 45)",
+            message = "Enter duration in minutes (1–720).",
             initial = "15",
-            confirmLabel = "Set Timer"
+            hint = "Minutes (e.g., 15)"
         ) { raw ->
             val mins = raw.trim().toLongOrNull()
             if (mins != null && mins in 1L..720L) {
@@ -484,9 +480,9 @@ class ClockSettingsActivity : ClockPageActivity() {
     // ── Tab 4: Precision Stopwatch ───────────────────────────────────────────────────────────────
 
     private fun buildStopwatchTab(container: LinearLayout) {
-        val accent = ThemeManager.getThemeAccentColor(this)
-        val success = ThemeManager.getThemeSuccessColor(this)
-        val warning = ThemeManager.getThemeWarningColor(this)
+        val accent = ThemeManager.getThemeAccentColor()
+        val success = ThemeManager.getThemeSuccessColor()
+        val warning = ThemeManager.getThemeWarningColor()
         val swRunning = ClockTimerManager.isStopwatchRunning(this)
         val elapsed = ClockTimerManager.stopwatchElapsedMs(this)
         val laps = ClockTimerManager.stopwatchLaps(this)

@@ -702,7 +702,7 @@ class AboutSettingsActivity : SettingsScreenActivity() {
             R.string.set_softwareupdates_version, BuildConfig.VERSION_NAME
         )
         binding.rowAppIdentity.setOnClickListener {
-            ViewSprings.pop(it)
+            ViewSprings.pop(it, 0.94f, 1f)
             showAppIdentitySheet()
         }
         binding.btnSocialTelegram.setOnClickListener { openUrl("https://t.me/sukantcodesbycreator") }
@@ -720,16 +720,25 @@ class AboutSettingsActivity : SettingsScreenActivity() {
 
     private fun showAppIdentitySheet() {
         val snap = AppIdentityVerifier.snapshot(this)
-        val palette = PremiumPalette.from(this)
-        val accent = ThemeManager.getThemeAccentColor(this)
-        val secondary = ThemeManager.getThemeSecondaryColor(this)
+        val light = ThemeManager.isCurrentThemeLight()
+        val ink = if (light) Color.rgb(15, 23, 42) else Color.WHITE
+        val mutedInk = if (light) Color.rgb(71, 85, 105) else Color.rgb(176, 189, 216)
+        val accent = ThemeManager.getThemeAccentColor()
+        val secondary = ThemeManager.getThemeSecondaryColor()
         val statusColor = when {
-            snap.isDebugBuild -> ThemeManager.getThemeAccentColor(this)
-            snap.trusted -> ThemeManager.getThemeSuccessColor(this)
-            else -> ThemeManager.getThemeWarningColor(this)
+            snap.isDebugBuild -> ThemeManager.getThemeAccentColor()
+            snap.trusted -> ThemeManager.getThemeSuccessColor()
+            else -> ThemeManager.getThemeWarningColor()
         }
         val d = resources.displayMetrics.density
         fun dp(v: Float): Int = (v * d).toInt()
+        fun cardDrawable(tone: Int, strokeDp: Float = 1f) = ThemeManager.createDynamicCardDrawable(
+            strokeColor = ColorUtils.setAlphaComponent(tone, 130),
+            fillColor = ColorUtils.setAlphaComponent(tone, 22),
+            cornerRadiusDp = 14f,
+            strokeWidthDp = strokeDp,
+            context = this
+        )
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -743,7 +752,11 @@ class AboutSettingsActivity : SettingsScreenActivity() {
         val badgeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = ThemeManager.createDynamicBadgeDrawable(this@AboutSettingsActivity, statusColor)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(100f).toFloat()
+                setColor(ColorUtils.setAlphaComponent(statusColor, 36))
+                setStroke(dp(1f), ColorUtils.setAlphaComponent(statusColor, 135))
+            }
             setPadding(dp(12f), dp(8f), dp(12f), dp(8f))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -778,7 +791,7 @@ class AboutSettingsActivity : SettingsScreenActivity() {
 
         val summaryTv = TextView(this).apply {
             text = snap.sealSummary
-            setTextColor(palette.muted)
+            setTextColor(mutedInk)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             typeface = JarvisFonts.regular
             setLineSpacing(dp(2f).toFloat(), 1f)
@@ -792,12 +805,7 @@ class AboutSettingsActivity : SettingsScreenActivity() {
         fun addIdentityTile(label: String, value: String, tone: Int) {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                background = ThemeManager.createDynamicCardDrawable(
-                    this@AboutSettingsActivity,
-                    radiusDp = 14f,
-                    strokeWidthDp = 1f,
-                    accentColor = tone
-                )
+                background = cardDrawable(tone, 1f)
                 setPadding(dp(14f), dp(10f), dp(14f), dp(10f))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -813,7 +821,7 @@ class AboutSettingsActivity : SettingsScreenActivity() {
             }
             val vTv = TextView(this).apply {
                 text = value
-                setTextColor(palette.ink)
+                setTextColor(ink)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 typeface = JarvisFonts.semibold
                 setPadding(0, dp(3f), 0, 0)
@@ -831,12 +839,7 @@ class AboutSettingsActivity : SettingsScreenActivity() {
         // Interactive SHA-256 Fingerprint Vault Card
         val fpCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = ThemeManager.createDynamicCardDrawable(
-                this@AboutSettingsActivity,
-                radiusDp = 14f,
-                strokeWidthDp = 1.2f,
-                accentColor = accent
-            )
+            background = cardDrawable(accent, 1.2f)
             setPadding(dp(14f), dp(12f), dp(14f), dp(12f))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -852,16 +855,17 @@ class AboutSettingsActivity : SettingsScreenActivity() {
         }
         val fpBody = TextView(this).apply {
             text = snap.formattedSha256
-            setTextColor(palette.ink)
+            setTextColor(ink)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             typeface = JarvisFonts.mono
             setLineSpacing(dp(2f).toFloat(), 1f)
             setPadding(0, dp(6f), 0, dp(10f))
         }
+        val onAccentInk = if (ThemeManager.isLight(accent)) Color.rgb(11, 16, 32) else Color.WHITE
         val btnCopyFp = TextView(this).apply {
             text = "TAP TO COPY SHA-256 FINGERPRINT"
             gravity = Gravity.CENTER
-            setTextColor(palette.onAccent(accent))
+            setTextColor(onAccentInk)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             typeface = JarvisFonts.bold
             letterSpacing = 0.06f
@@ -872,7 +876,7 @@ class AboutSettingsActivity : SettingsScreenActivity() {
             }
             setPadding(dp(14f), dp(10f), dp(14f), dp(10f))
             setOnClickListener { btn ->
-                ViewSprings.pop(btn)
+                ViewSprings.pop(btn, 0.94f, 1f)
                 val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("JARVIS SHA-256", snap.primarySha256))
                 (btn as TextView).text = "SHA-256 FINGERPRINT COPIED ✓"
@@ -889,12 +893,7 @@ class AboutSettingsActivity : SettingsScreenActivity() {
         // Security Pillars strip
         val pillarsCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = ThemeManager.createDynamicCardDrawable(
-                this@AboutSettingsActivity,
-                radiusDp = 14f,
-                strokeWidthDp = 1f,
-                accentColor = statusColor
-            )
+            background = cardDrawable(statusColor, 1f)
             setPadding(dp(14f), dp(10f), dp(14f), dp(10f))
         }
         val pillarsTitle = TextView(this).apply {
@@ -907,7 +906,7 @@ class AboutSettingsActivity : SettingsScreenActivity() {
         }
         val pillarsText = TextView(this).apply {
             text = snap.securityPillars.joinToString("\n") { "• $it" }
-            setTextColor(palette.muted)
+            setTextColor(mutedInk)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = JarvisFonts.regular
             setLineSpacing(dp(2f).toFloat(), 1f)

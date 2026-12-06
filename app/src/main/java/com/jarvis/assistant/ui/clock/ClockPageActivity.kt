@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
 import android.net.Uri
@@ -40,7 +41,6 @@ import com.jarvis.assistant.ui.glass.GlassBackdropView
 import com.jarvis.assistant.ui.glass.LiquidGlass
 import com.jarvis.assistant.ui.glass.ViewSprings
 import com.jarvis.assistant.ui.premium.PremiumDialog
-import com.jarvis.assistant.ui.theme.ChatThemeColors
 import com.jarvis.assistant.util.ImmersiveStatusBar
 import com.jarvis.assistant.util.JarvisFonts
 import com.jarvis.assistant.util.JarvisHandlesInsets
@@ -81,7 +81,12 @@ abstract class ClockPageActivity : AppCompatActivity(), JarvisHandlesInsets {
         AlarmNotifications.ensureChannels(this)
 
         val root = FrameLayout(this).apply {
-            setBackgroundColor(themeColor(R.attr.themeBg, ThemeManager.getThemeBgColor(this@ClockPageActivity)))
+            setBackgroundColor(
+                themeColor(
+                    R.attr.themeBg,
+                    if (ThemeManager.isCurrentThemeLight()) Color.WHITE else Color.rgb(8, 12, 24)
+                )
+            )
         }
         root.addView(
             GlassBackdropView(this),
@@ -109,7 +114,7 @@ abstract class ClockPageActivity : AppCompatActivity(), JarvisHandlesInsets {
         }
 
         setContentView(root)
-        ImmersiveStatusBar.apply(this, !ThemeManager.isCurrentThemeLight(this))
+        ImmersiveStatusBar.apply(window)
         GlassBackdropView.refreshAll()
         render()
     }
@@ -126,10 +131,31 @@ abstract class ClockPageActivity : AppCompatActivity(), JarvisHandlesInsets {
         super.onStop()
     }
 
+    protected fun onColorInk(bg: Int): Int =
+        if (ThemeManager.isLight(bg)) Color.rgb(11, 16, 32) else Color.WHITE
+
+    protected fun cardSurface(tone: Int? = null, cornerDp: Float = 22f, strokeDp: Float = 1.15f) =
+        ThemeManager.createDynamicCardDrawable(
+            strokeColor = ColorUtils.setAlphaComponent(tone ?: ThemeManager.getThemeAccentColor(), if (tone != null) 145 else 72),
+            fillColor = themeColor(
+                R.attr.themeCardBg,
+                if (ThemeManager.isCurrentThemeLight()) Color.argb(215, 255, 255, 255) else Color.argb(46, 20, 30, 52)
+            ),
+            cornerRadiusDp = cornerDp,
+            strokeWidthDp = strokeDp,
+            context = this
+        )
+
+    protected fun badgeSurface(tone: Int, cornerDp: Float = 12f) = GradientDrawable().apply {
+        cornerRadius = dp(cornerDp.toInt()).toFloat()
+        setColor(ColorUtils.setAlphaComponent(tone, 36))
+        setStroke(dp(1), ColorUtils.setAlphaComponent(tone, 130))
+    }
+
     protected fun render() {
         content.removeAllViews()
-        val accent = ThemeManager.getThemeAccentColor(this)
-        val primaryInk = themeColor(R.attr.themeTextPrimary, accent)
+        val accent = ThemeManager.getThemeAccentColor()
+        val inkPrimary = primaryInk()
 
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -137,18 +163,18 @@ abstract class ClockPageActivity : AppCompatActivity(), JarvisHandlesInsets {
             setPadding(0, dp(2), 0, dp(14))
         }
         val back = FrameLayout(this).apply {
-            background = ThemeManager.createDynamicCardDrawable(this@ClockPageActivity, radiusDp = 16f, strokeWidthDp = 1f)
+            background = cardSurface(null, 16f, 1f)
             layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(12) }
             contentDescription = getString(R.string.clock_back)
             isClickable = true
             isFocusable = true
             addView(ImageView(this@ClockPageActivity).apply {
                 setImageResource(R.drawable.ic_back)
-                setColorFilter(primaryInk)
+                setColorFilter(inkPrimary)
                 layoutParams = FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER)
             })
             setOnClickListener {
-                ViewSprings.pop(it)
+                ViewSprings.pop(it, 0.94f, 1f)
                 finish()
             }
         }
@@ -208,7 +234,7 @@ abstract class ClockPageActivity : AppCompatActivity(), JarvisHandlesInsets {
         }
         if (notices.isEmpty()) return
 
-        val warning = ThemeManager.getThemeWarningColor(this)
+        val warning = ThemeManager.getThemeWarningColor()
         val c = card(accentTone = warning)
         c.addView(text(getString(R.string.clock_perm_title), 15.5f, primary = true, bold = true).apply {
             setTextColor(warning)
@@ -216,7 +242,7 @@ abstract class ClockPageActivity : AppCompatActivity(), JarvisHandlesInsets {
         notices.forEachIndexed { index, (message, action, onClick) ->
             if (index > 0) c.addView(divider())
             c.addView(text(message, 13f, primary = false).apply { setPadding(0, dp(8), 0, dp(8)) })
-            c.addView(button(action, onClick).apply {
+            c.addView(button(action, filled = false, onClick = onClick).apply {
                 (layoutParams as LinearLayout.LayoutParams).marginStart = 0
             })
         }
@@ -274,8 +300,11 @@ abstract class ClockPageActivity : AppCompatActivity(), JarvisHandlesInsets {
             ctx = this,
             eyebrow = "CLOCK CONFIGURATION",
             title = getString(titleRes),
-            options = labels,
-            selectedIndex = current.coerceIn(0, (labels.size - 1).coerceAtLeast(0))
+            message = null,
+            items = labels,
+            selected = current.coerceIn(0, (labels.size - 1).coerceAtLeast(0)),
+            instant = true,
+            confirmLabel = getString(R.string.clock_ok)
         ) { which ->
             onPick(which)
         }
@@ -291,7 +320,7 @@ abstract class ClockPageActivity : AppCompatActivity(), JarvisHandlesInsets {
     }
 
     protected fun primaryInk(): Int =
-        themeColor(R.attr.themeTextPrimary, ChatThemeColors.onColor(ThemeManager.getThemeBgColor(this)))
+        themeColor(R.attr.themeTextPrimary, if (ThemeManager.isCurrentThemeLight()) Color.rgb(15, 23, 42) else Color.WHITE)
 
     protected fun secondaryInk(): Int =
         themeColor(R.attr.themeTextSecondary, ColorUtils.setAlphaComponent(primaryInk(), 180))
@@ -306,12 +335,7 @@ abstract class ClockPageActivity : AppCompatActivity(), JarvisHandlesInsets {
     protected fun card(accentTone: Int? = null) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(16), dp(14), dp(16), dp(14))
-        background = ThemeManager.createDynamicCardDrawable(
-            this@ClockPageActivity,
-            radiusDp = 22f,
-            strokeWidthDp = 1.15f,
-            accentColor = accentTone?.let { ColorUtils.setAlphaComponent(it, 145) }
-        )
+        background = cardSurface(accentTone, 22f, 1.15f)
         LiquidGlass.applySoft(this, radiusDp = 22f)
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -320,13 +344,13 @@ abstract class ClockPageActivity : AppCompatActivity(), JarvisHandlesInsets {
     }
 
     protected fun divider() = View(this).apply {
-        val accent = ThemeManager.getThemeAccentColor(this@ClockPageActivity)
+        val accent = ThemeManager.getThemeAccentColor()
         setBackgroundColor(themeColor(R.attr.themeCardBorder, ColorUtils.setAlphaComponent(accent, 42)))
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply { topMargin = dp(6) }
     }
 
     protected fun button(label: String, filled: Boolean = false, onClick: () -> Unit) = TextView(this).apply {
-        val accent = ThemeManager.getThemeAccentColor(this@ClockPageActivity)
+        val accent = ThemeManager.getThemeAccentColor()
         text = label
         gravity = Gravity.CENTER
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
@@ -338,14 +362,9 @@ abstract class ClockPageActivity : AppCompatActivity(), JarvisHandlesInsets {
                 cornerRadius = dp(16).toFloat()
                 setColor(ColorUtils.setAlphaComponent(accent, 238))
             }
-            setTextColor(ChatThemeColors.onColor(accent))
+            setTextColor(onColorInk(accent))
         } else {
-            background = ThemeManager.createDynamicCardDrawable(
-                this@ClockPageActivity,
-                radiusDp = 16f,
-                strokeWidthDp = 1f,
-                accentColor = ColorUtils.setAlphaComponent(accent, 110)
-            )
+            background = cardSurface(accent, 16f, 1f)
             setTextColor(primaryInk())
         }
         layoutParams = LinearLayout.LayoutParams(
@@ -355,13 +374,13 @@ abstract class ClockPageActivity : AppCompatActivity(), JarvisHandlesInsets {
         isClickable = true
         isFocusable = true
         setOnClickListener {
-            ViewSprings.pop(it)
+            ViewSprings.pop(it, 0.94f, 1f)
             onClick()
         }
     }
 
     protected fun actionRow(title: String, subtitle: String?, onClick: () -> Unit): View {
-        val accent = ThemeManager.getThemeAccentColor(this)
+        val accent = ThemeManager.getThemeAccentColor()
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -370,7 +389,7 @@ abstract class ClockPageActivity : AppCompatActivity(), JarvisHandlesInsets {
             isClickable = true
             isFocusable = true
             setOnClickListener {
-                ViewSprings.pop(it)
+                ViewSprings.pop(it, 0.94f, 1f)
                 onClick()
             }
         }
@@ -388,7 +407,7 @@ abstract class ClockPageActivity : AppCompatActivity(), JarvisHandlesInsets {
     }
 
     protected fun switchRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit): View {
-        val accent = ThemeManager.getThemeAccentColor(this)
+        val accent = ThemeManager.getThemeAccentColor()
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL

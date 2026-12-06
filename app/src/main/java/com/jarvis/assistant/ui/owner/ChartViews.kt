@@ -154,9 +154,9 @@ class TrendChartView @JvmOverloads constructor(
         super.onDraw(canvas)
         val n = labels.size
         val activeSeries = series.filter { it.name !in hiddenSeries }
-        val primaryInk = themeColor(R.attr.themeTextPrimary, ThemeManager.getThemeAccentColor(context))
+        val primaryInk = themeColor(R.attr.themeTextPrimary, ThemeManager.getThemeAccentColor())
         val mutedInk = themeColor(R.attr.themeTextMuted, ColorUtils.setAlphaComponent(primaryInk, 140))
-        val accent = ThemeManager.getThemeAccentColor(context)
+        val accent = ThemeManager.getThemeAccentColor()
 
         if (n == 0 || activeSeries.isEmpty()) {
             text.color = mutedInk
@@ -299,8 +299,8 @@ class TrendChartView @JvmOverloads constructor(
         val topY = chartTop
         tooltipRect.set(leftX, topY, leftX + boxW, topY + boxH)
 
-        val isLight = ThemeManager.isCurrentThemeLight(context)
-        val baseCard = ThemeManager.getThemeBgColor(context)
+        val isLight = ThemeManager.isCurrentThemeLight()
+        val baseCard = themeColor(R.attr.themeBg, if (isLight) android.graphics.Color.WHITE else android.graphics.Color.rgb(12, 18, 34))
         tooltipBg.color = ColorUtils.setAlphaComponent(baseCard, if (isLight) 242 else 230)
         tooltipBorder.color = ColorUtils.setAlphaComponent(accent, 180)
         canvas.drawRoundRect(tooltipRect, dp(10f), dp(10f), tooltipBg)
@@ -388,7 +388,7 @@ class DistributionView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val primaryInk = themeColor(R.attr.themeTextPrimary, ThemeManager.getThemeAccentColor(context))
+        val primaryInk = themeColor(R.attr.themeTextPrimary, ThemeManager.getThemeAccentColor())
         val mutedInk = themeColor(R.attr.themeTextMuted, ColorUtils.setAlphaComponent(primaryInk, 130))
         val totalSum = items.sumOf { it.second }.coerceAtLeast(1)
         val max = (items.maxOfOrNull { it.second } ?: 1).coerceAtLeast(1)

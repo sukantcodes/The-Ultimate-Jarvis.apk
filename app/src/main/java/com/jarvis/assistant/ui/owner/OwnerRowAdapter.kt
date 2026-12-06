@@ -1,6 +1,8 @@
 package com.jarvis.assistant.ui.owner
 
 import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
@@ -33,7 +35,7 @@ class OwnerRowAdapter(private val onClick: (OwnerRow) -> Unit) :
         val row = rows[position]
         bindRow(h.itemView, row)
         h.itemView.setOnClickListener {
-            ViewSprings.pop(it)
+            ViewSprings.pop(it, 0.94f, 1f)
             onClick(row)
         }
     }
@@ -42,10 +44,10 @@ class OwnerRowAdapter(private val onClick: (OwnerRow) -> Unit) :
 
     companion object {
         fun resolveTone(context: Context, rawTone: Int): Int {
-            val accent = ThemeManager.getThemeAccentColor(context)
-            val secondary = ThemeManager.getThemeSecondaryColor(context)
-            val success = ThemeManager.getThemeSuccessColor(context)
-            val warning = ThemeManager.getThemeWarningColor(context)
+            val accent = ThemeManager.getThemeAccentColor()
+            val secondary = ThemeManager.getThemeSecondaryColor()
+            val success = ThemeManager.getThemeSuccessColor()
+            val warning = ThemeManager.getThemeWarningColor()
             val tv = TypedValue()
             val error = if (context.theme.resolveAttribute(R.attr.themeError, tv, true)) tv.data else warning
             return when (rawTone) {
@@ -62,11 +64,22 @@ class OwnerRowAdapter(private val onClick: (OwnerRow) -> Unit) :
         fun bindRow(view: View, row: OwnerRow) {
             val ctx = view.context
             val tone = resolveTone(ctx, row.tone)
+            val tvBg = TypedValue()
+            val cardBg = if (ctx.theme.resolveAttribute(R.attr.themeCardBg, tvBg, true)) {
+                tvBg.data
+            } else if (ThemeManager.isCurrentThemeLight()) {
+                Color.argb(215, 255, 255, 255)
+            } else {
+                Color.argb(46, 20, 30, 52)
+            }
+            val density = ctx.resources.displayMetrics.density
+
             view.background = ThemeManager.createDynamicCardDrawable(
-                ctx,
-                radiusDp = 16f,
+                strokeColor = if (row.badge.isNotBlank()) ColorUtils.setAlphaComponent(tone, 140) else ColorUtils.setAlphaComponent(tone, 64),
+                fillColor = cardBg,
+                cornerRadiusDp = 16f,
                 strokeWidthDp = 1f,
-                accentColor = if (row.badge.isNotBlank()) ColorUtils.setAlphaComponent(tone, 140) else null
+                context = ctx
             )
 
             view.findViewById<TextView>(R.id.tvRowTitle).text = row.title
@@ -78,7 +91,11 @@ class OwnerRowAdapter(private val onClick: (OwnerRow) -> Unit) :
                 badge.visibility = View.VISIBLE
                 badge.text = row.badge
                 badge.setTextColor(tone)
-                badge.background = ThemeManager.createDynamicBadgeDrawable(ctx, tone)
+                badge.background = GradientDrawable().apply {
+                    cornerRadius = 10f * density
+                    setColor(ColorUtils.setAlphaComponent(tone, 36))
+                    setStroke(density.toInt().coerceAtLeast(1), ColorUtils.setAlphaComponent(tone, 130))
+                }
             }
 
             bindLine(view.findViewById(R.id.tvRowLine2), row.line2)

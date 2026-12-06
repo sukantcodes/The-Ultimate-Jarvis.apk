@@ -28,7 +28,6 @@ import com.jarvis.assistant.clock.ToneCatalog
 import com.jarvis.assistant.clock.ToneChoice
 import com.jarvis.assistant.ui.glass.ViewSprings
 import com.jarvis.assistant.ui.premium.PremiumDialog
-import com.jarvis.assistant.ui.theme.ChatThemeColors
 import com.jarvis.assistant.util.JarvisFonts
 import com.jarvis.assistant.util.ThemeManager
 import java.time.DayOfWeek
@@ -56,7 +55,7 @@ class AlarmsActivity : ClockPageActivity() {
 
     override fun buildContent(container: LinearLayout) {
         val settings = engine.settings()
-        val accent = ThemeManager.getThemeAccentColor(this)
+        val accent = ThemeManager.getThemeAccentColor()
         addNotices(container)
 
         container.addView(nextAlarmCard())
@@ -86,7 +85,6 @@ class AlarmsActivity : ClockPageActivity() {
         }
         container.addView(primaryAdd)
 
-        // One-tap nap/reminder presets row
         val napRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
@@ -117,12 +115,7 @@ class AlarmsActivity : ClockPageActivity() {
             typeface = JarvisFonts.regular
             minHeight = dp(48)
             setPadding(dp(16), dp(12), dp(16), dp(12))
-            background = ThemeManager.createDynamicCardDrawable(
-                this@AlarmsActivity,
-                radiusDp = 16f,
-                strokeWidthDp = 1f,
-                accentColor = ColorUtils.setAlphaComponent(accent, 110)
-            )
+            background = cardSurface(accent, 16f, 1f)
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -199,20 +192,20 @@ class AlarmsActivity : ClockPageActivity() {
     }
 
     private fun statPill(label: String, active: Boolean): View {
-        val accent = ThemeManager.getThemeAccentColor(this)
+        val accent = ThemeManager.getThemeAccentColor()
         return TextView(this).apply {
             text = label
             gravity = Gravity.CENTER
             textSize = 12f
             typeface = JarvisFonts.bold
-            setTextColor(if (active) ChatThemeColors.onColor(accent) else primaryInk())
+            setTextColor(if (active) onColorInk(accent) else primaryInk())
             background = if (active) {
                 GradientDrawable().apply {
                     cornerRadius = dp(14).toFloat()
                     setColor(ColorUtils.setAlphaComponent(accent, 232))
                 }
             } else {
-                ThemeManager.createDynamicCardDrawable(this@AlarmsActivity, radiusDp = 14f, strokeWidthDp = 1f)
+                cardSurface(null, 14f, 1f)
             }
         }
     }
@@ -227,7 +220,7 @@ class AlarmsActivity : ClockPageActivity() {
     }
 
     private fun nextAlarmCard(): View {
-        val accent = ThemeManager.getThemeAccentColor(this)
+        val accent = ThemeManager.getThemeAccentColor()
         val card = card(accentTone = accent)
         card.addView(text("◷  " + getString(R.string.clock_next_alarm), 12.5f, primary = false).apply {
             setTextColor(accent)
@@ -256,7 +249,7 @@ class AlarmsActivity : ClockPageActivity() {
     }
 
     private fun alarmCard(alarm: AlarmItem, settings: ClockSettings): View {
-        val accent = ThemeManager.getThemeAccentColor(this)
+        val accent = ThemeManager.getThemeAccentColor()
         val c = card(accentTone = if (alarm.enabled) accent else null)
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -268,7 +261,7 @@ class AlarmsActivity : ClockPageActivity() {
             isClickable = true
             isFocusable = true
             setOnClickListener {
-                ViewSprings.pop(c)
+                ViewSprings.pop(c, 0.94f, 1f)
                 openEditor(alarm)
             }
         }
@@ -355,7 +348,7 @@ class AlarmsActivity : ClockPageActivity() {
 
     private fun openEditor(existing: AlarmItem?) {
         val settings = engine.settings()
-        val accent = ThemeManager.getThemeAccentColor(this)
+        val accent = ThemeManager.getThemeAccentColor()
         var days: Set<DayOfWeek> = existing?.repeatDays ?: emptySet()
         var date: LocalDate? = existing?.oneTimeDate
         var tone: ToneChoice = if (existing != null) ToneChoice.of(existing) else ToneChoice.ofDefault(settings)
@@ -396,7 +389,7 @@ class AlarmsActivity : ClockPageActivity() {
                 ?: getString(R.string.clock_date_next)
         }
 
-        val inkOnAccent = ChatThemeColors.onColor(accent)
+        val inkOnAccent = onColorInk(accent)
         fun styleDay(v: TextView, on: Boolean) {
             v.background = if (on) {
                 GradientDrawable().apply {
@@ -404,7 +397,7 @@ class AlarmsActivity : ClockPageActivity() {
                     setColor(ColorUtils.setAlphaComponent(accent, 236))
                 }
             } else {
-                ThemeManager.createDynamicCardDrawable(this, radiusDp = 24f, strokeWidthDp = 1f)
+                cardSurface(null, 24f, 1f)
             }
             v.setTextColor(if (on) inkOnAccent else primaryInk())
         }
@@ -422,7 +415,7 @@ class AlarmsActivity : ClockPageActivity() {
             }
             styleDay(v, d in days)
             v.setOnClickListener {
-                ViewSprings.pop(it)
+                ViewSprings.pop(it, 0.94f, 1f)
                 days = if (d in days) days - d else days + d
                 styleDay(v, d in days)
                 refreshDate()

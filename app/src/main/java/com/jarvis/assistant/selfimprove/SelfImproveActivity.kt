@@ -4,7 +4,9 @@ import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
@@ -34,8 +36,6 @@ import com.jarvis.assistant.ui.glass.GlassBackdropView
 import com.jarvis.assistant.ui.glass.LiquidGlass
 import com.jarvis.assistant.ui.glass.ViewSprings
 import com.jarvis.assistant.ui.premium.PremiumDialog
-import com.jarvis.assistant.ui.premium.PremiumPalette
-import com.jarvis.assistant.ui.theme.ChatThemeColors
 import com.jarvis.assistant.util.ImmersiveStatusBar
 import com.jarvis.assistant.util.JarvisFonts
 import com.jarvis.assistant.util.JarvisHandlesInsets
@@ -75,7 +75,7 @@ class SelfImproveActivity : AppCompatActivity(), JarvisHandlesInsets {
             return
         }
         setContentView(buildScreen())
-        ImmersiveStatusBar.apply(this, !ThemeManager.isCurrentThemeLight(this))
+        ImmersiveStatusBar.apply(window)
         GlassBackdropView.refreshAll()
     }
 
@@ -107,13 +107,34 @@ class SelfImproveActivity : AppCompatActivity(), JarvisHandlesInsets {
         super.onDestroy()
     }
 
+    private fun onColorInk(bg: Int): Int =
+        if (ThemeManager.isLight(bg)) Color.rgb(11, 16, 32) else Color.WHITE
+
+    private fun cardSurface(tone: Int? = null, cornerDp: Float = 20f, strokeDp: Float = 1.15f) =
+        ThemeManager.createDynamicCardDrawable(
+            strokeColor = ColorUtils.setAlphaComponent(tone ?: ThemeManager.getThemeAccentColor(), if (tone != null) 145 else 72),
+            fillColor = themeColor(
+                R.attr.themeCardBg,
+                if (ThemeManager.isCurrentThemeLight()) Color.argb(215, 255, 255, 255) else Color.argb(46, 20, 30, 52)
+            ),
+            cornerRadiusDp = cornerDp,
+            strokeWidthDp = strokeDp,
+            context = this
+        )
+
+    private fun badgeSurface(tone: Int, cornerDp: Float = 12f) = GradientDrawable().apply {
+        cornerRadius = dp(cornerDp.toInt()).toFloat()
+        setColor(ColorUtils.setAlphaComponent(tone, 36))
+        setStroke(dp(1), ColorUtils.setAlphaComponent(tone, 130))
+    }
+
     private fun buildScreen(): View {
-        val accent = ThemeManager.getThemeAccentColor(this)
-        val textPrimary = themeColor(R.attr.themeTextPrimary, accent)
-        val textSecondary = themeColor(R.attr.themeTextSecondary, textPrimary)
+        val accent = ThemeManager.getThemeAccentColor()
+        val textPrimary = themeColor(R.attr.themeTextPrimary, onColorInk(themeColor(R.attr.themeBg, Color.BLACK)))
+        val textSecondary = themeColor(R.attr.themeTextSecondary, ColorUtils.setAlphaComponent(textPrimary, 185))
 
         val root = FrameLayout(this).apply {
-            setBackgroundColor(themeColor(R.attr.themeBg, ThemeManager.getThemeBgColor(this@SelfImproveActivity)))
+            setBackgroundColor(themeColor(R.attr.themeBg, if (ThemeManager.isCurrentThemeLight()) Color.WHITE else Color.rgb(8, 12, 24)))
         }
         root.addView(
             GlassBackdropView(this),
@@ -128,7 +149,6 @@ class SelfImproveActivity : AppCompatActivity(), JarvisHandlesInsets {
             setPadding(dp(16), dp(12), dp(16), dp(28))
         }
 
-        // Top Bar
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -136,14 +156,14 @@ class SelfImproveActivity : AppCompatActivity(), JarvisHandlesInsets {
         }
         val btnBack = ImageButton(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
-            background = ThemeManager.createDynamicCardDrawable(this@SelfImproveActivity, radiusDp = 16f, strokeWidthDp = 1f)
+            background = cardSurface(null, 16f, 1f)
             setImageResource(R.drawable.ic_back)
             scaleType = ImageView.ScaleType.CENTER_INSIDE
             setPadding(dp(12), dp(12), dp(12), dp(12))
             setColorFilter(textPrimary)
             contentDescription = getString(R.string.desc_back)
             setOnClickListener {
-                ViewSprings.pop(it)
+                ViewSprings.pop(it, 0.94f, 1f)
                 finish()
             }
         }
@@ -170,19 +190,14 @@ class SelfImproveActivity : AppCompatActivity(), JarvisHandlesInsets {
 
         refreshBtn = ImageButton(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
-            background = ThemeManager.createDynamicCardDrawable(
-                this@SelfImproveActivity,
-                radiusDp = 16f,
-                strokeWidthDp = 1f,
-                accentColor = accent
-            )
+            background = cardSurface(accent, 16f, 1f)
             setImageResource(R.drawable.ic_diag_refresh)
             scaleType = ImageView.ScaleType.CENTER_INSIDE
             setPadding(dp(12), dp(12), dp(12), dp(12))
             setColorFilter(accent)
             contentDescription = "Refresh proposals"
             setOnClickListener { btn ->
-                ViewSprings.pop(btn)
+                ViewSprings.pop(btn, 0.94f, 1f)
                 btn.animate().rotationBy(360f).setDuration(460L)
                     .setInterpolator(DecelerateInterpolator()).start()
                 lifecycleScope.launch { refresh() }
@@ -193,15 +208,9 @@ class SelfImproveActivity : AppCompatActivity(), JarvisHandlesInsets {
         topBar.addView(refreshBtn)
         content.addView(topBar)
 
-        // Telemetry HUD card
         telemetryCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = ThemeManager.createDynamicCardDrawable(
-                this@SelfImproveActivity,
-                radiusDp = 20f,
-                strokeWidthDp = 1.25f,
-                accentColor = accent
-            )
+            background = cardSurface(accent, 20f, 1.25f)
             setPadding(dp(16), dp(14), dp(16), dp(14))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -211,7 +220,6 @@ class SelfImproveActivity : AppCompatActivity(), JarvisHandlesInsets {
         LiquidGlass.applySoft(telemetryCard, radiusDp = 20f)
         content.addView(telemetryCard)
 
-        // Filter chips
         chipContainer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -304,10 +312,10 @@ class SelfImproveActivity : AppCompatActivity(), JarvisHandlesInsets {
         pulseAnims.clear()
         telemetryCard.removeAllViews()
 
-        val accent = ThemeManager.getThemeAccentColor(this)
-        val secondary = ThemeManager.getThemeSecondaryColor(this)
-        val success = ThemeManager.getThemeSuccessColor(this)
-        val warning = ThemeManager.getThemeWarningColor(this)
+        val accent = ThemeManager.getThemeAccentColor()
+        val secondary = ThemeManager.getThemeSecondaryColor()
+        val success = ThemeManager.getThemeSuccessColor()
+        val warning = ThemeManager.getThemeWarningColor()
         val textPrimary = themeColor(R.attr.themeTextPrimary, accent)
         val textSecondary = themeColor(R.attr.themeTextSecondary, textPrimary)
 
@@ -327,7 +335,6 @@ class SelfImproveActivity : AppCompatActivity(), JarvisHandlesInsets {
             else -> "ENGINE READY • AUTO-SYNC 15s"
         }
 
-        // Badge row
         val statusRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -335,7 +342,7 @@ class SelfImproveActivity : AppCompatActivity(), JarvisHandlesInsets {
         val badgeWrap = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = ThemeManager.createDynamicBadgeDrawable(this@SelfImproveActivity, stateColor)
+            background = badgeSurface(stateColor)
             setPadding(dp(11), dp(5), dp(11), dp(5))
         }
         val dot = View(this).apply {
@@ -371,7 +378,7 @@ class SelfImproveActivity : AppCompatActivity(), JarvisHandlesInsets {
             setTextColor(secondary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
             typeface = JarvisFonts.hudBold
-            background = ThemeManager.createDynamicBadgeDrawable(this@SelfImproveActivity, secondary)
+            background = badgeSurface(secondary)
             setPadding(dp(10), dp(5), dp(10), dp(5))
         })
         telemetryCard.addView(statusRow)
@@ -428,7 +435,7 @@ class SelfImproveActivity : AppCompatActivity(), JarvisHandlesInsets {
                     text = "RESUME AUTONOMOUS ENGINE"
                     gravity = Gravity.CENTER
                     minHeight = dp(48)
-                    setTextColor(ChatThemeColors.onColor(warning))
+                    setTextColor(onColorInk(warning))
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                     typeface = JarvisFonts.bold
                     letterSpacing = 0.06f
@@ -442,7 +449,7 @@ class SelfImproveActivity : AppCompatActivity(), JarvisHandlesInsets {
                         ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply { topMargin = dp(12) }
                     setOnClickListener { btn ->
-                        ViewSprings.pop(btn)
+                        ViewSprings.pop(btn, 0.94f, 1f)
                         act {
                             when (val r = api.resume()) {
                                 is SelfImproveResult.Ok -> toast("Self-improvement engine resumed ✓")
@@ -458,8 +465,8 @@ class SelfImproveActivity : AppCompatActivity(), JarvisHandlesInsets {
 
     private fun renderFilterChips(proposals: List<Proposal>) {
         chipContainer.removeAllViews()
-        val accent = ThemeManager.getThemeAccentColor(this)
-        val inkOnAccent = ChatThemeColors.onColor(accent)
+        val accent = ThemeManager.getThemeAccentColor()
+        val inkOnAccent = onColorInk(accent)
         val muted = themeColor(R.attr.themeTextSecondary, accent)
 
         val items = listOf(
@@ -483,7 +490,7 @@ class SelfImproveActivity : AppCompatActivity(), JarvisHandlesInsets {
                         setColor(ColorUtils.setAlphaComponent(accent, 236))
                     }
                 } else {
-                    ThemeManager.createDynamicCardDrawable(this@SelfImproveActivity, radiusDp = 15f, strokeWidthDp = 1f)
+                    cardSurface(null, 15f, 1f)
                 }
                 setPadding(dp(15), dp(8), dp(15), dp(8))
                 layoutParams = LinearLayout.LayoutParams(
@@ -493,7 +500,7 @@ class SelfImproveActivity : AppCompatActivity(), JarvisHandlesInsets {
                     marginEnd = if (idx < items.lastIndex) dp(8) else 0
                 }
                 setOnClickListener { btn ->
-                    ViewSprings.pop(btn)
+                    ViewSprings.pop(btn, 0.94f, 1f)
                     if (activeFilter != filter) {
                         activeFilter = filter
                         renderFilterChips(cachedProposals)
@@ -536,11 +543,11 @@ class SelfImproveActivity : AppCompatActivity(), JarvisHandlesInsets {
 
     private fun showMessageCard(title: String, subtitle: String) {
         listContainer.removeAllViews()
-        val accent = ThemeManager.getThemeAccentColor(this)
+        val accent = ThemeManager.getThemeAccentColor()
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            background = ThemeManager.createDynamicCardDrawable(this@SelfImproveActivity, radiusDp = 18f, strokeWidthDp = 1.1f)
+            background = cardSurface(null, 18f, 1.1f)
             setPadding(dp(20), dp(26), dp(20), dp(26))
         }
         card.addView(TextView(this).apply {
@@ -562,9 +569,9 @@ class SelfImproveActivity : AppCompatActivity(), JarvisHandlesInsets {
     }
 
     private fun buildProposalCard(p: Proposal): View {
-        val accent = ThemeManager.getThemeAccentColor(this)
-        val success = ThemeManager.getThemeSuccessColor(this)
-        val warning = ThemeManager.getThemeWarningColor(this)
+        val accent = ThemeManager.getThemeAccentColor()
+        val success = ThemeManager.getThemeSuccessColor()
+        val warning = ThemeManager.getThemeWarningColor()
         val error = themeColor(R.attr.themeError, warning)
         val textPrimary = themeColor(R.attr.themeTextPrimary, accent)
         val textSecondary = themeColor(R.attr.themeTextSecondary, textPrimary)
@@ -583,24 +590,18 @@ class SelfImproveActivity : AppCompatActivity(), JarvisHandlesInsets {
 
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = ThemeManager.createDynamicCardDrawable(
-                this@SelfImproveActivity,
-                radiusDp = 20f,
-                strokeWidthDp = 1.15f,
-                accentColor = ColorUtils.setAlphaComponent(statusTone, 145)
-            )
+            background = cardSurface(statusTone, 20f, 1.15f)
             setPadding(dp(16), dp(15), dp(16), dp(15))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(12) }
             setOnClickListener {
-                ViewSprings.pop(it)
+                ViewSprings.pop(it, 0.94f, 1f)
                 showProposalInspector(p)
             }
         }
 
-        // Top badges row
         val badgeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -612,7 +613,7 @@ class SelfImproveActivity : AppCompatActivity(), JarvisHandlesInsets {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
             typeface = JarvisFonts.hudBold
             letterSpacing = 0.05f
-            background = ThemeManager.createDynamicBadgeDrawable(this@SelfImproveActivity, statusTone)
+            background = badgeSurface(statusTone)
             setPadding(dp(10), dp(4), dp(10), dp(4))
         })
         badgeRow.addView(View(this).apply {
@@ -623,7 +624,7 @@ class SelfImproveActivity : AppCompatActivity(), JarvisHandlesInsets {
             setTextColor(riskTone)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
             typeface = JarvisFonts.hudBold
-            background = ThemeManager.createDynamicBadgeDrawable(this@SelfImproveActivity, riskTone)
+            background = badgeSurface(riskTone)
             setPadding(dp(10), dp(4), dp(10), dp(4))
         })
         card.addView(badgeRow)
@@ -675,7 +676,7 @@ class SelfImproveActivity : AppCompatActivity(), JarvisHandlesInsets {
                 setTextColor(statusTone)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 typeface = JarvisFonts.mono
-                background = ThemeManager.createDynamicBadgeDrawable(this@SelfImproveActivity, statusTone)
+                background = badgeSurface(statusTone)
                 setPadding(dp(10), dp(6), dp(10), dp(6))
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -727,26 +728,22 @@ class SelfImproveActivity : AppCompatActivity(), JarvisHandlesInsets {
                     cornerRadius = dp(14).toFloat()
                     setColor(ColorUtils.setAlphaComponent(filledTone, 238))
                 }
-                setTextColor(ChatThemeColors.onColor(filledTone))
+                setTextColor(onColorInk(filledTone))
             } else {
-                background = ThemeManager.createDynamicCardDrawable(
-                    this@SelfImproveActivity,
-                    radiusDp = 14f,
-                    strokeWidthDp = 1.2f,
-                    accentColor = strokeTone
-                )
+                background = cardSurface(strokeTone, 14f, 1.2f)
                 setTextColor(tone)
             }
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             setOnClickListener { v ->
-                ViewSprings.pop(v)
+                ViewSprings.pop(v, 0.94f, 1f)
                 onClick()
             }
         }
     }
 
     private fun showProposalInspector(p: Proposal) {
-        val palette = PremiumPalette.from(this)
+        val light = ThemeManager.isCurrentThemeLight()
+        val ink = themeColor(R.attr.themeTextPrimary, if (light) Color.rgb(15, 23, 42) else Color.WHITE)
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val details = buildString {
             appendLine("ID: ${p.id}")
@@ -767,7 +764,7 @@ class SelfImproveActivity : AppCompatActivity(), JarvisHandlesInsets {
         }.trimEnd()
         content.addView(TextView(this).apply {
             text = details
-            setTextColor(palette.ink)
+            setTextColor(ink)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             typeface = JarvisFonts.regular
             setLineSpacing(dp(2).toFloat(), 1f)

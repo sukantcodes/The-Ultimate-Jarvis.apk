@@ -97,8 +97,8 @@ class JarvisChronometerView(context: Context) : View(context) {
         val cy = height / 2f
         val radius = size * 0.43f
 
-        val accent = ThemeManager.getThemeAccentColor(context)
-        val secondary = ThemeManager.getThemeSecondaryColor(context)
+        val accent = ThemeManager.getThemeAccentColor()
+        val secondary = ThemeManager.getThemeSecondaryColor()
         val textPrimary = themeColorOr(R.attr.themeTextPrimary, accent)
         val textMuted = themeColorOr(R.attr.themeTextSecondary, accent)
 
@@ -228,9 +228,9 @@ class TimerProgressRingView(context: Context) : View(context) {
         val cx = width / 2f
         val cy = height / 2f
         val r = size * 0.42f
-        val accent = ThemeManager.getThemeAccentColor(context)
-        val secondary = ThemeManager.getThemeSecondaryColor(context)
-        val success = ThemeManager.getThemeSuccessColor(context)
+        val accent = ThemeManager.getThemeAccentColor()
+        val secondary = ThemeManager.getThemeSecondaryColor()
+        val success = ThemeManager.getThemeSuccessColor()
         val primaryInk = themeColorOr(R.attr.themeTextPrimary, accent)
         val mutedInk = themeColorOr(R.attr.themeTextSecondary, accent)
 

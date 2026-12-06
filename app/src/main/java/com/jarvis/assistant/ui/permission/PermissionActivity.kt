@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.SweepGradient
@@ -38,7 +39,6 @@ import com.jarvis.assistant.ui.glass.GlassBackdropView
 import com.jarvis.assistant.ui.glass.LiquidGlass
 import com.jarvis.assistant.ui.glass.ViewSprings
 import com.jarvis.assistant.ui.premium.PremiumDialog
-import com.jarvis.assistant.ui.theme.ChatThemeColors
 import com.jarvis.assistant.util.ImmersiveStatusBar
 import com.jarvis.assistant.util.JarvisFonts
 import com.jarvis.assistant.util.JarvisHandlesInsets
@@ -96,7 +96,7 @@ class PermissionActivity : AppCompatActivity(), JarvisHandlesInsets {
         binding = ActivityPermissionBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        ImmersiveStatusBar.apply(this, !ThemeManager.isCurrentThemeLight(this))
+        ImmersiveStatusBar.apply(window)
         GlassBackdropView.refreshAll()
 
         applyWindowInsets()
@@ -116,6 +116,27 @@ class PermissionActivity : AppCompatActivity(), JarvisHandlesInsets {
         pulseAnimators.forEach { it.cancel() }
         pulseAnimators.clear()
         super.onDestroy()
+    }
+
+    private fun onColorInk(bg: Int): Int =
+        if (ThemeManager.isLight(bg)) Color.rgb(11, 16, 32) else Color.WHITE
+
+    private fun cardSurface(tone: Int? = null, cornerDp: Float = 18f, strokeDp: Float = 1.15f) =
+        ThemeManager.createDynamicCardDrawable(
+            strokeColor = ColorUtils.setAlphaComponent(tone ?: ThemeManager.getThemeAccentColor(), if (tone != null) 145 else 72),
+            fillColor = resolveAttrColor(
+                R.attr.themeCardBg,
+                if (ThemeManager.isCurrentThemeLight()) Color.argb(215, 255, 255, 255) else Color.argb(46, 20, 30, 52)
+            ),
+            cornerRadiusDp = cornerDp,
+            strokeWidthDp = strokeDp,
+            context = this
+        )
+
+    private fun badgeSurface(tone: Int, cornerDp: Float = 12f) = GradientDrawable().apply {
+        cornerRadius = dp(cornerDp).toFloat()
+        setColor(ColorUtils.setAlphaComponent(tone, 36))
+        setStroke(dp(1f), ColorUtils.setAlphaComponent(tone, 130))
     }
 
     private fun applyWindowInsets() {
@@ -141,32 +162,27 @@ class PermissionActivity : AppCompatActivity(), JarvisHandlesInsets {
     }
 
     private fun setupHeaderActions() {
-        val secondaryBg = ThemeManager.createDynamicCardDrawable(
-            this,
-            radiusDp = 16f,
-            strokeWidthDp = 1f,
-            accentColor = ThemeManager.getThemeAccentColor(this)
-        )
-        binding.btnBack.background = ThemeManager.createDynamicCardDrawable(this, radiusDp = 16f, strokeWidthDp = 1f)
-        binding.btnRescan.background = secondaryBg
+        val accent = ThemeManager.getThemeAccentColor()
+        binding.btnBack.background = cardSurface(null, 16f, 1f)
+        binding.btnRescan.background = cardSurface(accent, 16f, 1f)
 
         binding.btnBack.setOnClickListener {
-            ViewSprings.pop(it)
+            ViewSprings.pop(it, 0.94f, 1f)
             finish()
         }
         binding.btnRescan.setOnClickListener { btn ->
-            ViewSprings.pop(btn)
+            ViewSprings.pop(btn, 0.94f, 1f)
             btn.animate().rotationBy(360f).setDuration(480L)
                 .setInterpolator(DecelerateInterpolator()).start()
             refreshAll(animateEntrance = true)
             Toast.makeText(this, "Enclave permissions verified", Toast.LENGTH_SHORT).show()
         }
         binding.btnOpenSettings.setOnClickListener {
-            ViewSprings.pop(it)
+            ViewSprings.pop(it, 0.94f, 1f)
             PermissionHelper.openAppSettings(this)
         }
         binding.btnGrantAll.setOnClickListener {
-            ViewSprings.pop(it)
+            ViewSprings.pop(it, 0.94f, 1f)
             handleGrantAllClick()
         }
     }
@@ -422,10 +438,10 @@ class PermissionActivity : AppCompatActivity(), JarvisHandlesInsets {
     }
 
     private fun refreshAll(animateEntrance: Boolean) {
-        val accent = ThemeManager.getThemeAccentColor(this)
-        val secondary = ThemeManager.getThemeSecondaryColor(this)
-        val success = ThemeManager.getThemeSuccessColor(this)
-        val warning = ThemeManager.getThemeWarningColor(this)
+        val accent = ThemeManager.getThemeAccentColor()
+        val secondary = ThemeManager.getThemeSecondaryColor()
+        val success = ThemeManager.getThemeSuccessColor()
+        val warning = ThemeManager.getThemeWarningColor()
 
         val grantedMap = specs.associate { it.key to it.isGranted() }
         val total = specs.size
@@ -434,17 +450,11 @@ class PermissionActivity : AppCompatActivity(), JarvisHandlesInsets {
         val essentialMissing = missingSpecs.count { it.essential }
         val ratio = if (total == 0) 1f else grantedCount.toFloat() / total.toFloat()
 
-        // Hero glass card styling
-        binding.heroCard.background = ThemeManager.createDynamicCardDrawable(
-            this,
-            radiusDp = 22f,
-            strokeWidthDp = 1.25f,
-            accentColor = accent
-        )
+        binding.heroCard.background = cardSurface(accent, 22f, 1.25f)
         LiquidGlass.applySoft(binding.heroCard, radiusDp = 22f)
 
         val badgeColor = if (missingSpecs.isEmpty()) success else if (essentialMissing > 0) warning else accent
-        binding.tvHeroBadge.background = ThemeManager.createDynamicBadgeDrawable(this, badgeColor)
+        binding.tvHeroBadge.background = badgeSurface(badgeColor)
         binding.tvHeroBadge.setTextColor(badgeColor)
         binding.tvHeroBadge.text = when {
             missingSpecs.isEmpty() -> "ENCLAVE 100% READY"
@@ -462,10 +472,15 @@ class PermissionActivity : AppCompatActivity(), JarvisHandlesInsets {
             else -> "$grantedCount of $total privileges active • Tap Grant below to finish setup."
         }
 
-        gaugeView.setPalette(accent, secondary, success, resolveAttrColor(R.attr.themeTextPrimary), resolveAttrColor(R.attr.themeTextSecondary))
+        gaugeView.setPalette(
+            accent,
+            secondary,
+            success,
+            resolveAttrColor(R.attr.themeTextPrimary, accent),
+            resolveAttrColor(R.attr.themeTextSecondary, secondary)
+        )
         gaugeView.setProgress(ratio, grantedCount, total, animate = true)
 
-        // Hero primary button
         val missingRuntime = missingSpecs.flatMap { it.runtimePermissions() }.distinct()
         val missingSpecial = missingSpecs.filter { it.runtimePermissions().isEmpty() }
 
@@ -489,17 +504,12 @@ class PermissionActivity : AppCompatActivity(), JarvisHandlesInsets {
                 cornerRadius = dp(16f).toFloat()
                 setColor(ColorUtils.setAlphaComponent(accent, 238))
             }
-            binding.btnGrantAll.setTextColor(ChatThemeColors.onColor(accent))
+            binding.btnGrantAll.setTextColor(onColorInk(accent))
             binding.btnGrantAll.isEnabled = true
             binding.btnGrantAll.alpha = 1f
         }
 
-        binding.btnOpenSettings.background = ThemeManager.createDynamicCardDrawable(
-            this,
-            radiusDp = 14f,
-            strokeWidthDp = 1f,
-            accentColor = secondary
-        )
+        binding.btnOpenSettings.background = cardSurface(secondary, 14f, 1f)
 
         renderFilterChips(total, missingSpecs.size, accent)
         renderPermissionCards(grantedMap, animateEntrance, accent, success, warning)
@@ -528,14 +538,14 @@ class PermissionActivity : AppCompatActivity(), JarvisHandlesInsets {
             return
         }
 
-        val accent = ThemeManager.getThemeAccentColor(this)
+        val accent = ThemeManager.getThemeAccentColor()
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
         pendingSpecial.forEach { spec ->
             val row = TextView(this).apply {
                 text = "Open ${spec.title}"
-                setTextColor(ChatThemeColors.onColor(accent))
+                setTextColor(onColorInk(accent))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 typeface = JarvisFonts.bold
                 gravity = Gravity.CENTER
@@ -550,7 +560,7 @@ class PermissionActivity : AppCompatActivity(), JarvisHandlesInsets {
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply { bottomMargin = dp(8f) }
                 setOnClickListener {
-                    ViewSprings.pop(it)
+                    ViewSprings.pop(it, 0.94f, 1f)
                     spec.onRequest()
                 }
             }
@@ -579,8 +589,8 @@ class PermissionActivity : AppCompatActivity(), JarvisHandlesInsets {
             Category.ESSENTIAL to "ESSENTIAL",
             Category.SYSTEM to "SYSTEM & OS"
         )
-        val inkOnAccent = ChatThemeColors.onColor(accent)
-        val mutedInk = resolveAttrColor(R.attr.themeTextSecondary)
+        val inkOnAccent = onColorInk(accent)
+        val mutedInk = resolveAttrColor(R.attr.themeTextSecondary, accent)
 
         items.forEachIndexed { idx, (cat, label) ->
             val selected = activeFilter == cat
@@ -599,7 +609,7 @@ class PermissionActivity : AppCompatActivity(), JarvisHandlesInsets {
                         setColor(ColorUtils.setAlphaComponent(accent, 238))
                     }
                 } else {
-                    ThemeManager.createDynamicCardDrawable(this@PermissionActivity, radiusDp = 16f, strokeWidthDp = 1f)
+                    cardSurface(null, 16f, 1f)
                 }
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -608,7 +618,7 @@ class PermissionActivity : AppCompatActivity(), JarvisHandlesInsets {
                     marginEnd = if (idx < items.lastIndex) dp(8f) else 0
                 }
                 setOnClickListener { v ->
-                    ViewSprings.pop(v)
+                    ViewSprings.pop(v, 0.94f, 1f)
                     if (activeFilter != cat) {
                         activeFilter = cat
                         refreshAll(animateEntrance = true)
@@ -650,12 +660,7 @@ class PermissionActivity : AppCompatActivity(), JarvisHandlesInsets {
             val emptyCard = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                background = ThemeManager.createDynamicCardDrawable(
-                    this@PermissionActivity,
-                    radiusDp = 18f,
-                    strokeWidthDp = 1.2f,
-                    accentColor = success
-                )
+                background = cardSurface(success, 18f, 1.2f)
                 setPadding(dp(20f), dp(24f), dp(20f), dp(24f))
             }
             val emptyTitle = TextView(this).apply {
@@ -667,7 +672,7 @@ class PermissionActivity : AppCompatActivity(), JarvisHandlesInsets {
             }
             val emptySub = TextView(this).apply {
                 text = "Every capability in this view is active and authorized."
-                setTextColor(resolveAttrColor(R.attr.themeTextSecondary))
+                setTextColor(resolveAttrColor(R.attr.themeTextSecondary, accent))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
                 typeface = JarvisFonts.regular
                 gravity = Gravity.CENTER
@@ -679,8 +684,8 @@ class PermissionActivity : AppCompatActivity(), JarvisHandlesInsets {
             return
         }
 
-        val textPrimary = resolveAttrColor(R.attr.themeTextPrimary)
-        val textSecondary = resolveAttrColor(R.attr.themeTextSecondary)
+        val textPrimary = resolveAttrColor(R.attr.themeTextPrimary, accent)
+        val textSecondary = resolveAttrColor(R.attr.themeTextSecondary, textPrimary)
 
         filtered.forEachIndexed { index, spec ->
             val granted = grantedMap[spec.key] == true
@@ -692,12 +697,7 @@ class PermissionActivity : AppCompatActivity(), JarvisHandlesInsets {
 
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                background = ThemeManager.createDynamicCardDrawable(
-                    this@PermissionActivity,
-                    radiusDp = 18f,
-                    strokeWidthDp = if (granted) 1f else 1.35f,
-                    accentColor = if (granted) ColorUtils.setAlphaComponent(success, 140) else accent
-                )
+                background = cardSurface(if (granted) success else accent, 18f, if (granted) 1f else 1.35f)
                 setPadding(dp(16f), dp(14f), dp(16f), dp(14f))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -816,10 +816,10 @@ class PermissionActivity : AppCompatActivity(), JarvisHandlesInsets {
                         cornerRadius = dp(14f).toFloat()
                         setColor(ColorUtils.setAlphaComponent(accent, 238))
                     }
-                    setTextColor(ChatThemeColors.onColor(accent))
+                    setTextColor(onColorInk(accent))
                 }
                 setOnClickListener { btn ->
-                    ViewSprings.pop(btn)
+                    ViewSprings.pop(btn, 0.94f, 1f)
                     spec.onRequest()
                 }
             }
@@ -870,20 +870,19 @@ class PermissionActivity : AppCompatActivity(), JarvisHandlesInsets {
         }
     }
 
-    private fun resolveAttrColor(attr: Int): Int {
+    private fun resolveAttrColor(attr: Int, fallback: Int): Int {
         val tv = TypedValue()
-        return if (theme.resolveAttribute(attr, tv, true)) tv.data else ThemeManager.getThemeAccentColor(this)
+        return if (theme.resolveAttribute(attr, tv, true)) tv.data else fallback
     }
 
     private fun dp(value: Float): Int = (value * resources.displayMetrics.density).toInt()
 
-    /** Smooth animated circular readiness dial for the hero card. */
     private class PermissionGaugeView(context: Context) : View(context) {
-        private var accent = ThemeManager.getThemeAccentColor(context)
-        private var secondary = ThemeManager.getThemeSecondaryColor(context)
-        private var success = ThemeManager.getThemeSuccessColor(context)
-        private var textPrimary = ThemeManager.getThemeAccentColor(context)
-        private var textSecondary = ThemeManager.getThemeSecondaryColor(context)
+        private var accent = ThemeManager.getThemeAccentColor()
+        private var secondary = ThemeManager.getThemeSecondaryColor()
+        private var success = ThemeManager.getThemeSuccessColor()
+        private var textPrimary = accent
+        private var textSecondary = secondary
 
         private var targetRatio = 0f
         private var animatedRatio = 0f
@@ -899,9 +898,7 @@ class PermissionActivity : AppCompatActivity(), JarvisHandlesInsets {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
         }
-        private val tipGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-        }
+        private val tipGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         private val pctPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textAlign = Paint.Align.CENTER
             typeface = JarvisFonts.hudBold
@@ -966,12 +963,7 @@ class PermissionActivity : AppCompatActivity(), JarvisHandlesInsets {
             val sweep = 360f * animatedRatio
             arcPaint.strokeWidth = stroke
             val endTone = if (targetRatio >= 0.999f) success else secondary
-            arcPaint.shader = SweepGradient(
-                cx,
-                cy,
-                intArrayOf(accent, endTone, accent),
-                floatArrayOf(0f, 0.55f, 1f)
-            )
+            arcPaint.shader = SweepGradient(cx, cy, intArrayOf(accent, endTone, accent), floatArrayOf(0f, 0.55f, 1f))
             canvas.drawArc(oval, -90f, sweep, false, arcPaint)
             arcPaint.shader = null
 
