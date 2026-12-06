@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit
  */
 class LifetimeSkills private constructor(context: Context) {
     private val appContext = context.applicationContext
-    val store = LifetimeSkillStore(File(appContext.filesDir, "lifetime_skills")) { AuthManager.session.value?.userId ?: "guest" }
+    val store = LifetimeSkillStore(File(appContext.filesDir, "lifetime_skills"), owner = { AuthManager.session.value?.userId ?: "guest" })
     private val http = OkHttpClient.Builder().connectTimeout(12, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
     private val cloud = LifetimeSkillCloud(http)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

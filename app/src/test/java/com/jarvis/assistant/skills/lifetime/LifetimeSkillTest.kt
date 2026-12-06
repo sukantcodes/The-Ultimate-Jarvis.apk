@@ -13,7 +13,7 @@ class LifetimeSkillTest {
 
     private var owner = "user-1"
     private var now = 1000L
-    private fun store() = LifetimeSkillStore(folder.root, { owner }, { now++ })
+    private fun store() = LifetimeSkillStore(folder.root, owner = { owner }, clock = { now++ })
 
     @Test fun shelvesAcceptNaturalWords() {
         assertEquals(SkillKind.WEBSITE, SkillKind.fromText("Website generation"))
