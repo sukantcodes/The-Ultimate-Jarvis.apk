@@ -62,9 +62,10 @@ object AppIdentityVerifier {
     }
 
     fun formatFingerprint(rawHex: String): String {
-        val clean = rawHex.filter(Char::isLetterOrDigit).uppercase()
-        if (clean.length < 8) return rawHex
-        return clean.chunked(2).chunked(8).joinToString("\n") { row -> row.joinToString(":") }
+        val stripped = rawHex.replace(":", "").replace(" ", "").trim()
+        val isHex = stripped.isNotEmpty() && stripped.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+        if (!isHex || stripped.length < 8) return rawHex
+        return stripped.uppercase().chunked(2).chunked(8).joinToString("\n") { row -> row.joinToString(":") }
     }
 
     fun snapshot(context: Context): IdentitySnapshot {
