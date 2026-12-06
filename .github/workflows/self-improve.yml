@@ -1,11 +1,18 @@
 name: Self-improve JARVIS
 
-# Started ONLY by the Supabase `self-improve` function, after the owner has discussed a change with JARVIS, approved it
-# in the app and unlocked the owner area with their password. Nobody and nothing else can usefully start it: the backend
-# refuses to hand out a proposal unless this exact workflow, on this exact branch, was dispatched by the owner.
+# Two ways to start it, neither needing the JARVIS app open:
+#
+#   1. From the app: Supabase starts it after you discussed a change with JARVIS and approved it with your owner password.
+#   2. From any terminal or the GitHub mobile app (owner only):
+#         gh workflow run self-improve.yml --ref Antigravity -f task="Describe what to fix or add"
+#      or run scripts/jarvis-improve.sh "Describe what to fix". It then runs start to finish by itself.
+#
+# Start to finish: pick files -> write the code -> check it (structure, imports, rules) before any file is written ->
+# review -> build and test exactly like the real build -> pull request -> (after the trust ramp) merge -> start the real
+# build and WATCH it -> if it fails, revert and repair only what failed -> check again -> publish.
 #
 # Trust boundaries (each job only gets what it needs):
-#   claim    OIDC token, no model key       takes the approved proposal from Supabase
+#   claim    OIDC token, no model key       takes the approved proposal (app mode) or reads the owner's task (terminal mode)
 #   attempt  model key, NO write, NO OIDC   asks the model for code, then reviews it independently
 #   verify   NOTHING (no secrets, read-only) builds and tests the model's code, the only job that runs it
 #   publish  write access, NO model key     re-checks the rules from scratch, pushes a branch, opens a PR, maybe merges
@@ -16,8 +23,14 @@ on:
   workflow_dispatch:
     inputs:
       proposal_id:
-        description: "Approved proposal id (set by the backend, not by hand)"
-        required: true
+        description: "App mode: approved proposal id (set by the backend, leave empty by hand)"
+        required: false
+        default: ""
+        type: string
+      task:
+        description: "Terminal mode (owner only): what to fix or add, in plain words (at least 20 characters)"
+        required: false
+        default: ""
         type: string
 
 permissions:
@@ -32,7 +45,7 @@ env:
 
 jobs:
   claim:
-    name: Claim approved proposal
+    name: Take the job
     if: github.ref == 'refs/heads/Antigravity'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -40,7 +53,8 @@ jobs:
       contents: read
       id-token: write
     outputs:
-      claimed: ${{ steps.claim.outputs.claimed }}
+      claimed: ${{ steps.done.outputs.claimed }}
+      mode: ${{ steps.mode.outputs.mode }}
       max_attempts: ${{ steps.rules.outputs.max_attempts }}
     steps:
       - uses: actions/checkout@v4
@@ -52,25 +66,44 @@ jobs:
           python-version: "3.12"
       - name: Install the only dependency
         run: pip install --no-cache-dir "pyyaml==6.0.2"
-      - name: Validate the proposal id and the rulebook
-        id: rules
+      - name: Decide how this run was started
+        id: mode
         env:
           PROPOSAL_ID: ${{ inputs.proposal_id }}
+          TASK: ${{ inputs.task }}
+          ACTOR: ${{ github.actor }}
+          OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
-          [[ "$PROPOSAL_ID" =~ ^[0-9a-fA-F-]{36}$ ]] || { echo "::error::Not a valid proposal id"; exit 1; }
+          if [ -n "$PROPOSAL_ID" ]; then
+            [[ "$PROPOSAL_ID" =~ ^[0-9a-fA-F-]{36}$ ]] || { echo "::error::Not a valid proposal id"; exit 1; }
+            echo "mode=app" >> "$GITHUB_OUTPUT"
+          elif [ -n "$TASK" ]; then
+            [ "${ACTOR,,}" = "${OWNER,,}" ] || { echo "::error::Only the repository owner can start a task by hand."; exit 1; }
+            printf '%s' "$TASK" > task.txt
+            echo "mode=task" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Give either a task (terminal mode) or a proposal id (app mode)."
+            exit 1
+          fi
+      - name: Check the rulebook
+        id: rules
+        run: |
+          set -euo pipefail
           python -m scripts.self_improve.cli check-rules
           echo "max_attempts=$(python -c "from scripts.self_improve.rules import load; print(load('.jarvis/rules.yml').max_attempts)")" >> "$GITHUB_OUTPUT"
-      - name: Claim the proposal
-        id: claim
+      - name: App mode - claim the approved proposal
+        if: steps.mode.outputs.mode == 'app'
         env:
           PROPOSAL_ID: ${{ inputs.proposal_id }}
-        run: |
-          set -euo pipefail
-          python -m scripts.self_improve.cli claim --proposal-id "$PROPOSAL_ID" --out proposal.json
-          echo "claimed=true" >> "$GITHUB_OUTPUT"
+        run: python -m scripts.self_improve.cli claim --proposal-id "$PROPOSAL_ID" --out proposal.json
+      - name: Terminal mode - turn the task into a proposal
+        if: steps.mode.outputs.mode == 'task'
+        run: python -m scripts.self_improve.cli intake --task-file task.txt --out proposal.json
       - name: Self-test the pipeline before trusting it
         run: python -m unittest discover -s scripts/self_improve/tests -t . -q
+      - id: done
+        run: echo "claimed=true" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: proposal
@@ -150,163 +183,46 @@ jobs:
           echo "summary=Gave up after the allowed attempts without a verified change. Last problem: ${last}" >> "$GITHUB_OUTPUT"
 
   publish:
-    name: Publish verified change
+    name: Publish
     needs: [claim, pick]
     if: needs.pick.outputs.winner != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
     permissions:
       contents: write
       pull-requests: write
       actions: write
-    outputs:
-      result: ${{ steps.final.outputs.result }}
-      pr_url: ${{ steps.final.outputs.pr_url }}
-      branch: ${{ steps.final.outputs.branch }}
-      sha: ${{ steps.final.outputs.sha }}
-      message: ${{ steps.final.outputs.message }}
-    env:
-      GH_TOKEN: ${{ github.token }}
-      WINNER: ${{ needs.pick.outputs.winner }}
-      PROPOSAL_ID: ${{ inputs.proposal_id }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: Antigravity
-          fetch-depth: 0
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: pip install --no-cache-dir "pyyaml==6.0.2"
-      - uses: actions/download-artifact@v4
-        with:
-          name: proposal
-          path: art
-      - uses: actions/download-artifact@v4
-        with:
-          name: attempt-${{ needs.pick.outputs.winner }}-gen
-          path: art
-      - name: Check the rules again, from scratch, on the real files
-        run: |
-          set -euo pipefail
-          python -m scripts.self_improve.cli guard --phase pre --patch art/patch.diff
-          git apply --check art/patch.diff
-          git apply art/patch.diff
-          python -m scripts.self_improve.cli guard --phase post --patch art/patch.diff
-      - name: Commit on a work branch
-        id: commit
-        run: |
-          set -euo pipefail
-          BRANCH="jarvis-auto/${PROPOSAL_ID:0:8}-${GITHUB_RUN_ID}"
-          python - <<'PY'
-          import json, re
-          p = json.load(open("art/proposal.json"))
-          clean = lambda s, n: re.sub(r"[^\x20-\x7e]+", " ", str(s)).strip()[:n]
-          open("art/title.txt", "w").write("JARVIS self-improvement: " + clean(p.get("title", ""), 90))
-          body = [
-              "Automatic improvement written by JARVIS and approved by the owner.", "",
-              "**Problem**", clean(p.get("problem", ""), 1500), "",
-              "**Plan**", clean(p.get("plan", ""), 2000), "",
-              "Every rule in `.jarvis/rules.yml` was checked, the app was built, all unit tests passed and an independent review scored it.",
-          ]
-          open("art/body.md", "w").write("\n".join(body) + "\n")
-          PY
-          git config user.name "jarvis-self-improve[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -b "$BRANCH"
-          git add -A -- app
-          git commit -q -F art/title.txt
-          git push origin "HEAD:refs/heads/$BRANCH"
-          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - name: Open the pull request
-        id: pr
-        env:
-          BRANCH: ${{ steps.commit.outputs.branch }}
-        run: |
-          set -euo pipefail
-          URL="$(gh pr create --base Antigravity --head "$BRANCH" --title "$(cat art/title.txt)" --body-file art/body.md)"
-          echo "url=$URL" >> "$GITHUB_OUTPUT"
-          echo "number=${URL##*/}" >> "$GITHUB_OUTPUT"
-      - name: Decide whether to merge by itself
-        id: mode
-        run: |
-          set -euo pipefail
-          MERGED="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls?state=closed&base=Antigravity&per_page=100" \
-            --jq '[.[] | select(.merged_at != null and (.head.ref | startswith("jarvis-auto/")))] | length' | awk '{ total += $1 } END { print total + 0 }')"
-          python -m scripts.self_improve.cli decide-merge --merged-count "${MERGED:-0}"
-      - name: Merge, build, publish to the phone, and undo if anything fails
-        id: final
-        env:
-          MODE: ${{ steps.mode.outputs.mode }}
-          REASON: ${{ steps.mode.outputs.reason }}
-          PR_URL: ${{ steps.pr.outputs.url }}
-          PR_NUMBER: ${{ steps.pr.outputs.number }}
-          BRANCH: ${{ steps.commit.outputs.branch }}
-          SHA: ${{ steps.commit.outputs.sha }}
-        run: |
-          set -uo pipefail
-          out() { echo "$1=$2" >> "$GITHUB_OUTPUT"; }
-          out pr_url "$PR_URL"; out branch "$BRANCH"; out sha "$SHA"
+    uses: ./.github/workflows/self-improve-publish.yml
+    with:
+      winner: ${{ needs.pick.outputs.winner }}
+      round: "1"
 
-          if [ "$MODE" != "auto" ]; then
-            out result pr_open
-            out message "Verified and ready. Opened a pull request for you to merge. ${REASON}"
-            exit 0
-          fi
+  repair:
+    name: Repair only what the real build rejected
+    needs: [claim, pick, publish]
+    if: needs.publish.outputs.result == 'build_failed'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/self-improve-attempt.yml
+    with:
+      attempt: 4
+      previous: ${{ fromJSON(needs.pick.outputs.winner) }}
+    secrets: inherit
 
-          if ! gh pr merge "$PR_NUMBER" --squash --delete-branch; then
-            out result pr_open
-            out message "Verified, but GitHub would not let me merge by myself (branch protection?). The pull request is open for you."
-            exit 0
-          fi
-          git fetch -q origin Antigravity
-          MERGE_SHA="$(git rev-parse origin/Antigravity)"
-          out sha "$MERGE_SHA"
-
-          STARTED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          sleep 5
-          if ! gh workflow run build.yml --ref Antigravity -f publish_ota=true; then
-            out result failed
-            out message "Merged, but I could not start the app build. Check the Actions tab before building again."
-            exit 0
-          fi
-
-          RUN_ID=""
-          for _ in $(seq 1 30); do
-            RUN_ID="$(gh run list --workflow build.yml --branch Antigravity --event workflow_dispatch --limit 5 \
-              --json databaseId,createdAt --jq "[.[] | select(.createdAt >= \"$STARTED\")] | sort_by(.createdAt) | .[0].databaseId // empty")"
-            [ -n "$RUN_ID" ] && break
-            sleep 10
-          done
-          if [ -z "$RUN_ID" ]; then
-            out result failed
-            out message "Merged, but the app build never appeared. Check the Actions tab."
-            exit 0
-          fi
-
-          if timeout 100m gh run watch "$RUN_ID" --exit-status --interval 30 > /dev/null; then
-            out result published
-            out message "Merged, built, signed and published. Your phone will offer the update. Build: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}"
-            exit 0
-          fi
-
-          # The build or the publish step failed: put Antigravity back exactly as it was.
-          git config user.name "jarvis-self-improve[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -q -B revert origin/Antigravity
-          if git revert --no-edit "$MERGE_SHA" && git push origin HEAD:Antigravity; then
-            out result failed
-            out message "The merged change failed to build or publish, so I reverted it. Antigravity is back to how it was. Build: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}"
-          else
-            out result failed
-            out message "The merged change failed to build and I could NOT revert it automatically. Please revert commit ${MERGE_SHA:0:8} on Antigravity."
-          fi
-          exit 0
+  publish2:
+    name: Publish the repaired change
+    needs: [claim, pick, repair]
+    if: needs.repair.outputs.success == 'true'
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    uses: ./.github/workflows/self-improve-publish.yml
+    with:
+      winner: "4"
+      round: "2"
 
   report:
-    name: Tell JARVIS how it went
-    needs: [claim, pick, publish]
+    name: Say how it went
+    needs: [claim, pick, publish, repair, publish2]
     if: always() && needs.claim.outputs.claimed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -321,25 +237,76 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Report
+      - name: Work out the final outcome
+        id: outcome
         env:
-          PROPOSAL_ID: ${{ inputs.proposal_id }}
-          RESULT: ${{ needs.publish.outputs.result }}
-          MESSAGE: ${{ needs.publish.outputs.message }}
+          R1: ${{ needs.publish.outputs.result }}
+          M1: ${{ needs.publish.outputs.message }}
+          R2: ${{ needs.publish2.outputs.result }}
+          M2: ${{ needs.publish2.outputs.message }}
+          P1: ${{ needs.publish.outputs.pr_url }}
+          P2: ${{ needs.publish2.outputs.pr_url }}
+          B1: ${{ needs.publish.outputs.branch }}
+          B2: ${{ needs.publish2.outputs.branch }}
+          S1: ${{ needs.publish.outputs.sha }}
+          S2: ${{ needs.publish2.outputs.sha }}
+          REPAIR_ERROR: ${{ needs.repair.outputs.error }}
           SUMMARY: ${{ needs.pick.outputs.summary }}
           WINNER: ${{ needs.pick.outputs.winner }}
-          PR_URL: ${{ needs.publish.outputs.pr_url }}
-          BRANCH: ${{ needs.publish.outputs.branch }}
-          SHA: ${{ needs.publish.outputs.sha }}
         run: |
           set -euo pipefail
-          STATUS="${RESULT:-failed}"
-          if [ -z "${RESULT:-}" ] && [ -n "${WINNER:-}" ]; then
-            MESSAGE="A verified change was ready, but publishing it failed (is 'Allow GitHub Actions to create pull requests' switched on?). Nothing was merged."
+          status="failed"; text=""; pr=""; branch=""; sha=""
+          if [ -n "${R2:-}" ]; then
+            status="$R2"; text="$M2"; pr="$P2"; branch="$B2"; sha="$S2"
+          elif [ "${R1:-}" = "build_failed" ]; then
+            status="failed"; pr="$P1"; branch="$B1"; sha="$S1"
+            text="The real build failed after merging and the change was reverted. The repair could not fix it either. ${REPAIR_ERROR:-}"
+          elif [ -n "${R1:-}" ]; then
+            status="$R1"; text="$M1"; pr="$P1"; branch="$B1"; sha="$S1"
+          elif [ -n "${WINNER:-}" ]; then
+            text="A verified change was ready, but publishing it failed (is 'Allow GitHub Actions to create pull requests' switched on?). Nothing was merged."
+          else
+            text="${SUMMARY:-The run stopped before producing a change.}"
           fi
-          TEXT="${MESSAGE:-${SUMMARY:-The run stopped before producing a change.}}"
+          [ "$status" = "build_failed" ] && status="failed"
+          {
+            echo "status=$status"
+            echo "pr_url=$pr"
+            echo "branch=$branch"
+            echo "sha=$sha"
+            echo "message=$(printf '%s' "$text" | tr '\n\r' '  ' | head -c 1400)"
+          } >> "$GITHUB_OUTPUT"
+      - name: Summary on the run page
+        env:
+          STATUS: ${{ steps.outcome.outputs.status }}
+          TEXT: ${{ steps.outcome.outputs.message }}
+          PR: ${{ steps.outcome.outputs.pr_url }}
+          MODE: ${{ needs.claim.outputs.mode }}
+        run: |
+          {
+            echo "### JARVIS self-improvement: ${STATUS}"
+            echo
+            echo "${TEXT}"
+            [ -n "${PR}" ] && echo && echo "Pull request: ${PR}"
+            echo
+            echo "Started from: ${MODE}"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Tell JARVIS (app mode)
+        if: needs.claim.outputs.mode == 'app'
+        env:
+          PROPOSAL_ID: ${{ inputs.proposal_id }}
+          STATUS: ${{ steps.outcome.outputs.status }}
+          TEXT: ${{ steps.outcome.outputs.message }}
+          PR_URL: ${{ steps.outcome.outputs.pr_url }}
+          BRANCH: ${{ steps.outcome.outputs.branch }}
+          SHA: ${{ steps.outcome.outputs.sha }}
+        run: |
+          set -euo pipefail
           args=(--proposal-id "$PROPOSAL_ID" --status "$STATUS" --message "$TEXT")
-          [ -n "${PR_URL:-}" ]  && args+=(--pr-url "$PR_URL")
-          [ -n "${BRANCH:-}" ]  && args+=(--branch "$BRANCH")
-          [ -n "${SHA:-}" ]     && args+=(--commit-sha "$SHA")
+          [ -n "${PR_URL:-}" ] && args+=(--pr-url "$PR_URL")
+          [ -n "${BRANCH:-}" ] && args+=(--branch "$BRANCH")
+          [ -n "${SHA:-}" ]    && args+=(--commit-sha "$SHA")
           python -m scripts.self_improve.cli report "${args[@]}"
+      - name: Fail the run when nothing was delivered (so the failure shows in your notifications)
+        if: steps.outcome.outputs.status == 'failed'
+        run: exit 1

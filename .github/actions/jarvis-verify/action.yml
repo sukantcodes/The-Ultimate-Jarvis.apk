@@ -1,0 +1,76 @@
+name: JARVIS verify
+description: >
+  Builds and tests the app exactly the way the real build does: all unit tests, the debug APK and the R8-minified release APK
+  (signed with a throwaway key). It uses no secrets and no cache. It never fails by itself; it reports `passed` and a short
+  `error` so the caller decides what to do. Used by the self-improvement pipeline and by its pull-request check, so a change can
+  not pass one and fail the other.
+
+outputs:
+  passed:
+    description: "true when everything compiled and every test passed"
+    value: ${{ steps.result.outputs.passed }}
+  error:
+    description: "one-line summary of what failed"
+    value: ${{ steps.result.outputs.error }}
+
+runs:
+  using: composite
+  steps:
+    - name: Prepare the plain HTML orb asset (same as the real build)
+      shell: bash
+      run: |
+        set -euo pipefail
+        source="app/src/main/assets/eleptical_orb.html.gz"
+        target="app/src/main/assets/eleptical_orb.html"
+        if [ -f "$source" ] && [ ! -f "$target" ]; then gzip -dc "$source" > "$target"; fi
+    - uses: actions/setup-java@v4
+      with:
+        java-version: "17"
+        distribution: temurin
+        # No cache on purpose: code under test must never be able to write a cache that official builds restore.
+    - name: Grant execute permission for gradlew
+      shell: bash
+      run: chmod +x gradlew
+    - uses: android-actions/setup-android@v4
+      with:
+        packages: "platform-tools platforms;android-34 build-tools;34.0.0"
+    - name: Create a throwaway signing key for the minified release build
+      shell: bash
+      run: |
+        set -euo pipefail
+        KS="$RUNNER_TEMP/verify.jks"
+        keytool -genkeypair -keystore "$KS" -alias verify -storepass verify12345 -keypass verify12345 \
+          -keyalg RSA -keysize 2048 -validity 2 -dname "CN=JARVIS verify"
+        CERT="$(keytool -exportcert -alias verify -keystore "$KS" -storepass verify12345 | sha256sum | awk '{print toupper($1)}')"
+        {
+          echo "JARVIS_RELEASE_STORE_FILE=$KS"
+          echo "JARVIS_RELEASE_STORE_PASSWORD=verify12345"
+          echo "JARVIS_RELEASE_KEY_ALIAS=verify"
+          echo "JARVIS_RELEASE_KEY_PASSWORD=verify12345"
+          echo "JARVIS_RELEASE_CERT_SHA256=$CERT"
+        } >> "$GITHUB_ENV"
+    - name: Compile and run every unit test, then build debug and minified release
+      id: build
+      shell: bash
+      run: |
+        set +e
+        ./gradlew testDebugUnitTest assembleDebug assembleRelease --stacktrace 2>&1 | tee gradle.log
+        echo "code=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+    - name: Summarize
+      id: result
+      shell: bash
+      env:
+        CODE: ${{ steps.build.outputs.code }}
+      run: |
+        mkdir -p out
+        if [ "$CODE" = "0" ]; then
+          echo "passed=true" >> "$GITHUB_OUTPUT"
+          echo "error=" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        python3 -m scripts.self_improve.cli extract-errors --log gradle.log --results app/build/test-results --out out/errors.txt || \
+          echo "The build failed." > out/errors.txt
+        MSG="$(sed 's/%/%25/g; s/\r//g' out/errors.txt | sed ':a;N;$!ba;s/\n/%0A/g')"
+        echo "::error title=Android build failed::${MSG}"
+        echo "passed=false" >> "$GITHUB_OUTPUT"
+        echo "error=$(tr '\n\r' '  ' < out/errors.txt | tr -s ' ' | head -c 600)" >> "$GITHUB_OUTPUT"

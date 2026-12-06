@@ -12,7 +12,7 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
-from typing import Callable, Protocol
+from typing import Callable, Protocol, Sequence
 
 Message = dict[str, str]
 
@@ -156,3 +156,58 @@ def extract_json_object(text: str) -> dict:
                     break
         start = text.find("{", start + 1)
     raise LlmError("the reply did not contain a JSON object")
+
+
+def _repair_json(candidate: str) -> str:
+    """Fix what weak models get wrong in JSON: single quotes, trailing commas, Python literals, comments."""
+    text = re.sub(r"//[^\n]*", "", candidate)
+    text = re.sub(r",\s*([}\]])", r"\1", text)
+    if '"' not in text:
+        text = text.replace("'", '"')
+    text = re.sub(r"\bTrue\b", "true", text)
+    text = re.sub(r"\bFalse\b", "false", text)
+    text = re.sub(r"\bNone\b", "null", text)
+    return text
+
+
+def lenient_json_object(text: str) -> dict:
+    """Like :func:`extract_json_object`, but also accepts the usual near-misses."""
+    try:
+        return extract_json_object(text)
+    except LlmError:
+        pass
+    start, end = text.find("{"), text.rfind("}")
+    if start != -1 and end > start:
+        try:
+            value = json.loads(_repair_json(text[start : end + 1]))
+            if isinstance(value, dict):
+                return value
+        except ValueError:
+            pass
+    raise LlmError("the reply did not contain a readable JSON object")
+
+
+class FallbackClient:
+    """Tries the preferred model, then each of the others, when a model can not be reached or gives nothing usable.
+
+    Budget errors are never retried on another model: a spent budget means the run must stop."""
+
+    def __init__(self, inner: LlmClient, models: Sequence[str]) -> None:
+        self._inner = inner
+        self._models = [m for m in dict.fromkeys(models) if m]
+
+    @property
+    def models(self) -> list[str]:
+        return list(self._models)
+
+    def complete(self, messages: list[Message], *, model: str, temperature: float, max_tokens: int) -> str:
+        order = [model] + [m for m in self._models if m != model]
+        last: LlmError | None = None
+        for candidate in order:
+            try:
+                return self._inner.complete(messages, model=candidate, temperature=temperature, max_tokens=max_tokens)
+            except BudgetExceeded:
+                raise
+            except LlmError as exc:
+                last = exc
+        raise last or LlmError("no model is configured")

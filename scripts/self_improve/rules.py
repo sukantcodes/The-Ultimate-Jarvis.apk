@@ -104,6 +104,7 @@ class Rules:
     max_removed_lines: int
     max_editable_file_bytes: int
     max_llm_calls_per_attempt: int
+    max_repair_lines: int
     max_llm_input_chars_per_attempt: int
     llm_timeout_seconds: int
     require_tests: bool
@@ -231,7 +232,8 @@ def parse(text: str) -> Rules:
         max_changed_lines=_int(lim, "max_changed_lines", 10, 2000, "limits"),
         max_removed_lines=_int(lim, "max_removed_lines", 0, 2000, "limits"),
         max_editable_file_bytes=_int(lim, "max_editable_file_bytes", 1000, 400_000, "limits"),
-        max_llm_calls_per_attempt=_int(lim, "max_llm_calls_per_attempt", 2, 40, "limits"),
+        max_llm_calls_per_attempt=_int(lim, "max_llm_calls_per_attempt", 2, 80, "limits"),
+        max_repair_lines=_int(lim, "max_repair_lines", 5, 400, "limits"),
         max_llm_input_chars_per_attempt=_int(lim, "max_llm_input_chars_per_attempt", 10_000, 5_000_000, "limits"),
         llm_timeout_seconds=_int(lim, "llm_timeout_seconds", 20, 900, "limits"),
         require_tests=_bool(qual, "require_tests", "quality"),
