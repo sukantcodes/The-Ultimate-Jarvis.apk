@@ -381,6 +381,13 @@ class ProviderChatEngine(
                         com.jarvis.assistant.creation.skills.SkillOrchestrator(skillEngine).selectForRequest(text).isolatedPromptBlock
                     } else ""
                 }.getOrDefault("")
+                // Skills the owner installed for life: Website and Document skills are always applied to those jobs.
+                val lifetimeContext = runCatching {
+                    if (mode != ChatWorkMode.ASK && text.isNotBlank()) {
+                        com.jarvis.assistant.skills.lifetime.LifetimeSkills.get(com.jarvis.assistant.JarvisApp.instance)
+                            .promptFor(text, history.map { it.user })
+                    } else ""
+                }.getOrDefault("")
                 val execCaps = CapabilityPolicy.executionProfile(provider.model)
                 val capNotesText = if (execCaps.notes.isNotEmpty() && mode != ChatWorkMode.ASK) {
                     "\n\n[MODEL_CAPABILITY_NOTES]\n" + execCaps.notes.joinToString("\n")
@@ -397,6 +404,7 @@ class ProviderChatEngine(
                 val sys0 = systemPrompt() +
                     (try { extraContext?.invoke(text) } catch (_: Exception) { null }.orEmpty()) +
                     (if (skillContext.isNotBlank()) "\n\n$skillContext" else "") +
+                    (if (lifetimeContext.isNotBlank()) "\n\n$lifetimeContext" else "") +
                     capNotesText
                 val workdir = workdirProvider?.invoke()
                 val baseProfile = LocalTaskIntelligence.classify(

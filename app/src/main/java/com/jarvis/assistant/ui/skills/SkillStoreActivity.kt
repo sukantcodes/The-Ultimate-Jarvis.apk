@@ -33,6 +33,9 @@ import com.jarvis.assistant.skills.CatalogEntry
 import com.jarvis.assistant.skills.Skill
 import com.jarvis.assistant.skills.SkillParser
 import com.jarvis.assistant.skills.SkillStore
+import com.jarvis.assistant.skills.lifetime.LifetimeSkill
+import com.jarvis.assistant.skills.lifetime.LifetimeSkills
+import com.jarvis.assistant.skills.lifetime.SkillKind
 import com.jarvis.assistant.util.ThemeManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
@@ -48,6 +51,7 @@ import kotlinx.coroutines.withContext
 class SkillStoreActivity : AppCompatActivity() {
 
     private val store by lazy { SkillStore.get(applicationContext) }
+    private val lifetime by lazy { LifetimeSkills.get(applicationContext) }
     private val creationEngine: UniversalSkillEngine by lazy { UniversalSkillRuntime.get(applicationContext) }
     private lateinit var root: LinearLayout
     private lateinit var content: LinearLayout
@@ -129,6 +133,7 @@ class SkillStoreActivity : AppCompatActivity() {
 
     private fun render() {
         content.removeAllViews()
+        renderLifetimeSkillsSection()
 
         val allSkills = store.installed()
         val skills = allSkills.filter { matches(it.name, it.description) }
@@ -193,6 +198,100 @@ class SkillStoreActivity : AppCompatActivity() {
         content.addView(storeCard)
 
         renderUniversalCreationSkillsSection()
+    }
+
+    // ---- Lifetime skills ---------------------------------------------------------------------
+
+    private fun renderLifetimeSkillsSection() {
+        val all = lifetime.all()
+        val card = card()
+        card.addView(text("Lifetime skills", 18f, primary = true, bold = true))
+        card.addView(text("Skills you add here are kept for life in your logged-in Google account. Website skills are used automatically on every website Jarvis builds, Document skills on every document, presentation or spreadsheet.", 12f, primary = false).apply {
+            setPadding(0, dp(2), 0, dp(8))
+        })
+        card.addView(text(lifetime.status, 12f, primary = false).apply { setPadding(0, 0, 0, dp(8)) })
+        SkillKind.values().forEach { kind ->
+            val group = all.filter { it.kind == kind && matches(it.name, it.description) }
+            card.addView(text("${kind.label} (${group.size})", 15f, primary = true, bold = true).apply { setPadding(0, dp(8), 0, dp(4)) })
+            if (group.isEmpty()) card.addView(text("Nothing here yet.", 13f, primary = false))
+            group.forEachIndexed { index, skill ->
+                if (index > 0) card.addView(divider())
+                card.addView(lifetimeRow(skill))
+            }
+        }
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(12), 0, 0) }
+        actions.addView(button("Add skill") { askForLifetimeSkill() }.apply { (layoutParams as LinearLayout.LayoutParams).marginStart = 0 })
+        actions.addView(button("Sync now") {
+            lifecycleScope.launch { withContext(Dispatchers.IO) { lifetime.syncNow() }; render() }
+        })
+        card.addView(actions)
+        content.addView(card)
+    }
+
+    private fun lifetimeRow(skill: LifetimeSkill): View {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(10), 0, dp(10)) }
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(text(skill.name, 15f, primary = true, bold = true).apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
+        if (skill.builtIn) head.addView(badge("Built in"))
+        head.addView(SwitchCompat(this).apply {
+            isChecked = skill.enabled
+            contentDescription = "Use ${skill.name}"
+            setOnCheckedChangeListener { _, on -> lifetime.setEnabled(skill, on) }
+        })
+        row.addView(head)
+        if (skill.description.isNotBlank()) row.addView(text(skill.description, 12f, primary = false))
+        if (!skill.builtIn) {
+            row.addView(actionLink("Remove") {
+                MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
+                    .setTitle("Remove ${skill.name}?")
+                    .setMessage("It is removed from this phone and from your Google account.")
+                    .setPositiveButton("Remove") { _, _ -> lifetime.remove(skill.id); render() }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            })
+        }
+        return row
+    }
+
+    private fun askForLifetimeSkill() {
+        val kinds = SkillKind.values()
+        var chosen = 0
+        val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
+        val name = EditText(this).apply { hint = "Skill name (optional when a link is used)"; setSingleLine() }
+        val source = EditText(this).apply { hint = "GitHub link to a SKILL.md (optional)"; setSingleLine() }
+        val body = EditText(this).apply { hint = "Or paste the skill text here"; minLines = 4; maxLines = 8; gravity = Gravity.TOP or Gravity.START }
+        val shelf = android.widget.RadioGroup(this).apply { orientation = LinearLayout.VERTICAL }
+        kinds.forEachIndexed { i, k ->
+            shelf.addView(android.widget.RadioButton(this).apply { id = 1000 + i; text = k.label; isChecked = i == 0; setOnClickListener { chosen = i } })
+        }
+        form.addView(shelf); form.addView(name); form.addView(source); form.addView(body)
+        MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
+            .setTitle("Add a skill for life")
+            .setView(form)
+            .setPositiveButton("Install") { _, _ ->
+                val kind = kinds[chosen]
+                val link = source.text.toString().trim()
+                val text = body.text.toString().trim()
+                if (link.isEmpty() && text.isEmpty()) {
+                    Toast.makeText(this, "Add a GitHub link or paste the skill text.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                lifecycleScope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        if (text.isNotEmpty()) runCatching {
+                            val parsed = com.jarvis.assistant.skills.lifetime.LifetimeSkillText.parse(text, name.text.toString())
+                            lifetime.install(kind, name.text.toString().ifBlank { parsed?.name.orEmpty() }, parsed?.description.orEmpty(), parsed?.body ?: text, link)
+                        } else lifetime.installFromUrl(kind, link, name.text.toString().trim())
+                    }
+                    result.fold(
+                        onSuccess = { Toast.makeText(this@SkillStoreActivity, "Installed ${it.name} for life", Toast.LENGTH_SHORT).show() },
+                        onFailure = { Toast.makeText(this@SkillStoreActivity, it.message ?: "Could not install the skill", Toast.LENGTH_LONG).show() }
+                    )
+                    render()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun renderUniversalCreationSkillsSection() {

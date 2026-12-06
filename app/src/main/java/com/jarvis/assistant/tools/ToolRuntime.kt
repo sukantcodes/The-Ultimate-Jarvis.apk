@@ -114,6 +114,7 @@ object ToolRuntime {
         com.jarvis.assistant.creation.skills.UniversalSkillTools.all(
             com.jarvis.assistant.creation.skills.UniversalSkillRuntime.get(app)
         ).forEach(registry::register)
+        com.jarvis.assistant.skills.lifetime.LifetimeSkillTools.all(app).forEach(registry::register)
 
         com.jarvis.assistant.tools.image.ImageTools.all(com.jarvis.assistant.tools.image.ImageRuntime.service(app)) { workspace }.forEach(registry::register)
 

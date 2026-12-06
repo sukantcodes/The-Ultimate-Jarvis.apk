@@ -45,6 +45,7 @@ import com.jarvis.assistant.R
 import com.jarvis.assistant.creation.web3d.GlbAssetInspector
 import com.jarvis.assistant.tools.files.DocumentExtractor
 import com.jarvis.assistant.ui.chat.pptx.PptxHtmlRenderer
+import com.jarvis.assistant.ui.chat.xlsx.XlsxGridRenderer
 import com.jarvis.assistant.ui.chat.pptx.PptxViewerColors
 import com.jarvis.assistant.ui.chat.liquid.LiquidPane
 import com.jarvis.assistant.util.ThemeManager
@@ -466,6 +467,20 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
                 }
             }
             val rows = rowsResult.getOrDefault(emptyList())
+            if (rows.isNotEmpty()) {
+                val book = withContext(Dispatchers.IO) {
+                    runCatching {
+                        XlsxGridRenderer.renderPlain(
+                            listOf(PreviewSheet(name.substringBeforeLast('.').ifBlank { "Sheet1" }, rows)),
+                            gridAsset("xlsx_grid/grid.js"), gridAsset("xlsx_grid/grid.css")
+                        )
+                    }.getOrNull()
+                }
+                if (book != null && !isDestroyed) {
+                    presentGrid(book)
+                    return@launch
+                }
+            }
             if (rows.isEmpty()) {
                 showCodeOrMarkdownPreview(file)
                 return@launch
@@ -622,10 +637,53 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
         return ScrollView(this).apply { addView(hScroll) }
     }
 
+    /** Shows a workbook page built by [XlsxGridRenderer]: a real Excel-style sheet with tabs, formula bar and zoom. */
+    private fun presentGrid(book: XlsxGridRenderer.Book) {
+        content.removeAllViews()
+        pageControls.visibility = View.GONE
+        val tail = if (book.truncated) " • FIRST ${XlsxGridRenderer.MAX_ROWS} ROWS" else ""
+        findViewById<TextView>(R.id.tvPreviewSubtitle).text = (if (book.sheetCount == 1) "1 SHEET" else "${book.sheetCount} SHEETS") + tail
+        val view = WebView(this).apply {
+            setBackgroundColor(android.graphics.Color.WHITE)
+            settings.javaScriptEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.domStorageEnabled = false
+            settings.textZoom = 100
+            settings.setSupportZoom(false)
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
+                override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                    val url = request?.url ?: return null
+                    if (url.scheme == "data") return null
+                    return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), "".byteInputStream())
+                }
+            }
+        }
+        webView?.destroy()
+        webView = view
+        content.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        view.loadDataWithBaseURL(PPTX_ORIGIN, book.html, "text/html", "utf-8", null)
+    }
+
+    private fun gridAsset(path: String): String = assets.open(path).bufferedReader().use { it.readText() }
+
     /** .xlsx and .xls: every sheet, with tabs along the top. */
     private fun showSheets(file: File, ext: String, name: String, mime: String) {
         showMessage("Rendering spreadsheet preview…")
         lifecycleScope.launch {
+            val book = withContext(Dispatchers.IO) {
+                runCatching {
+                    val script = gridAsset("xlsx_grid/grid.js")
+                    val style = gridAsset("xlsx_grid/grid.css")
+                    if (ext == "xls") XlsxGridRenderer.renderPlain(OfficePreviewKit.readXls(file), script, style)
+                    else XlsxGridRenderer.render(file, script, style)
+                }.getOrNull()
+            }
+            if (book != null && !isDestroyed) {
+                presentGrid(book)
+                return@launch
+            }
             val sheets = withContext(Dispatchers.IO) {
                 runCatching {
                     if (ext == "xls") OfficePreviewKit.readXls(file) else OfficePreviewKit.readXlsx(file)

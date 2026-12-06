@@ -64,7 +64,7 @@ object OfficePreviewKit {
         }
     }
 
-    private fun parseRels(data: ByteArray): Map<String, String> {
+    internal fun parseRels(data: ByteArray): Map<String, String> {
         val out = HashMap<String, String>()
         val p = Xml.newPullParser()
         p.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
@@ -81,7 +81,7 @@ object OfficePreviewKit {
         return out
     }
 
-    private fun parseSharedStrings(data: ByteArray): List<String> {
+    internal fun parseSharedStrings(data: ByteArray): List<String> {
         val out = ArrayList<String>()
         val p = Xml.newPullParser()
         p.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
@@ -109,7 +109,7 @@ object OfficePreviewKit {
         return out
     }
 
-    private fun colIndex(ref: String): Int {
+    internal fun colIndex(ref: String): Int {
         var n = 0
         for (ch in ref) { if (ch in 'A'..'Z') n = n * 26 + (ch - 'A' + 1) else if (ch in 'a'..'z') n = n * 26 + (ch - 'a' + 1) else break }
         return (n - 1).coerceAtLeast(0)

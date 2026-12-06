@@ -3,7 +3,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var stage = $('stage'), viewport = $('viewport'), grid = $('grid');
   var slides = Array.prototype.slice.call(stage.querySelectorAll('.slide'));
-  var current = -1, step = 0, running = [], timers = [], playing = false, scale = 1;
+  var current = -1, step = 0, running = [], timers = [], playing = false, scale = 1, busy = false;
 
   /* Shrinks text that overflows its box, as PowerPoint's autofit does; phone fonts are wider than Office fonts. */
   function fit(root) {
@@ -11,10 +11,15 @@
       var flow = box.firstElementChild;
       var style = getComputedStyle(box);
       var room = box.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-      if (room <= 0) return;
+      if (room <= 0 || flow.offsetHeight <= room + 2) return;
       var sized = Array.prototype.slice.call(flow.querySelectorAll('[style*="font-size"]'));
-      for (var i = 0; i < 14 && flow.offsetHeight > room + 2; i++) {
-        sized.forEach(function (e) { e.style.fontSize = (parseFloat(e.style.fontSize) * 0.95) + (e.style.fontSize.indexOf('em') > 0 ? 'em' : 'px'); });
+      var base = sized.map(function (e) { return parseFloat(e.style.fontSize); });
+      var unit = sized.map(function (e) { return e.style.fontSize.indexOf('em') > 0 ? 'em' : 'px'; });
+      var ratio = Math.max(0.4, Math.min(0.95, room / flow.offsetHeight));
+      for (var i = 0; i < 6; i++) {
+        sized.forEach(function (e, k) { e.style.fontSize = (base[k] * ratio) + unit[k]; });
+        if (flow.offsetHeight <= room + 2 || ratio <= 0.4) break;
+        ratio = Math.max(0.4, ratio * 0.93);
       }
     });
   }
@@ -143,7 +148,8 @@
   function chain(delay) {
     var data = DECK.slides[current];
     later(function () {
-      if (step < data.steps.length && (playing || data.steps[step].auto)) { chain(runStep(false) + (playing ? 350 : 0)); return; }
+      if (step < data.steps.length) { busy = true; chain(runStep(false) + 350); return; }
+      busy = false; label();
       if (!playing) return;
       if (current < slides.length - 1) later(function () { show(current + 1, true); }, data.tr && data.tr.adv !== undefined ? data.tr.adv : 1800);
       else setPlaying(false);
@@ -190,7 +196,7 @@
     stop();
     var previous = current >= 0 ? slides[current] : null;
     slides.forEach(function (s) { s.classList.remove('on'); s.style.zIndex = ''; });
-    current = index; step = 0;
+    current = index; step = 0; busy = false;
     var slide = slides[index], data = DECK.slides[index], wait = 0;
     slide.classList.add('on');
     stage.appendChild(slide);
@@ -204,16 +210,24 @@
     label();
   }
 
+  function finishNow() {
+    stop(); busy = false;
+    var data = DECK.slides[current];
+    slides[current].classList.add('on');
+    prepare(slides[current], data);
+    step = 0;
+    while (step < data.steps.length) runStep(true);
+    label();
+  }
+
   function advance() {
-    if (step < DECK.slides[current].steps.length) {
-      timers.forEach(clearTimeout); timers = [];
-      chain(runStep(false));
-    } else show(current + 1, true);
+    if (busy || step < DECK.slides[current].steps.length) finishNow();
+    else show(current + 1, true);
   }
 
   function label() {
     var total = DECK.slides[current].steps.length;
-    $('label').textContent = (current + 1) + ' / ' + slides.length + (total && step < total ? '  •  tap' : '');
+    $('label').textContent = (current + 1) + ' / ' + slides.length + (busy ? '  •  playing' : '');
     $('progress').firstElementChild.style.width = ((current + 1) / slides.length * 100) + '%';
     $('prev').disabled = current === 0;
     $('next').disabled = current === slides.length - 1 && step >= total;
@@ -277,10 +291,14 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'ArrowRight') advance(); if (e.key === 'ArrowLeft') show(current - 1, false); });
 
   window.deck = { show: show, advance: advance, grid: openGrid };
-  var ready = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
-  ready.then(function () {
-    slides.forEach(function (s) { s.classList.add('on'); fit(s); s.classList.remove('on'); });
+  var started = false;
+  function start() {
+    if (started) return; started = true;
+    slides.forEach(function (s) { try { s.classList.add('on'); fit(s); } catch (e) {} s.classList.remove('on'); });
     resize();
     show(0, true);
-  });
+  }
+  var ready = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+  Promise.race([ready, new Promise(function (r) { setTimeout(r, 700); })]).then(start, start);
+  setTimeout(start, 1200);
 })();

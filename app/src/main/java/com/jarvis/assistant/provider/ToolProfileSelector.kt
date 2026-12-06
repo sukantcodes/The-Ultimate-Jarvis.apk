@@ -25,6 +25,7 @@ object ToolProfileSelector {
         "documents",
         "server",
         "creation_skills",
+        "lifetime_skills",
         "web",
         "tasks"
     )
