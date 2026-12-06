@@ -40,14 +40,14 @@ class DocumentEditingTest {
     }
 
     @Test fun designedWorkbookHasOverviewTotalsWithCachedValuesAndCharts() {
-        val md = "# Sales\n\n| Region | Revenue | Units |\n|---|---|---|\n| North | 1200 | 10 |\n| South | 800 | 7 |\n| East | 950 | 9 |\n"
+        val md = "=== Sales\nRegion,Revenue,Units\nNorth,1200,10\nSouth,800,7\nEast,950,9"
         val bytes = gen.create("sales.xlsx", md).bytes
         val entries = HashMap<String, String>()
         ZipInputStream(bytes.inputStream()).use { z ->
             while (true) { val e = z.nextEntry ?: break; entries[e.name] = z.readBytes().toString(Charsets.UTF_8) }
         }
         assertNotNull(entries["xl/workbook.xml"])
-        assertTrue(entries.keys.any { it.startsWith("xl/charts/chart") })
+        assertTrue("parts: ${entries.keys}", entries.keys.any { it.startsWith("xl/charts/chart") })
         val sheets = entries.keys.filter { it.startsWith("xl/worksheets/sheet") }
         assertTrue(sheets.size >= 2)
         // Every formula has a cached value so previews that do not calculate still show totals.

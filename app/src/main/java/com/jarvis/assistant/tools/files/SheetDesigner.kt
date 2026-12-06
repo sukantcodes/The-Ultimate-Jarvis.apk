@@ -259,6 +259,8 @@ internal object SheetDesigner {
         val rows = sheet.rows
         val data = rows.drop(1)
         if (data.size < 3 || built.sums.isEmpty() || rows[0].isEmpty()) return null
+        // A sheet that already holds formulas is a model the person built, not a list to summarise; keep it first.
+        if (data.any { row -> row.any { it.trim().startsWith("=") } }) return null
         val ref = quote(sheet.name)
         val last = rows.size
         fun values(c: Int): List<Double> {
