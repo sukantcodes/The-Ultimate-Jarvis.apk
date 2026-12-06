@@ -200,7 +200,7 @@ class CloudflareFluxStore(
 
     fun snapshot(): FluxSnapshotConfig {
         val tok = getApiToken()
-        val supaJwt = runCatching { com.jarvis.assistant.auth.AuthManager.accessToken().orEmpty() }.getOrDefault("")
+        val supaJwt = runCatching { com.jarvis.assistant.auth.AuthManager.session.value?.accessToken.orEmpty() }.getOrDefault("")
         val supaAnon = com.jarvis.assistant.BuildConfig.SUPABASE_PUBLISHABLE_KEY
         return FluxSnapshotConfig(
             accountId = getAccountId(),

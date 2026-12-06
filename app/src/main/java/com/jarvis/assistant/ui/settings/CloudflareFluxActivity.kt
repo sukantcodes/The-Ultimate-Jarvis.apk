@@ -100,10 +100,7 @@ class CloudflareFluxActivity : SettingsScreenActivity() {
             setPadding(dp(16f), dp(14f), dp(20f), dp(10f))
         }
         val backGlass = LiquidGlassLayout(this).apply {
-            cornerRadiusDp = 24f
-            bezelDp = 22f
-            refractionDp = 16f
-            veilAlpha = 0.08f
+            com.jarvis.assistant.ui.glass.LiquidGlass.apply(this, 24f, accent)
         }
         val btnBack = ImageButton(this).apply {
             setImageResource(R.drawable.ic_back)
@@ -389,8 +386,6 @@ class CloudflareFluxActivity : SettingsScreenActivity() {
             }
         }
     }
-
-    private fun FluxSnapshotConfig.isVaultAvailableCheck(): Boolean = store.isVaultAvailable
 
     private fun showModelPicker() {
         val models = CloudflareFluxCatalog.MODELS

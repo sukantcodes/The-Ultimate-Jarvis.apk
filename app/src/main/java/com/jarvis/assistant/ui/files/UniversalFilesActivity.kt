@@ -432,7 +432,7 @@ class UniversalFilesActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
-            minHeight = dp(56f)
+            minimumHeight = dp(56f)
             background = ThemeManager.createDynamicCardDrawable(
                 ColorUtils.setAlphaComponent(accent, 65), colors.cardBg, 14f, 1f, this@UniversalFilesActivity
             )

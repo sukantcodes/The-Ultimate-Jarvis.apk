@@ -214,11 +214,12 @@ class ProviderChatEngine(
                     val aiRefiner: (suspend (String, String) -> String?)? = if (resolved is ChatResolution.Ready) {
                         val prov = resolved.provider
                         val cl = ChatClientFactory.create(prov.protocol, transport)
-                        suspend { s, u ->
+                        val ref: suspend (String, String) -> String? = { s, u ->
                             runCatching {
                                 cl.complete(ChatRequest(prov, s, listOf(ChatMessage(ChatRole.USER, u)), thinking = Thinking.LOW)).text
                             }.getOrNull()
                         }
+                        ref
                     } else null
                     val engineered = PromptEngineer.engineer(displayText, history, isImageIntent, aiRefiner)
                     val summary = buildString {

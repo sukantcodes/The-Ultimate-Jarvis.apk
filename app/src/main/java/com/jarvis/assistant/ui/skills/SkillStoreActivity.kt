@@ -392,7 +392,7 @@ class SkillStoreActivity : AppCompatActivity() {
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    minHeight = dp(52)
+                    minimumHeight = dp(52)
                 }
                 val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                 col.addView(text("${ls.name} (${ls.kind.label})", 14f, primary = true, bold = true))
@@ -670,7 +670,7 @@ class SkillStoreActivity : AppCompatActivity() {
         }
         lifecycleScope.launch {
             val saved = withContext(Dispatchers.IO) {
-                lifetime.install(SkillKind.COMMAND_STYLE, parsed.name, parsed.description, parsed.body, "local://import")
+                lifetime.install(SkillKind.OTHER, parsed.name, parsed.description, parsed.body, "local://import")
             }
             parsed.grantedScopes.forEach { s ->
                 runCatching { SkillPermissionScope.valueOf(s) }.getOrNull()?.let { sc ->
@@ -786,7 +786,7 @@ class SkillStoreActivity : AppCompatActivity() {
                     val parsed = withContext(Dispatchers.IO) { SkillParser.parse(raw) }
                     val name = parsed?.name ?: "Custom Skill"
                     val desc = parsed?.description ?: "User custom skill"
-                    val sk = withContext(Dispatchers.IO) { lifetime.install(SkillKind.COMMAND_STYLE, name, desc, parsed?.body ?: raw, "") }
+                    val sk = withContext(Dispatchers.IO) { lifetime.install(SkillKind.OTHER, name, desc, parsed?.body ?: raw, "") }
                     Toast.makeText(this@SkillStoreActivity, "Installed ${sk.name}", Toast.LENGTH_SHORT).show()
                     render()
                 }
@@ -798,7 +798,7 @@ class SkillStoreActivity : AppCompatActivity() {
         if (loading) return
         loading = true
         lifecycleScope.launch {
-            val res = withContext(Dispatchers.IO) { store.fetchCatalog() }
+            val res = withContext(Dispatchers.IO) { runCatching { store.fetchCatalog() } }
             loading = false
             res.fold(
                 onSuccess = { catalog = it; catalogStatus = "${it.size} store skills"; render() },
