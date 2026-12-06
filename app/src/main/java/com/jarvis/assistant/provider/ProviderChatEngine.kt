@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -72,7 +73,9 @@ data class LiveWorkProgress(
     val isWorking: Boolean,
     val percent: Int,
     val actionText: String = "",
-    val target: String = ""
+    val target: String = "",
+    val taskTitle: String = "",
+    val failed: Boolean = false
 )
 
 /**
@@ -109,7 +112,9 @@ class ProviderChatEngine(
         answerText: String,
         toolArtifacts: List<com.jarvis.assistant.tools.ToolArtifact>,
         workspaceSnapshotBefore: Map<String, Long>?
-    ) -> Unit)? = null
+    ) -> Unit)? = null,
+    /** Optional listener notified whenever live build progress updates or finishes (for notifications/HUD). */
+    private val onWorkProgress: ((LiveWorkProgress) -> Unit)? = null
 ) {
     /** Short live status lines while tools run ("Using web_search…"). */
     private val _activity = MutableSharedFlow<String>(extraBufferCapacity = 32)
@@ -117,6 +122,11 @@ class ProviderChatEngine(
 
     private val _workProgress = MutableStateFlow(LiveWorkProgress(isWorking = false, percent = 0))
     val workProgress: StateFlow<LiveWorkProgress> = _workProgress.asStateFlow()
+
+    private fun publishProgress(progress: LiveWorkProgress) {
+        _workProgress.value = progress
+        runCatching { onWorkProgress?.invoke(progress) }
+    }
 
     /** Plain-language notices such as "Switched to key 'Backup' because 'Main' hit its limit." Shown by ChatBox. */
     private val _keyNotices = MutableSharedFlow<String>(extraBufferCapacity = 16)
@@ -131,7 +141,8 @@ class ProviderChatEngine(
         val sendText: String,
         val attachments: List<ChatAttachment>,
         val attachmentRef: AttachmentRef?,
-        val mode: ChatWorkMode?
+        val mode: ChatWorkMode?,
+        val analysis: TaskAnalysis? = null
     )
     private val _timeChoice = MutableStateFlow<TimeChoice?>(null)
     val timeChoice: StateFlow<TimeChoice?> = _timeChoice.asStateFlow()
@@ -147,8 +158,71 @@ class ProviderChatEngine(
         return com.jarvis.assistant.util.MultilingualCommandHelper.parseQualityAndTime(text).second == null
     }
 
-    fun askTime(display: String, sendText: String = display, attachments: List<ChatAttachment> = emptyList(), attachmentRef: AttachmentRef? = null, mode: ChatWorkMode? = null) {
-        _timeChoice.value = TimeChoice(display, sendText, attachments, attachmentRef, mode)
+    fun askTime(
+        display: String,
+        sendText: String = display,
+        attachments: List<ChatAttachment> = emptyList(),
+        attachmentRef: AttachmentRef? = null,
+        mode: ChatWorkMode? = null,
+        analysis: TaskAnalysis? = null
+    ) {
+        val resolvedAnalysis = analysis ?: TaskTimeEstimator.analyze(display, mode ?: ChatWorkMode.DEVELOP)
+        _timeChoice.value = TimeChoice(display, sendText, attachments, attachmentRef, mode, resolvedAnalysis)
+    }
+
+    /**
+     * Analyses the request, elaborates brief creation prompts into an intelligent specification via [PromptEngineer],
+     * and publishes a [TimeChoice] with [TaskAnalysis.recommendedMinutes] marked.
+     */
+    suspend fun prepareTimeChoice(
+        display: String,
+        sendText: String = display,
+        attachments: List<ChatAttachment> = emptyList(),
+        attachmentRef: AttachmentRef? = null,
+        mode: ChatWorkMode? = null
+    ): TaskAnalysis {
+        val effectiveMode = mode ?: modeProvider?.invoke() ?: ChatWorkMode.DEVELOP
+        val baseAnalysis = TaskTimeEstimator.analyze(display, effectiveMode)
+        var effectiveSend = sendText
+        var elaborated = false
+
+        if (display == sendText && PromptEngineer.shouldActivate(display, emptyList())) {
+            val history = store.completedTurns()
+            val resolved = resolveEffectiveChat(WorkCategory.TASK_PLANNING, allowDefaultFallback = true)
+            val aiRefiner: (suspend (String, String) -> String?)? = if (resolved is ChatResolution.Ready) {
+                val prov = resolved.provider
+                val cl = ChatClientFactory.create(prov.protocol, transport)
+                val ref: suspend (String, String) -> String? = { s, u ->
+                    runCatching {
+                        withTimeoutOrNull(18_000L) {
+                            cl.complete(ChatRequest(prov, s, listOf(ChatMessage(ChatRole.USER, u)), thinking = Thinking.LOW)).text
+                        }
+                    }.getOrNull()
+                }
+                ref
+            } else null
+            val spec = runCatching {
+                PromptEngineer.engineer(display, history, isImageIntent = false, aiRefine = aiRefiner)
+            }.getOrNull()
+            if (spec != null && spec.enhancedPrompt.isNotBlank()) {
+                effectiveSend = buildString {
+                    append(spec.enhancedPrompt)
+                    append("\n\nOriginal User Request: ").append(display.trim())
+                }
+                elaborated = true
+            }
+        }
+
+        val finalAnalysis = baseAnalysis.copy(promptWasElaborated = elaborated)
+        askTime(display, effectiveSend, attachments, attachmentRef, mode, finalAnalysis)
+        return finalAnalysis
+    }
+
+    /** Programmatically picks a time budget (e.g. from Voice) for any pending [TimeChoice]. */
+    fun selectPendingTime(minutes: Int? = null): Pair<SendOutcome, Int>? {
+        val pending = _timeChoice.value ?: return null
+        val chosen = (minutes ?: pending.analysis?.recommendedMinutes ?: 10).coerceIn(5, 60)
+        return sendWithTime(pending, chosen) to chosen
     }
 
     fun cancelTimeChoice() { _timeChoice.value = null }
@@ -216,7 +290,7 @@ class ProviderChatEngine(
                         val cl = ChatClientFactory.create(prov.protocol, transport)
                         val ref: suspend (String, String) -> String? = { s, u ->
                             runCatching {
-                                cl.complete(ChatRequest(prov, s, listOf(ChatMessage(ChatRole.USER, u)), thinking = Thinking.LOW)).text
+                                cl.complete(ChatRequest(prov, s, listOf(ChatMessage(ChatRole.USER, u)), thinking = Thinking.MEDIUM)).text
                             }.getOrNull()
                         }
                         ref
@@ -363,7 +437,7 @@ class ProviderChatEngine(
     /** Stops the answer in progress. What already arrived is kept. */
     fun cancel() {
         job?.cancel()
-        _workProgress.value = LiveWorkProgress(isWorking = false, percent = 0)
+        publishProgress(LiveWorkProgress(isWorking = false, percent = 0, actionText = "Stopped"))
     }
 
     /** False only when the active custom model is known not to accept PDF files, so ChatBox must read them another way. */
@@ -535,8 +609,23 @@ class ProviderChatEngine(
                                 } else {
                                     OpenAiToolLoop(transport, backend, maxToolCalls = taskProfile.maxToolCalls)
                                 }
-                                val lastProgressAt = AtomicLong(System.currentTimeMillis())
+                                val taskStartedMs = System.currentTimeMillis()
+                                val taskTitle = text.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(64).orEmpty().ifBlank { "JARVIS Task" }
+                                val budgetMs = budgetMin?.let { it * 60_000L }
+                                if (budgetMin != null && budgetMs != null) {
+                                    loop.startedAtMs = taskStartedMs
+                                    loop.budgetMinutes = budgetMin
+                                    loop.deadlineMs = taskStartedMs + ((budgetMs * 0.88).toLong().coerceAtLeast(budgetMs - 20_000L))
+                                }
+                                val lastProgressAt = AtomicLong(taskStartedMs)
                                 val softStopReason = AtomicReference<String?>(null)
+                                publishProgress(LiveWorkProgress(
+                                    isWorking = true,
+                                    percent = 8,
+                                    actionText = "Planning",
+                                    target = taskTitle,
+                                    taskTitle = taskTitle
+                                ))
                                 loop.onUsage = { used ->
                                     lastProgressAt.set(System.currentTimeMillis())
                                     usageRecorded = true
@@ -560,7 +649,8 @@ class ProviderChatEngine(
                                                 _activity.tryEmit(line)
                                             },
                                             onStep = { step ->
-                                                lastProgressAt.set(System.currentTimeMillis())
+                                                val nowMs = System.currentTimeMillis()
+                                                lastProgressAt.set(nowMs)
                                                 if (!step.isWriting) {
                                                     // Counted as each tool finishes, so a later error never replays work already done.
                                                     toolsRan++
@@ -573,17 +663,22 @@ class ProviderChatEngine(
                                                 turnWork.onStep(id, step)
                                                 val denom = 140
                                                 val basePct = 15 + ((step.round * 78) / denom) + (if (executedBlocks.isEmpty()) 5 else 10)
+                                                val timePct = if (budgetMs != null && budgetMs > 0L) {
+                                                    (((nowMs - taskStartedMs) * 88L) / budgetMs).toInt().coerceIn(8, 92)
+                                                } else 0
                                                 // The bar only ever moves forward.
                                                 val nextPct = maxOf(
                                                     (if (!step.isWriting) basePct + 4 else basePct).coerceIn(10, 96),
+                                                    timePct,
                                                     _workProgress.value.takeIf { it.isWorking }?.percent ?: 0
                                                 )
-                                                _workProgress.value = LiveWorkProgress(
+                                                publishProgress(LiveWorkProgress(
                                                     isWorking = true,
                                                     percent = nextPct,
                                                     actionText = step.toolName,
-                                                    target = step.target
-                                                )
+                                                    target = step.target,
+                                                    taskTitle = taskTitle
+                                                ))
                                                 turnWork.setProgress(id, nextPct)
                                                 if (!step.failed && step.codeOrOutput.isNotBlank() && (step.toolName in STREAM_CODE_BLOCK_TOOLS)) {
                                                     val fence = "```${step.language}:${step.target}\n${step.codeOrOutput}\n```"
@@ -602,13 +697,14 @@ class ProviderChatEngine(
                                         )
                                     }
                                     val watchdog = launch {
-                                        val started = System.currentTimeMillis()
+                                        val started = taskStartedMs
+                                        val effectiveTimeoutMs = if (budgetMs != null) maxOf(taskProfile.timeoutMs, budgetMs + 120_000L) else taskProfile.timeoutMs
                                         while (isActive && runTask.isActive) {
                                             delay(2_000L)
                                             val now = System.currentTimeMillis()
                                             val reason = when {
-                                                now - started > taskProfile.timeoutMs ->
-                                                    "I reached the ${taskProfile.timeoutMs / 60_000L}-minute time budget for this task and paused safely so progress is kept."
+                                                now - started > effectiveTimeoutMs ->
+                                                    "Reached final completion grace limit after ${effectiveTimeoutMs / 60_000L} minutes."
                                                 now - lastProgressAt.get() > taskProfile.stallMs ->
                                                     "${active.name} stopped responding for ${taskProfile.stallMs / 1000L} seconds, so I paused execution safely."
                                                 else -> null
@@ -669,8 +765,11 @@ class ProviderChatEngine(
 
                                 openFinishedDocument(collectedToolArtifacts)
                                 lease?.let { pool?.reportSuccess(it.keyId) }
-                                _workProgress.value = if (effectiveStop == null) LiveWorkProgress(isWorking = false, percent = 100, actionText = "Done")
-                                else LiveWorkProgress(isWorking = false, percent = 0, actionText = "Paused")
+                                val titleDone = text.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(64).orEmpty().ifBlank { "JARVIS Task" }
+                                publishProgress(
+                                    if (effectiveStop == null) LiveWorkProgress(isWorking = false, percent = 100, actionText = "Done", target = collectedToolArtifacts.firstOrNull()?.name ?: "", taskTitle = titleDone)
+                                    else LiveWorkProgress(isWorking = false, percent = 0, actionText = "Paused", taskTitle = titleDone)
+                                )
                                 if (effectiveStop == null) journal?.finished(id)
                                 break
                             } catch (e: ProviderException) {
@@ -785,7 +884,8 @@ class ProviderChatEngine(
                             }
                             openFinishedDocument(collectedToolArtifacts)
                             lease?.let { pool?.reportSuccess(it.keyId) }
-                            _workProgress.value = LiveWorkProgress(isWorking = false, percent = 100, actionText = "Done")
+                            val titleDone = text.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(64).orEmpty().ifBlank { "JARVIS Task" }
+                            publishProgress(LiveWorkProgress(isWorking = false, percent = 100, actionText = "Done", target = collectedToolArtifacts.firstOrNull()?.name ?: "", taskTitle = titleDone))
                             journal?.finished(id)
                             break
                         }
@@ -817,13 +917,18 @@ class ProviderChatEngine(
                 if (pausedEarly) build.stopped() else build.done()
                 turnWork.finish(id, failed = false, interrupted = pausedEarly)
                 _state.value = EngineState.Idle
-                _workProgress.value = LiveWorkProgress(isWorking = false, percent = 0)
+                if (pausedEarly) {
+                    publishProgress(LiveWorkProgress(isWorking = false, percent = 0, actionText = "Paused"))
+                } else if (_workProgress.value.isWorking) {
+                    val titleDone = text.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(64).orEmpty().ifBlank { "JARVIS Task" }
+                    publishProgress(LiveWorkProgress(isWorking = false, percent = 100, actionText = "Done", taskTitle = titleDone))
+                }
             } catch (e: CancellationException) {
                 build.stopped()
                 journal?.recordBlocks(id, executedBlocks)
                 journal?.interrupted(id, "The work was stopped.")
                 turnWork.finish(id, failed = false, interrupted = true)
-                _workProgress.value = LiveWorkProgress(isWorking = false, percent = 0)
+                publishProgress(LiveWorkProgress(isWorking = false, percent = 0, actionText = "Stopped"))
                 settleUsage(partial.toString())
                 val kept = partial.toString().trim()
                 if (kept.isNotEmpty()) {
@@ -933,6 +1038,17 @@ class ProviderChatEngine(
         journal?.interrupted(id, error.message)
         build.failed(error.message)
         turnWork.finish(id, failed = true)
+        val title = store.userText(id)?.lineSequence()?.firstOrNull { it.isNotBlank() }?.trim()?.take(64).orEmpty()
+        publishProgress(
+            LiveWorkProgress(
+                isWorking = false,
+                percent = 0,
+                actionText = "Failed",
+                target = error.message.take(80),
+                taskTitle = title,
+                failed = true
+            )
+        )
         failedTurns.add(id)
         store.fail(id, partial, ERROR_PREFIX + error.message)
         _state.value = EngineState.Failed(id, error)

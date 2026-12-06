@@ -497,8 +497,14 @@ object OtaManager {
                 true
             }
             else -> {
+                val totalBytes = totalOf(status, target)
+                val note = noteFor(status)
                 val speed = meter.sample(status.bytes, SystemClock.elapsedRealtime())
-                _state.value = OtaState.Downloading(target, status.bytes, totalOf(status, target), speed, noteFor(status))
+                _state.value = OtaState.Downloading(target, status.bytes, totalBytes, speed, note)
+                if (!uiVisible && totalBytes > 0L) {
+                    val pct = ((status.bytes * 100L) / totalBytes).toInt().coerceIn(0, 99)
+                    OtaNotifier.downloading(app, target, pct, note)
+                }
                 false
             }
         }

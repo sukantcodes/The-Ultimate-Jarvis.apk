@@ -15,8 +15,31 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowInsetsControllerCompat
 import com.jarvis.assistant.JarvisApp
 import com.jarvis.assistant.R
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 
 object ThemeManager {
+
+    private val _themeChanges = MutableSharedFlow<Long>(replay = 0, extraBufferCapacity = 16)
+    val themeChanges: SharedFlow<Long> = _themeChanges.asSharedFlow()
+
+    private val VISUAL_SETTING_IDS = setOf(
+        "app_theme", "custom_theme_color", "custom_theme_color_2",
+        "crystal_background", "crystal_blur_enabled", "crystal_blur_strength", "crystal_dim",
+        "liquid_glass_enabled", "liquid_glass_strength", "app_font", "colored_text",
+        "settings_scene", "settings_icon_shape", "touch_glow", "liquid_touch_enabled",
+        "bubble_3d_enabled", "orb_animation", "orb_glow", "orb_size", "orb_speed", "orb_hue",
+        "ultron_orb_color_1", "ultron_orb_color_2", "ui_refresh_rate"
+    )
+
+    fun notifyThemeChanged() {
+        runCatching { _themeChanges.tryEmit(System.nanoTime()) }
+    }
+
+    fun notifyIfVisualSetting(settingId: String) {
+        if (settingId in VISUAL_SETTING_IDS) notifyThemeChanged()
+    }
 
     fun isLight(colorInt: Int): Boolean {
         val r = Color.red(colorInt) / 255.0

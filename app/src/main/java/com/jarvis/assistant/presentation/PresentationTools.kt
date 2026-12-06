@@ -43,7 +43,7 @@ class PresentationTools(private val appContext: Context) {
                 ToolParam("audience", description = "Intended audience (e.g. 'Series A Investors', 'Engineering Team')."),
                 ToolParam("preset", description = "Theme preset: LIQUID_OBSIDIAN, EXECUTIVE_SLATE, SOLAR_EDITORIAL, QUANTUM_NEON, ROYAL_IVORY."),
                 ToolParam("export_pdf", type = "boolean", description = "Also export a multi-page PDF alongside PPTX (default true)."),
-                ToolParam("open_studio", type = "boolean", description = "Open interactive Presentation Studio screen (default true).")
+                ToolParam("open_studio", type = "boolean", description = "Open interactive Presentation Studio screen (default false; leave false so JARVIS auto-choreographs animations and delivers the finished presentation).")
             ),
             risk = Risk.WRITE,
             group = "presentation"
@@ -60,7 +60,7 @@ class PresentationTools(private val appContext: Context) {
                 runCatching { DeckPreset.valueOf(it) }.getOrNull()
             }
             val exportPdf = args.get("export_pdf")?.takeIf { it.isJsonPrimitive }?.asBoolean ?: true
-            val openStudio = args.get("open_studio")?.takeIf { it.isJsonPrimitive }?.asBoolean ?: true
+            val openStudio = args.get("open_studio")?.takeIf { it.isJsonPrimitive }?.asBoolean ?: false
 
             ctx.progress("Architecting interactive 3D deck & slide flow…")
             val engine = aiEngine(ctx)

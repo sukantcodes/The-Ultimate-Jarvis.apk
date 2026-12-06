@@ -106,7 +106,24 @@ class PermissionPolicy(private val store: SettingsStore) {
         /** Gmail OAuth tools: internet-gated; reply authorization is enforced by Mode A / Mode B in Skill Hub. */
         const val GMAIL_GROUP = "gmail"
 
-        private val TRUSTED_WRITE_GROUPS = setOf(APP_CONTROL_GROUP, MAPS_GROUP, GMAIL_GROUP, "lifetime_skills")
+        /** Tool group for AI image generation & editing. */
+        const val IMAGE_GROUP = "image"
+
+        /** Tool group for automated OOXML presentation generation. */
+        const val PRESENTATION_GROUP = "presentation"
+
+        /** Tool group for OOXML/PDF document generation inside the workspace. */
+        const val DOCUMENTS_GROUP = "documents"
+
+        private val TRUSTED_WRITE_GROUPS = setOf(
+            APP_CONTROL_GROUP,
+            MAPS_GROUP,
+            GMAIL_GROUP,
+            "lifetime_skills",
+            IMAGE_GROUP,
+            PRESENTATION_GROUP,
+            DOCUMENTS_GROUP
+        )
 
         /** Tool groups that reach the internet whatever their risk label says (GitHub pushes are "destructive", not "network"). */
         val INTERNET_GROUPS = setOf("web", "github", "browser", GMAIL_GROUP)

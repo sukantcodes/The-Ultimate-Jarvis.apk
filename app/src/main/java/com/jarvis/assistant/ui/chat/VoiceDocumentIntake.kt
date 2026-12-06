@@ -51,7 +51,7 @@ object VoiceDocumentIntake {
         return withTimeoutOrNull(WAIT_MS) { wait.await() }.also { if (pending === wait) pending = null }
     }
 
-    class Sent(val outcome: SendOutcome?, val askedTime: Boolean, val name: String)
+    class Sent(val outcome: SendOutcome?, val askedTime: Boolean, val name: String, val recommendedMinutes: Int = 10)
 
     /** Sends [task] together with the chosen item to the ChatBox, the same way an attachment typed into the chat is sent. */
     suspend fun send(context: Context, uri: Uri, task: String): Sent {
@@ -79,8 +79,8 @@ object VoiceDocumentIntake {
         val attachments = if (pdfText != null) emptyList() else payload.attachments
         val ref = document.savedPath?.let { AttachmentRef(it, document.name, document.mimeType) }
         if (engine.shouldAskTime(display, ChatWorkMode.DEVELOP)) {
-            engine.askTime(display, sendText, attachments, ref, ChatWorkMode.DEVELOP)
-            return Sent(null, true, document.name)
+            val analysis = engine.prepareTimeChoice(display, sendText, attachments, ref, ChatWorkMode.DEVELOP)
+            return Sent(null, true, document.name, analysis.recommendedMinutes)
         }
         return Sent(engine.send(display, sendText, attachments, ref, mode = ChatWorkMode.DEVELOP), false, document.name)
     }

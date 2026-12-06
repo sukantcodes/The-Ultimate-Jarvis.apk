@@ -109,6 +109,9 @@ object ProviderRuntime {
                         toolArtifacts = toolArtifacts,
                         beforeSnapshot = beforeSnapshot
                     )
+                },
+                onWorkProgress = { prog ->
+                    com.jarvis.assistant.notifications.JarvisNotificationHub.onEngineProgress(appCtx, prog)
                 }
             ).also { engine = it }
         }

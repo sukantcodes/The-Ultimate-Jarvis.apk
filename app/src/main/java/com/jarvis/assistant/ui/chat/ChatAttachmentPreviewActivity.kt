@@ -6,10 +6,12 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.ImageDecoder
 import android.graphics.Typeface
 import android.graphics.pdf.PdfRenderer
 import android.media.MediaPlayer
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.text.SpannableStringBuilder
@@ -144,14 +146,7 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.tvPreviewSubtitle).text = mime.ifBlank { "LOCAL ATTACHMENT" }.uppercase()
 
         val file = try { File(path).canonicalFile } catch (_: Exception) { null }
-        val allowedRoots = listOf(
-            File(filesDir, "chat_attachments"),
-            File(filesDir, "artifacts"),
-            File(filesDir, "workspace")
-        ).mapNotNull { runCatching { it.canonicalFile }.getOrNull() }
-        val inAllowedRoot = file != null && allowedRoots.any { root ->
-            file.path.startsWith(root.path + File.separator)
-        }
+        val inAllowedRoot = file != null && isAllowedPreviewFile(this, file)
         if (file == null || !file.isFile || !inAllowedRoot ||
             file.length() > MAX_PREVIEW_FILE_BYTES
         ) {
@@ -162,8 +157,11 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
         previousButton.setOnClickListener { renderPdfPage(pdfPageIndex - 1) }
         nextButton.setOnClickListener { renderPdfPage(pdfPageIndex + 1) }
         val ext = file.extension.lowercase()
+        val svgContent = looksLikeSvgFile(file)
         when {
-            mime.startsWith("image/") && ext != "svg" || ext in listOf("png", "jpg", "jpeg", "webp", "gif", "bmp") ->
+            ext == "svg" || mime == "image/svg+xml" || svgContent ->
+                showHtmlOrSvgPreview(file, true)
+            mime.startsWith("image/") || ext in IMAGE_EXTENSIONS || looksLikeRasterImage(file) ->
                 showImage(file)
             mime.startsWith("video/") || ext in listOf("mp4", "m4v", "3gp", "webm", "mov") ->
                 showVideo(file)
@@ -171,8 +169,8 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
                 showAudio(file)
             mime == "application/pdf" || ext == "pdf" ->
                 openPdf(file)
-            ext in listOf("html", "htm", "svg") ->
-                showHtmlOrSvgPreview(file, ext == "svg")
+            ext in listOf("html", "htm") ->
+                showHtmlOrSvgPreview(file, false)
             ext in listOf("glb", "gltf") ->
                 show3DModelReport(file)
             ext in listOf("xlsx", "xls") ->
@@ -192,20 +190,7 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
     }
 
     private fun showImage(file: File) {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.absolutePath, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-            showMessage("JARVIS couldn't decode this image.")
-            return
-        }
-        var sample = 1
-        while (bounds.outWidth / sample > MAX_RENDER_WIDTH * 2 ||
-            bounds.outHeight / sample > MAX_RENDER_WIDTH * 2
-        ) sample *= 2
-        val bitmap = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply {
-            inSampleSize = sample
-            inPreferredConfig = Bitmap.Config.ARGB_8888
-        })
+        val bitmap = decodePreviewBitmap(file)
         if (bitmap == null) {
             showMessage("This image format isn't supported by the device image decoder.")
             return
@@ -218,6 +203,65 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
     }
+
+    private fun decodePreviewBitmap(file: File): Bitmap? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val decoded = runCatching {
+                val src = ImageDecoder.createSource(file)
+                ImageDecoder.decodeBitmap(src) { decoder, info, _ ->
+                    val w = info.size.width
+                    val h = info.size.height
+                    var sample = 1
+                    while (w / sample > MAX_RENDER_WIDTH * 2 || h / sample > MAX_RENDER_WIDTH * 2) {
+                        sample *= 2
+                    }
+                    if (sample > 1) decoder.setTargetSampleSize(sample)
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                }
+            }.getOrNull()
+            if (decoded != null) return decoded
+        }
+
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+            var sample = 1
+            while (bounds.outWidth / sample > MAX_RENDER_WIDTH * 2 ||
+                bounds.outHeight / sample > MAX_RENDER_WIDTH * 2
+            ) sample *= 2
+            val bmp = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            })
+            if (bmp != null) return bmp
+        }
+        return null
+    }
+
+    private fun looksLikeSvgFile(file: File): Boolean = runCatching {
+        file.inputStream().use { input ->
+            val buf = ByteArray(256)
+            val n = input.read(buf)
+            if (n <= 0) return false
+            val head = String(buf, 0, n, Charsets.UTF_8).trimStart().lowercase()
+            head.startsWith("<svg") || (head.startsWith("<?xml") && "<svg" in head)
+        }
+    }.getOrDefault(false)
+
+    private fun looksLikeRasterImage(file: File): Boolean = runCatching {
+        file.inputStream().use { input ->
+            val b = ByteArray(16)
+            val n = input.read(b)
+            if (n < 4) return false
+            val isPng = n >= 8 && b[0] == 0x89.toByte() && b[1] == 0x50.toByte() && b[2] == 0x4E.toByte() && b[3] == 0x47.toByte()
+            val isJpg = b[0] == 0xFF.toByte() && b[1] == 0xD8.toByte() && b[2] == 0xFF.toByte()
+            val isGif = String(b, 0, 3, Charsets.US_ASCII) == "GIF"
+            val isBmp = b[0] == 0x42.toByte() && b[1] == 0x4D.toByte()
+            val isWebp = n >= 12 && String(b, 0, 4, Charsets.US_ASCII) == "RIFF" && String(b, 8, 4, Charsets.US_ASCII) == "WEBP"
+            val isIsoBmff = n >= 12 && String(b, 4, 4, Charsets.US_ASCII) == "ftyp"
+            isPng || isJpg || isGif || isBmp || isWebp || isIsoBmff
+        }
+    }.getOrDefault(false)
 
     private fun showVideo(file: File) {
         val player = VideoView(this)
@@ -914,5 +958,26 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
         currentPdfBitmap?.recycle()
         currentPdfBitmap = null
         super.onDestroy()
+    }
+
+    companion object {
+        private val IMAGE_EXTENSIONS = setOf(
+            "png", "jpg", "jpeg", "webp", "gif", "bmp", "heic", "heif", "avif", "ico"
+        )
+
+        fun isAllowedPreviewFile(context: android.content.Context, file: File): Boolean {
+            val canonical = runCatching { file.canonicalFile }.getOrNull() ?: return false
+            val allowedRoots = listOf(
+                File(context.filesDir, "chat_attachments"),
+                File(context.filesDir, "artifacts"),
+                File(context.filesDir, "workspace"),
+                File(context.filesDir, "generated_images"),
+                File(context.filesDir, "found_images"),
+                context.cacheDir
+            ).mapNotNull { runCatching { it.canonicalFile }.getOrNull() }
+            return allowedRoots.any { root ->
+                canonical.path == root.path || canonical.path.startsWith(root.path + File.separator)
+            }
+        }
     }
 }

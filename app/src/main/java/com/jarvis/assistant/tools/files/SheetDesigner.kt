@@ -97,28 +97,41 @@ internal object SheetDesigner {
     private fun styles(t: DocTheme): String {
         fun fill(c: String) = "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF$c\"/><bgColor indexed=\"64\"/></patternFill></fill>"
         fun font(color: String, bold: Boolean, size: Int = 11) = "<font>" + (if (bold) "<b/>" else "") + "<sz val=\"$size\"/><color rgb=\"FF$color\"/><name val=\"Calibri\"/></font>"
-        val fonts = listOf(font("212633", false), font("FFFFFF", true, 12), font(t.night, true), font("0B6B45", true), font("8A5A00", true), font("A11226", true),
-            font("FFFFFF", true, 22), font(t.soft, false, 11), font("5B6378", true, 10), font(t.accent, true, 22))
+        val fonts = listOf(font("1F2430", false), font("FFFFFF", true, 11), font(t.night, true, 11), font("0B6B45", true, 10), font("8A5A00", true, 10), font("A11226", true, 10),
+            font("FFFFFF", true, 20), font(t.soft, false, 11), font("4B5565", true, 10), font(t.night, true, 20))
         val fills = listOf("<fill><patternFill patternType=\"none\"/></fill>", "<fill><patternFill patternType=\"gray125\"/></fill>",
             fill(t.night), fill("FFFFFF"), fill(t.tint), fill(t.soft), fill("DDF6E9"), fill("FFF0CC"), fill("FDE0E3"))
-        fun side(n: String) = "<$n style=\"thin\"><color rgb=\"FF${t.line}\"/></$n>"
+        fun side(n: String, color: String = t.line) = "<$n style=\"thin\"><color rgb=\"FF$color\"/></$n>"
         val borders = "<borders count=\"3\"><border/><border>${side("left")}${side("right")}${side("top")}${side("bottom")}</border>" +
-            "<border>${side("left")}${side("right")}<top style=\"medium\"><color rgb=\"FF${t.accent}\"/></top><bottom style=\"medium\"><color rgb=\"FF${t.accent}\"/></bottom></border></borders>"
-        fun xf(font: Int, fill: Int, border: Int, format: Int, align: String = "", wrap: Boolean = true) =
+            "<border>${side("left")}${side("right")}<top style=\"thin\"><color rgb=\"FF${t.accent}\"/></top><bottom style=\"double\"><color rgb=\"FF${t.night}\"/></bottom></border></borders>"
+        fun xf(font: Int, fill: Int, border: Int, format: Int, align: String = "", wrap: Boolean = true, indent: Int = 0) =
             "<xf numFmtId=\"$format\" fontId=\"$font\" fillId=\"$fill\" borderId=\"$border\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" applyAlignment=\"1\">" +
-                "<alignment vertical=\"center\"" + (if (align.isEmpty()) "" else " horizontal=\"$align\"") + (if (wrap) " wrapText=\"1\"" else "") + "/></xf>"
+                "<alignment vertical=\"center\"" +
+                (if (align.isEmpty()) "" else " horizontal=\"$align\"") +
+                (if (indent > 0) " indent=\"$indent\"" else "") +
+                (if (wrap) " wrapText=\"1\"" else "") +
+                "/></xf>"
         val xfs = ArrayList<String>()
         xfs += "<xf/>"
-        xfs += xf(1, 2, 1, 0, "center")
-        for (band in listOf(3, 4)) { xfs += xf(0, band, 1, 0); xfs += xf(0, band, 1, 3, wrap = false); xfs += xf(0, band, 1, 4, wrap = false); xfs += xf(0, band, 1, 10, wrap = false) }
-        xfs += xf(2, 5, 2, 0); xfs += xf(2, 5, 2, 3, wrap = false); xfs += xf(2, 5, 2, 4, wrap = false)
-        xfs += xf(3, 6, 1, 0, "center"); xfs += xf(4, 7, 1, 0, "center"); xfs += xf(5, 8, 1, 0, "center")
-        for (band in listOf(3, 4)) for (i in SYMBOLS.indices) xfs += xf(0, band, 1, 164 + i, wrap = false)
+        xfs += xf(1, 2, 1, 0, "center", wrap = true)
+        for (band in listOf(3, 4)) {
+            xfs += xf(0, band, 1, 0, "left", wrap = true, indent = 1)
+            xfs += xf(0, band, 1, 3, "right", wrap = false)
+            xfs += xf(0, band, 1, 4, "right", wrap = false)
+            xfs += xf(0, band, 1, 10, "right", wrap = false)
+        }
+        xfs += xf(2, 5, 2, 0, "left", wrap = true, indent = 1)
+        xfs += xf(2, 5, 2, 3, "right", wrap = false)
+        xfs += xf(2, 5, 2, 4, "right", wrap = false)
+        xfs += xf(3, 6, 1, 0, "center", wrap = true)
+        xfs += xf(4, 7, 1, 0, "center", wrap = true)
+        xfs += xf(5, 8, 1, 0, "center", wrap = true)
+        for (band in listOf(3, 4)) for (i in SYMBOLS.indices) xfs += xf(0, band, 1, 164 + i, "right", wrap = false)
         for (band in listOf(3, 4)) xfs += xf(0, band, 1, 168, "center", wrap = false)
-        for (i in SYMBOLS.indices) xfs += xf(2, 5, 2, 164 + i, wrap = false)
-        xfs += xf(6, 2, 0, 0, "left", wrap = false).replace("<alignment ", "<alignment indent=\"1\" ")
-        xfs += xf(7, 2, 0, 0, "left", wrap = false).replace("<alignment ", "<alignment indent=\"1\" ")
-        xfs += xf(8, 4, 1, 0, "center")
+        for (i in SYMBOLS.indices) xfs += xf(2, 5, 2, 164 + i, "right", wrap = false)
+        xfs += xf(6, 2, 0, 0, "left", wrap = true, indent = 1)
+        xfs += xf(7, 2, 0, 0, "left", wrap = true, indent = 1)
+        xfs += xf(8, 4, 1, 0, "center", wrap = true)
         xfs += xf(9, 4, 1, 3, "center", wrap = false); xfs += xf(9, 4, 1, 4, "center", wrap = false)
         for (i in SYMBOLS.indices) xfs += xf(9, 4, 1, 164 + i, "center", wrap = false)
         val formats = SYMBOLS.mapIndexed { i, sym -> "<numFmt numFmtId=\"${164 + i}\" formatCode=\"&quot;$sym&quot;#,##0.00\"/>" }.joinToString("") +
@@ -147,16 +160,122 @@ internal object SheetDesigner {
 
     private class Built(val xml: String, val columns: List<Column>, val sums: List<Int>, val evaluated: Array<Array<SpreadsheetFormulaEvaluator.EvalResult>>)
 
+    private fun wrappedLineCount(text: String, colWidthChars: Int, bold: Boolean = false): Int {
+        if (text.isEmpty()) return 1
+        val capacity = ((colWidthChars - 2.5) * (if (bold) 0.78 else 0.88)).toInt().coerceAtLeast(8)
+        var total = 0
+        for (para in text.split('\n')) {
+            val trimmed = para.trimEnd()
+            if (trimmed.isEmpty()) { total += 1; continue }
+            var current = 0
+            for (word in trimmed.split(Regex("\\s+"))) {
+                if (word.isEmpty()) continue
+                if (word.length > capacity) {
+                    if (current > 0) { total++; current = 0 }
+                    val chunks = (word.length + capacity - 1) / capacity
+                    total += (chunks - 1).coerceAtLeast(0)
+                    current = word.length % capacity
+                    if (current == 0) current = capacity
+                } else if (current == 0) {
+                    current = word.length
+                } else if (current + 1 + word.length <= capacity) {
+                    current += 1 + word.length
+                } else {
+                    total++
+                    current = word.length
+                }
+            }
+            if (current > 0) total++
+        }
+        return total.coerceAtLeast(1)
+    }
+
+    private fun displayWidthForCell(rows: List<List<String>>, r: Int, c: Int, col: Column, evaluated: Array<Array<SpreadsheetFormulaEvaluator.EvalResult>>): Int {
+        val raw = rows.getOrNull(r)?.getOrNull(c).orEmpty()
+        if (r == 0) {
+            return (raw.trim().split('\n').maxOfOrNull { it.length } ?: 0) + 6
+        }
+        val t = raw.trim()
+        val sample = when {
+            t.startsWith("=") && t.length > 1 -> {
+                val ev = evaluated.getOrNull(r)?.getOrNull(c)
+                if (ev?.isNumeric == true && ev.value != null) {
+                    val formatted = String.format(java.util.Locale.US, "%,.2f", ev.value)
+                    if (col.symbol >= 0) "${SYMBOLS[col.symbol]}$formatted" else formatted
+                } else ev?.textValue.orEmpty().ifEmpty { t }
+            }
+            col.date && serial(t) != null -> "05 Dec 2026"
+            col.numeric -> {
+                val n = parseNum(t)
+                if (n != null) {
+                    val formatted = if (col.symbol >= 0) {
+                        "${SYMBOLS[col.symbol]}" + String.format(java.util.Locale.US, "%,.2f", n.value)
+                    } else if (col.whole && !numericYear(rows, c)) {
+                        String.format(java.util.Locale.US, "%,d", n.value.toLong())
+                    } else {
+                        String.format(java.util.Locale.US, "%,.2f", n.value)
+                    }
+                    formatted
+                } else t
+            }
+            else -> raw
+        }
+        val maxLine = sample.split('\n').maxOfOrNull { it.trimEnd().length } ?: 0
+        // Keep long narrative columns reasonable (up to 44 chars) so they wrap cleanly inside print/mobile pages
+        val limit = if (col.numeric || col.date) 32 else 44
+        return minOf(maxLine, limit) + if (col.numeric) 5 else 6
+    }
+
     private fun worksheet(t: DocTheme, sheet: Sheet, first: Boolean, marked: Boolean): Built {
         val rows = sheet.rows
         val cols = rows.maxOfOrNull { it.size } ?: 0
         val data = rows.drop(1)
         val evaluated = SpreadsheetFormulaEvaluator.evaluateAll(rows)
         val info = (0 until cols).map { analyse(rows, it, evaluated) }
+        val sums = (0 until cols).filter { info[it].numeric && it > 0 && !noTotal.containsMatchIn(rows.firstOrNull()?.getOrNull(it).orEmpty()) }
+        val hasTotal = data.size >= 2 && sums.isNotEmpty() && data.none { row ->
+            totalName.containsMatchIn(row.firstOrNull().orEmpty().trim()) || row.any { Regex("(?i)^=\\s*(sum|average|subtotal)\\(").containsMatchIn(it.trim()) } ||
+                row.firstOrNull().orEmpty().trim().lowercase() in setOf("net", "sum", "average", "avg", "balance")
+        }
+        val colWidths = IntArray(cols) { c ->
+            var maxW = 14
+            for (r in rows.indices) {
+                maxW = maxOf(maxW, displayWidthForCell(rows, r, c, info[c], evaluated))
+            }
+            if (hasTotal && c in sums) {
+                val sumVal = data.indices.sumOf { i ->
+                    val cell = data[i].getOrNull(c).orEmpty().trim()
+                    if (cell.startsWith("=")) evaluated.getOrNull(i + 1)?.getOrNull(c)?.value ?: 0.0 else parseNum(cell)?.value ?: 0.0
+                }
+                val fmt = (if (info[c].symbol >= 0) "${SYMBOLS[info[c].symbol]}" else "") +
+                    if (info[c].whole) String.format(java.util.Locale.US, "%,d", sumVal.toLong())
+                    else String.format(java.util.Locale.US, "%,.2f", sumVal)
+                maxW = maxOf(maxW, fmt.length + 5)
+            }
+            val cap = if (info[c].numeric || info[c].date) 34 else 48
+            maxW.coerceIn(14, cap)
+        }
+
         val xml = StringBuilder()
         fun text(ref: String, style: Int, v: String) = "<c r=\"$ref\" s=\"$style\" t=\"inlineStr\"><is><t xml:space=\"preserve\">${OfficeDesigner.esc(v)}</t></is></c>"
         rows.forEachIndexed { r, row ->
-            xml.append("<row r=\"${r + 1}\"").append(if (r == 0) " ht=\"28\" customHeight=\"1\"" else "").append(">")
+            var maxLines = 1
+            for (c in 0 until cols) {
+                val raw = row.getOrNull(c).orEmpty()
+                val col = info[c]
+                val wraps = r == 0 || (!col.numeric && !col.date && percent(raw.trim()) == null && !(raw.trim().startsWith("=") && raw.trim().length > 1))
+                if (wraps && raw.isNotEmpty()) {
+                    val lines = wrappedLineCount(raw, colWidths[c], bold = r == 0)
+                    if (lines > maxLines) maxLines = lines
+                }
+            }
+            val rowHt = if (r == 0) {
+                maxOf(30.0, maxLines * 15.5 + 14.0).coerceAtMost(96.0)
+            } else {
+                maxOf(22.0, maxLines * 15.0 + 9.0).coerceAtMost(240.0)
+            }
+            val htStr = String.format(java.util.Locale.US, "%.1f", rowHt)
+            xml.append("<row r=\"${r + 1}\" ht=\"$htStr\" customHeight=\"1\">")
             val tinted = r % 2 == 0
             val base = if (tinted) 6 else 2
             for (c in 0 until cols) {
@@ -192,15 +311,9 @@ internal object SheetDesigner {
             xml.append("</row>")
         }
         // A totals row for columns where adding up makes sense.
-        val sums = (0 until cols).filter { info[it].numeric && it > 0 && !noTotal.containsMatchIn(rows[0].getOrNull(it).orEmpty()) }
-        val hasTotal = data.size >= 2 && sums.isNotEmpty() && data.none { row ->
-            // The sheet already adds itself up.
-            totalName.containsMatchIn(row.firstOrNull().orEmpty().trim()) || row.any { Regex("(?i)^=\\s*(sum|average|subtotal)\\(").containsMatchIn(it.trim()) } ||
-                row.firstOrNull().orEmpty().trim().lowercase() in setOf("net", "sum", "average", "avg", "balance")
-        }
         if (hasTotal) {
             val r = rows.size + 1
-            xml.append("<row r=\"$r\" ht=\"22\" customHeight=\"1\">")
+            xml.append("<row r=\"$r\" ht=\"26\" customHeight=\"1\">")
             for (c in 0 until cols) {
                 val ref = colName(c) + r
                 if (c == 0) xml.append(text(ref, TOTAL_TEXT, "Total"))
@@ -218,11 +331,10 @@ internal object SheetDesigner {
         }
         if (marked) {
             val r = rows.size + if (hasTotal) 3 else 2
-            xml.append("<row r=\"$r\">").append(text("A$r", 0, JarvisMark.TEXT)).append("</row>")
+            xml.append("<row r=\"$r\" ht=\"20\" customHeight=\"1\">").append(text("A$r", 0, JarvisMark.TEXT)).append("</row>")
         }
         val widths = if (cols == 0) "" else "<cols>" + (0 until cols).joinToString("") { i ->
-            val w = (rows.maxOf { it.getOrNull(i)?.length ?: 0 } + 6).coerceIn(13, 48)
-            "<col min=\"${i + 1}\" max=\"${i + 1}\" width=\"$w\" customWidth=\"1\"/>"
+            "<col min=\"${i + 1}\" max=\"${i + 1}\" width=\"${colWidths[i]}\" customWidth=\"1\"/>"
         } + "</cols>"
         val filter = if (rows.size > 1 && cols > 0) "<autoFilter ref=\"A1:${colName(cols - 1)}${rows.size}\"/>" else ""
         var priority = 0
@@ -295,14 +407,14 @@ internal object SheetDesigner {
         cells.append("<row r=\"2\" ht=\"24\" customHeight=\"1\">").append("<c r=\"A2\" s=\"$SUBTITLE\" t=\"inlineStr\"><is><t>${OfficeDesigner.esc("${data.size} records across ${rows[0].size} columns")}</t></is></c>").append(fillRow(2, SUBTITLE, span)).append("</row>")
         merges += "A1:H1"; merges += "A2:H2"
         val width = span / cards.size
-        cells.append("<row r=\"4\" ht=\"24\" customHeight=\"1\">")
+        cells.append("<row r=\"4\" ht=\"30\" customHeight=\"1\">")
         cards.forEachIndexed { i, k ->
             val from = i * width
             cells.append("<c r=\"${colName(from)}4\" s=\"$KPI_LABEL\" t=\"inlineStr\"><is><t>${OfficeDesigner.esc(k.label)}</t></is></c>")
             for (x in from + 1 until from + width) cells.append("<c r=\"${colName(x)}4\" s=\"$KPI_LABEL\"/>")
             merges += "${colName(from)}4:${colName(from + width - 1)}4"
         }
-        cells.append("</row><row r=\"5\" ht=\"46\" customHeight=\"1\">")
+        cells.append("</row><row r=\"5\" ht=\"48\" customHeight=\"1\">")
         cards.forEachIndexed { i, k ->
             val from = i * width
             val cached = if (k.value == Math.floor(k.value)) k.value.toLong().toString() else k.value.toString()
@@ -323,10 +435,11 @@ internal object SheetDesigner {
                 if (half && i == 1) 4 else 0, 6, if (half && i == 0) 4 else span, 24
             )
         }
+        val ovColW = maxOf(19, ((cards.maxOfOrNull { it.label.length } ?: 16) + 6) / width.coerceAtLeast(1)).coerceAtMost(28)
         val rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
         val xml = OfficeDesigner.XML + "<worksheet xmlns=\"$S\" xmlns:r=\"$rel\"><sheetPr><tabColor rgb=\"FF${t.accent2}\"/><pageSetUpPr fitToPage=\"1\"/></sheetPr>" +
-            "<sheetViews><sheetView workbookViewId=\"0\" showGridLines=\"0\" tabSelected=\"1\"/></sheetViews><sheetFormatPr defaultRowHeight=\"19\"/>" +
-            "<cols><col min=\"1\" max=\"8\" width=\"17\" customWidth=\"1\"/></cols><sheetData>$cells</sheetData>" +
+            "<sheetViews><sheetView workbookViewId=\"0\" showGridLines=\"0\" tabSelected=\"1\"/></sheetViews><sheetFormatPr defaultRowHeight=\"22\"/>" +
+            "<cols><col min=\"1\" max=\"8\" width=\"$ovColW\" customWidth=\"1\"/></cols><sheetData>$cells</sheetData>" +
             "<mergeCells count=\"${merges.size}\">${merges.joinToString("") { "<mergeCell ref=\"$it\"/>" }}</mergeCells>" +
             "<pageMargins left=\"0.4\" right=\"0.4\" top=\"0.6\" bottom=\"0.6\" header=\"0.3\" footer=\"0.3\"/><pageSetup paperSize=\"9\" orientation=\"landscape\" fitToHeight=\"0\"/><drawing r:id=\"rId1\"/></worksheet>"
         return Overview(xml, SheetCharts.drawing(specs), specs.map { SheetCharts.chart(it, "212633", t.line) })

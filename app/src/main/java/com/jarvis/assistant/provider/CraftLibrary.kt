@@ -57,7 +57,8 @@ Pick a look with a first line 'theme: <name>' (midnight, emerald, sunset, ocean,
 Pictures: ![caption](image: precise search words) on its own line (2-5 in a long document or deck). Slides: bullets written 'value | label' become big number cards,
 2-4 short bullets become feature cards, a slide with a picture gets a split layout. Spreadsheets: start another sheet with a line '=== Sheet name', use real formulas
 such as =B2*C2, and a Status column (Done, Pending, Overdue) gets colour coded.
-Spreadsheets also get an Overview sheet with total cards and charts built for them; write amounts as numbers (₹1,200 and $45.50 are understood) and dates as 2026-12-05.
+Spreadsheets also get an Overview sheet with total cards and charts built for them; keep header names crisp (1-3 words), write amounts with currency symbols (₹1,200 or $45.50), dates as 2026-12-05, percentages as 18.5%, and real Excel formulas (=B2*C2, =SUM(D2:D9)) so every sheet renders print-ready with zero overlapping text.
+PRESENTATIONS: for PowerPoint/slides, call create_presentation (or create_document format=pptx) with open_studio=false so animated transitions and 5-second auto-advance slides are generated automatically without opening the editor popup.
 CHANGES: when the user asks to change, fix, improve or add something in a file that already exists, NEVER create it again. Call read_document (it shows the exact source text), then
 edit_document with only the pieces that change; the file keeps its name and look. When asked to find or fix mistakes, call review_document, fix every listed problem in one
 edit_document call, and call review_document again until it reports 0 problems. If the user attached data (a photo, PDF or file), build the document from that data exactly; never invent rows.

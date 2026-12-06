@@ -2766,7 +2766,8 @@ class JarvisConversationService : Service() {
                                     sent.askedTime -> {
                                         com.jarvis.assistant.util.ActivityLauncherHelper.startActivitySafely(applicationContext,
                                             Intent(applicationContext, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_CHAT))
-                                        speakAnnouncement("Got it, Sir. Please choose a time in the ChatBox and I will start.")
+                                        val recLabel = com.jarvis.assistant.ui.chat.TimeCardSheet.label(sent.recommendedMinutes)
+                                        speakAnnouncement("Got it, Sir. I analyzed your data and recommend $recLabel. Which time card would you like me to select?")
                                     }
                                     sent.outcome is com.jarvis.assistant.provider.SendOutcome.Started -> {
                                         ChatboxHandoffTracker.begin(applicationContext, (sent.outcome as com.jarvis.assistant.provider.SendOutcome.Started).providerLabel) {
@@ -2785,23 +2786,76 @@ class JarvisConversationService : Service() {
 
                     "send_to_chatbox" -> {
                         val task = args.optString("task", "").trim()
+                        val explicitMin = args.optInt("minutes", -1).takeIf { it > 0 }
+                            ?: com.jarvis.assistant.util.MultilingualCommandHelper.parseQualityAndTime(task).second
                         if (task.isBlank()) {
                             result.put("success", false)
                             result.put("message", "No task was given.")
                         } else {
-                            // One hand-off, never repeated: no retry, no improvement rounds, no second attempt.
                             val chatEngine = com.jarvis.assistant.provider.ProviderRuntime.chatEngine(applicationContext)
-                            if (chatEngine.shouldAskTime(task, com.jarvis.assistant.provider.ChatWorkMode.DEVELOP)) {
-                                chatEngine.askTime(task, mode = com.jarvis.assistant.provider.ChatWorkMode.DEVELOP)
+                            if (explicitMin == null && chatEngine.shouldAskTime(task, com.jarvis.assistant.provider.ChatWorkMode.DEVELOP)) {
+                                val analysis = chatEngine.prepareTimeChoice(task, mode = com.jarvis.assistant.provider.ChatWorkMode.DEVELOP)
+                                val recLabel = com.jarvis.assistant.ui.chat.TimeCardSheet.label(analysis.recommendedMinutes)
                                 try {
                                     startActivity(Intent(this@JarvisConversationService, MainActivity::class.java)
                                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                                         .putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_CHAT))
                                 } catch (_: Exception) { }
                                 result.put("success", true)
-                                result.put("message", "The ChatBox is now showing time cards from 5 minutes to 1 hour. Tell the user ONCE, in one short sentence in their language, to pick a time card and the work will start automatically. Do not send the task again.")
+                                result.put("awaiting_time_selection", true)
+                                result.put("recommended_minutes", analysis.recommendedMinutes)
+                                result.put("complexity_label", analysis.complexityLabel)
+                                result.put("message", "Prompt analyzed (${analysis.complexityLabel}) and Time Cards are now open. Recommended time: $recLabel (${analysis.rationale}). Tell the user the recommended time ($recLabel) and ask how long Jarvis should take (5, 10, 15, 20, 30, 45, or 60 min, or 'recommended'). When they answer, call select_time_budget immediately.")
                             } else {
-                            val sent = try { chatEngine.send(task, mode = com.jarvis.assistant.provider.ChatWorkMode.DEVELOP) } catch (e: Exception) { null }
+                                val sent = try {
+                                    if (explicitMin != null) {
+                                        chatEngine.prepareTimeChoice(task, mode = com.jarvis.assistant.provider.ChatWorkMode.DEVELOP)
+                                        chatEngine.selectPendingTime(explicitMin)?.first
+                                            ?: chatEngine.send(task, mode = com.jarvis.assistant.provider.ChatWorkMode.DEVELOP)
+                                    } else {
+                                        chatEngine.send(task, mode = com.jarvis.assistant.provider.ChatWorkMode.DEVELOP)
+                                    }
+                                } catch (e: Exception) { null }
+                                when (sent) {
+                                    is com.jarvis.assistant.provider.SendOutcome.Started -> {
+                                        val spokenLanguage = com.jarvis.assistant.util.MultilingualCommandHelper.resolveLanguage(applicationContext, currentTurnUserText.toString())
+                                        ChatboxHandoffTracker.begin(applicationContext, sent.providerLabel) {
+                                            speakAnnouncement(ChatboxHandoffTracker.completionLine(spokenLanguage))
+                                        }
+                                        result.put("success", true)
+                                        result.put("message", "The elaborated task was started in ChatBox on ${sent.providerLabel}" + (explicitMin?.let { " with a strict ${it}-minute budget" } ?: "") + ". Tell the user ONCE in one short sentence that Jarvis is building it now and will deliver the finished output on time.")
+                                    }
+                                    com.jarvis.assistant.provider.SendOutcome.Busy -> {
+                                        result.put("success", false)
+                                        result.put("message", "The ChatBox model is still working on the previous task. Tell the user briefly.")
+                                    }
+                                    is com.jarvis.assistant.provider.SendOutcome.Blocked -> {
+                                        result.put("success", false)
+                                        result.put("message", "The custom model cannot answer right now: ${sent.reason}")
+                                    }
+                                    else -> {
+                                        result.put("success", false)
+                                        result.put("message", "No AI provider or Gemini key is configured for ChatBox. Ask the user to add one in Settings.")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    "select_time_budget" -> {
+                        val requestedMin = args.optInt("minutes", -1).takeIf { it > 0 }
+                        val useRec = args.optBoolean("use_recommended", false)
+                        val chatEngine = com.jarvis.assistant.provider.ProviderRuntime.chatEngine(applicationContext)
+                        val picked = chatEngine.selectPendingTime(if (useRec) null else requestedMin)
+                        if (picked == null) {
+                            result.put("success", false)
+                            result.put("message", "No task is currently waiting for a time card selection.")
+                        } else {
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                com.jarvis.assistant.ui.chat.TimeCardSheet.dismissActive()
+                            }
+                            val (sent, chosenMin) = picked
+                            val chosenLabel = com.jarvis.assistant.ui.chat.TimeCardSheet.label(chosenMin)
                             when (sent) {
                                 is com.jarvis.assistant.provider.SendOutcome.Started -> {
                                     val spokenLanguage = com.jarvis.assistant.util.MultilingualCommandHelper.resolveLanguage(applicationContext, currentTurnUserText.toString())
@@ -2809,21 +2863,21 @@ class JarvisConversationService : Service() {
                                         speakAnnouncement(ChatboxHandoffTracker.completionLine(spokenLanguage))
                                     }
                                     result.put("success", true)
-                                    result.put("message", "The task was written into the ChatBox and ${sent.providerLabel} is working on it by itself, including opening the preview. Tell the user ONCE, in one short sentence in their language, that you gave the work to the ChatBox. Then go on talking normally. Do not report progress unless the user asks. Do not send it again.")
+                                    result.put("selected_minutes", chosenMin)
+                                    result.put("message", "Selected the $chosenLabel time card and started ${sent.providerLabel} with a strict $chosenMin-minute completion deadline. Confirm concisely in the user's language that Jarvis will finish 100% and deliver the result within $chosenLabel.")
                                 }
                                 com.jarvis.assistant.provider.SendOutcome.Busy -> {
                                     result.put("success", false)
-                                    result.put("message", "The ChatBox model is still working on the previous task. Do not send another one; tell the user.")
+                                    result.put("message", "ChatBox is busy with an existing task.")
                                 }
                                 is com.jarvis.assistant.provider.SendOutcome.Blocked -> {
                                     result.put("success", false)
-                                    result.put("message", "The custom model cannot answer right now: ${sent.reason}")
+                                    result.put("message", "Could not start task: ${sent.reason}")
                                 }
                                 else -> {
                                     result.put("success", false)
-                                    result.put("message", "No AI provider or Gemini key is configured for ChatBox. Ask the user to add one in Settings.")
+                                    result.put("message", "No AI provider is active for ChatBox.")
                                 }
-                            }
                             }
                         }
                     }
@@ -3500,6 +3554,24 @@ class JarvisConversationService : Service() {
                             result.put("success", res.isOk)
                             result.put("message", res.text.take(12_000))
                             if (res is com.jarvis.assistant.tools.ToolResult.Ok) {
+                                val imageArtifacts = res.artifacts.filter { it.mime.startsWith("image/", ignoreCase = true) }
+                                if (imageArtifacts.isNotEmpty()) {
+                                    val firstImg = imageArtifacts.first()
+                                    com.jarvis.assistant.tools.image.ImageSession.lastGenerated = firstImg.path
+                                    val imgLines = imageArtifacts.joinToString("\n") { art ->
+                                        com.jarvis.assistant.ui.chat.ChatImageRefs.line(art.path, spokenRequest.ifBlank { art.name })
+                                    }
+                                    val msg = res.text.take(600).ifBlank { "Here is your generated image." } + "\n\n" + imgLines
+                                    JarvisApp.instance.chatRepository.addTurn(spokenRequest.ifBlank { "Voice: $name" }, msg)
+                                    try {
+                                        startActivity(Intent(this@JarvisConversationService, com.jarvis.assistant.ui.chat.ChatAttachmentPreviewActivity::class.java).apply {
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            putExtra(com.jarvis.assistant.ui.chat.ChatAttachmentPreviewActivity.EXTRA_PATH, firstImg.path)
+                                            putExtra(com.jarvis.assistant.ui.chat.ChatAttachmentPreviewActivity.EXTRA_NAME, firstImg.name)
+                                            putExtra(com.jarvis.assistant.ui.chat.ChatAttachmentPreviewActivity.EXTRA_MIME, firstImg.mime)
+                                        })
+                                    } catch (_: Exception) { }
+                                }
                                 val nonImageArtifacts = res.artifacts.filter { !it.mime.startsWith("image/", ignoreCase = true) }
                                 nonImageArtifacts.forEach { art ->
                                     val f = java.io.File(art.path)

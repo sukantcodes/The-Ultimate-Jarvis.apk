@@ -3,7 +3,8 @@
   var $ = function (id) { return document.getElementById(id); };
   var stage = $('stage'), viewport = $('viewport'), grid = $('grid');
   var slides = Array.prototype.slice.call(stage.querySelectorAll('.slide'));
-  var current = -1, step = 0, running = [], timers = [], playing = false, scale = 1, busy = false;
+  var current = -1, step = 0, running = [], timers = [], playing = true, scale = 1, busy = false;
+  var DEFAULT_ADVANCE_GAP_MS = 5000;
 
   /* Shrinks text that overflows its box, as PowerPoint's autofit does; phone fonts are wider than Office fonts. */
   function fit(root) {
@@ -144,14 +145,16 @@
     return instant ? 0 : length(s);
   }
 
-  /* Runs the steps that start on their own; while playing, every step does. */
+  /* Runs the steps that start on their own; while playing, every step does, then advances after 5s gap. */
   function chain(delay) {
     var data = DECK.slides[current];
     later(function () {
-      if (step < data.steps.length) { busy = true; chain(runStep(false) + 350); return; }
+      if (step < data.steps.length) { busy = true; chain(runStep(false) + 320); return; }
       busy = false; label();
       if (!playing) return;
-      if (current < slides.length - 1) later(function () { show(current + 1, true); }, data.tr && data.tr.adv !== undefined ? data.tr.adv : 1800);
+      var gap = (data.tr && typeof data.tr.adv === 'number' && data.tr.adv >= DEFAULT_ADVANCE_GAP_MS)
+        ? data.tr.adv : DEFAULT_ADVANCE_GAP_MS;
+      if (current < slides.length - 1) later(function () { show(current + 1, true); }, gap);
       else setPlaying(false);
     }, delay);
   }
@@ -202,7 +205,8 @@
     stage.appendChild(slide);
     prepare(slide, data);
     if (forward) {
-      if (data.tr && previous && previous !== slide) { previous.classList.add('on'); wait = transition(slide, previous, data.tr); }
+      var tr = data.tr || { type: ['fade', 'push', 'wipe', 'cover', 'flip'][index % 5], dir: 'l', dur: 650, adv: DEFAULT_ADVANCE_GAP_MS };
+      if (previous && previous !== slide) { previous.classList.add('on'); wait = transition(slide, previous, tr); }
       chain(wait + 60);
     } else {
       while (step < data.steps.length) runStep(true);
@@ -291,11 +295,36 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'ArrowRight') advance(); if (e.key === 'ArrowLeft') show(current - 1, false); });
 
   window.deck = { show: show, advance: advance, grid: openGrid };
+  /* Synthesize entrance choreography for slides imported without explicit OOXML timing. */
+  function ensureChoreography() {
+    var presets = [42, 12, 23, 22, 42];
+    DECK.slides.forEach(function (data, idx) {
+      if (data.steps && data.steps.length > 0) return;
+      var slideEl = slides[idx];
+      if (!slideEl) return;
+      var els = Array.prototype.slice.call(slideEl.querySelectorAll('.el[data-id]'));
+      if (!els.length) return;
+      var fx = els.slice(0, 8).map(function (el, k) {
+        return {
+          s: el.getAttribute('data-id'),
+          c: 'entr',
+          p: presets[(idx + k) % presets.length],
+          t: k % 2 === 0 ? 4 : 8,
+          d: k * 140,
+          u: 520
+        };
+      });
+      data.steps = [{ auto: true, fx: fx }];
+    });
+  }
+
   var started = false;
   function start() {
     if (started) return; started = true;
+    ensureChoreography();
     slides.forEach(function (s) { try { s.classList.add('on'); fit(s); } catch (e) {} s.classList.remove('on'); });
     resize();
+    setPlaying(true);
     show(0, true);
   }
   var ready = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();

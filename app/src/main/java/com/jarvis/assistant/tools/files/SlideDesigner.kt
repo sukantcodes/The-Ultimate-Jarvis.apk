@@ -140,9 +140,9 @@ internal object SlideDesigner {
         if (marked) s.box(228600, H - 365760, 2286000, 274320, null, line(JarvisMark.TEXT, 900, if (dark) t.soft else "8A90A6"))
         val background = if (dark) "<a:gradFill rotWithShape=\"1\"><a:gsLst><a:gs pos=\"0\"><a:srgbClr val=\"${t.night}\"/></a:gs><a:gs pos=\"100000\"><a:srgbClr val=\"${t.night}\"><a:lumMod val=\"75000\"/></a:srgbClr></a:gs></a:gsLst><a:lin ang=\"2700000\" scaled=\"1\"/></a:gradFill>"
         else "<a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill>"
-        val transition = when { dark -> "<p:fade/>"; index % 3 == 0 -> "<p:wipe dir=\"l\"/>"; index % 3 == 1 -> "<p:push dir=\"l\"/>"; else -> "<p:cover dir=\"l\"/>" }
+        val transition = when { dark -> "<p:fade/>"; index % 4 == 0 -> "<p:wipe dir=\"l\"/>"; index % 4 == 1 -> "<p:push dir=\"l\"/>"; index % 4 == 2 -> "<p:cover dir=\"l\"/>"; else -> "<p:circle/>" }
         return OfficeDesigner.XML + "<p:sld $P><p:cSld><p:bg><p:bgPr>$background<a:effectLst/></p:bgPr></p:bg><p:spTree>$TREE${s.xml}</p:spTree></p:cSld>" +
-            "<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr><p:transition spd=\"med\">$transition</p:transition>${timing(s.animated)}</p:sld>"
+            "<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr><p:transition spd=\"med\" advTm=\"5000\">$transition</p:transition>${timing(s.animated)}</p:sld>"
     }
 
     private fun theme(t: DocTheme): String {

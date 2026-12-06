@@ -3,6 +3,8 @@
     <files-path name="artifacts" path="artifacts/" />
     <files-path name="workspace" path="workspace/" />
     <files-path name="chat_attachments" path="chat_attachments/" />
+    <files-path name="generated_images" path="generated_images/" />
+    <files-path name="found_images" path="found_images/" />
     <cache-path name="shared_cache" path="." />
     <external-path name="external_files" path="." />
 </paths>

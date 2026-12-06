@@ -798,10 +798,17 @@ class ChatFragment : Fragment() {
             }
             if (_binding == null) return@launch
             retrySnackbar?.dismiss()
-            // A create request asks for time first: cards from 5 minutes to 1 hour; the work starts when one is tapped.
+            // A create request first analyzes & elaborates the prompt, then shows time cards with recommended marked.
             if (providerEngine.shouldAskTime(display)) {
-                providerEngine.askTime(display, sendText, attachments, ref)
-                setSendEnabled(true)
+                setChatStatus("✦ ANALYZING PROMPT…", ChatStatusTone.ACTIVE)
+                try {
+                    providerEngine.prepareTimeChoice(display, sendText, attachments, ref)
+                } finally {
+                    if (_binding != null) {
+                        setSendEnabled(true)
+                        setChatStatus("● READY", ChatStatusTone.READY)
+                    }
+                }
                 return@launch
             }
             val outcome = try { providerEngine.send(display, sendText, attachments, ref) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
@@ -920,7 +927,7 @@ class ChatFragment : Fragment() {
                 launch {
                     providerEngine.timeChoice.collect { choice ->
                         if (_binding == null || choice == null) return@collect
-                        TimeCardSheet.show(requireContext(), choice.display, onPick = { minutes ->
+                        TimeCardSheet.show(requireContext(), choice.display, choice.analysis, onPick = { minutes ->
                             when (val o = providerEngine.sendWithTime(choice, minutes)) {
                                 is SendOutcome.Started -> {
                                     if (_binding != null) {
@@ -1061,19 +1068,24 @@ class ChatFragment : Fragment() {
                 )
             }
             com.jarvis.assistant.provider.PromptDomainKind.PRESENTATION -> {
-                val intent = Intent("com.jarvis.assistant.ACTION_OPEN_PRESENTATION_STUDIO").apply {
-                    `package` = requireContext().packageName
-                    putExtra("extra_prompt", approvedPrompt)
-                    putExtra("extra_title", spec.originalRequest.take(80))
-                }
-                val launched = com.jarvis.assistant.util.ActivityLauncherHelper.startActivitySafely(requireContext(), intent)
-                if (!launched) {
-                    providerEngine.send(spec.originalRequest, approvedPrompt, emptyList(), null, mode = com.jarvis.assistant.provider.ChatWorkMode.DEVELOP)
+                val targetMode = com.jarvis.assistant.provider.ChatWorkMode.DEVELOP
+                if (providerEngine.shouldAskTime(spec.originalRequest, targetMode)) {
+                    val analysis = com.jarvis.assistant.provider.TaskTimeEstimator.analyze(spec.originalRequest, targetMode)
+                        .copy(promptWasElaborated = true)
+                    providerEngine.askTime(spec.originalRequest, approvedPrompt, emptyList(), null, mode = targetMode, analysis = analysis)
+                } else {
+                    providerEngine.send(spec.originalRequest, approvedPrompt, emptyList(), null, mode = targetMode)
                 }
             }
             else -> {
                 val targetMode = if (spec.domain == com.jarvis.assistant.provider.PromptDomainKind.AUTOMATION) null else com.jarvis.assistant.provider.ChatWorkMode.DEVELOP
-                providerEngine.send(spec.originalRequest, approvedPrompt, emptyList(), null, mode = targetMode)
+                if (providerEngine.shouldAskTime(spec.originalRequest, targetMode)) {
+                    val analysis = com.jarvis.assistant.provider.TaskTimeEstimator.analyze(spec.originalRequest, targetMode ?: com.jarvis.assistant.provider.ChatWorkMode.DEVELOP)
+                        .copy(promptWasElaborated = true)
+                    providerEngine.askTime(spec.originalRequest, approvedPrompt, emptyList(), null, mode = targetMode, analysis = analysis)
+                } else {
+                    providerEngine.send(spec.originalRequest, approvedPrompt, emptyList(), null, mode = targetMode)
+                }
             }
         }
     }
@@ -1143,6 +1155,12 @@ class ChatFragment : Fragment() {
                     val engineered = com.jarvis.assistant.provider.PromptEngineer.engineer(promptText, isImageIntent = true)
                     engineered.enhancedPrompt
                 }
+                com.jarvis.assistant.notifications.JarvisNotificationHub.postBuildProgress(
+                    app,
+                    title = if (edit) "Editing Image" else "Generating Image",
+                    subtitle = promptText.take(64),
+                    percent = 18
+                )
                 val aspectHint = Regex("""\b(16:9|9:16|4:3|3:4|21:9|1:1)\b""").find(effectivePrompt)?.groupValues?.get(1)
                 when (val outcome = com.jarvis.assistant.tools.image.ImageRuntime.service(app).run(
                     prompt = effectivePrompt,
@@ -1150,26 +1168,62 @@ class ChatFragment : Fragment() {
                     aspectRatio = aspectHint,
                     size = null,
                     seed = seed,
-                    onStage = { stage -> chat.updatePending(turnId, "✦ $stage") }
+                    onStage = { stage ->
+                        chat.updatePending(turnId, "✦ $stage")
+                        com.jarvis.assistant.notifications.JarvisNotificationHub.postBuildProgress(
+                            app,
+                            title = if (edit) "Editing Image" else "Generating Image",
+                            subtitle = stage,
+                            percent = 65
+                        )
+                    }
                 )) {
                     is com.jarvis.assistant.tools.image.ImageOutcome.Done -> {
-                        com.jarvis.assistant.tools.image.ImageSession.lastGenerated = outcome.files.first().absolutePath
+                        val firstFile = outcome.files.first()
+                        com.jarvis.assistant.tools.image.ImageSession.lastGenerated = firstFile.absolutePath
                         val engineNote = "Generated with **${outcome.engine}** (`${outcome.model.substringAfterLast('/')}`)"
                         val words = outcome.note.take(360).ifBlank { if (edit) "Here's your edited picture.\n$engineNote" else engineNote }
                         chat.finishPending(turnId, words + "\n\n" + outcome.files.joinToString("\n") { ChatImageRefs.line(it.absolutePath, promptText) })
                         finished = true
                         if (edit) selectedDocument = null
+                        com.jarvis.assistant.notifications.JarvisNotificationHub.cancelBuildProgress(app)
+                        com.jarvis.assistant.notifications.JarvisNotificationHub.postIntelligentAlert(
+                            context = app,
+                            id = com.jarvis.assistant.notifications.JarvisNotificationHub.ID_BUILD_DONE,
+                            tag = "IMAGE READY ✓",
+                            title = promptText.take(60).ifBlank { "Image Generated" },
+                            subtitle = "Rendered with ${outcome.engine}. Tap to open preview.",
+                            footer = "Tap to view full resolution image",
+                            kind = com.jarvis.assistant.notifications.JarvisNotifKind.BUILD_DONE,
+                            customIntent = Intent(app, ChatAttachmentPreviewActivity::class.java).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                putExtra(ChatAttachmentPreviewActivity.EXTRA_PATH, firstFile.absolutePath)
+                                putExtra(ChatAttachmentPreviewActivity.EXTRA_NAME, firstFile.name)
+                                putExtra(ChatAttachmentPreviewActivity.EXTRA_MIME, com.jarvis.assistant.tools.image.ImageGenProtocol.mimeFor(firstFile))
+                            }
+                        )
                     }
                     is com.jarvis.assistant.tools.image.ImageOutcome.Failed -> {
                         chat.finishPending(turnId, "⚠ ${outcome.message}")
                         finished = true
+                        com.jarvis.assistant.notifications.JarvisNotificationHub.cancelBuildProgress(app)
+                        com.jarvis.assistant.notifications.JarvisNotificationHub.postIntelligentAlert(
+                            context = app,
+                            id = com.jarvis.assistant.notifications.JarvisNotificationHub.ID_BUILD_DONE,
+                            tag = "IMAGE ERROR",
+                            title = "Image Generation Problem",
+                            subtitle = outcome.message,
+                            kind = com.jarvis.assistant.notifications.JarvisNotifKind.ALERT_WARNING
+                        )
                     }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
+                com.jarvis.assistant.notifications.JarvisNotificationHub.cancelBuildProgress(app)
                 withContext(kotlinx.coroutines.NonCancellable) { chat.finishPending(turnId, "Stopped.") }
                 finished = true
                 throw e
             } catch (e: Exception) {
+                com.jarvis.assistant.notifications.JarvisNotificationHub.cancelBuildProgress(app)
                 chat.finishPending(turnId, "⚠ The picture could not be made: ${e.message ?: "unknown problem"}")
                 finished = true
             } finally {
@@ -1192,7 +1246,7 @@ class ChatFragment : Fragment() {
         if (tryFindShortcut(text)) return
         if (tryImageShortcut(text)) return
         if (selectedDocument == null && text.isNotBlank() &&
-            com.jarvis.assistant.provider.PromptEngineer.shouldActivate(text, emptyList())
+            com.jarvis.assistant.provider.PromptEngineer.isExplicitRequest(text)
         ) {
             if (!providerEngine.isBusy && fileAnalysisJob == null) {
                 val out = providerEngine.launchPromptEngineer(text, isImageIntent = false)

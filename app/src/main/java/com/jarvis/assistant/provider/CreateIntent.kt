@@ -25,10 +25,27 @@ object CreateIntent {
     }
 }
 
-/** The instruction that tells the model how long it was given, so it plans depth and finishing around that time. */
+/** The instruction that tells the model how long it was given, so it plans depth and finishes 100% on time. */
 object TimeBudgetDirective {
-    fun text(minutes: Int): String = "\n\nTIME BUDGET SET BY THE USER: $minutes minutes.\n" +
-        "- Plan the whole job to be finished, checked and delivered within $minutes minutes. Do not stop much earlier by cutting scope, and do not run past it.\n" +
-        "- With a short budget keep the design focused but complete; with a long budget add depth, polish, extra features and a real verification pass.\n" +
-        "- Create every file completely (no placeholders), check the result, then deliver only the files you created in this job.\n"
+    fun text(minutes: Int): String {
+        val cleanMin = minutes.coerceIn(1, 120)
+        val planCutoff = (cleanMin * 0.15).coerceAtLeast(0.5)
+        val buildCutoff = (cleanMin * 0.72).coerceAtLeast(cleanMin - 1.5)
+        val verifyCutoff = (cleanMin * 0.90).coerceAtLeast(cleanMin - 0.5)
+        return "\n\nSTRICT TIME BUDGET CONTRACT: $cleanMin MINUTES HARD COMPLETION TARGET.\n" +
+            "- The user explicitly selected $cleanMin minutes. You MUST complete 100% of the build, verify every deliverable, and deliver the final output strictly INSIDE $cleanMin minutes.\n" +
+            "- NEVER let the budget run out mid-work, NEVER leave half-written files or TODOs, and NEVER rely on restarting/pausing.\n" +
+            "- Pace yourself precisely across 3 phases:\n" +
+            "  1. [0 .. ${fmtMin(planCutoff)}] Decide architecture silently; start creating files/documents immediately.\n" +
+            "  2. [${fmtMin(planCutoff)} .. ${fmtMin(buildCutoff)}] Write ALL complete core deliverables cleanly (calibrating scope so everything fits comfortably before ${fmtMin(buildCutoff)}).\n" +
+            "  3. [${fmtMin(buildCutoff)} .. ${fmtMin(verifyCutoff)}] Run verification (review_document / project_check), start preview or deliver_file, and hand the finished result back cleanly before $cleanMin:00.\n" +
+            "- Watch every `[STRICT TIMER]` status note appended to tool results and wrap up immediately when instructed.\n"
+    }
+
+    private fun fmtMin(v: Double): String {
+        val totalSec = (v * 60).toInt().coerceAtLeast(15)
+        val m = totalSec / 60
+        val s = totalSec % 60
+        return String.format(java.util.Locale.US, "%d:%02d", m, s)
+    }
 }

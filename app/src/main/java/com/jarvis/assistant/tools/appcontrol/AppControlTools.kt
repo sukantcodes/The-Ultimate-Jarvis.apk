@@ -90,7 +90,8 @@ object AppControlTools {
         val providers: () -> ProviderConfigManager
     ) {
         val registry: SettingsRegistry by lazy {
-            SettingsRegistry(AppSettingsCatalog.build(prefs())) { def -> AppChangeWatcher.markJarvisWrite(def.id) }
+            val allDefs = AppSettingsCatalog.build(prefs()) + runCatching { AppSettingsCatalog.buildContextSettings(app) }.getOrDefault(emptyList())
+            SettingsRegistry(allDefs) { def -> AppChangeWatcher.markJarvisWrite(def.id) }
         }
     }
 
@@ -175,7 +176,7 @@ object AppControlTools {
             "List the app's settings with their current values and what each accepts. Give id for one setting, section for one section, search to find by words, or nothing for all.",
             listOf(
                 ToolParam("id", description = "One setting id, such as orb_glow."),
-                ToolParam("section", description = "A section name such as Orb, Appearance, Assistant, Task overlay, Voice security."),
+                ToolParam("section", description = "A section name such as Orb, Appearance, Assistant, Task overlay, Voice security, AI & Updates, Voice audio, Notifications & Power."),
                 ToolParam("search", description = "Words to look for in names and descriptions.")
             ), Risk.READ, GROUP
         )
@@ -235,12 +236,15 @@ object AppControlTools {
             var failed = 0
             val lines = pairs.map { (id, raw) ->
                 when (val o = d.registry.change(id, raw)) {
-                    is SettingsRegistry.Outcome.Changed -> "changed ${o.def.id}: ${o.before} -> ${o.after}" + (o.note?.let { " ($it)" } ?: "")
+                    is SettingsRegistry.Outcome.Changed -> {
+                        com.jarvis.assistant.util.ThemeManager.notifyIfVisualSetting(o.def.id)
+                        "changed ${o.def.id}: ${o.before} -> ${o.after}" + (o.note?.let { " ($it)" } ?: "")
+                    }
                     is SettingsRegistry.Outcome.Unchanged -> "unchanged ${o.def.id}: already ${o.value}"
                     is SettingsRegistry.Outcome.Failed -> { failed++; "NOT changed ${o.id}: ${o.reason}" }
                 }
             }
-            val text = lines.joinToString("\n") + if (failed < pairs.size) "\nSaved. A screen that is already open may need to be reopened to show the new value." else ""
+            val text = lines.joinToString("\n") + if (failed < pairs.size) "\nSaved and applied live." else ""
             return if (failed == pairs.size) ToolResult.Error(text) else ToolResult.Ok(text)
         }
     }

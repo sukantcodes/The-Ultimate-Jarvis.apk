@@ -626,7 +626,7 @@ class GroqLiveSession(
     private fun buildTools(): JSONArray {
         val out = JSONArray()
         val declarations = try {
-            toolDeclarations()
+            allToolDeclarations()
         } catch (e: Exception) {
             Log.w(TAG, "Could not read tool list: ${e.message}")
             JSONArray()

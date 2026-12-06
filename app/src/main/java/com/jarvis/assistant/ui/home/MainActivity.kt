@@ -146,6 +146,10 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
 
     private var appliedThemeKey: String = ""
     private var appliedCustomHex: String = ""
+    private var appliedVisualSignature: String = ""
+
+    private fun visualSignature(prefs: com.jarvis.assistant.data.preferences.AppPreferences): String =
+        "${prefs.appTheme}|${prefs.customThemeSignature}|${prefs.appFont}|${prefs.coloredText}|${prefs.liquidGlassEnabled}|${prefs.crystalBackground}|${prefs.orbAnimation}"
 
     fun toggleScreenShare() {
         if (com.jarvis.assistant.vision.ScreenCaptureManager.getInstance().isSharing.value) {
@@ -171,6 +175,7 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
         val prefs = com.jarvis.assistant.JarvisApp.instance.preferences
         appliedThemeKey = prefs.appTheme
         appliedCustomHex = prefs.customThemeSignature
+        appliedVisualSignature = visualSignature(prefs)
 
         // First-run cinematic plays before Login / Register / Guest. Existing users who have
         // already seen it go directly to the auth screen; no Home UI is exposed behind Login.
@@ -551,9 +556,11 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
             }
         }
         val prefs = com.jarvis.assistant.JarvisApp.instance.preferences
-        if (appliedThemeKey != prefs.appTheme || appliedCustomHex != prefs.customThemeSignature) {
+        val sig = visualSignature(prefs)
+        if (appliedThemeKey != prefs.appTheme || appliedCustomHex != prefs.customThemeSignature || appliedVisualSignature != sig) {
             appliedThemeKey = prefs.appTheme
             appliedCustomHex = prefs.customThemeSignature
+            appliedVisualSignature = sig
             recreate()
         }
     }
@@ -1146,6 +1153,17 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
                         activeSnackbar = Snackbar.make(binding.rootMainLayout, message, Snackbar.LENGTH_SHORT).apply {
                             setAnchorView(binding.bottomDock)
                             show()
+                        }
+                    }
+                }
+                launch {
+                    com.jarvis.assistant.util.ThemeManager.themeChanges.collect {
+                        if (!isFinishing && !isDestroyed) {
+                            val prefs = com.jarvis.assistant.JarvisApp.instance.preferences
+                            appliedThemeKey = prefs.appTheme
+                            appliedCustomHex = prefs.customThemeSignature
+                            appliedVisualSignature = visualSignature(prefs)
+                            recreate()
                         }
                     }
                 }

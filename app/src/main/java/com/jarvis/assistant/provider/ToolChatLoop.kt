@@ -61,6 +61,11 @@ abstract class ToolChatLoop @JvmOverloads constructor(
     /** Optional heartbeat / live progress callback invoked on every round, thinking trace, or tool progress update. */
     var onHeartbeat: ((String?) -> Unit)? = null
 
+    /** Optional strict wall-clock completion deadline set by the user's selected time card. */
+    @Volatile var deadlineMs: Long? = null
+    @Volatile var startedAtMs: Long = 0L
+    @Volatile var budgetMinutes: Int? = null
+
     protected fun report(usage: TokenUsage?) {
         if (usage != null) onUsage?.invoke(usage)
     }
@@ -90,8 +95,22 @@ abstract class ToolChatLoop @JvmOverloads constructor(
         // Pictures the tools made. They are added to the end of the answer so they appear in the chat by themselves.
         val pictures = LinkedHashMap<String, String>()
         val producedArtifacts = LinkedHashMap<String, ToolArtifact>()
+        var wrapUpWarned = false
+        var finalGraceTriggered = false
         for (n in 1..maxRounds) {
             currentCoroutineContext().ensureActive()
+            val hardDeadline = deadlineMs
+            val nowPre = System.currentTimeMillis()
+            if (hardDeadline != null && finalGraceTriggered && nowPre >= hardDeadline + 35_000L) {
+                return ToolChatResult(
+                    withPictures(collected.toString(), pictures),
+                    total,
+                    n - 1,
+                    null,
+                    producedArtifacts.values.toList(),
+                    ledger
+                )
+            }
             pulse(null)
             // No automatic retry: if a round fails the work stops and the owner decides whether to retry.
             val r: Round = round(request, state, results)
@@ -207,12 +226,16 @@ abstract class ToolChatLoop @JvmOverloads constructor(
                 onActivity(activityLabel)
                 pulse(activityLabel)
 
-                val res = try {
-                    backend.execute(c)
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    ToolResult.Error("${e.javaClass.simpleName}: ${e.message?.take(120)}")
+                val res = if (deadlineMs != null && System.currentTimeMillis() >= deadlineMs!! && c.name in READ_OR_SEARCH_TOOLS) {
+                    ToolResult.Ok("STRICT TIME BUDGET REACHED: Skipped exploratory call '${c.name}'. Immediately finalize any remaining deliverable with write_file/create_document/deliver_file/preview_start and present the finished result now.")
+                } else {
+                    try {
+                        backend.execute(c)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        ToolResult.Error("${e.javaClass.simpleName}: ${e.message?.take(120)}")
+                    }
                 }
                 ledger.recordOutcome(pre.opKey, c.name, target, res)
                 pulse(null)
@@ -249,6 +272,37 @@ abstract class ToolChatLoop @JvmOverloads constructor(
                 // Reading or running the same thing again is fine once something was changed in between.
                 if (res.isOk && c.name in changingTools) seen.clear()
             }
+            val timerTarget = deadlineMs
+            val budgetMin = budgetMinutes
+            if (timerTarget != null && budgetMin != null && out.isNotEmpty()) {
+                val now = System.currentTimeMillis()
+                val baseStart = startedAtMs.takeIf { it > 0L } ?: (timerTarget - budgetMin * 60_000L)
+                val totalSpan = (timerTarget - baseStart).coerceAtLeast(10_000L)
+                val remainMs = (timerTarget - now).coerceAtLeast(0L)
+                val ratio = (now - baseStart).toDouble() / totalSpan.toDouble()
+                val note = when {
+                    now >= timerTarget -> {
+                        finalGraceTriggered = true
+                        wrapUpWarned = true
+                        "\n\n[STRICT DEADLINE WRAP-UP (${budgetMin}m budget)]: Selected time window is nearly complete! Finalize any pending deliverable NOW with create_document / create_presentation / deliver_file / preview_start and reply immediately with your completed output — do NOT stop unfinished."
+                    }
+                    ratio >= 0.80 -> {
+                        wrapUpWarned = true
+                        val remSec = (remainMs / 1000L).coerceAtLeast(5L)
+                        "\n\n[STRICT TIMER: Only ${remSec}s left before ${budgetMin}m target]: Stop adding extra scope. Finish core files now, run quick verification, and deliver the completed result immediately."
+                    }
+                    ratio >= 0.55 || (wrapUpWarned && ratio >= 0.50) -> {
+                        val remMin = remainMs / 60_000L
+                        val remSec = (remainMs % 60_000L) / 1000L
+                        "\n\n[BUDGET PACING: ${remMin}m ${remSec}s remaining of ${budgetMin}m budget]: Stay focused on writing complete deliverables and finishing verification on schedule."
+                    }
+                    else -> null
+                }
+                if (note != null) {
+                    val lastIdx = out.lastIndex
+                    out[lastIdx] = out[lastIdx].first to (out[lastIdx].second + note)
+                }
+            }
             results = out
             // A public link that is ready needs no second model round (several seconds of waiting for the model to repeat it):
             // the tool's own answer already holds the link and when it closes, so that is the reply.
@@ -272,6 +326,8 @@ abstract class ToolChatLoop @JvmOverloads constructor(
     }
 
     private val changingTools = setOf("write_file", "append_file", "edit_file", "create_document", "edit_document", "project_create", "delete_path", "move_path", "make_directory", "terminal_run")
+
+    private val READ_OR_SEARCH_TOOLS = setOf("read_file", "search_web", "web_search", "search_document", "list_files", "find_files", "grep", "browser_get_text", "fetch_url")
 
     private fun clip(s: String) = if (s.length <= maxResultChars) s else s.take(maxResultChars) + "\n… (${s.length - maxResultChars} more characters were not sent to the model)"
 

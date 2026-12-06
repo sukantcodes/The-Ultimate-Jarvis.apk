@@ -63,7 +63,7 @@ object PresentationPptxExporter {
             var nextRelId = 2
 
             val shapesXml = StringBuilder()
-            val animIds = ArrayList<Int>()
+            val animItems = ArrayList<Pair<Int, AnimationSpec>>()
             var shapeId = 2
 
             // Embed captured 3D WebGL snapshot OR slide visual if present cleanly
@@ -102,23 +102,23 @@ object PresentationPptxExporter {
                 when (el.kind) {
                     SlideElementKind.HEADING -> {
                         val id = shapeId++
-                        if (el.animation.type != ElementAnimationType.NONE) animIds += id
+                        if (el.animation.type != ElementAnimationType.NONE) animItems += id to el.animation
                         shapesXml.append(textBoxXml(id, x, y, cx, cy, null, paragraphXml(el.text.ifBlank { slide.title }, 3400, p.textPrimaryHex, bold = true)))
                     }
                     SlideElementKind.SUBTITLE, SlideElementKind.BODY -> {
                         val id = shapeId++
-                        if (el.animation.type != ElementAnimationType.NONE) animIds += id
+                        if (el.animation.type != ElementAnimationType.NONE) animItems += id to el.animation
                         shapesXml.append(textBoxXml(id, x, y, cx, cy, null, paragraphXml(el.text, 1800, p.textMutedHex)))
                     }
                     SlideElementKind.BULLETS -> {
                         val id = shapeId++
-                        if (el.animation.type != ElementAnimationType.NONE) animIds += id
+                        if (el.animation.type != ElementAnimationType.NONE) animItems += id to el.animation
                         val paras = el.bullets.joinToString("") { b -> paragraphXml(b, 1650, p.textPrimaryHex, bulletHex = p.accentHex) }
                         shapesXml.append(textBoxXml(id, x, y, cx, cy, p.surfaceHex, paras))
                     }
                     SlideElementKind.METRIC_CARD -> {
                         val id = shapeId++
-                        if (el.animation.type != ElementAnimationType.NONE) animIds += id
+                        if (el.animation.type != ElementAnimationType.NONE) animItems += id to el.animation
                         val paras = paragraphXml(el.metricValue, 3200, p.accentHex, bold = true) + paragraphXml(el.title, 1500, p.textMutedHex)
                         shapesXml.append(textBoxXml(id, x, y, cx, cy, p.surfaceHex, paras, shape = "roundRect"))
                     }
@@ -131,7 +131,9 @@ object PresentationPptxExporter {
                             parts["ppt/charts/chart$chartCounter.xml"] = chartXml(c, p.accentHex).toByteArray(Charsets.UTF_8)
                             contentTypeOverrides.append("""<Override PartName="/ppt/charts/chart$chartCounter.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>""")
                             val gId = shapeId++
-                            animIds += gId
+                            animItems += gId to el.animation.let {
+                                if (it.type == ElementAnimationType.NONE) AnimationSpec(ElementAnimationType.SCALE_SNAP, 260, 620, 4) else it
+                            }
                             shapesXml.append(chartFrameXml(gId, cId, x, y, cx, cy))
                         }
                     }
@@ -140,18 +142,24 @@ object PresentationPptxExporter {
                         if (t != null) {
                             tableCounter++
                             val tId = shapeId++
-                            animIds += tId
+                            animItems += tId to el.animation.let {
+                                if (it.type == ElementAnimationType.NONE) AnimationSpec(ElementAnimationType.FADE_RISE, 240, 580, 4) else it
+                            }
                             shapesXml.append(tableFrameXml(tId, t, x, y, cx, cy, p.surfaceHex, p.accentHex, p.textPrimaryHex))
                         }
                     }
                     SlideElementKind.THREE_D_SCENE -> {
                         if (threeDRelId != null) {
                             val pId = shapeId++
-                            animIds += pId
+                            animItems += pId to el.animation.let {
+                                if (it.type == ElementAnimationType.NONE) AnimationSpec(ElementAnimationType.ORBIT_PULSE, 220, 680, 3) else it
+                            }
                             shapesXml.append(pictureXml(pId, threeDRelId, x, y, cx, cy))
                         } else {
                             val id = shapeId++
-                            animIds += id
+                            animItems += id to el.animation.let {
+                                if (it.type == ElementAnimationType.NONE) AnimationSpec(ElementAnimationType.ORBIT_PULSE, 220, 680, 3) else it
+                            }
                             val paras = paragraphXml("3D Scene: ${el.threeDType.label}", 1600, p.accentHex, bold = true) +
                                 paragraphXml("Open Presentation Studio for real-time interactive WebGL rotation", 1200, p.textMutedHex)
                             shapesXml.append(textBoxXml(id, x, y, cx, cy, p.surfaceHex, paras, shape = "roundRect"))
@@ -164,7 +172,9 @@ object PresentationPptxExporter {
                             parts["ppt/media/$mName"] = imgFile.readBytes()
                             val rId = "rId${nextRelId++}"
                             rels.append("""<Relationship Id="$rId" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/$mName"/>""")
-                            shapesXml.append(pictureXml(shapeId++, rId, x, y, cx, cy))
+                            val picId = shapeId++
+                            animItems += picId to el.animation
+                            shapesXml.append(pictureXml(picId, rId, x, y, cx, cy))
                         }
                     }
                 }
@@ -172,7 +182,7 @@ object PresentationPptxExporter {
 
             rels.append("</Relationships>")
             parts["ppt/slides/_rels/slide$slideNum.xml.rels"] = rels.toString().toByteArray(Charsets.UTF_8)
-            parts["ppt/slides/slide$slideNum.xml"] = slideXml(p.bgHex, shapesXml.toString(), slide.transition, animIds).toByteArray(Charsets.UTF_8)
+            parts["ppt/slides/slide$slideNum.xml"] = slideXml(p.bgHex, shapesXml.toString(), slide.transition, animItems).toByteArray(Charsets.UTF_8)
 
             val presRelId = "rId${slideNum + 1}"
             slideRelsInPres.append("""<Relationship Id="$presRelId" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide$slideNum.xml"/>""")
@@ -217,9 +227,9 @@ object PresentationPptxExporter {
         return PptxExportReport(outputFile, deck.slides.size, chartCounter, tableCounter, notesCounter, snapshotCounter, notes)
     }
 
-    private fun slideXml(bgHex: String, shapes: String, tr: SlideTransition, animIds: List<Int>): String {
-        val trXml = if (tr == SlideTransition.NONE) "" else {
-            val tag = when (tr.pptxTag) {
+    private fun slideXml(bgHex: String, shapes: String, tr: SlideTransition, animItems: List<Pair<Int, AnimationSpec>>): String {
+        val tag = if (tr == SlideTransition.NONE) "<p:fade/>" else {
+            when (tr.pptxTag) {
                 "wipe", "cover", "push" -> """<p:${tr.pptxTag} dir="${tr.pptxDirection}"/>"""
                 "strips" -> """<p:strips dir="rd"/>"""
                 "comb" -> """<p:comb dir="horz"/>"""
@@ -227,18 +237,31 @@ object PresentationPptxExporter {
                 "morph", "circle", "dissolve", "fade" -> "<p:${if (tr.pptxTag == "morph") "fade" else tr.pptxTag}/>"
                 else -> "<p:fade/>"
             }
-            """<p:transition spd="med">$tag</p:transition>"""
         }
-        return """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld $NS_P><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="$bgHex"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>$shapes</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>$trXml${timingXml(animIds)}</p:sld>"""
+        val trXml = """<p:transition spd="med" advTm="5000">$tag</p:transition>"""
+        return """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld $NS_P><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="$bgHex"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>$shapes</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>$trXml${timingXml(animItems)}</p:sld>"""
     }
 
-    private fun timingXml(ids: List<Int>): String {
-        if (ids.isEmpty()) return ""
+    private fun timingXml(items: List<Pair<Int, AnimationSpec>>): String {
+        if (items.isEmpty()) return ""
         var node = 3
-        val pars = ids.mapIndexed { idx, id ->
-            val pId = node++; val setId = node++; val fadeId = node++
+        val pars = items.mapIndexed { idx, (id, spec) ->
+            val pId = node++; val setId = node++; val fxId = node++
             val tgt = """<p:tgtEl><p:spTgt spid="$id"/></p:tgtEl>"""
-            """<p:par><p:cTn id="$pId" presetID="10" presetClass="entr" presetSubtype="0" fill="hold" nodeType="${if (idx == 0) "afterEffect" else "withEffect"}"><p:stCondLst><p:cond delay="${idx * 160}"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="$setId" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn>$tgt<p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="fade"><p:cBhvr><p:cTn id="$fadeId" dur="550"/>$tgt</p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par>"""
+            val presetId = spec.type.pptxPresetId.takeIf { it > 1 } ?: 42
+            val delay = spec.delayMs.coerceIn(0, 4000).takeIf { it > 0 } ?: (idx * 160)
+            val dur = spec.durationMs.coerceIn(320, 1200)
+            val filter = when (spec.type) {
+                ElementAnimationType.TYPEWRITER_MASK -> "wipe(right)"
+                ElementAnimationType.KINETIC_SLIDE -> "slide(fromLeft)"
+                ElementAnimationType.SCALE_SNAP, ElementAnimationType.ORBIT_PULSE -> "dissolve"
+                else -> "fade"
+            }
+            val extraMotion = if (presetId == 42 || spec.type == ElementAnimationType.FADE_RISE || spec.type == ElementAnimationType.PARALLAX_DRIFT) {
+                val moveId = node++
+                """<p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="$moveId" dur="$dur" decel="100000" fill="hold"/>$tgt<p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_y+.06"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim>"""
+            } else ""
+            """<p:par><p:cTn id="$pId" presetID="$presetId" presetClass="entr" presetSubtype="4" fill="hold" nodeType="${if (idx == 0) "afterEffect" else "withEffect"}"><p:stCondLst><p:cond delay="$delay"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="$setId" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn>$tgt<p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="$filter"><p:cBhvr><p:cTn id="$fxId" dur="$dur"/>$tgt</p:cBhvr></p:animEffect>$extraMotion</p:childTnLst></p:cTn></p:par>"""
         }.joinToString("")
         val w1 = node++; val w2 = node
         return """<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst><p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst><p:par><p:cTn id="$w1" fill="hold"><p:stCondLst><p:cond delay="indefinite"/><p:cond evt="onBegin" delay="0"><p:tn val="2"/></p:cond></p:stCondLst><p:childTnLst><p:par><p:cTn id="$w2" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>$pars</p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>"""

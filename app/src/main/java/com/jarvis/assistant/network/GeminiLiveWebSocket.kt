@@ -712,7 +712,7 @@ open class GeminiLiveWebSocket(
                         // 14c1b. show_images
                         put(JSONObject().apply {
                             put("name", "show_images")
-                            put("description", "Finds real pictures of a topic in the background, opens the Jarvis ChatBox on the phone and shows them there with download buttons. Use it whenever the user asks to find, show, get or create several images or photos. Never open a browser for pictures and never use send_to_chatbox for this. Set download true when the user asks to download or save them; to save pictures already shown, call it with download true and no query.")
+                            put("description", "Finds existing real photos of a topic on the web and shows them in the Jarvis ChatBox with download buttons. Use ONLY when the user asks to search, find, or show real-world photos. NEVER use this when the user asks to create, generate, draw, paint, or design a custom AI image or logo (use generate_image for that). Set download true when asked to save them.")
                             put("parameters", JSONObject().apply {
                                 put("type", "OBJECT")
                                 put("properties", JSONObject().apply {
@@ -740,16 +740,39 @@ open class GeminiLiveWebSocket(
                         // 14c2. send_to_chatbox
                         put(JSONObject().apply {
                             put("name", "send_to_chatbox")
-                            put("description", "Writes ONE work prompt into the ChatBox, where the custom model does the whole job by itself with its tools (website, game, file, code, long research) and opens the preview itself. Write the prompt in the same language the user speaks (English, Hindi or Hinglish). For a change request, send only what is wrong or what to change, never a full re-creation. Send it once; never retry. Spoken conversation never goes to the ChatBox; only work does.")
+                            put("description", "Sends a creation/engineering task (website, app, game, Excel, PPTX, PDF, DOCX, code) to ChatBox. First analyzes complexity and shows Time Cards with a recommended duration unless minutes is already provided. When time cards appear, tell the user the recommended duration from the result and ask them to pick a time; then call select_time_budget when they answer.")
                             put("parameters", JSONObject().apply {
                                 put("type", "OBJECT")
                                 put("properties", JSONObject().apply {
                                     put("task", JSONObject().apply {
                                         put("type", "STRING")
-                                        put("description", "The complete task for the custom provider model.")
+                                        put("description", "The complete task brief for ChatBox.")
+                                    })
+                                    put("minutes", JSONObject().apply {
+                                        put("type", "INTEGER")
+                                        put("description", "Optional time budget in minutes (5, 10, 15, 20, 30, 45, or 60) if the user already specified a duration.")
                                     })
                                 })
                                 put("required", JSONArray().apply { put("task") })
+                            })
+                        })
+
+                        // 14c3. select_time_budget
+                        put(JSONObject().apply {
+                            put("name", "select_time_budget")
+                            put("description", "Selects a Time Card duration by voice (5, 10, 15, 20, 30, 45, or 60 minutes, or the recommended duration) after send_to_chatbox showed Time Cards, dismissing the popup and starting strict-budget execution immediately.")
+                            put("parameters", JSONObject().apply {
+                                put("type", "OBJECT")
+                                put("properties", JSONObject().apply {
+                                    put("minutes", JSONObject().apply {
+                                        put("type", "INTEGER")
+                                        put("description", "Chosen duration in minutes: 5, 10, 15, 20, 30, 45, or 60.")
+                                    })
+                                    put("use_recommended", JSONObject().apply {
+                                        put("type", "BOOLEAN")
+                                        put("description", "Set true if the user agrees to use the recommended time.")
+                                    })
+                                })
                             })
                         })
 
@@ -1113,6 +1136,20 @@ open class GeminiLiveWebSocket(
     /** The phone tools the assistant can call. Other engines (such as Groq) reuse this list so every engine has the same tools. */
     fun toolDeclarations(): JSONArray =
         buildSetupJson().getJSONObject("setup").getJSONArray("tools").getJSONObject(0).getJSONArray("functionDeclarations")
+
+    /** Built-in Live phone tools merged with shared workspace, app-control, image, and document tools. */
+    fun allToolDeclarations(): JSONArray {
+        val merged = toolDeclarations()
+        val extra = runCatching { extraDeclarations?.invoke() }.getOrNull() ?: return merged
+        val have = HashSet<String>(merged.length())
+        for (i in 0 until merged.length()) have += merged.getJSONObject(i).optString("name")
+        for (i in 0 until extra.length()) {
+            val d = extra.optJSONObject(i) ?: continue
+            val n = d.optString("name")
+            if (n.isNotBlank() && have.add(n)) merged.put(d)
+        }
+        return merged
+    }
 
     private fun handleIncomingMessage(jsonText: String) {
         try {
