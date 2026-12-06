@@ -13,7 +13,6 @@ import com.jarvis.assistant.tools.Risk
 import com.jarvis.assistant.tools.SecretRedactor
 import com.jarvis.assistant.tools.ToolSpec
 import com.jarvis.assistant.tools.ToolSchemas
-import com.jarvis.assistant.tools.Workspace
 import com.jarvis.assistant.tools.appcontrol.AppSettingsCatalog
 import com.jarvis.assistant.tools.appcontrol.SettingsRegistry
 import com.jarvis.assistant.ui.chat.ChatAttachmentPreviewActivity
@@ -84,7 +83,7 @@ class JarvisAndroidIntegrationTest {
 
     @Test
     fun presentationToolDefaultsNoEditorPopupAndVoiceHasMergedDeclarations() {
-        val pTools = PresentationTools(ctx, { Workspace(ctx.filesDir) })
+        val pTools = PresentationTools(ctx)
         val createTool = pTools.all().first { it.spec.name == "create_presentation" }
         val openParam = createTool.spec.params.first { it.name == "open_studio" }
         assertTrue(openParam.description.contains("default false"))
@@ -96,11 +95,14 @@ class JarvisAndroidIntegrationTest {
             }
         }
         val socket = GeminiLiveWebSocket("key", "model", "Puck", "sys", object : GeminiLiveWebSocket.Listener {
-            override fun onConnectionStateChanged(state: String) {}
-            override fun onAudioReceived(pcm24kData: ByteArray) {}
-            override fun onError(error: String, isFatal: Boolean, errorCode: String?) {}
+            override fun onConnectionStateChanged(status: String) {}
+            override fun onAudioDataReceived(pcmData: ByteArray) {}
+            override fun onAssistantTextReceived(textChunk: String) {}
+            override fun onUserTextReceived(textChunk: String) {}
             override fun onInterrupted() {}
-            override fun onTurnComplete() {}
+            override fun onTurnCompleted() {}
+            override fun onError(message: String, isFatal: Boolean, errorCode: String?) {}
+            override fun onToolCall(callId: String, name: String, args: JSONObject) {}
         })
         val all = socket.allToolDeclarations()
         val names = (0 until all.length()).map { all.getJSONObject(it).optString("name") }.toSet()

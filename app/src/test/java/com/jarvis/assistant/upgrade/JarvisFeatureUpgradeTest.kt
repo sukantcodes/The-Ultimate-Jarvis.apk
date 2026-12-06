@@ -121,7 +121,7 @@ class JarvisFeatureUpgradeTest {
         val provider = ResolvedProvider(
             profileId = "p1",
             name = "Test",
-            protocol = ProviderProtocol.OPENAI,
+            protocol = ProviderProtocol.OPENAI_COMPATIBLE,
             baseUrl = "https://example.com",
             auth = AuthSpec(AuthMethod.BEARER, "", ApiKeySecret("k".toCharArray())),
             modelId = "gpt-test",
