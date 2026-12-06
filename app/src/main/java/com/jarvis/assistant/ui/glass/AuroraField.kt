@@ -109,6 +109,8 @@ object AuroraClock {
     private var running = false
     private var last = 0L
     @Volatile var animationsEnabled: Boolean = true
+    /** Adaptive frame interval tuned dynamically by [com.jarvis.assistant.perf.JarvisPerformanceGovernor]. */
+    @Volatile var frameIntervalMs: Long = 33L
     /** Set while something is scrolling so the glass drift gives every frame to the scroll. */
     @Volatile var paused: Boolean = false
     /** Set for the half second a screen or tab is sliding, so glass captures and scenes give every frame to the motion. */
@@ -118,10 +120,11 @@ object AuroraClock {
         override fun doFrame(frameTimeNanos: Long) {
             if (!running) return
             val now = SystemClock.uptimeMillis()
-            if (now - last >= 50L) {
-                val dt = if (last == 0L) 0.05f else (now - last) / 1000f
+            val gap = frameIntervalMs.coerceIn(16L, 200L)
+            if (now - last >= gap) {
+                val dt = if (last == 0L) 0.033f else (now - last) / 1000f
                 last = now
-                if (animationsEnabled && !paused && !quiet) {
+                if (animationsEnabled && !paused && !quiet && listeners.isNotEmpty()) {
                     AuroraField.phase += dt * 0.55f
                     listeners.toList().forEach { it.run() }
                 }

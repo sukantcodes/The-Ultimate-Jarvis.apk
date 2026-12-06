@@ -113,10 +113,16 @@ class OkHttpTransport(base: OkHttpClient = OkHttpClient()) : HttpTransport {
                 override fun onResponse(call: Call, response: Response) {
                     val result = try {
                         response.use {
-                            val text = it.body?.string().orEmpty().take(MAX_BODY)
+                            val ct = it.header("Content-Type").orEmpty().lowercase()
                             val headers = HashMap<String, String>()
                             for (name in it.headers.names()) headers[name.lowercase()] = it.header(name).orEmpty()
-                            Result.success(HttpResponse(it.code, text, headers))
+                            if (ct.startsWith("image/") || ct.startsWith("application/octet-stream")) {
+                                val bytes = it.body?.bytes()?.let { b -> if (b.size > MAX_BODY) b.copyOf(MAX_BODY) else b }
+                                Result.success(HttpResponse(it.code, "", headers, bodyBytes = bytes))
+                            } else {
+                                val text = it.body?.string().orEmpty().take(MAX_BODY)
+                                Result.success(HttpResponse(it.code, text, headers))
+                            }
                         }
                     } catch (e: IOException) {
                         Result.failure(map(e))

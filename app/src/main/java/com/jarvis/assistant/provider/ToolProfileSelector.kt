@@ -45,13 +45,14 @@ object ToolProfileSelector {
         }
 
         val lower = prompt.lowercase(Locale.ROOT)
+        val domains = PromptContextManager.detectScopedDomains(prompt)
         val enabledCategories = coreCreationCategories.toMutableSet()
         val extraToolNames = mutableSetOf("open_url", "find_images", "deliver_file", "edit_document", "review_document", "read_document")
 
         val isCodeOrBuildTask = listOf(
             "code", "build", "website", "3d", "three", "webgl", "react", "vite", "node", "npm",
             "python", "kotlin", "script", "test", "debug", "terminal", "run ", "pdf", "docx",
-            "xlsx", "pptx", "odt", "ods", "odp", "odg", "shader", "glb", "gltf", "project"
+            "xlsx", "pptx", "odt", "ods", "odp", "odg", "shader", "glb", "gltf", "project", "presentation", "slides"
         ).any { lower.contains(it) }
 
         val mentionsTerminal = isCodeOrBuildTask || listOf("termux", "shell", "command", "bash", "pip", "cli").any { lower.contains(it) }
@@ -62,16 +63,22 @@ object ToolProfileSelector {
         ).any { lower.contains(it) }
         val mentionsGitHub = listOf("github", "git ", "repository", "repo ", "commit", "branch", "pull request", "clone", "release", "skill_").any { lower.contains(it) }
         val mentionsTunnel = listOf("tunnel", "public url", "public link", "share online", "cloudflare", "ngrok").any { lower.contains(it) }
-        val mentionsGmail = listOf("gmail", "email", "inbox", "draft", "reply_to_email", "mail ").any { lower.contains(it) }
-        val mentionsMaps = listOf("map", "maps", "location", "directions", "nearby", "gps", "navigate", "route").any { lower.contains(it) }
-        val mentionsAppControl = listOf("open app", "launch app", "brightness", "volume", "bluetooth", "wifi", "alarm", "torch", "settings", "jarvis setting").any { lower.contains(it) }
+        val mentionsBrowser = ScopedDomain.BROWSER_AUTOMATION in domains || ScopedDomain.CODING_WEB in domains || listOf("browse", "inspect page", "screenshot", "dom", "playwright", "chromium", "website").any { lower.contains(it) }
+        val mentionsUniversalFiles = ScopedDomain.FILES_ORGANIZER in domains || listOf("duplicate", "organize downloads", "usb", "sdcard", "whatsapp", "largest files", "apk files").any { lower.contains(it) }
+        val mentionsPresentation = ScopedDomain.PRESENTATION in domains
+        val mentionsGmail = ScopedDomain.GMAIL in domains
+        val mentionsMaps = ScopedDomain.GOOGLE_MAPS in domains
+        val mentionsAppControl = ScopedDomain.APP_SETTINGS in domains || (lower.length < 220 && listOf("open app", "launch app", "brightness", "volume", "bluetooth", "wifi", "alarm", "torch", "settings").any { lower.contains(it) })
         val mentionsHistory = listOf("chat history", "previous chat", "earlier conversation", "remember", "memory", "forgot").any { lower.contains(it) }
-        val mentionsStudy = listOf("study board", "study ", "flashcard", "quiz", "syllabus", "homework", "assignment").any { lower.contains(it) }
-        val mentionsSelfImprove = listOf("self improve", "blueprint", "jarvis source", "inspect_app").any { lower.contains(it) }
+        val mentionsStudy = ScopedDomain.STUDY_BOARD in domains
+        val mentionsSelfImprove = ScopedDomain.SELF_IMPROVE in domains
 
         if (mentionsTerminal) enabledCategories += "terminal"
         if (mentionsHistory) enabledCategories += "memory"
         if (mentionsImage) enabledCategories += "image"
+        if (mentionsBrowser) enabledCategories += "browser"
+        if (mentionsUniversalFiles) enabledCategories += "universal_files"
+        if (mentionsPresentation) enabledCategories += "presentation"
         if (mentionsGitHub) enabledCategories += setOf("github", "github_skills")
         if (mentionsTunnel) enabledCategories += "tunnel"
 

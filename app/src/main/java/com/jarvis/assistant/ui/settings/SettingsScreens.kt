@@ -76,6 +76,7 @@ class AiSettingsActivity : SettingsScreenActivity() {
         binding.rowAiEngine.setOnClickListener { showAiEngineDialog() }
         binding.rowApiConnection.setOnClickListener { open(ApiConnectionActivity::class.java) }
         binding.rowApiSkillHub.setOnClickListener { open(ApiSkillHubActivity::class.java) }
+        binding.rowCloudflareFlux.setOnClickListener { open(CloudflareFluxActivity::class.java) }
         binding.rowLanguage.setOnClickListener { showLanguageDialog() }
         binding.rowPersonaVoice.setOnClickListener { open(PersonaActivity::class.java) }
         bindSwitchRow(binding.rowSilentMode, binding.switchSilentMode) { checked ->
@@ -95,6 +96,12 @@ class AiSettingsActivity : SettingsScreenActivity() {
         binding.tvCurrentLanguage.text = preferences.language
         binding.tvCurrentPersona.text = "${preferences.personality} • Voice: ${preferences.voice}"
         binding.tvCurrentModel.text = preferences.aiModel.removePrefix("models/") + " • Live WebSocket"
+        val fluxSnap = com.jarvis.assistant.tools.image.CloudflareFluxStore(this).snapshot()
+        binding.tvCloudflareFluxSubtitle.text = if (fluxSnap.isConfigured) {
+            "Active: " + fluxSnap.modelId.substringAfterLast('/')
+        } else {
+            "Configure Account ID, API Token or Proxy for FLUX"
+        }
         updateAiEngineSubtitle()
     }
 
@@ -378,6 +385,7 @@ class SecuritySettingsActivity : SettingsScreenActivity() {
         }
         binding.rowScreenUnlock.setOnClickListener { open(ScreenUnlockActivity::class.java) }
         binding.rowFaceLockSettings.setOnClickListener { open(FaceLockActivity::class.java) }
+        binding.rowAppLockBiometrics.setOnClickListener { open(AppLockSettingsActivity::class.java) }
     }
 
     override fun onResume() {

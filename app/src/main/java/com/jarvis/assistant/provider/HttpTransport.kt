@@ -57,7 +57,7 @@ class HttpRequestSpec(
     override fun toString(): String = "HttpRequestSpec($method ${ProviderUrl.redactQuery(url)})"
 }
 
-class HttpResponse(val code: Int, val body: String, val headers: Map<String, String> = emptyMap()) {
+class HttpResponse(val code: Int, val body: String, val headers: Map<String, String> = emptyMap(), val bodyBytes: ByteArray? = null) {
     val isSuccessful: Boolean get() = code in 200..299
     override fun toString(): String = "HttpResponse($code)"
 }

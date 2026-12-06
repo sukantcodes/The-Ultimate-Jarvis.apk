@@ -35,6 +35,7 @@ object BuiltInChromeEngine {
             
             // Try DuckDuckGo Lite / HTML API for fast, reliable search results
             val searchUrl = "https://html.duckduckgo.com/html/?q=$encodedQuery"
+            runCatching { com.jarvis.assistant.tools.browser.BrowserPolicy.validateUrl(searchUrl, allowLocalPreview = false) }
             val request = Request.Builder()
                 .url(searchUrl)
                 .header("User-Agent", USER_AGENT)

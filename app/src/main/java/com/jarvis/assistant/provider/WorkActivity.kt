@@ -14,7 +14,8 @@ data class ActivityStep(
     val language: String,
     val state: StepState,
     val request: String,
-    val response: String? = null
+    val response: String? = null,
+    val opStatus: OpStatus? = null
 )
 
 /** Everything Jarvis did for one chat turn. The ChatBox draws this inside that turn's message. */
@@ -27,7 +28,10 @@ data class TurnActivity(
     val percent: Int = -1,
     val failed: Boolean = false,
     /** The job stopped part-way (time, limit, stall or Stop) and can be continued; it is not finished or delivered. */
-    val interrupted: Boolean = false
+    val interrupted: Boolean = false,
+    val liveCode: String = "",
+    val liveCodeLanguage: String = "",
+    val liveCodeTarget: String = ""
 ) {
     val running: Boolean get() = endedAt == 0L
     fun elapsedMs(now: Long): Long = ((if (endedAt > 0L) endedAt else now) - startedAt).coerceAtLeast(0L)
@@ -56,23 +60,51 @@ class WorkActivityStore(private val clock: () -> Long = System::currentTimeMilli
         val steps = cur.steps.toMutableList()
         if (step.isWriting) {
             // A new step starting means any step still marked running was left behind; close it quietly.
-            for (i in steps.indices) if (steps[i].state == StepState.RUNNING) steps[i] = steps[i].copy(state = StepState.DONE)
+            for (i in steps.indices) if (steps[i].state == StepState.RUNNING) steps[i] = steps[i].copy(state = StepState.DONE, opStatus = OpStatus.COMPLETED)
             val request = buildString {
                 append(step.toolName).append(' ').append(step.target.take(300))
                 if (step.toolName in WRITE_TOOLS && step.codeOrOutput.isNotBlank()) append("\n\n").append(step.codeOrOutput)
             }
-            steps += ActivityStep("s${++seq}", step.toolName, step.target, step.language, StepState.RUNNING, request)
+            steps += ActivityStep("s${++seq}", step.toolName, step.target, step.language, StepState.RUNNING, request, opStatus = step.opStatus ?: OpStatus.RUNNING)
+            val hasCode = step.codeOrOutput.isNotBlank() && (step.toolName in CODE_STREAM_TOOLS)
+            put(cur.copy(
+                steps = steps,
+                liveCode = if (hasCode) step.codeOrOutput else cur.liveCode,
+                liveCodeLanguage = if (hasCode) step.language else cur.liveCodeLanguage,
+                liveCodeTarget = if (hasCode) step.target else cur.liveCodeTarget
+            ))
+            return
         } else {
             val idx = steps.indexOfLast { it.state == StepState.RUNNING && it.toolName == step.toolName && it.target == step.target }
+            val resolvedOp = step.opStatus ?: if (step.failed) OpStatus.FAILED else OpStatus.COMPLETED
             if (idx >= 0) {
                 val writes = step.toolName in WRITE_TOOLS || step.toolName in QUIET_TOOLS
                 steps[idx] = steps[idx].copy(
                     state = if (step.failed) StepState.FAILED else StepState.DONE,
-                    response = if (writes) (if (step.failed) "The tool reported an error." else null) else step.codeOrOutput
+                    response = if (writes) (if (step.failed) "The tool reported an error." else null) else step.codeOrOutput,
+                    opStatus = resolvedOp
+                )
+            } else if (step.opStatus == OpStatus.SKIPPED) {
+                steps += ActivityStep(
+                    id = "s${++seq}",
+                    toolName = step.toolName,
+                    target = step.target,
+                    language = step.language,
+                    state = StepState.DONE,
+                    request = "${step.toolName} ${step.target.take(200)} (cached)",
+                    response = step.codeOrOutput,
+                    opStatus = OpStatus.SKIPPED
                 )
             }
+            val hasCode = !step.failed && step.codeOrOutput.isNotBlank() && (step.toolName in CODE_STREAM_TOOLS)
+            put(cur.copy(
+                steps = steps,
+                liveCode = if (hasCode) step.codeOrOutput else cur.liveCode,
+                liveCodeLanguage = if (hasCode) step.language else cur.liveCodeLanguage,
+                liveCodeTarget = if (hasCode) step.target else cur.liveCodeTarget
+            ))
+            return
         }
-        put(cur.copy(steps = steps))
     }
 
     fun setProgress(turnId: String, percent: Int) {
@@ -99,5 +131,6 @@ class WorkActivityStore(private val clock: () -> Long = System::currentTimeMilli
     private companion object {
         val WRITE_TOOLS = setOf("write_file", "edit_file")
         val QUIET_TOOLS = setOf("make_directory", "delete_path", "move_path")
+        val CODE_STREAM_TOOLS = setOf("write_file", "edit_file", "append_file", "create_document", "terminal_run")
     }
 }

@@ -21,7 +21,8 @@ object ImageRuntime {
                 transport = ProviderRuntime.transport(),
                 apiKey = { JarvisApp.instance.preferences.apiKey.ifBlank { runCatching { com.jarvis.assistant.gmail.SkillHubStorage(app).getGeminiApiKey() }.getOrDefault("") } },
                 outDir = File(app.filesDir, "generated_images"),
-                preferredModel = { app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_MODEL, "").orEmpty() }
+                preferredModel = { app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_MODEL, "").orEmpty() },
+                fluxConfig = { CloudflareFluxStore(app).snapshot() }
             ).also { instance = it }
         }
     }

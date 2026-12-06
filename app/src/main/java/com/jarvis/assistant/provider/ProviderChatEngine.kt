@@ -200,6 +200,49 @@ class ProviderChatEngine(
      */
     val isBusy: Boolean get() = _state.value is EngineState.Streaming
 
+    /** Runs the Intelligent Prompt Engineer and stores an interactive Prompt Spec Card into the chat. */
+    fun launchPromptEngineer(displayText: String, isImageIntent: Boolean = false): SendOutcome {
+        synchronized(lock) {
+            if (isBusy) return SendOutcome.Busy
+            val id = store.begin(displayText, null)
+            _state.value = EngineState.Streaming(id, "Intelligent Prompt Engineer")
+            turnWork.begin(id)
+            job = scope.launch {
+                try {
+                    val history = store.completedTurns(excludingId = id)
+                    val resolved = resolveEffectiveChat(WorkCategory.TASK_PLANNING, allowDefaultFallback = true)
+                    val aiRefiner: (suspend (String, String) -> String?)? = if (resolved is ChatResolution.Ready) {
+                        val prov = resolved.provider
+                        val cl = ChatClientFactory.create(prov.protocol, transport)
+                        suspend { s, u ->
+                            runCatching {
+                                cl.complete(ChatRequest(prov, s, listOf(ChatMessage(ChatRole.USER, u)), thinking = Thinking.LOW)).text
+                            }.getOrNull()
+                        }
+                    } else null
+                    val engineered = PromptEngineer.engineer(displayText, history, isImageIntent, aiRefiner)
+                    val summary = buildString {
+                        append("**Intelligent Prompt Engineer** · ").append(engineered.domain.label).append('\n')
+                        append(engineered.summaryConclusion).append("\n\n")
+                        append(engineered.toChatBlock())
+                    }
+                    store.finish(id, summary)
+                    turnWork.finish(id, failed = false)
+                    _state.value = EngineState.Idle
+                } catch (e: CancellationException) {
+                    turnWork.finish(id, failed = false, interrupted = true)
+                    store.finish(id, "(stopped)")
+                    _state.value = EngineState.Idle
+                    throw e
+                } catch (e: Exception) {
+                    val err = ProviderErrors.invalidResponse("Prompt engineering problem: ${e.message ?: e.javaClass.simpleName}")
+                    fail(id, "", err)
+                }
+            }
+            return SendOutcome.Started(id, "Prompt Engineer")
+        }
+    }
+
     /**
      * Sends a new question. [displayText] is what the chat shows; [sendText] (defaults to it) is what the model
      * receives, which lets a document's extracted text travel without cluttering the chat.
@@ -373,8 +416,9 @@ class ProviderChatEngine(
             fun shown(raw: String) = if (mode == ChatWorkMode.ASK) AskModeGuard.strip(raw) else raw
             try {
                 val tokenMode = tokenModeProvider?.invoke() ?: TokenMode.HIGH
+                val effectivePromptText = sentText[id] ?: text
+                val taskSpec = PromptContextManager.extractSpecification(effectivePromptText)
                 val history = store.completedTurns(excludingId = id).map { it.copy(user = sentText[it.id] ?: it.user) }
-                val messages = ChatContext.build(history, text, attachments, budgetChars = tokenMode.budgetChars)
                 val skillContext = runCatching {
                     if (mode != ChatWorkMode.ASK && text.isNotBlank()) {
                         val skillEngine = com.jarvis.assistant.creation.skills.UniversalSkillRuntime.get(com.jarvis.assistant.JarvisApp.instance)
@@ -401,11 +445,36 @@ class ProviderChatEngine(
                     }
                 }.trim()
                 if (attachmentSupportWarning.isNotBlank()) _activity.tryEmit(attachmentSupportWarning)
-                val sys0 = systemPrompt() +
+                val scopedBaseSystem = PromptContextManager.buildScopedSystemPrompt(systemPrompt(), effectivePromptText)
+                val focusAnchor = if (taskSpec.intent.expectsAction || effectivePromptText.length >= 260) {
+                    "\n\n" + taskSpec.formatFocusAnchor()
+                } else ""
+                val sys0 = scopedBaseSystem +
                     (try { extraContext?.invoke(text) } catch (_: Exception) { null }.orEmpty()) +
                     (if (skillContext.isNotBlank()) "\n\n$skillContext" else "") +
                     (if (lifetimeContext.isNotBlank()) "\n\n$lifetimeContext" else "") +
-                    capNotesText
+                    capNotesText +
+                    focusAnchor
+                val fitResult = PromptContextManager.buildContextSafely(
+                    history = history,
+                    newText = text,
+                    attachments = attachments,
+                    systemText = sys0,
+                    tokenMode = tokenMode,
+                    modelContextTokens = provider.model.contextWindow
+                )
+                val messages = when (fitResult) {
+                    is ContextFitResult.ExceedsModelCapacity -> {
+                        throw ProviderException(ProviderError(ProviderErrorKind.BAD_REQUEST, fitResult.reason))
+                    }
+                    is ContextFitResult.Ready -> {
+                        if (fitResult.summarizedTurnsCount > 0) {
+                            _activity.tryEmit("Preserved objective & summarized ${fitResult.summarizedTurnsCount} older turns to protect prompt instructions.")
+                        }
+                        inputEstimate = fitResult.estimatedInputTokens
+                        fitResult.messages
+                    }
+                }
                 val workdir = workdirProvider?.invoke()
                 val baseProfile = LocalTaskIntelligence.classify(
                     userText = text,
@@ -418,7 +487,6 @@ class ProviderChatEngine(
                 val taskProfile = if (budgetMin != null && mode.usesTools) {
                     baseProfile.copy(directive = baseProfile.directive + TimeBudgetDirective.text(budgetMin))
                 } else baseProfile
-                inputEstimate = TokenEstimator.estimate(sys0) + messages.sumOf { TokenEstimator.estimate(it.text) }
                 val client = ChatClientFactory.create(provider.protocol, transport)
                 val pool = keyRotation?.takeIf { it.hasKeys(provider.profileId) }
                 val tried = HashSet<String>()
@@ -429,6 +497,7 @@ class ProviderChatEngine(
                     toolProfile?.allowedToolNames?.let { FilteredToolBackend(rawBackend, it) } ?: rawBackend
                 } else null
                 val backend = profiledBackend?.takeIf { provider.model.support(Capability.TOOLS) != Support.NO }
+                val turnLedger = ExecutionLedger()
                 val beforeSnapshot = if (onTurnCompleted != null || (mode == ChatWorkMode.DEVELOP && backend != null)) {
                     runCatching {
                         val rt = com.jarvis.assistant.tools.ToolRuntime.get(com.jarvis.assistant.JarvisApp.instance)
@@ -527,7 +596,8 @@ class ProviderChatEngine(
                                                         journal?.recordBlocks(id, executedBlocks)
                                                     }
                                                 }
-                                            }
+                                            },
+                                            ledger = turnLedger
                                         )
                                     }
                                     val watchdog = launch {
@@ -573,6 +643,11 @@ class ProviderChatEngine(
                                 }
                                 if (partial.isBlank() && mode != ChatWorkMode.ASK) {
                                     partial.append(LocalTaskIntelligence.fallbackSummary(touchedFiles.toList(), collectedToolArtifacts, effectiveStop))
+                                }
+                                if (effectiveStop == null && mode != ChatWorkMode.ASK) {
+                                    PromptContextManager.auditCompletion(taskSpec, partial.toString(), turnLedger).note?.let { auditNote ->
+                                        partial.append("\n\n").append(auditNote)
+                                    }
                                 }
                                 effectiveStop?.let {
                                     partial.append("\n\n").append(it).append(" Say \"continue\" to carry on from here.")

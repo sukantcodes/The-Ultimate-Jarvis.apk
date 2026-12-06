@@ -85,8 +85,11 @@ object ProviderRuntime {
                 keyRotation = keyRotation(context),
                 toolBackend = { com.jarvis.assistant.tools.ToolRuntime.backend(app) },
                 extraContext = { q ->
+                    val domains = PromptContextManager.detectScopedDomains(q)
                     val mem = com.jarvis.assistant.tools.ToolRuntime.get(app).memory.contextFor(q)
-                    val study = com.jarvis.assistant.study.StudyBoardController.promptContextSection()
+                    val study = if (ScopedDomain.STUDY_BOARD in domains || q.length < 220) {
+                        com.jarvis.assistant.study.StudyBoardController.promptContextSection()
+                    } else ""
                     listOf(mem, study).filter { it.isNotBlank() }.joinToString("\n\n")
                 },
                 tokenModeProvider = { TokenModeStore.get(appCtx) },

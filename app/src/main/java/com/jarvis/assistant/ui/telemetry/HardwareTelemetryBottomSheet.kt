@@ -191,6 +191,17 @@ class HardwareTelemetryBottomSheet : BottomSheetDialogFragment() {
         binding.btnVocalizeReport.setOnClickListener {
             vocalizeReport()
         }
+
+        binding.tvHudStatusBadge.setOnClickListener {
+            val next = when (com.jarvis.assistant.perf.JarvisPerformanceGovernor.userOverride) {
+                com.jarvis.assistant.perf.PerformanceModeOverride.AUTO -> com.jarvis.assistant.perf.PerformanceModeOverride.MAX_FLUID
+                com.jarvis.assistant.perf.PerformanceModeOverride.MAX_FLUID -> com.jarvis.assistant.perf.PerformanceModeOverride.BATTERY_ECO
+                com.jarvis.assistant.perf.PerformanceModeOverride.BATTERY_ECO -> com.jarvis.assistant.perf.PerformanceModeOverride.AUTO
+            }
+            com.jarvis.assistant.perf.JarvisPerformanceGovernor.setOverride(next, requireContext())
+            Toast.makeText(requireContext(), "GPU Governor: ${next.label}", Toast.LENGTH_SHORT).show()
+            updateUi(HardwareTelemetryEngine.captureSnapshot(requireContext()))
+        }
     }
 
     private fun updateUi(snapshot: FullTelemetrySnapshot) {
@@ -210,7 +221,9 @@ class HardwareTelemetryBottomSheet : BottomSheetDialogFragment() {
             cornerRadiusDp = 8f,
             context = context
         )
-        binding.tvCpuDetails.text = "${snapshot.cpu.coreCount} Cores • ${snapshot.cpu.currentFreqMhz} MHz / ${snapshot.cpu.maxFreqMhz} MHz"
+        val perfSnap = com.jarvis.assistant.perf.JarvisPerformanceGovernor.evaluate(context)
+        binding.tvCpuDetails.text = "${snapshot.cpu.coreCount} Cores • ${snapshot.cpu.currentFreqMhz} MHz / ${snapshot.cpu.maxFreqMhz} MHz • GPU ~${perfSnap.estimatedFps} FPS (P90 ${String.format(Locale.US, "%.1f", perfSnap.p90FrameMs)}ms, Jank ${perfSnap.jankPercent}%)"
+        binding.tvHudStatusBadge.text = perfSnap.activeTier.label.uppercase(Locale.US)
         binding.pbCpuLoad.progress = snapshot.cpu.loadPercent.coerceIn(0, 100)
 
         // 2. Memory RAM

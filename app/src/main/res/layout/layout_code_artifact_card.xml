@@ -185,39 +185,52 @@
                 android:fontFamily="@font/jarvis_mono" />
         </LinearLayout>
 
-        <LinearLayout
-            android:id="@+id/layoutCodePreview"
+        <com.jarvis.assistant.ui.chat.AutoFollowNestedScrollView
+            android:id="@+id/scrollCodePreview"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:paddingTop="6dp"
-            android:paddingBottom="8dp">
+            android:fillViewport="false"
+            android:scrollbars="vertical">
 
-            <TextView
-                android:id="@+id/tvPreviewLineNumbers"
-                android:layout_width="wrap_content"
+            <HorizontalScrollView
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:textColor="?attr/themeTextMuted"
-                android:fontFamily="@font/jarvis_mono"
-                android:textSize="@dimen/chat_code_text"
-                android:lineSpacingExtra="3dp"
-                android:gravity="end|top"
-                android:paddingEnd="10dp" />
+                android:scrollbars="horizontal"
+                android:overScrollMode="ifContentScrolls">
 
-            <TextView
-                android:id="@+id/tvPreviewCode"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:textColor="?attr/themeTextPrimary"
-                android:fontFamily="@font/jarvis_mono"
-                android:textSize="@dimen/chat_code_text"
-                android:lineSpacingExtra="3dp"
-                android:maxLines="14"
-                android:ellipsize="end" />
-        </LinearLayout>
+                <LinearLayout
+                    android:id="@+id/layoutCodePreview"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="14dp"
+                    android:paddingTop="6dp"
+                    android:paddingBottom="8dp">
+
+                    <TextView
+                        android:id="@+id/tvPreviewLineNumbers"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textColor="?attr/themeTextMuted"
+                        android:fontFamily="@font/jarvis_mono"
+                        android:textSize="@dimen/chat_code_text"
+                        android:lineSpacingExtra="3dp"
+                        android:gravity="end|top"
+                        android:paddingEnd="10dp" />
+
+                    <TextView
+                        android:id="@+id/tvPreviewCode"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textColor="?attr/themeTextPrimary"
+                        android:fontFamily="@font/jarvis_mono"
+                        android:textSize="@dimen/chat_code_text"
+                        android:lineSpacingExtra="3dp"
+                        android:textIsSelectable="true" />
+                </LinearLayout>
+            </HorizontalScrollView>
+        </com.jarvis.assistant.ui.chat.AutoFollowNestedScrollView>
     </LinearLayout>
 
     <TextView

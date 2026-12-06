@@ -104,6 +104,9 @@ object ToolRuntime {
             nodeAvailable = { servers.isNodeAvailable() }
         ).forEach(registry::register)
         com.jarvis.assistant.creation.assets.AssetDiscoveryTools.all().forEach(registry::register)
+        com.jarvis.assistant.tools.browser.BrowserTools(app).all().forEach(registry::register)
+        com.jarvis.assistant.filesys.UniversalFileTools(app).all().forEach(registry::register)
+        com.jarvis.assistant.presentation.PresentationTools(app).all().forEach(registry::register)
         registry.register(OpenUrlTool(app, servers.servers))
         AndroidConfirmer.init(app)
 
@@ -112,7 +115,8 @@ object ToolRuntime {
         val gh = GitHubClient(transport, tokens, redactor, JavaNetDownloader())
         GitHubTools.all(gh, InstalledSkillRegistry(File(workspace.root, ".jarvis/skills.json")), tokens).forEach(registry::register)
         com.jarvis.assistant.creation.skills.UniversalSkillTools.all(
-            com.jarvis.assistant.creation.skills.UniversalSkillRuntime.get(app)
+            com.jarvis.assistant.creation.skills.UniversalSkillRuntime.get(app),
+            app
         ).forEach(registry::register)
         com.jarvis.assistant.skills.lifetime.LifetimeSkillTools.all(app).forEach(registry::register)
 

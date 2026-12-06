@@ -246,7 +246,19 @@ class ChatFragment : Fragment() {
                 putExtra(ChatAttachmentPreviewActivity.EXTRA_MIME, mime)
             })
         },
-        onEditImage = { path -> attachPictureForEdit(path) }
+        onEditImage = { path -> attachPictureForEdit(path) },
+        onRegenerateImage = { ref ->
+            val prompt = ref.caption.trim().ifBlank { "Regenerate variation of this picture" }
+            runImageGenerationFlow(displayText = "↻ Regenerate: $prompt", promptText = prompt, editSource = null, seed = (System.currentTimeMillis() and 0xFFFFFFL).toInt())
+        },
+        onRegeneratePromptSpec = { spec ->
+            if (!providerEngine.isBusy && fileAnalysisJob == null) {
+                providerEngine.launchPromptEngineer(spec.originalRequest, spec.domain == com.jarvis.assistant.provider.PromptDomainKind.IMAGE_FLUX)
+            }
+        },
+        onExecutePromptSpec = { spec, approvedPrompt ->
+            executeApprovedPromptSpec(spec, approvedPrompt)
+        }
     )
 
     override fun onCreateView(
@@ -1034,6 +1046,38 @@ class ChatFragment : Fragment() {
         return true
     }
 
+    private fun executeApprovedPromptSpec(spec: com.jarvis.assistant.provider.EngineeredPromptSpec, approvedPrompt: String) {
+        if (providerEngine.isBusy || fileAnalysisJob != null) {
+            Toast.makeText(requireContext(), "JARVIS is still busy. Wait for the current task to finish.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        when (spec.domain) {
+            com.jarvis.assistant.provider.PromptDomainKind.IMAGE_FLUX -> {
+                runImageGenerationFlow(
+                    displayText = spec.originalRequest,
+                    promptText = approvedPrompt,
+                    editSource = null,
+                    skipEnhancement = true
+                )
+            }
+            com.jarvis.assistant.provider.PromptDomainKind.PRESENTATION -> {
+                val intent = Intent("com.jarvis.assistant.ACTION_OPEN_PRESENTATION_STUDIO").apply {
+                    `package` = requireContext().packageName
+                    putExtra("extra_prompt", approvedPrompt)
+                    putExtra("extra_title", spec.originalRequest.take(80))
+                }
+                val launched = com.jarvis.assistant.util.ActivityLauncherHelper.startActivitySafely(requireContext(), intent)
+                if (!launched) {
+                    providerEngine.send(spec.originalRequest, approvedPrompt, emptyList(), null, mode = com.jarvis.assistant.provider.ChatWorkMode.DEVELOP)
+                }
+            }
+            else -> {
+                val targetMode = if (spec.domain == com.jarvis.assistant.provider.PromptDomainKind.AUTOMATION) null else com.jarvis.assistant.provider.ChatWorkMode.DEVELOP
+                providerEngine.send(spec.originalRequest, approvedPrompt, emptyList(), null, mode = targetMode)
+            }
+        }
+    }
+
     private fun tryImageShortcut(text: String): Boolean {
         val document = selectedDocument
         val isImage = document != null && (document.mimeType.startsWith("image/") ||
@@ -1045,26 +1089,44 @@ class ChatFragment : Fragment() {
             Toast.makeText(app, "JARVIS is still working. Stop it first or wait for it to finish.", Toast.LENGTH_SHORT).show()
             return true
         }
-        if (JarvisApp.instance.preferences.apiKey.isBlank()) {
-            // If a custom provider is active without a Gemini key, let sendViaProvider handle it naturally.
+        val fluxReady = com.jarvis.assistant.tools.image.CloudflareFluxStore(app).snapshot().isConfigured
+        val geminiReady = JarvisApp.instance.preferences.apiKey.isNotBlank() ||
+            runCatching { com.jarvis.assistant.gmail.SkillHubStorage(app).getGeminiApiKey().isNotBlank() }.getOrDefault(false)
+        if (!fluxReady && !geminiReady) {
             if (providerManager.activeProfile() != null) return false
-            Toast.makeText(app, "Add your Gemini (Google AI Studio) API key or activate a custom provider in Settings.", Toast.LENGTH_LONG).show()
+            Toast.makeText(app, "Configure Cloudflare FLUX (Settings → AI & Models) or a Gemini API key to generate images.", Toast.LENGTH_LONG).show()
             return true
         }
         val edit = kind == com.jarvis.assistant.tools.image.ImageIntent.Kind.EDIT
         val source = if (edit) document else null
-        val chat = JarvisApp.instance.chatRepository
-        val display = if (source != null) "📎 ${source.name}\n$text" else text
         binding.etMessageInput.text?.clear()
+        runImageGenerationFlow(
+            displayText = if (source != null) "📎 ${source.name}\n$text" else text,
+            promptText = text,
+            editSource = source
+        )
+        return true
+    }
+
+    private fun runImageGenerationFlow(
+        displayText: String,
+        promptText: String,
+        editSource: DocumentAnalysisClient.SelectedDocument?,
+        seed: Int? = null,
+        skipEnhancement: Boolean = false
+    ) {
+        val app = requireContext().applicationContext
+        val edit = editSource != null
+        val chat = JarvisApp.instance.chatRepository
         setSendEnabled(false)
         binding.btnStopChat.visibility = View.VISIBLE
-        setChatStatus(if (edit) "● EDITING PICTURE" else "● CREATING PICTURE", ChatStatusTone.ACTIVE)
-        val turnId = chat.beginPending(display, source?.savedPath, source?.name, source?.mimeType)
+        setChatStatus(if (edit) "● EDITING PICTURE" else "● FLUX GENERATING", ChatStatusTone.ACTIVE)
+        val turnId = chat.beginPending(displayText, editSource?.savedPath, editSource?.name, editSource?.mimeType)
         fileAnalysisJob = com.jarvis.assistant.tools.image.ImageRuntime.scope.launch {
             var finished = false
             try {
-                val inputs = if (source != null) {
-                    val encoded = withContext(Dispatchers.IO) { source.savedPath?.let { com.jarvis.assistant.tools.image.ImageTools.encode(File(it)) } }
+                val inputs = if (editSource != null) {
+                    val encoded = withContext(Dispatchers.IO) { editSource.savedPath?.let { com.jarvis.assistant.tools.image.ImageTools.encode(File(it)) } }
                     if (encoded == null) {
                         chat.finishPending(turnId, "⚠ I couldn't read that picture. Please attach it again.")
                         finished = true
@@ -1072,12 +1134,29 @@ class ChatFragment : Fragment() {
                     }
                     listOf(encoded)
                 } else emptyList()
-                val prompt = if (source != null) com.jarvis.assistant.tools.image.ImageTools.editPrompt(text) else text
-                when (val outcome = com.jarvis.assistant.tools.image.ImageRuntime.service(app).run(prompt, inputs, null, null)) {
+                val effectivePrompt = if (editSource != null) {
+                    com.jarvis.assistant.tools.image.ImageTools.editPrompt(promptText)
+                } else if (skipEnhancement) {
+                    promptText
+                } else {
+                    chat.updatePending(turnId, "✦ Enhancing image prompt…")
+                    val engineered = com.jarvis.assistant.provider.PromptEngineer.engineer(promptText, isImageIntent = true)
+                    engineered.enhancedPrompt
+                }
+                val aspectHint = Regex("""\b(16:9|9:16|4:3|3:4|21:9|1:1)\b""").find(effectivePrompt)?.groupValues?.get(1)
+                when (val outcome = com.jarvis.assistant.tools.image.ImageRuntime.service(app).run(
+                    prompt = effectivePrompt,
+                    inputs = inputs,
+                    aspectRatio = aspectHint,
+                    size = null,
+                    seed = seed,
+                    onStage = { stage -> chat.updatePending(turnId, "✦ $stage") }
+                )) {
                     is com.jarvis.assistant.tools.image.ImageOutcome.Done -> {
                         com.jarvis.assistant.tools.image.ImageSession.lastGenerated = outcome.files.first().absolutePath
-                        val words = outcome.note.take(400).ifBlank { if (edit) "Here's your edited picture." else "Here's your picture." }
-                        chat.finishPending(turnId, words + "\n\n" + outcome.files.joinToString("\n") { ChatImageRefs.line(it.absolutePath, text) })
+                        val engineNote = "Generated with **${outcome.engine}** (`${outcome.model.substringAfterLast('/')}`)"
+                        val words = outcome.note.take(360).ifBlank { if (edit) "Here's your edited picture.\n$engineNote" else engineNote }
+                        chat.finishPending(turnId, words + "\n\n" + outcome.files.joinToString("\n") { ChatImageRefs.line(it.absolutePath, promptText) })
                         finished = true
                         if (edit) selectedDocument = null
                     }
@@ -1105,7 +1184,6 @@ class ChatFragment : Fragment() {
                 }
             }
         }
-        return true
     }
 
     private fun sendMessage() {
@@ -1113,6 +1191,17 @@ class ChatFragment : Fragment() {
         stickToBottom = true
         if (tryFindShortcut(text)) return
         if (tryImageShortcut(text)) return
+        if (selectedDocument == null && text.isNotBlank() &&
+            com.jarvis.assistant.provider.PromptEngineer.shouldActivate(text, emptyList())
+        ) {
+            if (!providerEngine.isBusy && fileAnalysisJob == null) {
+                val out = providerEngine.launchPromptEngineer(text, isImageIntent = false)
+                if (out is SendOutcome.Started) {
+                    binding.etMessageInput.text?.clear()
+                    return
+                }
+            }
+        }
         if (text.isNotBlank() && PUBLIC_LINK_ASK.containsMatchIn(text)) {
             val appCtx = requireContext().applicationContext
             viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {

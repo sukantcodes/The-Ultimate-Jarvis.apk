@@ -168,8 +168,9 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     kapt("androidx.room:room-compiler:2.7.2")
 
-    // Security Crypto for EncryptedSharedPreferences
+    // Security Crypto for EncryptedSharedPreferences & AndroidX Biometric Authentication
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    implementation("androidx.biometric:biometric:1.1.0")
     // In-app Google account picker (Credential Manager) and Google Identity AuthorizationClient.
     implementation("androidx.credentials:credentials:1.2.2")
     implementation("androidx.credentials:credentials-play-services-auth:1.2.2")

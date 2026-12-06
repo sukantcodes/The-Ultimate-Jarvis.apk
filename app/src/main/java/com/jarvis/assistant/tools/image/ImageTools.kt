@@ -49,7 +49,8 @@ object ImageTools {
             listOf(
                 ToolParam("prompt", required = true, description = "Detailed description of the picture."),
                 ToolParam("aspect_ratio", description = "One of ${ImageGenProtocol.ASPECT_RATIOS.joinToString()}. Default: let the model choose."),
-                ToolParam("size", description = "Resolution: 1K, 2K or 4K (only when the person asks for higher quality).")
+                ToolParam("size", description = "Resolution: 1K, 2K or 4K (only when the person asks for higher quality)."),
+                ToolParam("seed", type = "integer", description = "Optional seed integer for reproducible Cloudflare FLUX regeneration.")
             ), Risk.NETWORK, "image"
         )
 
@@ -57,8 +58,9 @@ object ImageTools {
 
         override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {
             val prompt = args.str("prompt") ?: return ToolResult.Error("The prompt is missing. Describe the picture.")
-            ctx.progress("Creating your picture…")
-            return when (val o = service.run(prompt, emptyList(), args.str("aspect_ratio"), args.str("size"))) {
+            val seed = args.get("seed")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt
+            ctx.progress("Preparing image request…")
+            return when (val o = service.run(prompt, emptyList(), args.str("aspect_ratio"), args.str("size"), seed = seed, onStage = { ctx.progress(it) })) {
                 is ImageOutcome.Failed -> ToolResult.Error(o.message + " If a real photo or illustration from the web would serve, call find_images once instead. Do not open a browser.")
                 is ImageOutcome.Done -> finish(o)
             }
@@ -75,7 +77,8 @@ object ImageTools {
                 ToolParam("source", description = "Which picture: \"attachment\" (the person's latest upload, default), \"last_image\" (the one you made last), or a file path."),
                 ToolParam("extra_source", description = "Optional second picture to use as a reference (same options as source)."),
                 ToolParam("aspect_ratio", description = "Optional new shape, one of ${ImageGenProtocol.ASPECT_RATIOS.joinToString()}."),
-                ToolParam("size", description = "Optional resolution: 1K, 2K or 4K.")
+                ToolParam("size", description = "Optional resolution: 1K, 2K or 4K."),
+                ToolParam("seed", type = "integer", description = "Optional seed integer for reproducible edits.")
             ), Risk.NETWORK, "image"
         )
 
@@ -83,6 +86,7 @@ object ImageTools {
 
         override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {
             val instruction = args.str("instruction") ?: return ToolResult.Error("Say what to change in the picture.")
+            val seed = args.get("seed")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt
             val inputs = ArrayList<ImageInput>()
             for (which in listOfNotNull(args.str("source") ?: "attachment", args.str("extra_source"))) {
                 val file = resolve(which) ?: return ToolResult.Error(
@@ -94,7 +98,7 @@ object ImageTools {
             }
             ctx.progress("Editing your picture…")
             val prompt = editPrompt(instruction)
-            return when (val o = service.run(prompt, inputs, args.str("aspect_ratio"), args.str("size"))) {
+            return when (val o = service.run(prompt, inputs, args.str("aspect_ratio"), args.str("size"), seed = seed, onStage = { ctx.progress(it) })) {
                 is ImageOutcome.Failed -> ToolResult.Error(o.message)
                 is ImageOutcome.Done -> finish(o)
             }

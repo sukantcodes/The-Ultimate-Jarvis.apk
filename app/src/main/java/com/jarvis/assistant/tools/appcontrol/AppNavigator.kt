@@ -62,7 +62,12 @@ object AppNavigator {
         AppDestination("voice_enrollment", "Voice enrollment", "Features", "Teach Jarvis your voice.", P + "ui.voice.VoiceEnrollmentActivity"),
         AppDestination("device_diagnostics", "Device diagnostics", "Features", "Hardware and device checks.", P + "ui.diagnostics.DeviceDiagnosticsActivity"),
         AppDestination("cleanup", "Cleanup", "Features", "Storage cleanup.", P + "ui.diagnostics.CleanupFeatureActivity"),
-        AppDestination("permissions", "Permission setup", "Features", "Android permissions Jarvis needs.", P + "ui.permission.PermissionActivity")
+        AppDestination("permissions", "Permission setup", "Features", "Android permissions Jarvis needs.", P + "ui.permission.PermissionActivity"),
+        AppDestination("chromium_browser", "Universal Chromium Browser", "Features", "Internal Chromium browser & DOM/network inspector.", P + "ui.browser.ChromiumBrowserActivity"),
+        AppDestination("universal_files", "Universal File Hub", "Features", "Search, organize & clean storage across Internal, Downloads, SD & USB OTG.", P + "ui.files.UniversalFilesActivity"),
+        AppDestination("presentation_studio", "Presentation Studio", "Features", "AI 3D Presentation Studio & PPTX/PDF exporter.", P + "ui.presentation.PresentationStudioActivity"),
+        AppDestination("app_lock", "App Lock & Biometrics", "Settings", "Protect JARVIS with BiometricPrompt & fallback PIN.", P + "ui.settings.AppLockSettingsActivity"),
+        AppDestination("cloudflare_flux", "Cloudflare FLUX", "Settings", "Configure Cloudflare FLUX Workers AI image engine.", P + "ui.settings.CloudflareFluxActivity")
     )
 
     private val byId: Map<String, AppDestination> = destinations.associateBy { it.id }

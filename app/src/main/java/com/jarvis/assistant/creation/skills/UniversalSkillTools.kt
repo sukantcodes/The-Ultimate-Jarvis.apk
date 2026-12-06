@@ -15,9 +15,9 @@ import com.jarvis.assistant.tools.ToolSpec
  */
 object UniversalSkillTools {
 
-    fun all(engine: UniversalSkillEngine): List<Tool> = listOf(
+    fun all(engine: UniversalSkillEngine, appContext: android.content.Context? = null): List<Tool> = listOf(
         CatalogSearchTool(engine),
-        OrchestrateSkillsTool(engine),
+        OrchestrateSkillsTool(engine, appContext),
         InstallCorePackTool(engine),
         InstallDynamicSkillTool(engine),
         SkillRollbackTool(engine),
@@ -77,7 +77,10 @@ object UniversalSkillTools {
         }
     }
 
-    private class OrchestrateSkillsTool(private val engine: UniversalSkillEngine) : Tool {
+    private class OrchestrateSkillsTool(
+        private val engine: UniversalSkillEngine,
+        private val appContext: android.content.Context?
+    ) : Tool {
         override val spec = ToolSpec(
             name = "creation_skill_select",
             description = "Select and load the best non-overlapping creation skills (Bundled + Private-Core + Dynamic) for a specific user task without prompt bloat.",
@@ -96,11 +99,16 @@ object UniversalSkillTools {
             val orchestrator = SkillOrchestrator(engine)
             val bundle = orchestrator.selectForRequest(task, maxSkills = maxSkills)
             val missing = orchestrator.recommendMissingCorePacks(task)
+            val permMgr = appContext?.let { com.jarvis.assistant.skills.SkillPermissionManager.get(it) }
 
             val response = buildString {
                 appendLine("Selected ${bundle.selectedSkills.size} complementary skill(s) (~${bundle.estimatedTokens} tokens):")
                 bundle.selectedSkills.forEach { s ->
-                    appendLine("- ${s.skillId} (${s.matchReason}, ${s.licenseSpdx})")
+                    val scopesNote = permMgr?.getGrantedScopes(s.skillId, s.category)
+                        ?.takeIf { it.isNotEmpty() }
+                        ?.joinToString { it.label }
+                        ?: "sandboxed (no extra external scopes)"
+                    appendLine("- ${s.skillId} (${s.matchReason}, ${s.licenseSpdx}) | Scopes: $scopesNote")
                 }
                 if (bundle.skippedOverlaps.isNotEmpty()) {
                     appendLine("Deduplicated: ${bundle.skippedOverlaps.joinToString("; ")}")

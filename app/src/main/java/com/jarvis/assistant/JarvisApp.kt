@@ -156,18 +156,28 @@ class JarvisApp : Application() {
                 currentResumedActivity = activity
                 com.jarvis.assistant.util.ThemeManager.applyTheme(activity)
                 com.jarvis.assistant.util.DisplayRefreshRateController.applyMaximumRefreshRate(activity)
+                com.jarvis.assistant.perf.JarvisPerformanceGovernor.attachWindow(activity)
                 if (activity !is com.jarvis.assistant.util.JarvisOwnsTheme) {
                     com.jarvis.assistant.util.TouchGlowController.install(activity, preferences.touchGlowEnabled)
                 }
+                if (com.jarvis.assistant.security.AppLockManager.get(this@JarvisApp)
+                        .shouldRequireUnlock(activity::class.java.simpleName)
+                ) {
+                    com.jarvis.assistant.ui.security.AppLockActivity.launch(activity)
+                }
             }
             override fun onActivityPaused(activity: android.app.Activity) {
+                com.jarvis.assistant.perf.JarvisPerformanceGovernor.detachWindow(activity)
                 if (currentResumedActivity === activity) {
                     currentResumedActivity = null
                 }
             }
             override fun onActivityStopped(activity: android.app.Activity) {
                 startedActivities = (startedActivities - 1).coerceAtLeast(0)
-                if (startedActivities == 0) _isAppForeground.value = false
+                if (startedActivities == 0) {
+                    _isAppForeground.value = false
+                    com.jarvis.assistant.security.AppLockManager.get(this@JarvisApp).onAppBackgrounded()
+                }
             }
             override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) {}
             override fun onActivityDestroyed(activity: android.app.Activity) {

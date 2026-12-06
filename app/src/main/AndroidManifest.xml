@@ -101,6 +101,7 @@
         <activity android:name=".ui.settings.KeyManagerActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.settings.WorkRoutingActivity" android:exported="false" />
         <activity android:name=".ui.settings.ToolSettingsActivity" android:exported="false" />
+        <activity android:name=".ui.settings.CloudflareFluxActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <receiver android:name=".tools.ToolApprovalReceiver" android:exported="false" />
         <receiver android:name=".tools.terminal.TermuxResultReceiver" android:exported="false" />
         <activity android:name=".ui.diagnostics.CleanupFeatureActivity" android:exported="false" />
@@ -585,6 +586,47 @@
                 <action android:name="android.service.voice.VoiceInteractionSessionService" />
             </intent-filter>
         </service>
+
+        <activity
+            android:name=".ui.browser.ChromiumBrowserActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".ui.files.UniversalFilesActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".gallery.GalleryViewerActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".ui.security.AppLockActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".ui.settings.AppLockSettingsActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".ui.presentation.PresentationStudioActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="com.jarvis.assistant.ACTION_OPEN_PRESENTATION_STUDIO" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
 
     </application>
 

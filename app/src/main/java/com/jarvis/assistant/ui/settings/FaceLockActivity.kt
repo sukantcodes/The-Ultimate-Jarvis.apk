@@ -101,8 +101,10 @@ class FaceLockActivity : AppCompatActivity() {
     }
 
     private fun showProfiles() {
+        val cap = com.jarvis.assistant.security.AppLockManager.get(this).probeBiometricCapability()
         val arr=JSONArray(prefs.getString("profiles","[]"))
-        b.tvProfiles.text=if(arr.length()==0) "No saved profiles yet." else buildString { for(i in 0 until arr.length()) append("• ").append(arr.optJSONObject(i)?.optString("name","Person") ?: "Person").append(" — saved on this phone\n") }
+        val header = "Real Android Biometric Hardware: ${cap.label}\nTap App Lock & Biometrics in Security Settings for authentic Face/Fingerprint app lock.\n\n"
+        b.tvProfiles.text = header + if(arr.length()==0) "No saved guided pose records yet." else buildString { for(i in 0 until arr.length()) append("• ").append(arr.optJSONObject(i)?.optString("name","Person") ?: "Person").append(" — pose trainer record\n") }
     }
 
     override fun onDestroy() { scanning=false; unbindCamera(); detector.close(); worker.shutdown(); super.onDestroy() }

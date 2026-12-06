@@ -63,10 +63,15 @@ class GlassBackdropView @JvmOverloads constructor(
         if (GlassMode.plain()) next = SettingsScene.AURORA
         if (next == SettingsScene.SEE_THROUGH && ScreenSnapshot.bitmap == null) next = SettingsScene.AURORA
         scene = next
-        val animated = !GlassMode.plain() && scene != SettingsScene.SEE_THROUGH
+        val animated = !GlassMode.plain() && scene != SettingsScene.SEE_THROUGH && isShown
         if (animated && !registered && isAttachedToWindow) { AuroraClock.register(heartbeat); registered = true }
         if (!animated && registered) { AuroraClock.unregister(heartbeat); registered = false }
         invalidate()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        refreshScene()
     }
 
     override fun onAttachedToWindow() {

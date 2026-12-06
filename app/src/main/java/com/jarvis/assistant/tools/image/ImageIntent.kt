@@ -33,7 +33,7 @@ object ImageIntent {
         RegexOption.IGNORE_CASE
     )
     private val CODE_WORDS = Regex(
-        """\b(code|coding|script|function|program|api|library|component|widget|slider|gallery|upload|picker|imageview|bug|error|exception|html|css|javascript|python|kotlin|java|react|android|app|application|website|webpage|web page|server|database|prompt)\b""",
+        """\b(code|coding|script|function|program|api|library|component|widget|slider|gallery|upload|picker|imageview|bug|error|exception|html|css|javascript|python|kotlin|java|react|android|app|application|website|webpage|web page|server|database|pdf|docx|pptx|presentation|slides|spreadsheet|document)\b""",
         RegexOption.IGNORE_CASE
     )
     private val STRONG_GENERATE = Regex(
@@ -48,7 +48,7 @@ object ImageIntent {
 
     fun classify(text: String, hasImageAttachment: Boolean): Kind {
         val t = text.trim()
-        if (t.isEmpty() || t.length > 1500) return Kind.NONE
+        if (t.isEmpty() || t.length > 6000) return Kind.NONE
         val lower = t.lowercase()
         if (hasImageAttachment) {
             // A question about the picture ("what is this?") stays a question.
@@ -66,6 +66,12 @@ object ImageIntent {
         val hasVerb = CREATE_VERBS.any { containsWord(lower, it) }
         if (!hasVerb) return Kind.NONE
         if (CODE_WORDS.containsMatchIn(lower) && !STRONG_GENERATE.containsMatchIn(lower)) return Kind.NONE
+        // Presentations, documents, websites or code files that happen to say "image of" should still go to creation/chat engines.
+        if (Regex("""\b(presentation|pptx|slides|powerpoint|pdf|docx|website|web app|html)\b""", RegexOption.IGNORE_CASE).containsMatchIn(lower) &&
+            !Regex("""^\s*(create|generate|draw|paint|make|produce)\s+(?:an?|the)\s+(image|picture|photo|logo|poster|illustration|wallpaper|artwork)\b""", RegexOption.IGNORE_CASE).containsMatchIn(lower)
+        ) {
+            return Kind.NONE
+        }
         if (lower.startsWith("how to") || lower.startsWith("how do") || lower.startsWith("kaise")) return Kind.NONE
         return Kind.GENERATE
     }

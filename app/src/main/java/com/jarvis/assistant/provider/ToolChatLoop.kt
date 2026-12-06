@@ -22,7 +22,8 @@ class ToolChatResult(
     val toolCalls: Int,
     val rounds: Int,
     val stoppedEarly: String?,
-    val artifacts: List<ToolArtifact> = emptyList()
+    val artifacts: List<ToolArtifact> = emptyList(),
+    val ledger: ExecutionLedger? = null
 )
 
 data class LiveToolStep(
@@ -34,7 +35,8 @@ data class LiveToolStep(
     val round: Int,
     val maxRounds: Int,
     /** Set on the finishing report of a step whose tool failed or was refused. */
-    val failed: Boolean = false
+    val failed: Boolean = false,
+    val opStatus: OpStatus? = null
 )
 
 /**
@@ -77,7 +79,8 @@ abstract class ToolChatLoop @JvmOverloads constructor(
         request: ChatRequest,
         source: String,
         onActivity: (String) -> Unit,
-        onStep: (LiveToolStep) -> Unit
+        onStep: (LiveToolStep) -> Unit,
+        ledger: ExecutionLedger = ExecutionLedger()
     ): ToolChatResult {
         var state = newState(request)
         var results: List<Pair<ToolCall, String>> = emptyList()
@@ -104,11 +107,12 @@ abstract class ToolChatLoop @JvmOverloads constructor(
                     total,
                     n,
                     "The model's answer was cut off by the provider's output limit, so the work is not finished.",
-                    producedArtifacts.values.toList()
+                    producedArtifacts.values.toList(),
+                    ledger
                 )
             }
             if (r.calls.isEmpty()) {
-                return ToolChatResult(withPictures(collected.toString(), pictures), total, n, null, producedArtifacts.values.toList())
+                return ToolChatResult(withPictures(collected.toString(), pictures), total, n, null, producedArtifacts.values.toList(), ledger)
             }
             val out = ArrayList<Pair<ToolCall, String>>()
             for (c in r.calls.map { it.copy(source = source) }) {
@@ -119,7 +123,8 @@ abstract class ToolChatLoop @JvmOverloads constructor(
                         total,
                         n,
                         "I reached the tool-call budget for this kind of task ($maxToolCalls tool calls) and stopped safely so your progress is kept.",
-                        producedArtifacts.values.toList()
+                        producedArtifacts.values.toList(),
+                        ledger
                     )
                 }
                 val key = c.name + c.args.toString()
@@ -132,7 +137,7 @@ abstract class ToolChatLoop @JvmOverloads constructor(
                 }
 
                 val target = when (c.name) {
-                    "write_file", "append_file", "read_file", "edit_file", "delete_path", "create_document", "edit_document", "review_document", "read_document" ->
+                    "write_file", "append_file", "read_file", "edit_file", "delete_path", "create_document", "edit_document", "review_document", "read_document", "create_presentation" ->
                         c.args.get("path")?.takeIf { it.isJsonPrimitive }?.asString ?: "file"
                     "project_create", "project_check", "preview_start" ->
                         c.args.get("name")?.takeIf { it.isJsonPrimitive }?.asString ?: c.name
@@ -161,7 +166,29 @@ abstract class ToolChatLoop @JvmOverloads constructor(
                     else -> target.substringAfterLast('.', "code")
                 }
 
-                onStep(LiveToolStep(c.name, target, lang, content, isWriting = true, n, maxRounds))
+                val pre = ledger.beforeExecute(c.name, c.args, target)
+                when (pre) {
+                    is PreExecutionDecision.ReuseCached -> {
+                        val caption = (c.args.get("prompt") ?: c.args.get("instruction"))?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+                        pre.record.cachedArtifacts.forEach { art ->
+                            producedArtifacts[art.path] = art
+                            if (art.mime.startsWith("image/")) pictures[art.path] = caption
+                        }
+                        onStep(LiveToolStep(c.name, target, lang, pre.message, isWriting = false, n, maxRounds, failed = false, opStatus = OpStatus.SKIPPED))
+                        onActivity("Reused verified ${c.name} ($target)")
+                        out += c to clip(pre.message)
+                        continue
+                    }
+                    is PreExecutionDecision.BlockRepeat -> {
+                        onStep(LiveToolStep(c.name, target, lang, pre.reason, isWriting = false, n, maxRounds, failed = true, opStatus = OpStatus.FAILED))
+                        onActivity("Stopped repeat: ${c.name}")
+                        out += c to clip("Error: ${pre.reason}")
+                        continue
+                    }
+                    is PreExecutionDecision.Execute -> Unit
+                }
+
+                onStep(LiveToolStep(c.name, target, lang, content, isWriting = true, n, maxRounds, opStatus = pre.status))
                 val activityStart = when (c.name) {
                     "write_file" -> "Creating $target…"
                     "create_document" -> "Generating $target…"
@@ -187,6 +214,7 @@ abstract class ToolChatLoop @JvmOverloads constructor(
                 } catch (e: Exception) {
                     ToolResult.Error("${e.javaClass.simpleName}: ${e.message?.take(120)}")
                 }
+                ledger.recordOutcome(pre.opKey, c.name, target, res)
                 pulse(null)
                 if (res is ToolResult.Ok) {
                     val caption = (c.args.get("prompt") ?: c.args.get("instruction"))?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
@@ -204,7 +232,7 @@ abstract class ToolChatLoop @JvmOverloads constructor(
                     "create_document" -> if (content.isNotBlank() && content.length <= 24_000) content else res.text
                     else -> content
                 }
-                onStep(LiveToolStep(c.name, target, lang, finalOutput, isWriting = false, n, maxRounds, failed = !res.isOk))
+                onStep(LiveToolStep(c.name, target, lang, finalOutput, isWriting = false, n, maxRounds, failed = !res.isOk, opStatus = if (res.isOk) OpStatus.COMPLETED else OpStatus.FAILED))
                 val activityDone = when (c.name) {
                     "write_file", "create_document" -> "Created $target"
                     "edit_file", "edit_document" -> "Updated $target"
@@ -230,10 +258,10 @@ abstract class ToolChatLoop @JvmOverloads constructor(
             ) {
                 if (collected.isNotEmpty()) collected.append("\n\n")
                 collected.append(only.second.trim())
-                return ToolChatResult(withPictures(collected.toString(), pictures), total, n, null, producedArtifacts.values.toList())
+                return ToolChatResult(withPictures(collected.toString(), pictures), total, n, null, producedArtifacts.values.toList(), ledger)
             }
         }
-        return ToolChatResult(withPictures(collected.toString(), pictures), total, maxRounds, "Completed up to round limit ($maxRounds steps). All generated code and files are saved in the workspace.", producedArtifacts.values.toList())
+        return ToolChatResult(withPictures(collected.toString(), pictures), total, maxRounds, "Completed up to round limit ($maxRounds steps). All generated code and files are saved in the workspace.", producedArtifacts.values.toList(), ledger)
     }
 
     /** [text] followed by one picture line for every picture the tools made. */

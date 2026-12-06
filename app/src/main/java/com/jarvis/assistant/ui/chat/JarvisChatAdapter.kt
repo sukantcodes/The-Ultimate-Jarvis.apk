@@ -29,7 +29,10 @@ class JarvisChatAdapter(
     private val onOpenAttachment: ((String, String, String) -> Unit)? = null,
     var onSpeakingStateChanged: ((Boolean) -> Unit)? = null,
     /** Called with the picture's file path when the person taps Edit under a picture Jarvis made. */
-    private val onEditImage: ((String) -> Unit)? = null
+    private val onEditImage: ((String) -> Unit)? = null,
+    private val onRegenerateImage: ((ChatImageRef) -> Unit)? = null,
+    private val onRegeneratePromptSpec: ((com.jarvis.assistant.provider.EngineeredPromptSpec) -> Unit)? = null,
+    private val onExecutePromptSpec: ((com.jarvis.assistant.provider.EngineeredPromptSpec, String) -> Unit)? = null
 ) : ListAdapter<ChatTurn, JarvisChatAdapter.MessageViewHolder>(DiffCallback) {
 
     private var speechEngine: TextToSpeech? = null
@@ -499,17 +502,29 @@ class JarvisChatAdapter(
                 binding.layoutAssistantImages.visibility = View.GONE
                 binding.layoutAssistantEmailActions.visibility = View.GONE
                 binding.layoutAssistantFileArtifacts.visibility = View.GONE
+                binding.layoutPromptEngineerCard.visibility = View.GONE
                 return
             }
             binding.layoutAssistantContainer.visibility = View.VISIBLE
             binding.tvAssistantMessage.setLineSpacing(0f, 1.16f)
 
-            val (rawResponse, pictures) = ChatImageRefs.extract(turn.jarvisResponse)
+            val (withoutSpecs, promptSpec) = com.jarvis.assistant.provider.EngineeredPromptSpec.extract(turn.jarvisResponse)
+            try {
+                PromptSpecCardBinder.bind(
+                    binding.layoutPromptEngineerCard,
+                    promptSpec,
+                    onRegenerate = { spec -> onRegeneratePromptSpec?.invoke(spec) },
+                    onExecute = { spec, approvedPrompt -> onExecutePromptSpec?.invoke(spec, approvedPrompt) }
+                )
+            } catch (_: Throwable) { binding.layoutPromptEngineerCard.visibility = View.GONE }
+
+            val (rawResponse, pictures) = ChatImageRefs.extract(withoutSpecs)
             try {
                 ImageCardBinder.bind(
                     binding.layoutAssistantImages, pictures,
                     onOpen = { ref -> onOpenAttachment?.invoke(ref.path, java.io.File(ref.path).name, com.jarvis.assistant.tools.image.ImageGenProtocol.mimeFor(ref.path)) },
-                    onEdit = { ref -> onEditImage?.invoke(ref.path) }
+                    onEdit = { ref -> onEditImage?.invoke(ref.path) },
+                    onRegenerate = onRegenerateImage
                 )
             } catch (_: Throwable) { binding.layoutAssistantImages.visibility = View.GONE }
             try {

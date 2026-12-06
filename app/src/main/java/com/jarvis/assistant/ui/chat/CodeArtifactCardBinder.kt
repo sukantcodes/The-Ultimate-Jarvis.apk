@@ -172,17 +172,15 @@ object CodeArtifactCardBinder {
         binding.tvTerminalTitle.append(" · $total lines")
         binding.tvCardBottomHint.visibility = View.GONE
 
-        val charW = binding.tvPreviewCode.paint.measureText("M").coerceAtLeast(1f)
-        val columnPx = halfWidthPx.toFloat()
-        val maxChars = ((columnPx - 64f * density) / charW).toInt().coerceIn(12, 140)
-        fun cut(l: String) = if (l.length > maxChars) l.take(maxChars - 1) + "…" else l
-
         fun render(from: Int, end: Int, cursor: Boolean) {
-            val slice = lines.subList(from, end).joinToString("\n") { cut(it) } + if (cursor) "▌" else ""
+            val safeFrom = from.coerceIn(0, total)
+            val safeEnd = end.coerceIn(safeFrom, total)
+            val slice = lines.subList(safeFrom, safeEnd).joinToString("\n") + if (cursor) "▌" else ""
             val nums = StringBuilder()
-            for (n in (from + 1)..maxOf(end, from + 1)) { nums.append(n).append('\n') }
+            for (n in (safeFrom + 1)..maxOf(safeEnd, safeFrom + 1)) { nums.append(n).append('\n') }
             binding.tvPreviewLineNumbers.text = nums.toString().trimEnd()
             binding.tvPreviewCode.text = CodeSyntaxHighlighter.highlight(slice, baseLang, palette)
+            binding.scrollCodePreview.followBottomIfAnchored()
         }
 
         fun updateToggleText(willShow: Boolean = binding.layoutMiniTerminal.visibility == View.VISIBLE, animate: Boolean = false) {
@@ -208,12 +206,13 @@ object CodeArtifactCardBinder {
             updateToggleText(willShow, animate = true)
         }
 
+        binding.scrollCodePreview.maxHeightDp = if (isWriting) 220 else 280
         val targetTerminalVisible: Boolean
         var animateChevron = false
         if (isWriting) {
             binding.tvPreviewCode.minLines = windowLines
             binding.tvPreviewLineNumbers.minLines = windowLines
-            binding.tvPreviewCode.maxLines = windowLines
+            binding.tvPreviewCode.maxLines = Int.MAX_VALUE
             targetTerminalVisible = if (!state.userToggled) true else binding.layoutMiniTerminal.visibility == View.VISIBLE
             if (!state.userToggled) {
                 animateChevron = state.wasWriting && binding.layoutMiniTerminal.visibility != View.VISIBLE
@@ -227,17 +226,17 @@ object CodeArtifactCardBinder {
             state.shown = if (code.startsWith(state.lastCode)) minOf(state.shown, total) else 0
             state.lastCode = code
             state.wasWriting = true
-            // Always paint initial visible slice immediately so prefetched / unattached ViewHolders never appear blank.
+            // Stream progressively into scrollable code window while preserving full history for upward scrollback.
             val initialStep = maxOf(1, (total - state.shown) / 14)
             state.shown = minOf(total, state.shown + initialStep)
-            render(maxOf(0, state.shown - windowLines), state.shown, cursor = true)
+            render(0, state.shown, cursor = true)
             if (state.shown < total && GlassMotion.animationsOn(binding.root)) {
                 val tick = object : Runnable {
                     override fun run() {
                         if (binding.root.tag !== state || !binding.root.isAttachedToWindow) return
                         val step = maxOf(1, (total - state.shown) / 16)
                         state.shown = minOf(total, state.shown + step)
-                        render(maxOf(0, state.shown - windowLines), state.shown, cursor = true)
+                        render(0, state.shown, cursor = true)
                         if (state.shown < total) ui.postDelayed(this, 36L)
                     }
                 }
@@ -249,15 +248,15 @@ object CodeArtifactCardBinder {
                 }
             } else if (state.shown < total) {
                 state.shown = total
-                render(maxOf(0, total - windowLines), total, cursor = true)
+                render(0, total, cursor = true)
             }
         } else {
             binding.tvPreviewCode.minLines = 1
             binding.tvPreviewLineNumbers.minLines = 1
-            binding.tvPreviewCode.maxLines = windowLines
+            binding.tvPreviewCode.maxLines = Int.MAX_VALUE
             state.lastCode = code
             state.shown = total
-            render(0, minOf(total, windowLines), cursor = false)
+            render(0, minOf(total, 120), cursor = false)
             val justFinished = state.wasWriting
             state.glint?.stop()
             state.glint = null

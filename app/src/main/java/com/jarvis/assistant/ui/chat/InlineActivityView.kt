@@ -618,9 +618,12 @@ class ActivityStepRow(private val context: Context, parent: ViewGroup) {
     fun bind(step: ActivityStep, accent: Int, showDivider: Boolean, animateIn: Boolean) {
         val type = WorkActionType.resolve(step.language, step.target, step.toolName)
         val running = step.state == StepState.RUNNING
+        val op = step.opStatus
         val textSecondary = ChatThemeColors.textSecondary(context)
         val textPrimary = ChatThemeColors.textPrimary(context)
         val errorColor = ChatThemeColors.error(context)
+        val warnColor = ChatThemeColors.warning(context)
+        val successColor = ChatThemeColors.success(context)
 
         divider.visibility = if (showDivider) View.VISIBLE else View.GONE
         divider.setBackgroundColor(ChatThemeColors.cardBorder(context))
@@ -630,8 +633,31 @@ class ActivityStepRow(private val context: Context, parent: ViewGroup) {
         title.shimmering = running
         scan.color = accent
         scan.visibility = if (running) View.VISIBLE else View.GONE
-        status.setTextColor(errorColor)
-        status.visibility = if (step.state == StepState.FAILED) View.VISIBLE else View.GONE
+        when {
+            step.state == StepState.FAILED -> {
+                status.text = "FAILED"
+                status.setTextColor(errorColor)
+                status.visibility = View.VISIBLE
+            }
+            op == com.jarvis.assistant.provider.OpStatus.RETRYING -> {
+                status.text = "RETRYING"
+                status.setTextColor(warnColor)
+                status.visibility = View.VISIBLE
+            }
+            op == com.jarvis.assistant.provider.OpStatus.SKIPPED -> {
+                status.text = "REUSED"
+                status.setTextColor(successColor)
+                status.visibility = View.VISIBLE
+            }
+            running -> {
+                status.text = "LIVE"
+                status.setTextColor(accent)
+                status.visibility = View.VISIBLE
+            }
+            else -> {
+                status.visibility = View.GONE
+            }
+        }
         chevron.setTextColor(textSecondary)
         requestLabel.setTextColor(textSecondary)
         responseLabel.setTextColor(textSecondary)
@@ -666,7 +692,8 @@ class ActivityStepRow(private val context: Context, parent: ViewGroup) {
 
         val hasRequest = step.request.isNotBlank()
         val hasResponse = !step.response.isNullOrBlank()
-        val canOpen = (hasRequest || hasResponse) && !running
+        // Allow inspecting code/args even while the step is actively running
+        val canOpen = hasRequest || hasResponse
         requestLabel.visibility = if (hasRequest) View.VISIBLE else View.GONE
         requestBody.visibility = if (hasRequest) View.VISIBLE else View.GONE
         responseLabel.visibility = if (hasResponse) View.VISIBLE else View.GONE
@@ -725,6 +752,96 @@ class ActivityStepRow(private val context: Context, parent: ViewGroup) {
 
     private companion object {
         const val MAX_DETAIL_CHARS = 2500
+    }
+}
+
+/**
+ * NestedScrollView with smart bottom-following auto-scroll and clean parent RecyclerView
+ * touch isolation (Feature 3):
+ *  - Automatically follows new output when near the bottom.
+ *  - Respects upward scrolling immediately and stops pulling the user back down.
+ *  - Supports dynamic height resizing between [minHeightDp] and [maxResizableHeightDp].
+ */
+class AutoFollowNestedScrollView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null
+) : NestedScrollView(context, attrs) {
+
+    var maxHeightDp: Int = 260
+        set(value) {
+            field = value.coerceIn(minHeightDp, maxResizableHeightDp)
+            requestLayout()
+        }
+    val minHeightDp: Int = 140
+    val maxResizableHeightDp: Int = 560
+
+    @Volatile
+    var userScrolledAway: Boolean = false
+        private set
+
+    var onScrollAwayChanged: ((Boolean) -> Unit)? = null
+
+    private var programmaticScroll = false
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val cap = (maxHeightDp * density(this)).toInt()
+        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST))
+    }
+
+    override fun onInterceptTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (canScrollVertically(1) || canScrollVertically(-1)) {
+            parent?.requestDisallowInterceptTouchEvent(true)
+        }
+        return super.onInterceptTouchEvent(ev)
+    }
+
+    override fun onTouchEvent(ev: android.view.MotionEvent): Boolean {
+        val scrollable = canScrollVertically(1) || canScrollVertically(-1)
+        if (scrollable) parent?.requestDisallowInterceptTouchEvent(true)
+        when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                parent?.requestDisallowInterceptTouchEvent(false)
+            }
+        }
+        return super.onTouchEvent(ev)
+    }
+
+    override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+        super.onScrollChanged(l, t, oldl, oldt)
+        if (programmaticScroll) return
+        val atBottom = !canScrollVertically(1)
+        val scrolledUp = t < oldt && !atBottom
+        val nextAway = if (scrolledUp) true else if (atBottom) false else userScrolledAway
+        if (nextAway != userScrolledAway) {
+            userScrolledAway = nextAway
+            onScrollAwayChanged?.invoke(nextAway)
+        }
+    }
+
+    fun followBottomIfAnchored() {
+        if (userScrolledAway) return
+        scrollToLatest(animated = false)
+    }
+
+    fun scrollToLatest(animated: Boolean = true) {
+        userScrolledAway = false
+        onScrollAwayChanged?.invoke(false)
+        post {
+            val child = getChildAt(0) ?: return@post
+            val targetY = (child.height + paddingBottom - height).coerceAtLeast(0)
+            programmaticScroll = true
+            try {
+                if (animated) smoothScrollTo(0, targetY) else scrollTo(0, targetY)
+            } finally {
+                postDelayed({ programmaticScroll = false }, 180L)
+            }
+        }
+    }
+
+    fun resetScrollState() {
+        userScrolledAway = false
+        onScrollAwayChanged?.invoke(false)
+        scrollTo(0, 0)
     }
 }
 
@@ -790,8 +907,76 @@ class InlineActivityView @JvmOverloads constructor(context: Context, attrs: Attr
     private val stages = CreationStageView(context).apply { visibility = View.GONE }
     private val progressBlock = LinearLayout(context).apply { orientation = VERTICAL; visibility = GONE }
     private val stepsList = LinearLayout(context).apply { orientation = VERTICAL }
-    private val stepsScroll = MaxHeightNestedScrollView(context).apply { isVerticalScrollBarEnabled = false; overScrollMode = OVER_SCROLL_NEVER }
+    private val stepsScroll = AutoFollowNestedScrollView(context).apply {
+        isVerticalScrollBarEnabled = true
+        overScrollMode = OVER_SCROLL_IF_CONTENT_SCROLLS
+    }
+    private val jumpToLatestPill = TextView(context).apply {
+        text = "↓ Latest"
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+        typeface = com.jarvis.assistant.util.JarvisFonts.bold
+        gravity = Gravity.CENTER
+        minHeight = dp(36)
+        setPadding(dp(12), dp(6), dp(12), dp(6))
+        visibility = View.GONE
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { stepsScroll.scrollToLatest(animated = true) }
+    }
+    private val resizeGrip = View(context).apply {
+        contentDescription = "Drag to resize execution panel"
+    }
     private val stepsFrame = FrameLayout(context).apply { visibility = GONE; clipToOutline = true }
+
+    // Dedicated Live Streaming Code Panel (separated clearly from progress updates)
+    private val liveCodeScroll = AutoFollowNestedScrollView(context).apply {
+        maxHeightDp = 210
+        isVerticalScrollBarEnabled = true
+        overScrollMode = OVER_SCROLL_IF_CONTENT_SCROLLS
+    }
+    private val liveCodeHoriz = android.widget.HorizontalScrollView(context).apply {
+        isHorizontalScrollBarEnabled = true
+        overScrollMode = OVER_SCROLL_IF_CONTENT_SCROLLS
+    }
+    private val liveCodeTitle = TextView(context).apply {
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        typeface = com.jarvis.assistant.util.JarvisFonts.mono
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.MIDDLE
+    }
+    private val liveCodeExpand = TextView(context).apply {
+        text = "↗ Viewer"
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        typeface = com.jarvis.assistant.util.JarvisFonts.bold
+        minHeight = dp(44)
+        minWidth = dp(44)
+        gravity = Gravity.CENTER
+        setPadding(dp(10), 0, dp(10), 0)
+        isClickable = true
+        isFocusable = true
+    }
+    private val liveCodeBody = TextView(context).apply {
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        typeface = com.jarvis.assistant.util.JarvisFonts.mono
+        setTextIsSelectable(true)
+        setLineSpacing(dp(2).toFloat(), 1f)
+        setPadding(dp(12), dp(8), dp(12), dp(10))
+    }
+    private val liveCodeLatestPill = TextView(context).apply {
+        text = "↓ Follow stream"
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        typeface = com.jarvis.assistant.util.JarvisFonts.bold
+        setPadding(dp(10), dp(4), dp(10), dp(4))
+        visibility = View.GONE
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { liveCodeScroll.scrollToLatest(animated = true) }
+    }
+    private val liveCodeFrame = LinearLayout(context).apply {
+        orientation = VERTICAL
+        visibility = View.GONE
+        clipToOutline = true
+    }
 
     private val verbTick = object : Runnable {
         override fun run() {
@@ -848,9 +1033,75 @@ class InlineActivityView @JvmOverloads constructor(context: Context, attrs: Attr
 
         addView(stages, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
 
+        // Separate Live Code Stream Box above/beside step list
+        val codeBar = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(4), dp(8), dp(4))
+        }
+        codeBar.addView(liveCodeTitle, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        codeBar.addView(liveCodeExpand, LayoutParams(LayoutParams.WRAP_CONTENT, dp(44)))
+        liveCodeFrame.background = LiquidPane.make(context, LiquidPane.Kind.INSET, 16f)
+        liveCodeFrame.addView(codeBar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        liveCodeHoriz.addView(liveCodeBody, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        liveCodeScroll.addView(liveCodeHoriz, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val liveCodeHolder = FrameLayout(context)
+        liveCodeHolder.addView(liveCodeScroll, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        liveCodeHolder.addView(liveCodeLatestPill, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT).apply {
+            gravity = Gravity.BOTTOM or Gravity.END
+            setMargins(dp(8), dp(8), dp(10), dp(8))
+        })
+        liveCodeScroll.onScrollAwayChanged = { away ->
+            liveCodeLatestPill.visibility = if (away && current?.running == true) View.VISIBLE else View.GONE
+        }
+        liveCodeFrame.addView(liveCodeHolder, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(liveCodeFrame, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+
         stepsScroll.addView(stepsList, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        stepsScroll.onScrollAwayChanged = { away ->
+            jumpToLatestPill.visibility = if (away && current?.steps?.isNotEmpty() == true) View.VISIBLE else View.GONE
+        }
+        val stepsCol = LinearLayout(context).apply { orientation = VERTICAL }
+        val innerOverlay = FrameLayout(context)
+        innerOverlay.addView(stepsScroll, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        innerOverlay.addView(jumpToLatestPill, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT).apply {
+            gravity = Gravity.BOTTOM or Gravity.END
+            setMargins(dp(8), dp(8), dp(12), dp(10))
+        })
+        stepsCol.addView(innerOverlay, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        // Drag grip to resize the execution panel height cleanly
+        var dragStartY = 0f
+        var dragStartHeightDp = 260
+        val gripWrap = FrameLayout(context).apply {
+            minimumHeight = dp(24)
+            isClickable = true
+            isFocusable = true
+            setOnTouchListener { v, ev ->
+                when (ev.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        dragStartY = ev.rawY
+                        dragStartHeightDp = stepsScroll.maxHeightDp
+                        v.parent?.requestDisallowInterceptTouchEvent(true)
+                        true
+                    }
+                    android.view.MotionEvent.ACTION_MOVE -> {
+                        val deltaDp = ((ev.rawY - dragStartY) / resources.displayMetrics.density).toInt()
+                        stepsScroll.maxHeightDp = (dragStartHeightDp + deltaDp).coerceIn(stepsScroll.minHeightDp, stepsScroll.maxResizableHeightDp)
+                        true
+                    }
+                    android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                        v.parent?.requestDisallowInterceptTouchEvent(false)
+                        true
+                    }
+                    else -> false
+                }
+            }
+        }
+        gripWrap.addView(resizeGrip, FrameLayout.LayoutParams(dp(44), dp(4)).apply { gravity = Gravity.CENTER })
+        stepsCol.addView(gripWrap, LayoutParams(LayoutParams.MATCH_PARENT, dp(24)))
+
         stepsFrame.background = LiquidPane.make(context, LiquidPane.Kind.INSET, 20f)
-        stepsFrame.addView(stepsScroll, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        stepsFrame.addView(stepsCol, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
         addView(stepsFrame, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
         ticker.visibility = GONE
     }
@@ -864,6 +1115,8 @@ class InlineActivityView @JvmOverloads constructor(context: Context, attrs: Attr
         accent = accentColor
         handler.removeCallbacks(collapseTask)
         if (newTurn) {
+            stepsScroll.resetScrollState()
+            liveCodeScroll.resetScrollState()
             clearRows()
             turnId = activity.turnId
             userToggled = false
@@ -924,6 +1177,22 @@ class InlineActivityView @JvmOverloads constructor(context: Context, attrs: Attr
         }
 
         syncRows(activity, animateNewRows = !newTurn)
+
+        if (activity.liveCode.isNotBlank()) {
+            liveCodeFrame.visibility = VISIBLE
+            val targetTitle = if (activity.liveCodeTarget.isNotBlank()) "LIVE STREAM · ${activity.liveCodeTarget}" else "LIVE STREAM"
+            liveCodeTitle.text = targetTitle
+            val palette = CodeSyntaxHighlighter.themePalette(context)
+            val tailClipped = if (activity.liveCode.length > 16_000) "…\n" + activity.liveCode.takeLast(16_000) else activity.liveCode
+            liveCodeBody.setTextColor(palette.defaultTextColor)
+            liveCodeBody.text = CodeSyntaxHighlighter.highlight(tailClipped, activity.liveCodeLanguage, palette)
+            liveCodeExpand.setOnClickListener {
+                CodeViewerBottomSheet.show(context, activity.liveCodeLanguage, activity.liveCode, isWriting = activity.running)
+            }
+            liveCodeScroll.followBottomIfAnchored()
+        } else {
+            liveCodeFrame.visibility = GONE
+        }
 
         val n = activity.steps.size
         val stage = CreationStages.of(activity)
@@ -1016,7 +1285,7 @@ class InlineActivityView @JvmOverloads constructor(context: Context, attrs: Attr
         for (id in gone) {
             rows.remove(id)?.let { stepsList.removeView(it.root); it.release() }
         }
-        if (activity.running && animateNewRows && activity.steps.isNotEmpty()) stepsScroll.post { stepsScroll.fullScroll(View.FOCUS_DOWN) }
+        if (activity.running && animateNewRows && activity.steps.isNotEmpty()) stepsScroll.followBottomIfAnchored()
     }
 
     private fun clearRows() {
@@ -1070,6 +1339,22 @@ class InlineActivityView @JvmOverloads constructor(context: Context, attrs: Attr
         chevron.setTextColor(muted)
         ticker.setTextColor(ColorUtils.setAlphaComponent(accent, 235))
         percentLabel.setTextColor(muted)
+        jumpToLatestPill.setTextColor(ChatThemeColors.onColor(accent))
+        jumpToLatestPill.background = GradientDrawable().apply {
+            cornerRadius = dp(16).toFloat()
+            setColor(accent)
+        }
+        liveCodeLatestPill.setTextColor(ChatThemeColors.onColor(accent))
+        liveCodeLatestPill.background = GradientDrawable().apply {
+            cornerRadius = dp(16).toFloat()
+            setColor(accent)
+        }
+        resizeGrip.background = GradientDrawable().apply {
+            cornerRadius = dp(2).toFloat()
+            setColor(ColorUtils.setAlphaComponent(muted, 110))
+        }
+        liveCodeTitle.setTextColor(accent)
+        liveCodeExpand.setTextColor(accent)
     }
 
     private fun startTicks() {

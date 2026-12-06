@@ -23,8 +23,9 @@ object OrbPerformanceGovernor {
   if (window.__jarvisGov) return; window.__jarvisGov = true;
   var realDpr = window.devicePixelRatio || 1;
   var mem = navigator.deviceMemory || 4, cores = navigator.hardwareConcurrency || 4;
-  var top = (mem >= 6 && cores >= 8) ? 2 : 1.5;
-  var LEVELS = [{d: top, f: 60}, {d: Math.min(top, 1.5), f: 60}, {d: 1, f: 45}, {d: 1, f: 30}, {d: 0.75, f: 30}];
+  var top = window.__jarvisGovDprCap || ((mem >= 6 && cores >= 8) ? 2 : 1.5);
+  var maxF = window.__jarvisGovMaxFps || 60;
+  var LEVELS = [{d: top, f: maxF}, {d: Math.min(top, 1.5), f: Math.min(maxF, 60)}, {d: 1, f: Math.min(maxF, 45)}, {d: 1, f: 30}, {d: 0.75, f: 30}];
   var level = 0, ema = 16.7, prevT = 0, bad = 0, good = 0, warm = 0, downs = 0, lastAdaptT = -1;
   try {
     Object.defineProperty(window, 'devicePixelRatio', {
@@ -74,11 +75,13 @@ object OrbPerformanceGovernor {
         val name = uri.path.orEmpty().removePrefix("/android_asset/")
         if (name !in PAGES) return null
         return try {
+            val tier = com.jarvis.assistant.perf.JarvisPerformanceGovernor.currentTier
+            val budgetInject = "<script>window.__jarvisGovDprCap=${tier.webGlDprCap};window.__jarvisGovMaxFps=${tier.orbTargetFps};</script>"
             val html = appContext.assets.open(name).bufferedReader(Charsets.UTF_8).use { it.readText() }
             val head = Regex("<head[^>]*>", RegexOption.IGNORE_CASE).find(html)
             val patched = if (head != null) {
-                html.substring(0, head.range.last + 1) + SCRIPT + html.substring(head.range.last + 1)
-            } else SCRIPT + html
+                html.substring(0, head.range.last + 1) + budgetInject + SCRIPT + html.substring(head.range.last + 1)
+            } else budgetInject + SCRIPT + html
             WebResourceResponse("text/html", "UTF-8", patched.byteInputStream(Charsets.UTF_8))
         } catch (_: Exception) {
             null

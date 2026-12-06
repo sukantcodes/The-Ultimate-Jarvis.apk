@@ -32,7 +32,13 @@ object ImageCardBinder {
     }
 
     /** Shows [refs] in [container]. Does nothing when the same pictures and theme are already shown. */
-    fun bind(container: LinearLayout, refs: List<ChatImageRef>, onOpen: (ChatImageRef) -> Unit, onEdit: (ChatImageRef) -> Unit) {
+    fun bind(
+        container: LinearLayout,
+        refs: List<ChatImageRef>,
+        onOpen: (ChatImageRef) -> Unit,
+        onEdit: (ChatImageRef) -> Unit,
+        onRegenerate: ((ChatImageRef) -> Unit)? = null
+    ) {
         if (refs.isEmpty()) {
             container.visibility = View.GONE
             container.removeAllViews()
@@ -44,7 +50,7 @@ object ImageCardBinder {
         if (container.tag == signature) return
         container.tag = signature
         container.removeAllViews()
-        if (refs.size == 1) container.addView(card(container.context, refs[0], onOpen, onEdit))
+        if (refs.size == 1) container.addView(card(container.context, refs[0], onOpen, onEdit, onRegenerate))
         else grid(container, refs, onOpen)
     }
 
@@ -111,7 +117,13 @@ object ImageCardBinder {
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10f) })
     }
 
-    private fun card(context: Context, ref: ChatImageRef, onOpen: (ChatImageRef) -> Unit, onEdit: (ChatImageRef) -> Unit): View {
+    private fun card(
+        context: Context,
+        ref: ChatImageRef,
+        onOpen: (ChatImageRef) -> Unit,
+        onEdit: (ChatImageRef) -> Unit,
+        onRegenerate: ((ChatImageRef) -> Unit)? = null
+    ): View {
         val d = context.resources.displayMetrics.density
         fun dp(v: Float) = (v * d).toInt()
         val file = File(ref.path)
@@ -145,15 +157,15 @@ object ImageCardBinder {
         }
         fun button(label: String, onClick: (View) -> Unit) = TextView(context).apply {
             text = label
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             setTypeface(com.jarvis.assistant.util.JarvisFonts.bold, Typeface.BOLD)
             setTextColor(accent)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER
-            minHeight = dp(44f)
-            minimumWidth = dp(44f)
-            setPadding(dp(6f), 0, dp(6f), 0)
+            minHeight = dp(48f)
+            minimumWidth = dp(48f)
+            setPadding(dp(4f), 0, dp(4f), 0)
             background = LiquidPane.make(context, LiquidPane.Kind.INSET, 14f)
             LiquidMotion.pressFeel(this)
             isClickable = true
@@ -161,14 +173,19 @@ object ImageCardBinder {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6f) }
             setOnClickListener(onClick)
         }
-        row.addView(button("⬇  Save") {
-            if (ImageExporter.saveToGallery(context, file) != null) Toast.makeText(context, "Saved to Pictures/JARVIS", Toast.LENGTH_SHORT).show()
+        row.addView(button("⬇ Save") {
+            if (ImageExporter.saveToGallery(context, file) != null) Toast.makeText(context, "Saved to Pictures/JARVIS Gallery", Toast.LENGTH_SHORT).show()
             else Toast.makeText(context, "Couldn't save this picture", Toast.LENGTH_SHORT).show()
         })
-        row.addView(button("↗  Share") {
+        row.addView(button("↗ Share") {
             if (!ImageExporter.share(context, file)) Toast.makeText(context, "Couldn't share this picture", Toast.LENGTH_SHORT).show()
         })
-        row.addView(button("✎  Edit") { onEdit(ref) }.also { (it.layoutParams as LinearLayout.LayoutParams).marginEnd = 0 })
+        row.addView(button("✎ Edit") { onEdit(ref) }.apply {
+            if (onRegenerate == null) (layoutParams as LinearLayout.LayoutParams).marginEnd = 0
+        })
+        if (onRegenerate != null) {
+            row.addView(button("↻ Regen") { onRegenerate(ref) }.also { (it.layoutParams as LinearLayout.LayoutParams).marginEnd = 0 })
+        }
         root.addView(row)
         return root
     }

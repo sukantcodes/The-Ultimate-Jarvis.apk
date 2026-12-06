@@ -32,6 +32,7 @@ object ChatImageRefs {
         return cleaned to refs
     }
 
-    /** Text safe to read aloud: no picture lines. */
-    fun forSpeech(text: String): String = IMAGE_LINE.replace(text, " ").trim()
+    /** Text safe to read aloud: no picture lines or prompt-spec metadata blocks. */
+    fun forSpeech(text: String): String =
+        com.jarvis.assistant.provider.EngineeredPromptSpec.stripForSpeech(IMAGE_LINE.replace(text, " ").trim())
 }

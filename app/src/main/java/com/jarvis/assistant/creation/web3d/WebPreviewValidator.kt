@@ -120,7 +120,26 @@ object WebPreviewValidator {
 
             val canRunAndroidWebView = appContext != null && !Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
             val webViewResult = if (canRunAndroidWebView && File(serveRoot, "index.html").isFile) {
-                runWebViewProbe(appContext!!, server.url, projectDir, captureScreenshot)
+                runWebViewProbe(appContext!!, server.url, projectDir, captureScreenshot)?.also { res ->
+                    runCatching {
+                        val engine = com.jarvis.assistant.tools.browser.UniversalChromiumEngine.get(appContext)
+                        val tab = engine.sessionStore.openOrUpdateTab(
+                            tabId = "dev_preview_${projectDir.name}",
+                            url = server.url,
+                            title = "Preview: ${projectDir.name}",
+                            profile = "dev_preview",
+                            viewport = com.jarvis.assistant.tools.browser.BrowserViewport.MOBILE,
+                            switchTo = false
+                        )
+                        val consoleEvts = res.consoleErrors.map {
+                            com.jarvis.assistant.tools.browser.BrowserConsoleEvent("ERROR", it, projectDir.name)
+                        }
+                        val netEvts = res.failedResources.map {
+                            com.jarvis.assistant.tools.browser.BrowserNetworkEvent("GET", it, null, false, it)
+                        }
+                        engine.appendTelemetry(tab.id, consoleEvts, netEvts)
+                    }
+                }
             } else {
                 null
             }

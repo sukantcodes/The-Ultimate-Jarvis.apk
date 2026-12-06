@@ -12,6 +12,7 @@ object SettingsIndex {
 
     val entries: List<Entry> = listOf(
         Entry("API & Email Skill Hub", "Gemini API key, Flash/Pro intelligence model, Gmail OAuth, Optional APIs & Sunday Auto-Report", "AI & Models", ApiSkillHubActivity::class.java, null, "api email skill hub gmail oauth gemini webhook search github elevenlabs sunday weekly report reply mode"),
+        Entry("Cloudflare FLUX Image Engine", "Account ID, API Token, FLUX.1 schnell / FLUX.2 dev & klein, connection verification", "AI & Models", CloudflareFluxActivity::class.java, null, "cloudflare flux image generation schnell dev klein workers ai proxy"),
         Entry("Gmail Integration & Reports", "Connect Gmail OAuth 2.0, confirmation reply mode & Sunday 9 AM reports", "AI & Models", ApiSkillHubActivity::class.java, "cardGmailOAuth", "gmail email oauth disconnect reauthorize pdf report sunday schedule"),
         Entry("AI & Models", "Open AI & Models settings", "Settings", AiSettingsActivity::class.java, null, "ai model gemini groq engine key language persona"),
         Entry("Voice", "Open Voice settings", "Settings", VoiceSettingsActivity::class.java, null, "voice speech speak sound microphone"),
@@ -35,7 +36,8 @@ object SettingsIndex {
         Entry("Replay setup tutorial", "Walk through permissions, profile, AI, Accessibility and voice again", "Security", SecuritySettingsActivity::class.java, "rowReplayTutorial", ""),
         Entry("Owner Voice Only", "Ignore every voice except your enrolled one", "Security", SecuritySettingsActivity::class.java, "rowVoiceMode", ""),
         Entry("Screen Unlock", "Save your PIN, password or pattern to unlock by voice", "Security", SecuritySettingsActivity::class.java, "rowScreenUnlock", ""),
-        Entry("Face Lock Settings", "Guided face scan and profiles", "Security", SecuritySettingsActivity::class.java, "rowFaceLockSettings", ""),
+        Entry("Face Lock Settings", "Guided face pose trainer & status", "Security", SecuritySettingsActivity::class.java, "rowFaceLockSettings", ""),
+        Entry("App Lock & Biometrics", "Protect JARVIS with BiometricPrompt, fallback PIN & relock timeout", "Security", AppLockSettingsActivity::class.java, "rowAppLockBiometrics", "biometric face fingerprint pin timeout"),
         Entry("Notification Access", "Allow Jarvis to see new message notifications", "Alerts", AlertsSettingsActivity::class.java, "rowNotificationAccess", ""),
         Entry("Message Announcements", "Say who a new WhatsApp, Instazen or Instagram message is from", "Alerts", AlertsSettingsActivity::class.java, "rowMessageAnnounce", ""),
         Entry("Notification Triage & VIP Filter", "Filter spam, manage VIP contacts & hands-free replies", "Alerts", AlertsSettingsActivity::class.java, "rowNotificationTriage", ""),
