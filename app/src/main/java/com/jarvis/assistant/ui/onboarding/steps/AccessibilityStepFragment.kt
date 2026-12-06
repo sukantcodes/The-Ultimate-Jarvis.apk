@@ -227,8 +227,13 @@ class AccessibilityStepFragment : StepFragment() {
         val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
         capabilities.forEachIndexed { i, cap ->
             val chip = pill(ctx, cap.label, Palette.TEXT_DIM).apply {
-                setOnClickListener { selectCapability(i) }
-                setPadding(ctx.dp(14), ctx.dp(9), ctx.dp(14), ctx.dp(9))
+                gravity = android.view.Gravity.CENTER
+                minHeight = ctx.dp(48)
+                setOnClickListener {
+                    com.jarvis.assistant.ui.glass.ViewSprings.pop(it)
+                    selectCapability(i)
+                }
+                setPadding(ctx.dp(16), ctx.dp(10), ctx.dp(16), ctx.dp(10))
             }
             chips += chip
             row.addView(chip, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = ctx.dp(8) })

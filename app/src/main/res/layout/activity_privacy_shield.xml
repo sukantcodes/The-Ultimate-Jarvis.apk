@@ -7,17 +7,21 @@
     android:background="?attr/themeBg">
 
     <androidx.core.widget.NestedScrollView
+        android:id="@+id/privacyScroll"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:fillViewport="true">
+        android:clipToPadding="false"
+        android:fillViewport="true"
+        android:overScrollMode="never">
 
         <LinearLayout
+            android:id="@+id/privacyContent"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:paddingStart="20dp"
             android:paddingEnd="20dp"
-            android:paddingTop="30dp"
+            android:paddingTop="24dp"
             android:paddingBottom="36dp">
 
             <!-- Top Header Bar -->
@@ -47,35 +51,46 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Privacy &amp; Data Shield"
-                        android:textColor="?attr/themeTextPrimary"
-                        android:textSize="20sp"
+                        android:text="PRIVACY &amp; SECURITY ARCHITECTURE"
+                        android:textColor="?attr/themeAccent"
+                        android:textSize="10.5sp"
+                        android:letterSpacing="0.14"
                         android:textStyle="bold"
-                        android:fontFamily="@font/jarvis_sans_medium" />
+                        android:fontFamily="@font/jarvis_mono" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="On-device by default • Optional account analytics"
+                        android:text="Privacy &amp; Data Shield"
+                        android:textColor="?attr/themeTextPrimary"
+                        android:textSize="22sp"
+                        android:textStyle="bold"
+                        android:fontFamily="@font/jarvis_serif_semibold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Local-first intelligence • Zero silent harvesting"
                         android:textColor="?attr/themeTextMuted"
                         android:textSize="12sp" />
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Hero Branding Banner (Matching System Authorized Style) -->
+            <!-- Hero Branding Banner -->
             <LinearLayout
+                android:id="@+id/cardHeroShield"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:gravity="center_horizontal"
                 android:background="@drawable/bg_jarvis_card"
-        android:tag="jarvis_glass_card"
+                android:tag="jarvis_glass_card"
                 android:padding="24dp"
                 android:layout_marginBottom="20dp">
 
                 <ImageView
-                    android:layout_width="140dp"
-                    android:layout_height="48dp"
+                    android:layout_width="148dp"
+                    android:layout_height="50dp"
                     android:src="@drawable/ic_jarvis_logo"
                     android:scaleType="fitCenter"
                     android:contentDescription="Jarvis Logo" />
@@ -83,59 +98,157 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:text="System Authorized Jarvis ♪Sukant♪Codes♪"
+                    android:layout_marginTop="14dp"
+                    android:gravity="center"
+                    android:text="JARVIS Intelligence OS"
                     android:textColor="?attr/themeTextPrimary"
-                    android:textSize="16sp"
+                    android:textSize="18sp"
                     android:textStyle="bold"
                     android:fontFamily="@font/jarvis_sans_medium" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:text="Neural Assistant Architecture"
+                    android:layout_marginTop="3dp"
+                    android:gravity="center"
+                    android:text="Engineered by ♪Sukant♪Codes♪"
                     android:textColor="?attr/themeAccent"
-                    android:textSize="12sp"
-                    android:letterSpacing="0.08"
+                    android:textSize="12.5sp"
+                    android:letterSpacing="0.06"
                     android:fontFamily="@font/jarvis_sans_medium" />
 
                 <LinearLayout
+                    android:id="@+id/badgeShieldStatus"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
                     android:background="@drawable/bg_jarvis_status_badge"
-                    android:paddingHorizontal="12dp"
-                    android:paddingVertical="5dp"
-                    android:layout_marginTop="12dp">
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="6dp"
+                    android:layout_marginTop="14dp">
 
                     <View
-                        android:layout_width="6dp"
-                        android:layout_height="6dp"
+                        android:id="@+id/dotShieldPulse"
+                        android:layout_width="7dp"
+                        android:layout_height="7dp"
                         android:background="@drawable/bg_jarvis_mic_center"
-                        android:backgroundTint="@color/status_green" />
+                        android:backgroundTint="?attr/themeSuccess" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="PRIVATE BY DEFAULT • ANALYTICS DISCLOSED"
-                        android:textColor="@color/status_green"
-                        android:textSize="12sp"
+                        android:text="ON-DEVICE SHIELD ACTIVE • ENCRYPTED"
+                        android:textColor="?attr/themeSuccess"
+                        android:textSize="11sp"
                         android:textStyle="bold"
                         android:letterSpacing="0.08"
-                        android:layout_marginStart="6dp" />
+                        android:layout_marginStart="8dp" />
+                </LinearLayout>
+
+                <!-- Quick Security Pillars Strip -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:layout_marginTop="16dp">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:orientation="vertical"
+                        android:background="@drawable/bg_jarvis_row_item"
+                        android:padding="10dp"
+                        android:layout_marginEnd="6dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="AES-256"
+                            android:textColor="?attr/themeAccent"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            android:fontFamily="@font/jarvis_mono" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Keystore Vault"
+                            android:textColor="?attr/themeTextMuted"
+                            android:textSize="11sp"
+                            android:gravity="center"
+                            android:layout_marginTop="2dp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:orientation="vertical"
+                        android:background="@drawable/bg_jarvis_row_item"
+                        android:padding="10dp"
+                        android:layout_marginEnd="6dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="TLS 1.3"
+                            android:textColor="?attr/themeAccent"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            android:fontFamily="@font/jarvis_mono" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Direct Live Link"
+                            android:textColor="?attr/themeTextMuted"
+                            android:textSize="11sp"
+                            android:gravity="center"
+                            android:layout_marginTop="2dp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:orientation="vertical"
+                        android:background="@drawable/bg_jarvis_row_item"
+                        android:padding="10dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="100%"
+                            android:textColor="?attr/themeSuccess"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            android:fontFamily="@font/jarvis_mono" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Local Biometrics"
+                            android:textColor="?attr/themeTextMuted"
+                            android:textSize="11sp"
+                            android:gravity="center"
+                            android:layout_marginTop="2dp" />
+                    </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Section 1: Your Data Is On Your Mobile -->
+            <!-- Section 1: Data Ownership & Storage -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="DATA OWNERSHIP &amp; STORAGE"
                 android:textColor="?attr/themeAccent"
-                android:textSize="12sp"
-                android:letterSpacing="0.10"
+                android:textSize="11.5sp"
+                android:letterSpacing="0.12"
                 android:textStyle="bold"
                 android:fontFamily="@font/jarvis_sans_medium"
                 android:layout_marginBottom="10dp" />
@@ -145,7 +258,7 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:background="@drawable/bg_jarvis_card"
-        android:tag="jarvis_glass_card"
+                android:tag="jarvis_glass_card"
                 android:padding="20dp"
                 android:layout_marginBottom="20dp">
 
@@ -180,7 +293,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Your data is on your mobile."
+                            android:text="Your Data Stays On Your Device"
                             android:textColor="?attr/themeTextPrimary"
                             android:textSize="16sp"
                             android:textStyle="bold"
@@ -189,7 +302,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Local by default; accounts are optional"
+                            android:text="Local-first execution • Optional cloud sync"
                             android:textColor="?attr/themeTextMuted"
                             android:textSize="12sp" />
                     </LinearLayout>
@@ -198,52 +311,51 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="JARVIS runs on your phone and uses Gemini for conversation. If you choose to sign in, JARVIS also uses a cloud backend (Supabase) for sign-in and for the minimal account analytics described below. Guest mode uses no account and shares none of this."
-                    android:textColor="?attr/themeTextPrimary"
+                    android:text="JARVIS executes voice wake-word detection, biometric verification, neural memories, and device automations directly on your phone. Conversations connect over encrypted TLS 1.3 channels using your own API keys protected inside the hardware-backed Android Keystore. Guest mode operates with zero cloud account telemetry."
+                    android:textColor="?attr/themeTextSecondary"
                     android:textSize="14sp"
                     android:lineSpacingExtra="4dp"
                     android:fontFamily="@font/jarvis_sans" />
 
-                <!-- Bullet guarantees -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:layout_marginTop="16dp">
+                    android:layout_marginTop="14dp">
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="•  Accounts are optional; guest mode shares no analytics"
+                        android:text="•  Guest mode shares zero account or device analytics"
                         android:textColor="?attr/themeTextMuted"
-                        android:textSize="14sp"
+                        android:textSize="13.5sp"
                         android:layout_marginBottom="6dp" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="•  Voice Biometrics run 100% locally on-device"
+                        android:text="•  Owner Voice &amp; Face biometrics never leave your device"
                         android:textColor="?attr/themeTextMuted"
-                        android:textSize="14sp"
+                        android:textSize="13.5sp"
                         android:layout_marginBottom="6dp" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="•  Direct encrypted TLS 1.3 socket to Gemini Live"
+                        android:text="•  Sensitive actions require explicit on-screen confirmation"
                         android:textColor="?attr/themeTextMuted"
-                        android:textSize="14sp" />
+                        android:textSize="13.5sp" />
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Section 2: Open Source Release -->
+            <!-- Section 2: Account Analytics Disclosure -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="ACCOUNT ANALYTICS (SIGNED-IN USERS)"
                 android:textColor="?attr/themeAccent"
-                android:textSize="12sp"
-                android:letterSpacing="0.10"
+                android:textSize="11.5sp"
+                android:letterSpacing="0.12"
                 android:textStyle="bold"
                 android:fontFamily="@font/jarvis_sans_medium"
                 android:layout_marginBottom="10dp" />
@@ -251,100 +363,61 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="24dp"
+                android:layout_marginBottom="22dp"
                 android:background="@drawable/bg_jarvis_card"
-        android:tag="jarvis_glass_card"
-                android:lineSpacingExtra="3dp"
-                android:padding="16dp"
+                android:tag="jarvis_glass_card"
+                android:lineSpacingExtra="4dp"
+                android:padding="18dp"
                 android:text="@string/owner_privacy_disclosure"
                 android:textColor="?attr/themeTextSecondary"
-                android:textSize="14sp" />
+                android:textSize="13.5sp" />
 
-            <!-- Transparency -->
+            <!-- Section 3: Signature Capabilities & Premium Architecture -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="TRANSPARENCY &amp; OPEN SOURCE"
+                android:text="JARVIS SIGNATURE CAPABILITIES"
                 android:textColor="?attr/themeAccent"
-                android:textSize="12sp"
-                android:letterSpacing="0.10"
+                android:textSize="11.5sp"
+                android:letterSpacing="0.12"
                 android:textStyle="bold"
                 android:fontFamily="@font/jarvis_sans_medium"
                 android:layout_marginBottom="10dp" />
 
             <LinearLayout
+                android:id="@+id/cardCapabilitiesShowcase"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:background="@drawable/bg_jarvis_card"
-        android:tag="jarvis_glass_card"
-                android:padding="20dp"
-                android:layout_marginBottom="24dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical"
-                    android:layout_marginBottom="12dp">
-
-                    <FrameLayout
-                        android:layout_width="44dp"
-                        android:layout_height="44dp"
-                        android:background="@drawable/bg_jarvis_icon_square">
-
-                        <ImageView
-                            android:layout_width="22dp"
-                            android:layout_height="22dp"
-                            android:layout_gravity="center"
-                            android:src="@drawable/ic_stack_memory"
-                            app:tint="?attr/themeAccent"
-                            android:contentDescription="Code" />
-                    </FrameLayout>
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="vertical"
-                        android:layout_marginStart="14dp">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Open Source Coming Soon"
-                            android:textColor="?attr/themeTextPrimary"
-                            android:textSize="16sp"
-                            android:textStyle="bold"
-                            android:fontFamily="@font/jarvis_sans_medium" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Full code transparency for the community"
-                            android:textColor="?attr/themeTextMuted"
-                            android:textSize="12sp" />
-                    </LinearLayout>
-                </LinearLayout>
+                android:tag="jarvis_glass_card"
+                android:padding="18dp"
+                android:layout_marginBottom="22dp">
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="And in fact, it will be open source soon. Join if you want source code, Telegram discussion group, Instagram, YouTube. You will get a notification soon that it is open sourced."
-                    android:textColor="?attr/themeTextPrimary"
-                    android:textSize="14sp"
-                    android:lineSpacingExtra="4dp"
-                    android:fontFamily="@font/jarvis_sans" />
+                    android:text="Engineered as a complete personal AI operating layer — combining real-time voice intelligence, autonomous app orchestration, and crystal-clear hardware acceleration."
+                    android:textColor="?attr/themeTextSecondary"
+                    android:textSize="13.5sp"
+                    android:lineSpacingExtra="3dp"
+                    android:layout_marginBottom="14dp" />
+
+                <LinearLayout
+                    android:id="@+id/capabilitiesContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
             </LinearLayout>
 
-            <!-- Section 3: Community & Source Code Discussion -->
+            <!-- Section 4: Community & Release Channels -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="COMMUNITY &amp; DISCUSSION GROUPS"
+                android:text="COMMUNITY &amp; OFFICIAL CHANNELS"
                 android:textColor="?attr/themeAccent"
-                android:textSize="12sp"
-                android:letterSpacing="0.10"
+                android:textSize="11.5sp"
+                android:letterSpacing="0.12"
                 android:textStyle="bold"
                 android:fontFamily="@font/jarvis_sans_medium"
                 android:layout_marginBottom="10dp" />
@@ -354,7 +427,7 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:background="@drawable/bg_jarvis_card"
-        android:tag="jarvis_glass_card"
+                android:tag="jarvis_glass_card"
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp"
                 android:paddingTop="6dp"
@@ -366,9 +439,10 @@
                     android:id="@+id/btnJoinOfficialTelegram"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:minHeight="60dp"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:paddingVertical="16dp"
+                    android:paddingVertical="14dp"
                     android:background="@drawable/bg_jarvis_row_item"
                     android:clickable="true"
                     android:focusable="true">
@@ -391,14 +465,14 @@
                             android:layout_height="wrap_content"
                             android:text="Official Telegram Channel"
                             android:textColor="?attr/themeTextPrimary"
-                            android:textSize="16sp"
+                            android:textSize="15.5sp"
                             android:textStyle="bold"
                             android:fontFamily="@font/jarvis_sans_medium" />
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Official updates, release notes, and news"
+                            android:text="Official updates, release notes &amp; announcements"
                             android:textColor="?attr/themeTextMuted"
                             android:textSize="12sp" />
                     </LinearLayout>
@@ -421,6 +495,7 @@
                     android:id="@+id/btnJoinTelegram"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:minHeight="60dp"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
                     android:paddingVertical="14dp"
@@ -444,16 +519,16 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Telegram Discussion Group"
+                            android:text="Telegram Community Hub"
                             android:textColor="?attr/themeTextPrimary"
-                            android:textSize="16sp"
+                            android:textSize="15.5sp"
                             android:textStyle="bold"
                             android:fontFamily="@font/jarvis_sans_medium" />
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Get source code updates &amp; developer chat"
+                            android:text="Feature discussions, feedback &amp; developer chat"
                             android:textColor="?attr/themeTextMuted"
                             android:textSize="12sp" />
                     </LinearLayout>
@@ -476,6 +551,7 @@
                     android:id="@+id/btnJoinInstagram"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:minHeight="60dp"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
                     android:paddingVertical="14dp"
@@ -499,16 +575,16 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Instagram Community"
+                            android:text="Instagram Showcase"
                             android:textColor="?attr/themeTextPrimary"
-                            android:textSize="16sp"
+                            android:textSize="15.5sp"
                             android:textStyle="bold"
                             android:fontFamily="@font/jarvis_sans_medium" />
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Updates, demos, and behind-the-scenes"
+                            android:text="Reels, UI previews &amp; behind-the-scenes"
                             android:textColor="?attr/themeTextMuted"
                             android:textSize="12sp" />
                     </LinearLayout>
@@ -531,6 +607,7 @@
                     android:id="@+id/btnJoinYoutube"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:minHeight="60dp"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
                     android:paddingVertical="14dp"
@@ -556,14 +633,14 @@
                             android:layout_height="wrap_content"
                             android:text="YouTube Channel"
                             android:textColor="?attr/themeTextPrimary"
-                            android:textSize="16sp"
+                            android:textSize="15.5sp"
                             android:textStyle="bold"
                             android:fontFamily="@font/jarvis_sans_medium" />
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Watch tutorials, features, &amp; release demos"
+                            android:text="Walkthroughs, features &amp; release demos"
                             android:textColor="?attr/themeTextMuted"
                             android:textSize="12sp" />
                     </LinearLayout>
@@ -578,16 +655,16 @@
 
             </LinearLayout>
 
-            <!-- Bottom Disclaimer / Footer -->
+            <!-- Bottom Footer -->
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center"
-                android:text="JARVIS INTELLIGENCE OS • ♪Sukant♪Codes♪\nEngineered for local-first privacy &amp; transparency"
+                android:text="JARVIS INTELLIGENCE OS • ♪Sukant♪Codes♪\nEngineered for local-first privacy, precision &amp; speed"
                 android:textColor="?attr/themeTextMuted"
                 android:textSize="12sp"
-                android:lineSpacingExtra="3dp"
-                android:layout_marginTop="8dp" />
+                android:lineSpacingExtra="4dp"
+                android:layout_marginTop="4dp" />
 
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>

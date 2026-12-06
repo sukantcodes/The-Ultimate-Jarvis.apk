@@ -23,7 +23,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
@@ -41,6 +40,13 @@ import com.jarvis.assistant.auth.AuthManager
 import com.jarvis.assistant.background.JarvisConversationService
 import com.jarvis.assistant.background.WakeKeepAlive
 import com.jarvis.assistant.udn.*
+import com.jarvis.assistant.ui.glass.GlassBackdropView
+import com.jarvis.assistant.ui.glass.LiquidGlass
+import com.jarvis.assistant.ui.glass.ViewSprings
+import com.jarvis.assistant.ui.premium.PremiumDialog
+import com.jarvis.assistant.ui.premium.PremiumPalette
+import com.jarvis.assistant.util.ImmersiveStatusBar
+import com.jarvis.assistant.util.JarvisFonts
 import com.jarvis.assistant.util.PermissionHelper
 import com.jarvis.assistant.util.ThemeManager
 import kotlinx.coroutines.delay
@@ -83,12 +89,11 @@ class UdnActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisHandles
         mgr = UdnManager.get(applicationContext)
         settings = UdnSettings.get(applicationContext)
         th = UdnTheme(this)
-        // One static, themed canvas for this screen (the shared window canvas can be animated in some themes).
-        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
-        if (Build.VERSION.SDK_INT >= 31) try { window.setBackgroundBlurRadius(0) } catch (_: Throwable) {}
         window.setBackgroundDrawable(StaticBackdrop.forCurrentTheme(th))
+        ImmersiveStatusBar.apply(this, !th.light)
         @Suppress("DEPRECATION") overridePendingTransition(R.anim.udn_open_enter, R.anim.udn_open_exit)
         buildShell()
+        GlassBackdropView.refreshAll()
         pager.setCurrentItem(intent.getIntExtra(EXTRA_PAGE, PAGE_HOME).coerceIn(0, pageNames.size - 1), false)
         animateIn(pager.currentItem)
         lifecycleScope.launch {
@@ -161,24 +166,32 @@ class UdnActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisHandles
     private fun buildShell() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-        // header: back + title + live subtitle + live link chip (persistent, updated in place)
+        // header: back + eyebrow + title + live subtitle + live link chip
         val back = FrameLayout(this).apply {
-            background = th.glass(20); isClickable = true; isFocusable = true
-            setOnClickListener { finish() }
+            background = th.glass(18); isClickable = true; isFocusable = true
+            setOnClickListener { ViewSprings.pop(it); finish() }
             addView(th.icon(R.drawable.udn_ic_back, 20, th.text1), FrameLayout.LayoutParams(th.dp(20), th.dp(20), Gravity.CENTER))
         }
         th.pressable(back)
         subtitle = th.text("", 12f, th.text2)
+        val eyebrow = TextView(this).apply {
+            text = "MESH ORCHESTRATION HUB"
+            setTextColor(th.accent)
+            textSize = 9.5f
+            typeface = JarvisFonts.hudBold
+            letterSpacing = 0.12f
+        }
         val titles = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(th.text("Device Network", 24f, th.text1, UdnTheme.Weight.Bold))
-            addView(subtitle, th.lp(top = 4))
+            addView(eyebrow)
+            addView(th.text("Device Network", 22f, th.text1, UdnTheme.Weight.Bold), th.lp(top = 2))
+            addView(subtitle, th.lp(top = 3))
         }
         val live = FrameLayout(this).also { liveHolder = it }
         root.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(th.dp(18), th.dp(10), th.dp(18), th.dp(6))
-            addView(back, LinearLayout.LayoutParams(th.dp(44), th.dp(44)).apply { marginEnd = th.dp(14) })
+            setPadding(th.dp(16), th.dp(10), th.dp(16), th.dp(8))
+            addView(back, LinearLayout.LayoutParams(th.dp(48), th.dp(48)).apply { marginEnd = th.dp(12) })
             addView(titles, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(live)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -252,13 +265,14 @@ class UdnActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisHandles
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             background = th.glass(30); setPadding(th.dp(18), th.dp(6), th.dp(8), th.dp(6)); visibility = View.GONE
             addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(send, LinearLayout.LayoutParams(th.dp(42), th.dp(42)).apply { marginStart = th.dp(8) })
+            addView(send, LinearLayout.LayoutParams(th.dp(48), th.dp(48)).apply { marginStart = th.dp(8) })
         }
         tabBar = buildTabBar()
+        LiquidGlass.applySoft(tabBar, radiusDp = 32f)
         dock = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(th.dp(14), th.dp(6), th.dp(14), 0)
             addView(resultCard, th.lp(bottom = 8)); addView(composer, th.lp(bottom = 8))
-            addView(tabBar, th.lp(h = th.dp(64)))
+            addView(tabBar, th.lp(h = th.dp(68)))
         }
         root.addView(dock, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         setContentView(root)
@@ -271,6 +285,11 @@ class UdnActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisHandles
             tabBar.visibility = if (ime.bottom > 0) View.GONE else View.VISIBLE   // the keyboard takes the dock's place
             insets
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        GlassBackdropView.refreshAll()
     }
 
     private fun buildTabBar(): FrameLayout {
@@ -461,12 +480,14 @@ class UdnActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisHandles
 
     private fun button(label: String, primary: Boolean = true, iconRes: Int? = null, onClick: () -> Unit): View = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+        minimumHeight = th.dp(48)
         setPadding(th.dp(16), th.dp(10), th.dp(18), th.dp(10))
         background = if (primary) th.pill(th.accent) else th.pill(th.alpha(th.text1, 0x14), th.border)
         isClickable = true; isFocusable = true
+        th.pressable(this)
         if (iconRes != null) addView(th.icon(iconRes, 16, if (primary) th.onAccent else th.text1).also { it.layoutParams = LinearLayout.LayoutParams(th.dp(16), th.dp(16)).apply { marginEnd = th.dp(8) } })
         addView(th.text(label, 13f, if (primary) th.onAccent else th.text1, UdnTheme.Weight.Medium))
-        setOnClickListener { onClick() }
+        setOnClickListener { ViewSprings.pop(it); onClick() }
     }
 
     private fun row(vararg children: View): LinearLayout = LinearLayout(this).apply {
@@ -516,21 +537,42 @@ class UdnActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisHandles
         )
         val roles = row(th.chip(roleLabel(s), th.accent, filled = true)).apply { layoutParams = th.lp(top = 14) }
         val authorized = s.devices.filter { it.isAuthorized }
+        val tileOnline = statTile(authorized.count { it.online }.toString(), "Online").apply {
+            isClickable = true; isFocusable = true; th.pressable(this)
+            setOnClickListener { ViewSprings.pop(it); pager.setCurrentItem(PAGE_DEVICES, true) }
+        }
+        val tileDevices = statTile(authorized.size.toString(), "Devices").apply {
+            isClickable = true; isFocusable = true; th.pressable(this)
+            setOnClickListener { ViewSprings.pop(it); pager.setCurrentItem(PAGE_DEVICES, true) }
+        }
+        val tileThird = if (s.isParent) {
+            statTile(authorized.count { it.isParent }.toString(), "Parents").apply {
+                isClickable = true; isFocusable = true; th.pressable(this)
+                setOnClickListener { ViewSprings.pop(it); pager.setCurrentItem(PAGE_DEVICES, true) }
+            }
+        } else {
+            statTile(s.circles.count { it.myStatus == "member" }.toString(), "Circles").apply {
+                isClickable = true; isFocusable = true; th.pressable(this)
+                setOnClickListener { ViewSprings.pop(it); pager.setCurrentItem(PAGE_CIRCLES, true) }
+            }
+        }
         val tiles = row(
-            weighted(statTile(authorized.count { it.online }.toString(), "Online"), 8),
-            weighted(statTile(authorized.size.toString(), "Devices"), 8),
-            weighted(if (s.isParent) statTile(authorized.count { it.isParent }.toString(), "Parents") else statTile(s.circles.count { it.myStatus == "member" }.toString(), "Circles"))
+            weighted(tileOnline, 8),
+            weighted(tileDevices, 8),
+            weighted(tileThird)
         ).apply { layoutParams = th.lp(top = 16) }
         val c = card(th.accent, 18, head, roles)
         c.addView(tiles)
+        LiquidGlass.applySoft(c, radiusDp = 22f)
         bodyHolder.addView(c)
     }
 
     private fun statTile(value: String, label: String): View = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-        background = GradientDrawable().apply { cornerRadius = th.dpf(16f); setColor(th.alpha(th.text1, 0x10)); setStroke(th.dp(1), th.alpha(th.text1, 0x18)) }
+        minimumHeight = th.dp(64)
+        background = GradientDrawable().apply { cornerRadius = th.dpf(16f); setColor(th.alpha(th.text1, 0x12)); setStroke(th.dp(1), th.alpha(th.accent, 0x3A)) }
         setPadding(th.dp(8), th.dp(12), th.dp(8), th.dp(12))
-        addView(th.text(value, 22f, th.text1, UdnTheme.Weight.Bold))
+        addView(th.text(value, 22f, th.accent, UdnTheme.Weight.Bold))
         addView(th.text(label, 11f, th.text2), th.lp(top = 4))
     }
 
@@ -656,23 +698,45 @@ class UdnActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisHandles
         if (!isSelf) {
             fun action(label: String, icon: Int, tint: Int = th.text1, on: () -> Unit): View = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                background = GradientDrawable().apply { cornerRadius = th.dpf(16f); setColor(th.alpha(th.text1, 0x10)); setStroke(th.dp(1), th.alpha(th.text1, 0x18)) }
-                setPadding(th.dp(4), th.dp(12), th.dp(4), th.dp(10)); isClickable = true; isFocusable = true
-                addView(th.icon(icon, 20, tint)); addView(th.text(label, 11f, th.text1, UdnTheme.Weight.Medium), th.lp(top = 8))
-                setOnClickListener { on() }
+                minimumHeight = th.dp(60)
+                background = GradientDrawable().apply {
+                    cornerRadius = th.dpf(16f)
+                    setColor(th.alpha(tint, 0x16))
+                    setStroke(th.dp(1), th.alpha(tint, 0x42))
+                }
+                setPadding(th.dp(8), th.dp(12), th.dp(8), th.dp(10)); isClickable = true; isFocusable = true
+                th.pressable(this)
+                addView(th.icon(icon, 20, tint)); addView(th.text(label, 11.5f, th.text1, UdnTheme.Weight.Medium), th.lp(top = 8, w = ViewGroup.LayoutParams.WRAP_CONTENT))
+                setOnClickListener { ViewSprings.pop(it); on() }
             }
-            col.addView(th.text("QUICK ACTIONS", 10f, th.text2, UdnTheme.Weight.Bold).apply { letterSpacing = 0.14f }, th.lp(top = 22, bottom = 10))
-            col.addView(row(
-                weighted(action("Battery", R.drawable.udn_ic_battery) { quick(UdnCapabilities.DEVICE_BATTERY) }, 8),
-                weighted(action("Lock", R.drawable.udn_ic_lock) { confirm("Lock ${d.name}?", "Its screen will turn off and lock.") { quick(UdnCapabilities.DEVICE_LOCK, confirmed = true) } }, 8),
-                weighted(action("Message", R.drawable.udn_ic_message) { dialog.dismiss(); composeMessage(d.id) }, if (s.isParent && !d.isParent) 8 else 0),
-                *(if (s.isParent && !d.isParent) arrayOf(
-                    weighted(action("Rename", R.drawable.udn_ic_edit) { dialog.dismiss(); rename(d) }, 8),
-                    weighted(action("Remove", R.drawable.udn_ic_remove, th.error) {
+            val quickList = ArrayList<View>().apply {
+                add(action("Battery", R.drawable.udn_ic_battery, th.accent) { quick(UdnCapabilities.DEVICE_BATTERY) })
+                add(action("Lock", R.drawable.udn_ic_lock, th.warning) { confirm("Lock ${d.name}?", "Its screen will turn off and lock.") { quick(UdnCapabilities.DEVICE_LOCK, confirmed = true) } })
+                add(action("Message", R.drawable.udn_ic_message, th.accent2) { dialog.dismiss(); composeMessage(d.id) })
+                if (s.isParent && !d.isParent) {
+                    add(action("Rename", R.drawable.udn_ic_edit, th.text1) { dialog.dismiss(); rename(d) })
+                    add(action("Remove", R.drawable.udn_ic_remove, th.error) {
                         confirm("Remove ${d.name}?", "It loses access immediately and can rejoin only by joining the network again.") { dialog.dismiss(); run({ mgr.revokeDevice(d.id) }) }
                     })
-                ) else emptyArray())
-            ))
+                }
+            }
+            col.addView(th.text("QUICK ACTIONS", 10f, th.text2, UdnTheme.Weight.Bold).apply { letterSpacing = 0.14f }, th.lp(top = 22, bottom = 10))
+            // Responsive wrapped 3-column grid so buttons never cramp or truncate on narrow screens
+            quickList.chunked(3).forEachIndexed { rowIdx, chunk ->
+                val gridRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = th.lp(top = if (rowIdx > 0) 8 else 0)
+                }
+                chunk.forEachIndexed { colIdx, btn ->
+                    gridRow.addView(weighted(btn, if (colIdx < 2) 8 else 0))
+                }
+                for (pad in chunk.size until 3) {
+                    gridRow.addView(View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, 1, 1f).apply { marginEnd = if (pad < 2) th.dp(8) else 0 }
+                    })
+                }
+                col.addView(gridRow)
+            }
             if (s.isParent && !d.isParent) col.addView(button("Ban this account", false, R.drawable.udn_ic_remove) {
                 confirm("Ban ${d.name}?", "Every device on this account is removed and blocked from the network until you unban it.") { dialog.dismiss(); run({ mgr.banDevice(d.id) }) }
             }, th.lp(w = ViewGroup.LayoutParams.WRAP_CONTENT, top = 12))
@@ -825,10 +889,15 @@ class UdnActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisHandles
 
     private fun renderGroups(s: UdnState) {
         bodyHolder.addView(sectionTitle("Groups", button("New", false, R.drawable.udn_ic_group) {
-            val et = EditText(this).apply { hint = "Group name"; setSingleLine() }
-            AlertDialog.Builder(this).setTitle("New group").setView(et)
-                .setPositiveButton("Create") { _, _ -> et.text.toString().trim().takeIf { it.isNotEmpty() }?.let { n -> run({ mgr.createGroup(n) }) } }
-                .setNegativeButton("Cancel", null).show()
+            PremiumDialog.input(
+                ctx = this,
+                eyebrow = "DEVICE NETWORK",
+                title = "New Group",
+                hint = "Group name",
+                confirmLabel = "Create"
+            ) { n ->
+                n.trim().takeIf { it.isNotEmpty() }?.let { run({ mgr.createGroup(it) }) }
+            }
         }))
         val c = card(null, 16)
         if (s.groups.isEmpty()) c.addView(th.text("No groups yet.", 13f, th.text2))
@@ -850,15 +919,30 @@ class UdnActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisHandles
 
     private fun editGroup(g: UdnGroup, s: UdnState) {
         val devs = s.devices.filter { it.isAuthorized }
+        if (devs.isEmpty()) {
+            toast("No authorized devices available yet.")
+            return
+        }
         val checked = BooleanArray(devs.size) { devs[it].id in g.deviceIds }
-        AlertDialog.Builder(this).setTitle(g.name)
-            .setMultiChoiceItems(devs.map { it.name }.toTypedArray(), checked) { _, i, v -> checked[i] = v }
-            .setPositiveButton("Save") { _, _ ->
+        val palette = PremiumPalette.from(this)
+        val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        devs.forEachIndexed { i, d ->
+            if (i > 0) rows.addView(PremiumDialog.spacer(this, 6f))
+            rows.addView(PremiumDialog.checkRow(this, palette, d.name, checked[i]) { checked[i] = it })
+        }
+        PremiumDialog.create(this)
+            .eyebrow("GROUP MEMBERS")
+            .title(g.name)
+            .add(PremiumDialog.scrollOf(this, rows, 0.50f))
+            .negative("Cancel")
+            .positive("Save") {
                 lifecycleScope.launch {
                     devs.forEachIndexed { i, d -> if (checked[i] != (d.id in g.deviceIds)) mgr.setGroupMember(g.id, d.id, remove = !checked[i]) }
                     mgr.refreshRegistry(); forceRender()
                 }
-            }.setNegativeButton("Cancel", null).show()
+                true
+            }
+            .show()
     }
 
     // ---- this device
@@ -1039,10 +1123,15 @@ class UdnActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisHandles
     }
 
     private fun createCircleDialog() {
-        val et = EditText(this).apply { hint = "Circle name"; setSingleLine() }
-        AlertDialog.Builder(this).setTitle("New circle").setView(et)
-            .setPositiveButton("Create") { _, _ -> et.text.toString().trim().takeIf { it.isNotEmpty() }?.let { n -> run({ mgr.createCircle(n) }) } }
-            .setNegativeButton("Cancel", null).show()
+        PremiumDialog.input(
+            ctx = this,
+            eyebrow = "TRUSTED CIRCLES",
+            title = "New Circle",
+            hint = "Circle name",
+            confirmLabel = "Create"
+        ) { n ->
+            n.trim().takeIf { it.isNotEmpty() }?.let { run({ mgr.createCircle(it) }) }
+        }
     }
 
     private fun inviteDialog(c: UdnCircle) {
@@ -1053,10 +1142,15 @@ class UdnActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisHandles
                     val taken = c.members.map { it.deviceId }.toSet()
                     val options = r.value.filter { it.id !in taken }
                     if (options.isEmpty()) { toast("No other child devices are available to invite."); return@launch }
-                    AlertDialog.Builder(this@UdnActivity).setTitle("Invite to “${c.name}”")
-                        .setItems(options.map { it.name + if (it.online) "" else "  (offline)" }.toTypedArray()) { _, i ->
-                            run({ mgr.inviteToCircle(c.id, options[i].id) }, { toast("Invitation sent to ${options[i].name}.") })
-                        }.setNegativeButton("Cancel", null).show()
+                    PremiumDialog.choice(
+                        ctx = this@UdnActivity,
+                        eyebrow = "CIRCLE INVITATION",
+                        title = "Invite to “${c.name}”",
+                        options = options.map { it.name + if (it.online) " (Online)" else " (Offline)" },
+                        selectedIndex = 0
+                    ) { i ->
+                        run({ mgr.inviteToCircle(c.id, options[i].id) }, { toast("Invitation sent to ${options[i].name}.") })
+                    }
                 }
             }
         }
@@ -1074,15 +1168,28 @@ class UdnActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisHandles
     }
 
     private fun rename(d: UdnDevice) {
-        val et = EditText(this).apply { setText(d.name); setSingleLine() }
-        AlertDialog.Builder(this).setTitle("Rename device").setView(et)
-            .setPositiveButton("Save") { _, _ -> et.text.toString().trim().takeIf { it.isNotEmpty() }?.let { n -> run({ mgr.renameDevice(d.id, n) }) } }
-            .setNegativeButton("Cancel", null).show()
+        PremiumDialog.input(
+            ctx = this,
+            eyebrow = "DEVICE IDENTITY",
+            title = "Rename Device",
+            hint = "Device name",
+            initial = d.name,
+            confirmLabel = "Save"
+        ) { n ->
+            n.trim().takeIf { it.isNotEmpty() }?.let { run({ mgr.renameDevice(d.id, it) }) }
+        }
     }
 
     private fun confirm(title: String, message: String, onYes: () -> Unit) {
-        AlertDialog.Builder(this).setTitle(title).setMessage(message)
-            .setPositiveButton("Confirm") { _, _ -> onYes() }.setNegativeButton("Cancel", null).show()
+        PremiumDialog.confirm(
+            ctx = this,
+            eyebrow = "DEVICE NETWORK",
+            title = title,
+            message = message,
+            confirmLabel = "Confirm"
+        ) {
+            onYes()
+        }
     }
 
     companion object {

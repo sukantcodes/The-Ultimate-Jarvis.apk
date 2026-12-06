@@ -19,7 +19,9 @@ import android.view.View
 import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import androidx.annotation.RequiresApi
+import androidx.core.graphics.ColorUtils
 import com.jarvis.assistant.R
+import com.jarvis.assistant.util.ThemeManager
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -93,10 +95,11 @@ class LiquidGlassLayout @JvmOverloads constructor(
     // decoration
     private val innerRect = RectF()
     private val innerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val auraPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val rimRect = RectF()
     private val fullRect = RectF()
     private val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val veilPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val veilPaint = Paint()
     private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val fringePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
@@ -192,8 +195,9 @@ class LiquidGlassLayout @JvmOverloads constructor(
         if (plain || width == 0 || height == 0) return
         val r = min(cornerRadiusPx, min(width, height) / 2f)
         if (lockedGlass) {
-            // The glass has thickness: a soft inner band just inside the bright rim.
+            // The glass has crystal thickness: a soft inner band plus a subtle accent refraction glow just inside the bright rim.
             val ri = max(0f, r - 2.6f * density)
+            canvas.drawRoundRect(innerRect, ri, ri, auraPaint)
             canvas.drawRoundRect(innerRect, ri, ri, innerPaint)
         }
         canvas.drawRoundRect(rimRect, r, r, edgePaint)
@@ -318,28 +322,58 @@ class LiquidGlassLayout @JvmOverloads constructor(
         }
         cur = 0
 
-        sheenPaint.shader = LinearGradient(
-            0f, 0f, 0f, h * 0.5f,
-            intArrayOf(0x16FFFFFF, 0x06FFFFFF, 0x00FFFFFF), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
-        )
-        veilPaint.color = Color.argb(((if (lockedGlass) effectiveVeil() else maxOf(effectiveVeil(), GlassStyle.frost() * 1.4f)) * 255).toInt().coerceIn(0, 255), 255, 255, 255)
+        val accent = runCatching { ThemeManager.getThemeAccentColor() }.getOrDefault(Color.WHITE)
+        val secondary = runCatching { ThemeManager.getThemeSecondaryColor() }.getOrDefault(accent)
         if (lockedGlass) {
-            // Dock: a crisp two-corner specular rim (bright top-left, a softer bounce bottom-right) and a faint inner thickness band.
-            edgePaint.strokeWidth = 1.5f * density
+            // Crystal dock: crisp multi-corner prism specular rim, internal accent refraction scatter, and subtle edge luminance.
+            sheenPaint.shader = LinearGradient(
+                0f, 0f, 0f, h * 0.62f,
+                intArrayOf(
+                    ColorUtils.setAlphaComponent(Color.WHITE, 0x28),
+                    ColorUtils.setAlphaComponent(accent, 0x10),
+                    0x00FFFFFF
+                ),
+                floatArrayOf(0f, 0.48f, 1f), Shader.TileMode.CLAMP
+            )
+            edgePaint.strokeWidth = 1.65f * density
             edgePaint.shader = LinearGradient(
                 0f, 0f, w.toFloat(), h.toFloat(),
-                intArrayOf(0xF2FFFFFF.toInt(), 0x2EFFFFFF, 0x12FFFFFF, 0x24FFFFFF, 0xB8FFFFFF.toInt()),
-                floatArrayOf(0f, 0.30f, 0.50f, 0.72f, 1f), Shader.TileMode.CLAMP
+                intArrayOf(
+                    0xFAFFFFFF.toInt(),
+                    ColorUtils.setAlphaComponent(accent, 0x8C),
+                    0x2AFFFFFF,
+                    ColorUtils.setAlphaComponent(secondary, 0x7A),
+                    0xDCFFFFFF.toInt()
+                ),
+                floatArrayOf(0f, 0.28f, 0.50f, 0.72f, 1f), Shader.TileMode.CLAMP
             )
-            innerPaint.strokeWidth = 3.4f * density
+            auraPaint.strokeWidth = 5.5f * density
+            auraPaint.shader = LinearGradient(
+                0f, 0f, w.toFloat(), h.toFloat(),
+                intArrayOf(
+                    ColorUtils.setAlphaComponent(accent, 0x42),
+                    ColorUtils.setAlphaComponent(Color.WHITE, 0x14),
+                    ColorUtils.setAlphaComponent(secondary, 0x38)
+                ),
+                floatArrayOf(0f, 0.50f, 1f), Shader.TileMode.CLAMP
+            )
+            innerPaint.strokeWidth = 3.0f * density
             innerPaint.shader = LinearGradient(
                 0f, 0f, w.toFloat(), h.toFloat(),
-                intArrayOf(0x30FFFFFF, 0x06FFFFFF, 0x00FFFFFF, 0x06FFFFFF, 0x24FFFFFF),
+                intArrayOf(0x4CFFFFFF, 0x10FFFFFF, 0x04FFFFFF, 0x10FFFFFF, 0x3CFFFFFF),
                 floatArrayOf(0f, 0.30f, 0.50f, 0.72f, 1f), Shader.TileMode.CLAMP
             )
             val ii = 2.6f * density
             innerRect.set(ii, ii, w - ii, h - ii)
+            if (Build.VERSION.SDK_INT >= 28) {
+                outlineSpotShadowColor = ColorUtils.setAlphaComponent(accent, 0x55)
+                outlineAmbientShadowColor = ColorUtils.setAlphaComponent(secondary, 0x33)
+            }
         } else {
+            sheenPaint.shader = LinearGradient(
+                0f, 0f, 0f, h * 0.5f,
+                intArrayOf(0x16FFFFFF, 0x06FFFFFF, 0x00FFFFFF), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
+            )
             edgePaint.strokeWidth = 1.1f * density
             edgePaint.shader = LinearGradient(
                 0f, 0f, w.toFloat(), h.toFloat(),
@@ -347,6 +381,7 @@ class LiquidGlassLayout @JvmOverloads constructor(
                 floatArrayOf(0f, 0.38f, 0.62f, 1f), Shader.TileMode.CLAMP
             )
         }
+        veilPaint.color = Color.argb(((if (lockedGlass) effectiveVeil() else maxOf(effectiveVeil(), GlassStyle.frost() * 1.4f)) * 255).toInt().coerceIn(0, 255), 255, 255, 255)
         fringePaint.strokeWidth = 1f * density
 
         hasShader = false
@@ -365,7 +400,7 @@ class LiquidGlassLayout @JvmOverloads constructor(
     @Suppress("UNUSED_PARAMETER")
     /** White frost: every pane (except the locked dock) carries the same clear white glass tone. */
     private fun frostAmount(): Float =
-        if (lockedGlass) effectiveVeil() * 0.25f else maxOf(effectiveVeil() * 0.25f, GlassStyle.frost())
+        if (lockedGlass) effectiveVeil() * 0.18f else maxOf(effectiveVeil() * 0.25f, GlassStyle.frost())
 
     private fun lensZoom(crystal: Boolean): Float = 1f
 
@@ -381,9 +416,19 @@ class LiquidGlassLayout @JvmOverloads constructor(
         shader.setFloatUniform("radius", min(cornerRadiusPx, min(w, h) / 2f))
         shader.setFloatUniform("bezel", min(bezelDp * density, min(w, h) / 2f))
         shader.setFloatUniform("strength", refractionDp * density * (if (lens) LENS_REFRACTION_BOOST else 1f))
-        // Clear glass: only a pixel of smoothing, and the red/green/blue channels differ by a hair at the edge (no visible fringes).
-        shader.setFloatUniform("blur", 0.7f * density)
-        shader.setFloatUniform("chroma", 1.0f, 0.97f, 0.94f)
+        // Clear crystal glass: crisp sampling + subtle chromatic dispersion along beveled edges.
+        shader.setFloatUniform("blur", (if (lockedGlass) min(blurDp, 3.5f) * 0.14f else 0.7f) * density)
+        if (lockedGlass) {
+            val rOff = (1f - redOffset / norm * 0.16f).coerceIn(0.88f, 1.14f)
+            val gOff = (1f - greenOffset / norm * 0.16f).coerceIn(0.88f, 1.14f)
+            val bOff = (1f - blueOffset / norm * 0.16f).coerceIn(0.88f, 1.14f)
+            shader.setFloatUniform("chroma", rOff, gOff, bOff)
+        } else {
+            shader.setFloatUniform("chroma", 1.0f, 0.97f, 0.94f)
+        }
+        val accent = runCatching { ThemeManager.getThemeAccentColor() }.getOrDefault(Color.WHITE)
+        shader.setFloatUniform("glowBoost", if (lockedGlass) 1f else 0f)
+        shader.setFloatUniform("glowColor", Color.red(accent) / 255f, Color.green(accent) / 255f, Color.blue(accent) / 255f)
         // Transparent lens glass everywhere except the Chatbox: almost no veil, a magnified view and stronger edge refraction.
         val crystalHere = !lockedGlass && CrystalTheme.active()
         shader.setFloatUniform("veil", frostAmount())

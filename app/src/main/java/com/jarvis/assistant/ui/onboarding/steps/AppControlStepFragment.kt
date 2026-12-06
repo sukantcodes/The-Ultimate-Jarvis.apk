@@ -63,8 +63,13 @@ class AppControlStepFragment : StepFragment() {
         val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
         AppControlCatalog.apps.forEachIndexed { i, app ->
             val chip = pill(ctx, app.name, Palette.TEXT_DIM).apply {
+                gravity = Gravity.CENTER
+                minHeight = ctx.dp(48)
                 setPadding(ctx.dp(16), ctx.dp(10), ctx.dp(16), ctx.dp(10))
-                setOnClickListener { select(i) }
+                setOnClickListener {
+                    com.jarvis.assistant.ui.glass.ViewSprings.pop(it)
+                    select(i)
+                }
             }
             chips += chip
             row.addView(chip, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = ctx.dp(8) })

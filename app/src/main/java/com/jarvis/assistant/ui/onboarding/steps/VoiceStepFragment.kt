@@ -79,8 +79,13 @@ class VoiceStepFragment : StepFragment() {
         val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         modes.forEachIndexed { i, m ->
             val chip = pill(ctx, m.first, Palette.TEXT_DIM).apply {
-                setPadding(ctx.dp(14), ctx.dp(9), ctx.dp(14), ctx.dp(9))
-                setOnClickListener { selectMode(i) }
+                gravity = Gravity.CENTER
+                minHeight = ctx.dp(48)
+                setPadding(ctx.dp(16), ctx.dp(10), ctx.dp(16), ctx.dp(10))
+                setOnClickListener {
+                    com.jarvis.assistant.ui.glass.ViewSprings.pop(it)
+                    selectMode(i)
+                }
             }
             modeChips += chip
             row.addView(chip, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = ctx.dp(4); marginEnd = ctx.dp(4) })
@@ -88,6 +93,7 @@ class VoiceStepFragment : StepFragment() {
         demo.addView(row, lp(topDp = 10, context = ctx))
         modeLabel = text(ctx, "", 13.5f, Palette.CYAN, gravity = Gravity.CENTER)
         demo.addView(modeLabel, lp(topDp = 10, context = ctx))
+        demo.addView(text(ctx, "Drag across the spectrum or tap modes to test response", 11.5f, Palette.TEXT_DIM, gravity = Gravity.CENTER), lp(topDp = 6, context = ctx))
         scaffold.addBody(demo, 12)
 
         // --- Wake word

@@ -223,20 +223,20 @@ class GlassBubbleView @JvmOverloads constructor(
             intArrayOf(0x3CFFFFFF, 0x08FFFFFF, 0x00FFFFFF, 0x08FFFFFF, 0x30FFFFFF),
             floatArrayOf(0f, 0.30f, 0.50f, 0.70f, 1f), Shader.TileMode.CLAMP
         )
-        val pool = if (tint != 0) Color.argb(0x58, Color.red(tint), Color.green(tint), Color.blue(tint)) else 0x40FFFFFF
+        val pool = if (tint != 0) Color.argb(0x78, Color.red(tint), Color.green(tint), Color.blue(tint)) else 0x55FFFFFF
         causticShader = RadialGradient(
             0f, 0f, 1f,
-            intArrayOf(pool, (pool and 0x00FFFFFF) or 0x14000000, 0x00FFFFFF), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
+            intArrayOf(pool, (pool and 0x00FFFFFF) or 0x2A000000, 0x00FFFFFF), floatArrayOf(0f, 0.52f, 1f), Shader.TileMode.CLAMP
         )
-        shadowPaint.color = 0x14203048
-        hairline.strokeWidth = 0.8f * density
-        hairline.color = 0x22203048
-        rim.strokeWidth = 1.6f * density
-        band.strokeWidth = 3.2f * density
-        glintTop.strokeWidth = 2.2f * density
-        glintTop.color = 0xD9FFFFFF.toInt()
-        glintLow.strokeWidth = 1.6f * density
-        glintLow.color = 0x80FFFFFF.toInt()
+        shadowPaint.color = if (tint != 0) Color.argb(0x2A, Color.red(tint), Color.green(tint), Color.blue(tint)) else 0x18203048
+        hairline.strokeWidth = 1.0f * density
+        hairline.color = if (tint != 0) Color.argb(0x40, Color.red(tint), Color.green(tint), Color.blue(tint)) else 0x26203048
+        rim.strokeWidth = 1.8f * density
+        band.strokeWidth = 3.8f * density
+        glintTop.strokeWidth = 2.4f * density
+        glintTop.color = 0xECFFFFFF.toInt()
+        glintLow.strokeWidth = 1.8f * density
+        glintLow.color = 0x9CFFFFFF.toInt()
     }
 
     private fun pushLens(cx: Float, cy: Float, hw: Float, hh: Float, amount: Float, zoom: Float) {
@@ -259,8 +259,8 @@ class GlassBubbleView @JvmOverloads constructor(
         val r = hh / 2f
         val w = rect.width()
 
-        // The real work: tell the dock glass where the lens is, so it magnifies and bends the backdrop inside this shape.
-        pushLens(cx, cy, w / 2f, hh / 2f, 1f, 1.14f + 0.16f * p)
+        // The real work: tell the dock glass where the lens is, so it magnifies and refracts the backdrop inside this shape.
+        pushLens(cx, cy, w / 2f, hh / 2f, 1f, 1.22f + 0.18f * p)
 
         // faint shadow: the lens sits on the glass, it does not float away from it
         for (i in 3 downTo 1) {

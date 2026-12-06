@@ -23,6 +23,8 @@ uniform float lensAmt;
 uniform float lensZoom;
 uniform float lensBezel;
 uniform float lensStrength;
+uniform float glowBoost;
+uniform half3 glowColor;
 
 half4 sampleBlur(float2 p, float2 lo, float2 hi) {
     float d = blur * 0.7;
@@ -60,9 +62,9 @@ half4 main(float2 coord) {
     float d = sdRoundRect(p, halfSize, radius);
     float2 n = normalOf(p, halfSize, radius);
 
-    // convex bezel: a smooth, steep falloff so the middle stays perfectly clear and only the rim bends the view
+    // convex bezel: a smooth, steep falloff so the middle stays crystal clear and the rim refracts richly
     float depth = clamp(-d / bezel, 0.0, 1.0);
-    float edge = pow(1.0 - depth, 2.4);
+    float edge = pow(1.0 - depth, 2.2);
     float2 off = -n * edge * strength;
 
     float2 lo = float2(0.0);
@@ -70,8 +72,9 @@ half4 main(float2 coord) {
     float2 base = halfSize + p / zoom;
     float3 chr = chroma;
 
-    // the lens: magnifies about its own centre and bends harder at its own rim
+    // the lens: magnifies about its own centre and refracts harder with crystal dispersion at its own rim
     float lensMask = 0.0;
+    float lensEdge = 0.0;
     if (lensAmt > 0.001) {
         float2 lp = coord - lensBox.xy;
         float dl = sdRoundRect(lp, lensBox.zw, lensRadius);
@@ -79,12 +82,13 @@ half4 main(float2 coord) {
         if (lensMask > 0.0) {
             float2 ln = normalOf(lp, lensBox.zw, lensRadius);
             float ld = clamp(-dl / lensBezel, 0.0, 1.0);
-            float le = pow(1.0 - ld, 2.2);
+            float le = pow(1.0 - ld, 2.0);
+            lensEdge = le * lensMask;
             float2 lbase = lensBox.xy + lp / lensZoom;
             float2 loff = -ln * le * lensStrength;
             base = mix(base, lbase, lensMask);
             off = mix(off, loff, lensMask);
-            chr = mix(chroma, float3(1.0, 0.95, 0.90), lensMask);
+            chr = mix(chroma, float3(1.06, 0.99, 0.90), lensMask);
         }
     }
 
@@ -93,16 +97,24 @@ half4 main(float2 coord) {
     half4 cb = sampleBlur(base + off * chr.z, lo, hi);
     half3 col = half3(cr.r, cg.g, cb.b);
 
-    // saturation lift (a touch more inside the lens) + clear veil
+    // crystal clarity & vibrancy lift + minimal veil
     half l = dot(col, half3(0.299, 0.587, 0.114));
-    col = mix(half3(l), col, half(1.05 + 0.10 * lensMask));
+    col = mix(half3(l), col, half(1.08 + 0.14 * lensMask + 0.06 * glowBoost));
     col = mix(col, half3(1.0), half(veil));
-    col += half3(0.03 * lensMask);
+    col += half3(0.04 * lensMask);
 
-    // specular: strong top-left, softer bottom-right bounce
+    // specular + crystal refraction glow: crisp white highlights plus subtle prismatic & theme-accent edge scatter
     float2 L = normalize(float2(-0.55, -0.83));
-    float spec = pow(max(dot(n, L), 0.0), 2.0) + 0.45 * pow(max(dot(n, -L), 0.0), 2.0);
-    col += half3(spec * edge * 0.26);
+    float spec = pow(max(dot(n, L), 0.0), 2.0) + 0.52 * pow(max(dot(n, -L), 0.0), 2.0);
+    col += half3(spec * edge * (0.28 + 0.18 * glowBoost));
+
+    if (glowBoost > 0.001) {
+        float rimGlow = pow(edge, 1.55);
+        half3 prism = half3(half(edge * 0.08), half(edge * 0.06), half(edge * 0.12));
+        col += (glowColor * half(0.22 * rimGlow) + prism * half(0.45)) * half(glowBoost);
+        col += glowColor * half(0.18 * lensEdge * glowBoost);
+        col += half3(0.14 * lensEdge * glowBoost);
+    }
 
     float aa = 1.0 - smoothstep(-1.0, 0.5, d);
     return half4(col * aa, aa);

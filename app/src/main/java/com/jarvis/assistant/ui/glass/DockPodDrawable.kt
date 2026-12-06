@@ -162,8 +162,10 @@ internal class DockPodDrawable(
         if (hero) {
             val tv = android.util.TypedValue()
             fun attr(id: Int): Int = if (host.context.theme.resolveAttribute(id, tv, true) && tv.data != 0) tv.data else accent
+            val c1 = ColorUtils.setAlphaComponent(attr(com.jarvis.assistant.R.attr.themeAccent1), 0xCC)
+            val c2 = ColorUtils.setAlphaComponent(attr(com.jarvis.assistant.R.attr.themeAccent2), 0xCC)
             heroPaint.shader = LinearGradient(
-                pod.left, pod.top, pod.right, pod.bottom, attr(com.jarvis.assistant.R.attr.themeAccent1), attr(com.jarvis.assistant.R.attr.themeAccent2), Shader.TileMode.CLAMP
+                pod.left, pod.top, pod.right, pod.bottom, c1, c2, Shader.TileMode.CLAMP
             )
         }
         bodyLin.shader = LinearGradient(
@@ -288,9 +290,11 @@ internal class DockPodDrawable(
         canvas.drawRoundRect(pod, radius, radius, bodyLin)
         canvas.drawRoundRect(pod, radius, radius, bodyRad)
         if (hero) {
-            // Crystal sphere: depth toward the bottom, light pooled under it, a glossy window and a glint on top.
+            // Crystal sphere: depth toward the bottom, light pooled under it, prism edge refraction, glossy dome and glint on top.
             canvas.drawRoundRect(pod, radius, radius, convex)
             canvas.drawRoundRect(pod, radius, radius, caustic)
+            canvas.drawRoundRect(fringeRectA, max(0f, radius - 0.8f * density), max(0f, radius - 0.8f * density), fringeA)
+            canvas.drawRoundRect(fringeRectB, max(0f, radius - 1.7f * density), max(0f, radius - 1.7f * density), fringeB)
             canvas.drawRoundRect(domeRect, domeRadius, domeRadius, dome)
             canvas.drawOval(glintRect, glint)
         }
