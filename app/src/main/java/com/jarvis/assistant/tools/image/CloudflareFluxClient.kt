@@ -51,6 +51,15 @@ class CloudflareFluxClient(
                 testedAtMs = testedAt
             )
         }
+        // The Cloudflare token-verification URL is not a FLUX proxy. If it is entered
+        // in the optional proxy field, testProxy() would POST to a GET-only endpoint.
+        if (config.usesProxy && isCloudflareTokenVerifyEndpoint(config.proxyUrl)) {
+            return FluxConnectionStatus(
+                ok = false,
+                message = "This is Cloudflare's token-verification URL, not a FLUX backend proxy. Clear the Proxy URL field; enter your Account ID and API Token above. JARVIS verifies the token automatically with GET.",
+                testedAtMs = testedAt
+            )
+        }
         if (config.usesProxy) {
             return testProxy(config, testedAt)
         }
@@ -350,6 +359,12 @@ class CloudflareFluxClient(
             "webp" in h -> "image/webp"
             else -> "image/jpeg"
         }
+    }
+
+    private fun isCloudflareTokenVerifyEndpoint(value: String): Boolean {
+        val normalized = value.trim().trimEnd('/').lowercase()
+        return normalized == "$CLOUDFLARE_API_BASE/user/tokens/verify" ||
+            Regex("^https://api\\.cloudflare\\.com/client/v4/accounts/[^/]+/tokens/verify$").matches(normalized)
     }
 
     private fun isCfSuccess(body: String): Boolean = runCatching {
