@@ -352,9 +352,9 @@ class CloudflareFluxActivity : SettingsScreenActivity() {
         val warning = ThemeManager.getThemeWarningColor()
 
         when {
-            !snap.isVaultAvailableCheck() && !snap.usesProxy -> {
+            !store.isVaultAvailable && !snap.usesProxy -> {
                 tvStatusBadge.text = "VAULT UNAVAILABLE"
-                tvStatusBadge.setTextColor(Color.BLACK)
+                tvStatusBadge.setTextColor(ChatThemeColors.onColor(warning))
                 tvStatusBadge.background = ThemeManager.createDynamicBadgeDrawable(warning, warning, 10f, this)
                 tvStatusDetail.text = "Android Keystore vault unavailable on this device."
             }
