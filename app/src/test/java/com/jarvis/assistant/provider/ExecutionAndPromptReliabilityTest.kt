@@ -82,7 +82,7 @@ class ExecutionAndPromptReliabilityTest {
             newText = hugePrompt,
             attachments = emptyList(),
             systemText = "sys",
-            tokenMode = TokenMode.BALANCED,
+            tokenMode = TokenMode.HIGH,
             modelContextTokens = 4_096L
         )
         assertTrue(overflow is ContextFitResult.ExceedsModelCapacity)

@@ -96,7 +96,7 @@ class CloudflareFluxClientTest {
         assertTrue(rateErr.isRateLimit)
 
         tr.clearRules()
-        tr.onThrow({ true }, TransportException(TransportFailure.TIMEOUT))
+        tr.onThrow({ true }, TransportException(TransportFailure.TIMEOUT, "Request timed out"))
         val timeoutErr = runBlocking { client.generate(cfg, "skyline") } as FluxGenerateResult.Error
         assertTrue(timeoutErr.isTimeout)
     }
@@ -134,10 +134,10 @@ class CloudflareFluxClientTest {
             assertTrue(stages.any { it.contains("Cloudflare") })
 
             // Intent isolation checks
-            assertFalse(ImageIntent.isImageRequest("Build a website with a hero image carousel using Kotlin"))
-            assertFalse(ImageIntent.isImageRequest("Analyze this PDF and draw conclusions about revenue"))
-            assertFalse(ImageIntent.isImageRequest("Create a 10 slide PowerPoint presentation with nice visuals"))
-            assertTrue(ImageIntent.isImageRequest("Generate a cyberpunk poster of a neon library in rain"))
+            assertEquals(ImageIntent.Kind.NONE, ImageIntent.classify("Build a website with a hero image carousel using Kotlin", hasImageAttachment = false))
+            assertEquals(ImageIntent.Kind.NONE, ImageIntent.classify("Analyze this PDF and draw conclusions about revenue", hasImageAttachment = false))
+            assertEquals(ImageIntent.Kind.NONE, ImageIntent.classify("Create a 10 slide PowerPoint presentation with nice visuals", hasImageAttachment = false))
+            assertEquals(ImageIntent.Kind.GENERATE, ImageIntent.classify("Generate a cyberpunk poster of a neon library in rain", hasImageAttachment = false))
         } finally {
             outDir.deleteRecursively()
         }

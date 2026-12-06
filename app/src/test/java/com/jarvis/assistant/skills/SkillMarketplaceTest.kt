@@ -1,19 +1,21 @@
 package com.jarvis.assistant.skills
 
 import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import com.jarvis.assistant.creation.skills.SkillCategory
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = android.app.Application::class)
 class SkillMarketplaceTest {
 
     @Test
     fun leastPrivilegeDefaultsAndExplicitIsolationPersistCleanly() {
-        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val ctx: Context = RuntimeEnvironment.getApplication()
         val mgr = SkillPermissionManager.get(ctx)
 
         // Frontend design skill defaults strictly to WEB_PREVIEW + CLOUDFLARE_FLUX — never UNIVERSAL_FILES or BROWSER_ENGINE unrestricted

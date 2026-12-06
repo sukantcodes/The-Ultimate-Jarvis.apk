@@ -66,7 +66,8 @@ class PresentationStudioTest {
                 script = "",
                 style = ""
             ) { it }
-            assertEquals(7, rendered.slides.size)
+            assertEquals(7, rendered.slideCount)
+            assertTrue(rendered.html.isNotBlank())
 
             // Verify WebGL stage HTML contains bundled offline three.min.js + all slide titles
             val html = PresentationWebRenderer.buildStageHtml(deck)

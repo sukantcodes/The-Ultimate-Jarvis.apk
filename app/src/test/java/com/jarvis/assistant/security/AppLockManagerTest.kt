@@ -1,18 +1,20 @@
 package com.jarvis.assistant.security
 
 import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = android.app.Application::class)
 class AppLockManagerTest {
 
     @Test
     fun passcodeHashingCooldownAndBackgroundRelockPreventBypass() {
-        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val ctx: Context = RuntimeEnvironment.getApplication()
         var now = 1_000_000L
         val mgr = AppLockManager(ctx) { now }
         mgr.clearPasscode()

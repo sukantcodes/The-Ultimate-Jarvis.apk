@@ -63,3 +63,10 @@
 -keep class com.jarvis.assistant.creation.** { *; }
 -keepclassmembers enum com.jarvis.assistant.creation.** { *; }
 -keep class com.jarvis.assistant.tools.files.** { *; }
+-keep class com.jarvis.assistant.presentation.** { *; }
+-keepclassmembers enum com.jarvis.assistant.presentation.** { *; }
+-keep class com.jarvis.assistant.skills.SkillBundle { *; }
+-keep class com.jarvis.assistant.skills.SkillPermissionScope { *; }
+-keep class com.jarvis.assistant.filesys.FileOrganizerAuditEntry { *; }
+-keep class com.jarvis.assistant.tools.browser.** { *; }
+-keepclassmembers enum com.jarvis.assistant.tools.browser.** { *; }
