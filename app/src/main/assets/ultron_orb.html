@@ -1056,6 +1056,70 @@
       let isPageVisible = !document.hidden;
       let animFrameId = null;
 
+
+      // ------------------------------------------------------------------
+      // Fast metal: the PBR look (studio reflections, brushed titanium) is baked ONCE into a matcap and then
+      // drawn with a near-free shader. Per-pixel cost is ~1/5 of MeshPhysicalMaterial with the same look;
+      // emissive runes and a theme-coloured rim light are added on top.
+      // ------------------------------------------------------------------
+      let matcapPlate = null, matcapRing = null, matcapGlass = null, whiteTex = null;
+      function bakeMatcap(rough, metal, envInt) {
+        const size = 256;
+        const rt = new THREE.WebGLRenderTarget(size, size, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat });
+        const bs = new THREE.Scene();
+        const bgeo = new THREE.SphereGeometry(1, 64, 48);
+        const bm = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: metal, roughness: rough, envMap: studioEnvTex, envMapIntensity: envInt });
+        bs.add(new THREE.Mesh(bgeo, bm));
+        bs.add(new THREE.HemisphereLight(0xdbeafe, 0x0f172a, 0.42));
+        const kl = new THREE.DirectionalLight(0xffffff, 1.75); kl.position.set(-3.5, 4.6, 5.2); bs.add(kl);
+        const rl = new THREE.DirectionalLight(0xbcd6ff, 1.2); rl.position.set(4.2, -2.4, -4.4); bs.add(rl);
+        const bc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
+        bc.position.set(0, 0, 3); bc.lookAt(0, 0, 0);
+        renderer.setRenderTarget(rt);
+        renderer.setClearColor(0x0a0e18, 1);
+        renderer.clear();
+        renderer.render(bs, bc);
+        renderer.setRenderTarget(null);
+        renderer.setClearColor(0x000000, 0);
+        bgeo.dispose(); bm.dispose();
+        disposables.push(rt);
+        return rt.texture;
+      }
+
+      function buildFastMetalAssets() {
+        whiteTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat);
+        whiteTex.needsUpdate = true;
+        disposables.push(whiteTex);
+        matcapPlate = bakeMatcap(0.30, 0.96, 1.0);
+        matcapRing  = bakeMatcap(0.20, 0.92, 1.1);
+        matcapGlass = bakeMatcap(0.10, 0.20, 1.0);
+      }
+
+      function makeFastMetal(o) {
+        const uEI = { value: o.emissiveIntensity || 0 };
+        const m = new THREE.MeshMatcapMaterial({ color: o.color, matcap: o.matcap, map: whiteTex });
+        m.toneMapped = false;                    // the bake is already tone-mapped
+        m.fxEmissive = new THREE.Color(o.emissive !== undefined ? o.emissive : 0x000000);
+        Object.defineProperty(m, 'fxEI', { get: () => uEI.value, set: (v) => { uEI.value = v; } });
+        m.onBeforeCompile = (sh) => {
+          sh.uniforms.uEmissive = { value: m.fxEmissive };
+          sh.uniforms.uEI = uEI;
+          sh.uniforms.uEMap = { value: o.emissiveMap || whiteTex };
+          sh.uniforms.uRimC = { value: state.secondaryColor };
+          sh.uniforms.uGain = { value: o.gain !== undefined ? o.gain : 1.0 };
+          sh.uniforms.uRimK = { value: o.rim !== undefined ? o.rim : 0.5 };
+          sh.fragmentShader = sh.fragmentShader
+            .replace('#include <common>', '#include <common>\nuniform vec3 uEmissive;\nuniform float uEI;\nuniform sampler2D uEMap;\nuniform vec3 uRimC;\nuniform float uRimK;\nuniform float uGain;')
+            .replace('vec3 outgoingLight = diffuseColor.rgb * matcapColor.rgb;',
+              'vec3 outgoingLight = diffuseColor.rgb * matcapColor.rgb;\n' +
+              'outgoingLight *= uGain;\n' +
+              'float fRim = pow(1.0 - clamp(dot(normal, viewDir), 0.0, 1.0), 3.0);\n' +
+              'outgoingLight += uRimC * fRim * uRimK;\n' +
+              'outgoingLight += uEmissive * texture2D(uEMap, vUv).rgb * uEI;');
+        };
+        return m;
+      }
+
       function createStudioEnvironment(glRenderer) {
         try {
           const pmrem = new THREE.PMREMGenerator(glRenderer);
@@ -1332,7 +1396,7 @@
 
         scene = new THREE.Scene();
         studioEnvTex = createStudioEnvironment(renderer);
-        scene.environment = studioEnvTex;
+        buildFastMetalAssets();   // bakes the reflections once; scene.environment is not needed afterwards
 
         camera = new THREE.PerspectiveCamera(46, width / height, 0.02, 50.0);
         camera.position.set(0, 0, ZOOM_DEFAULT);
@@ -1578,19 +1642,7 @@
         const { roughMap, emissiveMap } = createArmorMaps(maxAniso);
         const plateGeo = buildArmorPlateGeometry();
 
-        armorMat = new THREE.MeshPhysicalMaterial({
-          color: 0xffffff,
-          metalness: 0.96,
-          roughness: 0.30,
-          clearcoat: 0.90 * TIER.clearcoat,
-          clearcoatRoughness: 0.12,
-          envMap: studioEnvTex,
-          envMapIntensity: 1.0,
-          roughnessMap: roughMap,
-          emissive: state.primaryColor.clone(),
-          emissiveMap: emissiveMap,
-          emissiveIntensity: 1.75
-        });
+        armorMat = makeFastMetal({ color: 0xffffff, matcap: matcapPlate, emissive: state.primaryColor.clone(), emissiveMap: emissiveMap, emissiveIntensity: 2.1, rim: 0.55, gain: 0.62 });
 
         // 5 Geodesic Latitude Bands = 38 interlocking sculpted Ultron plates
         const bands = [
@@ -1646,14 +1698,7 @@
         // North & South Precision Polar Crown Collars framing the core openings
         const crownMetalGeo = new THREE.TorusGeometry(0.245, 0.018, 10, 42);
         const crownGlowGeo = new THREE.TorusGeometry(0.224, 0.0065, 6, 42);
-        const crownMat = new THREE.MeshPhysicalMaterial({
-          color: 0x6a7892,
-          metalness: 0.92,
-          roughness: 0.20,
-          clearcoat: 0.92 * TIER.clearcoat,
-          envMap: studioEnvTex,
-          envMapIntensity: 1.1
-        });
+        const crownMat = makeFastMetal({ color: 0x6a7892, matcap: matcapRing, rim: 0.45, gain: 0.85 });
         [1, -1].forEach((sign) => {
           const cg = new THREE.Group();
           cg.position.y = sign * 0.80;
@@ -1711,24 +1756,8 @@
       }
 
       function buildGyroGimbals() {
-        const gimbalMetalMat = new THREE.MeshPhysicalMaterial({
-          color: 0x64728c,
-          metalness: 0.92,
-          roughness: 0.20,
-          clearcoat: 0.92 * TIER.clearcoat,
-          clearcoatRoughness: 0.11,
-          envMap: studioEnvTex,
-          envMapIntensity: 1.1
-        });
-        const crystalMat = new THREE.MeshPhysicalMaterial({
-          color: 0xffffff,
-          emissive: state.secondaryColor.clone(),
-          emissiveIntensity: 1.35,
-          metalness: 0.2,
-          roughness: 0.1,
-          clearcoat: 1.0 * TIER.clearcoat,
-          envMap: studioEnvTex
-        });
+        const gimbalMetalMat = makeFastMetal({ color: 0x64728c, matcap: matcapRing, rim: 0.45, gain: 0.85 });
+        const crystalMat = makeFastMetal({ color: 0xffffff, matcap: matcapGlass, emissive: state.secondaryColor.clone(), emissiveIntensity: 1.35, rim: 0.9 });
         disposables.push(gimbalMetalMat, crystalMat);
 
         function makeConduitMat(dirSign, phase, baseOp) {
@@ -1988,8 +2017,8 @@
 
         // Dynamic metallic emissive energy veins & alert strobe
         const pulseGlow = 0.95 + heartbeat * 0.55 + state.audioHigh * 0.85 + state.chargeLevel * 1.35 + alertFlash * 1.60 + state.radialEnergy * 0.42;
-        armorMat.emissive.copy(state.primaryColor).lerp(state.secondaryColor, 0.25 + vortex * 0.45);
-        armorMat.emissiveIntensity = pulseGlow * Math.max(0.15, userGlow);
+        armorMat.fxEmissive.copy(state.primaryColor).lerp(state.secondaryColor, 0.25 + vortex * 0.45);
+        armorMat.fxEI = pulseGlow * Math.max(0.15, userGlow);
         armorInstanced.visible = zoomPlateFade > 0.02;
       }
 
@@ -2011,7 +2040,7 @@
         { scale: 0.60, ms: 33.3, draw: 0.55, plasma: 2 }
       ];
       const drs = {
-        level: 0, scale: 1.0, frameMs: 16.7,
+        level: 1, scale: 0.88, frameMs: 16.7,
         sum: 0, n: 0, warmup: 45, rough: 0, smooth: 0,
         lastChange: 0, ceiling: 0, ceilingUntil: 0, justRaisedAt: 0
       };
@@ -2736,8 +2765,8 @@
         const gimbalScale = totalScale * (1.0 + springs.burstKick.value * 0.14 + state.audioBass * 0.03) * (0.35 + 0.65 * zoomRingFade);
 
         relayCrystals.forEach((cm) => {
-          cm.emissive.copy(state.secondaryColor).lerp(state.primaryColor, heartbeat * 0.4);
-          cm.emissiveIntensity = (1.1 + heartbeat * 0.65 + state.audioHigh * 0.8 + alertFlash * 1.4) * Math.max(0.2, userGlow);
+          cm.fxEmissive.copy(state.secondaryColor).lerp(state.primaryColor, heartbeat * 0.4);
+          cm.fxEI = (1.1 + heartbeat * 0.65 + state.audioHigh * 0.8 + alertFlash * 1.4) * Math.max(0.2, userGlow);
         });
 
         gimbalConduits.forEach((gc, idx) => {
