@@ -36,25 +36,41 @@ class UdnTheme(val ctx: Context) {
     private fun attr(a: Int, fallback: Int) = GlassMode.attrColor(ctx, a, fallback)
 
     val light = try { ThemeManager.isCurrentThemeLight() } catch (_: Throwable) { false }
-    /** The theme's real base colour. The themeBg attribute is see-through on Crystal Mirror and custom themes, which painted this screen black. */
+    private val themeBgFallback = try { ThemeManager.getThemeBgColor(currentThemeKey(), null) } catch (_: Throwable) { Color.BLACK }
+    private val themeAccentFallback = try { ThemeManager.getThemeAccentColor() } catch (_: Throwable) { Color.CYAN }
+    private val themeSecondaryFallback = try { ThemeManager.getThemeSecondaryColor() } catch (_: Throwable) { themeAccentFallback }
+    private val themeSuccessFallback = try { ThemeManager.getThemeSuccessColor() } catch (_: Throwable) { themeAccentFallback }
+    private val themeWarningFallback = try { ThemeManager.getThemeWarningColor() } catch (_: Throwable) { themeAccentFallback }
+
     val bg: Int = run {
         val fromAttr = attr(R.attr.themeBg, 0)
-        if (Color.alpha(fromAttr) >= 0xF0) fromAttr
-        else try { ThemeManager.getThemeBgColor(currentThemeKey(), null) } catch (_: Throwable) { Color.parseColor("#0A1220") }
+        if (Color.alpha(fromAttr) >= 0xF0) fromAttr else themeBgFallback
     }
-    val text1 = attr(R.attr.themeTextPrimary, if (light) Color.parseColor("#0F172A") else Color.WHITE)
-    val text2 = attr(R.attr.themeTextSecondary, if (light) Color.parseColor("#475569") else Color.parseColor("#A9B4CC"))
-    val muted = attr(R.attr.themeTextMuted, Color.parseColor("#64748B"))
-    val accent = try { ThemeManager.getThemeAccentColor() } catch (_: Throwable) { attr(R.attr.themeAccent, Color.parseColor("#5B8CFF")) }
-    val accent2 = try { ThemeManager.getThemeSecondaryColor() } catch (_: Throwable) { accent }
-    val success = attr(R.attr.themeSuccess, Color.parseColor("#4ADE80"))
-    val warning = attr(R.attr.themeWarning, Color.parseColor("#FBBF24"))
-    val error = attr(R.attr.themeError, Color.parseColor("#FF6B6B"))
-    val glassStart = attr(R.attr.themeCardGlassStart, if (light) Color.parseColor("#F0FFFFFF") else Color.parseColor("#2EFFFFFF"))
-    val glassEnd = attr(R.attr.themeCardGlassEnd, if (light) Color.parseColor("#CCFFFFFF") else Color.parseColor("#0FFFFFFF"))
-    val specular = attr(R.attr.themeGlassSpecular, Color.WHITE)
-    val border = attr(R.attr.themeCardBorder, if (light) Color.parseColor("#1F0F172A") else Color.parseColor("#40FFFFFF"))
-    val onAccent: Int get() = if (ThemeManager.isLight(accent)) Color.parseColor("#0B1020") else Color.WHITE
+    val text1 = attr(
+        R.attr.themeTextPrimary,
+        if (ThemeManager.isLight(bg)) Color.rgb(15, 23, 42) else Color.WHITE
+    )
+    val text2 = attr(R.attr.themeTextSecondary, ColorUtils.setAlphaComponent(text1, 0xB8))
+    val muted = attr(R.attr.themeTextMuted, ColorUtils.setAlphaComponent(text1, 0x80))
+    val accent = try { ThemeManager.getThemeAccentColor() } catch (_: Throwable) { attr(R.attr.themeAccent, themeAccentFallback) }
+    val accent2 = try { ThemeManager.getThemeSecondaryColor() } catch (_: Throwable) { themeSecondaryFallback }
+    val success = attr(R.attr.themeSuccess, themeSuccessFallback)
+    val warning = attr(R.attr.themeWarning, themeWarningFallback)
+    val error = attr(R.attr.themeError, themeWarningFallback)
+    val glassStart = attr(
+        R.attr.themeCardGlassStart,
+        ColorUtils.setAlphaComponent(if (light) Color.WHITE else accent, if (light) 0xEE else 0x26)
+    )
+    val glassEnd = attr(
+        R.attr.themeCardGlassEnd,
+        ColorUtils.setAlphaComponent(if (light) Color.WHITE else accent2, if (light) 0xCA else 0x10)
+    )
+    val specular = attr(R.attr.themeGlassSpecular, ColorUtils.setAlphaComponent(Color.WHITE, if (light) 0xDD else 0x99))
+    val border = attr(
+        R.attr.themeCardBorder,
+        ColorUtils.setAlphaComponent(if (light) text1 else Color.WHITE, if (light) 0x24 else 0x42)
+    )
+    val onAccent: Int get() = if (ThemeManager.isLight(accent)) Color.rgb(11, 16, 32) else Color.WHITE
 
     fun alpha(c: Int, a: Int) = ColorUtils.setAlphaComponent(c, a)
 
@@ -68,26 +84,40 @@ class UdnTheme(val ctx: Context) {
         return Color.HSVToColor(hsv)
     }
 
-    /** Subtle press feedback (scale) for tappable views. Returns false from the touch listener so clicks still fire. */
+    /** Subtle press feedback (spring scale) for tappable views. Returns false from the touch listener so clicks still fire. */
     fun pressable(v: View) {
         v.setOnTouchListener { view, e ->
             when (e.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> view.animate().scaleX(0.97f).scaleY(0.97f).setDuration(90).start()
-                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> view.animate().scaleX(1f).scaleY(1f).setDuration(140).start()
+                android.view.MotionEvent.ACTION_DOWN -> view.animate().scaleX(0.96f).scaleY(0.96f).setDuration(85).start()
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> view.animate()
+                    .scaleX(1f).scaleY(1f)
+                    .setDuration(190)
+                    .setInterpolator(android.view.animation.OvershootInterpolator(1.8f))
+                    .start()
             }
             false
         }
     }
 
-    /** Static frosted glass: themed gradient, themed hairline border and a faint specular highlight along the top edge. */
+    /** Crystal glass card surface: themed top-to-bottom fill, optional accent tint, glowing hairline stroke, and top specular rim. */
     fun glass(radiusDp: Int = 22, tint: Int? = null): Drawable {
         val r = dpf(radiusDp.toFloat())
         val layers = ArrayList<Drawable>()
+        val stroke = tint?.let { ColorUtils.blendARGB(border, alpha(it, 0x99), 0.45f) } ?: border
         layers += GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(glassStart, glassEnd)).apply {
-            cornerRadius = r; setStroke(dp(1), border)
+            cornerRadius = r
+            setStroke(dp(1), stroke)
         }
-        if (tint != null) layers += GradientDrawable().apply { cornerRadius = r; setColor(alpha(tint, 0x22)) }
-        layers += GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.TRANSPARENT, alpha(specular, if (light) 0xB0 else 0x70), Color.TRANSPARENT))
+        if (tint != null) {
+            layers += GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(alpha(tint, 0x26), alpha(tint, 0x0A))
+            ).apply { cornerRadius = r }
+        }
+        layers += GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(Color.TRANSPARENT, alpha(specular, if (light) 0xC8 else 0x82), Color.TRANSPARENT)
+        )
         val ld = LayerDrawable(layers.toTypedArray())
         val i = layers.size - 1
         ld.setLayerInset(i, dp(radiusDp), dp(1), dp(radiusDp), 0)

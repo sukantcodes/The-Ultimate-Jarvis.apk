@@ -4,7 +4,7 @@ import android.Manifest
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
-import android.graphics.Typeface
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
 import android.net.Uri
@@ -15,6 +15,8 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -23,7 +25,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.app.NotificationManagerCompat
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
 import com.jarvis.assistant.R
 import com.jarvis.assistant.clock.AlarmNotifications
 import com.jarvis.assistant.clock.ClockEngine
@@ -32,18 +37,28 @@ import com.jarvis.assistant.clock.ClockFormat
 import com.jarvis.assistant.clock.ClockMessages
 import com.jarvis.assistant.clock.ClockResult
 import com.jarvis.assistant.clock.ClockServices
+import com.jarvis.assistant.ui.glass.GlassBackdropView
+import com.jarvis.assistant.ui.glass.LiquidGlass
+import com.jarvis.assistant.ui.glass.ViewSprings
+import com.jarvis.assistant.ui.premium.PremiumDialog
+import com.jarvis.assistant.util.ImmersiveStatusBar
+import com.jarvis.assistant.util.JarvisFonts
+import com.jarvis.assistant.util.JarvisHandlesInsets
 import com.jarvis.assistant.util.ThemeManager
 
 /**
- * The look and shared behaviour of every Clock page: JARVIS theme and background, a heading with a back arrow, cards, rows,
- * permission notices, and a refresh whenever the alarms or settings change (from this screen or from the AI).
+ * Shared crystal-glass scaffold for all Clock Suite screens:
+ * edge-to-edge GlassBackdropView, responsive scroll container, >=48dp controls,
+ * theme-synchronized surfaces, and PremiumDialog modals.
  */
-abstract class ClockPageActivity : AppCompatActivity() {
+abstract class ClockPageActivity : AppCompatActivity(), JarvisHandlesInsets {
 
     protected val engine: ClockEngine by lazy { ClockServices.engine(applicationContext) }
-
     private lateinit var content: LinearLayout
-    private val changeListener: () -> Unit = { if (::content.isInitialized) content.post { if (!isFinishing && !isDestroyed) render() } }
+    private lateinit var scroll: ScrollView
+    private val changeListener: () -> Unit = {
+        if (::content.isInitialized) content.post { if (!isFinishing && !isDestroyed) render() }
+    }
 
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) openAppNotificationSettings()
@@ -58,24 +73,55 @@ abstract class ClockPageActivity : AppCompatActivity() {
 
     protected abstract fun buildContent(container: LinearLayout)
 
+    protected open fun onClockRenderComplete() {}
+
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.applyTheme(this)
         super.onCreate(savedInstanceState)
         AlarmNotifications.ensureChannels(this)
 
-        val scroll = ScrollView(this).apply { isFillViewport = true }
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(
+                themeColor(
+                    R.attr.themeBg,
+                    if (ThemeManager.isCurrentThemeLight()) Color.WHITE else Color.rgb(8, 12, 24)
+                )
+            )
+        }
+        root.addView(
+            GlassBackdropView(this),
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        )
+
+        scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+        }
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(20), dp(20), dp(40))
+            setPadding(dp(16), dp(14), dp(16), dp(36))
         }
-        scroll.addView(content, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        setContentView(scroll)
-        ThemeManager.applyDynamicBackground(scroll)
+        scroll.addView(
+            content,
+            ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        )
+        root.addView(scroll)
+
+        ViewCompat.setOnApplyWindowInsetsListener(scroll) { v, insets ->
+            val sys = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
+            v.updatePadding(top = sys.top, bottom = sys.bottom)
+            insets
+        }
+
+        setContentView(root)
+        ImmersiveStatusBar.apply(window)
+        GlassBackdropView.refreshAll()
         render()
     }
 
     override fun onStart() {
         super.onStart()
+        GlassBackdropView.refreshAll()
         engine.addChangeListener(changeListener)
         render()
     }
@@ -85,51 +131,94 @@ abstract class ClockPageActivity : AppCompatActivity() {
         super.onStop()
     }
 
+    protected fun onColorInk(bg: Int): Int =
+        if (ThemeManager.isLight(bg)) Color.rgb(11, 16, 32) else Color.WHITE
+
+    protected fun cardSurface(tone: Int? = null, cornerDp: Float = 22f, strokeDp: Float = 1.15f) =
+        ThemeManager.createDynamicCardDrawable(
+            strokeColor = ColorUtils.setAlphaComponent(tone ?: ThemeManager.getThemeAccentColor(), if (tone != null) 145 else 72),
+            fillColor = themeColor(
+                R.attr.themeCardBg,
+                if (ThemeManager.isCurrentThemeLight()) Color.argb(215, 255, 255, 255) else Color.argb(46, 20, 30, 52)
+            ),
+            cornerRadiusDp = cornerDp,
+            strokeWidthDp = strokeDp,
+            context = this
+        )
+
+    protected fun badgeSurface(tone: Int, cornerDp: Float = 12f) = GradientDrawable().apply {
+        cornerRadius = dp(cornerDp.toInt()).toFloat()
+        setColor(ColorUtils.setAlphaComponent(tone, 36))
+        setStroke(dp(1), ColorUtils.setAlphaComponent(tone, 130))
+    }
+
     protected fun render() {
         content.removeAllViews()
-        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val back = TextView(this).apply {
-            text = "‹"
-            gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 30f)
-            setTextColor(themeColor(R.attr.themeTextPrimary, 0xFFFFFFFF.toInt()))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(themeColor(R.attr.themeChipBg, 0x22FFFFFF))
-            }
-            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) }
+        val accent = ThemeManager.getThemeAccentColor()
+        val inkPrimary = primaryInk()
+
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(2), 0, dp(14))
+        }
+        val back = FrameLayout(this).apply {
+            background = cardSurface(null, 16f, 1f)
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(12) }
             contentDescription = getString(R.string.clock_back)
             isClickable = true
             isFocusable = true
-            setOnClickListener { finish() }
+            addView(ImageView(this@ClockPageActivity).apply {
+                setImageResource(R.drawable.ic_back)
+                setColorFilter(inkPrimary)
+                layoutParams = FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER)
+            })
+            setOnClickListener {
+                ViewSprings.pop(it, 0.94f, 1f)
+                finish()
+            }
         }
         top.addView(back)
         top.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(text(getString(titleRes), 25f, primary = true, bold = true))
-            if (subtitleRes != 0) addView(text(getString(subtitleRes), 12f, primary = false).apply { setPadding(0, dp(2), 0, 0) })
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            addView(TextView(this@ClockPageActivity).apply {
+                text = "CHRONOMETER ENGINE"
+                setTextColor(accent)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+                typeface = JarvisFonts.hudBold
+                letterSpacing = 0.12f
+            })
+            addView(text(getString(titleRes), 23f, primary = true, bold = true).apply {
+                typeface = JarvisFonts.displayBold
+            })
+            if (subtitleRes != 0) {
+                addView(text(getString(subtitleRes), 12f, primary = false).apply { setPadding(0, dp(2), 0, 0) })
+            }
         })
         content.addView(top)
-        content.addView(View(this), LinearLayout.LayoutParams(1, dp(16)))
         buildContent(content)
+        onClockRenderComplete()
     }
 
-    // ---- Notices about things Android needs ----------------------------------------------------
+    // ---- Android permission notices ------------------------------------------------------------
 
-    /** Adds a card explaining anything that would stop an alarm from showing or being heard. Adds nothing when all is fine. */
     protected fun addNotices(container: LinearLayout) {
         val notices = ArrayList<Triple<String, String, () -> Unit>>()
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
         if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) {
             notices += Triple(getString(R.string.clock_perm_notifications), getString(R.string.clock_perm_allow)) {
-                if (Build.VERSION.SDK_INT >= 33) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) else openAppNotificationSettings()
+                if (Build.VERSION.SDK_INT >= 33) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                else openAppNotificationSettings()
             }
         } else if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(AlarmNotifications.CHANNEL_RING)?.importance == NotificationManager.IMPORTANCE_NONE) {
             notices += Triple(getString(R.string.clock_perm_channel), getString(R.string.clock_perm_open_settings)) {
-                startSafely(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-                    .putExtra(Settings.EXTRA_CHANNEL_ID, AlarmNotifications.CHANNEL_RING))
+                startSafely(
+                    Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                        .putExtra(Settings.EXTRA_CHANNEL_ID, AlarmNotifications.CHANNEL_RING)
+                )
             }
         }
         if (Build.VERSION.SDK_INT >= 34 && !nm.canUseFullScreenIntent()) {
@@ -145,14 +234,19 @@ abstract class ClockPageActivity : AppCompatActivity() {
         }
         if (notices.isEmpty()) return
 
-        val card = card()
-        card.addView(text(getString(R.string.clock_perm_title), 16f, primary = true, bold = true))
+        val warning = ThemeManager.getThemeWarningColor()
+        val c = card(accentTone = warning)
+        c.addView(text(getString(R.string.clock_perm_title), 15.5f, primary = true, bold = true).apply {
+            setTextColor(warning)
+        })
         notices.forEachIndexed { index, (message, action, onClick) ->
-            if (index > 0) card.addView(divider())
-            card.addView(text(message, 13f, primary = false).apply { setPadding(0, dp(8), 0, dp(6)) })
-            card.addView(button(action, onClick).apply { (layoutParams as LinearLayout.LayoutParams).marginStart = 0 })
+            if (index > 0) c.addView(divider())
+            c.addView(text(message, 13f, primary = false).apply { setPadding(0, dp(8), 0, dp(8)) })
+            c.addView(button(action, filled = false, onClick = onClick).apply {
+                (layoutParams as LinearLayout.LayoutParams).marginStart = 0
+            })
         }
-        container.addView(card)
+        container.addView(c)
     }
 
     private fun openAppNotificationSettings() {
@@ -167,42 +261,56 @@ abstract class ClockPageActivity : AppCompatActivity() {
         }
     }
 
-    // ---- Showing results -----------------------------------------------------------------------
+    // ---- Crystal Dialogs & Feedback ------------------------------------------------------------
 
-    /** Tells the person why something did not happen. Never pretends it worked. */
     protected fun showFailure(failure: ClockResult.Failed) {
-        val builder = MaterialAlertDialogBuilder(this, com.jarvis.assistant.R.style.ThemeOverlay_Jarvis_MaterialDialog)
-            .setTitle(R.string.clock_could_not_title)
-            .setMessage(ClockMessages.forFailure(this, failure))
-            .setPositiveButton(R.string.clock_ok, null)
+        val msg = ClockMessages.forFailure(this, failure)
         if (failure.error == ClockError.EXACT_ALARM_DENIED && Build.VERSION.SDK_INT >= 31) {
-            builder.setNeutralButton(R.string.clock_perm_open_settings) { _, _ ->
-                startSafely(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
-            }
+            PremiumDialog.create(this)
+                .eyebrow("ALARM PERMISSION")
+                .title(getString(R.string.clock_could_not_title))
+                .message(msg)
+                .negative(getString(R.string.clock_perm_open_settings)) {
+                    startSafely(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
+                }
+                .positive(getString(R.string.clock_ok))
+                .show()
+        } else {
+            PremiumDialog.info(
+                this,
+                "CLOCK STATUS",
+                getString(R.string.clock_could_not_title),
+                msg,
+                closeLabel = getString(R.string.clock_ok)
+            )
         }
-        builder.show()
     }
 
-    /** "Alarm set for Tomorrow 06:00" using the time Android was really given. */
     protected fun toastScheduled(nextRingMillis: Long?) {
-        val text = if (nextRingMillis != null) {
+        val label = if (nextRingMillis != null) {
             getString(R.string.clock_alarm_set_for, ClockFormat.whenText(this, nextRingMillis, engine.settings()))
-        } else getString(R.string.clock_alarm_saved_off)
-        Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+        } else {
+            getString(R.string.clock_alarm_saved_off)
+        }
+        Toast.makeText(this, label, Toast.LENGTH_LONG).show()
     }
 
     protected fun chooseOne(titleRes: Int, labels: List<String>, current: Int, onPick: (Int) -> Unit) {
-        MaterialAlertDialogBuilder(this, com.jarvis.assistant.R.style.ThemeOverlay_Jarvis_MaterialDialog)
-            .setTitle(titleRes)
-            .setSingleChoiceItems(labels.toTypedArray(), current) { dialog, which ->
-                dialog.dismiss()
-                onPick(which)
-            }
-            .setNegativeButton(R.string.clock_cancel, null)
-            .show()
+        PremiumDialog.choice(
+            ctx = this,
+            eyebrow = "CLOCK CONFIGURATION",
+            title = getString(titleRes),
+            message = null,
+            items = labels,
+            selected = current.coerceIn(0, (labels.size - 1).coerceAtLeast(0)),
+            instant = true,
+            confirmLabel = getString(R.string.clock_ok)
+        ) { which ->
+            onPick(which)
+        }
     }
 
-    // ---- View helpers --------------------------------------------------------------------------
+    // ---- Theme-Synchronized View Builders ------------------------------------------------------
 
     protected fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
@@ -211,86 +319,114 @@ abstract class ClockPageActivity : AppCompatActivity() {
         return if (theme.resolveAttribute(attr, tv, true)) tv.data else fallback
     }
 
+    protected fun primaryInk(): Int =
+        themeColor(R.attr.themeTextPrimary, if (ThemeManager.isCurrentThemeLight()) Color.rgb(15, 23, 42) else Color.WHITE)
+
+    protected fun secondaryInk(): Int =
+        themeColor(R.attr.themeTextSecondary, ColorUtils.setAlphaComponent(primaryInk(), 180))
+
     protected fun text(value: String, sizeSp: Float, primary: Boolean, bold: Boolean = false) = TextView(this).apply {
         text = value
         setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
-        setTextColor(themeColor(if (primary) R.attr.themeTextPrimary else R.attr.themeTextMuted, if (primary) 0xFFFFFFFF.toInt() else 0xFF9AA4B2.toInt()))
-        if (bold) typeface = com.jarvis.assistant.util.JarvisFonts.bold
+        setTextColor(if (primary) primaryInk() else secondaryInk())
+        typeface = if (bold) JarvisFonts.bold else JarvisFonts.regular
     }
 
-    protected fun card() = LinearLayout(this).apply {
+    protected fun card(accentTone: Int? = null) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(18), dp(16), dp(18), dp(16))
-        background = GradientDrawable().apply {
-            cornerRadius = dp(24).toFloat()
-            setColor(themeColor(R.attr.themeCardBg, 0x33FFFFFF))
-            setStroke(dp(1), themeColor(R.attr.themeCardBorder, 0x33FFFFFF))
-        }
-        elevation = dp(3).toFloat()
-        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(16) }
+        setPadding(dp(16), dp(14), dp(16), dp(14))
+        background = cardSurface(accentTone, 22f, 1.15f)
+        LiquidGlass.applySoft(this, radiusDp = 22f)
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(12) }
     }
 
     protected fun divider() = View(this).apply {
-        setBackgroundColor(themeColor(R.attr.themeCardBorder, 0x22FFFFFF))
+        val accent = ThemeManager.getThemeAccentColor()
+        setBackgroundColor(themeColor(R.attr.themeCardBorder, ColorUtils.setAlphaComponent(accent, 42)))
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply { topMargin = dp(6) }
     }
 
-    protected fun button(label: String, onClick: () -> Unit) = TextView(this).apply {
+    protected fun button(label: String, filled: Boolean = false, onClick: () -> Unit) = TextView(this).apply {
+        val accent = ThemeManager.getThemeAccentColor()
         text = label
         gravity = Gravity.CENTER
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-        typeface = com.jarvis.assistant.util.JarvisFonts.bold
-        setTextColor(themeColor(R.attr.themeTextPrimary, 0xFFFFFFFF.toInt()))
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        typeface = JarvisFonts.bold
         setPadding(dp(16), dp(10), dp(16), dp(10))
-        minimumHeight = dp(40)
-        background = GradientDrawable().apply {
-            cornerRadius = dp(20).toFloat()
-            setColor(themeColor(R.attr.themeChipBg, 0x22FFFFFF))
+        minimumHeight = dp(48)
+        if (filled) {
+            background = GradientDrawable().apply {
+                cornerRadius = dp(16).toFloat()
+                setColor(ColorUtils.setAlphaComponent(accent, 238))
+            }
+            setTextColor(onColorInk(accent))
+        } else {
+            background = cardSurface(accent, 16f, 1f)
+            setTextColor(primaryInk())
         }
-        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) }
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { marginStart = dp(8) }
         isClickable = true
         isFocusable = true
-        setOnClickListener { onClick() }
+        setOnClickListener {
+            ViewSprings.pop(it, 0.94f, 1f)
+            onClick()
+        }
     }
 
-    /** A tappable row: title and a value or hint underneath, with a chevron. */
     protected fun actionRow(title: String, subtitle: String?, onClick: () -> Unit): View {
+        val accent = ThemeManager.getThemeAccentColor()
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(12), 0, dp(12))
+            minimumHeight = dp(52)
+            setPadding(0, dp(10), 0, dp(10))
             isClickable = true
             isFocusable = true
-            setOnClickListener { onClick() }
+            setOnClickListener {
+                ViewSprings.pop(it, 0.94f, 1f)
+                onClick()
+            }
         }
         val info = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
-        info.addView(text(title, 16f, primary = true, bold = true))
-        if (!subtitle.isNullOrBlank()) info.addView(text(subtitle, 13f, primary = false).apply { setPadding(0, dp(2), dp(8), 0) })
+        info.addView(text(title, 15.5f, primary = true, bold = true))
+        if (!subtitle.isNullOrBlank()) {
+            info.addView(text(subtitle, 12.5f, primary = false).apply { setPadding(0, dp(2), dp(8), 0) })
+        }
         row.addView(info)
-        row.addView(text("›", 22f, primary = false))
+        row.addView(text("›", 22f, primary = false).apply { setTextColor(accent) })
         return row
     }
 
-    /** A row with an on/off switch. The switch is only a view of the stored value: [onChange] stores the new one. */
     protected fun switchRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit): View {
+        val accent = ThemeManager.getThemeAccentColor()
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(10), 0, dp(10))
+            minimumHeight = dp(52)
+            setPadding(0, dp(8), 0, dp(8))
         }
         val info = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
-        info.addView(text(title, 16f, primary = true, bold = true))
-        if (!subtitle.isNullOrBlank()) info.addView(text(subtitle, 13f, primary = false).apply { setPadding(0, dp(2), dp(8), 0) })
+        info.addView(text(title, 15.5f, primary = true, bold = true))
+        if (!subtitle.isNullOrBlank()) {
+            info.addView(text(subtitle, 12.5f, primary = false).apply { setPadding(0, dp(2), dp(8), 0) })
+        }
         row.addView(info)
         val toggle = SwitchCompat(this).apply {
             isChecked = checked
             contentDescription = title
+            ThemeManager.tintSwitch(this, accent)
             setOnCheckedChangeListener { _, value -> onChange(value) }
         }
         row.addView(toggle)
@@ -300,7 +436,9 @@ abstract class ClockPageActivity : AppCompatActivity() {
 
     protected fun sectionTitle(value: String, subtitle: String? = null): View = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        addView(text(value, 18f, primary = true, bold = true))
-        if (!subtitle.isNullOrBlank()) addView(text(subtitle, 12f, primary = false).apply { setPadding(0, dp(2), 0, dp(8)) })
+        addView(text(value, 17f, primary = true, bold = true))
+        if (!subtitle.isNullOrBlank()) {
+            addView(text(subtitle, 12f, primary = false).apply { setPadding(0, dp(2), 0, dp(8)) })
+        }
     }
 }

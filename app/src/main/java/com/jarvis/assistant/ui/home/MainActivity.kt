@@ -577,7 +577,7 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
         binding.micDock.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
             val w = (r - l).toFloat()
             val h = (b - t).toFloat()
-            if (w > 0f && h > 0f) binding.micDock.setLens(w / 2f, h / 2f, w / 2f - 1f, h / 2f - 1f, 1f, 1.30f)
+            if (w > 0f && h > 0f) binding.micDock.setLens(w / 2f, h / 2f, w / 2f - 1f, h / 2f - 1f, 1f, 1.38f)
         }
         binding.tabHome.setOnClickListener { selectTab(TAB_HOME) }
         binding.tabChat.setOnClickListener { selectTab(TAB_CHAT) }
@@ -852,23 +852,20 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
         navItems.forEach { (tabId, pill, views) ->
             val isSelected = tabId == tab
             val (iv, tv) = views
+            tv.visibility = View.GONE
             if (isSelected) {
-                // The sliding glass bubble (dockBubble) marks the selected tab; the icon pops inside it.
+                // The sliding crystal lens (dockBubble) marks the selected tab; the icon pops inside it.
                 pill.background = null
                 pill.alpha = 1f
                 pill.animate().cancel()
-                com.jarvis.assistant.ui.glass.ViewSprings.pop(pill, 0.9f, 1.08f)
+                com.jarvis.assistant.ui.glass.ViewSprings.pop(pill, 0.88f, 1.12f)
                 iv.imageTintList = ColorStateList.valueOf(activeTextColor)
-                tv.setTextColor(activeTextColor)
-                tv.alpha = 1f
             } else {
                 pill.animate().cancel()
                 pill.setBackgroundResource(0)
                 pill.alpha = 1f
                 com.jarvis.assistant.ui.glass.ViewSprings.pop(pill, pill.scaleX, 1f, stiffness = 380f, ratio = 0.7f)
                 iv.imageTintList = ColorStateList.valueOf(inactiveColor)
-                tv.setTextColor(inactiveColor)
-                tv.alpha = 0.75f
             }
         }
 

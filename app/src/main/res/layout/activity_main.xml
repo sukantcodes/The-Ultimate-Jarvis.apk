@@ -37,7 +37,7 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintHorizontal_bias="0.5" />
 
-    <!-- Sleek Liquid Glass Floating Navigation Capsule -->
+    <!-- Crystal Liquid Glass Floating Navigation Capsule (Icon-Only Crystal Dock) -->
     <com.jarvis.assistant.ui.glass.LiquidGlassLayout
         android:id="@+id/bottomDock"
         android:layout_width="0dp"
@@ -50,13 +50,14 @@
         app:lgLocked="true"
         app:lgCornerRadius="32dp"
         app:lgRefreshFps="90"
-        app:lgBlur="10"
-        app:lgDistortionScale="-220"
-        app:lgGreenOffset="28"
-        app:lgBlueOffset="40"
-        app:lgRefraction="22"
-        app:lgBezel="24"
-        app:lgVeil="0.06"
+        app:lgBlur="3.5"
+        app:lgDistortionScale="-260"
+        app:lgRedOffset="-20"
+        app:lgGreenOffset="32"
+        app:lgBlueOffset="68"
+        app:lgRefraction="36"
+        app:lgBezel="28"
+        app:lgVeil="0.025"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toStartOf="@id/micDock">
@@ -75,8 +76,8 @@
         android:orientation="horizontal"
         android:paddingStart="6dp"
         android:paddingEnd="6dp"
-        android:paddingTop="3dp"
-        android:paddingBottom="3dp">
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp">
 
         <!-- Tab 1: Home -->
         <FrameLayout
@@ -85,24 +86,24 @@
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:clickable="true"
-            android:focusable="true">
+            android:focusable="true"
+            android:contentDescription="@string/dock_tab_home">
 
             <LinearLayout
                 android:id="@+id/pillTabHome"
                 android:layout_width="wrap_content"
                 android:layout_height="match_parent"
                 android:layout_gravity="center"
-                android:minWidth="52dp"
+                android:minWidth="54dp"
                 android:orientation="vertical"
                 android:gravity="center"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="3dp"
+                android:paddingHorizontal="12dp"
                 android:background="@drawable/bg_dock_item_active">
 
                 <ImageView
                     android:id="@+id/ivTabHome"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
                     android:src="@drawable/ic_nav_home"
                     app:tint="?attr/themeTextPrimary"
                     android:importantForAccessibility="no" />
@@ -116,8 +117,8 @@
                     android:textStyle="normal"
                     android:fontFamily="@font/jarvis_round_semibold"
                     android:includeFontPadding="false"
-                    android:layout_marginTop="2dp"
-                    android:textColor="?attr/themeTextPrimary" />
+                    android:textColor="?attr/themeTextPrimary"
+                    android:visibility="gone" />
             </LinearLayout>
         </FrameLayout>
 
@@ -128,23 +129,23 @@
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:clickable="true"
-            android:focusable="true">
+            android:focusable="true"
+            android:contentDescription="@string/dock_tab_chat">
 
             <LinearLayout
                 android:id="@+id/pillTabChat"
                 android:layout_width="wrap_content"
                 android:layout_height="match_parent"
                 android:layout_gravity="center"
-                android:minWidth="52dp"
+                android:minWidth="54dp"
                 android:orientation="vertical"
                 android:gravity="center"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="3dp">
+                android:paddingHorizontal="12dp">
 
                 <ImageView
                     android:id="@+id/ivTabChat"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
                     android:src="@drawable/ic_nav_chat"
                     app:tint="?attr/themeTextMuted"
                     android:importantForAccessibility="no" />
@@ -158,37 +159,36 @@
                     android:textStyle="normal"
                     android:fontFamily="@font/jarvis_round_semibold"
                     android:includeFontPadding="false"
-                    android:layout_marginTop="2dp"
-                    android:textColor="?attr/themeTextMuted" />
+                    android:textColor="?attr/themeTextMuted"
+                    android:visibility="gone" />
             </LinearLayout>
         </FrameLayout>
 
 
-        <!-- Tab 4: Camera Scan -->
-        <!-- Tab 4: Scan -->
+        <!-- Tab 3: Scan -->
         <FrameLayout
             android:id="@+id/tabCameraScan"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:clickable="true"
-            android:focusable="true">
+            android:focusable="true"
+            android:contentDescription="@string/dock_tab_scan">
 
             <LinearLayout
                 android:id="@+id/pillTabCameraScan"
                 android:layout_width="wrap_content"
                 android:layout_height="match_parent"
                 android:layout_gravity="center"
-                android:minWidth="52dp"
+                android:minWidth="54dp"
                 android:orientation="vertical"
                 android:gravity="center"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="3dp">
+                android:paddingHorizontal="12dp">
 
                 <ImageView
                     android:id="@+id/ivTabCameraScan"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
                     android:src="@drawable/ic_nav_scan"
                     app:tint="?attr/themeTextMuted"
                     android:importantForAccessibility="no" />
@@ -202,30 +202,30 @@
                     android:textStyle="normal"
                     android:fontFamily="@font/jarvis_round_semibold"
                     android:includeFontPadding="false"
-                    android:layout_marginTop="2dp"
-                    android:textColor="?attr/themeTextMuted" />
+                    android:textColor="?attr/themeTextMuted"
+                    android:visibility="gone" />
             </LinearLayout>
         </FrameLayout>
 
-        <!-- Tab 5: Updates -->
+        <!-- Tab 4: Updates -->
         <FrameLayout
             android:id="@+id/tabUpdates"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:clickable="true"
-            android:focusable="true">
+            android:focusable="true"
+            android:contentDescription="@string/dock_tab_updates">
 
             <LinearLayout
                 android:id="@+id/pillTabUpdates"
                 android:layout_width="wrap_content"
                 android:layout_height="match_parent"
                 android:layout_gravity="center"
-                android:minWidth="52dp"
+                android:minWidth="54dp"
                 android:orientation="vertical"
                 android:gravity="center"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="3dp">
+                android:paddingHorizontal="12dp">
 
                 <FrameLayout
                     android:layout_width="wrap_content"
@@ -233,19 +233,19 @@
 
                     <ImageView
                         android:id="@+id/ivTabUpdates"
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
+                        android:layout_width="26dp"
+                        android:layout_height="26dp"
                         android:src="@drawable/ic_nav_bell"
                         app:tint="?attr/themeTextMuted"
                         android:importantForAccessibility="no" />
 
                     <View
                         android:id="@+id/badgeUpdates"
-                        android:layout_width="6dp"
-                        android:layout_height="6dp"
+                        android:layout_width="7dp"
+                        android:layout_height="7dp"
                         android:layout_gravity="top|end"
                         android:background="@drawable/bg_jarvis_mic_center"
-                        android:backgroundTint="@color/status_red" />
+                        android:backgroundTint="?attr/themeError" />
                 </FrameLayout>
 
                 <TextView
@@ -257,8 +257,8 @@
                     android:textStyle="normal"
                     android:fontFamily="@font/jarvis_round_semibold"
                     android:includeFontPadding="false"
-                    android:layout_marginTop="2dp"
-                    android:textColor="?attr/themeTextMuted" />
+                    android:textColor="?attr/themeTextMuted"
+                    android:visibility="gone" />
             </LinearLayout>
         </FrameLayout>
 
@@ -277,13 +277,14 @@
         app:lgLocked="true"
         app:lgCornerRadius="32dp"
         app:lgRefreshFps="90"
-        app:lgBlur="6"
-        app:lgDistortionScale="-220"
-        app:lgGreenOffset="28"
-        app:lgBlueOffset="40"
-        app:lgRefraction="34"
-        app:lgBezel="30"
-        app:lgVeil="0.03"
+        app:lgBlur="3"
+        app:lgDistortionScale="-260"
+        app:lgRedOffset="-22"
+        app:lgGreenOffset="34"
+        app:lgBlueOffset="70"
+        app:lgRefraction="44"
+        app:lgBezel="32"
+        app:lgVeil="0.015"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
 
@@ -294,22 +295,23 @@
             android:clipChildren="false"
             android:clipToPadding="false"
             android:clickable="true"
-            android:focusable="true">
+            android:focusable="true"
+            android:contentDescription="@string/dock_tab_voice">
 
             <LinearLayout
                 android:id="@+id/pillTabMic"
-                android:layout_width="46dp"
-                android:layout_height="46dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:layout_gravity="center"
                 android:orientation="vertical"
                 android:gravity="center">
 
                 <ImageView
                     android:id="@+id/ivTabMic"
-                    android:layout_width="26dp"
-                    android:layout_height="26dp"
+                    android:layout_width="27dp"
+                    android:layout_height="27dp"
                     android:src="@drawable/ic_mic_jarvis"
-                    app:tint="#FFFFFF"
+                    app:tint="?attr/themeTextPrimary"
                     android:importantForAccessibility="no" />
 
                 <TextView
@@ -321,7 +323,7 @@
                     android:textStyle="normal"
                     android:fontFamily="@font/jarvis_round_semibold"
                     android:includeFontPadding="false"
-                    android:textColor="#FFFFFF"
+                    android:textColor="?attr/themeTextPrimary"
                     android:visibility="gone" />
             </LinearLayout>
         </FrameLayout>

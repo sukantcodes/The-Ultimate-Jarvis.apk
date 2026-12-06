@@ -5,12 +5,11 @@ import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import androidx.activity.OnBackPressedCallback
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -35,16 +34,20 @@ import com.jarvis.assistant.ui.onboarding.steps.ProfileStepFragment
 import com.jarvis.assistant.ui.onboarding.steps.VoiceStepFragment
 import com.jarvis.assistant.ui.onboarding.views.AmbientBackgroundView
 import com.jarvis.assistant.ui.onboarding.views.StepRailView
+import com.jarvis.assistant.ui.premium.PremiumDialog
+import com.jarvis.assistant.util.JarvisFonts
+import com.jarvis.assistant.util.JarvisHandlesInsets
+import com.jarvis.assistant.util.PredictiveBack
 import kotlinx.coroutines.launch
 
 /**
- * Hosts the first-launch tutorial. It owns only the frame (background, progress rail, skip, back handling);
- * every stage is a [StepFragment]. The shown stage always follows [OnboardingViewModel.progress], which is
- * persisted, so the tutorial resumes after rotation, process death and trips to Android Settings.
+ * Interactive holographic setup host for JARVIS onboarding.
+ * Coordinates ambient synaptic nebula canvas, telemetry step rail, crystal transitions, and persistence.
  */
-class OnboardingActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisHandlesInsets {
+class OnboardingActivity : AppCompatActivity(), JarvisHandlesInsets {
 
     private lateinit var vm: OnboardingViewModel
+    private lateinit var ambientBg: AmbientBackgroundView
     private lateinit var rail: StepRailView
     private lateinit var stepLabel: android.widget.TextView
     private lateinit var skipAll: android.widget.Button
@@ -54,8 +57,6 @@ class OnboardingActivity : AppCompatActivity(), com.jarvis.assistant.util.Jarvis
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // A replay starts from the top. This must happen before the view model reads the stored progress,
-        // and only on a fresh launch: rotation or process recreation must keep the walk-through where it was.
         if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_REPLAY, false)) {
             OnboardingStore(this).beginReplay()
         }
@@ -71,11 +72,17 @@ class OnboardingActivity : AppCompatActivity(), com.jarvis.assistant.util.Jarvis
 
         setContentView(buildFrame())
 
-        onBackPressedDispatcher.addCallback(this, object : com.jarvis.assistant.util.PredictiveBack.MotionCallback(this, shouldAnimate = { vm.progress.value.current == OnboardingStep.INTRO }) {
-            override fun handleOnBackPressed() {
-                if (vm.progress.value.current != OnboardingStep.INTRO) vm.back() else finish()
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : PredictiveBack.MotionCallback(
+                this,
+                shouldAnimate = { vm.progress.value.current == OnboardingStep.INTRO }
+            ) {
+                override fun handleOnBackPressed() {
+                    if (vm.progress.value.current != OnboardingStep.INTRO) vm.back() else finish()
+                }
             }
-        })
+        )
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -84,33 +91,65 @@ class OnboardingActivity : AppCompatActivity(), com.jarvis.assistant.util.Jarvis
         }
     }
 
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (::ambientBg.isInitialized && ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            ambientBg.emitSonarPulse(ev.rawX, ev.rawY)
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
     private fun buildFrame(): View {
         val root = FrameLayout(this).apply { setBackgroundColor(Palette.BG) }
-        root.addView(AmbientBackgroundView(this), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        ambientBg = AmbientBackgroundView(this)
+        root.addView(
+            ambientBg,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        )
 
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(10), dp(12), dp(4))
+            setPadding(dp(20), dp(12), dp(12), dp(6))
         }
         rail = StepRailView(this)
-        header.addView(rail, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(10) })
+        header.addView(
+            rail,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(8)
+            }
+        )
         val labelRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(4), 0, 0)
         }
-        stepLabel = text(this, "", 12f, Palette.TEXT_DIM, bold = true).apply { letterSpacing = 0.12f }
+        stepLabel = text(this, "", 11.5f, Palette.CYAN, bold = true).apply {
+            typeface = JarvisFonts.hudBold
+            letterSpacing = 0.12f
+        }
         labelRow.addView(stepLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        skipAll = textButton(this, "Skip tutorial") { confirmSkipAll() }
-        labelRow.addView(skipAll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        header.addView(labelRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        column.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        skipAll = textButton(this, "Skip tutorial", Palette.TEXT_DIM) { confirmSkipAll() }
+        labelRow.addView(
+            skipAll,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        )
+        header.addView(
+            labelRow,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        )
+        column.addView(
+            header,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        )
 
         val container = FragmentContainerView(this).apply { id = R.id.onboarding_container }
         column.addView(container, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        root.addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        root.addView(
+            column,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        )
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
@@ -124,8 +163,7 @@ class OnboardingActivity : AppCompatActivity(), com.jarvis.assistant.util.Jarvis
     private fun render(progress: OnboardingProgress) {
         val steps = OnboardingStep.values()
         rail.update(steps.map { progress.stateOf(it) }, progress.current.ordinal)
-        stepLabel.text = "STEP ${progress.current.ordinal + 1} OF ${steps.size}  ·  ${progress.current.title.uppercase()}"
-        // The last stage has its own Finish action; skipping everything from there makes no sense.
+        stepLabel.text = "CALIBRATION · ${progress.current.ordinal + 1} / ${steps.size} · ${progress.current.title.uppercase()}"
         skipAll.visibility = if (progress.current == OnboardingStep.FINAL) View.INVISIBLE else View.VISIBLE
         showStep(progress.current)
     }
@@ -157,20 +195,21 @@ class OnboardingActivity : AppCompatActivity(), com.jarvis.assistant.util.Jarvis
     }
 
     private fun confirmSkipAll() {
-        AlertDialog.Builder(this)
-            .setTitle("Skip the tutorial?")
-            .setMessage("Nothing is turned on for you. You can replay the tutorial any time from Settings.")
-            .setPositiveButton("Skip") { _, _ -> finishTutorialAndClose() }
-            .setNegativeButton("Keep going", null)
-            .show()
+        PremiumDialog.confirm(
+            ctx = this,
+            eyebrow = "CALIBRATION SEQUENCE",
+            title = "Skip the tutorial?",
+            message = "Nothing is enabled automatically without your consent. You can replay this guided sequence anytime from Settings.",
+            confirmLabel = "Skip for now"
+        ) {
+            finishTutorialAndClose()
+        }
     }
 
-    /** Ends the tutorial for good (finished or skipped) and returns to the existing home screen. */
     fun finishTutorialAndClose() {
         if (closing) return
         closing = true
         vm.finishTutorial()
-        // Keep the flag from the previous setup tutorial in sync so nothing else treats this person as un-onboarded.
         com.jarvis.assistant.JarvisApp.instance.preferences.hasCompletedSetupTutorial = true
         setResult(RESULT_OK)
         finish()

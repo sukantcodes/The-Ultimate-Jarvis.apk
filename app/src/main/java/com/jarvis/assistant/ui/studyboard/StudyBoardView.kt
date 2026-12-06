@@ -84,6 +84,18 @@ class StudyBoardView(context: Context) : View(context) {
             }
         }
 
+    /** Top height reserved for floating overlays (fullscreen controls / drafting badge). */
+    var safeTopPx: Float = 0f
+        set(v) {
+            val clamped = max(0f, v)
+            if (abs(field - clamped) >= 1f) {
+                field = clamped
+                clampPan()
+                invalidate()
+                notifyViewport(force = true)
+            }
+        }
+
     private var zoom = 1f
     private var tx = 0f
     private var ty = 0f
@@ -173,7 +185,7 @@ class StudyBoardView(context: Context) : View(context) {
 
     private fun baseScale(): Float = if (width > 0) width / BOARD_WIDTH else 1f
     private fun scale(): Float = baseScale() * zoom
-    private fun availHeight(): Float = (height - safeBottomPx).coerceAtLeast(height * 0.45f)
+    private fun availHeight(): Float = (height - safeTopPx - safeBottomPx).coerceAtLeast(height * 0.45f)
     private fun contentHeight(): Float = (blocks.lastOrNull()?.bottom ?: 0f) + 48f
 
     fun fitAllZoom(): Float {
@@ -481,11 +493,12 @@ class StudyBoardView(context: Context) : View(context) {
         }
         val avail = availHeight()
         val chPx = contentHeight() * s
+        val minTop = safeTopPx
         ty = if (chPx <= avail) {
-            0f
+            minTop
         } else {
             val minTy = height - safeBottomPx - chPx
-            ty.coerceIn(minTy, 0f)
+            ty.coerceIn(minTy, minTop)
         }
     }
 

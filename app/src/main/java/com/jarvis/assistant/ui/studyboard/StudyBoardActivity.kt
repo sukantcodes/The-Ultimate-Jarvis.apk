@@ -115,6 +115,9 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
     private lateinit var explainReplayChip: TextView
     private lateinit var explainDoubtChip: TextView
     private lateinit var explainQuizChip: TextView
+    private lateinit var explainActionsScroller: HorizontalScrollView
+    private lateinit var controlsBar: View
+    private var isLandscapeUi = false
     private lateinit var quizCard: LinearLayout
     private lateinit var quizHeaderTitle: TextView
     private lateinit var quizProgressChip: TextView
@@ -339,13 +342,14 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
         val contentColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
         val compactHeader = resources.configuration.screenWidthDp in 1..360
+        isLandscapeUi = landscape
         // ---- Header ----
         header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(if (compactHeader) 8 else 12), dp(7), dp(if (compactHeader) 8 else 12), dp(7))
+            setPadding(dp(if (compactHeader) 6 else 10), dp(4), dp(if (compactHeader) 6 else 10), dp(4))
         }
-        StudyTheme.applyGlass(header, 20f, pal, soft = true)
+        StudyTheme.applyGlass(header, 18f, pal, soft = true)
         header.addView(
             StudyTheme.iconButton(this, R.drawable.ic_back, "Back", pal, sizeDp = 44, padDp = 10) { finish() }.apply {
                 background = StudyTheme.pillDrawable(this@StudyBoardActivity, 14f, StudyTheme.alpha(pal.cardBg, 0.65f), pal.cardBorder)
@@ -416,7 +420,7 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
             LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(5) }
         )
         header.addView(actions)
-        contentColumn.addView(header, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(10), dp(4), dp(10), dp(4)) })
+        contentColumn.addView(header, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(8), dp(2), dp(8), dp(2)) })
 
         // ---- Board Area & Overlays ----
         boardFrame = FrameLayout(this).apply {
@@ -524,8 +528,14 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
         viewportPills.addView(fitAllPill, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
         viewportPills.addView(zoomResetPill, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
         viewportPills.addView(followPenPill)
-        boardFrame.addView(viewportPills, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
-            setMargins(dp(12), 0, dp(72), dp(12))
+        val viewportPillsScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(viewportPills)
+        }
+        boardFrame.addView(viewportPillsScroll, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
+            setMargins(dp(10), 0, dp(104), dp(10))
         })
 
         // Fullscreen Floating Controls
@@ -549,6 +559,9 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
                 setFullscreen(false)
             }
         )
+        fsOverlay.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            board.safeTopPx = if (v.visibility == View.VISIBLE && v.height > 0) v.height + dpf(14f) else 0f
+        }
         boardFrame.addView(fsOverlay, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
             setMargins(0, dp(10), dp(12), 0)
         })
@@ -588,7 +601,7 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
         )
 
         val boardHolder = FrameLayout(this).apply {
-            setPadding(dp(10), dp(4), if (landscape) dp(4) else dp(10), dp(6))
+            setPadding(dp(6), dp(2), if (landscape) dp(3) else dp(6), dp(3))
             addView(boardFrame, FrameLayout.LayoutParams(-1, -1))
         }
 
@@ -625,14 +638,17 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
 
         explainCard = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(10), dp(9), dp(12), dp(9))
+            setPadding(dp(10), dp(7), dp(10), dp(7))
             layoutTransition = LayoutTransition()
             isClickable = true
             isFocusable = true
             setOnClickListener {
                 explainExpanded = !explainExpanded
-                explainText.maxLines = if (explainExpanded) 10 else if (landscape) 5 else 3
-                explainToggle.text = if (explainExpanded) "Less ▴" else "More ▾"
+                explainText.maxLines = if (explainExpanded) 10 else if (landscape) 5 else 2
+                explainToggle.text = if (explainExpanded) "Less ▴" else "Details ▾"
+                if (::explainActionsScroller.isInitialized && !isLandscapeUi) {
+                    explainActionsScroller.visibility = if (explainExpanded && explainActions.visibility == View.VISIBLE) View.VISIBLE else View.GONE
+                }
             }
         }
         StudyTheme.applyGlass(explainCard, 20f, pal)
@@ -718,17 +734,19 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
         explainContent.addView(explainMetaScroll)
 
         explainText = StudyTheme.label(this, "", 13.5f, pal.textPrimary).apply {
-            maxLines = if (landscape) 5 else 3
+            maxLines = if (landscape) 5 else 2
             ellipsize = TextUtils.TruncateAt.END
             setLineSpacing(dpf(2f), 1.06f)
-            setPadding(0, dp(5), 0, 0)
+            setPadding(0, dp(4), 0, 0)
         }
         explainContent.addView(explainText)
 
-        val actionsScroller = HorizontalScrollView(this).apply {
+        explainActionsScroller = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
+            visibility = if (landscape) View.VISIBLE else View.GONE
         }
+        val actionsScroller = explainActionsScroller
         explainActions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -773,14 +791,14 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
         explainCard.addView(explainContent)
 
         val quizBox = buildQuizCard()
-        val controls = buildControls()
+        controlsBar = buildControls()
         val inputArea = buildInput()
 
         side = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        side.addView(banner, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(10), dp(4), dp(10), dp(2)) })
-        side.addView(explainCard, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(10), dp(4), dp(10), dp(4)) })
-        side.addView(quizBox, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(10), dp(2), dp(10), dp(4)) })
-        side.addView(controls, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(10), dp(2), dp(10), dp(4)) })
+        side.addView(banner, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(8), dp(2), dp(8), dp(2)) })
+        side.addView(explainCard, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(8), dp(2), dp(8), dp(2)) })
+        side.addView(quizBox, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(8), dp(2), dp(8), dp(2)) })
+        side.addView(controlsBar, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(8), dp(2), dp(8), dp(2)) })
         side.addView(inputArea, LinearLayout.LayoutParams(-1, -2))
 
         if (landscape) {
@@ -815,7 +833,7 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(22), dp(20), dp(22), dp(20))
+            setPadding(dp(10), dp(16), dp(10), dp(16))
         }
 
         val secondaryTone = pal.secondary
@@ -890,6 +908,8 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
 
         val quickScroller = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            setPadding(dp(8), 0, dp(8), 0)
             overScrollMode = View.OVER_SCROLL_NEVER
         }
         val quickRow = LinearLayout(this).apply {
@@ -902,7 +922,7 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
         quickRow.addView(paperActionChip(R.drawable.ic_mic_jarvis, "Voice") { toggleMic() }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
         quickRow.addView(paperActionChip(R.drawable.ic_study_history, "Saved") { historyLauncher.launch(Intent(this, StudyHistoryActivity::class.java)) })
         quickScroller.addView(quickRow)
-        box.addView(quickScroller, LinearLayout.LayoutParams(-2, -2))
+        box.addView(quickScroller, LinearLayout.LayoutParams(-1, -2))
 
         resumeButton = StudyTheme.label(this, "", 13f, StudyTheme.onColor(paperAccent, StudyPalette.PAPER, paperInk), bold = true).apply {
             minHeight = dp(46)
@@ -1041,16 +1061,20 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
         headRow.addView(dismissBtn, LinearLayout.LayoutParams(dp(44), dp(44)))
         quizCard.addView(headRow)
 
+        val quizBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
         quizQuestionText = StudyTheme.label(this, "", 13.5f, pal.textPrimary, bold = true).apply {
             setLineSpacing(dpf(2f), 1.08f)
             setPadding(0, dp(2), 0, dp(8))
         }
-        quizCard.addView(quizQuestionText)
+        quizBody.addView(quizQuestionText)
 
         quizOptionsContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        quizCard.addView(quizOptionsContainer)
+        quizBody.addView(quizOptionsContainer)
 
         val answerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1090,7 +1114,7 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
         }
         answerRow.addView(quizAnswerInput, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
         answerRow.addView(quizCheckBtn, LinearLayout.LayoutParams(-2, dp(44)))
-        quizCard.addView(answerRow)
+        quizBody.addView(answerRow)
 
         val actionRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1114,20 +1138,41 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
         actionRow.addView(quizHintBtn, LinearLayout.LayoutParams(-2, dp(44)).apply { marginEnd = dp(8) })
         actionRow.addView(Space(this), LinearLayout.LayoutParams(0, 1, 1f))
         actionRow.addView(quizNextBtn, LinearLayout.LayoutParams(-2, dp(44)))
-        quizCard.addView(actionRow)
+        quizBody.addView(actionRow)
 
         quizHintText = StudyTheme.label(this, "", 12f, pal.warning).apply {
             setPadding(0, dp(4), 0, 0)
             visibility = View.GONE
         }
-        quizCard.addView(quizHintText)
+        quizBody.addView(quizHintText)
 
         quizFeedbackText = StudyTheme.label(this, "", 12.5f, pal.textPrimary, bold = true).apply {
             setLineSpacing(dpf(2f), 1.05f)
             setPadding(dp(10), dp(8), dp(10), dp(8))
             visibility = View.GONE
         }
-        quizCard.addView(quizFeedbackText, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        quizBody.addView(quizFeedbackText, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+
+        val boundedScroll = object : ScrollView(this) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val cappedH = if (isLandscapeUi) MeasureSpec.getSize(heightMeasureSpec) else {
+                    val limit = (resources.displayMetrics.heightPixels * 0.30f).toInt().coerceAtLeast(dp(160))
+                    val origMode = MeasureSpec.getMode(heightMeasureSpec)
+                    val origSize = MeasureSpec.getSize(heightMeasureSpec)
+                    val clamped = if (origMode == MeasureSpec.UNSPECIFIED) limit else minOf(origSize, limit)
+                    MeasureSpec.makeMeasureSpec(clamped, MeasureSpec.AT_MOST)
+                }
+                super.onMeasure(
+                    widthMeasureSpec,
+                    if (isLandscapeUi) heightMeasureSpec else cappedH
+                )
+            }
+        }.apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            addView(quizBody, ViewGroup.LayoutParams(-1, -2))
+        }
+        quizCard.addView(boundedScroll, LinearLayout.LayoutParams(-1, -2))
         return quizCard
     }
 
@@ -1374,7 +1419,7 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
     private fun buildInput(): View {
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(2), dp(10), dp(8))
+            setPadding(dp(8), dp(2), dp(8), dp(6))
         }
 
         // Row 1: Mode switcher (left) + Attachment buttons (right) in a horizontally adaptive row for 320dp..600dp+
@@ -1429,7 +1474,7 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
         )
         stripRow.addView(attachRow)
         topStrip.addView(stripRow)
-        col.addView(topStrip, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+        col.addView(topStrip, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) })
 
         // Quick Doubt Prompt Strip (contextual step-by-step follow-up helpers with >= 44dp touch targets)
         quickDoubtStrip = HorizontalScrollView(this).apply {
@@ -1879,10 +1924,17 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
         val speakingNow = vm.isNarrating.value && vm.prefs.voiceOn
         val hasStepDetails = ex.isNotEmpty() || ui.verification.isNotEmpty() || counter.isNotEmpty() || speakingNow
         explainCard.visibility = if (vm.prefs.notesOn && hasStepDetails && vm.hasContent) View.VISIBLE else View.GONE
+        if (::controlsBar.isInitialized) {
+            controlsBar.visibility = if (vm.hasContent && !fullscreen) View.VISIBLE else View.GONE
+        }
         explainText.text = ex
         explainText.visibility = if (ex.isEmpty()) View.GONE else View.VISIBLE
-        explainToggle.visibility = if (ex.length > 90) View.VISIBLE else View.GONE
-        explainToggle.text = if (explainExpanded) "Less ▴" else "More ▾"
+        val showActions = vm.hasContent && activeBlock != null && !activeBlock.isQuestion
+        explainToggle.visibility = if (ex.length > 60 || (showActions && !isLandscapeUi)) View.VISIBLE else View.GONE
+        explainToggle.text = if (explainExpanded) "Less ▴" else "Details ▾"
+        if (::explainActionsScroller.isInitialized) {
+            explainActionsScroller.visibility = if (showActions && (isLandscapeUi || explainExpanded)) View.VISIBLE else View.GONE
+        }
 
         voiceLiveBadge.visibility = if (speakingNow) View.VISIBLE else View.GONE
         if (speakingNow) {
@@ -1927,6 +1979,7 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
         chipDoubt.alpha = if (vm.lesson?.steps?.isNotEmpty() == true) 1f else 0.5f
 
         quickDoubtStrip.visibility = if (
+            doubtMode &&
             vm.hasContent &&
             vm.lesson?.steps?.isNotEmpty() == true &&
             !vm.isBusy &&

@@ -1,27 +1,44 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="0dp"
+    android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_columnWeight="1"
-    android:layout_margin="5dp"
-    android:background="@drawable/bg_jarvis_card"
+    android:clickable="true"
+    android:focusable="true"
+    android:minHeight="84dp"
     android:orientation="vertical"
     android:padding="14dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <View
+            android:id="@+id/vStatAccent"
+            android:layout_width="10dp"
+            android:layout_height="10dp"
+            android:layout_marginEnd="8dp" />
+
+        <TextView
+            android:id="@+id/tvStatLabel"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:fontFamily="@font/jarvis_hud_bold"
+            android:letterSpacing="0.04"
+            android:maxLines="2"
+            android:textColor="?attr/themeTextSecondary"
+            android:textSize="10sp" />
+    </LinearLayout>
 
     <TextView
         android:id="@+id/tvStatValue"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:textColor="?attr/themeAccent"
-        android:textSize="28sp"
-        android:textStyle="bold"
-        android:fontFamily="@font/jarvis_sans_medium" />
-
-    <TextView
-        android:id="@+id/tvStatLabel"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:textColor="?attr/themeTextMuted"
-        android:textSize="12sp" />
+        android:layout_marginTop="8dp"
+        android:fontFamily="@font/jarvis_hud_bold"
+        android:textColor="?attr/themeTextPrimary"
+        android:textSize="22sp" />
 </LinearLayout>

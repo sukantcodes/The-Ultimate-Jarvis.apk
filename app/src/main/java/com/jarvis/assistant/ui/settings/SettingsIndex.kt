@@ -62,7 +62,7 @@ object SettingsIndex {
         Entry("Touch Glow Effect", "Show a soft theme-coloured halo around every touch", "Appearance", AppearanceSettingsActivity::class.java, "rowTouchGlow", ""),
         Entry("Liquid Glass", "On by default. Turning it off restarts the app in its original simple design; the dock bar stays the same", "Appearance", AppearanceSettingsActivity::class.java, "rowLiquidGlass", ""),
         Entry("Privacy & Data Shield", "On-device processing and encrypted connections", "About", AboutSettingsActivity::class.java, "rowPrivacyPolicy", ""),
-        Entry("App Identity & Integrity", "Publisher, app ID and signing certificate status", "About", AboutSettingsActivity::class.java, "rowAppIdentity", ""),
+        Entry("App Identity & Integrity", "Cryptographic seal, build verification & developer lineage", "About", AboutSettingsActivity::class.java, "rowAppIdentity", ""),
         Entry("Dashboard", "Password-protected analytics", "Owner", OwnerSettingsActivity::class.java, "rowOwnerDashboard", ""),
         Entry("API Key & Model", "Gemini key, model and connection test", "AI & Models", ApiConnectionActivity::class.java, null, "api key gemini model groq provider connection"),
         Entry("AI Persona", "Personality and voice tone", "AI & Models", PersonaActivity::class.java, null, "persona personality tone character"),

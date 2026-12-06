@@ -394,6 +394,7 @@
             android:foregroundServiceType="mediaPlayback" />
 
         <receiver android:name=".clock.AlarmReceiver" android:exported="false" />
+        <receiver android:name=".clock.TimerAlarmReceiver" android:exported="false" />
 
         <receiver android:name=".clock.ClockSystemReceiver" android:exported="true">
             <intent-filter>

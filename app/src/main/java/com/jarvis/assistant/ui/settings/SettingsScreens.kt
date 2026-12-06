@@ -1,18 +1,28 @@
 package com.jarvis.assistant.ui.settings
 
 import android.Manifest
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.app.role.RoleManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import com.jarvis.assistant.BuildConfig
 import com.jarvis.assistant.R
 import com.jarvis.assistant.activitylog.ActivityLog
@@ -36,11 +46,14 @@ import com.jarvis.assistant.security.AiEngineStore
 import com.jarvis.assistant.security.AppIdentityVerifier
 import com.jarvis.assistant.security.VoiceModeStore
 import com.jarvis.assistant.studio.ui.AutomationStudioActivity
+import com.jarvis.assistant.ui.glass.ViewSprings
 import com.jarvis.assistant.ui.memory.MemoryActivity
 import com.jarvis.assistant.ui.permission.PermissionActivity
 import com.jarvis.assistant.ui.premium.PremiumDialog
 import com.jarvis.assistant.ui.premium.PremiumOptionList
+import com.jarvis.assistant.ui.premium.PremiumPalette
 import com.jarvis.assistant.ui.voice.VoiceEnrollmentActivity
+import com.jarvis.assistant.util.JarvisFonts
 import com.jarvis.assistant.util.ThemeManager
 import com.jarvis.assistant.util.TouchGlowController
 import com.jarvis.assistant.voice.VoiceCatalog
@@ -689,10 +702,8 @@ class AboutSettingsActivity : SettingsScreenActivity() {
             R.string.set_softwareupdates_version, BuildConfig.VERSION_NAME
         )
         binding.rowAppIdentity.setOnClickListener {
-            PremiumDialog.info(
-                this, "SECURITY", "JARVIS App Identity",
-                AppIdentityVerifier.report(this)
-            )
+            ViewSprings.pop(it, 0.94f, 1f)
+            showAppIdentitySheet()
         }
         binding.btnSocialTelegram.setOnClickListener { openUrl("https://t.me/sukantcodesbycreator") }
         binding.btnSocialInstagram.setOnClickListener {
@@ -705,6 +716,218 @@ class AboutSettingsActivity : SettingsScreenActivity() {
             BuildConfig.VERSION_NAME,
             BuildConfig.DEVELOPER_NAME
         )
+    }
+
+    private fun showAppIdentitySheet() {
+        val snap = AppIdentityVerifier.snapshot(this)
+        val light = ThemeManager.isCurrentThemeLight()
+        val ink = if (light) Color.rgb(15, 23, 42) else Color.WHITE
+        val mutedInk = if (light) Color.rgb(71, 85, 105) else Color.rgb(176, 189, 216)
+        val accent = ThemeManager.getThemeAccentColor()
+        val secondary = ThemeManager.getThemeSecondaryColor()
+        val statusColor = when {
+            snap.isDebugBuild -> ThemeManager.getThemeAccentColor()
+            snap.trusted -> ThemeManager.getThemeSuccessColor()
+            else -> ThemeManager.getThemeWarningColor()
+        }
+        val d = resources.displayMetrics.density
+        fun dp(v: Float): Int = (v * d).toInt()
+        fun cardDrawable(tone: Int, strokeDp: Float = 1f) = ThemeManager.createDynamicCardDrawable(
+            strokeColor = ColorUtils.setAlphaComponent(tone, 130),
+            fillColor = ColorUtils.setAlphaComponent(tone, 22),
+            cornerRadiusDp = 14f,
+            strokeWidthDp = strokeDp,
+            context = this
+        )
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        // Animated Cryptographic Status Seal Pill
+        val badgeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                cornerRadius = dp(100f).toFloat()
+                setColor(ColorUtils.setAlphaComponent(statusColor, 36))
+                setStroke(dp(1f), ColorUtils.setAlphaComponent(statusColor, 135))
+            }
+            setPadding(dp(12f), dp(8f), dp(12f), dp(8f))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10f) }
+        }
+        val pulseDot = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(statusColor)
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(8f), dp(8f)).apply {
+                marginEnd = dp(8f)
+            }
+        }
+        val pulseAnim = ObjectAnimator.ofFloat(pulseDot, View.ALPHA, 1f, 0.25f).apply {
+            duration = 950L
+            repeatMode = ValueAnimator.REVERSE
+            repeatCount = ValueAnimator.INFINITE
+            start()
+        }
+        val badgeText = TextView(this).apply {
+            text = snap.sealBadge
+            setTextColor(statusColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            typeface = JarvisFonts.hudBold
+            letterSpacing = 0.08f
+        }
+        badgeRow.addView(pulseDot)
+        badgeRow.addView(badgeText)
+        root.addView(badgeRow)
+
+        val summaryTv = TextView(this).apply {
+            text = snap.sealSummary
+            setTextColor(mutedInk)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            typeface = JarvisFonts.regular
+            setLineSpacing(dp(2f).toFloat(), 1f)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(12f) }
+        }
+        root.addView(summaryTv)
+
+        fun addIdentityTile(label: String, value: String, tone: Int) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = cardDrawable(tone, 1f)
+                setPadding(dp(14f), dp(10f), dp(14f), dp(10f))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(8f) }
+            }
+            val kTv = TextView(this).apply {
+                text = label
+                setTextColor(tone)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+                typeface = JarvisFonts.hudBold
+                letterSpacing = 0.1f
+            }
+            val vTv = TextView(this).apply {
+                text = value
+                setTextColor(ink)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                typeface = JarvisFonts.semibold
+                setPadding(0, dp(3f), 0, 0)
+            }
+            card.addView(kTv)
+            card.addView(vTv)
+            root.addView(card)
+        }
+
+        addIdentityTile("CORE SYSTEM & EDITION", "${snap.systemName} • ${snap.edition}", accent)
+        addIdentityTile("RUNTIME RELEASE & ABI", "${snap.versionLabel} • ${snap.abiArchitecture} (${snap.buildChannel})", secondary)
+        addIdentityTile("VERIFIED ARCHITECT & LICENSE", "${snap.developerName}\n${snap.copyrightOwner} • ${snap.license}", accent)
+        addIdentityTile("PACKAGE & ENCLAVE SEAL", "${snap.packageId}\n${snap.attestationStatus}", statusColor)
+
+        // Interactive SHA-256 Fingerprint Vault Card
+        val fpCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = cardDrawable(accent, 1.2f)
+            setPadding(dp(14f), dp(12f), dp(14f), dp(12f))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8f) }
+        }
+        val fpHeader = TextView(this).apply {
+            text = "HARDWARE APK SHA-256 FINGERPRINT"
+            setTextColor(accent)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+            typeface = JarvisFonts.hudBold
+            letterSpacing = 0.08f
+        }
+        val fpBody = TextView(this).apply {
+            text = snap.formattedSha256
+            setTextColor(ink)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            typeface = JarvisFonts.mono
+            setLineSpacing(dp(2f).toFloat(), 1f)
+            setPadding(0, dp(6f), 0, dp(10f))
+        }
+        val onAccentInk = if (ThemeManager.isLight(accent)) Color.rgb(11, 16, 32) else Color.WHITE
+        val btnCopyFp = TextView(this).apply {
+            text = "TAP TO COPY SHA-256 FINGERPRINT"
+            gravity = Gravity.CENTER
+            setTextColor(onAccentInk)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = JarvisFonts.bold
+            letterSpacing = 0.06f
+            minHeight = dp(48f)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12f).toFloat()
+                setColor(ColorUtils.setAlphaComponent(accent, 235))
+            }
+            setPadding(dp(14f), dp(10f), dp(14f), dp(10f))
+            setOnClickListener { btn ->
+                ViewSprings.pop(btn, 0.94f, 1f)
+                val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("JARVIS SHA-256", snap.primarySha256))
+                (btn as TextView).text = "SHA-256 FINGERPRINT COPIED ✓"
+                btn.postDelayed({
+                    if (!isDestroyed) btn.text = "TAP TO COPY SHA-256 FINGERPRINT"
+                }, 2200L)
+            }
+        }
+        fpCard.addView(fpHeader)
+        fpCard.addView(fpBody)
+        fpCard.addView(btnCopyFp)
+        root.addView(fpCard)
+
+        // Security Pillars strip
+        val pillarsCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = cardDrawable(statusColor, 1f)
+            setPadding(dp(14f), dp(10f), dp(14f), dp(10f))
+        }
+        val pillarsTitle = TextView(this).apply {
+            text = snap.integrityStandard
+            setTextColor(statusColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            typeface = JarvisFonts.hudBold
+            letterSpacing = 0.06f
+            setPadding(0, 0, 0, dp(4f))
+        }
+        val pillarsText = TextView(this).apply {
+            text = snap.securityPillars.joinToString("\n") { "• $it" }
+            setTextColor(mutedInk)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = JarvisFonts.regular
+            setLineSpacing(dp(2f).toFloat(), 1f)
+        }
+        pillarsCard.addView(pillarsTitle)
+        pillarsCard.addView(pillarsText)
+        root.addView(pillarsCard)
+
+        val scroll = PremiumDialog.scrollOf(this, root, 0.56f)
+        PremiumDialog.create(this)
+            .eyebrow("CRYPTOGRAPHIC INTEGRITY VAULT")
+            .title("J.A.R.V.I.S. Identity Seal")
+            .add(scroll)
+            .negative("Copy Report") {
+                val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("JARVIS Identity Seal", AppIdentityVerifier.report(this)))
+                Toast.makeText(this, "Full identity report copied", Toast.LENGTH_SHORT).show()
+            }
+            .positive("Verified")
+            .onDismissed { pulseAnim.cancel() }
+            .show()
     }
 }
 
