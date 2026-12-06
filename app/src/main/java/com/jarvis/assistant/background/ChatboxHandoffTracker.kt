@@ -79,10 +79,10 @@ object ChatboxHandoffTracker {
     fun completionLine(language: String): String {
         val l = language.lowercase(Locale.ROOT)
         return when {
-            l.contains("bengali") || l.contains("bangla") -> "স্যার, আপনার কাজ শেষ হয়েছে আর প্রিভিউ খুলে গেছে।"
-            l.contains("hinglish") -> "Sir, aapka kaam complete ho gaya hai aur preview khul gaya hai."
-            l.contains("hindi") -> "सर, आपका काम पूरा हो गया है और प्रीव्यू खुल गया है।"
-            else -> "Sir, your work is complete and the preview is open."
+            l.contains("bengali") || l.contains("bangla") -> "স্যার, আপনার কাজ শেষ হয়েছে। প্রিভিউ খুলে দিয়েছি।"
+            l.contains("hinglish") -> "Sir, aapka kaam ho gaya hai. Preview khul gaya hai."
+            l.contains("hindi") -> "सर, आपका काम हो गया है। प्रीव्यू खुल गया है।"
+            else -> "Your work is done, Sir. The preview is open."
         }
     }
 }

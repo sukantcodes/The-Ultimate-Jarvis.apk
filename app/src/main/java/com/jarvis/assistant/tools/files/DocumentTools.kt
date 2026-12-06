@@ -15,7 +15,7 @@ object DocumentTools {
     /** Supplies pictures named inside a document. Set by the app; without it documents are made without pictures. */
     @Volatile var imageSource: DocImageSource? = null
 
-    fun all(): List<Tool> = listOf(ReadDocument, SearchDocument, CompareDocuments, InspectArchive, CreateDocument, CreateArchive, DeliverFile)
+    fun all(): List<Tool> = listOf(ReadDocument, SearchDocument, CompareDocuments, InspectArchive, CreateDocument, EditDocument, ReviewDocument, CreateArchive, DeliverFile)
 
     object DeliverFile : Tool {
         override val spec = ToolSpec("deliver_file", "Show a file that already exists (in the workspace or on the phone, such as /sdcard/Download/x.pdf) in the chat as a download card. Instant; use it instead of recreating or hosting the file.",
@@ -49,7 +49,11 @@ object DocumentTools {
         override val spec = ToolSpec("read_document", "Read a document (PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, ODG, CSV, JSON, HTML, ZIP, code, text) as text. If it is too long, pass a query to get the most relevant parts; the result always says what was left out.",
             listOf(ToolParam("path", required = true), ToolParam("query", description = "Topic to focus on when the document is long."), ToolParam("max_chars", "integer", "Size budget (default 30000).")), Risk.READ, "documents")
         override suspend fun run(args: JsonObject, ctx: ToolContext) = guard {
-            val (_, d) = load(args, ctx)
+            val (file, d) = load(args, ctx)
+            DocumentSource.load(file)?.let { source ->
+                if (args.str("query").isNullOrBlank() && source.length <= 60_000)
+                    return@guard ToolResult.Ok(header(d) + "This file was made by Jarvis from the source text below. To change anything, call edit_document with exact pieces of this text; never recreate the file.\n\n" + source)
+            }
             val packed = ContextPacker.pack(d, args.str("query"), (args.int("max_chars") ?: 30_000).coerceIn(1_000, 400_000))
             ToolResult.Ok(header(d) + packed.note + "\n\n" + packed.text)
         }
@@ -97,6 +101,11 @@ object DocumentTools {
             val f = ctx.workspace.resolve(rel)
             if (f.exists() && args.bool("overwrite") != true) return@guardSuspend ToolResult.Error("$rel already exists. Pass overwrite=true to replace it.")
             val content = args.str("content") ?: ""
+            return@guardSuspend build(rel, f, content, ctx, "Created")
+        }
+    }
+
+    private suspend fun build(rel: String, f: File, content: String, ctx: ToolContext, verb: String): ToolResult {
             val source = imageSource
             val images = if (source != null && f.extension.lowercase() in setOf("pdf", "docx", "pptx") && DocImages.references(content).isNotEmpty()) {
                 ctx.progress("Collecting pictures…")
@@ -105,8 +114,46 @@ object DocumentTools {
             val missing = DocImages.references(content).size - images.size
             val g = generator.create(f.name, content, images)
             f.parentFile?.mkdirs(); f.writeBytes(g.bytes)
+            DocumentSource.save(f, content)
             val pictureNote = if (missing > 0 && f.extension.lowercase() in setOf("pdf", "docx", "pptx")) " $missing picture(s) could not be fetched and were left out; do not retry." else ""
-            ToolResult.Ok("Created $rel (${g.bytes.size} bytes). " + g.notes.joinToString(" ") + pictureNote, listOf(ToolArtifact(f.path, f.name, g.mime)))
+            return ToolResult.Ok("$verb $rel (${g.bytes.size} bytes). " + g.notes.joinToString(" ") + pictureNote, listOf(ToolArtifact(f.path, f.name, g.mime)))
+    }
+
+    object EditDocument : Tool {
+        override val spec = ToolSpec("edit_document", "Change a document Jarvis made (pdf, docx, xlsx, pptx) without recreating it: the file keeps its name and design and only the parts you name change. Use it for every change request (fix a number, reword a slide, add a row, rename a heading, add a section). 'edits' is a list of {find, replace} using exact text from read_document; 'append' adds text at the end (a new section, slide after '---', or CSV rows). Pictures that were already fetched are reused.",
+            listOf(ToolParam("path", required = true), ToolParam("edits", "array", "List of objects {find, replace, all?}."), ToolParam("append", description = "Text to add at the end.")), Risk.WRITE, "documents")
+        override fun describe(args: JsonObject) = "Edit ${args.str("path")}"
+        override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult = guardSuspend {
+            val rel = args.str("path") ?: throw IllegalArgumentException("path is required")
+            val f = ctx.workspace.resolve(rel)
+            if (!f.isFile) return@guardSuspend ToolResult.Error("No such file: $rel")
+            val source = DocumentSource.load(f) ?: return@guardSuspend ToolResult.Error("$rel has no saved source (it was not made by Jarvis, or was changed since). Call read_document, then create_document with overwrite=true and the full corrected content.")
+            val edits = args.getAsJsonArray("edits")?.mapNotNull { e ->
+                val o = e.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+                DocumentSource.Edit(o.str("find") ?: "", o.str("replace") ?: "", o.get("all")?.takeIf { it.isJsonPrimitive }?.asBoolean == true)
+            }.orEmpty()
+            if (edits.isEmpty() && args.str("append").isNullOrEmpty()) return@guardSuspend ToolResult.Error("Nothing to change: give edits or append.")
+            val result = DocumentSource.apply(source, edits, args.str("append"))
+            if (result.content == null) return@guardSuspend ToolResult.Error("No change was made.\n" + result.problems.joinToString("\n"))
+            build(rel, f, result.content, ctx, "Updated")
+        }
+    }
+
+    object ReviewDocument : Tool {
+        override val spec = ToolSpec("review_document", "Check a document Jarvis made for every problem (placeholder text, empty sections, overlong slides and paragraphs, broken or inconsistent spreadsheet cells, wrong formulas, duplicates) and list each with where it is and how to fix it. Use it when the user asks to find or fix mistakes, and after creating an important document. Fix all listed problems with edit_document, then run it again until it reports 0.",
+            listOf(ToolParam("path", required = true)), Risk.READ, "documents")
+        override suspend fun run(args: JsonObject, ctx: ToolContext) = guard {
+            val f = ctx.workspace.resolve(args.str("path") ?: throw IllegalArgumentException("path is required"))
+            if (!f.isFile) return@guard ToolResult.Error("No such file: ${args.str("path")}")
+            val source = DocumentSource.load(f)
+            val issues = ArrayList<DocumentReview.Issue>()
+            // The file itself must open and hold what the source says.
+            val opened = runCatching { extractor.extract(f, ExtractOptions(extractArchiveText = true)) }
+            if (opened.isFailure) issues += DocumentReview.Issue("file", "The file does not open: ${opened.exceptionOrNull()?.message}.", "Rebuild it with create_document overwrite=true.")
+            else if (opened.getOrNull()?.text.isNullOrBlank() && f.extension.lowercase() in DocumentSource.designed) issues += DocumentReview.Issue("file", "The file opens but holds no text.", "Rebuild it with create_document overwrite=true.")
+            if (source != null) issues += DocumentReview.check(f.extension, source)
+            else if (opened.isSuccess) issues += DocumentReview.check(f.extension, opened.getOrNull()?.text.orEmpty())
+            ToolResult.Ok(DocumentReview.report(f.name, issues))
         }
     }
 

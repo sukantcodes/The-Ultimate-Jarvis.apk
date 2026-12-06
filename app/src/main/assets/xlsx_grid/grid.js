@@ -43,6 +43,14 @@
     for (var c = 0; c < g.nc; c++) cw[c] = hid[c] ? 0 : sh.dw;
     sh.cols.forEach(function (x) { for (var c = x[0]; c <= x[1] && c < g.nc; c++) if (!hid[c]) cw[c] = x[2]; });
     g.cw = cw;
+    g.cf = (sh.cf || []).map(function (f) {
+      var lo = Infinity, hi = -Infinity;
+      for (var r = f[0]; r <= f[2] && r < f[0] + 5000; r++) for (var c = f[1]; c <= f[3]; c++) {
+        var d = g.cells[r] && g.cells[r][c];
+        if (d && d[3] === 1) { var v = parseFloat(String(d[1]).replace(/[^0-9.\-]/g, '')); if (isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v; } }
+      }
+      return { r: f, lo: lo, hi: hi };
+    });
     return g;
   }
 
@@ -90,7 +98,44 @@
       if (plain) { var dec = text.split('.')[1].length; while (dec > 0 && fit.length * 7.4 * zoom > w - 6) { dec--; fit = parseFloat(text).toFixed(dec); } }
       text = fit.length * 7.4 * zoom > w - 6 ? new Array(Math.max(1, Math.floor((w - 6) / (7.4 * zoom)))).join('#') : fit;
     }
-    return '<div class="' + cls + '" style="left:' + x + 'px;top:' + y + 'px;width:' + w + 'px;height:' + h + 'px;' + css(s) + '"><span>' + esc(text) + '</span></div>';
+    var extra = '';
+    if (kind === 1 && g.cf.length) extra = scale(g, r, c, text, st);
+    return '<div class="' + cls + '" style="left:' + x + 'px;top:' + y + 'px;width:' + w + 'px;height:' + h + 'px;' + css(s) + extra + '"><span>' + esc(text) + '</span></div>';
+  }
+
+  /* Data bars and colour scales from the sheet's conditional formats. */
+  function mix(a, b, t) {
+    function p(h) { return [1, 3, 5].map(function (i) { return parseInt(h.substr(i, 2), 16); }); }
+    var x = p(a), y = p(b); return 'rgb(' + x.map(function (v, i) { return Math.round(v + (y[i] - v) * t); }).join(',') + ')';
+  }
+  function scale(g, r, c, text, st) {
+    var v = parseFloat(String(text).replace(/[^0-9.\-]/g, ''));
+    if (!isFinite(v)) return '';
+    for (var i = 0; i < g.cf.length; i++) {
+      var f = g.cf[i], z = f.r;
+      if (r < z[0] || r > z[2] || c < z[1] || c > z[3] || f.hi === -Infinity) continue;
+      var t = f.hi === f.lo ? 1 : (v - f.lo) / (f.hi - f.lo), cols = z.slice(5);
+      if (z[4] === 'bar') {
+        var base = (/background:([^;]+);/.exec(st) || [0, '#fff'])[1], pct = Math.round(8 + t * 90);
+        return 'background:linear-gradient(90deg,' + cols[0] + ' 0%,' + mix(cols[0], '#ffffff', 0.35) + ' ' + pct + '%,' + base + ' ' + pct + '%);';
+      }
+      if (cols.length >= 3) return 'background:' + (t < 0.5 ? mix(cols[0], cols[1], t * 2) : mix(cols[1], cols[2], (t - 0.5) * 2)) + ';';
+      return 'background:' + mix(cols[0], cols[cols.length - 1], t) + ';';
+    }
+    return '';
+  }
+
+  /* Charts sit above the cells they cover; each one is built once and moved into place on every draw. */
+  function placeCharts(g, region, ox, oy) {
+    if (!g.sh.charts || !g.sh.charts.length) return;
+    if (!g.chartEls) g.chartEls = g.sh.charts.map(function (ch) {
+      var d = document.createElement('div'); d.className = 'chart'; d.innerHTML = ch[4]; return d;
+    });
+    g.sh.charts.forEach(function (ch, i) {
+      var el = g.chartEls[i], x = g.colX[ch[1]] - ox, y = g.rowY[ch[0]] - oy;
+      el.style.cssText = 'left:' + x + 'px;top:' + y + 'px;width:' + (g.colX[ch[3]] - g.colX[ch[1]]) + 'px;height:' + (g.rowY[ch[2]] - g.rowY[ch[0]]) + 'px';
+      region.appendChild(el);
+    });
   }
 
   function paint(el, g, r0, r1, c0, c1, ox, oy) {
@@ -124,6 +169,7 @@
     set(regs[0], 0, 0, fx, fy); set(regs[1], fx, 0, vw + RW, fy); set(regs[2], 0, fy, fx, vh + CH); set(regs[3], fx, fy, vw + RW, vh + CH);
     // The main region scrolls: its cells are placed relative to the region's own origin.
     paint(regs[3], g, r0, r1, c0, c1, fx + sl, fy + st);
+    placeCharts(g, regs[3], fx + sl, fy + st);
     if (g.fr) paint(regs[1], g, 0, g.fr - 1, c0, c1, fx + sl, 0); else regs[1].innerHTML = '';
     if (g.fc) paint(regs[2], g, r0, r1, 0, g.fc - 1, 0, fy + st); else regs[2].innerHTML = '';
     if (g.fr && g.fc) paint(regs[0], g, 0, g.fr - 1, 0, g.fc - 1, 0, 0); else regs[0].innerHTML = '';

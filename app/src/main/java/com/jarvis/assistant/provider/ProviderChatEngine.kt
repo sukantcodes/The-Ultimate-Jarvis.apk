@@ -591,6 +591,7 @@ class ProviderChatEngine(
                                     hostFinishedTurnHtmlPreview(partial, collectedToolArtifacts, touchedFiles, beforeSnapshot)
                                 }
 
+                                openFinishedDocument(collectedToolArtifacts)
                                 lease?.let { pool?.reportSuccess(it.keyId) }
                                 _workProgress.value = if (effectiveStop == null) LiveWorkProgress(isWorking = false, percent = 100, actionText = "Done")
                                 else LiveWorkProgress(isWorking = false, percent = 0, actionText = "Paused")
@@ -706,6 +707,7 @@ class ProviderChatEngine(
                             ) {
                                 hostFinishedTurnHtmlPreview(partial, collectedToolArtifacts, touchedFiles, beforeSnapshot)
                             }
+                            openFinishedDocument(collectedToolArtifacts)
                             lease?.let { pool?.reportSuccess(it.keyId) }
                             _workProgress.value = LiveWorkProgress(isWorking = false, percent = 100, actionText = "Done")
                             journal?.finished(id)
@@ -767,6 +769,16 @@ class ProviderChatEngine(
                 settleUsage(partial.toString())
                 fail(id, shown(shownSoFar(partial, executedBlocks)), ProviderErrors.invalidResponse("Unexpected problem: ${e.javaClass.simpleName}."))
             }
+        }
+    }
+
+    /** A finished PDF, Word, Excel or PowerPoint file opens in the preview by itself, wherever the user is. */
+    private fun openFinishedDocument(artifacts: List<com.jarvis.assistant.tools.ToolArtifact>) {
+        try {
+            val document = com.jarvis.assistant.ui.chat.DocumentPreviewLauncher.pick(artifacts) ?: return
+            com.jarvis.assistant.ui.chat.DocumentPreviewLauncher.open(com.jarvis.assistant.JarvisApp.instance, document)
+        } catch (e: Exception) {
+            runCatching { android.util.Log.w("ProviderChatEngine", "Could not open the document preview", e) }
         }
     }
 
@@ -857,7 +869,7 @@ class ProviderChatEngine(
         /** Upper bound on keys tried for a single message, so rotation can never loop. */
         const val MAX_KEY_ATTEMPTS = 8
 
-        private val FILE_WRITE_TOOLS = setOf("write_file", "edit_file", "append_file", "create_document", "project_create")
+        private val FILE_WRITE_TOOLS = setOf("write_file", "edit_file", "append_file", "create_document", "edit_document", "project_create")
         private val STREAM_CODE_BLOCK_TOOLS = setOf("write_file", "append_file", "create_document", "terminal_run", "edit_file", "search_web", "web_search", "read_file")
 
         /** Added to the system prompt only when the shared tool layer is active. */

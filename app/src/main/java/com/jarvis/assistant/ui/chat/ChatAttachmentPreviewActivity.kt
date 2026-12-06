@@ -70,6 +70,8 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
         const val EXTRA_PATH = "chat_preview_path"
         const val EXTRA_NAME = "chat_preview_name"
         const val EXTRA_MIME = "chat_preview_mime"
+        /** Set when the preview opens by itself after finished work: show over the lock screen and wake the display. */
+        const val EXTRA_WAKE = "chat_preview_wake"
         private const val MAX_PREVIEW_FILE_BYTES = 256L * 1024L * 1024L
         private const val MAX_RENDER_WIDTH = 1600
         private const val PPTX_ORIGIN = "https://appassets.jarvis.local/"
@@ -92,6 +94,15 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent.getBooleanExtra(EXTRA_WAKE, false)) {
+            if (android.os.Build.VERSION.SDK_INT >= 27) {
+                setShowWhenLocked(true)
+                setTurnScreenOn(true)
+            } else {
+                @Suppress("DEPRECATION")
+                window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+            }
+        }
         ThemeManager.applyTheme(this)
         setContentView(R.layout.activity_chat_attachment_preview)
 

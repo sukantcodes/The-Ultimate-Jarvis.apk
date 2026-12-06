@@ -132,7 +132,7 @@ abstract class ToolChatLoop @JvmOverloads constructor(
                 }
 
                 val target = when (c.name) {
-                    "write_file", "append_file", "read_file", "edit_file", "delete_path", "create_document" ->
+                    "write_file", "append_file", "read_file", "edit_file", "delete_path", "create_document", "edit_document", "review_document", "read_document" ->
                         c.args.get("path")?.takeIf { it.isJsonPrimitive }?.asString ?: "file"
                     "project_create", "project_check", "preview_start" ->
                         c.args.get("name")?.takeIf { it.isJsonPrimitive }?.asString ?: c.name
@@ -165,6 +165,8 @@ abstract class ToolChatLoop @JvmOverloads constructor(
                 val activityStart = when (c.name) {
                     "write_file" -> "Creating $target…"
                     "create_document" -> "Generating $target…"
+                    "edit_document" -> "Editing $target…"
+                    "review_document" -> "Checking $target for mistakes…"
                     "append_file" -> "Adding to $target…"
                     "edit_file" -> "Editing $target…"
                     "project_check" -> "Checking $target…"
@@ -205,7 +207,8 @@ abstract class ToolChatLoop @JvmOverloads constructor(
                 onStep(LiveToolStep(c.name, target, lang, finalOutput, isWriting = false, n, maxRounds, failed = !res.isOk))
                 val activityDone = when (c.name) {
                     "write_file", "create_document" -> "Created $target"
-                    "edit_file" -> "Updated $target"
+                    "edit_file", "edit_document" -> "Updated $target"
+                    "review_document" -> "Checked $target"
                     "project_check" -> "Checked $target"
                     "terminal_run" -> "Finished: $target"
                     "search_web", "web_search" -> "Retrieved: $target"
@@ -240,7 +243,7 @@ abstract class ToolChatLoop @JvmOverloads constructor(
         return if (text.isBlank()) lines else text.trimEnd() + "\n\n" + lines
     }
 
-    private val changingTools = setOf("write_file", "append_file", "edit_file", "create_document", "project_create", "delete_path", "move_path", "make_directory", "terminal_run")
+    private val changingTools = setOf("write_file", "append_file", "edit_file", "create_document", "edit_document", "project_create", "delete_path", "move_path", "make_directory", "terminal_run")
 
     private fun clip(s: String) = if (s.length <= maxResultChars) s else s.take(maxResultChars) + "\n… (${s.length - maxResultChars} more characters were not sent to the model)"
 

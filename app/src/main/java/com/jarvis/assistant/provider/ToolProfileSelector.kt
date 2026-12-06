@@ -46,7 +46,7 @@ object ToolProfileSelector {
 
         val lower = prompt.lowercase(Locale.ROOT)
         val enabledCategories = coreCreationCategories.toMutableSet()
-        val extraToolNames = mutableSetOf("open_url", "find_images", "deliver_file")
+        val extraToolNames = mutableSetOf("open_url", "find_images", "deliver_file", "edit_document", "review_document", "read_document")
 
         val isCodeOrBuildTask = listOf(
             "code", "build", "website", "3d", "three", "webgl", "react", "vite", "node", "npm",

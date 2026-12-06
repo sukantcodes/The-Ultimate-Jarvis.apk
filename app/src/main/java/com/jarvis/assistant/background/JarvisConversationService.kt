@@ -2745,6 +2745,44 @@ class JarvisConversationService : Service() {
                         }
                     }
 
+                    "pick_document_source" -> {
+                        val source = com.jarvis.assistant.ui.chat.VoiceDocumentIntake.Source.of(args.optString("source", ""))
+                        val task = args.optString("task", "").trim()
+                        if (source == null || task.isBlank()) {
+                            result.put("success", false)
+                            result.put("message", "Give source as gallery, camera or files, and the complete document request as task.")
+                        } else {
+                            val spokenLanguage = com.jarvis.assistant.util.MultilingualCommandHelper.resolveLanguage(applicationContext, currentTurnUserText.toString())
+                            // The user may take a minute to choose or shoot; the work continues here by itself afterwards.
+                            serviceScope.launch {
+                                val uri = com.jarvis.assistant.ui.chat.VoiceDocumentIntake.pick(applicationContext, source)
+                                if (uri == null) {
+                                    speakAnnouncement("Nothing was selected, Sir. Tell me when you want to try again.")
+                                    return@launch
+                                }
+                                val sent = try { com.jarvis.assistant.ui.chat.VoiceDocumentIntake.send(applicationContext, uri, task) } catch (e: Exception) { null }
+                                when {
+                                    sent == null -> speakAnnouncement("I could not read that file, Sir. Please try another one.")
+                                    sent.askedTime -> {
+                                        com.jarvis.assistant.util.ActivityLauncherHelper.startActivitySafely(applicationContext,
+                                            Intent(applicationContext, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_CHAT))
+                                        speakAnnouncement("Got it, Sir. Please choose a time in the ChatBox and I will start.")
+                                    }
+                                    sent.outcome is com.jarvis.assistant.provider.SendOutcome.Started -> {
+                                        ChatboxHandoffTracker.begin(applicationContext, (sent.outcome as com.jarvis.assistant.provider.SendOutcome.Started).providerLabel) {
+                                            speakAnnouncement(ChatboxHandoffTracker.completionLine(spokenLanguage))
+                                        }
+                                        speakAnnouncement("Got your data, Sir. I am creating the document now.")
+                                    }
+                                    sent.outcome is com.jarvis.assistant.provider.SendOutcome.Busy -> speakAnnouncement("The ChatBox is still busy with the previous work, Sir.")
+                                    else -> speakAnnouncement("I could not start the document, Sir. Please check the ChatBox model.")
+                                }
+                            }
+                            result.put("success", true)
+                            result.put("message", "The ${source.name.lowercase()} is opening on the phone. Tell the user in one short sentence to choose or take it now. Do nothing else: Jarvis builds the document by itself when the item arrives and announces when it is done. Do not call this again.")
+                        }
+                    }
+
                     "send_to_chatbox" -> {
                         val task = args.optString("task", "").trim()
                         if (task.isBlank()) {

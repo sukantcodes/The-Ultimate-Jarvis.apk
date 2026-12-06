@@ -99,6 +99,6 @@ class BuildStatusTracker(private val clock: () -> Long = System::currentTimeMill
     }
 
     private companion object {
-        val WRITE_TOOLS = setOf("write_file", "append_file", "edit_file", "make_directory", "move_path", "create_document", "project_create")
+        val WRITE_TOOLS = setOf("write_file", "append_file", "edit_file", "make_directory", "move_path", "create_document", "edit_document", "project_create")
     }
 }

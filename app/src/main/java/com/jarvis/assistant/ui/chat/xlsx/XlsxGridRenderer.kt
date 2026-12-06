@@ -3,7 +3,10 @@ package com.jarvis.assistant.ui.chat.xlsx
 import android.util.Xml
 import com.jarvis.assistant.ui.chat.OfficePreviewKit
 import com.jarvis.assistant.ui.chat.PreviewSheet
+import com.jarvis.assistant.ui.chat.pptx.PptxChart
 import com.jarvis.assistant.ui.chat.pptx.PptxPackage
+import com.jarvis.assistant.ui.chat.pptx.PptxTheme
+import com.jarvis.assistant.ui.chat.pptx.first
 import com.jarvis.assistant.ui.chat.pptx.at
 import com.jarvis.assistant.ui.chat.pptx.child
 import com.jarvis.assistant.ui.chat.pptx.children
@@ -99,12 +102,45 @@ object XlsxGridRenderer {
             val root = runCatching { sheetMeta(data) }.getOrNull()
             parsed.readMeta(root)
             parseCells(data, shared, styles, parsed)
+            runCatching { parsed.charts = sheetCharts(pkg, sheet.path, parsed, themeColors) }
             if (parsed.truncated) truncated = true
             sheetJson += parsed.json()
         }
         require(sheetJson.isNotEmpty()) { "This workbook has no readable sheets." }
         json.append("{\"styles\":").append(styles.json()).append(",\"sheets\":[").append(sheetJson.joinToString(",")).append("]}")
         return Book(page(json.toString(), script, style), sheetJson.size, truncated)
+    }
+
+    /** The charts placed on a sheet, as [row0, col0, row1, col1, svg] with the picture drawn from the chart's own cached values. */
+    private fun sheetCharts(pkg: PptxPackage, sheetPath: String, sheet: SheetData, palette: List<String>): List<String> {
+        val drawing = pkg.rels(sheetPath).values.firstOrNull { it.type == "drawing" }?.target ?: return emptyList()
+        val root = pkg.xml(drawing) ?: return emptyList()
+        val rels = pkg.rels(drawing)
+        val theme = PptxTheme(null, null)
+        fun width(from: Int, to: Int): Double {
+            var total = 0.0
+            for (c in from until to) total += sheet.meta.colWidths.firstOrNull { c in it[0]..it[1] }?.get(2)?.toDouble() ?: sheet.meta.defaultColPx.toDouble()
+            return total
+        }
+        fun height(from: Int, to: Int): Double {
+            var total = 0.0
+            for (r in from until to) total += sheet.rowHeights[r] ?: sheet.meta.defaultRowPx
+            return total
+        }
+        val out = ArrayList<String>()
+        for (anchor in root.kids().filter { it.tag == "twoCellAnchor" || it.tag == "oneCellAnchor" }.take(12)) {
+            val from = anchor.child("from") ?: continue
+            val to = anchor.child("to") ?: continue
+            fun n(e: Element, name: String) = e.child(name)?.textContent?.trim()?.toIntOrNull() ?: 0
+            val r0 = n(from, "row"); val c0 = n(from, "col"); val r1 = n(to, "row"); val c1 = n(to, "col")
+            val id = anchor.first("chart")?.let { c -> c.attributes.let { a -> (0 until a.length).map { a.item(it) }.firstOrNull { it.nodeName.endsWith(":id") }?.nodeValue } } ?: continue
+            val chart = rels[id]?.target?.let { pkg.xml(it) } ?: continue
+            val w = width(c0, c1).coerceAtLeast(120.0)
+            val h = height(r0, r1).coerceAtLeast(90.0)
+            val svg = PptxChart.svg(chart, theme, w, h, "#212633") ?: continue
+            out += "[$r0,$c0,$r1,$c1,${q(svg)}]"
+        }
+        return out
     }
 
     private fun relId(sheet: Element): String? {
@@ -341,6 +377,7 @@ object XlsxGridRenderer {
         var defaultRowPx = DEFAULT_ROW_PX
         var defaultColPx = DEFAULT_COL_PX
         val hiddenCols = HashSet<Int>()
+        val formats = ArrayList<String>() // JSON arrays: [r0,c0,r1,c1,"bar"|"scale",colour...]
     }
 
     private fun sheetMeta(data: ByteArray): Meta {
@@ -348,8 +385,18 @@ object XlsxGridRenderer {
         val p = Xml.newPullParser()
         p.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
         p.setInput(ByteArrayInputStream(data), null)
+        var cfRange: IntArray? = null
+        var cfType = ""
+        val cfColors = ArrayList<String>()
         var ev = p.eventType
         while (ev != XmlPullParser.END_DOCUMENT) {
+            if (ev == XmlPullParser.END_TAG && p.name == "cfRule") {
+                val range = cfRange
+                if (range != null && cfColors.isNotEmpty() && (cfType == "dataBar" || cfType == "colorScale")) {
+                    meta.formats += "[" + range.joinToString(",") + "," + (if (cfType == "dataBar") "\"bar\"" else "\"scale\"") + "," + cfColors.joinToString(",") { "\"$it\"" } + "]"
+                }
+                cfType = ""
+            }
             if (ev == XmlPullParser.START_TAG) {
                 when (p.name) {
                     "sheetFormatPr" -> {
@@ -373,6 +420,9 @@ object XlsxGridRenderer {
                             }
                         }
                     }
+                    "conditionalFormatting" -> cfRange = p.getAttributeValue(null, "sqref")?.substringBefore(' ')?.let { parseRange(it) ?: parseRange("$it:$it") }
+                    "cfRule" -> { cfType = p.getAttributeValue(null, "type").orEmpty(); cfColors.clear() }
+                    "color" -> if (cfType == "dataBar" || cfType == "colorScale") p.getAttributeValue(null, "rgb")?.let { cfColors += "#" + it.takeLast(6).lowercase() }
                     "mergeCell" -> p.getAttributeValue(null, "ref")?.let { parseRange(it) }?.let { meta.merges += it }
                     "pane" -> {
                         if (p.getAttributeValue(null, "state") == "frozen" || p.getAttributeValue(null, "state") == "frozenSplit") {
@@ -404,6 +454,8 @@ object XlsxGridRenderer {
     private class SheetData(val name: String) {
         var meta = Meta()
         val rows = ArrayList<String>()
+        val rowHeights = HashMap<Int, Double>()
+        var charts: List<String> = emptyList()
         var maxRow = 0
         var maxCol = 0
         var cells = 0
@@ -419,7 +471,7 @@ object XlsxGridRenderer {
             return "{\"name\":" + q(name) + ",\"cols\":" + cols + ",\"hc\":" + hidden + ",\"merges\":" + merges +
                 ",\"fr\":" + meta.frozenRows + ",\"fc\":" + meta.frozenCols +
                 ",\"dw\":" + meta.defaultColPx + ",\"dh\":" + String.format(java.util.Locale.US, "%.2f", meta.defaultRowPx) +
-                ",\"maxR\":" + maxRow + ",\"maxC\":" + maxCol + ",\"rows\":[" + rows.joinToString(",") + "]}"
+                ",\"maxR\":" + maxRow + ",\"maxC\":" + maxCol + ",\"cf\":[" + meta.formats.joinToString(",") + "],\"charts\":[" + charts.joinToString(",") + "],\"rows\":[" + rows.joinToString(",") + "]}"
         }
     }
 
@@ -447,6 +499,7 @@ object XlsxGridRenderer {
             if (rowIdx < 0 || skipRow) { rowCells = ArrayList(); return }
             if (rowCells.isNotEmpty() || rowHeight > 0.0 || rowHidden) {
                 val h = if (rowHidden) 0.01 else rowHeight
+                if (h > 0) out.rowHeights[rowIdx] = h
                 out.rows += "[" + rowIdx + "," + String.format(java.util.Locale.US, "%.2f", h) + ",[" + rowCells.joinToString(",") + "]]"
             }
             rowCells = ArrayList()

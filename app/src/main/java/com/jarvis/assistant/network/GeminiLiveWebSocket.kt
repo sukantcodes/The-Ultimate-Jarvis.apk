@@ -723,6 +723,20 @@ open class GeminiLiveWebSocket(
                             })
                         })
 
+                        // 14c1c. pick_document_source
+                        put(JSONObject().apply {
+                            put("name", "pick_document_source")
+                            put("description", "For a document the user wants made from THEIR data (PPTX, Excel, PDF, Word, any document): opens the gallery, the camera or the file picker on the phone, waits for the user's choice, then builds the document from that data by itself, opens the preview and announces when it is done. Use it only after the user said they have data and told you whether it is a photo, a PDF or file, or something physical to photograph.")
+                            put("parameters", JSONObject().apply {
+                                put("type", "OBJECT")
+                                put("properties", JSONObject().apply {
+                                    put("source", JSONObject().apply { put("type", "STRING"); put("description", "gallery for a saved photo or screenshot, camera for something physical to photograph now, files for a PDF, spreadsheet or any other file.") })
+                                    put("task", JSONObject().apply { put("type", "STRING"); put("description", "The complete document request in the user's language: type of document, topic, language, style, and what to do with the data.") })
+                                })
+                                put("required", JSONArray().apply { put("source"); put("task") })
+                            })
+                        })
+
                         // 14c2. send_to_chatbox
                         put(JSONObject().apply {
                             put("name", "send_to_chatbox")
