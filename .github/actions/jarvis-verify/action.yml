@@ -49,13 +49,22 @@ runs:
           echo "JARVIS_RELEASE_KEY_PASSWORD=verify12345"
           echo "JARVIS_RELEASE_CERT_SHA256=$CERT"
         } >> "$GITHUB_ENV"
-    - name: Compile and run every unit test, then build debug and minified release
+    - name: Run every unit test and build debug, then build the minified release
       id: build
       shell: bash
       run: |
+        # Separate Gradle runs with the daemons stopped in between: the project's memory settings (2.5 GB + 3.5 GB) fit one
+        # stage at a time, exactly like the real build, which runs these stages on separate machines.
         set +e
-        ./gradlew testDebugUnitTest assembleDebug assembleRelease --stacktrace 2>&1 | tee gradle.log
-        echo "code=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+        ./gradlew testDebugUnitTest assembleDebug --stacktrace 2>&1 | tee gradle.log
+        code="${PIPESTATUS[0]}"
+        ./gradlew --stop > /dev/null 2>&1
+        if [ "$code" = "0" ]; then
+          ./gradlew assembleRelease --stacktrace 2>&1 | tee -a gradle.log
+          code="${PIPESTATUS[0]}"
+          ./gradlew --stop > /dev/null 2>&1
+        fi
+        echo "code=$code" >> "$GITHUB_OUTPUT"
     - name: Summarize
       id: result
       shell: bash
