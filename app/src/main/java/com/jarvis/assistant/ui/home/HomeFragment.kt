@@ -368,7 +368,7 @@ class HomeFragment : Fragment() {
         loadedAlphaOrb = wantsAlpha
         loadedCrystalOrb = wantsCrystal
         isPageLoaded = false
-        binding.orbWebView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        binding.orbWebView.setLayerType(if (wantsUltron) View.LAYER_TYPE_NONE else View.LAYER_TYPE_HARDWARE, null)
         binding.orbWebView.loadUrl(
             when {
                 wantsAurora -> "file:///android_asset/aurora_orb.html?hud=0&state=idle"

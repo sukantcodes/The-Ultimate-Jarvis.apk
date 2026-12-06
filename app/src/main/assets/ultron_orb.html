@@ -397,9 +397,9 @@
       const CORES = navigator.hardwareConcurrency || 4;
       const IS_MOBILE = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
       const QUALITY_TIERS = {
-        lite:     { particles: 1800, sparks: 80,  maxDpr: 1.0,  antialias: true,  sizeBoost: 1.60, clearcoat: 0.0, plasmaSteps: 2, frameMs: 30 },
-        balanced: { particles: 2600, sparks: 120, maxDpr: 1.15, antialias: true,  sizeBoost: 1.38, clearcoat: 0.0, plasmaSteps: 3, frameMs: 0 },
-        high:     { particles: 4600, sparks: 200, maxDpr: 1.60, antialias: true,  sizeBoost: 1.10, clearcoat: 1.0, plasmaSteps: 4, frameMs: 0 }
+        lite:     { particles: 3000, sparks: 140, maxDpr: 2.0,  sizeBoost: 1.18, clearcoat: 0.0 },
+        balanced: { particles: 3800, sparks: 170, maxDpr: 2.0,  sizeBoost: 1.10, clearcoat: 0.0 },
+        high:     { particles: 5200, sparks: 220, maxDpr: 2.0,  sizeBoost: 1.04, clearcoat: 1.0 }
       };
       // Phones are never 'high': 8-core phones report big memory but their GPUs can't afford it.
       const tierKey = IS_MOBILE ? ((CORES <= 6 || MEM <= 4) ? 'lite' : 'balanced') : (MEM >= 6 && CORES >= 8 ? 'high' : 'balanced');
@@ -628,6 +628,7 @@
       `;
 
       const plasmaFragmentShader = `
+        uniform float uPlasmaSteps;
         uniform float uPhasePlasma;
         uniform float uAudioBass;
         uniform float uAudioMid;
@@ -676,8 +677,9 @@
           // True 3D parallax interior volumetric marching (4 fixed steps, Adreno-safe)
           vec3 accumCol = vec3(0.0);
           float accumDens = 0.0;
-          for (int i = 0; i < ${TIER.plasmaSteps}; i++) {
-            float depthStep = 0.08 + float(i) * (0.64 / float(${TIER.plasmaSteps}));
+          for (int i = 0; i < 4; i++) {
+            if (float(i) >= uPlasmaSteps) break;
+            float depthStep = 0.08 + float(i) * (0.64 / uPlasmaSteps);
             vec3 sp = vLocalPos + rd * depthStep;
             float rNorm = length(sp) / 0.60;
             float radialMask = smoothstep(1.04, 0.24, rNorm);
@@ -686,7 +688,7 @@
             vec3 stepCol = mix(uColorPrimary, uColorSecondary, hueMix);
             float w = (1.0 - float(i) * 0.15) * (0.24 + f * 0.76);
             accumCol += stepCol * f * w;
-            accumDens += f * w * (1.36 / float(${TIER.plasmaSteps}));
+            accumDens += f * w * (1.36 / uPlasmaSteps);
           }
 
           float radialBand = exp(-pow((uRadialProgress - 0.38) * 5.0, 2.0)) * uRadialEnergy;
@@ -1311,7 +1313,7 @@
           renderer = new THREE.WebGLRenderer({
             alpha: true,
             premultipliedAlpha: true,
-            antialias: TIER.antialias,
+            antialias: (window.devicePixelRatio || 1) < 2,
             powerPreference: 'high-performance',
             stencil: false
           });
@@ -1429,6 +1431,7 @@
           vertexShader: plasmaVertexShader,
           fragmentShader: plasmaFragmentShader,
           uniforms: {
+            uPlasmaSteps: { value: 4 },
             uPhasePlasma: { value: 0 },
             uWaveAmp: { value: state.currentWaveAmp },
             uAudioBass: { value: 0 },
@@ -1993,8 +1996,62 @@
       // =========================================================================
       // 8. LOGARITHMIC ZOOM HELPERS & TACTILE 3D INTERACTIONS
       // =========================================================================
+      // ------------------------------------------------------------------
+      // Dynamic Quality Governor: starts at full native sharpness and only
+      // gives up resolution / particles / frame rate on a phone that really
+      // cannot hold 60 fps, then climbs back when there is headroom.
+      // ------------------------------------------------------------------
+      const DRS_LEVELS = [
+        { scale: 1.00, ms: 16.7, draw: 1.00, plasma: 4 },
+        { scale: 0.88, ms: 16.7, draw: 1.00, plasma: 4 },
+        { scale: 0.76, ms: 16.7, draw: 1.00, plasma: 4 },
+        { scale: 0.66, ms: 16.7, draw: 0.85, plasma: 3 },
+        { scale: 0.86, ms: 33.3, draw: 0.85, plasma: 4 },
+        { scale: 0.72, ms: 33.3, draw: 0.70, plasma: 3 },
+        { scale: 0.60, ms: 33.3, draw: 0.55, plasma: 2 }
+      ];
+      const drs = {
+        level: 0, scale: 1.0, frameMs: 16.7,
+        sum: 0, n: 0, warmup: 45, rough: 0, smooth: 0,
+        lastChange: 0, ceiling: 0, ceilingUntil: 0, justRaisedAt: 0
+      };
+      window.__ultronQuality = drs;
+
       function getTargetDPR() {
-        return Math.min(window.devicePixelRatio || 1, TIER.maxDpr);
+        return Math.min(window.devicePixelRatio || 1, TIER.maxDpr) * drs.scale;
+      }
+
+      function applyQualityLevel(lv, nowMs) {
+        const L = DRS_LEVELS[lv];
+        drs.level = lv; drs.scale = L.scale; drs.frameMs = L.ms;
+        drs.lastChange = nowMs; drs.sum = 0; drs.n = 0; drs.warmup = 12; drs.rough = 0; drs.smooth = 0;
+        if (corePoints) corePoints.geometry.setDrawRange(0, Math.floor(TIER.particles * L.draw));
+        if (sparkPoints) sparkPoints.geometry.setDrawRange(0, Math.floor(TIER.sparks * L.draw));
+        if (plasmaMat) plasmaMat.uniforms.uPlasmaSteps.value = L.plasma;
+        lastDpr = 0;              // force the resolution change through onWindowResize
+        onWindowResize();
+      }
+
+      function qualityTick(dtMs, nowMs) {
+        if (drs.warmup > 0) { drs.warmup--; return; }
+        drs.sum += Math.min(dtMs, 120); drs.n++;      // very slow frames still count (capped) so a weak GPU is detected fast
+        if (drs.n < 30 && drs.sum < 700) return;
+        const avg = drs.sum / drs.n;
+        drs.sum = 0; drs.n = 0;
+        const budget = drs.frameMs;
+        if (avg > budget * 1.22) { drs.rough++; drs.smooth = 0; }
+        else if (avg < budget * 1.10) { drs.smooth++; drs.rough = 0; }
+        else { drs.rough = 0; }
+
+        const coolOk = nowMs - drs.lastChange > 1200;
+        if (drs.rough >= 2 && coolOk && drs.level < DRS_LEVELS.length - 1) {
+          // Went rough soon after stepping up: that level is too heavy, don't retry for 40 s.
+          if (nowMs - drs.justRaisedAt < 5000) { drs.ceiling = drs.level + 1; drs.ceilingUntil = nowMs + 40000; }
+          applyQualityLevel(drs.level + 1, nowMs);
+        } else if (drs.smooth >= 5 && nowMs - drs.lastChange > 3500) {
+          const ceil = nowMs < drs.ceilingUntil ? drs.ceiling : 0;
+          if (drs.level > ceil) { drs.justRaisedAt = nowMs; applyQualityLevel(drs.level - 1, nowMs); }
+        }
       }
 
       function setTargetLogZoom(logVal) {
@@ -2419,10 +2476,14 @@
           return;
         }
         animFrameId = requestAnimationFrame(animate);
-        if (TIER.frameMs) {                       // steady 30 fps beats a stuttering 60 on mid-range phones
+        {
+          // Frame pacing: never render faster than the governor's budget (caps 90/120 Hz phones to 60 and
+          // keeps frame times even), and feed the measured frame time to the quality governor.
           const nowMs = performance.now();
-          if (nowMs - lastFrameAt < TIER.frameMs) return;
+          const sinceLast = nowMs - lastFrameAt;
+          if (sinceLast < drs.frameMs - 1.6) return;
           lastFrameAt = nowMs;
+          if (sinceLast < 1000) qualityTick(sinceLast, nowMs);
         }
 
         const dt = Math.min(clock.getDelta(), 0.05);
