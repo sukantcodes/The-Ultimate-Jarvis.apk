@@ -29,7 +29,7 @@ enum class SkillKind(val key: String, val label: String) {
 }
 
 /**
- * One skill the owner installed for life. [builtIn] skills ship inside the app (assets/lifetime_skills/<shelf>/*.md);
+ * One skill the owner installed for life. [builtIn] skills ship inside the app (assets/lifetime_skills in a folder per shelf, as .md files);
  * the rest are saved on the phone and in the signed-in Google account.
  */
 data class LifetimeSkill(
