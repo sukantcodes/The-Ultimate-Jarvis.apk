@@ -32,8 +32,9 @@ limits:
   max_changed_lines: 250          # added + removed, whole improvement
   max_removed_lines: 120
   max_editable_file_bytes: 60000  # very large files are never rewritten by the model
-  max_llm_calls_per_attempt: 10  # model calls in one write-and-review attempt (hard stop, never retried past it)
-  max_llm_input_chars_per_attempt: 500000
+  max_llm_calls_per_attempt: 30  # model calls in one write-and-review attempt (hard stop, never retried past it)
+  max_repair_lines: 60            # a repair may change at most this many lines, and only in the files named in the errors
+  max_llm_input_chars_per_attempt: 1200000
   llm_timeout_seconds: 240
 
 quality:

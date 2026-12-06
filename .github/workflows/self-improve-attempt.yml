@@ -4,7 +4,8 @@ name: Self-improve attempt
 #
 #   generate  holds the model key but can only READ the repo and has no OIDC token. It asks the model for edits, applies
 #             them in memory, runs the guard, and has a second independent model review the diff. It never runs the code.
-#   verify    runs the model's code (compile + every unit test). It holds NO secrets, has a read-only token and uses NO
+#   verify    runs the model's code (every unit test, the debug build and the minified release build, exactly like the real
+#             build). It holds NO secrets, has a read-only token and uses NO
 #             cache, so nothing it does can leak a key, write to the repo or poison a later official build.
 
 on:
@@ -166,35 +167,17 @@ jobs:
           git apply --check art/patch.diff
           git apply art/patch.diff
           python -m scripts.self_improve.cli guard --phase post --patch art/patch.diff
-      - uses: actions/setup-java@v4
-        with:
-          java-version: "17"
-          distribution: temurin
-          # No cache on purpose: code written by a model must never be able to write a cache that official builds restore.
-      - run: chmod +x gradlew
-      - uses: android-actions/setup-android@v4
-        with:
-          packages: "platform-tools platforms;android-34 build-tools;34.0.0"
-      - name: Compile and run every unit test
-        id: build
-        continue-on-error: true
-        run: |
-          set -o pipefail
-          ./gradlew testDebugUnitTest assembleDebug --stacktrace 2>&1 | tee gradle.log
+      - name: Build and test exactly like the real build
+        id: verify
+        uses: ./.github/actions/jarvis-verify
       - name: Summarize the result
         id: result
         env:
-          OUTCOME: ${{ steps.build.outcome }}
+          PASSED: ${{ steps.verify.outputs.passed }}
+          ERROR: ${{ steps.verify.outputs.error }}
         run: |
-          mkdir -p out
-          if [ "$OUTCOME" = "success" ]; then
-            echo "passed=true" >> "$GITHUB_OUTPUT"
-            echo "error=" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          python -m scripts.self_improve.cli extract-errors --log gradle.log --results app/build/test-results --out out/errors.txt
-          echo "passed=false" >> "$GITHUB_OUTPUT"
-          echo "error=$(tr '\n\r' '  ' < out/errors.txt | tr -s ' ' | head -c 600)" >> "$GITHUB_OUTPUT"
+          echo "passed=${PASSED:-false}" >> "$GITHUB_OUTPUT"
+          echo "error=${ERROR}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

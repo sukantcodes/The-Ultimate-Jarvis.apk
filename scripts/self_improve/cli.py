@@ -7,13 +7,15 @@ budget used up, rulebook invalid, backend refusal).
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
 from . import backend, build_errors, guard, kotlin_check, pipeline
-from .llm import Budget, BudgetExceeded, LlmError, OpenAiCompatClient
+from .llm import Budget, BudgetExceeded, FallbackClient, LlmError, OpenAiCompatClient
 from .rules import Rules, RulesError, load
 
 EXIT_OK, EXIT_RETRY, EXIT_STOP = 0, 10, 20
@@ -43,9 +45,15 @@ def _client(rules: Rules) -> OpenAiCompatClient:
     )
 
 
-def _models() -> tuple[str, str]:
-    model = os.environ.get("LLM_MODEL") or DEFAULT_LLM_MODEL
-    return model, os.environ.get("LLM_REVIEW_MODEL") or model
+def _models() -> tuple[list[str], str]:
+    """(write models in order of preference, review model). LLM_MODELS may list several, separated by commas."""
+    raw = os.environ.get("LLM_MODELS") or os.environ.get("LLM_MODEL") or DEFAULT_LLM_MODEL
+    chain = [m.strip() for m in raw.split(",") if m.strip()] or [DEFAULT_LLM_MODEL]
+    return chain, os.environ.get("LLM_REVIEW_MODEL", "").strip() or chain[0]
+
+
+def _chain_client(rules: Rules, chain: list[str]) -> FallbackClient:
+    return FallbackClient(_client(rules), chain)
 
 
 # --------------------------------------------------------------------------------------------------------------
@@ -77,10 +85,10 @@ def cmd_generate(args: argparse.Namespace) -> int:
         patch_file = Path(args.previous_patch) if args.previous_patch else None
         patch = patch_file.read_text(encoding="utf-8")[:14000] if patch_file and patch_file.is_file() else "(no change was produced)"
         previous = (patch, errors)
-    write_model, _ = _models()
+    chain, _ = _models()
     meta: dict = {}
     try:
-        result = pipeline.generate(Path(args.root), proposal, rules, _client(rules), write_model, previous)
+        result = pipeline.generate(Path(args.root), proposal, rules, _chain_client(rules, chain), chain, previous)
     except pipeline.GenerationFailed as exc:
         meta = {"error": str(exc)}
         code = EXIT_RETRY
@@ -128,9 +136,9 @@ def cmd_review(args: argparse.Namespace) -> int:
     proposal = pipeline.Proposal.from_json(json.loads(Path(args.proposal).read_text(encoding="utf-8")))
     meta = json.loads(Path(args.meta).read_text(encoding="utf-8"))
     patch = Path(args.patch).read_text(encoding="utf-8")
-    _, review_model = _models()
+    chain, review_model = _models()
     try:
-        result = pipeline.review(Path(args.root), proposal, rules, patch, _client(rules), review_model, meta.get("paths", []))
+        result = pipeline.review(Path(args.root), proposal, rules, patch, _chain_client(rules, [review_model] + chain), review_model, meta.get("paths", []))
     except (BudgetExceeded, LlmError) as exc:
         Path(args.out).write_text(json.dumps({"score": 0, "blocking": [str(exc)], "notes": [], "passed": False}), encoding="utf-8")
         print(f"::warning::Review could not run: {exc}")
@@ -140,6 +148,37 @@ def cmd_review(args: argparse.Namespace) -> int:
     }), encoding="utf-8")
     print(f"review score {result.score}/10, blocking={len(result.blocking)}, passed={result.passed}")
     return EXIT_OK if result.passed else EXIT_RETRY
+
+
+def build_task_proposal(task: str) -> dict:
+    """Turn a plain sentence typed by the owner into a proposal. No model is involved, so this can not go wrong."""
+    text = re.sub(r"\s+", " ", task).strip()
+    if len(text) < 20:
+        raise ValueError("The task is too short. Say what is wrong and what should change (at least 20 characters).")
+    first = re.split(r"(?<=[.!?])\s|\n", text, maxsplit=1)[0]
+    title = (first if len(first) >= 5 else text)[:110].rstrip(" .,;:") or text[:110]
+    hints = list(dict.fromkeys(re.findall(r"[A-Za-z0-9_/]+\.kt\b", text)))[:8]
+    return {
+        "id": "task-" + hashlib.sha1(text.encode("utf-8")).hexdigest()[:10],
+        "title": title if len(title) >= 5 else "Owner task",
+        "problem": text[:2000],
+        "plan": ("Do what the owner describes above, with the smallest correct change that fixes it, "
+                 "and add a real unit test that proves it works.")[:4000],
+        "risk": "low",
+        "files_hint": hints,
+    }
+
+
+def cmd_intake(args: argparse.Namespace) -> int:
+    task = Path(args.task_file).read_text(encoding="utf-8")
+    try:
+        proposal = build_task_proposal(task)
+    except ValueError as exc:
+        print(f"::error::{exc}")
+        return EXIT_STOP
+    Path(args.out).write_text(json.dumps(proposal), encoding="utf-8")
+    print(f"Task accepted: {proposal['title']}")
+    return EXIT_OK
 
 
 def cmd_extract_errors(args: argparse.Namespace) -> int:
@@ -224,6 +263,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("decide-merge"); common(sp)
     sp.add_argument("--merged-count", type=int, required=True)
     sp.set_defaults(fn=cmd_decide_merge)
+
+    sp = sub.add_parser("intake")
+    sp.add_argument("--task-file", required=True)
+    sp.add_argument("--out", required=True)
+    sp.set_defaults(fn=cmd_intake)
 
     sp = sub.add_parser("extract-errors")
     sp.add_argument("--log", required=True)

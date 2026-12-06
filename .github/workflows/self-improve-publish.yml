@@ -1,0 +1,205 @@
+name: Self-improve publish
+
+# Publishes one verified change: re-checks every rule on a fresh checkout, pushes a work branch, opens a pull request and,
+# if the rulebook allows, merges it, starts your real build and WATCHES it. If that build fails, the failing log is saved
+# as evidence, the merge is reverted so Antigravity is exactly as before, and the caller may start one small repair.
+# Called only by self-improve.yml. This job has write access but NO model key and never runs the model's code.
+
+on:
+  workflow_call:
+    inputs:
+      winner:
+        type: string
+        required: true
+        description: "number of the attempt whose verified change is published"
+      round:
+        type: string
+        required: true
+        description: "1 for the first publish, 2 for the publish after a post-merge repair"
+    outputs:
+      result:
+        description: "pr_open | published | build_failed | failed"
+        value: ${{ jobs.publish.outputs.result }}
+      pr_url:
+        value: ${{ jobs.publish.outputs.pr_url }}
+      branch:
+        value: ${{ jobs.publish.outputs.branch }}
+      sha:
+        value: ${{ jobs.publish.outputs.sha }}
+      message:
+        value: ${{ jobs.publish.outputs.message }}
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish verified change
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    outputs:
+      result: ${{ steps.final.outputs.result }}
+      pr_url: ${{ steps.final.outputs.pr_url }}
+      branch: ${{ steps.final.outputs.branch }}
+      sha: ${{ steps.final.outputs.sha }}
+      message: ${{ steps.final.outputs.message }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      WINNER: ${{ inputs.winner }}
+      ROUND: ${{ inputs.round }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: Antigravity
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --no-cache-dir "pyyaml==6.0.2"
+      - uses: actions/download-artifact@v4
+        with:
+          name: proposal
+          path: art
+      - uses: actions/download-artifact@v4
+        with:
+          name: attempt-${{ inputs.winner }}-gen
+          path: art
+      - name: Check the rules again, from scratch, on the real files
+        run: |
+          set -euo pipefail
+          python -m scripts.self_improve.cli guard --phase pre --patch art/patch.diff
+          git apply --check art/patch.diff
+          git apply art/patch.diff
+          python -m scripts.self_improve.cli guard --phase post --patch art/patch.diff
+      - name: Commit on a work branch
+        id: commit
+        run: |
+          set -euo pipefail
+          BRANCH="$(python - <<'PY'
+          import json, os, re
+          p = json.load(open("art/proposal.json"))
+          clean = lambda s, n: re.sub(r"[^\x20-\x7e]+", " ", str(s)).strip()[:n]
+          open("art/title.txt", "w").write("JARVIS self-improvement: " + clean(p.get("title", ""), 90))
+          body = [
+              "Automatic improvement written by JARVIS.", "",
+              "**Problem**", clean(p.get("problem", ""), 1500), "",
+              "**Plan**", clean(p.get("plan", ""), 2000), "",
+              "Every rule in `.jarvis/rules.yml` was checked, the app was built exactly like the real build (unit tests, debug and minified release), and an independent review scored it.",
+          ]
+          open("art/body.md", "w").write("\n".join(body) + "\n")
+          short = re.sub(r"[^A-Za-z0-9]", "", str(p.get("id", "")))[:8] or "task"
+          print(f"jarvis-auto/{short}-{os.environ['GITHUB_RUN_ID']}-r{os.environ['ROUND']}")
+          PY
+          )"
+          git config user.name "jarvis-self-improve[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add -A -- app
+          git commit -q -F art/title.txt
+          git push origin "HEAD:refs/heads/$BRANCH"
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Open the pull request
+        id: pr
+        env:
+          BRANCH: ${{ steps.commit.outputs.branch }}
+        run: |
+          set -euo pipefail
+          URL="$(gh pr create --base Antigravity --head "$BRANCH" --title "$(cat art/title.txt)" --body-file art/body.md)"
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          echo "number=${URL##*/}" >> "$GITHUB_OUTPUT"
+      - name: Decide whether to merge by itself
+        id: mode
+        run: |
+          set -euo pipefail
+          MERGED="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls?state=closed&base=Antigravity&per_page=100" \
+            --jq '[.[] | select(.merged_at != null and (.head.ref | startswith("jarvis-auto/")))] | length' | awk '{ total += $1 } END { print total + 0 }')"
+          python -m scripts.self_improve.cli decide-merge --merged-count "${MERGED:-0}"
+      - name: Merge, build with the real workflow, watch it, and undo if it fails
+        id: final
+        env:
+          MODE: ${{ steps.mode.outputs.mode }}
+          REASON: ${{ steps.mode.outputs.reason }}
+          PR_URL: ${{ steps.pr.outputs.url }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+          BRANCH: ${{ steps.commit.outputs.branch }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          set -uo pipefail
+          out() { echo "$1=$2" >> "$GITHUB_OUTPUT"; }
+          out pr_url "$PR_URL"; out branch "$BRANCH"; out sha "$SHA"
+
+          if [ "$MODE" != "auto" ]; then
+            out result pr_open
+            out message "Verified and ready. Opened a pull request for you to merge. ${REASON}"
+            exit 0
+          fi
+
+          if ! gh pr merge "$PR_NUMBER" --squash --delete-branch; then
+            out result pr_open
+            out message "Verified, but GitHub would not let me merge by myself (branch protection?). The pull request is open for you."
+            exit 0
+          fi
+          git fetch -q origin Antigravity
+          MERGE_SHA="$(git rev-parse origin/Antigravity)"
+          out sha "$MERGE_SHA"
+
+          STARTED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          sleep 5
+          if ! gh workflow run build.yml --ref Antigravity -f publish_ota=true; then
+            out result failed
+            out message "Merged, but I could not start the app build. Check the Actions tab before building again."
+            exit 0
+          fi
+
+          RUN_ID=""
+          for _ in $(seq 1 30); do
+            RUN_ID="$(gh run list --workflow build.yml --branch Antigravity --event workflow_dispatch --limit 5 \
+              --json databaseId,createdAt --jq "[.[] | select(.createdAt >= \"$STARTED\")] | sort_by(.createdAt) | .[0].databaseId // empty")"
+            [ -n "$RUN_ID" ] && break
+            sleep 10
+          done
+          if [ -z "$RUN_ID" ]; then
+            out result failed
+            out message "Merged, but the app build never appeared. Check the Actions tab."
+            exit 0
+          fi
+
+          if timeout 110m gh run watch "$RUN_ID" --exit-status --interval 30 > /dev/null; then
+            out result published
+            out message "Merged, built, signed and published. Your phone will offer the update. Build: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}"
+            exit 0
+          fi
+
+          # The real build failed. Keep the evidence, then put Antigravity back exactly as it was.
+          mkdir -p art
+          gh run view "$RUN_ID" --log-failed > art/build.log 2>/dev/null || true
+          python -m scripts.self_improve.cli extract-errors --log art/build.log --results /nonexistent --out art/errors.txt || true
+          git config user.name "jarvis-self-improve[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -B revert origin/Antigravity
+          if git revert --no-edit "$MERGE_SHA" && git push origin HEAD:Antigravity; then
+            if [ "$ROUND" = "1" ]; then
+              out result build_failed
+              out message "The real build failed after merging, so it was reverted. A small targeted repair will be tried. Build: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}"
+            else
+              out result failed
+              out message "The real build failed again after the repair, so it was reverted. Antigravity is back to how it was. Build: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}"
+            fi
+          else
+            out result failed
+            out message "The merged change failed to build and I could NOT revert it automatically. Please revert commit ${MERGE_SHA:0:8} on Antigravity."
+          fi
+          exit 0
+      - name: Keep the failure evidence for the repair
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: attempt-${{ inputs.winner }}-postmerge
+          path: art/errors.txt
+          if-no-files-found: ignore
+          retention-days: 7
