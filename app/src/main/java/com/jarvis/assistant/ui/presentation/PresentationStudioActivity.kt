@@ -36,11 +36,10 @@ import com.jarvis.assistant.presentation.SlideElementKind
 import com.jarvis.assistant.presentation.SlideSpec
 import com.jarvis.assistant.presentation.SlideTransition
 import com.jarvis.assistant.presentation.ThreeDModelType
-import com.jarvis.assistant.ui.chat.ChatThemeColors
 import com.jarvis.assistant.ui.glass.GlassBackdropView
+import com.jarvis.assistant.ui.glass.StudioColors
+import com.jarvis.assistant.ui.glass.StudioUiTheme
 import com.jarvis.assistant.ui.glass.ViewSprings
-import com.jarvis.assistant.ui.premium.PremiumDialog
-import com.jarvis.assistant.ui.premium.PremiumOptionList
 import com.jarvis.assistant.util.JarvisFonts
 import com.jarvis.assistant.util.ThemeManager
 import kotlinx.coroutines.Dispatchers
@@ -56,7 +55,7 @@ import java.io.File
 class PresentationStudioActivity : AppCompatActivity() {
 
     private lateinit var aiEngine: PresentationAiEngine
-    private lateinit var colors: ChatThemeColors
+    private lateinit var colors: StudioColors
     private lateinit var stageWebView: WebView
     private lateinit var thumbStrip: LinearLayout
     private lateinit var inspectorContainer: LinearLayout
@@ -76,9 +75,9 @@ class PresentationStudioActivity : AppCompatActivity() {
 
         val draftsDir = File(filesDir, "workspace/.jarvis_presentations")
         aiEngine = PresentationAiEngine(draftsDir)
-        colors = ChatThemeColors.of(this)
-        val accent = ThemeManager.getThemeAccentColor()
-        val secondary = ThemeManager.getThemeSecondaryColor()
+        colors = StudioUiTheme.colors(this)
+        val accent = colors.accent
+        val secondary = colors.secondary
 
         val initialDeckId = intent.getStringExtra(EXTRA_DECK_ID)
         val initialTopic = intent.getStringExtra(EXTRA_TOPIC)
@@ -109,7 +108,7 @@ class PresentationStudioActivity : AppCompatActivity() {
         topBar.addView(topButton("←", colors.textPrimary) { finish() })
         tvSlideHeading = TextView(this).apply {
             textSize = 15f
-            typeface = JarvisFonts.display(this@PresentationStudioActivity)
+            typeface = JarvisFonts.bold
             setTextColor(colors.textPrimary)
             maxLines = 1
         }
@@ -295,15 +294,15 @@ class PresentationStudioActivity : AppCompatActivity() {
         themeCard.addView(TextView(this).apply {
             text = "Deck Design Preset (Active: ${deck.preset.displayName})"
             setTextColor(colors.textPrimary)
-            typeface = JarvisFonts.display(this@PresentationStudioActivity)
+            typeface = JarvisFonts.bold
             textSize = 14f
         })
         themeCard.addView(chip("Switch Color & Typography Preset", ThemeManager.getThemeAccentColor(), colors.bg) {
-            val opts = DeckPreset.entries.map { PremiumOptionList.Option(it.name, it.displayName, "Accent #${it.accentHex}") }
-            val list = PremiumOptionList(this, opts, deck.preset.name).onSelect { chosen ->
-                commitDeck(deck.copy(preset = DeckPreset.valueOf(chosen.id)))
-            }.view
-            PremiumDialog.create(this, "Design Presets", customView = list, negativeText = "Close").show()
+            val presets = DeckPreset.entries
+            val sel = presets.indexOf(deck.preset).coerceAtLeast(0)
+            StudioUiTheme.choice(this, "DECK DESIGN", "Choose Theme Preset", presets.map { it.displayName }, sel) { idx ->
+                commitDeck(deck.copy(preset = presets[idx]))
+            }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48f)).apply { topMargin = dp(8f) })
         inspectorContainer.addView(themeCard)
 
@@ -311,13 +310,14 @@ class PresentationStudioActivity : AppCompatActivity() {
         card3d.addView(TextView(this).apply {
             text = "3D WebGL Scene Engine (three.min.js): ${slide.threeDModel.label}"
             setTextColor(colors.textPrimary)
-            typeface = JarvisFonts.display(this@PresentationStudioActivity)
+            typeface = JarvisFonts.bold
             textSize = 14f
         })
         card3d.addView(chip("Select Interactive 3D Model", ThemeManager.getThemeSecondaryColor(), colors.bg) {
-            val opts = ThreeDModelType.entries.map { PremiumOptionList.Option(it.name, it.label, "Real-time GPU WebGL Geometry") }
-            val list = PremiumOptionList(this, opts, slide.threeDModel.name).onSelect { chosen ->
-                val model = ThreeDModelType.valueOf(chosen.id)
+            val models = ThreeDModelType.entries
+            val sel = models.indexOf(slide.threeDModel).coerceAtLeast(0)
+            StudioUiTheme.choice(this, "3D SCENE", "Select 3D WebGL Object", models.map { it.label }, sel) { idx ->
+                val model = models[idx]
                 updateCurrentSlide { s ->
                     val hasScene = s.elements.any { it.kind == SlideElementKind.THREE_D_SCENE }
                     val newEls = if (model == ThreeDModelType.NONE) {
@@ -329,8 +329,7 @@ class PresentationStudioActivity : AppCompatActivity() {
                     }
                     s.copy(threeDModel = model, elements = newEls)
                 }
-            }.view
-            PremiumDialog.create(this, "Choose 3D WebGL Object", customView = list, negativeText = "Close").show()
+            }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48f)).apply { topMargin = dp(8f) })
 
         card3d.addView(chip("Capture 3D Canvas Snapshot for PPTX/PDF", ThemeManager.getThemeSuccessColor(), colors.bg) {
@@ -344,15 +343,15 @@ class PresentationStudioActivity : AppCompatActivity() {
         card.addView(TextView(this).apply {
             text = "Slide Transition: ${slide.transition.label} (12 Studio Effects)"
             setTextColor(colors.textPrimary)
-            typeface = JarvisFonts.display(this@PresentationStudioActivity)
+            typeface = JarvisFonts.bold
             textSize = 14f
         })
         card.addView(chip("Choose Slide Transition", ThemeManager.getThemeAccentColor(), colors.bg) {
-            val opts = SlideTransition.entries.map { PremiumOptionList.Option(it.name, it.label, "OOXML <p:${it.pptxTag}>") }
-            val list = PremiumOptionList(this, opts, slide.transition.name).onSelect { chosen ->
-                updateCurrentSlide { it.copy(transition = SlideTransition.valueOf(chosen.id)) }
-            }.view
-            PremiumDialog.create(this, "Slide Transitions", customView = list, negativeText = "Close").show()
+            val transitions = SlideTransition.entries
+            val sel = transitions.indexOf(slide.transition).coerceAtLeast(0)
+            StudioUiTheme.choice(this, "TRANSITIONS", "Choose Slide Transition", transitions.map { "${it.label} (${it.pptxTag})" }, sel) { idx ->
+                updateCurrentSlide { it.copy(transition = transitions[idx]) }
+            }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48f)).apply { topMargin = dp(8f); bottomMargin = dp(10f) })
 
         card.addView(TextView(this).apply {
@@ -388,7 +387,7 @@ class PresentationStudioActivity : AppCompatActivity() {
         card.addView(TextView(this).apply {
             text = "Presenter Speaker Notes (Exported directly into PPTX notesSlides)"
             setTextColor(colors.textPrimary)
-            typeface = JarvisFonts.display(this@PresentationStudioActivity)
+            typeface = JarvisFonts.bold
             textSize = 14f
         })
         val et = EditText(this).apply {
@@ -429,27 +428,27 @@ class PresentationStudioActivity : AppCompatActivity() {
     }
 
     private fun showExportSheet() {
-        val opts = listOf(
-            PremiumOptionList.Option("pptx", "Export Editable PowerPoint (.pptx)", "Text, charts, tables, transitions & speaker notes"),
-            PremiumOptionList.Option("pdf", "Export Multi-Page Vector PDF (.pdf)", "High-resolution 16:9 shareable document"),
-            PremiumOptionList.Option("chat", "Export .pptx & Deliver to ChatBox", "Attach directly in conversation")
+        val labels = listOf(
+            "Export Editable PowerPoint (.pptx)",
+            "Export Multi-Page Vector PDF (.pdf)",
+            "Export .pptx & Deliver to ChatBox"
         )
-        val view = PremiumOptionList(this, opts, null).onSelect { chosen ->
+        StudioUiTheme.choice(this, "EXPORT STUDIO", "Export Presentation", labels) { which ->
             val deck = undoStack.current
             val outDir = File(filesDir, "workspace/presentations").apply { mkdirs() }
             lifecycleScope.launch {
-                when (chosen.id) {
-                    "pptx" -> {
+                when (which) {
+                    0 -> {
                         val file = File(outDir, "${deck.id}.pptx")
                         val rpt = withContext(Dispatchers.IO) { PresentationPptxExporter.exportToFile(deck, file) }
                         Toast.makeText(this@PresentationStudioActivity, "Exported ${file.name} (${rpt.slideCount} slides)", Toast.LENGTH_LONG).show()
                     }
-                    "pdf" -> {
+                    1 -> {
                         val file = File(outDir, "${deck.id}.pdf")
                         withContext(Dispatchers.IO) { PresentationPdfExporter.exportToFile(deck, file) }
                         Toast.makeText(this@PresentationStudioActivity, "Exported ${file.name}", Toast.LENGTH_LONG).show()
                     }
-                    "chat" -> {
+                    2 -> {
                         val file = File(outDir, "${deck.id}.pptx")
                         withContext(Dispatchers.IO) { PresentationPptxExporter.exportToFile(deck, file) }
                         JarvisApp.instance.chatRepository.addTurn(
@@ -460,8 +459,7 @@ class PresentationStudioActivity : AppCompatActivity() {
                     }
                 }
             }
-        }.view
-        PremiumDialog.create(this, "Export Presentation", customView = view, negativeText = "Close").show()
+        }
     }
 
     private fun promptNewAiDeck() {
@@ -470,7 +468,7 @@ class PresentationStudioActivity : AppCompatActivity() {
             setTextColor(colors.textPrimary)
             setHintTextColor(colors.textSecondary)
         }
-        PremiumDialog.create(this, "Create New AI Presentation", customView = et, positiveText = "Generate Deck", negativeText = "Cancel") {
+        StudioUiTheme.promptView(this, "AI STUDIO", "Create New Presentation", null, et, "Generate Deck", "Cancel") {
             val t = et.text?.toString().orEmpty().trim()
             if (t.isNotEmpty()) {
                 lifecycleScope.launch {
@@ -481,12 +479,12 @@ class PresentationStudioActivity : AppCompatActivity() {
                     renderAll(reloadStage = true)
                 }
             }
-        }.show()
+        }
     }
 
     private fun editSlideTitle(slide: SlideSpec) {
         val et = EditText(this).apply { setText(slide.title); setTextColor(colors.textPrimary) }
-        PremiumDialog.create(this, "Edit Slide Title", customView = et, positiveText = "Update", negativeText = "Cancel") {
+        StudioUiTheme.promptView(this, "EDIT SLIDE", "Edit Slide Title", null, et, "Update", "Cancel") {
             val next = et.text?.toString().orEmpty().trim()
             if (next.isNotBlank()) {
                 updateCurrentSlide { s ->
@@ -496,7 +494,7 @@ class PresentationStudioActivity : AppCompatActivity() {
                     )
                 }
             }
-        }.show()
+        }
     }
 
     private fun editElementContent(el: SlideElement) {
@@ -505,7 +503,7 @@ class PresentationStudioActivity : AppCompatActivity() {
             minLines = 3
             setTextColor(colors.textPrimary)
         }
-        PremiumDialog.create(this, "Edit ${el.kind.name}", customView = et, positiveText = "Apply", negativeText = "Cancel") {
+        StudioUiTheme.promptView(this, "EDIT ELEMENT", "Edit ${el.kind.name}", null, et, "Apply", "Cancel") {
             val raw = et.text?.toString().orEmpty()
             updateCurrentSlide { s ->
                 s.copy(elements = s.elements.map { cur ->
@@ -517,7 +515,7 @@ class PresentationStudioActivity : AppCompatActivity() {
                     }
                 })
             }
-        }.show()
+        }
     }
 
     private fun nudgeElement(el: SlideElement, dx: Float, dy: Float) {
@@ -532,16 +530,16 @@ class PresentationStudioActivity : AppCompatActivity() {
     }
 
     private fun pickElementAnim(el: SlideElement) {
-        val opts = ElementAnimationType.entries.map { PremiumOptionList.Option(it.name, it.label, "Motion Track Effect") }
-        val view = PremiumOptionList(this, opts, el.animation.type.name).onSelect { chosen ->
-            val animType = ElementAnimationType.valueOf(chosen.id)
+        val types = ElementAnimationType.entries
+        val sel = types.indexOf(el.animation.type).coerceAtLeast(0)
+        StudioUiTheme.choice(this, "MOTION TRACK", "Element Entrance Effect", types.map { it.label }, sel) { idx ->
+            val animType = types[idx]
             updateCurrentSlide { s ->
                 s.copy(elements = s.elements.map { cur ->
                     if (cur.id == el.id) cur.copy(animation = cur.animation.copy(type = animType)) else cur
                 })
             }
-        }.view
-        PremiumDialog.create(this, "Element Motion", customView = view, negativeText = "Close").show()
+        }
     }
 
     private fun addNewSlide() {
@@ -606,7 +604,7 @@ class PresentationStudioActivity : AppCompatActivity() {
     private fun chip(label: String, textColor: Int, fillColor: Int, onClick: () -> Unit): TextView = TextView(this).apply {
         text = label; textSize = 11.5f; gravity = Gravity.CENTER
         minWidth = dp(48f); minHeight = dp(48f); setPadding(dp(11f), dp(4f), dp(11f), dp(4f))
-        setTextColor(textColor); typeface = JarvisFonts.body(this@PresentationStudioActivity)
+        setTextColor(textColor); typeface = JarvisFonts.medium
         background = ThemeManager.createDynamicCardDrawable(ColorUtils.setAlphaComponent(textColor, 85), fillColor, 14f, 1f, this@PresentationStudioActivity)
         setOnClickListener { ViewSprings.pop(it, 1f, 0.94f); onClick() }
     }

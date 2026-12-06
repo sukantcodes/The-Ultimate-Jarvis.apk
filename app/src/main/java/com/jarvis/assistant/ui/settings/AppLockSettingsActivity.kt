@@ -13,11 +13,10 @@ import android.widget.Toast
 import androidx.core.graphics.ColorUtils
 import com.jarvis.assistant.security.AppLockManager
 import com.jarvis.assistant.security.BiometricCapability
-import com.jarvis.assistant.ui.chat.ChatThemeColors
 import com.jarvis.assistant.ui.glass.GlassBackdropView
+import com.jarvis.assistant.ui.glass.StudioColors
+import com.jarvis.assistant.ui.glass.StudioUiTheme
 import com.jarvis.assistant.ui.glass.ViewSprings
-import com.jarvis.assistant.ui.premium.PremiumDialog
-import com.jarvis.assistant.ui.premium.PremiumOptionList
 import com.jarvis.assistant.ui.security.AppLockActivity
 import com.jarvis.assistant.util.JarvisFonts
 import com.jarvis.assistant.util.ThemeManager
@@ -29,7 +28,7 @@ import com.jarvis.assistant.util.ThemeManager
 class AppLockSettingsActivity : SettingsScreenActivity() {
 
     private lateinit var lockManager: AppLockManager
-    private lateinit var colors: ChatThemeColors
+    private lateinit var colors: StudioColors
     private lateinit var tvLockState: TextView
     private lateinit var tvBiometricCap: TextView
     private lateinit var tvTimeoutState: TextView
@@ -40,9 +39,9 @@ class AppLockSettingsActivity : SettingsScreenActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         lockManager = AppLockManager.get(this)
-        colors = ChatThemeColors.of(this)
-        val accent = ThemeManager.getThemeAccentColor()
-        val secondary = ThemeManager.getThemeSecondaryColor()
+        colors = StudioUiTheme.colors(this)
+        val accent = colors.accent
+        val secondary = colors.secondary
 
         val root = FrameLayout(this)
         root.addView(GlassBackdropView(this).apply {
@@ -73,7 +72,7 @@ class AppLockSettingsActivity : SettingsScreenActivity() {
         topBar.addView(TextView(this).apply {
             text = "App Lock & Biometrics"
             textSize = 20f
-            typeface = JarvisFonts.display(this@AppLockSettingsActivity)
+            typeface = JarvisFonts.bold
             setTextColor(colors.textPrimary)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         col.addView(topBar)
@@ -82,7 +81,7 @@ class AppLockSettingsActivity : SettingsScreenActivity() {
         val heroCard = cardBox(accent)
         tvLockState = TextView(this).apply {
             textSize = 15.5f
-            typeface = JarvisFonts.display(this@AppLockSettingsActivity)
+            typeface = JarvisFonts.bold
             setTextColor(colors.textPrimary)
         }
         tvBiometricCap = TextView(this).apply {
@@ -195,13 +194,14 @@ class AppLockSettingsActivity : SettingsScreenActivity() {
             setHintTextColor(colors.textSecondary)
             setPadding(dp(16f), dp(14f), dp(16f), dp(14f))
         }
-        PremiumDialog.create(
+        StudioUiTheme.promptView(
             context = this,
+            eyebrow = "APP SECURITY",
             title = "Set JARVIS Fallback PIN / Password",
             message = "Stored as a salted SHA-256 hash inside Android Keystore. Used whenever biometrics fail or are unavailable.",
             customView = input,
-            positiveText = "Save Passcode",
-            negativeText = "Cancel"
+            positiveLabel = "Save Passcode",
+            negativeLabel = "Cancel"
         ) {
             val raw = input.text?.toString().orEmpty().trim()
             if (raw.length < 4) {
@@ -212,21 +212,22 @@ class AppLockSettingsActivity : SettingsScreenActivity() {
                 Toast.makeText(this, "JARVIS PIN/Password saved & App Lock enabled!", Toast.LENGTH_SHORT).show()
                 refreshStatus()
             }
-        }.show()
+        }
     }
 
     private fun pickTimeout() {
-        val opts = listOf(
-            PremiumOptionList.Option("0", "Immediate", "Lock right away when JARVIS leaves screen"),
-            PremiumOptionList.Option("30", "30 seconds", "Relock after 30s in background"),
-            PremiumOptionList.Option("60", "1 minute", "Relock after 1m in background"),
-            PremiumOptionList.Option("300", "5 minutes", "Relock after 5m in background")
+        val values = listOf(0, 30, 60, 300)
+        val labels = listOf(
+            "Immediate (when leaving JARVIS)",
+            "After 30 seconds",
+            "After 1 minute",
+            "After 5 minutes"
         )
-        val view = PremiumOptionList(this, opts, lockManager.lockTimeoutSeconds.toString()).onSelect { chosen ->
-            lockManager.lockTimeoutSeconds = chosen.id.toIntOrNull() ?: 0
+        val sel = values.indexOf(lockManager.lockTimeoutSeconds).coerceAtLeast(0)
+        StudioUiTheme.choice(this, "AUTO-LOCK", "Relock Timeout", labels, sel) { idx ->
+            lockManager.lockTimeoutSeconds = values[idx]
             refreshStatus()
-        }.view
-        PremiumDialog.create(this, "Select Relock Timeout", customView = view, negativeText = "Close").show()
+        }
     }
 
     private fun cardBox(borderColor: Int): LinearLayout = LinearLayout(this).apply {
@@ -256,7 +257,7 @@ class AppLockSettingsActivity : SettingsScreenActivity() {
             textSize = 13f
             gravity = Gravity.CENTER
             minHeight = dp(48f)
-            typeface = JarvisFonts.display(this@AppLockSettingsActivity)
+            typeface = JarvisFonts.bold
             setTextColor(textColor)
             background = ThemeManager.createDynamicCardDrawable(
                 ColorUtils.setAlphaComponent(textColor, 95), fillColor, 14f, 1f, this@AppLockSettingsActivity

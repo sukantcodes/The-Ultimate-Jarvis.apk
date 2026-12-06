@@ -28,7 +28,7 @@ class ExecutionAndPromptReliabilityTest {
         // Mutating workspace advances epoch and invalidates prior read cache
         val writeArgs = JsonParser.parseString("""{"path":"src/index.html","content":"<html/>"}""").asJsonObject
         val w = ledger.beforeExecute("write_file", writeArgs) as PreExecutionDecision.Execute
-        ledger.recordOutcome(w.opKey, "write_file", "src/index.html", ToolResult.Ok("wrote", listOf(ToolArtifact("src/index.html", 7))))
+        ledger.recordOutcome(w.opKey, "write_file", "src/index.html", ToolResult.Ok("wrote", listOf(ToolArtifact("src/index.html", "index.html", "text/html"))))
 
         val third = ledger.beforeExecute("read_file", a1)
         assertTrue(third is PreExecutionDecision.Execute)

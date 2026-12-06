@@ -23,8 +23,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import com.jarvis.assistant.security.AppLockManager
 import com.jarvis.assistant.security.BiometricCapability
-import com.jarvis.assistant.ui.chat.ChatThemeColors
 import com.jarvis.assistant.ui.glass.GlassBackdropView
+import com.jarvis.assistant.ui.glass.StudioUiTheme
 import com.jarvis.assistant.ui.glass.ViewSprings
 import com.jarvis.assistant.util.JarvisFonts
 import com.jarvis.assistant.util.ThemeManager
@@ -62,9 +62,9 @@ class AppLockActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         lockManager = AppLockManager.get(this)
-        val colors = ChatThemeColors.of(this)
-        val accent = ThemeManager.getThemeAccentColor()
-        val secondary = ThemeManager.getThemeSecondaryColor()
+        val colors = StudioUiTheme.colors(this)
+        val accent = colors.accent
+        val secondary = colors.secondary
 
         // Pressing system Back minimizes the app instead of bypassing the lock gate
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -110,7 +110,7 @@ class AppLockActivity : AppCompatActivity() {
             text = "J.A.R.V.I.S. Locked"
             textSize = 22f
             gravity = Gravity.CENTER
-            typeface = JarvisFonts.display(this@AppLockActivity)
+            typeface = JarvisFonts.bold
             setTextColor(colors.textPrimary)
             setPadding(0, dp(14f), 0, dp(4f))
         })
@@ -154,7 +154,7 @@ class AppLockActivity : AppCompatActivity() {
             textSize = 14.5f
             gravity = Gravity.CENTER
             minHeight = dp(50f)
-            typeface = JarvisFonts.display(this@AppLockActivity)
+            typeface = JarvisFonts.bold
             setTextColor(colors.textPrimary)
             background = ThemeManager.createDynamicBadgeDrawable(
                 ColorUtils.setAlphaComponent(accent, 210),
@@ -173,7 +173,7 @@ class AppLockActivity : AppCompatActivity() {
             textSize = 13.5f
             gravity = Gravity.CENTER
             minHeight = dp(48f)
-            typeface = JarvisFonts.body(this@AppLockActivity)
+            typeface = JarvisFonts.medium
             setTextColor(accent)
             background = ThemeManager.createDynamicCardDrawable(
                 ColorUtils.setAlphaComponent(accent, 90),

@@ -29,12 +29,12 @@ import androidx.recyclerview.widget.PagerSnapHelper
 import androidx.recyclerview.widget.RecyclerView
 import com.jarvis.assistant.JarvisApp
 import com.jarvis.assistant.gmail.SkillHubStorage
-import com.jarvis.assistant.ui.chat.ChatThemeColors
 import com.jarvis.assistant.ui.chat.DocumentAnalysisClient
 import com.jarvis.assistant.ui.chat.ZoomImageView
 import com.jarvis.assistant.ui.glass.GlassBackdropView
+import com.jarvis.assistant.ui.glass.StudioColors
+import com.jarvis.assistant.ui.glass.StudioUiTheme
 import com.jarvis.assistant.ui.glass.ViewSprings
-import com.jarvis.assistant.ui.premium.PremiumDialog
 import com.jarvis.assistant.util.JarvisFonts
 import com.jarvis.assistant.util.ThemeManager
 import kotlinx.coroutines.Dispatchers
@@ -56,7 +56,7 @@ class GalleryViewerActivity : AppCompatActivity() {
     private lateinit var tvSub: TextView
     private lateinit var btnFavorite: TextView
     private lateinit var btnSlideshow: TextView
-    private lateinit var colors: ChatThemeColors
+    private lateinit var colors: StudioColors
     private val prefs by lazy { getSharedPreferences("jarvis_gallery", MODE_PRIVATE) }
     private val handler = Handler(Looper.getMainLooper())
     private var slideshowRunning = false
@@ -93,9 +93,9 @@ class GalleryViewerActivity : AppCompatActivity() {
         ThemeManager.applyTheme(this)
         super.onCreate(savedInstanceState)
 
-        colors = ChatThemeColors.of(this)
-        val accent = ThemeManager.getThemeAccentColor()
-        val secondary = ThemeManager.getThemeSecondaryColor()
+        colors = StudioUiTheme.colors(this)
+        val accent = colors.accent
+        val secondary = colors.secondary
 
         val uris = intent.getStringArrayListExtra(EXTRA_URIS).orEmpty()
         val names = intent.getStringArrayListExtra(EXTRA_NAMES).orEmpty()
@@ -165,7 +165,7 @@ class GalleryViewerActivity : AppCompatActivity() {
         val textCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         tvTitle = TextView(this).apply {
             textSize = 14f
-            typeface = JarvisFonts.display(this@GalleryViewerActivity)
+            typeface = JarvisFonts.bold
             setTextColor(colors.textPrimary)
             maxLines = 1
         }
@@ -259,7 +259,7 @@ class GalleryViewerActivity : AppCompatActivity() {
                 }
             }
         }
-        PremiumDialog.create(this, "Media Info & EXIF", message = sb.toString().trim(), positiveText = "Close").show()
+        StudioUiTheme.info(this, "EXIF & DETAILS", "Media Info & EXIF", sb.toString().trim())
     }
 
     private fun analyzeWithGemini() {
@@ -269,32 +269,30 @@ class GalleryViewerActivity : AppCompatActivity() {
             Toast.makeText(this, "Configure a Gemini API key in Settings -> API Hub to analyze individual items.", Toast.LENGTH_LONG).show()
             return
         }
-        PremiumDialog.confirm(
+        StudioUiTheme.confirm(
             this,
+            "AI VISION",
             "Analyze Selected Media?",
             "Send ONLY '${item.displayName}' to Gemini Vision for description & insights?",
             "Analyze",
-            "Cancel",
-            isDestructive = false
-        ) { ok ->
-            if (ok) {
-                Toast.makeText(this, "Analyzing ${item.displayName}…", Toast.LENGTH_SHORT).show()
-                lifecycleScope.launch {
-                    val result = runCatching {
-                        val doc = DocumentAnalysisClient.SelectedDocument(
-                            item.uri,
-                            item.displayName,
-                            item.mimeType ?: if (item.type == GalleryMediaType.VIDEO) "video/mp4" else "image/jpeg"
-                        )
-                        DocumentAnalysisClient.analyze(
-                            this@GalleryViewerActivity,
-                            doc,
-                            "Describe this media clearly, highlight key objects, text (if any), and suggested organization category.",
-                            apiKey
-                        )
-                    }.getOrElse { "Analysis failed: ${it.message}" }
-                    PremiumDialog.create(this@GalleryViewerActivity, "JARVIS Media Analysis", message = result, positiveText = "Close").show()
-                }
+            destructive = false
+        ) {
+            Toast.makeText(this, "Analyzing ${item.displayName}…", Toast.LENGTH_SHORT).show()
+            lifecycleScope.launch {
+                val result = runCatching {
+                    val doc = DocumentAnalysisClient.SelectedDocument(
+                        item.uri,
+                        item.displayName,
+                        item.mimeType ?: if (item.type == GalleryMediaType.VIDEO) "video/mp4" else "image/jpeg"
+                    )
+                    DocumentAnalysisClient.analyze(
+                        this@GalleryViewerActivity,
+                        doc,
+                        "Describe this media clearly, highlight key objects, text (if any), and suggested organization category.",
+                        apiKey
+                    )
+                }.getOrElse { "Analysis failed: ${it.message}" }
+                StudioUiTheme.info(this@GalleryViewerActivity, "AI ANALYSIS", "JARVIS Media Analysis", result)
             }
         }
     }
@@ -334,23 +332,21 @@ class GalleryViewerActivity : AppCompatActivity() {
     }
 
     private fun fallbackDeleteDialog(item: GalleryMediaItem) {
-        PremiumDialog.confirm(
+        StudioUiTheme.confirm(
             this,
+            "GALLERY DELETE",
             "Delete Media?",
             "Remove '${item.displayName}' permanently from device storage?",
             "Delete",
-            "Cancel",
-            isDestructive = true
-        ) { ok ->
-            if (ok) {
-                val deleted = runCatching { contentResolver.delete(item.uri, null, null) > 0 }.getOrDefault(false)
-                if (deleted) {
-                    items.removeAt(currentIndex)
-                    pager.adapter?.notifyItemRemoved(currentIndex)
-                    if (items.isEmpty()) finish() else updateHeaderFor(currentIndex.coerceAtMost(items.lastIndex))
-                } else {
-                    Toast.makeText(this, "Android restricted delete without MediaStore permission.", Toast.LENGTH_SHORT).show()
-                }
+            destructive = true
+        ) {
+            val deleted = runCatching { contentResolver.delete(item.uri, null, null) > 0 }.getOrDefault(false)
+            if (deleted) {
+                items.removeAt(currentIndex)
+                pager.adapter?.notifyItemRemoved(currentIndex)
+                if (items.isEmpty()) finish() else updateHeaderFor(currentIndex.coerceAtMost(items.lastIndex))
+            } else {
+                Toast.makeText(this, "Android restricted delete without MediaStore permission.", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -416,7 +412,7 @@ class GalleryViewerActivity : AppCompatActivity() {
         gravity = Gravity.CENTER
         minHeight = dp(48f)
         setTextColor(tint)
-        typeface = JarvisFonts.body(this@GalleryViewerActivity)
+        typeface = JarvisFonts.medium
         setOnClickListener { ViewSprings.pop(it, 1f, 0.92f); onClick() }
     }
 

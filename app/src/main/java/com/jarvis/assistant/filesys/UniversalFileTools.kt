@@ -13,9 +13,11 @@ import com.jarvis.assistant.tools.ToolContext
 import com.jarvis.assistant.tools.ToolParam
 import com.jarvis.assistant.tools.ToolResult
 import com.jarvis.assistant.tools.ToolSpec
-import com.jarvis.assistant.tools.str
 import com.jarvis.assistant.ui.files.UniversalFilesActivity
 import java.io.File
+
+private fun JsonObject.str(name: String): String? =
+    get(name)?.takeIf { it.isJsonPrimitive }?.asString?.trim()?.takeIf { it.isNotEmpty() }
 
 /**
  * AI Tool Suite for JARVIS Universal File Access & Intelligent Organizer (`universal_files`).
@@ -44,7 +46,7 @@ class UniversalFileTools(private val appContext: Context) {
                 ToolParam("largest_first", type = "boolean", description = "Sort matching results by file size descending."),
                 ToolParam("refresh", type = "boolean", description = "Rescan storage before searching (default false unless index empty).")
             ),
-            risk = Risk.READ_ONLY,
+            risk = Risk.READ,
             group = "universal_files"
         )
 
@@ -92,7 +94,7 @@ class UniversalFileTools(private val appContext: Context) {
             params = listOf(
                 ToolParam("category", description = "Optional filter: PHOTO, SCREENSHOT, PDF, APK, VIDEO, DOCUMENT.")
             ),
-            risk = Risk.READ_ONLY,
+            risk = Risk.READ,
             group = "universal_files"
         )
 
@@ -124,7 +126,7 @@ class UniversalFileTools(private val appContext: Context) {
             name = "uf_storage_analysis",
             description = "Analyze storage usage across Photos, Screenshots, Videos, Documents, PDFs, APKs, Archives, Audio, and surface the largest files and reclaimable duplicates.",
             params = listOf(ToolParam("refresh", type = "boolean", description = "Re-index storage before analyzing (default true).")),
-            risk = Risk.READ_ONLY,
+            risk = Risk.READ,
             group = "universal_files"
         )
 
@@ -158,7 +160,7 @@ class UniversalFileTools(private val appContext: Context) {
             params = listOf(
                 ToolParam("preset", required = true, description = "One of: ORGANIZE_DOWNLOADS, SORT_VIDEOS_BY_DATE, SEPARATE_SCREENSHOTS")
             ),
-            risk = Risk.READ_ONLY,
+            risk = Risk.READ,
             group = "universal_files"
         )
 
@@ -192,7 +194,7 @@ class UniversalFileTools(private val appContext: Context) {
             params = listOf(
                 ToolParam("preset", required = true, description = "One of: ORGANIZE_DOWNLOADS, SORT_VIDEOS_BY_DATE, SEPARATE_SCREENSHOTS")
             ),
-            risk = Risk.WRITE_WORKSPACE,
+            risk = Risk.WRITE,
             group = "universal_files"
         )
 
@@ -210,7 +212,7 @@ class UniversalFileTools(private val appContext: Context) {
                     tool = "uf_apply_organize",
                     group = "universal_files",
                     summary = "Move & organize ${plan.items.size} file(s) using '${plan.title}'. Sample: ${plan.items.first().entry.name} -> ${plan.items.first().destinationPath}",
-                    risk = Risk.WRITE_WORKSPACE,
+                    risk = Risk.WRITE,
                     destructive = true,
                     source = "UniversalFileManager"
                 )
@@ -237,7 +239,7 @@ class UniversalFileTools(private val appContext: Context) {
                 ToolParam("recipient", description = "Optional friend/contact name to verify against Contacts."),
                 ToolParam("whatsapp_variant", description = "Optional package: 'com.whatsapp' (default) or 'com.whatsapp.w4b' (Business).")
             ),
-            risk = Risk.EXTERNAL_COMMS,
+            risk = Risk.DESTRUCTIVE,
             group = "universal_files"
         )
 
@@ -266,7 +268,7 @@ class UniversalFileTools(private val appContext: Context) {
                     tool = "uf_prepare_whatsapp_share",
                     group = "universal_files",
                     summary = "Confirm sharing private file on WhatsApp:\nFile: ${chosen.name} (${UniversalFileManager.formatBytes(chosen.sizeBytes)})\nPath: ${chosen.path.ifBlank { chosen.uriString }}\n$contactLine",
-                    risk = Risk.EXTERNAL_COMMS,
+                    risk = Risk.DESTRUCTIVE,
                     destructive = true,
                     source = "WhatsAppFileShare"
                 )
@@ -283,7 +285,7 @@ class UniversalFileTools(private val appContext: Context) {
             val launched = runCatching { appContext.startActivity(chooser); true }.getOrDefault(false)
             val fileObj = File(chosen.path)
             val artifacts = if (fileObj.isFile && chosen.path.startsWith(ctx.workspace.root.absolutePath)) {
-                listOf(ToolArtifact(ctx.workspace.rel(fileObj), fileObj.length(), chosen.name))
+                listOf(ToolArtifact(ctx.workspace.relative(fileObj), fileObj.name, chosen.mimeType.ifBlank { "*/*" }))
             } else emptyList()
 
             return if (launched) {
@@ -302,7 +304,7 @@ class UniversalFileTools(private val appContext: Context) {
             name = "uf_open_hub",
             description = "Open JARVIS's Universal Files & Intelligent Organizer interactive screen.",
             params = listOf(ToolParam("query", description = "Optional prefilled search filter.")),
-            risk = Risk.READ_ONLY,
+            risk = Risk.READ,
             group = "universal_files"
         )
 

@@ -9,10 +9,12 @@ import com.jarvis.assistant.tools.ToolContext
 import com.jarvis.assistant.tools.ToolParam
 import com.jarvis.assistant.tools.ToolResult
 import com.jarvis.assistant.tools.ToolSpec
-import com.jarvis.assistant.tools.str
 import com.jarvis.assistant.ui.presentation.PresentationStudioActivity
 import java.io.File
 import java.util.Locale
+
+private fun JsonObject.str(name: String): String? =
+    get(name)?.takeIf { it.isJsonPrimitive }?.asString?.trim()?.takeIf { it.isNotEmpty() }
 
 /**
  * JARVIS AI Presentation Studio tools (`presentation` tool group).
@@ -43,7 +45,7 @@ class PresentationTools(private val appContext: Context) {
                 ToolParam("export_pdf", type = "boolean", description = "Also export a multi-page PDF alongside PPTX (default true)."),
                 ToolParam("open_studio", type = "boolean", description = "Open interactive Presentation Studio screen (default true).")
             ),
-            risk = Risk.WRITE_WORKSPACE,
+            risk = Risk.WRITE,
             group = "presentation"
         )
 
@@ -71,13 +73,13 @@ class PresentationTools(private val appContext: Context) {
             val pptxReport = PresentationPptxExporter.exportToFile(deck, pptxFile)
 
             val artifacts = mutableListOf(
-                ToolArtifact(ctx.workspace.rel(pptxFile), pptxFile.length(), "${deck.title} (.pptx)")
+                ToolArtifact(ctx.workspace.relative(pptxFile), pptxFile.name, MIME_PPTX)
             )
 
             if (exportPdf) {
                 val pdfFile = File(outDir, "$slug.pdf")
                 PresentationPdfExporter.exportToFile(deck, pdfFile)
-                artifacts += ToolArtifact(ctx.workspace.rel(pdfFile), pdfFile.length(), "${deck.title} (.pdf)")
+                artifacts += ToolArtifact(ctx.workspace.relative(pdfFile), pdfFile.name, MIME_PDF)
             }
 
             if (openStudio) {
@@ -87,7 +89,7 @@ class PresentationTools(private val appContext: Context) {
             val summary = buildString {
                 appendLine("Presentation Created: '${deck.title}' (ID: ${deck.id})")
                 appendLine("Preset: ${deck.preset.displayName} | Slides: ${deck.slides.size}")
-                appendLine("Editable PPTX Export: ${ctx.workspace.rel(pptxFile)} (${pptxReport.nativeChartCount} native charts, ${pptxReport.nativeTableCount} tables, ${pptxReport.speakerNotesCount} speaker note slides)")
+                appendLine("Editable PPTX Export: ${ctx.workspace.relative(pptxFile)} (${pptxReport.nativeChartCount} native charts, ${pptxReport.nativeTableCount} tables, ${pptxReport.speakerNotesCount} speaker note slides)")
                 pptxReport.compatibilityNotes.forEach { appendLine("- $it") }
             }.trim()
             return ToolResult.Ok(summary, artifacts)
@@ -102,7 +104,7 @@ class PresentationTools(private val appContext: Context) {
                 ToolParam("deck_id", description = "Optional saved deck ID to resume."),
                 ToolParam("topic", description = "Optional topic to auto-create if no deck_id specified.")
             ),
-            risk = Risk.READ_ONLY,
+            risk = Risk.READ,
             group = "presentation"
         )
 
@@ -130,7 +132,7 @@ class PresentationTools(private val appContext: Context) {
                 ToolParam("deck_id", required = true, description = "Deck ID to export."),
                 ToolParam("format", description = "pptx (default), pdf, or both.")
             ),
-            risk = Risk.WRITE_WORKSPACE,
+            risk = Risk.WRITE,
             group = "presentation"
         )
 
@@ -147,18 +149,23 @@ class PresentationTools(private val appContext: Context) {
             if (fmt == "pptx" || fmt == "both") {
                 val f = File(outDir, "${deck.id}.pptx")
                 val rpt = PresentationPptxExporter.exportToFile(deck, f)
-                artifacts += ToolArtifact(ctx.workspace.rel(f), f.length(), "${deck.title} (.pptx)")
+                artifacts += ToolArtifact(ctx.workspace.relative(f), f.name, MIME_PPTX)
                 notes += rpt.compatibilityNotes
             }
             if (fmt == "pdf" || fmt == "both") {
                 val f = File(outDir, "${deck.id}.pdf")
                 PresentationPdfExporter.exportToFile(deck, f)
-                artifacts += ToolArtifact(ctx.workspace.rel(f), f.length(), "${deck.title} (.pdf)")
+                artifacts += ToolArtifact(ctx.workspace.relative(f), f.name, MIME_PDF)
             }
             return ToolResult.Ok(
-                "Exported '${deck.title}' (${artifacts.joinToString { it.label }}).\n" + notes.joinToString("\n"),
+                "Exported '${deck.title}' (${artifacts.joinToString { it.name }}).\n" + notes.joinToString("\n"),
                 artifacts
             )
         }
+    }
+
+    companion object {
+        private const val MIME_PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        private const val MIME_PDF = "application/pdf"
     }
 }

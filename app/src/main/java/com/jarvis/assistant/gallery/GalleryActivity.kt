@@ -10,6 +10,7 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
+import android.util.Size
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -28,11 +29,10 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.jarvis.assistant.JarvisApp
-import com.jarvis.assistant.ui.chat.ChatThemeColors
 import com.jarvis.assistant.ui.glass.GlassBackdropView
+import com.jarvis.assistant.ui.glass.StudioColors
+import com.jarvis.assistant.ui.glass.StudioUiTheme
 import com.jarvis.assistant.ui.glass.ViewSprings
-import com.jarvis.assistant.ui.premium.PremiumDialog
-import com.jarvis.assistant.ui.premium.PremiumOptionList
 import com.jarvis.assistant.util.JarvisFonts
 import com.jarvis.assistant.util.ThemeManager
 import kotlinx.coroutines.Dispatchers
@@ -47,7 +47,7 @@ import kotlinx.coroutines.withContext
  */
 class GalleryActivity : AppCompatActivity() {
 
-    private lateinit var colors: ChatThemeColors
+    private lateinit var colors: StudioColors
     private lateinit var thumbnailLoader: GalleryThumbnailLoader
     private var mediaObserver: GalleryMediaObserver? = null
 
@@ -101,9 +101,9 @@ class GalleryActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         thumbnailLoader = GalleryThumbnailLoader(contentResolver)
-        colors = ChatThemeColors.of(this)
-        val accent = ThemeManager.getThemeAccentColor()
-        val secondary = ThemeManager.getThemeSecondaryColor()
+        colors = StudioUiTheme.colors(this)
+        val accent = colors.accent
+        val secondary = colors.secondary
 
         val root = FrameLayout(this)
         root.addView(GlassBackdropView(this).apply {
@@ -133,7 +133,7 @@ class GalleryActivity : AppCompatActivity() {
         val tvHeader = TextView(this).apply {
             text = "JARVIS Gallery"
             textSize = 20f
-            typeface = JarvisFonts.display(this@GalleryActivity)
+            typeface = JarvisFonts.bold
             setTextColor(colors.textPrimary)
         }
         val btnSimilar = pill("≈ Similar", secondary, colors.cardBg) { findSimilarMedia() }
@@ -220,7 +220,7 @@ class GalleryActivity : AppCompatActivity() {
             addView(TextView(this@GalleryActivity).apply {
                 text = "Connect Your Device Media"
                 textSize = 16f
-                typeface = JarvisFonts.display(this@GalleryActivity)
+                typeface = JarvisFonts.bold
                 setTextColor(colors.textPrimary)
             })
             addView(TextView(this@GalleryActivity).apply {
@@ -291,12 +291,12 @@ class GalleryActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         if (GalleryPermissionManager.hasAnyMediaAccess(this) && mediaObserver == null) {
-            mediaObserver = GalleryMediaObserver.register(contentResolver) { reloadMedia() }
+            mediaObserver = GalleryMediaObserver(contentResolver) { reloadMedia() }.also { it.register() }
         }
     }
 
     override fun onStop() {
-        mediaObserver?.unregister(contentResolver)
+        mediaObserver?.unregister()
         mediaObserver = null
         super.onStop()
     }
@@ -425,55 +425,52 @@ class GalleryActivity : AppCompatActivity() {
                     appendLine("${idx + 1}. ${g.items.first().displayName} (${g.items.size} similar shots · ~$kb KB reclaimable)")
                 }
             }.trim()
-            PremiumDialog.confirm(
+            StudioUiTheme.confirm(
                 this@GalleryActivity,
+                "GALLERY",
                 "Similar & Duplicate Photos",
                 msg,
                 "Select Redundant Copies",
-                "Close",
-                isDestructive = false
-            ) { selectExtras ->
-                if (selectExtras) {
-                    selectionMode = true
-                    selectedItems.clear()
-                    groups.forEach { grp ->
-                        grp.items.drop(1).forEach { extra -> selectedItems[extra.uri.toString()] = extra }
-                    }
-                    updateSelectionUi()
-                    adapter.notifyDataSetChanged()
+                destructive = false
+            ) {
+                selectionMode = true
+                selectedItems.clear()
+                groups.forEach { grp ->
+                    grp.items.drop(1).forEach { extra -> selectedItems[extra.uri.toString()] = extra }
                 }
+                updateSelectionUi()
+                adapter.notifyDataSetChanged()
             }
         }
     }
 
     private fun openFilterSheet() {
-        val options = listOf(
-            PremiumOptionList.Option("type_all", "Media: All Types", "Photos and Videos"),
-            PremiumOptionList.Option("type_img", "Media: Photos Only", "Images, Screenshots, Memes"),
-            PremiumOptionList.Option("type_vid", "Media: Videos Only", "Clips & Recordings"),
-            PremiumOptionList.Option("sort_newest", "Sort: Newest First", "Most recently captured/added"),
-            PremiumOptionList.Option("sort_largest", "Sort: Largest Files First", "Find storage-heavy media"),
-            PremiumOptionList.Option("sort_name", "Sort: Name (A-Z)", "Alphabetical"),
-            PremiumOptionList.Option("bg_refresh", "Background Gallery Refresh: ${if (backgroundRefreshEnabled) "ON" else "OFF"}", "Periodic local index sync"),
-            PremiumOptionList.Option("reset", "Reset All Filters", "Show entire accessible gallery")
+        val labels = listOf(
+            "Media: All Types (Photos & Videos)",
+            "Media: Photos Only",
+            "Media: Videos Only",
+            "Sort: Newest First",
+            "Sort: Largest Files First",
+            "Sort: Name (A-Z)",
+            "Background Refresh: ${if (backgroundRefreshEnabled) "ON (tap to disable)" else "OFF (tap to enable)"}",
+            "Reset All Filters"
         )
-        val view = PremiumOptionList(this, options, null).onSelect { chosen ->
-            when (chosen.id) {
-                "type_all" -> selectedType = null
-                "type_img" -> selectedType = GalleryMediaType.IMAGE
-                "type_vid" -> selectedType = GalleryMediaType.VIDEO
-                "sort_newest" -> sortOrder = GallerySortOrder.NEWEST
-                "sort_largest" -> sortOrder = GallerySortOrder.LARGEST
-                "sort_name" -> sortOrder = GallerySortOrder.NAME
-                "bg_refresh" -> GalleryRefreshScheduler.setEnabled(this, !backgroundRefreshEnabled)
-                "reset" -> {
+        StudioUiTheme.choice(this, "GALLERY FILTERS", "Filter & Sort Media", labels) { which ->
+            when (which) {
+                0 -> selectedType = null
+                1 -> selectedType = GalleryMediaType.IMAGE
+                2 -> selectedType = GalleryMediaType.VIDEO
+                3 -> sortOrder = GallerySortOrder.NEWEST
+                4 -> sortOrder = GallerySortOrder.LARGEST
+                5 -> sortOrder = GallerySortOrder.NAME
+                6 -> GalleryRefreshScheduler.setEnabled(this, !backgroundRefreshEnabled)
+                7 -> {
                     selectedType = null; selectedAlbum = null; dateWindowDays = null
                     favoritesOnly = false; sizeFilter = GallerySizeFilter.ALL; formatFilter = GalleryFormatFilter.ALL
                 }
             }
             applyFiltersAndRender()
-        }.view
-        PremiumDialog.create(this, "Gallery Filters & Sort", customView = view, negativeText = "Close").show()
+        }
     }
 
     private fun sendSelectedToChatBox() {
@@ -496,22 +493,20 @@ class GalleryActivity : AppCompatActivity() {
                 deleteRequestLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
             }.onFailure { Toast.makeText(this, "System delete request failed", Toast.LENGTH_SHORT).show() }
         } else {
-            PremiumDialog.confirm(
+            StudioUiTheme.confirm(
                 this,
+                "GALLERY DELETE",
                 "Delete ${uris.size} Media Item(s)?",
                 "This permanently deletes the selected photos/videos from your device.",
                 "Delete",
-                "Cancel",
-                isDestructive = true
-            ) { ok ->
-                if (ok) {
-                    var count = 0
-                    uris.forEach { if (runCatching { contentResolver.delete(it, null, null) > 0 }.getOrDefault(false)) count++ }
-                    Toast.makeText(this, "Deleted $count item(s)", Toast.LENGTH_SHORT).show()
-                    selectedItems.clear()
-                    selectionMode = false
-                    reloadMedia()
-                }
+                destructive = true
+            ) {
+                var count = 0
+                uris.forEach { if (runCatching { contentResolver.delete(it, null, null) > 0 }.getOrDefault(false)) count++ }
+                Toast.makeText(this, "Deleted $count item(s)", Toast.LENGTH_SHORT).show()
+                selectedItems.clear()
+                selectionMode = false
+                reloadMedia()
             }
         }
     }
@@ -620,7 +615,7 @@ class GalleryActivity : AppCompatActivity() {
             minHeight = dp(48f)
             setPadding(dp(11f), dp(4f), dp(11f), dp(4f))
             setTextColor(strokeColor)
-            typeface = JarvisFonts.body(this@GalleryActivity)
+            typeface = JarvisFonts.medium
             background = ThemeManager.createDynamicCardDrawable(
                 ColorUtils.setAlphaComponent(strokeColor, 90), fillColor, 14f, 1f, this@GalleryActivity
             )

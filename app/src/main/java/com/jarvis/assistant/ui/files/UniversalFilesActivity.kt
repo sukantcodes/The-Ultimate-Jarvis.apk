@@ -30,11 +30,10 @@ import com.jarvis.assistant.filesys.IndexedFileEntry
 import com.jarvis.assistant.filesys.OrganizePreset
 import com.jarvis.assistant.filesys.SearchQuerySpec
 import com.jarvis.assistant.filesys.UniversalFileManager
-import com.jarvis.assistant.ui.chat.ChatThemeColors
 import com.jarvis.assistant.ui.glass.GlassBackdropView
+import com.jarvis.assistant.ui.glass.StudioColors
+import com.jarvis.assistant.ui.glass.StudioUiTheme
 import com.jarvis.assistant.ui.glass.ViewSprings
-import com.jarvis.assistant.ui.premium.PremiumDialog
-import com.jarvis.assistant.ui.premium.PremiumOptionList
 import com.jarvis.assistant.util.JarvisFonts
 import com.jarvis.assistant.util.ThemeManager
 import kotlinx.coroutines.launch
@@ -55,7 +54,7 @@ class UniversalFilesActivity : AppCompatActivity() {
     private lateinit var etSearch: EditText
     private lateinit var tvPermissionStatus: TextView
     private lateinit var contentContainer: LinearLayout
-    private lateinit var colors: ChatThemeColors
+    private lateinit var colors: StudioColors
 
     private var activeTab = 0 // 0=Browse, 1=Storage, 2=Duplicates, 3=Organize, 4=History
     private var selectedCategory: FileCategory? = null
@@ -76,9 +75,9 @@ class UniversalFilesActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         manager = UniversalFileManager.get(this)
-        colors = ChatThemeColors.of(this)
-        val accent = ThemeManager.getThemeAccentColor()
-        val secondary = ThemeManager.getThemeSecondaryColor()
+        colors = StudioUiTheme.colors(this)
+        val accent = colors.accent
+        val secondary = colors.secondary
 
         val root = FrameLayout(this)
         root.addView(
@@ -110,7 +109,7 @@ class UniversalFilesActivity : AppCompatActivity() {
         val title = TextView(this).apply {
             text = "Universal File Access"
             textSize = 19f
-            typeface = JarvisFonts.display(this@UniversalFilesActivity)
+            typeface = JarvisFonts.bold
             setTextColor(colors.textPrimary)
         }
         val btnSaf = chip("Add SD / USB", secondary, colors.cardBg) { safTreePicker.launch(null) }
@@ -317,7 +316,7 @@ class UniversalFilesActivity : AppCompatActivity() {
                 card.addView(TextView(this@UniversalFilesActivity).apply {
                     text = "${grp.entries.first().name} · ${grp.entries.size} copies (${UniversalFileManager.formatBytes(grp.reclaimableBytes)} reclaimable)"
                     setTextColor(colors.textPrimary)
-                    typeface = JarvisFonts.display(this@UniversalFilesActivity)
+                    typeface = JarvisFonts.bold
                     textSize = 13.5f
                 })
                 grp.entries.forEach { copy ->
@@ -330,20 +329,18 @@ class UniversalFilesActivity : AppCompatActivity() {
                 }
                 val btnClean = chip("Remove Redundant Copies (${grp.entries.size - 1})", accent, colors.bg) {
                     val extras = grp.entries.drop(1)
-                    PremiumDialog.confirm(
+                    StudioUiTheme.confirm(
                         this@UniversalFilesActivity,
+                        "DUPLICATE CLEANUP",
                         "Confirm Duplicate Deletion",
                         "Delete ${extras.size} older duplicate copy(s) of '${grp.entries.first().name}' and keep newest?\nThis permanently removes those copies.",
                         "Delete Copies",
-                        "Cancel",
-                        isDestructive = true
-                    ) { ok ->
-                        if (ok) {
-                            lifecycleScope.launch {
-                                val res = manager.deleteEntries(extras)
-                                Toast.makeText(this@UniversalFilesActivity, "Deleted ${res.succeeded}, failed ${res.failed}", Toast.LENGTH_SHORT).show()
-                                showDuplicates()
-                            }
+                        destructive = true
+                    ) {
+                        lifecycleScope.launch {
+                            val res = manager.deleteEntries(extras)
+                            Toast.makeText(this@UniversalFilesActivity, "Deleted ${res.succeeded}, failed ${res.failed}", Toast.LENGTH_SHORT).show()
+                            showDuplicates()
                         }
                     }
                 }
@@ -372,7 +369,7 @@ class UniversalFilesActivity : AppCompatActivity() {
             card.addView(TextView(this).apply {
                 text = preset.label
                 setTextColor(colors.textPrimary)
-                typeface = JarvisFonts.display(this@UniversalFilesActivity)
+                typeface = JarvisFonts.bold
                 textSize = 14.5f
             })
             val preview = manager.previewOrganize(preset)
@@ -387,20 +384,18 @@ class UniversalFilesActivity : AppCompatActivity() {
                 card.addView(
                     chip("Preview & Apply (${preview.items.size})", ThemeManager.getThemeSuccessColor(), colors.bg) {
                         val sample = preview.items.take(6).joinToString("\n") { "• ${it.entry.name} -> ${File(it.destinationPath).parentFile?.name}" }
-                        PremiumDialog.confirm(
+                        StudioUiTheme.confirm(
                             this@UniversalFilesActivity,
+                            "SMART ORGANIZER",
                             "Confirm File Organization",
                             "Apply '${preset.label}' across ${preview.items.size} file(s)?\n\n$sample",
                             "Apply Moves",
-                            "Cancel",
-                            isDestructive = false
-                        ) { ok ->
-                            if (ok) {
-                                lifecycleScope.launch {
-                                    val res = manager.executeOrganizePlan(preview)
-                                    Toast.makeText(this@UniversalFilesActivity, "Moved ${res.succeeded} file(s) (${res.failed} failed)", Toast.LENGTH_SHORT).show()
-                                    showOrganizeTab()
-                                }
+                            destructive = false
+                        ) {
+                            lifecycleScope.launch {
+                                val res = manager.executeOrganizePlan(preview)
+                                Toast.makeText(this@UniversalFilesActivity, "Moved ${res.succeeded} file(s) (${res.failed} failed)", Toast.LENGTH_SHORT).show()
+                                showOrganizeTab()
                             }
                         }
                     },
@@ -446,7 +441,7 @@ class UniversalFilesActivity : AppCompatActivity() {
         meta.addView(TextView(this).apply {
             text = entry.name
             setTextColor(colors.textPrimary)
-            typeface = JarvisFonts.body(this@UniversalFilesActivity)
+            typeface = JarvisFonts.medium
             textSize = 13.5f
             maxLines = 2
         })
@@ -467,15 +462,15 @@ class UniversalFilesActivity : AppCompatActivity() {
 
     private fun openFileActions(entry: IndexedFileEntry) {
         val suggested = FileOrganizerEngine.suggestCleanFilename(entry)
-        val options = listOf(
-            PremiumOptionList.Option("open", "Open File", "Launch compatible viewer for ${entry.name}"),
-            PremiumOptionList.Option("whatsapp", "Send on WhatsApp (Verify Recipient)", "Confirm recipient & attachment before opening WhatsApp"),
-            PremiumOptionList.Option("rename_preview", "Suggested Clean Name", suggested),
-            PremiumOptionList.Option("delete", "Delete File", "Permanently remove (requires confirmation)")
+        val labels = listOf(
+            "Open File",
+            "Send on WhatsApp (Verify Recipient)",
+            "Suggested Clean Name: $suggested",
+            "Delete File"
         )
-        val list = PremiumOptionList(this, options, null).onSelect { chosen ->
-            when (chosen.id) {
-                "open" -> {
+        StudioUiTheme.choice(this, "FILE ACTIONS", entry.name, labels) { idx ->
+            when (idx) {
+                0 -> {
                     val uri = manager.resolveShareableUri(entry)
                     val open = Intent(Intent.ACTION_VIEW).apply {
                         setDataAndType(uri, entry.mimeType.ifBlank { "*/*" })
@@ -484,68 +479,61 @@ class UniversalFilesActivity : AppCompatActivity() {
                     runCatching { startActivity(Intent.createChooser(open, "Open ${entry.name}")) }
                         .onFailure { Toast.makeText(this, "No app available to open this file type", Toast.LENGTH_SHORT).show() }
                 }
-                "whatsapp" -> {
+                1 -> {
                     val prep = manager.prepareWhatsAppShare(entry, "")
-                    PremiumDialog.confirm(
+                    StudioUiTheme.confirm(
                         this,
+                        "WHATSAPP SHARE",
                         "Confirm WhatsApp Attachment",
                         "Verify before sharing:\nFile: ${entry.name} (${UniversalFileManager.formatBytes(entry.sizeBytes)})\nSource: ${entry.folderLabel}\n\nYou will pick & confirm the recipient inside WhatsApp before anything sends.",
                         "Continue to WhatsApp",
-                        "Cancel",
-                        isDestructive = false
-                    ) { ok ->
-                        if (ok) {
-                            val sendIntent = manager.buildWhatsAppAttachmentIntent(prep)
-                            runCatching { startActivity(Intent.createChooser(sendIntent, "Select WhatsApp Recipient")) }
-                        }
+                        destructive = false
+                    ) {
+                        val sendIntent = manager.buildWhatsAppAttachmentIntent(prep)
+                        runCatching { startActivity(Intent.createChooser(sendIntent, "Select WhatsApp Recipient")) }
                     }
                 }
-                "rename_preview" -> {
+                2 -> {
                     val f = File(entry.path)
                     if (f.isFile) {
-                        PremiumDialog.confirm(
+                        StudioUiTheme.confirm(
                             this,
+                            "SMART RENAME",
                             "Rename File?",
                             "Rename:\n${f.name}\n\nTo suggested name:\n$suggested",
                             "Rename",
-                            "Cancel",
-                            isDestructive = false
-                        ) { ok ->
-                            if (ok) {
-                                val target = File(f.parentFile, suggested)
-                                if (!target.exists() && f.renameTo(target)) {
-                                    Toast.makeText(this, "Renamed to $suggested", Toast.LENGTH_SHORT).show()
-                                    reloadAll()
-                                } else {
-                                    Toast.makeText(this, "Rename failed (target exists or read-only)", Toast.LENGTH_SHORT).show()
-                                }
+                            destructive = false
+                        ) {
+                            val target = File(f.parentFile, suggested)
+                            if (!target.exists() && f.renameTo(target)) {
+                                Toast.makeText(this, "Renamed to $suggested", Toast.LENGTH_SHORT).show()
+                                reloadAll()
+                            } else {
+                                Toast.makeText(this, "Rename failed (target exists or read-only)", Toast.LENGTH_SHORT).show()
                             }
                         }
                     } else {
                         Toast.makeText(this, "Suggested name: $suggested", Toast.LENGTH_LONG).show()
                     }
                 }
-                "delete" -> {
-                    PremiumDialog.confirm(
+                3 -> {
+                    StudioUiTheme.confirm(
                         this,
+                        "FILE DELETE",
                         "Delete File?",
                         "Permanently delete '${entry.name}'?\nThis cannot be undone.",
                         "Delete",
-                        "Cancel",
-                        isDestructive = true
-                    ) { ok ->
-                        if (ok) {
-                            lifecycleScope.launch {
-                                val res = manager.deleteEntries(listOf(entry))
-                                Toast.makeText(this@UniversalFilesActivity, if (res.succeeded > 0) "Deleted" else "Delete failed", Toast.LENGTH_SHORT).show()
-                                reloadAll()
-                            }
+                        destructive = true
+                    ) {
+                        lifecycleScope.launch {
+                            val res = manager.deleteEntries(listOf(entry))
+                            Toast.makeText(this@UniversalFilesActivity, if (res.succeeded > 0) "Deleted" else "Delete failed", Toast.LENGTH_SHORT).show()
+                            reloadAll()
                         }
                     }
                 }
             }
-        }.view
-        PremiumDialog.create(this, entry.name, customView = list, negativeText = "Close").show()
+        }
     }
 
     private fun summaryCard(title: String, body: String): View {
@@ -559,7 +547,7 @@ class UniversalFilesActivity : AppCompatActivity() {
         card.addView(TextView(this).apply {
             text = title
             setTextColor(colors.textPrimary)
-            typeface = JarvisFonts.display(this@UniversalFilesActivity)
+            typeface = JarvisFonts.bold
             textSize = 13.5f
         })
         card.addView(TextView(this).apply {
@@ -588,7 +576,7 @@ class UniversalFilesActivity : AppCompatActivity() {
             minHeight = dp(48f)
             setPadding(dp(12f), dp(6f), dp(12f), dp(6f))
             setTextColor(textColor)
-            typeface = JarvisFonts.body(this@UniversalFilesActivity)
+            typeface = JarvisFonts.medium
             background = ThemeManager.createDynamicCardDrawable(
                 ColorUtils.setAlphaComponent(textColor, 85), fillColor, 14f, 1f, this@UniversalFilesActivity
             )

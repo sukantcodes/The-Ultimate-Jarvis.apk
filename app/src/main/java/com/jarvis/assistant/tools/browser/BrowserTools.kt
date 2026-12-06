@@ -13,10 +13,12 @@ import com.jarvis.assistant.tools.ToolContext
 import com.jarvis.assistant.tools.ToolParam
 import com.jarvis.assistant.tools.ToolResult
 import com.jarvis.assistant.tools.ToolSpec
-import com.jarvis.assistant.tools.str
 import com.jarvis.assistant.tools.web.WebException
 import com.jarvis.assistant.ui.browser.ChromiumBrowserActivity
 import java.io.File
+
+private fun JsonObject.str(name: String): String? =
+    get(name)?.takeIf { it.isJsonPrimitive }?.asString?.trim()?.takeIf { it.isNotEmpty() }
 
 /**
  * Tool suite exposing JARVIS's shared [UniversalChromiumEngine] under tool group `"browser"`.
@@ -42,7 +44,7 @@ class BrowserTools(private val appContext: Context) {
                 tool = toolName,
                 group = "browser",
                 summary = "$reason\nURL: $url",
-                risk = Risk.EXTERNAL_COMMS,
+                risk = Risk.DESTRUCTIVE,
                 destructive = true,
                 source = "UniversalChromiumEngine"
             )
@@ -97,8 +99,8 @@ class BrowserTools(private val appContext: Context) {
                         ChromiumBrowserActivity.launch(appContext, report.finalUrl, report.tabId, report.profile)
                     }
                 }
-                val artifacts = listOfNotNull(report.screenshotFile?.takeIf { it.isFile }?.let {
-                    ToolArtifact(ctx.workspace.rel(it), it.length(), "Chromium Screenshot (${viewport.label})")
+                val artifacts = listOfNotNull(report.screenshotFile?.takeIf { it.isFile }?.let { f ->
+                    ToolArtifact(ctx.workspace.relative(f), f.name, "image/png")
                 })
                 ToolResult.Ok(engine.formatInspectionSummary(report), artifacts)
             } catch (e: WebException) {
@@ -216,7 +218,7 @@ class BrowserTools(private val appContext: Context) {
                         tool = "browser_action",
                         group = "browser",
                         summary = "Submit form '$selector' on ${tab.url}",
-                        risk = Risk.EXTERNAL_COMMS,
+                        risk = Risk.DESTRUCTIVE,
                         destructive = true,
                         source = "UniversalChromiumEngine"
                     )
@@ -273,8 +275,8 @@ class BrowserTools(private val appContext: Context) {
                     evalJs = js,
                     screenshotOutDir = outDir
                 )
-                val artifacts = listOfNotNull(report.screenshotFile?.takeIf { it.isFile }?.let {
-                    ToolArtifact(ctx.workspace.rel(it), it.length(), "Post-action Chromium Screenshot")
+                val artifacts = listOfNotNull(report.screenshotFile?.takeIf { it.isFile }?.let { f ->
+                    ToolArtifact(ctx.workspace.relative(f), f.name, "image/png")
                 })
                 ToolResult.Ok(engine.formatInspectionSummary(report, includeDomText = false), artifacts)
             } catch (e: Exception) {
@@ -320,7 +322,7 @@ class BrowserTools(private val appContext: Context) {
                 }
                 ToolResult.Ok(
                     "Captured ${viewport.label} (${viewport.widthPx}x${viewport.heightPx}) screenshot of ${report.finalUrl} -> ${file.name}",
-                    listOf(ToolArtifact(ctx.workspace.rel(file), file.length(), "Chromium ${viewport.label} Screenshot"))
+                    listOf(ToolArtifact(ctx.workspace.relative(file), file.name, "image/png"))
                 )
             } catch (e: Exception) {
                 ToolResult.Error("Screenshot capture failed: ${e.message}")
@@ -336,7 +338,7 @@ class BrowserTools(private val appContext: Context) {
                 ToolParam("switch_to_tab_id", description = "Optional tab ID to make active."),
                 ToolParam("open_ui", type = "boolean", description = "Open visual Chromium Browser Inspector activity.")
             ),
-            risk = Risk.READ_ONLY,
+            risk = Risk.READ,
             group = "browser"
         )
 
@@ -375,7 +377,7 @@ class BrowserTools(private val appContext: Context) {
             name = "browser_close_tab",
             description = "Close a tab in JARVIS's Universal Chromium Engine.",
             params = listOf(ToolParam("tab_id", required = true, description = "Tab ID to close.")),
-            risk = Risk.READ_ONLY,
+            risk = Risk.READ,
             group = "browser"
         )
 

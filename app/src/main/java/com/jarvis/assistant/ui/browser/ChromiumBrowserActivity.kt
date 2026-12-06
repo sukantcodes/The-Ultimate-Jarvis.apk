@@ -34,11 +34,9 @@ import com.jarvis.assistant.tools.browser.BrowserNetworkEvent
 import com.jarvis.assistant.tools.browser.BrowserPolicy
 import com.jarvis.assistant.tools.browser.BrowserViewport
 import com.jarvis.assistant.tools.browser.UniversalChromiumEngine
-import com.jarvis.assistant.ui.chat.ChatThemeColors
 import com.jarvis.assistant.ui.glass.GlassBackdropView
+import com.jarvis.assistant.ui.glass.StudioUiTheme
 import com.jarvis.assistant.ui.glass.ViewSprings
-import com.jarvis.assistant.ui.premium.PremiumDialog
-import com.jarvis.assistant.ui.premium.PremiumOptionList
 import com.jarvis.assistant.util.JarvisFonts
 import com.jarvis.assistant.util.ThemeManager
 import java.io.File
@@ -84,9 +82,9 @@ class ChromiumBrowserActivity : AppCompatActivity() {
             ?: engine.sessionStore.getTab(activeTabId)?.url
             ?: "https://example.com"
 
-        val c = ChatThemeColors.of(this)
-        val accent = ThemeManager.getThemeAccentColor()
-        val secondary = ThemeManager.getThemeSecondaryColor()
+        val c = StudioUiTheme.colors(this)
+        val accent = c.accent
+        val secondary = c.secondary
 
         val root = FrameLayout(this)
         backdrop = GlassBackdropView(this).apply {
@@ -130,9 +128,8 @@ class ChromiumBrowserActivity : AppCompatActivity() {
             hint = "https://..."
             setHintTextColor(c.textSecondary)
             setTextColor(c.textPrimary)
-            textSize = 13f
-            typeface = JarvisFonts.body(this@ChromiumBrowserActivity)
             isSingleLine = true
+            typeface = JarvisFonts.regular
             imeOptions = EditorInfo.IME_ACTION_GO
             background = null
             setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
@@ -348,16 +345,14 @@ class ChromiumBrowserActivity : AppCompatActivity() {
             val checked = BrowserPolicy.validateUrl(candidate, allowLocalPreview = true).toString()
             val sensitive = BrowserPolicy.sensitiveActionReason(checked)
             if (sensitive != null) {
-                PremiumDialog.confirm(
-                    context = this,
-                    title = "Confirm Sensitive Navigation",
-                    message = "$sensitive\n\nTarget: $checked",
-                    positiveText = "Open Page",
-                    negativeText = "Cancel",
-                    isDestructive = true
-                ) { confirmed ->
-                    if (confirmed) webView.loadUrl(checked)
-                }
+                StudioUiTheme.confirm(
+                    this,
+                    "CHROMIUM GUARD",
+                    "Confirm Sensitive Navigation",
+                    "$sensitive\n\nTarget: $checked",
+                    "Open Page",
+                    destructive = true
+                ) { webView.loadUrl(checked) }
                 return
             }
             etUrl.setText(checked)
@@ -379,37 +374,31 @@ class ChromiumBrowserActivity : AppCompatActivity() {
 
     private fun pickProfile() {
         val profiles = engine.sessionStore.listProfiles().map { it.name }.ifEmpty { listOf("default", "dev_preview", "research") }
-        val view = PremiumOptionList(
-            context = this,
-            options = profiles.map { name -> PremiumOptionList.Option(name, "Browser profile '$name'", name) },
-            selectedId = activeProfile
-        ).onSelect { chosen ->
-            activeProfile = chosen.id
+        val sel = profiles.indexOf(activeProfile).coerceAtLeast(0)
+        StudioUiTheme.choice(this, "BROWSER PROFILE", "Select Chromium Profile", profiles, sel) { idx ->
+            activeProfile = profiles[idx]
             applyProfileToWebView()
             Toast.makeText(this, "Switched to profile '$activeProfile'", Toast.LENGTH_SHORT).show()
-        }.view
-        PremiumDialog.create(this, "Chromium Profiles", customView = view, negativeText = "Close").show()
+        }
     }
 
     private fun openTabSwitcher() {
         val tabs = engine.sessionStore.listTabs()
-        val options = tabs.map {
-            PremiumOptionList.Option(it.id, it.title.ifBlank { it.url }.take(34), it.url.take(60))
-        } + PremiumOptionList.Option("__new__", "+ New Tab (example.com)", "Open fresh Chromium tab")
-        val view = PremiumOptionList(this, options, activeTabId).onSelect { opt ->
-            if (opt.id == "__new__") {
+        val labels = tabs.map { "${it.title.ifBlank { it.url }.take(28)} (${it.profile})" } + "+ New Tab (example.com)"
+        val sel = tabs.indexOfFirst { it.id == activeTabId }.coerceAtLeast(0)
+        StudioUiTheme.choice(this, "CHROMIUM TABS (${tabs.size})", "Switch or Open Tab", labels, sel) { idx ->
+            if (idx == tabs.size) {
                 val created = engine.sessionStore.openOrUpdateTab(null, "https://example.com", profile = activeProfile)
                 activeTabId = created.id
                 navigateTo(created.url)
             } else {
-                val switched = engine.sessionStore.switchTab(opt.id) ?: return@onSelect
+                val switched = engine.sessionStore.switchTab(tabs[idx].id) ?: return@choice
                 activeTabId = switched.id
                 activeProfile = switched.profile
                 applyProfileToWebView()
                 navigateTo(switched.url)
             }
-        }.view
-        PremiumDialog.create(this, "Open Chromium Tabs (${tabs.size})", customView = view, negativeText = "Close").show()
+        }
     }
 
     private fun cycleViewport() {
@@ -457,8 +446,8 @@ class ChromiumBrowserActivity : AppCompatActivity() {
         if (js.isBlank()) return
         val sensitive = BrowserPolicy.sensitiveActionReason(etUrl.text.toString(), "js_eval", js)
         if (sensitive != null) {
-            PremiumDialog.confirm(this, "Confirm Sensitive Script", sensitive, "Run JS", "Cancel", isDestructive = true) { ok ->
-                if (ok) webView.evaluateJavascript(js) { res -> tvInspectorOutput.text = "JS Result:\n$res" }
+            StudioUiTheme.confirm(this, "CHROMIUM GUARD", "Confirm Sensitive Script", sensitive, "Run JS", destructive = true) {
+                webView.evaluateJavascript(js) { res -> tvInspectorOutput.text = "JS Result:\n$res" }
             }
             return
         }
@@ -494,7 +483,7 @@ class ChromiumBrowserActivity : AppCompatActivity() {
             minHeight = dp(48f)
             setPadding(dp(12f), dp(6f), dp(12f), dp(6f))
             setTextColor(textColor)
-            typeface = JarvisFonts.body(this@ChromiumBrowserActivity)
+            typeface = JarvisFonts.medium
             background = ThemeManager.createDynamicCardDrawable(
                 ColorUtils.setAlphaComponent(textColor, 85),
                 fillColor,

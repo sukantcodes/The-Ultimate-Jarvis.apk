@@ -44,11 +44,10 @@ import com.jarvis.assistant.skills.SkillPermissionScope
 import com.jarvis.assistant.skills.SkillStore
 import com.jarvis.assistant.skills.lifetime.LifetimeSkills
 import com.jarvis.assistant.skills.lifetime.SkillKind
-import com.jarvis.assistant.ui.chat.ChatThemeColors
 import com.jarvis.assistant.ui.glass.GlassBackdropView
+import com.jarvis.assistant.ui.glass.StudioColors
+import com.jarvis.assistant.ui.glass.StudioUiTheme
 import com.jarvis.assistant.ui.glass.ViewSprings
-import com.jarvis.assistant.ui.premium.PremiumDialog
-import com.jarvis.assistant.ui.premium.PremiumOptionList
 import com.jarvis.assistant.util.JarvisFonts
 import com.jarvis.assistant.util.ThemeManager
 import kotlinx.coroutines.Dispatchers
@@ -90,7 +89,7 @@ class SkillStoreActivity : AppCompatActivity() {
     private val creationEngine: UniversalSkillEngine by lazy { UniversalSkillRuntime.get(applicationContext) }
     private val permissionsMgr by lazy { SkillPermissionManager.get(applicationContext) }
 
-    private lateinit var colors: ChatThemeColors
+    private lateinit var colors: StudioColors
     private lateinit var content: LinearLayout
     private lateinit var tvProgressBanner: TextView
     private lateinit var progressBar: ProgressBar
@@ -125,9 +124,9 @@ class SkillStoreActivity : AppCompatActivity() {
         ThemeManager.applyTheme(this)
         super.onCreate(savedInstanceState)
 
-        colors = ChatThemeColors.of(this)
-        val accent = ThemeManager.getThemeAccentColor()
-        val secondary = ThemeManager.getThemeSecondaryColor()
+        colors = StudioUiTheme.colors(this)
+        val accent = colors.accent
+        val secondary = colors.secondary
 
         val rootFrame = FrameLayout(this)
         rootFrame.addView(GlassBackdropView(this).apply {
@@ -158,7 +157,7 @@ class SkillStoreActivity : AppCompatActivity() {
         titleCol.addView(TextView(this).apply {
             text = "Skill Marketplace"
             textSize = 22f
-            typeface = JarvisFonts.display(this@SkillStoreActivity)
+            typeface = JarvisFonts.bold
             setTextColor(colors.textPrimary)
         })
         titleCol.addView(TextView(this).apply {
@@ -548,14 +547,14 @@ class SkillStoreActivity : AppCompatActivity() {
             }
             if (creationBusy) return@button
             if (entry.licenseStatus == LicenseStatus.UNSPECIFIED_LICENSE) {
-                PremiumDialog.confirm(
+                StudioUiTheme.confirm(
                     this,
+                    "LICENSE CHECK",
                     "Verify Unspecified License",
                     "${entry.canonicalRepository} has no explicit SPDX LICENSE file. ${entry.licenseNote}\n\nProceed with security-scanned private installation?",
                     "Approve & Install",
-                    "Cancel",
-                    isDestructive = false
-                ) { ok -> if (ok) installCatalogSkill(entry.id, approveUnlicensed = true) }
+                    destructive = false
+                ) { installCatalogSkill(entry.id, approveUnlicensed = true) }
             } else {
                 installCatalogSkill(entry.id, approveUnlicensed = false)
             }
@@ -575,16 +574,14 @@ class SkillStoreActivity : AppCompatActivity() {
             appendLine("Runtime Requirements: ${entry.runtimeRequirements.ifEmpty { listOf("Android Built-in") }.joinToString()}")
             appendLine("\nDescription:\n${entry.description}")
         }
-        PremiumDialog.confirm(
+        StudioUiTheme.confirm(
             this,
+            "SKILL DETAIL",
             entry.name,
             msg.trim(),
             "Install Skill",
-            "Close",
-            isDestructive = false
-        ) { install ->
-            if (install) installCatalogSkill(entry.id, entry.licenseStatus == LicenseStatus.UNSPECIFIED_LICENSE)
-        }
+            destructive = false
+        ) { installCatalogSkill(entry.id, entry.licenseStatus == LicenseStatus.UNSPECIFIED_LICENSE) }
     }
 
     private fun showCreationSkillInspectDialog(skill: InstalledUniversalSkill) {
@@ -633,37 +630,33 @@ class SkillStoreActivity : AppCompatActivity() {
     }
 
     private fun openSkillPermissionDialog(skillId: String, title: String, category: SkillCategory?) {
+        val scopes = SkillPermissionScope.entries
         val currentScopes = permissionsMgr.getGrantedScopes(skillId, category)
-        val options = SkillPermissionScope.entries.map { scope ->
-            val enabled = scope in currentScopes
-            PremiumOptionList.Option(
-                scope.name,
-                "${if (enabled) "✓" else "○"} ${scope.label}",
-                scope.summary
-            )
-        } + PremiumOptionList.Option("__cfg__", "✎ Edit Custom Skill Config", permissionsMgr.getCustomConfig(skillId).ifBlank { "Set custom behavior hints/parameters" })
+        val labels = scopes.map { sc ->
+            val enabled = sc in currentScopes
+            "${if (enabled) "✓" else "○"} ${sc.label} — ${sc.summary}"
+        } + "✎ Edit Custom Skill Config (${permissionsMgr.getCustomConfig(skillId).ifBlank { "not set" }})"
 
-        val listView = PremiumOptionList(this, options, null).onSelect { chosen ->
-            if (chosen.id == "__cfg__") {
+        StudioUiTheme.choice(this, "ISOLATED SCOPES", "Permissions: $title", labels) { which ->
+            if (which == scopes.size) {
                 val et = EditText(this).apply {
                     setText(permissionsMgr.getCustomConfig(skillId))
                     hint = "Custom config / style parameters for $title"
                     setTextColor(colors.textPrimary)
                     setHintTextColor(colors.textSecondary)
                 }
-                PremiumDialog.create(this, "Custom Config: $title", customView = et, positiveText = "Save", negativeText = "Cancel") {
+                StudioUiTheme.promptView(this, "SKILL CONFIG", "Custom Config: $title", null, et, "Save", "Cancel") {
                     permissionsMgr.setCustomConfig(skillId, et.text?.toString().orEmpty())
                     Toast.makeText(this, "Saved skill config", Toast.LENGTH_SHORT).show()
-                }.show()
+                }
             } else {
-                val scope = SkillPermissionScope.valueOf(chosen.id)
+                val scope = scopes[which]
                 val next = !permissionsMgr.isScopeGranted(skillId, scope, category)
                 permissionsMgr.setScopeGranted(skillId, scope, next, category)
                 Toast.makeText(this, "${scope.label}: ${if (next) "Granted" else "Revoked"}", Toast.LENGTH_SHORT).show()
                 render()
             }
-        }.view
-        PremiumDialog.create(this, "Isolated Permissions: $title", customView = listView, negativeText = "Done").show()
+        }
     }
 
     private fun handleImportUri(uri: Uri) {
@@ -763,7 +756,7 @@ class SkillStoreActivity : AppCompatActivity() {
             setSingleLine()
             setTextColor(colors.textPrimary); setHintTextColor(colors.textSecondary)
         }
-        PremiumDialog.create(this, "Install GitHub Skill", "Repo must contain SKILL.md (security-scanned before loading).", customView = input, positiveText = "Inspect & Install", negativeText = "Cancel") {
+        StudioUiTheme.promptView(this, "GITHUB SKILL", "Install GitHub Skill", "Repo must contain SKILL.md (security-scanned before loading).", input, "Inspect & Install", "Cancel") {
             val raw = input.text.toString().trim()
             if (raw.isNotEmpty()) {
                 creationBusy = true; render()
@@ -777,7 +770,7 @@ class SkillStoreActivity : AppCompatActivity() {
                     render()
                 }
             }
-        }.show()
+        }
     }
 
     private fun askForLifetimeSkill() {
@@ -786,7 +779,7 @@ class SkillStoreActivity : AppCompatActivity() {
             minLines = 4
             setTextColor(colors.textPrimary); setHintTextColor(colors.textSecondary)
         }
-        PremiumDialog.create(this, "Add Custom Lifetime Skill", "Saved locally with isolated permissions.", customView = body, positiveText = "Install", negativeText = "Cancel") {
+        StudioUiTheme.promptView(this, "CUSTOM SKILL", "Add Custom Lifetime Skill", "Saved locally with isolated permissions.", body, "Install", "Cancel") {
             val raw = body.text.toString().trim()
             if (raw.isNotBlank()) {
                 lifecycleScope.launch {
@@ -798,7 +791,7 @@ class SkillStoreActivity : AppCompatActivity() {
                     render()
                 }
             }
-        }.show()
+        }
     }
 
     private fun refreshCatalog() {
@@ -862,7 +855,7 @@ class SkillStoreActivity : AppCompatActivity() {
     }
     private fun pillChip(label: String, textColor: Int, fillColor: Int, onClick: () -> Unit) = TextView(this).apply {
         text = label; gravity = Gravity.CENTER; minWidth = dp(48); minHeight = dp(48)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f); typeface = JarvisFonts.body(this@SkillStoreActivity); setTextColor(textColor)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f); typeface = JarvisFonts.medium; setTextColor(textColor)
         setPadding(dp(12), dp(4), dp(12), dp(4))
         background = ThemeManager.createDynamicCardDrawable(ColorUtils.setAlphaComponent(textColor, 85), fillColor, 14f, 1f, this@SkillStoreActivity)
         setOnClickListener { ViewSprings.pop(it, 1f, 0.94f); onClick() }
