@@ -153,7 +153,7 @@ class OwnerPasswordActivity : AppCompatActivity(), JarvisHandlesInsets {
         val editable = binding.etPassword.text
         val len = editable?.length ?: 0
         if (len == 0) {
-            showError(getString(R.string.owner_pw_empty))
+            showError("Enter the owner password.")
             return
         }
         val chars = CharArray(len)

@@ -69,11 +69,11 @@ class AlarmsActivity : ClockPageActivity() {
             setPadding(0, dp(2), 0, dp(10))
         }
         statsRow.addView(
-            statPill(getString(R.string.clock_alarm_total_fmt, allAlarms.size), false),
+            statPill(getString(R.string.clock_alarm_count, allAlarms.size), false),
             LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(8) }
         )
         statsRow.addView(
-            statPill(getString(R.string.clock_alarm_active_fmt, enabledCount), enabledCount > 0),
+            statPill(getString(R.string.clock_alarm_active_count, enabledCount), enabledCount > 0),
             LinearLayout.LayoutParams(0, dp(48), 1f)
         )
         container.addView(statsRow)
@@ -108,7 +108,7 @@ class AlarmsActivity : ClockPageActivity() {
         container.addView(napRow)
 
         val search = EditText(this).apply {
-            hint = getString(R.string.clock_alarm_search_hint)
+            hint = getString(R.string.clock_search_alarms)
             setText(searchQuery)
             setSingleLine()
             setTextColor(primaryInk())
@@ -187,7 +187,7 @@ class AlarmsActivity : ClockPageActivity() {
             passFilter && passSearch
         }
 
-        alarmListHeader?.text = getString(R.string.clock_alarm_list_header_fmt, alarms.size)
+        alarmListHeader?.text = getString(R.string.clock_alarm_list_heading, alarms.size)
         target.removeAllViews()
         when {
             allAlarms.isEmpty() -> target.addView(emptyAlarmsCard())

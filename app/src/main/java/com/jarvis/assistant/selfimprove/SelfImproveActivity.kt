@@ -141,7 +141,7 @@ class SelfImproveActivity : AppCompatActivity(), JarvisHandlesInsets {
             scaleType = ImageView.ScaleType.CENTER_INSIDE
             setPadding(dp(12), dp(12), dp(12), dp(12))
             setColorFilter(textPrimary)
-            contentDescription = getString(R.string.cd_back)
+            contentDescription = getString(R.string.desc_back)
             setOnClickListener {
                 ViewSprings.pop(it)
                 finish()

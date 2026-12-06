@@ -276,13 +276,11 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
         val chips = chipsFor(t)
         binding.filterBar.visibility = if (hasSearch || chips.isNotEmpty()) View.VISIBLE else View.GONE
         binding.etSearch.visibility = if (hasSearch) View.VISIBLE else View.GONE
-        binding.etSearch.hint = getString(
-            when (t) {
-                Tab.IPS -> R.string.owner_search_ips
-                Tab.USERS -> R.string.owner_search_users
-                else -> R.string.owner_search_devices
-            }
-        )
+        binding.etSearch.hint = when (t) {
+            Tab.IPS -> getString(R.string.owner_search_ips)
+            Tab.USERS -> "Search email or user ID"
+            else -> getString(R.string.owner_search_devices)
+        }
         renderChips(chips)
         binding.btnAddBlock.visibility = if (t == Tab.USER_CONTROL) View.VISIBLE else View.GONE
         load()
@@ -877,7 +875,7 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
 
         PremiumDialog.create(this)
             .eyebrow("ACCESS ENFORCEMENT")
-            .title(getString(R.string.owner_block_add))
+            .title("Block user, IP or device")
             .destructive(true)
             .add(PremiumDialog.scrollOf(this, content, 0.56f))
             .focus(input)
