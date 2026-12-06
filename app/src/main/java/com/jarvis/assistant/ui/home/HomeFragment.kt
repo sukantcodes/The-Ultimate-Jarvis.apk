@@ -290,6 +290,7 @@ class HomeFragment : Fragment() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     isPageLoaded = true
+                    if (loadedUltronOrb) { pushOrbStageOffset(); applyOrbLook("ultron_orb") }
                     if (!loadedAuroraOrb) {
                         val working = com.jarvis.assistant.automation.agent.AgentTaskEngine.taskState.value != null
                         view?.evaluateJavascript("window.JarvisOrb && window.JarvisOrb.setWorking($working);", null)
@@ -361,6 +362,7 @@ class HomeFragment : Fragment() {
         val wantsCrystal = style == "crystal_orb"
         val wantsUltron = style == "ultron_orb"
         loadedUltronOrb = wantsUltron
+        placeOrbStage(fullBleed = wantsUltron)
         loadedAuroraOrb = wantsAurora
         loadedElepticalOrb = wantsEleptical
         loadedAlphaOrb = wantsAlpha
@@ -401,8 +403,14 @@ class HomeFragment : Fragment() {
         if (_binding == null) return
         val size = preferences.getOrbSize(style)
         val glow = preferences.getOrbGlow(style)
-        binding.orbWebView.scaleX = size
-        binding.orbWebView.scaleY = size
+        if (style == "ultron_orb") {
+            binding.orbWebView.scaleX = 1f
+            binding.orbWebView.scaleY = 1f
+            binding.orbWebView.evaluateJavascript("window.JarvisOrb && window.JarvisOrb.setOrbScale && window.JarvisOrb.setOrbScale($size);", null)
+        } else {
+            binding.orbWebView.scaleX = size
+            binding.orbWebView.scaleY = size
+        }
         binding.orbHaloRing.scaleX = size
         binding.orbHaloRing.scaleY = size
         // The Elliptical Orb paints its own elliptical halo inside the page; the round native halo
@@ -448,6 +456,62 @@ class HomeFragment : Fragment() {
             if (_binding == null || !isAdded) return@runOnUiThread
             binding.orbWebView.evaluateJavascript("window.JarvisOrb && window.JarvisOrb.setStyle('$safeStyle');", null)
         }
+    }
+
+    private var orbFullBleed = false
+    private val orbStageLayoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> pushOrbStageOffset() }
+
+    /**
+     * Ultron renders on a full-screen WebView (behind every other view) so zooming never reveals the edges of
+     * a box. The other orbs stay inside the normal orb container exactly as before.
+     */
+    private fun placeOrbStage(fullBleed: Boolean) {
+        val b = _binding ?: return
+        if (fullBleed == orbFullBleed) { pushOrbStageOffset(); return }
+        orbFullBleed = fullBleed
+        val wv = b.orbWebView
+        (wv.parent as? android.view.ViewGroup)?.removeView(wv)
+        val root = b.root
+        if (fullBleed) {
+            val lp = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(0, 0).apply {
+                startToStart = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+                endToEnd = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+                topToTop = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+                bottomToBottom = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+                marginStart = -root.paddingStart
+                marginEnd = -root.paddingEnd
+                topMargin = -root.paddingTop
+                bottomMargin = -root.paddingBottom
+            }
+            root.addView(wv, 0, lp)
+            b.orbContainer.addOnLayoutChangeListener(orbStageLayoutListener)
+            wv.addOnLayoutChangeListener(orbStageLayoutListener)
+        } else {
+            b.orbContainer.removeOnLayoutChangeListener(orbStageLayoutListener)
+            wv.removeOnLayoutChangeListener(orbStageLayoutListener)
+            b.orbContainer.addView(
+                wv,
+                android.widget.FrameLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.Gravity.CENTER
+                )
+            )
+        }
+        pushOrbStageOffset()
+    }
+
+    /** Keeps the orb centred where the old orb box was, while the canvas itself covers the whole screen. */
+    private fun pushOrbStageOffset() {
+        val b = _binding ?: return
+        var dxDp = 0f
+        var dyDp = 0f
+        if (orbFullBleed && b.orbWebView.height > 0 && b.orbWebView.width > 0) {
+            val density = resources.displayMetrics.density
+            dxDp = ((b.orbContainer.left + b.orbContainer.width / 2f) - (b.orbWebView.left + b.orbWebView.width / 2f)) / density
+            dyDp = ((b.orbContainer.top + b.orbContainer.height / 2f) - (b.orbWebView.top + b.orbWebView.height / 2f)) / density
+        }
+        b.orbWebView.evaluateJavascript("window.JarvisOrb && window.JarvisOrb.setStageOffset && window.JarvisOrb.setStageOffset($dxDp, $dyDp);", null)
     }
 
     /** The soft halo behind the orb follows the theme colour instead of staying fixed blue. */

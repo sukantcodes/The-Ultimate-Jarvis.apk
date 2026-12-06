@@ -397,9 +397,9 @@
       const CORES = navigator.hardwareConcurrency || 4;
       const IS_MOBILE = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
       const QUALITY_TIERS = {
-        lite:     { particles: 1800, sparks: 80,  maxDpr: 1.0,  antialias: true,  sizeBoost: 1.60, clearcoat: 0.0 },
-        balanced: { particles: 2600, sparks: 120, maxDpr: 1.15, antialias: true,  sizeBoost: 1.38, clearcoat: 0.0 },
-        high:     { particles: 4600, sparks: 200, maxDpr: 1.60, antialias: true,  sizeBoost: 1.10, clearcoat: 1.0 }
+        lite:     { particles: 1800, sparks: 80,  maxDpr: 1.0,  antialias: true,  sizeBoost: 1.60, clearcoat: 0.0, plasmaSteps: 2, frameMs: 30 },
+        balanced: { particles: 2600, sparks: 120, maxDpr: 1.15, antialias: true,  sizeBoost: 1.38, clearcoat: 0.0, plasmaSteps: 3, frameMs: 0 },
+        high:     { particles: 4600, sparks: 200, maxDpr: 1.60, antialias: true,  sizeBoost: 1.10, clearcoat: 1.0, plasmaSteps: 4, frameMs: 0 }
       };
       // Phones are never 'high': 8-core phones report big memory but their GPUs can't afford it.
       const tierKey = IS_MOBILE ? ((CORES <= 6 || MEM <= 4) ? 'lite' : 'balanced') : (MEM >= 6 && CORES >= 8 ? 'high' : 'balanced');
@@ -676,8 +676,8 @@
           // True 3D parallax interior volumetric marching (4 fixed steps, Adreno-safe)
           vec3 accumCol = vec3(0.0);
           float accumDens = 0.0;
-          for (int i = 0; i < 4; i++) {
-            float depthStep = 0.08 + float(i) * 0.16;
+          for (int i = 0; i < ${TIER.plasmaSteps}; i++) {
+            float depthStep = 0.08 + float(i) * (0.64 / float(${TIER.plasmaSteps}));
             vec3 sp = vLocalPos + rd * depthStep;
             float rNorm = length(sp) / 0.60;
             float radialMask = smoothstep(1.04, 0.24, rNorm);
@@ -686,7 +686,7 @@
             vec3 stepCol = mix(uColorPrimary, uColorSecondary, hueMix);
             float w = (1.0 - float(i) * 0.15) * (0.24 + f * 0.76);
             accumCol += stepCol * f * w;
-            accumDens += f * w * 0.34;
+            accumDens += f * w * (1.36 / float(${TIER.plasmaSteps}));
           }
 
           float radialBand = exp(-pow((uRadialProgress - 0.38) * 5.0, 2.0)) * uRadialEnergy;
@@ -2014,7 +2014,7 @@
       function fitEmbeddedZoom(snap) {
         if (!embedded) return;
         const aspect = Math.min(1.0, camera.aspect || 1.0);
-        const dist = Math.max(4.65, Math.min(8.8, (FIT_HALF / Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5))) / aspect));
+        const dist = Math.max(3.2, Math.min(11.5, (FIT_HALF / Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5))) / aspect / userScale));
         zoomHomeLog = Math.log(dist);
         springs.logZoom.target = zoomHomeLog;
         if (snap) { springs.logZoom.value = zoomHomeLog; springs.logZoom.velocity = 0; }
@@ -2277,6 +2277,7 @@
 
         camera.aspect = width / Math.max(1, height);
         camera.updateProjectionMatrix();
+        applyStageOffset();
         fitEmbeddedZoom(false);
 
         renderer.setPixelRatio(dpr);
@@ -2397,6 +2398,13 @@
       let lastBeatIdx = -1;
       const tmpCamPos = new THREE.Vector3();
 
+      let stageDx = 0, stageDy = 0, userScale = 1;
+      function applyStageOffset() {
+        if (!camera || !lastW) return;
+        if (Math.abs(stageDy) < 0.5 && Math.abs(stageDx) < 0.5) camera.clearViewOffset();
+        else camera.setViewOffset(lastW, lastH, -stageDx, -stageDy, lastW, lastH);
+        camera.updateProjectionMatrix();
+      }
       let tiltX = 0, tiltY = 0, tiltTargetX = 0, tiltTargetY = 0;
       window.addEventListener('deviceorientation', (e) => {
         if (e.gamma == null || e.beta == null) return;
@@ -2404,12 +2412,18 @@
         tiltTargetY = Math.max(-1, Math.min(1, (e.beta - 55) / 40)) * -0.22;
       }, { passive: true });
 
+      let lastFrameAt = 0;
       function animate() {
         if (!isPageVisible || !renderer) {
           animFrameId = null;
           return;
         }
         animFrameId = requestAnimationFrame(animate);
+        if (TIER.frameMs) {                       // steady 30 fps beats a stuttering 60 on mid-range phones
+          const nowMs = performance.now();
+          if (nowMs - lastFrameAt < TIER.frameMs) return;
+          lastFrameAt = nowMs;
+        }
 
         const dt = Math.min(clock.getDelta(), 0.05);
         const speedMul = state.speedMultiplier;
@@ -2868,6 +2882,16 @@
         },
         resetZoom: function () { resetZoom(); },
         setTransparent: function (bool) { applyBackdropIndex(bool ? 0 : 1); },
+        setStageOffset: function (dxCssPx, dyCssPx) {
+          const vx = Number(dxCssPx), vy = Number(dyCssPx);
+          stageDx = isFinite(vx) ? vx : 0;
+          stageDy = isFinite(vy) ? vy : 0;
+          applyStageOffset();
+        },
+        setOrbScale: function (v) {
+          const n = Number(v);
+          if (isFinite(n)) { userScale = Math.max(0.4, Math.min(2.2, n)); fitEmbeddedZoom(false); }
+        },
         setUI: function (visible) { setUIVisibility(visible); },
         setWorking: function (on) { state.working = Boolean(on); },
         setGlow: function (g) {
