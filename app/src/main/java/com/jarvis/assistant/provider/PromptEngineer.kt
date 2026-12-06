@@ -92,10 +92,10 @@ object PromptEngineer {
         val lower = text.lowercase(Locale.ROOT)
         return when {
             isImageIntent || Regex("""\b(image|picture|photo|logo|wallpaper|poster|illustration|portrait|artwork|flux|draw|paint|sketch)\b""").containsMatchIn(lower)
-                && !Regex("""\b(website|web page|html|presentation|slides|pptx)\b""").containsMatchIn(lower) -> PromptDomainKind.IMAGE_FLUX
+                && !Regex("""\b(website|web page|html|presentation|slides|pptx|excel|xlsx|workbook|spreadsheet|pdf|docx|report|document)\b""").containsMatchIn(lower) -> PromptDomainKind.IMAGE_FLUX
             Regex("""\b(presentation|powerpoint|pptx|pitch deck|slide deck|slides)\b""").containsMatchIn(lower) -> PromptDomainKind.PRESENTATION
-            Regex("""\b(website|web\s*app|landing page|portfolio site|ecommerce|e-commerce|dashboard ui|homepage)\b""").containsMatchIn(lower) -> PromptDomainKind.WEBSITE
-            Regex("""\b(pdf|report|document|docx|spreadsheet|xlsx|proposal|essay|manual)\b""").containsMatchIn(lower) -> PromptDomainKind.DOCUMENT
+            Regex("""\b(website|web\s*app|web\s*site|landing page|portfolio|ecommerce|e-commerce|dashboard ui|homepage)\b""").containsMatchIn(lower) -> PromptDomainKind.WEBSITE
+            Regex("""\b(pdf|report|document|docx|word\s*file|excel|xlsx|xls|spreadsheet|workbook|sheet|csv|tracker|invoice|resume|cv|brochure|proposal|essay|manual|budget)\b""").containsMatchIn(lower) -> PromptDomainKind.DOCUMENT
             Regex("""\b(android app|kotlin|python|react app|software|api server|microservice|architecture|system|application)\b""").containsMatchIn(lower) -> PromptDomainKind.APP_SOFTWARE
             else -> PromptDomainKind.AUTOMATION
         }

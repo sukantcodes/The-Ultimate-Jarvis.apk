@@ -145,7 +145,7 @@ class JarvisFeatureUpgradeTest {
             appendLine("theme: emerald")
             appendLine("=== Q4 Budget")
             appendLine("Item Description With Clear Heading,Category Tag,Unit Cost USD,Units,Line Total,Target Date,StatusTag")
-            appendLine("$longDesc,Infrastructure,\$12500.50,4,=C2*D2,2026-12-05,Done")
+            appendLine("\"$longDesc\",Infrastructure,\$12500.50,4,=C2*D2,2026-12-05,Done")
             appendLine("Database migration and schema tuning,Engineering,\$8400.00,2,=C3*D3,2026-12-10,Pending")
             appendLine("Compliance audit and load testing report,Operations,\$4200.00,3,=C4*D4,2026-12-15,Overdue")
         }
