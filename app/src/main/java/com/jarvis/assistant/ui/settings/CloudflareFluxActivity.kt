@@ -167,7 +167,7 @@ class CloudflareFluxActivity : SettingsScreenActivity() {
         val credCard = glassCard(accent, cardBg, border)
         credCard.addView(sectionHeading("CLOUDFLARE CREDENTIALS (KEYSTORE VAULT)", accent))
         credCard.addView(TextView(this).apply {
-            text = "Stored strictly on-device in AES-256 Android Keystore. Never logged or exposed in chat output. Optionally set a verified HTTPS Backend Proxy URL so secrets can remain on your server."
+            text = "Stored strictly on-device in AES-256 Android Keystore. Never logged or exposed in chat output. For direct Cloudflare setup, leave the optional proxy blank: JARVIS verifies your token automatically. Only enter your own HTTPS FLUX backend-proxy URL here; do not paste Cloudflare's /user/tokens/verify URL."
             textSize = 12f
             setTextColor(textSecondary)
             setPadding(0, dp(4f), 0, dp(10f))
