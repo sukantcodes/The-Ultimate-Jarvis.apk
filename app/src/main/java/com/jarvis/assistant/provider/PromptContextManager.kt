@@ -123,7 +123,7 @@ object PromptContextManager {
         val t = text.lowercase(Locale.ROOT)
         val out = LinkedHashSet<ScopedDomain>()
         if (Regex("""\b(study\s*board|flashcard|checkup\s+quiz|teach\s+me\s+on\s+board)\b""").containsMatchIn(t)) out += ScopedDomain.STUDY_BOARD
-        if (Regex("""\b(google\s*maps|directions|navigate\s+to|nearest|route|traffic|commute)\b""").containsMatchIn(t)) out += ScopedDomain.GOOGLE_MAPS
+        if (Regex("""\b(google\s*maps|on\s+maps|open\s+maps|maps\s+app|directions|navigate\s+to|nearby|nearest|route|traffic|commute)\b""").containsMatchIn(t)) out += ScopedDomain.GOOGLE_MAPS
         if (Regex("""\b(jarvis\s+setting|app_settings|theme\s+in\s+jarvis|change\s+jarvis|app_overview)\b""").containsMatchIn(t)) out += ScopedDomain.APP_SETTINGS
         if (Regex("""\b(gmail|email|inbox|thread|newsletter|mandate)\b""").containsMatchIn(t)) out += ScopedDomain.GMAIL
         if (Regex("""\b(image|picture|photo|logo|wallpaper|illustration|flux|draw|paint)\b""").containsMatchIn(t)) out += ScopedDomain.IMAGE_GENERATION

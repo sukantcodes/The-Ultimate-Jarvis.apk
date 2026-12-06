@@ -8,12 +8,13 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
+import com.jarvis.assistant.gmail.PdfLinkAnnotator
 import java.io.File
 import java.io.FileOutputStream
 
 /**
- * Multi-page vector 16:9 PDF exporter for [PresentationDeck] using Android's [PdfDocument].
- * Draws slide backgrounds, headings, bullets, metric cards, charts, tables, and captured 3D PNG snapshots.
+ * Multi-page vector 16:9 PDF exporter for [PresentationDeck] using Android's [PdfDocument],
+ * with a pure-Kotlin ISO-32000 PDF 1.4 fallback when native PDF rendering is unavailable.
  */
 object PresentationPdfExporter {
 
@@ -21,6 +22,64 @@ object PresentationPdfExporter {
     private const val PAGE_H = 720
 
     fun exportToFile(deck: PresentationDeck, outputFile: File): File {
+        outputFile.parentFile?.mkdirs()
+        val renderedOk = runCatching {
+            renderWithAndroidPdfDocument(deck, outputFile)
+            outputFile.isFile && outputFile.length() >= 100L
+        }.getOrDefault(false)
+
+        if (!renderedOk) {
+            val pagesLines = buildFallbackPages(deck)
+            PdfLinkAnnotator.writePureKotlinPdf(
+                outputFile = outputFile,
+                pagesLines = pagesLines,
+                links = emptyList(),
+                pageWidthPt = PAGE_W,
+                pageHeightPt = PAGE_H
+            )
+        }
+        return outputFile
+    }
+
+    private fun buildFallbackPages(deck: PresentationDeck): List<List<String>> =
+        deck.slides.mapIndexed { idx, slide ->
+            buildList {
+                add("${deck.title}  |  Slide ${idx + 1} / ${deck.slides.size}")
+                add("Theme: ${deck.preset.displayName}  |  Transition: ${slide.transition.label}")
+                add(slide.title)
+                slide.elements.forEach { el ->
+                    when (el.kind) {
+                        SlideElementKind.HEADING, SlideElementKind.SUBTITLE, SlideElementKind.BODY ->
+                            if (el.text.isNotBlank()) add(el.text)
+                        SlideElementKind.BULLETS ->
+                            el.bullets.forEach { b -> add("• $b") }
+                        SlideElementKind.METRIC_CARD ->
+                            add("${el.metricValue} — ${el.title}")
+                        SlideElementKind.CHART ->
+                            el.chart?.let { c ->
+                                val summary = c.series.firstOrNull()?.let { s ->
+                                    c.categories.zip(s.values).joinToString(", ") { (k, v) -> "$k: $v" }
+                                }.orEmpty()
+                                add("[Chart: ${c.title}] $summary")
+                            }
+                        SlideElementKind.TABLE ->
+                            el.table?.let { t ->
+                                add("[Table] ${t.headers.joinToString(" | ")}")
+                                t.rows.take(8).forEach { r -> add("  ${r.joinToString(" | ")}") }
+                            }
+                        SlideElementKind.THREE_D_SCENE ->
+                            add("[3D Visual: ${el.threeDType.label}]")
+                        SlideElementKind.IMAGE ->
+                            if (!el.imagePath.isNullOrBlank()) add("[Image: ${File(el.imagePath).name}]")
+                    }
+                }
+                if (slide.speakerNotes.isNotBlank()) {
+                    add("Speaker Notes: ${slide.speakerNotes}")
+                }
+            }
+        }.ifEmpty { listOf(listOf(deck.title.ifBlank { "JARVIS Presentation" })) }
+
+    private fun renderWithAndroidPdfDocument(deck: PresentationDeck, outputFile: File) {
         val doc = PdfDocument()
         val p = deck.preset
         val bgCol = parseHex(p.bgHex)
@@ -117,12 +176,10 @@ object PresentationPdfExporter {
                 doc.finishPage(page)
             }
 
-            outputFile.parentFile?.mkdirs()
             FileOutputStream(outputFile).use { fos -> doc.writeTo(fos) }
         } finally {
-            doc.close()
+            runCatching { doc.close() }
         }
-        return outputFile
     }
 
     private fun drawChart(canvas: Canvas, chart: SlideChartSpec, box: RectF, textPaint: Paint, accPaint: Paint, secPaint: Paint) {

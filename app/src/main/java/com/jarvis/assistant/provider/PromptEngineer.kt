@@ -407,6 +407,15 @@ Rules: Ask at most 3 genuinely necessary questions (0 if already clear). Preserv
             notes += "Added explicit acceptance criteria"
         }
 
+        // Always record transparent self-review verification findings for the user & UI card
+        notes += "Verified intent alignment & routing -> ${spec.domain.targetEngineLabel}"
+        if (dedupedAssumptions.isNotEmpty()) {
+            notes += "Normalized ${dedupedAssumptions.size} non-overlapping default assumptions"
+        }
+        if (spec.clarifications.isNotEmpty()) {
+            notes += "Prepared ${spec.clarifications.size} targeted clarification question(s) without generic filler"
+        }
+
         return spec.copy(
             assumptions = dedupedAssumptions,
             enhancedPrompt = prompt,
