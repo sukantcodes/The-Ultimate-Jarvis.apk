@@ -1199,7 +1199,7 @@ class ChatFragment : Fragment() {
                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 putExtra(ChatAttachmentPreviewActivity.EXTRA_PATH, firstFile.absolutePath)
                                 putExtra(ChatAttachmentPreviewActivity.EXTRA_NAME, firstFile.name)
-                                putExtra(ChatAttachmentPreviewActivity.EXTRA_MIME, com.jarvis.assistant.tools.image.ImageGenProtocol.mimeFor(firstFile))
+                                putExtra(ChatAttachmentPreviewActivity.EXTRA_MIME, com.jarvis.assistant.tools.image.ImageGenProtocol.mimeFor(firstFile.name))
                             }
                         )
                     }

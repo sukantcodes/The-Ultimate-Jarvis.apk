@@ -9,6 +9,7 @@ import com.jarvis.assistant.notifications.JarvisNotificationHub
 import com.jarvis.assistant.presentation.PresentationTools
 import com.jarvis.assistant.provider.LiveWorkProgress
 import com.jarvis.assistant.tools.AuditLog
+import com.jarvis.assistant.tools.Risk
 import com.jarvis.assistant.tools.SecretRedactor
 import com.jarvis.assistant.tools.ToolSpec
 import com.jarvis.assistant.tools.ToolSchemas
@@ -109,7 +110,7 @@ class JarvisAndroidIntegrationTest {
         assertTrue("app_settings_change" in names)
         assertNotNull(ToolSchemas)
         assertNotNull(AuditLog(null, SecretRedactor()))
-        assertNotNull(ToolSpec("x", "d"))
+        assertNotNull(ToolSpec("x", "d", emptyList(), Risk.READ, "test"))
     }
 
     @Test

@@ -1,10 +1,10 @@
 package com.jarvis.assistant.tools.appcontrol
 
 import android.content.Context
-import com.jarvis.assistant.Notification.MessageAlertSettings
-import com.jarvis.assistant.Power.AlertSettings
-import com.jarvis.assistant.Voice.VoiceGender
-import com.jarvis.assistant.Voice.VoiceGenderStore
+import com.jarvis.assistant.notifications.MessageAlertSettings
+import com.jarvis.assistant.power.AlertSettings
+import com.jarvis.assistant.voice.VoiceGender
+import com.jarvis.assistant.voice.VoiceGenderStore
 import com.jarvis.assistant.audio.AutoSleepSettings
 import com.jarvis.assistant.audio.NoiseCancelSettings
 import com.jarvis.assistant.audio.NoiseLevel
@@ -18,7 +18,7 @@ import com.jarvis.assistant.updates.OtaSettings
 import com.jarvis.assistant.util.AppFont
 import com.jarvis.assistant.util.ThemeManager
 import java.util.Locale
-import com.jarvis.assistant.`Activity log`.ActivityLogSettings
+import com.jarvis.assistant.activitylog.ActivityLogSettings
 
 /**
  * Every setting Jarvis may read and change via ChatBox or Voice, wired directly to [AppPreferences]

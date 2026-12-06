@@ -77,6 +77,24 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
         private const val MAX_PREVIEW_FILE_BYTES = 256L * 1024L * 1024L
         private const val MAX_RENDER_WIDTH = 1600
         private const val PPTX_ORIGIN = "https://appassets.jarvis.local/"
+        private val IMAGE_EXTENSIONS = setOf(
+            "png", "jpg", "jpeg", "webp", "gif", "bmp", "heic", "heif", "avif", "ico"
+        )
+
+        fun isAllowedPreviewFile(context: android.content.Context, file: File): Boolean {
+            val canonical = runCatching { file.canonicalFile }.getOrNull() ?: return false
+            val allowedRoots = listOf(
+                File(context.filesDir, "chat_attachments"),
+                File(context.filesDir, "artifacts"),
+                File(context.filesDir, "workspace"),
+                File(context.filesDir, "generated_images"),
+                File(context.filesDir, "found_images"),
+                context.cacheDir
+            ).mapNotNull { runCatching { it.canonicalFile }.getOrNull() }
+            return allowedRoots.any { root ->
+                canonical.path == root.path || canonical.path.startsWith(root.path + File.separator)
+            }
+        }
     }
 
     private lateinit var content: FrameLayout
@@ -958,26 +976,5 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
         currentPdfBitmap?.recycle()
         currentPdfBitmap = null
         super.onDestroy()
-    }
-
-    companion object {
-        private val IMAGE_EXTENSIONS = setOf(
-            "png", "jpg", "jpeg", "webp", "gif", "bmp", "heic", "heif", "avif", "ico"
-        )
-
-        fun isAllowedPreviewFile(context: android.content.Context, file: File): Boolean {
-            val canonical = runCatching { file.canonicalFile }.getOrNull() ?: return false
-            val allowedRoots = listOf(
-                File(context.filesDir, "chat_attachments"),
-                File(context.filesDir, "artifacts"),
-                File(context.filesDir, "workspace"),
-                File(context.filesDir, "generated_images"),
-                File(context.filesDir, "found_images"),
-                context.cacheDir
-            ).mapNotNull { runCatching { it.canonicalFile }.getOrNull() }
-            return allowedRoots.any { root ->
-                canonical.path == root.path || canonical.path.startsWith(root.path + File.separator)
-            }
-        }
     }
 }

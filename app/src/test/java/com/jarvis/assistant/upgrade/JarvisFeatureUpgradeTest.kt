@@ -6,6 +6,9 @@ import com.jarvis.assistant.presentation.DeckPreset
 import com.jarvis.assistant.presentation.ElementAnimationType
 import com.jarvis.assistant.presentation.PresentationAiEngine
 import com.jarvis.assistant.presentation.PresentationPptxExporter
+import com.jarvis.assistant.provider.ApiKeySecret
+import com.jarvis.assistant.provider.AuthSpec
+import com.jarvis.assistant.provider.AuthMethod
 import com.jarvis.assistant.provider.ChatRequest
 import com.jarvis.assistant.provider.ChatRole
 import com.jarvis.assistant.provider.ChatMessage
@@ -120,9 +123,12 @@ class JarvisFeatureUpgradeTest {
             name = "Test",
             protocol = ProviderProtocol.OPENAI,
             baseUrl = "https://example.com",
-            auth = com.jarvis.assistant.provider.AuthSpec(com.jarvis.assistant.provider.AuthMethod.BEARER, "", "k".toCharArray()),
+            auth = AuthSpec(AuthMethod.BEARER, "", ApiKeySecret("k".toCharArray())),
             modelId = "gpt-test",
-            model = ModelInfo("gpt-test")
+            model = ModelInfo("gpt-test"),
+            realtimeUrl = "",
+            sttModelId = "",
+            settings = emptyMap()
         )
         val res = loop.run(ChatRequest(provider, "sys", listOf(ChatMessage(ChatRole.USER, "build"))), "test")
         assertNull(res.stoppedEarly)

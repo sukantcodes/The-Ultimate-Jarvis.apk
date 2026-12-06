@@ -290,7 +290,7 @@ class ProviderChatEngine(
                         val cl = ChatClientFactory.create(prov.protocol, transport)
                         val ref: suspend (String, String) -> String? = { s, u ->
                             runCatching {
-                                cl.complete(ChatRequest(prov, s, listOf(ChatMessage(ChatRole.USER, u)), thinking = Thinking.MEDIUM)).text
+                                cl.complete(ChatRequest(prov, s, listOf(ChatMessage(ChatRole.USER, u)), thinking = Thinking.DEFAULT)).text
                             }.getOrNull()
                         }
                         ref

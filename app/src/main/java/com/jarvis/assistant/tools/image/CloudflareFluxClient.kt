@@ -74,10 +74,10 @@ class CloudflareFluxClient(
             "Authorization" to "Bearer ${config.apiToken}",
             "Accept" to "application/json"
         )
-        // Try account-scoped verify first, then user-scoped verify per Cloudflare docs
+        // Try user-scoped token verify first, then account-owned token verify per Cloudflare docs
         val verifyUrls = listOf(
-            "$CLOUDFLARE_API_BASE/accounts/${config.accountId}/tokens/verify",
-            "$CLOUDFLARE_API_BASE/user/tokens/verify"
+            "$CLOUDFLARE_API_BASE/user/tokens/verify",
+            "$CLOUDFLARE_API_BASE/accounts/${config.accountId}/tokens/verify"
         )
         var verified = false
         var lastErr = "Token verification failed."
