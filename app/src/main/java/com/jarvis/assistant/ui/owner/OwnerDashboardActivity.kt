@@ -485,13 +485,14 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
         binding.stateBox.visibility = View.GONE
         binding.list.visibility = View.VISIBLE
         adapter.submit(p.rows)
-        val totalPages = ((p.total + p.pageSize - 1) / p.pageSize).coerceAtLeast(1)
+        val totalPages = p.pageCount
+        val hasMore = p.page + 1 < totalPages
         binding.pager.visibility = if (totalPages > 1) View.VISIBLE else View.GONE
         binding.tvPage.text = getString(R.string.owner_page_fmt, p.page + 1, totalPages, p.total)
         binding.btnPrev.isEnabled = p.page > 0
         binding.btnPrev.alpha = if (p.page > 0) 1f else 0.38f
-        binding.btnNext.isEnabled = p.hasMore
-        binding.btnNext.alpha = if (p.hasMore) 1f else 0.38f
+        binding.btnNext.isEnabled = hasMore
+        binding.btnNext.alpha = if (hasMore) 1f else 0.38f
     }
 
     // ── Overview Bento & Animated KPIs ───────────────────────────────────────────────────────────
