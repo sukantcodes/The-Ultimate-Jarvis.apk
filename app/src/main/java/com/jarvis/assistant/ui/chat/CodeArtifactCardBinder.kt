@@ -59,8 +59,8 @@ object CodeArtifactCardBinder {
         val res = context.resources
         val density = res.displayMetrics.density
 
-        LiquidPane.ensure(binding.root, LiquidPane.Kind.INSET, 22f)
-        LiquidPane.ensure(binding.layoutMiniTerminal, LiquidPane.Kind.WINDOW, 16f)
+        LiquidPane.ensure(binding.root, LiquidPane.Kind.INSET, 18f)
+        LiquidPane.ensure(binding.layoutMiniTerminal, LiquidPane.Kind.WINDOW, 14f)
 
         val actionViews = listOf(binding.btnToggleMiniTerminal, binding.btnCardCopy, binding.btnCardExpand)
         val sig = ChatThemeColors.signature()
@@ -83,10 +83,6 @@ object CodeArtifactCardBinder {
             }
         }
 
-        val maxColPx = runCatching { res.getDimensionPixelSize(R.dimen.chat_content_max_width) }.getOrDefault(res.displayMetrics.widthPixels)
-        val effectiveContainerPx = minOf(res.displayMetrics.widthPixels, maxColPx)
-        val halfWidthPx = (effectiveContainerPx - 96f * density).toInt().coerceAtLeast((160f * density).toInt())
-
         val hasTarget = language.contains(':')
         val baseLang = if (hasTarget) language.substringBefore(':').trim() else language.trim()
         val targetName = if (hasTarget) language.substringAfter(':').trim() else ""
@@ -103,7 +99,6 @@ object CodeArtifactCardBinder {
         binding.btnCardCopy.imageTintList = ColorStateList.valueOf(ChatThemeColors.textMuted(context))
         binding.btnCardExpand.setTextColor(ChatThemeColors.accent(context))
 
-        // Theme-synchronized dark terminal palette & header dots
         val palette = CodeSyntaxHighlighter.themePalette(context)
         val headerBg = ColorUtils.blendARGB(palette.bgColor, Color.BLACK, 0.25f)
         binding.layoutTerminalHeaderBar.setBackgroundColor(headerBg)
@@ -113,7 +108,6 @@ object CodeArtifactCardBinder {
         binding.tvTerminalTitle.setTextColor(palette.commentColor)
         binding.tvPreviewLineNumbers.setTextColor(ColorUtils.setAlphaComponent(palette.commentColor, 195))
 
-        // Reactive icon animation
         WorkIconAnimator.applyWorkAnimation(
             iconView = binding.ivCardIcon,
             frameView = binding.flCardIconContainer,
@@ -127,7 +121,6 @@ object CodeArtifactCardBinder {
             binding.tvTerminalTitle.text = if (targetName.isNotBlank()) "file: $targetName" else "$displayTitle snippet"
         }
 
-        // Live status badge
         if (isWriting) {
             val activeColor = workType.getDynamicColor(context)
             binding.tvWritingStatus.visibility = View.VISIBLE
@@ -172,6 +165,20 @@ object CodeArtifactCardBinder {
         binding.tvTerminalTitle.append(" · $total lines")
         binding.tvCardBottomHint.visibility = View.GONE
 
+        // Intelligent line-number gutter width and viewport-aware window bounds
+        val gutterEndPx = (ChatOutputWindowSizer.lineNumberEndPaddingDp(total) * density).toInt()
+        binding.tvPreviewLineNumbers.setPadding(0, 0, gutterEndPx, 0)
+        val screenHeightDp = res.configuration.screenHeightDp.takeIf { it > 0 }
+            ?: (res.displayMetrics.heightPixels / density.coerceAtLeast(1f)).toInt()
+        val smartHeightDp = ChatOutputWindowSizer.codeWindowHeightDp(
+            screenHeightDp = screenHeightDp,
+            lineCount = total,
+            isWriting = isWriting
+        )
+        binding.scrollCodePreview.minHeightDp = if (isWriting) 64 else 40
+        binding.scrollCodePreview.maxResizableHeightDp = 420
+        binding.scrollCodePreview.maxHeightDp = smartHeightDp
+
         fun render(from: Int, end: Int, cursor: Boolean) {
             val safeFrom = from.coerceIn(0, total)
             val safeEnd = end.coerceIn(safeFrom, total)
@@ -190,7 +197,7 @@ object CodeArtifactCardBinder {
             if (animate && GlassMotion.animationsOn(binding.tvToggleTagText) && binding.tvToggleTagText.isAttachedToWindow) {
                 binding.tvToggleTagText.animate()
                     .rotation(targetRotation)
-                    .setDuration(240L)
+                    .setDuration(210L)
                     .setInterpolator(android.view.animation.DecelerateInterpolator(1.3f))
                     .start()
             } else {
@@ -206,13 +213,14 @@ object CodeArtifactCardBinder {
             updateToggleText(willShow, animate = true)
         }
 
-        binding.scrollCodePreview.maxHeightDp = if (isWriting) 220 else 280
+        val minLinesNeeded = ChatOutputWindowSizer.codeMinLines(total, isWriting, windowLines)
+        binding.tvPreviewCode.minLines = minLinesNeeded
+        binding.tvPreviewLineNumbers.minLines = minLinesNeeded
+        binding.tvPreviewCode.maxLines = Int.MAX_VALUE
+
         val targetTerminalVisible: Boolean
         var animateChevron = false
         if (isWriting) {
-            binding.tvPreviewCode.minLines = windowLines
-            binding.tvPreviewLineNumbers.minLines = windowLines
-            binding.tvPreviewCode.maxLines = Int.MAX_VALUE
             targetTerminalVisible = if (!state.userToggled) true else binding.layoutMiniTerminal.visibility == View.VISIBLE
             if (!state.userToggled) {
                 animateChevron = state.wasWriting && binding.layoutMiniTerminal.visibility != View.VISIBLE
@@ -226,7 +234,6 @@ object CodeArtifactCardBinder {
             state.shown = if (code.startsWith(state.lastCode)) minOf(state.shown, total) else 0
             state.lastCode = code
             state.wasWriting = true
-            // Stream progressively into scrollable code window while preserving full history for upward scrollback.
             val initialStep = maxOf(1, (total - state.shown) / 14)
             state.shown = minOf(total, state.shown + initialStep)
             render(0, state.shown, cursor = true)
@@ -237,13 +244,13 @@ object CodeArtifactCardBinder {
                         val step = maxOf(1, (total - state.shown) / 16)
                         state.shown = minOf(total, state.shown + step)
                         render(0, state.shown, cursor = true)
-                        if (state.shown < total) ui.postDelayed(this, 36L)
+                        if (state.shown < total) ui.postDelayed(this, 32L)
                     }
                 }
                 state.ticker = tick
                 binding.root.post {
                     if (binding.root.tag === state && state.ticker === tick && binding.root.isAttachedToWindow) {
-                        ui.postDelayed(tick, 36L)
+                        ui.postDelayed(tick, 32L)
                     }
                 }
             } else if (state.shown < total) {
@@ -251,9 +258,6 @@ object CodeArtifactCardBinder {
                 render(0, total, cursor = true)
             }
         } else {
-            binding.tvPreviewCode.minLines = 1
-            binding.tvPreviewLineNumbers.minLines = 1
-            binding.tvPreviewCode.maxLines = Int.MAX_VALUE
             state.lastCode = code
             state.shown = total
             render(0, minOf(total, 120), cursor = false)

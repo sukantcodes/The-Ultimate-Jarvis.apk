@@ -17,6 +17,7 @@ import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.SweepGradient
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
@@ -25,6 +26,7 @@ import android.view.animation.LinearInterpolator
 import android.widget.LinearLayout
 import androidx.core.graphics.ColorUtils
 import com.jarvis.assistant.R
+import com.jarvis.assistant.ui.chat.ChatOutputWindowSizer
 import com.jarvis.assistant.ui.chat.ChatThemeColors
 import com.jarvis.assistant.ui.chat.GlassMotion
 import com.jarvis.assistant.ui.glass.GlassMode
@@ -69,11 +71,10 @@ internal object LiquidPalette {
 }
 
 /**
- * The ChatBox's liquid-glass material. It is drawn as shaders over one rounded shape (so every edge stays smooth):
- * a frosted body, a soft accent glow, a curved specular highlight along the top, a rim of light that is bright at the
- * top-left and bottom-right corners, a faint prism fringe, and an optional band of light that glides across the pane.
- *
- * It is deliberately a separate class from the shared [com.jarvis.assistant.ui.chat.Glass] so the message composer keeps its own look.
+ * The ChatBox's Carbon-infused Liquid Glass material:
+ * - Frosted gradient body + soft theme corner glow + curved upper specular + prism rim
+ * - Gemini 4 Carbon Horizon Rim Sweep: while streaming or arriving, a luminous dual-tone accent trace
+ *   orbits cleanly around the perimeter alongside a subtle surface sheen pass.
  */
 class LiquidPaneDrawable(
     context: Context,
@@ -89,6 +90,7 @@ class LiquidPaneDrawable(
     private val specular = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glintPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val rimSweepPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val fringeA = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val fringeB = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -97,7 +99,9 @@ class LiquidPaneDrawable(
     private val rimPath = Path()
     private val rect = RectF()
     private val glintMatrix = Matrix()
+    private val rimSweepMatrix = Matrix()
     private var glintShader: LinearGradient? = null
+    private var rimSweepShader: SweepGradient? = null
     private var glintBand = 0f
 
     private var glintProgress = -1f
@@ -215,19 +219,34 @@ class LiquidPaneDrawable(
         fringeA.color = accent(if (fringeOn) 0.24f * k else 0f)
         fringeB.color = second(if (fringeOn) 0.20f * k else 0f)
 
-        // 6. Dual-harmonic glint prism band (positioned per frame with a matrix)
-        glintBand = max(w * 0.46f, 64f * density)
+        // 6. Dual-harmonic glint prism band + Gemini Carbon perimeter edge trace
+        glintBand = max(w * 0.44f, 64f * density)
         val core = if (t.light) t.accent else t.specular
-        val peak = ColorUtils.setAlphaComponent(core, if (t.light) 0x76 else 0x6C)
-        val rim = ColorUtils.setAlphaComponent(t.secondary, if (t.light) 0x38 else 0x34)
+        val peak = ColorUtils.setAlphaComponent(core, if (t.light) 0x52 else 0x4A)
+        val rimCol = ColorUtils.setAlphaComponent(t.secondary, if (t.light) 0x2C else 0x28)
         val none = ColorUtils.setAlphaComponent(t.secondary, 0)
         glintShader = LinearGradient(
             0f, 0f, glintBand, 0f,
-            intArrayOf(none, rim, peak, rim, none),
+            intArrayOf(none, rimCol, peak, rimCol, none),
             floatArrayOf(0f, 0.25f, 0.50f, 0.75f, 1f),
             Shader.TileMode.CLAMP
         )
         glintPaint.shader = glintShader
+
+        rimSweepPaint.strokeWidth = 1.8f * density
+        val rimPeak = ColorUtils.blendARGB(t.accent, t.specular, 0.35f)
+        rimSweepShader = SweepGradient(
+            b.exactCenterX(), b.exactCenterY(),
+            intArrayOf(
+                ColorUtils.setAlphaComponent(t.accent, 0),
+                ColorUtils.setAlphaComponent(t.secondary, 150),
+                ColorUtils.setAlphaComponent(rimPeak, 235),
+                ColorUtils.setAlphaComponent(t.accent, 140),
+                ColorUtils.setAlphaComponent(t.accent, 0)
+            ),
+            floatArrayOf(0f, 0.14f, 0.24f, 0.34f, 0.50f)
+        )
+        rimSweepPaint.shader = rimSweepShader
     }
 
     override fun draw(canvas: Canvas) {
@@ -245,30 +264,43 @@ class LiquidPaneDrawable(
             canvas.save(); canvas.translate(s, s); canvas.drawPath(rimPath, fringeB); canvas.restore()
         }
         canvas.drawPath(rimPath, rim)
+        drawCarbonRimSweep(canvas)
     }
 
     private fun drawGlint(canvas: Canvas) {
         val shader = glintShader ?: return
         if (glintProgress < 0f) return
-        val p = if (glintLoop) glintProgress / 0.62f else glintProgress
+        val p = if (glintLoop) glintProgress / 0.72f else glintProgress
         if (p <= 0f || p >= 1f) return
         val w = rect.width()
         val pos = LiquidMath.glintPosition(p)
         glintMatrix.setTranslate(-glintBand + (w + glintBand * 2f) * pos, 0f)
-        glintMatrix.postRotate(-16f, rect.centerX(), rect.centerY())
+        glintMatrix.postRotate(-14f, rect.centerX(), rect.centerY())
         shader.setLocalMatrix(glintMatrix)
         glintPaint.alpha = (255 * LiquidMath.glintAlpha(p)).toInt().coerceIn(0, 255)
         canvas.drawPath(body, glintPaint)
     }
 
-    /** Sends a band of light across the pane: once, or repeatedly with a pause between passes while something is being written. */
+    private fun drawCarbonRimSweep(canvas: Canvas) {
+        val sweep = rimSweepShader ?: return
+        if (glintProgress < 0f) return
+        val p = if (glintLoop) glintProgress else glintProgress
+        if (p <= 0f || p >= 1f) return
+        val deg = p * 360f
+        rimSweepMatrix.setRotate(deg, rect.centerX(), rect.centerY())
+        sweep.setLocalMatrix(rimSweepMatrix)
+        val fade = if (glintLoop) 0.78f else LiquidMath.glintAlpha(p)
+        rimSweepPaint.alpha = (255 * fade).toInt().coerceIn(0, 255)
+        canvas.drawPath(rimPath, rimSweepPaint)
+    }
+
+    /** Sends a Carbon horizon rim trace & subtle surface light sweep across the pane. */
     fun playGlint(durationMs: Long, loop: Boolean) {
         val host = callback as? View ?: return
         if (!GlassMotion.animationsOn(host) || bounds.isEmpty) return
         stopGlint()
         glintLoop = loop
         glintProgress = 0f
-        var wasInPause = false
         glintAnim = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = durationMs
             interpolator = LinearInterpolator()
@@ -279,17 +311,8 @@ class LiquidPaneDrawable(
             addUpdateListener {
                 val v = callback as? View
                 if (v == null || !v.isAttachedToWindow) { stopGlint(); return@addUpdateListener }
-                val raw = it.animatedValue as Float
-                glintProgress = raw
-                val p = if (loop) raw / 0.62f else raw
-                if (p < 1f) {
-                    wasInPause = false
-                    invalidateSelf()
-                } else if (!wasInPause) {
-                    // Clear the final glint frame once on entering the idle pause, then stay completely quiet until next sweep.
-                    wasInPause = true
-                    invalidateSelf()
-                }
+                glintProgress = it.animatedValue as Float
+                invalidateSelf()
             }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) { if (!loop) { glintProgress = -1f; invalidateSelf() } }
@@ -403,7 +426,7 @@ object LiquidPane {
 
     private const val GLINT_RUNNABLE_KEY = 0x4A4C4752 // "JLGR"
 
-    /** One band of light across [view]'s glass, cancelling any pending delayed sweep first. */
+    /** One Carbon horizon rim & glass sweep across [view], cancelling any pending delayed sweep first. */
     fun glint(view: View, delayMs: Long = 0L) {
         (view.getTag(GLINT_RUNNABLE_KEY) as? Runnable)?.let {
             view.removeCallbacks(it)
@@ -412,7 +435,7 @@ object LiquidPane {
         val play = Runnable {
             view.setTag(GLINT_RUNNABLE_KEY, null)
             val d = view.background as? LiquidPaneDrawable
-            if (view.isAttachedToWindow && d != null && !d.looping) d.playGlint(1050L, false)
+            if (view.isAttachedToWindow && d != null && !d.looping) d.playGlint(960L, false)
         }
         if (delayMs <= 0L) {
             play.run()
@@ -431,24 +454,38 @@ object LiquidPane {
         (view.background as? LiquidPaneDrawable)?.stopGlint()
     }
 
-    /** A slow, repeating band of light while something is being written. Null when the view has no liquid glass or animations are off. */
+    /** A smooth repeating Carbon rim trace while Jarvis is actively generating. */
     fun glintLoop(view: View): GlintHandle? {
         val drawable = view.background as? LiquidPaneDrawable ?: return null
-        drawable.playGlint(2400L, true)
+        drawable.playGlint(2000L, true)
         return GlintHandle(drawable)
     }
 }
 
-/** A vertical LinearLayout that is a liquid-glass panel: the shape every JARVIS answer lives in. */
+/**
+ * A vertical LinearLayout that is a space-efficient Carbon liquid-glass panel:
+ * every JARVIS answer lives inside it with responsive horizontal/vertical padding from [ChatOutputWindowSizer].
+ */
 class LiquidPaneLayout @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : LinearLayout(context, attrs) {
     init {
         orientation = VERTICAL
-        background = LiquidPane.make(context, LiquidPane.Kind.ASSISTANT, 26f)
+        background = LiquidPane.make(context, LiquidPane.Kind.ASSISTANT, 22f)
+        applyResponsivePadding()
+    }
+
+    fun applyResponsivePadding() {
         val d = resources.displayMetrics.density
-        setPadding((16 * d).toInt(), (12 * d).toInt(), (16 * d).toInt(), (8 * d).toInt())
+        val m = ChatOutputWindowSizer.resolve(context)
+        setPadding(
+            (m.assistantPanePadHDp * d).toInt(),
+            (m.assistantPanePadTopDp * d).toInt(),
+            (m.assistantPanePadHDp * d).toInt(),
+            (m.assistantPanePadBottomDp * d).toInt()
+        )
     }
 
     fun refreshTheme() {
-        LiquidPane.ensure(this, LiquidPane.Kind.ASSISTANT, 26f)
+        LiquidPane.ensure(this, LiquidPane.Kind.ASSISTANT, 22f)
+        applyResponsivePadding()
     }
 }

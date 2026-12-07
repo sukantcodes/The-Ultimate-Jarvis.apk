@@ -168,7 +168,10 @@ object PromptSpecCardBinder {
         }
 
         val promptScroll = AutoFollowNestedScrollView(ctx).apply {
-            maxHeightDp = 220
+            val metrics = ChatOutputWindowSizer.resolve(ctx)
+            minHeightDp = metrics.stepsMinHeightDp
+            maxResizableHeightDp = metrics.stepsMaxHeightDp
+            maxHeightDp = metrics.promptSpecMaxHeightDp
             addView(promptPreview, ViewGroup.LayoutParams(-1, -2))
         }
         card.addView(promptScroll, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10f) })

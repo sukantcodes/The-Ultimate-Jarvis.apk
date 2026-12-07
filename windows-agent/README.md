@@ -1,12 +1,38 @@
-# JARVIS Windows companion agent
+<div align="center">
 
-Joins the JARVIS Device Network as a **child** device. Status: implemented, **not yet run on a physical Windows PC**.
-Crypto/protocol parts are unit-tested (`python -m unittest discover -s tests`), and a signature produced here was verified by the server's own verification code.
+<img src="../docs/assets/readme/creamy-divider.svg" alt="" width="100%" />
 
-Setup: `pip install -r requirements.txt`, then
-`python jarvis_udn_agent.py --url https://<ref>.supabase.co --key <publishable key>` and sign in with your JARVIS account.
-Only the publishable key is used; the service-role key is never needed. The PC stays uncontrollable until a parent approves it in Device Network.
+# ◈ J.A.R.V.I.S. Windows Companion Agent
 
-Capabilities: device.info, device.battery, device.connectivity, device.lock, app.launch (allow-list only), notify.show.
-Sensitive (consent-required) commands are rejected because this agent cannot show an on-device approval prompt.
-Secrets (device private key, refresh token) are protected with Windows DPAPI; the agent refuses to run elsewhere.
+*Child-node Unified Device Network (UDN) agent for Windows with DPAPI secret protection.*
+
+<img src="../docs/assets/readme/creamy-divider.svg" alt="" width="100%" />
+
+</div>
+
+<br/>
+
+Joins the **JARVIS Device Network** as a **child** device.
+- **Status:** Implemented (**not yet run on a physical Windows PC**). Crypto and protocol signatures are unit-tested (`python -m unittest discover -s tests`) and verified against server-side signature validation.
+
+## Setup
+
+1. Install Python dependencies:
+   ```bash
+   pip install -r requirements.txt
+   ```
+2. Launch and sign in with your JARVIS account:
+   ```bash
+   python jarvis_udn_agent.py --url https://<ref>.supabase.co --key <publishable key>
+   ```
+   *(Only the publishable key is used; `service_role` is never needed. The PC remains uncontrollable until approved by a parent in **Device Network**.)*
+
+## Capabilities & Security Boundaries
+
+- **Supported Commands:** `device.info`, `device.battery`, `device.connectivity`, `device.lock`, `app.launch` (allow-list only), `notify.show`.
+- **Consent Gate:** Sensitive (consent-required) commands are rejected because this agent cannot display an on-device approval prompt.
+- **Secret Storage:** Device private keys and refresh tokens are sealed using **Windows DPAPI**; the agent refuses to run outside Windows.
+
+<br/>
+
+<img src="../docs/assets/readme/footer-wave.svg" alt="JARVIS Windows Companion Agent" width="100%" />

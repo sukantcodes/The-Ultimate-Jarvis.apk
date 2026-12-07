@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Phones: content uses the full width. Larger screens override this to keep ChatBox a clean centred column. -->
+    <!-- Phones: content fills width cleanly with slim edge margins. Larger screens override to keep a crisp reading column. -->
     <dimen name="chat_content_max_width">2000dp</dimen>
-    <dimen name="chat_code_text">11sp</dimen>
+    <dimen name="chat_outer_pad_h">6dp</dimen>
+    <dimen name="chat_outer_pad_top">4dp</dimen>
+    <dimen name="chat_code_text">11.5sp</dimen>
     <integer name="chat_code_window_lines">7</integer>
 </resources>

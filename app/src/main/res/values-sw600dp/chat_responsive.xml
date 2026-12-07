@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <dimen name="chat_content_max_width">780dp</dimen>
+    <dimen name="chat_outer_pad_h">12dp</dimen>
+    <dimen name="chat_outer_pad_top">6dp</dimen>
     <dimen name="chat_code_text">13sp</dimen>
     <integer name="chat_code_window_lines">12</integer>
 </resources>

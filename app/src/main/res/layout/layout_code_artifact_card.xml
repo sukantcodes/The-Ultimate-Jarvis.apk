@@ -5,20 +5,20 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:layout_marginTop="10dp"
-    android:layout_marginBottom="6dp">
+    android:layout_marginTop="6dp"
+    android:layout_marginBottom="4dp">
 
-    <!-- Header bar: two-line title + status on left so long filenames never vanish on narrow screens; 44dp actions on right -->
+    <!-- Header bar: compact Carbon card row with 44dp accessible controls -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:minHeight="56dp"
+        android:minHeight="48dp"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:paddingStart="10dp"
-        android:paddingEnd="6dp"
-        android:paddingTop="6dp"
-        android:paddingBottom="6dp">
+        android:paddingStart="8dp"
+        android:paddingEnd="4dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp">
 
         <!-- Claude-style reactive animated icon frame -->
         <FrameLayout
@@ -133,9 +133,9 @@
         android:orientation="vertical"
         android:background="@drawable/bg_code_window"
         android:clipToOutline="true"
-        android:layout_marginStart="8dp"
-        android:layout_marginEnd="8dp"
-        android:layout_marginBottom="8dp"
+        android:layout_marginStart="6dp"
+        android:layout_marginEnd="6dp"
+        android:layout_marginBottom="6dp"
         android:visibility="visible">
 
         <!-- Mini Terminal Top Bar -->

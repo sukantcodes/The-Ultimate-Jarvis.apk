@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 38" width="1200" height="38" role="img" aria-label="Animated Creamy Glow Divider">
+  <defs>
+    <linearGradient id="divLine" x1="0%" y1="50%" x2="100%" y2="50%">
+      <stop offset="0%" stop-color="#FFF5E1" stop-opacity="0.85"/>
+      <stop offset="25%" stop-color="#FBCBB7" stop-opacity="0.45"/>
+      <stop offset="50%" stop-color="#FFF8EC" stop-opacity="0.90"/>
+      <stop offset="75%" stop-color="#E7CEFF" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#FFEAD0" stop-opacity="0.85"/>
+    </linearGradient>
+    <radialGradient id="endGlowL" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFF7E6" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#FFF7E6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="endGlowR" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFEAD3" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#FFEAD3" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="3.5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <!-- Corner End Glows -->
+  <circle cx="24" cy="19" r="18" fill="url(#endGlowL)">
+    <animate attributeName="opacity" values="0.5;1;0.5" dur="3.5s" repeatCount="indefinite"/>
+  </circle>
+  <circle cx="1176" cy="19" r="18" fill="url(#endGlowR)">
+    <animate attributeName="opacity" values="1;0.5;1" dur="3.5s" repeatCount="indefinite"/>
+  </circle>
+
+  <!-- Luminous Track -->
+  <line x1="24" y1="19" x2="1176" y2="19" stroke="url(#divLine)" stroke-width="1.4" stroke-linecap="round"/>
+
+  <!-- Symmetrical Gliding Creamy Energy Packets -->
+  <circle cy="19" r="3.4" fill="#FFF8EB" filter="url(#glow)">
+    <animate attributeName="cx" values="600;28;600" dur="4.2s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0.2;1;0.2" dur="4.2s" repeatCount="indefinite"/>
+  </circle>
+  <circle cy="19" r="3.4" fill="#FBCAB8" filter="url(#glow)">
+    <animate attributeName="cx" values="600;1172;600" dur="4.2s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0.2;1;0.2" dur="4.2s" repeatCount="indefinite"/>
+  </circle>
+
+  <!-- Corner Nodes -->
+  <circle cx="24" cy="19" r="3" fill="#FFF7E5" filter="url(#glow)"/>
+  <circle cx="1176" cy="19" r="3" fill="#FFE9D0" filter="url(#glow)"/>
+
+  <!-- Center Morphing Creamy Star -->
+  <g transform="translate(600, 19)" filter="url(#glow)">
+    <path fill="#FFF8EA">
+      <animate attributeName="d"
+        values="M 0,-11 C 2,-3 3,-2 11,0 C 3,2 2,3 0,11 C -2,3 -3,2 -11,0 C -3,-2 -2,-3 0,-11 Z;
+                M 0,-14 C 4,-4 4,-4 14,0 C 4,4 4,4 0,14 C -4,4 -4,4 -14,0 C -4,-4 -4,-4 0,-14 Z;
+                M 0,-11 C 2,-3 3,-2 11,0 C 3,2 2,3 0,11 C -2,3 -3,2 -11,0 C -3,-2 -2,-3 0,-11 Z"
+        dur="2.8s" repeatCount="indefinite"/>
+      <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="12s" repeatCount="indefinite"/>
+    </path>
+  </g>
+</svg>

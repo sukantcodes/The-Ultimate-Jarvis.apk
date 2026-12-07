@@ -6,43 +6,37 @@
     android:layout_height="match_parent"
     android:background="?attr/themeBg"
     android:clipChildren="false"
-    android:clipToPadding="false"
-    android:paddingStart="12dp"
-    android:paddingEnd="12dp"
-    android:paddingTop="10dp"
-    android:paddingBottom="94dp">
+    android:clipToPadding="false">
 
-    <!-- Ambient liquid light drifting slowly behind the conversation (sits behind everything, never over the composer) -->
+    <!-- Full-bleed ambient liquid light drifting slowly behind the conversation -->
     <com.jarvis.assistant.ui.chat.liquid.LiquidAuroraView
         android:id="@+id/liquidAurora"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:layout_marginStart="-12dp"
-        android:layout_marginEnd="-12dp"
-        android:layout_marginTop="-10dp"
-        android:layout_marginBottom="-94dp"
         android:importantForAccessibility="no"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 
-    <!-- Liquid glass top bar: spacious 2-tier layout so title, model, and status pills never clip or squeeze -->
+    <!-- Space-efficient liquid glass top bar: uniform 44dp touch targets with zero wasted vertical gaps -->
     <com.jarvis.assistant.ui.glass.LiquidGlassLayout
         android:id="@+id/layoutChatHeader"
         android:layout_width="0dp"
         app:layout_constraintWidth_max="@dimen/chat_content_max_width"
         android:layout_height="wrap_content"
-        android:minHeight="84dp"
+        android:layout_marginStart="@dimen/chat_outer_pad_h"
+        android:layout_marginEnd="@dimen/chat_outer_pad_h"
+        android:layout_marginTop="@dimen/chat_outer_pad_top"
         app:lgPlainBackground="@drawable/bg_chat_hero"
         app:lgPlainElevation="5dp"
-        app:lgCornerRadius="26dp"
+        app:lgCornerRadius="22dp"
         app:lgBlur="14"
         app:lgDistortionScale="-220"
         app:lgGreenOffset="28"
         app:lgBlueOffset="40"
         app:lgRefraction="22"
-        app:lgBezel="24"
+        app:lgBezel="22"
         app:lgVeil="0.13"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintStart_toStartOf="parent"
@@ -54,12 +48,12 @@
             android:orientation="vertical"
             android:clipChildren="false"
             android:clipToPadding="false"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:paddingTop="8dp"
-            android:paddingBottom="4dp">
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:paddingTop="5dp"
+            android:paddingBottom="2dp">
 
-            <!-- Tier 1: Menu | Title & Model | Speaker & New Chat -->
+            <!-- Tier 1: Menu | Title, Workspace & Model | Speaker & New Chat -->
             <LinearLayout
                 android:id="@+id/layoutChatHeaderRow"
                 android:layout_width="match_parent"
@@ -85,8 +79,8 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:orientation="vertical"
-                    android:layout_marginStart="10dp"
-                    android:layout_marginEnd="8dp">
+                    android:layout_marginStart="8dp"
+                    android:layout_marginEnd="6dp">
 
                     <TextView
                         android:id="@+id/tvChatTitle"
@@ -97,7 +91,7 @@
                         android:ellipsize="end"
                         android:letterSpacing="0.08"
                         android:textColor="?attr/themeTextPrimary"
-                        android:textSize="17sp"
+                        android:textSize="16sp"
                         android:textStyle="bold"
                         android:fontFamily="@font/jarvis_sans_medium" />
 
@@ -109,19 +103,18 @@
                         android:maxLines="1"
                         android:ellipsize="end"
                         android:textColor="?attr/themeTextSecondary"
-                        android:textSize="12sp"
+                        android:textSize="11.5sp"
                         android:fontFamily="@font/jarvis_sans" />
 
                     <TextView
                         android:id="@+id/tvProviderModel"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="1dp"
                         android:maxLines="1"
                         android:ellipsize="end"
                         android:visibility="gone"
                         android:textColor="?attr/themeAccent"
-                        android:textSize="12sp"
+                        android:textSize="11.5sp"
                         android:fontFamily="@font/jarvis_sans_medium" />
                 </LinearLayout>
 
@@ -131,7 +124,7 @@
                     android:layout_height="44dp"
                     android:padding="11dp"
                     android:scaleType="centerInside"
-                    android:layout_marginEnd="6dp"
+                    android:layout_marginEnd="4dp"
                     android:background="@drawable/bg_chat_header_icon"
                     android:src="@drawable/ic_cc_volume"
                     app:tint="?attr/themeTextSecondary"
@@ -149,11 +142,11 @@
                     android:contentDescription="Start new conversation" />
             </LinearLayout>
 
-            <!-- Tier 2: Live status, token meter, HUD telemetry, and agent progress in uniform 44dp touch targets -->
+            <!-- Tier 2: Live status, token meter, HUD telemetry, and agent progress in crisp 44dp touch targets -->
             <HorizontalScrollView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="0dp"
                 android:clipChildren="false"
                 android:clipToPadding="false"
                 android:overScrollMode="never"
@@ -173,14 +166,14 @@
                         android:layout_height="44dp"
                         android:minWidth="44dp"
                         android:gravity="center"
-                        android:paddingStart="12dp"
-                        android:paddingEnd="12dp"
-                        android:layout_marginEnd="6dp"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:layout_marginEnd="5dp"
                         android:maxLines="1"
                         android:background="@drawable/bg_chat_status_pill_inset"
                         android:text="● READY"
                         android:textColor="?attr/themeSuccess"
-                        android:textSize="12sp"
+                        android:textSize="11.5sp"
                         android:textStyle="bold"
                         android:letterSpacing="0.06" />
 
@@ -190,14 +183,14 @@
                         android:layout_height="44dp"
                         android:minWidth="44dp"
                         android:gravity="center"
-                        android:paddingStart="12dp"
-                        android:paddingEnd="12dp"
-                        android:layout_marginEnd="6dp"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:layout_marginEnd="5dp"
                         android:maxLines="1"
                         android:background="@drawable/bg_chat_header_pill_inset"
                         android:text="⚡ 0 TOKENS"
                         android:textColor="?attr/themeAccent"
-                        android:textSize="12sp"
+                        android:textSize="11.5sp"
                         android:textStyle="bold"
                         android:letterSpacing="0.05"
                         android:clickable="true"
@@ -210,14 +203,14 @@
                         android:layout_height="44dp"
                         android:minWidth="44dp"
                         android:gravity="center"
-                        android:paddingStart="12dp"
-                        android:paddingEnd="12dp"
-                        android:layout_marginEnd="6dp"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:layout_marginEnd="5dp"
                         android:maxLines="1"
                         android:background="@drawable/bg_chat_header_pill_inset"
                         android:text="⚡ HUD"
                         android:textColor="?attr/themeAccent"
-                        android:textSize="12sp"
+                        android:textSize="11.5sp"
                         android:textStyle="bold"
                         android:letterSpacing="0.05"
                         android:clickable="true"
@@ -232,15 +225,15 @@
                         android:orientation="horizontal"
                         android:gravity="center_vertical"
                         android:background="@drawable/bg_chat_header_pill_inset"
-                        android:paddingStart="12dp"
-                        android:paddingEnd="12dp"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
                         android:visibility="gone">
 
                         <ProgressBar
                             android:id="@+id/pbWorkProgress"
                             style="?android:attr/progressBarStyleHorizontal"
-                            android:layout_width="40dp"
-                            android:layout_height="6dp"
+                            android:layout_width="38dp"
+                            android:layout_height="5dp"
                             android:max="100"
                             android:progress="0"
                             android:progressTint="?attr/themeAccent" />
@@ -253,7 +246,7 @@
                             android:text="0%"
                             android:maxLines="1"
                             android:textColor="?attr/themeAccent"
-                            android:textSize="12sp"
+                            android:textSize="11.5sp"
                             android:textStyle="bold"
                             android:letterSpacing="0.04" />
                     </LinearLayout>
@@ -269,14 +262,16 @@
         android:layout_width="0dp"
         app:layout_constraintWidth_max="@dimen/chat_content_max_width"
         android:layout_height="0dp"
+        android:layout_marginStart="@dimen/chat_outer_pad_h"
+        android:layout_marginEnd="@dimen/chat_outer_pad_h"
         android:clipToPadding="false"
-        android:paddingTop="14dp"
-        android:paddingBottom="14dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp"
         android:requiresFadingEdge="none"
         android:fadingEdgeLength="0dp"
         android:overScrollMode="ifContentScrolls"
-        android:layout_marginTop="8dp"
-        android:layout_marginBottom="8dp"
+        android:layout_marginTop="4dp"
+        android:layout_marginBottom="4dp"
         app:layout_constraintTop_toBottomOf="@id/layoutChatHeader"
         app:layout_constraintBottom_toTopOf="@id/portForwardStrip"
         app:layout_constraintStart_toStartOf="parent"
@@ -293,21 +288,23 @@
         android:elevation="6dp"
         android:src="@drawable/ic_chevron_down"
         android:contentDescription="Jump to latest message"
-        android:layout_marginBottom="16dp"
+        android:layout_marginBottom="10dp"
+        android:layout_marginEnd="6dp"
         app:layout_constraintBottom_toBottomOf="@id/rvChatMessages"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
+        app:layout_constraintEnd_toEndOf="@id/rvChatMessages" />
 
     <com.jarvis.assistant.ui.chat.PortForwardStripView
         android:id="@+id/portForwardStrip"
         android:layout_width="0dp"
         app:layout_constraintWidth_max="@dimen/chat_content_max_width"
         android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/chat_outer_pad_h"
+        android:layout_marginEnd="@dimen/chat_outer_pad_h"
         app:layout_constraintBottom_toTopOf="@id/cardInputContainer"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 
-    <!-- Scrollable welcome stage so keyboard open, compact displays, and landscape never clip or overlap header/composer -->
+    <!-- Scrollable welcome stage so keyboard open, compact displays, and landscape never clip -->
     <androidx.core.widget.NestedScrollView
         android:id="@+id/scrollChatWelcome"
         android:layout_width="0dp"
@@ -326,24 +323,24 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:gravity="center"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp"
-            android:paddingTop="16dp"
-            android:paddingBottom="16dp">
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="10dp">
 
             <com.jarvis.assistant.ui.chat.liquid.LiquidOrbView
                 android:id="@+id/orbWelcome"
-                android:layout_width="108dp"
-                android:layout_height="108dp"
+                android:layout_width="96dp"
+                android:layout_height="96dp"
                 android:importantForAccessibility="no" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
+                android:layout_marginTop="10dp"
                 android:text="What can I help you with?"
                 android:textColor="?attr/themeTextPrimary"
-                android:textSize="23sp"
+                android:textSize="21sp"
                 android:textStyle="bold"
                 android:fontFamily="@font/jarvis_sans_medium"
                 android:gravity="center" />
@@ -352,28 +349,28 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:maxWidth="440dp"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="4dp"
                 android:text="Ask anything, explore an idea, or attach a file for a deeper analysis."
                 android:textColor="?attr/themeTextMuted"
-                android:textSize="14sp"
+                android:textSize="13.5sp"
                 android:gravity="center"
-                android:lineSpacingExtra="3dp" />
+                android:lineSpacingExtra="2dp" />
 
             <com.jarvis.assistant.ui.chat.liquid.LiquidChipTextView
                 android:id="@+id/chipSuggestionExplain"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="48dp"
+                android:minHeight="46dp"
                 android:maxWidth="460dp"
-                android:layout_marginTop="20dp"
+                android:layout_marginTop="14dp"
                 android:gravity="center_vertical"
-                android:paddingStart="18dp"
-                android:paddingEnd="18dp"
-                android:paddingTop="12dp"
-                android:paddingBottom="12dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:paddingTop="10dp"
+                android:paddingBottom="10dp"
                 android:text="✦  Explain a topic in simple steps"
                 android:textColor="?attr/themeTextPrimary"
-                android:textSize="14sp"
+                android:textSize="13.5sp"
                 android:clickable="true"
                 android:focusable="true" />
 
@@ -381,17 +378,17 @@
                 android:id="@+id/chipSuggestionWrite"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="48dp"
+                android:minHeight="46dp"
                 android:maxWidth="460dp"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="8dp"
                 android:gravity="center_vertical"
-                android:paddingStart="18dp"
-                android:paddingEnd="18dp"
-                android:paddingTop="12dp"
-                android:paddingBottom="12dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:paddingTop="10dp"
+                android:paddingBottom="10dp"
                 android:text="✧  Help me write or improve something"
                 android:textColor="?attr/themeTextPrimary"
-                android:textSize="14sp"
+                android:textSize="13.5sp"
                 android:clickable="true"
                 android:focusable="true" />
 
@@ -399,31 +396,34 @@
                 android:id="@+id/chipSuggestionAnalyze"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="48dp"
+                android:minHeight="46dp"
                 android:maxWidth="460dp"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="8dp"
                 android:gravity="center_vertical"
-                android:paddingStart="18dp"
-                android:paddingEnd="18dp"
-                android:paddingTop="12dp"
-                android:paddingBottom="12dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:paddingTop="10dp"
+                android:paddingBottom="10dp"
                 android:text="⌁  Analyze a document or code file"
                 android:textColor="?attr/themeTextPrimary"
-                android:textSize="14sp"
+                android:textSize="13.5sp"
                 android:clickable="true"
                 android:focusable="true" />
         </com.jarvis.assistant.ui.chat.liquid.LiquidWelcomeLayout>
     </androidx.core.widget.NestedScrollView>
 
-    <!-- Liquid glass composer: live backdrop blur + prism refraction (ReactBits Glass Surface port) -->
+    <!-- Space-efficient liquid glass composer: bottom margin dynamically collapses when keyboard is visible -->
     <com.jarvis.assistant.ui.glass.LiquidGlassLayout
         android:id="@+id/cardInputContainer"
         android:layout_width="0dp"
         app:layout_constraintWidth_max="@dimen/chat_content_max_width"
         android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/chat_outer_pad_h"
+        android:layout_marginEnd="@dimen/chat_outer_pad_h"
+        android:layout_marginBottom="86dp"
         app:lgPlainBackground="@drawable/bg_cc_composer"
         app:lgPlainElevation="2dp"
-        app:lgCornerRadius="28dp"
+        app:lgCornerRadius="24dp"
         app:lgBlur="10"
         app:lgDistortionScale="-220"
         app:lgGreenOffset="28"
@@ -442,12 +442,12 @@
             android:orientation="vertical"
             android:clipChildren="false"
             android:clipToPadding="false"
-            android:paddingStart="14dp"
-            android:paddingEnd="12dp"
-            android:paddingTop="10dp"
-            android:paddingBottom="10dp">
+            android:paddingStart="10dp"
+            android:paddingEnd="8dp"
+            android:paddingTop="5dp"
+            android:paddingBottom="6dp">
 
-            <!-- Mode row -->
+            <!-- Top composer corner row: interactive Tools hub on left | WorkModeSwitcher on right -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -458,16 +458,27 @@
 
                 <TextView
                     android:id="@+id/tvComposerModeLabel"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="MODE"
+                    android:layout_width="wrap_content"
+                    android:layout_height="44dp"
+                    android:minWidth="44dp"
+                    android:gravity="center_vertical"
+                    android:paddingStart="6dp"
+                    android:paddingEnd="10dp"
+                    android:text="⚡ TOOLS"
                     android:maxLines="1"
                     android:ellipsize="end"
-                    android:letterSpacing="0.08"
-                    android:textSize="11sp"
+                    android:letterSpacing="0.06"
+                    android:textSize="11.5sp"
                     android:textStyle="bold"
-                    android:textColor="?attr/themeTextMuted" />
+                    android:textColor="?attr/themeTextMuted"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:contentDescription="Open ChatBox Tools and Export options" />
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
 
                 <com.jarvis.assistant.ui.chat.WorkModeSwitcher
                     android:id="@+id/workModeSwitcher"
@@ -479,29 +490,29 @@
                 android:id="@+id/layoutAttachmentPreview"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="48dp"
-                android:layout_marginTop="6dp"
+                android:minHeight="44dp"
+                android:layout_marginTop="4dp"
                 android:background="@drawable/bg_chat_attachment"
                 android:gravity="center_vertical"
-                android:paddingStart="12dp"
+                android:paddingStart="10dp"
                 android:paddingEnd="4dp"
                 android:paddingTop="2dp"
                 android:paddingBottom="2dp"
                 android:visibility="gone">
 
                 <TextView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
                     android:gravity="center"
                     android:text="📎"
-                    android:textSize="14sp" />
+                    android:textSize="13sp" />
 
                 <TextView
                     android:id="@+id/tvAttachmentName"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:layout_marginStart="8dp"
+                    android:layout_marginStart="6dp"
                     android:text="document.pdf"
                     android:textColor="?attr/themeTextPrimary"
                     android:textSize="13sp"
@@ -527,17 +538,17 @@
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
                 android:background="@drawable/bg_voice_listening_bar"
-                android:paddingStart="10dp"
-                android:paddingEnd="8dp"
-                android:paddingTop="6dp"
-                android:paddingBottom="6dp"
-                android:layout_marginTop="6dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="6dp"
+                android:paddingTop="5dp"
+                android:paddingBottom="5dp"
+                android:layout_marginTop="4dp"
                 android:visibility="gone">
 
                 <com.jarvis.assistant.ui.chat.VoiceWaveView
                     android:id="@+id/voiceWaveView"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
                     android:layout_marginEnd="8dp" />
 
                 <TextView
@@ -583,17 +594,17 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
-                android:layout_marginTop="4dp">
+                android:layout_marginTop="2dp">
 
                 <View
                     android:id="@+id/composerAccentBar"
                     android:layout_width="3dp"
                     android:layout_height="match_parent"
-                    android:minHeight="24dp"
-                    android:layout_marginTop="6dp"
-                    android:layout_marginBottom="6dp"
-                    android:layout_marginEnd="10dp"
-                    android:alpha="0.72"
+                    android:minHeight="22dp"
+                    android:layout_marginTop="4dp"
+                    android:layout_marginBottom="4dp"
+                    android:layout_marginEnd="8dp"
+                    android:alpha="0.78"
                     android:visibility="visible" />
 
                 <EditText
@@ -604,18 +615,18 @@
                     android:hint="Message JARVIS…"
                     android:textColorHint="?attr/themeTextMuted"
                     android:textColor="?attr/themeTextPrimary"
-                    android:textSize="16sp"
+                    android:textSize="15.5sp"
                     android:lineSpacingExtra="2dp"
                     android:fontFamily="@font/jarvis_sans"
                     android:background="@null"
                     android:minLines="1"
-                    android:maxLines="5"
+                    android:maxLines="6"
                     android:inputType="textCapSentences|textMultiLine"
                     android:imeOptions="actionSend"
                     android:paddingStart="2dp"
                     android:paddingEnd="4dp"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="8dp" />
+                    android:paddingTop="5dp"
+                    android:paddingBottom="5dp" />
             </LinearLayout>
 
             <!-- Row 2: Action buttons - left cluster | spacer | right cluster -->
@@ -626,7 +637,7 @@
                 android:gravity="center_vertical"
                 android:clipChildren="false"
                 android:clipToPadding="false"
-                android:layout_marginTop="4dp">
+                android:layout_marginTop="2dp">
 
                 <ImageButton
                     android:id="@+id/btnCamera"
@@ -637,7 +648,7 @@
                     android:background="@drawable/bg_chat_attach_button"
                     android:src="@drawable/ic_chat_camera"
                     app:tint="?attr/themeTextSecondary"
-                    android:layout_marginEnd="6dp"
+                    android:layout_marginEnd="4dp"
                     android:contentDescription="Take a photo with camera" />
 
                 <ImageButton
@@ -649,7 +660,7 @@
                     android:background="@drawable/bg_chat_attach_button"
                     android:src="@drawable/ic_cc_plus"
                     app:tint="?attr/themeTextSecondary"
-                    android:layout_marginEnd="6dp"
+                    android:layout_marginEnd="4dp"
                     android:contentDescription="Attach a file" />
 
                 <ImageButton
@@ -677,15 +688,15 @@
                     android:background="@drawable/bg_cc_send"
                     android:src="@drawable/ic_cc_stop"
                     app:tint="?attr/themeTextPrimary"
-                    android:layout_marginEnd="6dp"
+                    android:layout_marginEnd="4dp"
                     android:visibility="gone"
                     android:contentDescription="Stop JARVIS response" />
 
                 <ImageButton
                     android:id="@+id/btnSendMessage"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:padding="13dp"
+                    android:layout_width="46dp"
+                    android:layout_height="46dp"
+                    android:padding="12dp"
                     android:scaleType="centerInside"
                     android:background="@drawable/bg_cc_send"
                     android:src="@drawable/ic_cc_arrow_up"

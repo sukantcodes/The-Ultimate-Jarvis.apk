@@ -1,0 +1,308 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 440" width="1200" height="440" role="img" aria-label="JARVIS Voice Assistant - Antigravity Animated Banner">
+  <defs>
+    <!-- Velvet Carbon Backdrop -->
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B090D"/>
+      <stop offset="48%" stop-color="#141019"/>
+      <stop offset="100%" stop-color="#0E0B10"/>
+    </linearGradient>
+
+    <!-- 4 Creamy Corner Glow Gradients -->
+    <radialGradient id="creamTL" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFF8EA" stop-opacity="0.62"/>
+      <stop offset="35%" stop-color="#FDE3BE" stop-opacity="0.34"/>
+      <stop offset="70%" stop-color="#F4C796" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#F4C796" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="creamTR" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFEBE0" stop-opacity="0.60"/>
+      <stop offset="38%" stop-color="#FBCAB8" stop-opacity="0.32"/>
+      <stop offset="72%" stop-color="#F3ADC1" stop-opacity="0.11"/>
+      <stop offset="100%" stop-color="#F3ADC1" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="creamBL" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#F6ECFF" stop-opacity="0.55"/>
+      <stop offset="38%" stop-color="#E5CEFC" stop-opacity="0.30"/>
+      <stop offset="72%" stop-color="#FCE7C8" stop-opacity="0.11"/>
+      <stop offset="100%" stop-color="#FCE7C8" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="creamBR" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFF5DF" stop-opacity="0.60"/>
+      <stop offset="38%" stop-color="#FAD4A0" stop-opacity="0.32"/>
+      <stop offset="72%" stop-color="#F7C2A6" stop-opacity="0.11"/>
+      <stop offset="100%" stop-color="#F7C2A6" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Luminous Creamy Border Stroke -->
+    <linearGradient id="rimGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF6E5" stop-opacity="0.72"/>
+      <stop offset="33%" stop-color="#FAD1AF" stop-opacity="0.32"/>
+      <stop offset="66%" stop-color="#E7CEFC" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#FFE9C7" stop-opacity="0.72"/>
+    </linearGradient>
+
+    <!-- Core Star & Title Metallic Cream Gradient -->
+    <linearGradient id="creamGold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF8"/>
+      <stop offset="40%" stop-color="#FDE3BE"/>
+      <stop offset="75%" stop-color="#FBC7BA"/>
+      <stop offset="100%" stop-color="#EBD4FF"/>
+    </linearGradient>
+
+    <!-- Sweep Ring Gradient -->
+    <linearGradient id="ringSweep" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FFF5E1" stop-opacity="0.95"/>
+      <stop offset="50%" stop-color="#FBC8B4" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#E8D1FF" stop-opacity="0.10"/>
+    </linearGradient>
+
+    <!-- Traveling Glass Sheen -->
+    <linearGradient id="sheenGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FFF7E8" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#FFF7E8" stop-opacity="0.13"/>
+      <stop offset="100%" stop-color="#FFF7E8" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Pill Fill -->
+    <linearGradient id="pillFill" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF7EA" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#FAD5B8" stop-opacity="0.04"/>
+    </linearGradient>
+
+    <filter id="softGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="8" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <filter id="heavyGlow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="24"/>
+    </filter>
+
+    <clipPath id="frameClip">
+      <rect x="8" y="8" width="1184" height="424" rx="28"/>
+    </clipPath>
+
+    <!-- Orbital Particle Paths -->
+    <path id="orbitPathA" d="M -96,0 A 96,42 0 1,1 96,0 A 96,42 0 1,1 -96,0"/>
+    <path id="orbitPathB" d="M -76,0 A 76,34 0 1,0 76,0 A 76,34 0 1,0 -76,0"/>
+  </defs>
+
+  <!-- Main Outer Frame -->
+  <g clip-path="url(#frameClip)">
+    <rect x="8" y="8" width="1184" height="424" rx="28" fill="url(#bgGrad)"/>
+
+    <!-- Subtle Geometric Grid -->
+    <g opacity="0.065" stroke="#FFF4E0" stroke-width="0.8">
+      <line x1="8" y1="88" x2="1192" y2="88"/>
+      <line x1="8" y1="168" x2="1192" y2="168"/>
+      <line x1="8" y1="248" x2="1192" y2="248"/>
+      <line x1="8" y1="328" x2="1192" y2="328"/>
+      <line x1="200" y1="8" x2="200" y2="432"/>
+      <line x1="400" y1="8" x2="400" y2="432"/>
+      <line x1="600" y1="8" x2="600" y2="432"/>
+      <line x1="800" y1="8" x2="800" y2="432"/>
+      <line x1="1000" y1="8" x2="1000" y2="432"/>
+    </g>
+
+    <!-- ALL 4 CREAMY CORNER GLOW AURORAS (Breathing & Drifting) -->
+    <circle cx="90" cy="70" r="290" fill="url(#creamTL)">
+      <animate attributeName="r" values="265;325;265" dur="7s" repeatCount="indefinite"/>
+      <animate attributeName="cx" values="75;120;75" dur="9s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="0.82;1;0.82" dur="6s" repeatCount="indefinite"/>
+    </circle>
+
+    <circle cx="1110" cy="75" r="285" fill="url(#creamTR)">
+      <animate attributeName="r" values="310;255;310" dur="8s" repeatCount="indefinite"/>
+      <animate attributeName="cy" values="65;110;65" dur="10s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="0.78;1;0.78" dur="7s" repeatCount="indefinite"/>
+    </circle>
+
+    <circle cx="105" cy="380" r="280" fill="url(#creamBL)">
+      <animate attributeName="r" values="250;315;250" dur="8.5s" repeatCount="indefinite"/>
+      <animate attributeName="cy" values="385;345;385" dur="9.5s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="0.75;0.98;0.75" dur="6.5s" repeatCount="indefinite"/>
+    </circle>
+
+    <circle cx="1105" cy="375" r="295" fill="url(#creamBR)">
+      <animate attributeName="r" values="320;260;320" dur="7.5s" repeatCount="indefinite"/>
+      <animate attributeName="cx" values="1115;1070;1115" dur="9s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="0.80;1;0.80" dur="5.8s" repeatCount="indefinite"/>
+    </circle>
+
+    <!-- Diagonal Traveling Creamy Specular Light Sheen -->
+    <g opacity="0.9">
+      <rect x="-420" y="-120" width="260" height="720" fill="url(#sheenGrad)" transform="rotate(-18 600 220)">
+        <animateTransform attributeName="transform" type="translate" values="-350 0; 1650 0; 1650 0" keyTimes="0;0.55;1" dur="6.5s" repeatCount="indefinite"/>
+      </rect>
+    </g>
+
+    <!-- Top Specular Hairline -->
+    <line x1="80" y1="9.5" x2="1120" y2="9.5" stroke="#FFF6E5" stroke-opacity="0.45" stroke-width="1.2"/>
+
+    <!-- LEFT: GEMINI 4 CARBON ORBITAL REACTOR CORE -->
+    <g transform="translate(225, 220)">
+      <!-- Soft Core Bloom -->
+      <circle cx="0" cy="0" r="108" fill="url(#creamTL)" filter="url(#heavyGlow)" opacity="0.65">
+        <animate attributeName="r" values="92;120;92" dur="4.2s" repeatCount="indefinite"/>
+      </circle>
+
+      <!-- Outer Segmented Telemetry Ring -->
+      <circle cx="0" cy="0" r="112" fill="none" stroke="#FFF2DC" stroke-opacity="0.22" stroke-width="1.2" stroke-dasharray="6 9">
+        <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="22s" repeatCount="indefinite"/>
+      </circle>
+
+      <!-- Primary Counter-Rotating Carbon Sweep Arc -->
+      <circle cx="0" cy="0" r="94" fill="none" stroke="url(#ringSweep)" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="235 360">
+        <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="5.5s" repeatCount="indefinite"/>
+      </circle>
+
+      <!-- Inner Counter-Rotating Arc -->
+      <circle cx="0" cy="0" r="72" fill="none" stroke="#FAD0BD" stroke-opacity="0.65" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="140 310">
+        <animateTransform attributeName="transform" type="rotate" from="360" to="0" dur="4.2s" repeatCount="indefinite"/>
+      </circle>
+
+      <!-- Precision Inner Ring -->
+      <circle cx="0" cy="0" r="52" fill="none" stroke="#EBD5FF" stroke-opacity="0.35" stroke-width="1" stroke-dasharray="3 6">
+        <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="14s" repeatCount="indefinite"/>
+      </circle>
+
+      <!-- Sonar Pulse Wave -->
+      <circle cx="0" cy="0" r="46" fill="none" stroke="#FFF4DF" stroke-width="1.6">
+        <animate attributeName="r" values="42;122" dur="3.4s" repeatCount="indefinite"/>
+        <animate attributeName="stroke-opacity" values="0.65;0" dur="3.4s" repeatCount="indefinite"/>
+      </circle>
+
+      <!-- Tilted Elliptical Orbit Rings + Moving Creamy Photons -->
+      <g transform="rotate(-24)">
+        <ellipse cx="0" cy="0" rx="96" ry="42" fill="none" stroke="#FFF3DF" stroke-opacity="0.22" stroke-width="1"/>
+        <circle r="4.2" fill="#FFF9EE" filter="url(#softGlow)">
+          <animateMotion dur="4.6s" repeatCount="indefinite">
+            <mpath href="#orbitPathA"/>
+          </animateMotion>
+        </circle>
+        <circle r="3.2" fill="#FAD2BE" filter="url(#softGlow)">
+          <animateMotion dur="4.6s" begin="2.3s" repeatCount="indefinite">
+            <mpath href="#orbitPathA"/>
+          </animateMotion>
+        </circle>
+      </g>
+
+      <g transform="rotate(28)">
+        <ellipse cx="0" cy="0" rx="76" ry="34" fill="none" stroke="#E9D3FF" stroke-opacity="0.22" stroke-width="1"/>
+        <circle r="3.5" fill="#E9D3FF" filter="url(#softGlow)">
+          <animateMotion dur="3.8s" repeatCount="indefinite">
+            <mpath href="#orbitPathB"/>
+          </animateMotion>
+        </circle>
+      </g>
+
+      <!-- Morphing Gemini 4 Carbon 4-Point Star Core -->
+      <g filter="url(#softGlow)">
+        <path fill="url(#creamGold)">
+          <animate attributeName="d"
+            values="M 0,-38 C 7,-11 11,-7 38,0 C 11,7 7,11 0,38 C -7,11 -11,7 -38,0 C -11,-7 -7,-11 0,-38 Z;
+                    M 0,-44 C 13,-14 14,-13 44,0 C 14,13 13,14 0,44 C -13,14 -14,13 -44,0 C -14,-13 -13,-14 0,-44 Z;
+                    M 0,-38 C 7,-11 11,-7 38,0 C 11,7 7,11 0,38 C -7,11 -11,7 -38,0 C -11,-7 -7,-11 0,-38 Z"
+            dur="3.2s" repeatCount="indefinite"/>
+          <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="18s" repeatCount="indefinite"/>
+        </path>
+        <circle cx="0" cy="0" r="7" fill="#FFFFFF" opacity="0.92">
+          <animate attributeName="r" values="5.5;8.5;5.5" dur="2.4s" repeatCount="indefinite"/>
+        </circle>
+      </g>
+    </g>
+
+    <!-- RIGHT: LUXURY EDITORIAL TYPOGRAPHY & LIVE TELEMETRY DECK -->
+    <g transform="translate(390, 82)">
+      <!-- Live Branch Status Pill -->
+      <rect x="0" y="0" width="322" height="32" rx="16" fill="url(#pillFill)" stroke="#FDE2BE" stroke-opacity="0.45" stroke-width="1"/>
+      <circle cx="20" cy="16" r="4.5" fill="#FFF3D6" filter="url(#softGlow)">
+        <animate attributeName="opacity" values="0.45;1;0.45" dur="1.8s" repeatCount="indefinite"/>
+        <animate attributeName="r" values="3.8;5.2;3.8" dur="1.8s" repeatCount="indefinite"/>
+      </circle>
+      <text x="34" y="20.5" fill="#FFF4E0" font-family="'JetBrains Mono', 'SF Mono', Consolas, monospace" font-size="11.5" font-weight="700" letter-spacing="1.4">
+        ANTIGRAVITY · v1.8.8 · CARBON CORE
+      </text>
+
+      <!-- Hero Title -->
+      <text x="0" y="102" fill="url(#creamGold)" font-family="'Inter', 'SF Pro Display', 'Segoe UI', system-ui, sans-serif" font-size="68" font-weight="800" letter-spacing="6" filter="url(#softGlow)">
+        J.A.R.V.I.S.
+      </text>
+
+      <!-- Subtitle -->
+      <text x="2" y="138" fill="#F9E9D4" font-family="'Inter', 'SF Pro Display', 'Segoe UI', system-ui, sans-serif" font-size="20" font-weight="500" letter-spacing="0.4" opacity="0.95">
+        Autonomous Android Intelligence, Carbon ChatBox &amp; Universal Creation Studio
+      </text>
+
+      <!-- Animated Acoustic Waveform Strip -->
+      <g transform="translate(2, 162)">
+        <rect x="0" y="6" width="4" height="16" rx="2" fill="#FFF4DC"><animate attributeName="height" values="8;26;10;20;8" dur="1.6s" repeatCount="indefinite"/><animate attributeName="y" values="10;1;9;4;10" dur="1.6s" repeatCount="indefinite"/></rect>
+        <rect x="10" y="3" width="4" height="22" rx="2" fill="#FDE1BD"><animate attributeName="height" values="22;10;28;14;22" dur="1.4s" repeatCount="indefinite"/><animate attributeName="y" values="3;9;0;7;3" dur="1.4s" repeatCount="indefinite"/></rect>
+        <rect x="20" y="8" width="4" height="12" rx="2" fill="#FBC9B8"><animate attributeName="height" values="12;26;8;24;12" dur="1.8s" repeatCount="indefinite"/><animate attributeName="y" values="8;1;10;2;8" dur="1.8s" repeatCount="indefinite"/></rect>
+        <rect x="30" y="2" width="4" height="24" rx="2" fill="#F3B8CE"><animate attributeName="height" values="24;8;22;12;24" dur="1.5s" repeatCount="indefinite"/><animate attributeName="y" values="2;10;3;8;2" dur="1.5s" repeatCount="indefinite"/></rect>
+        <rect x="40" y="7" width="4" height="14" rx="2" fill="#E8D2FF"><animate attributeName="height" values="14;26;10;20;14" dur="1.7s" repeatCount="indefinite"/><animate attributeName="y" values="7;1;9;4;7" dur="1.7s" repeatCount="indefinite"/></rect>
+        <rect x="50" y="4" width="4" height="20" rx="2" fill="#FFE6C6"><animate attributeName="height" values="20;10;26;12;20" dur="1.3s" repeatCount="indefinite"/><animate attributeName="y" values="4;9;1;8;4" dur="1.3s" repeatCount="indefinite"/></rect>
+        <text x="70" y="19" fill="#EBD8C5" font-family="'JetBrains Mono', monospace" font-size="12" letter-spacing="0.8" opacity="0.85">
+          Gemini Live · Multi-Provider Gateway · Liquid Glass · UDN · Home Hub
+        </text>
+      </g>
+
+      <!-- Capability Glass Capsules -->
+      <g transform="translate(0, 214)">
+        <rect x="0" y="0" width="168" height="38" rx="19" fill="url(#pillFill)" stroke="#FFF1D8" stroke-opacity="0.38"/>
+        <text x="84" y="23.5" text-anchor="middle" fill="#FFF7EB" font-family="'Inter', system-ui, sans-serif" font-size="12.5" font-weight="600">✦ Carbon Task Core</text>
+
+        <rect x="180" y="0" width="178" height="38" rx="19" fill="url(#pillFill)" stroke="#FBCAC0" stroke-opacity="0.38"/>
+        <text x="269" y="23.5" text-anchor="middle" fill="#FFEFE6" font-family="'Inter', system-ui, sans-serif" font-size="12.5" font-weight="600">◈ Liquid Glass UI</text>
+
+        <rect x="370" y="0" width="186" height="38" rx="19" fill="url(#pillFill)" stroke="#E6CEFF" stroke-opacity="0.38"/>
+        <text x="463" y="23.5" text-anchor="middle" fill="#F5EBFF" font-family="'Inter', system-ui, sans-serif" font-size="12.5" font-weight="600">⚡ Creation Engine</text>
+
+        <rect x="568" y="0" width="176" height="38" rx="19" fill="url(#pillFill)" stroke="#FAD7A8" stroke-opacity="0.38"/>
+        <text x="656" y="23.5" text-anchor="middle" fill="#FFF2DD" font-family="'Inter', system-ui, sans-serif" font-size="12.5" font-weight="600">⬡ Self-Improve &amp; OTA</text>
+      </g>
+    </g>
+
+    <!-- ALL 4 CORNER CYBERNETIC BRACKETS & TWINKLING CREAMY STARS -->
+    <!-- Top-Left Corner Accent -->
+    <g transform="translate(24, 24)">
+      <path d="M 0,28 L 0,10 Q 0,0 10,0 L 28,0" fill="none" stroke="#FFF6E3" stroke-width="2" stroke-linecap="round" opacity="0.85"/>
+      <path d="M 10,0 L 12,8 L 20,10 L 12,12 L 10,20 L 8,12 L 0,10 L 8,8 Z" transform="translate(-4,-4) scale(0.7)" fill="#FFF8EA" filter="url(#softGlow)">
+        <animate attributeName="opacity" values="0.5;1;0.5" dur="2.8s" repeatCount="indefinite"/>
+      </path>
+    </g>
+
+    <!-- Top-Right Corner Accent -->
+    <g transform="translate(1176, 24)">
+      <path d="M 0,28 L 0,10 Q 0,0 -10,0 L -28,0" fill="none" stroke="#FFE9DC" stroke-width="2" stroke-linecap="round" opacity="0.85"/>
+      <path d="M 10,0 L 12,8 L 20,10 L 12,12 L 10,20 L 8,12 L 0,10 L 8,8 Z" transform="translate(-10,-4) scale(0.7)" fill="#FFEBE0" filter="url(#softGlow)">
+        <animate attributeName="opacity" values="1;0.45;1" dur="3.1s" repeatCount="indefinite"/>
+      </path>
+    </g>
+
+    <!-- Bottom-Left Corner Accent -->
+    <g transform="translate(24, 416)">
+      <path d="M 0,-28 L 0,-10 Q 0,0 10,0 L 28,0" fill="none" stroke="#F4E6FF" stroke-width="2" stroke-linecap="round" opacity="0.85"/>
+      <path d="M 10,0 L 12,8 L 20,10 L 12,12 L 10,20 L 8,12 L 0,10 L 8,8 Z" transform="translate(-4,-10) scale(0.7)" fill="#F5EAFF" filter="url(#softGlow)">
+        <animate attributeName="opacity" values="0.45;1;0.45" dur="3.4s" repeatCount="indefinite"/>
+      </path>
+    </g>
+
+    <!-- Bottom-Right Corner Accent -->
+    <g transform="translate(1176, 416)">
+      <path d="M 0,-28 L 0,-10 Q 0,0 -10,0 L -28,0" fill="none" stroke="#FFEED5" stroke-width="2" stroke-linecap="round" opacity="0.85"/>
+      <path d="M 10,0 L 12,8 L 20,10 L 12,12 L 10,20 L 8,12 L 0,10 L 8,8 Z" transform="translate(-10,-10) scale(0.7)" fill="#FFF5DF" filter="url(#softGlow)">
+        <animate attributeName="opacity" values="1;0.5;1" dur="2.6s" repeatCount="indefinite"/>
+      </path>
+    </g>
+
+    <!-- Outer Luminous Rim -->
+    <rect x="8" y="8" width="1184" height="424" rx="28" fill="none" stroke="url(#rimGrad)" stroke-width="1.6"/>
+  </g>
+</svg>

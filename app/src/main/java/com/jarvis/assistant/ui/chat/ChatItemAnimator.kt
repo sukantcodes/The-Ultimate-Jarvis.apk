@@ -8,16 +8,16 @@ import com.jarvis.assistant.ui.chat.liquid.LiquidMotion
 import com.jarvis.assistant.ui.chat.liquid.LiquidPane
 
 /**
- * The chat list's item animator. A new message lands like a drop of liquid: it rises with a damped-spring settle, grows
- * from its bottom edge and comes into focus out of a soft blur (Android 12+), then a band of light crosses its glass.
- * The messages above glide up while it does. Respects the system animation scale.
+ * Gemini 4 Carbon Chat list item animator:
+ * Crisp magnetic snap-in for user messages and smooth Carbon materialization + perimeter rim sweep
+ * for JARVIS replies. Respects the system animation scale.
  */
 class ChatItemAnimator : DefaultItemAnimator() {
 
     init {
-        addDuration = 740L
-        moveDuration = 440L
-        removeDuration = 180L
+        addDuration = 380L
+        moveDuration = 280L
+        removeDuration = 160L
         supportsChangeAnimations = false
     }
 
@@ -33,9 +33,9 @@ class ChatItemAnimator : DefaultItemAnimator() {
             !userShown && (answerShown || activityShown || glass != null) -> -1
             else -> 0
         }
-        LiquidMotion.arrive(v, fade = false, side = side)
+        LiquidMotion.arrive(v, fade = false, riseDp = 16f, side = side)
         val glintTarget = if (side >= 0) (user ?: glass) else glass
-        glintTarget?.let { LiquidPane.glint(it, delayMs = 280L) }
+        glintTarget?.let { LiquidPane.glint(it, delayMs = 140L) }
     }
 
     override fun onAddFinished(item: RecyclerView.ViewHolder) {

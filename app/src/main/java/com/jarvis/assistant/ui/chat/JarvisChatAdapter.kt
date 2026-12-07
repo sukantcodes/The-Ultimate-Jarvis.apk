@@ -175,6 +175,7 @@ class JarvisChatAdapter(
         const val PAYLOAD_SPEAK_STATE = "PAYLOAD_SPEAK_STATE"
         const val PAYLOAD_STREAM_FINISHED = "PAYLOAD_STREAM_FINISHED"
         const val PAYLOAD_THEME_REFRESH = "PAYLOAD_THEME_REFRESH"
+        const val PAYLOAD_WINDOW_SIZING = "PAYLOAD_WINDOW_SIZING"
 
         override fun areItemsTheSame(oldItem: ChatTurn, newItem: ChatTurn): Boolean = oldItem.id == newItem.id
         override fun areContentsTheSame(oldItem: ChatTurn, newItem: ChatTurn): Boolean = oldItem == newItem
@@ -215,6 +216,16 @@ class JarvisChatAdapter(
     /** The theme accent used to colour the activity block. */
     var activityAccent: () -> Int = { 0 }
 
+    /** Reports whether the soft keyboard is currently open so output windows adapt dynamically. */
+    var isImeOpen: () -> Boolean = { false }
+
+    /** Re-sizes viewport-aware output windows smoothly when IME visibility or display bounds change. */
+    fun refreshWindowSizing() {
+        for (i in 0 until itemCount) {
+            notifyItemChanged(i, PAYLOAD_WINDOW_SIZING)
+        }
+    }
+
     /** Redraws only the activity block of one turn: no full rebind, no text flicker. */
     fun refreshActivity(turnId: String) {
         val pos = currentList.indexOfFirst { it.id == turnId }
@@ -239,6 +250,7 @@ class JarvisChatAdapter(
         var doStreamFinished = false
         var doSpeakState = false
         var doThemeRefresh = false
+        var doWindowSizing = false
         for (payload in payloads) {
             when (payload) {
                 is android.os.Bundle -> {
@@ -250,9 +262,11 @@ class JarvisChatAdapter(
                 PAYLOAD_STREAM_FINISHED -> doStreamFinished = true
                 PAYLOAD_SPEAK_STATE -> doSpeakState = true
                 PAYLOAD_THEME_REFRESH -> doThemeRefresh = true
+                PAYLOAD_WINDOW_SIZING -> doWindowSizing = true
             }
         }
         if (doThemeRefresh) holder.applyMessageTheme()
+        if (doWindowSizing) holder.applyResponsiveWindowSizing()
         if (doActivity || (doThemeRefresh && activityLookup?.invoke(turn.id) != null)) {
             holder.bindActivity(turn)
         }
@@ -265,7 +279,7 @@ class JarvisChatAdapter(
         }
         if (doSpeakState || doThemeRefresh) holder.bindSpeakButton(turn)
         // If nothing matched, fall back to full bind
-        if (!doActivity && !doResponseUpdate && !doStreamFinished && !doSpeakState && !doThemeRefresh) {
+        if (!doActivity && !doResponseUpdate && !doStreamFinished && !doSpeakState && !doThemeRefresh && !doWindowSizing) {
             super.onBindViewHolder(holder, position, payloads)
         }
     }
@@ -278,12 +292,27 @@ class JarvisChatAdapter(
             MarkdownRenderer.attachLinkTouch(binding.tvAssistantMessage)
             binding.tvAssistantMessage.setTextIsSelectable(true)
             binding.tvUserMessage.setTextIsSelectable(true)
-            LiquidPane.ensure(binding.tvUserMessage, LiquidPane.Kind.USER, 24f)
-            LiquidPane.ensure(binding.tvUserAttachment, LiquidPane.Kind.INSET, 18f)
+            LiquidPane.ensure(binding.tvUserMessage, LiquidPane.Kind.USER, 20f)
+            LiquidPane.ensure(binding.tvUserAttachment, LiquidPane.Kind.INSET, 16f)
             LiquidMotion.pressFeel(binding.tvUserAttachment)
+            applyResponsiveWindowSizing()
             val pods = com.jarvis.assistant.ui.glass.DockPods
             listOf(binding.btnUserEdit, binding.btnUserCopy, binding.btnAssistantCopy, binding.btnAssistantPlay, binding.btnAssistantSave)
-                .forEach { pods.install(it, heightDp = 38f, circle = true, group = "message") }
+                .forEach { pods.install(it, heightDp = 36f, circle = true, group = "message") }
+        }
+
+        fun applyResponsiveWindowSizing() {
+            val ctx = binding.root.context
+            val res = ctx.resources
+            val metrics = ChatOutputWindowSizer.resolve(ctx, isImeOpen())
+            val maxColPx = runCatching { res.getDimensionPixelSize(R.dimen.chat_content_max_width) }
+                .getOrDefault(res.displayMetrics.widthPixels)
+            val effectiveW = minOf(res.displayMetrics.widthPixels, maxColPx)
+            val userMaxPx = (effectiveW * metrics.userBubbleMaxWidthFraction).toInt().coerceAtLeast(180)
+            binding.tvUserMessage.maxWidth = userMaxPx
+            binding.tvUserAttachment.maxWidth = userMaxPx
+            binding.layoutAssistantGlass.applyResponsivePadding()
+            binding.inlineActivity.applyWindowSizing(isImeOpen())
         }
 
         private val markdown = IncrementalMarkdown()
@@ -338,7 +367,7 @@ class JarvisChatAdapter(
             binding.layoutAssistantGlass.visibility = if (activityShown || thinking || text) View.VISIBLE else View.GONE
             binding.orbAssistant.busy = thinking || streamingNow
             val lp = binding.layoutAssistantContainer.layoutParams as? ViewGroup.MarginLayoutParams ?: return
-            val top = if (activityShown || thinking) (12 * binding.root.resources.displayMetrics.density).toInt() else 0
+            val top = if (activityShown || thinking) (8 * binding.root.resources.displayMetrics.density).toInt() else 0
             if (lp.topMargin != top) {
                 lp.topMargin = top
                 binding.layoutAssistantContainer.layoutParams = lp
@@ -397,8 +426,8 @@ class JarvisChatAdapter(
             binding.layoutAssistantGlass.refreshTheme()
             binding.orbAssistant.refreshTheme()
             binding.thinkingIndicator.refreshColors()
-            LiquidPane.ensure(binding.tvUserMessage, LiquidPane.Kind.USER, 24f)
-            LiquidPane.ensure(binding.tvUserAttachment, LiquidPane.Kind.INSET, 18f)
+            LiquidPane.ensure(binding.tvUserMessage, LiquidPane.Kind.USER, 20f)
+            LiquidPane.ensure(binding.tvUserAttachment, LiquidPane.Kind.INSET, 16f)
 
             val userInk = LiquidPane.userTextColor(ctx)
             binding.tvUserMessage.setTextColor(userInk)
@@ -406,6 +435,7 @@ class JarvisChatAdapter(
             binding.tvUserAttachment.setTextColor(ChatThemeColors.textPrimary(ctx))
 
             binding.tvAssistantName.setTextColor(ChatThemeColors.textSecondary(ctx))
+            binding.tvAssistantTime.setTextColor(ChatThemeColors.textMuted(ctx))
             binding.tvAssistantMessage.setTextColor(ChatThemeColors.textPrimary(ctx))
 
             val mutedTint = ColorStateList.valueOf(ChatThemeColors.textMuted(ctx))
@@ -426,6 +456,7 @@ class JarvisChatAdapter(
 
         fun applyStreamFinished(turn: ChatTurn) {
             boundTurn = turn
+            binding.tvAssistantTime.text = turn.formattedTime.take(5)
             binding.root.removeCallbacks(onQuiet)
             val wasStreaming = streamingNow
             streamingNow = false
@@ -444,6 +475,7 @@ class JarvisChatAdapter(
 
         fun bindResponseUpdate(turn: ChatTurn) {
             boundTurn = turn
+            binding.tvAssistantTime.text = turn.formattedTime.take(5)
             val hasStructuredContent = turn.jarvisResponse.isNotBlank() ||
                 turn.resolvedFileArtifacts.isNotEmpty() ||
                 turn.resolvedEmailActions.isNotEmpty()
@@ -472,6 +504,7 @@ class JarvisChatAdapter(
                 syncGlass()
                 return false
             }
+            binding.inlineActivity.applyWindowSizing(isImeOpen())
             binding.inlineActivity.bind(activity, activityAccent())
             if (binding.inlineActivity.visibility == View.VISIBLE) binding.layoutThinking.visibility = View.GONE
             syncGlass()
@@ -626,6 +659,8 @@ class JarvisChatAdapter(
             boundTurn = turn
             val context = binding.root.context
             applyMessageTheme()
+            applyResponsiveWindowSizing()
+            binding.tvAssistantTime.text = turn.formattedTime.take(5)
             val isLast = bindingAdapterPosition == itemCount - 1
             val pending = turn.jarvisResponse.isBlank() && turn.userTranscript.isNotBlank() &&
                 isLast && System.currentTimeMillis() - turn.timestamp < 180_000L

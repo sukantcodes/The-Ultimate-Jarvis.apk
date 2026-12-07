@@ -95,6 +95,7 @@ class ChatFragment : Fragment() {
     private var autoVoiceReplyEnabled: Boolean = false
     private var currentStatusTone = ChatStatusTone.READY
     private var composerBarColor: Int = 0
+    private var imeCurrentlyVisible = false
 
     private val speakingListener: (Boolean) -> Unit = { speaking ->
         activity?.runOnUiThread { updateSpeakerButtonVisual(speaking) }
@@ -316,10 +317,38 @@ class ChatFragment : Fragment() {
         binding.rvChatMessages.adapter = chatAdapter
         LiquidMotion.headerIn(binding.layoutChatHeader)
         setupInlineActivity()
+        setupResponsiveLayout()
 
         refreshProviderLabel()
         updateAutoApproveHeaderStatus()
         binding.btnSendMessage.onSafeClick { sendMessage() }
+        com.jarvis.assistant.ui.chat.liquid.LiquidMotion.pressFeel(binding.tvComposerModeLabel)
+        binding.tvComposerModeLabel.onSafeClick {
+            ChatboxTools.show(
+                context = requireContext(),
+                input = binding.etMessageInput,
+                turns = chatAdapter.currentList,
+                onExportFormat = { format, content ->
+                    when (format) {
+                        ChatboxTools.ExportFormat.MARKDOWN -> {
+                            pendingExportMarkdown = content
+                            exportMdLauncher.launch("Jarvis-Chat-${System.currentTimeMillis() / 1000}.md")
+                        }
+                        ChatboxTools.ExportFormat.PDF -> {
+                            exportPdfLauncher.launch("Jarvis-Chat-${System.currentTimeMillis() / 1000}.pdf")
+                        }
+                        ChatboxTools.ExportFormat.TXT -> {
+                            pendingExportText = content
+                            exportLauncher.launch("Jarvis-Chat-${System.currentTimeMillis() / 1000}.txt")
+                        }
+                    }
+                },
+                onExport = { content ->
+                    pendingExportText = content
+                    exportLauncher.launch("Jarvis-Chat-${System.currentTimeMillis() / 1000}.txt")
+                }
+            )
+        }
         binding.etMessageInput.setOnEditorActionListener { _, actionId, event ->
             val enterPressed = event?.keyCode == android.view.KeyEvent.KEYCODE_ENTER && event?.action == android.view.KeyEvent.ACTION_DOWN
             if (actionId == EditorInfo.IME_ACTION_SEND || enterPressed) { sendMessage(); true } else false
@@ -346,7 +375,7 @@ class ChatFragment : Fragment() {
             fileAnalysisJob?.cancel()
             fileAnalysisJob = null
             providerEngine.cancel()
-            binding.btnStopChat.visibility = View.GONE
+            setStopButtonVisible(false)
             setChatStatus("● READY", ChatStatusTone.READY)
             setSendEnabled(true)
             JarvisConversationService.stopCurrentResponseImmediately()
@@ -468,6 +497,86 @@ class ChatFragment : Fragment() {
         b.btnSendMessage.alpha = if (enabled) 1f else 0.42f
     }
 
+    private fun setStopButtonVisible(visible: Boolean) {
+        val btn = _binding?.btnStopChat ?: return
+        val wasVisible = btn.visibility == View.VISIBLE
+        if (visible == wasVisible) return
+        btn.animate().cancel()
+        if (!GlassMotion.animationsOn(btn) || !btn.isAttachedToWindow) {
+            btn.alpha = 1f
+            btn.scaleX = 1f
+            btn.scaleY = 1f
+            btn.visibility = if (visible) View.VISIBLE else View.GONE
+            return
+        }
+        if (visible) {
+            btn.visibility = View.VISIBLE
+            btn.alpha = 0f
+            btn.scaleX = 0.72f
+            btn.scaleY = 0.72f
+            btn.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                .setDuration(210L)
+                .setInterpolator(android.view.animation.OvershootInterpolator(1.4f))
+                .start()
+        } else {
+            btn.animate().alpha(0f).scaleX(0.75f).scaleY(0.75f)
+                .setDuration(150L)
+                .withEndAction {
+                    if (_binding != null) {
+                        btn.visibility = View.GONE
+                        btn.alpha = 1f
+                        btn.scaleX = 1f
+                        btn.scaleY = 1f
+                    }
+                }
+                .start()
+        }
+    }
+
+    /**
+     * Dynamically adapts composer clearance and welcome/output sizing to IME visibility and display dimensions
+     * so every corner of the screen is used efficiently with zero dead gap above the keyboard.
+     */
+    private fun setupResponsiveLayout() {
+        val root = binding.root
+        applyResponsiveSizing(imeVisible = false)
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            val ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime())
+            val imeOpen = insets.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) || ime.bottom > bars.bottom
+            applyResponsiveSizing(imeOpen)
+            insets
+        }
+        androidx.core.view.ViewCompat.requestApplyInsets(root)
+    }
+
+    private fun applyResponsiveSizing(imeVisible: Boolean) {
+        val b = _binding ?: return
+        val ctx = context ?: return
+        val d = resources.displayMetrics.density
+        val metrics = ChatOutputWindowSizer.resolve(ctx, imeVisible)
+
+        val composerLp = b.cardInputContainer.layoutParams as? ViewGroup.MarginLayoutParams
+        val targetBottomPx = (metrics.outerPadBottomDp * d).toInt()
+        if (composerLp != null && composerLp.bottomMargin != targetBottomPx) {
+            composerLp.bottomMargin = targetBottomPx
+            b.cardInputContainer.layoutParams = composerLp
+        }
+
+        val orbSizePx = ((if (metrics.compactWelcome) 72 else 96) * d).toInt()
+        val orbLp = b.orbWelcome.layoutParams
+        if (orbLp != null && (orbLp.width != orbSizePx || orbLp.height != orbSizePx)) {
+            orbLp.width = orbSizePx
+            orbLp.height = orbSizePx
+            b.orbWelcome.layoutParams = orbLp
+        }
+
+        if (imeCurrentlyVisible != imeVisible) {
+            imeCurrentlyVisible = imeVisible
+            chatAdapter.refreshWindowSizing()
+        }
+    }
+
     private fun setChatStatus(label: String, tone: ChatStatusTone) {
         val b = _binding ?: return
         val ctx = context ?: return
@@ -583,7 +692,7 @@ class ChatFragment : Fragment() {
         val b = _binding ?: return
         val ctx = context ?: return
         if (!com.jarvis.assistant.ui.glass.GlassMode.plain()) return
-        b.cardInputContainer.background = Glass.panel(ctx, 28f)
+        b.cardInputContainer.background = Glass.panel(ctx, 24f)
         b.layoutChatHeader.background = ContextCompat.getDrawable(ctx, R.drawable.bg_chat_hero)
         b.btnChatMenu.imageTintList = ColorStateList.valueOf(ChatThemeColors.textPrimary(ctx))
         b.btnChatNew.imageTintList = ColorStateList.valueOf(ChatThemeColors.textPrimary(ctx))
@@ -646,27 +755,27 @@ class ChatFragment : Fragment() {
     private fun setupComposerPods() {
         val pods = com.jarvis.assistant.ui.glass.DockPods
         val g = "composer"
-        pods.install(binding.btnCamera, heightDp = 40f, circle = true, group = g)
-        pods.install(binding.btnAttach, heightDp = 40f, circle = true, group = g)
-        pods.install(binding.btnVoiceInput, heightDp = 40f, circle = true, group = g)
-        pods.install(binding.btnSendMessage, heightDp = 44f, circle = true, hero = true, group = g)
+        pods.install(binding.btnCamera, heightDp = 38f, circle = true, group = g)
+        pods.install(binding.btnAttach, heightDp = 38f, circle = true, group = g)
+        pods.install(binding.btnVoiceInput, heightDp = 38f, circle = true, group = g)
+        pods.install(binding.btnSendMessage, heightDp = 42f, circle = true, hero = true, group = g)
         LiquidMotion.pressFeel(binding.btnStopChat)
-        pods.install(binding.btnRemoveAttachment, heightDp = 36f, circle = true, group = g)
-        pods.install(binding.btnVoiceStopAndSend, heightDp = 36f, circle = true, hero = true, group = g)
-        pods.install(binding.btnVoiceCancel, heightDp = 36f, circle = true, group = g)
+        pods.install(binding.btnRemoveAttachment, heightDp = 34f, circle = true, group = g)
+        pods.install(binding.btnVoiceStopAndSend, heightDp = 34f, circle = true, hero = true, group = g)
+        pods.install(binding.btnVoiceCancel, heightDp = 34f, circle = true, group = g)
     }
 
     /** Every control in the top bar gets a uniform 3D glass pod with spring press and in-pod ripple. */
     private fun setupHeaderGlass() {
         val pods = com.jarvis.assistant.ui.glass.DockPods
         val g = "chatHeader"
-        pods.install(binding.btnChatMenu, heightDp = 40f, circle = true, group = g)
-        pods.install(binding.btnChatNew, heightDp = 40f, circle = true, group = g)
-        pods.install(binding.btnVoiceSpeaker, heightDp = 40f, circle = true, group = g)
-        pods.install(binding.tvChatStatus, heightDp = 30f, maxWidthDp = 400f, padDp = 0f, interactive = false, group = g)
-        pods.install(binding.tvChatTokens, heightDp = 30f, maxWidthDp = 400f, padDp = 0f, group = g)
-        pods.install(binding.tvHardwareTelemetry, heightDp = 30f, maxWidthDp = 400f, padDp = 0f, group = g)
-        pods.install(binding.layoutWorkProgress, heightDp = 30f, maxWidthDp = 400f, padDp = 0f, interactive = false, group = g)
+        pods.install(binding.btnChatMenu, heightDp = 38f, circle = true, group = g)
+        pods.install(binding.btnChatNew, heightDp = 38f, circle = true, group = g)
+        pods.install(binding.btnVoiceSpeaker, heightDp = 38f, circle = true, group = g)
+        pods.install(binding.tvChatStatus, heightDp = 28f, maxWidthDp = 400f, padDp = 0f, interactive = false, group = g)
+        pods.install(binding.tvChatTokens, heightDp = 28f, maxWidthDp = 400f, padDp = 0f, group = g)
+        pods.install(binding.tvHardwareTelemetry, heightDp = 28f, maxWidthDp = 400f, padDp = 0f, group = g)
+        pods.install(binding.layoutWorkProgress, heightDp = 28f, maxWidthDp = 400f, padDp = 0f, interactive = false, group = g)
     }
 
     private fun setupWorkModes() {
@@ -697,8 +806,17 @@ class ChatFragment : Fragment() {
             bar.background = this
         }
         binding.tvComposerModeLabel.setTextColor(
-            ColorUtils.blendARGB(ChatThemeColors.textMuted(ctx), color, 0.45f)
+            ColorUtils.blendARGB(ChatThemeColors.textPrimary(ctx), color, 0.55f)
         )
+        val insetV = (8f * d).toInt()
+        val toolsPill = ChatThemeColors.cardDrawable(
+            context = ctx,
+            fillColor = ColorUtils.setAlphaComponent(color, if (ChatThemeColors.isLight(ctx)) 24 else 22),
+            strokeColor = ColorUtils.setAlphaComponent(color, 85),
+            cornerRadiusDp = 14f,
+            strokeWidthDp = 1f
+        )
+        binding.tvComposerModeLabel.background = android.graphics.drawable.InsetDrawable(toolsPill, 0, insetV, 0, insetV)
         if (!animate) {
             composerBarColor = color
             pill.setColor(color)
@@ -706,7 +824,7 @@ class ChatFragment : Fragment() {
             input.hint = workModeHint()
             return
         }
-        GlassMotion.sweep(binding.cardInputContainer, 28f)
+        GlassMotion.sweep(binding.cardInputContainer, 24f)
         val from = if (composerBarColor != 0) composerBarColor else color
         composerBarColor = color
         android.animation.ValueAnimator.ofObject(android.animation.ArgbEvaluator(), from, color).apply {
@@ -977,12 +1095,12 @@ class ChatFragment : Fragment() {
                     if (_binding == null) return@collect
                     when (state) {
                         is EngineState.Streaming -> {
-                            binding.btnStopChat.visibility = View.VISIBLE
+                            setStopButtonVisible(true)
                             setSendEnabled(false)
                             setChatStatus("● ANSWERING", ChatStatusTone.ACTIVE)
                         }
                         is EngineState.Failed -> {
-                            binding.btnStopChat.visibility = View.GONE
+                            setStopButtonVisible(false)
                             setSendEnabled(true)
                             setChatStatus("● ERROR", ChatStatusTone.ERROR)
                             // Temporary failures (limit, timeout, provider busy) resume by themselves after the wait the provider asked for.
@@ -1009,7 +1127,7 @@ class ChatFragment : Fragment() {
                         EngineState.Idle -> {
                             if (fileAnalysisJob == null) {
                                 if (providerEngine.resumeOffer.value == null) autoResumeCount = 0
-                                binding.btnStopChat.visibility = View.GONE
+                                setStopButtonVisible(false)
                                 setSendEnabled(true)
                                 setChatStatus("● READY", ChatStatusTone.READY)
                             }
@@ -1131,7 +1249,7 @@ class ChatFragment : Fragment() {
         val edit = editSource != null
         val chat = JarvisApp.instance.chatRepository
         setSendEnabled(false)
-        binding.btnStopChat.visibility = View.VISIBLE
+        setStopButtonVisible(true)
         setChatStatus(if (edit) "● EDITING PICTURE" else "● FLUX GENERATING", ChatStatusTone.ACTIVE)
         val turnId = chat.beginPending(displayText, editSource?.savedPath, editSource?.name, editSource?.mimeType)
         fileAnalysisJob = com.jarvis.assistant.tools.image.ImageRuntime.scope.launch {
@@ -1233,7 +1351,7 @@ class ChatFragment : Fragment() {
                     updateAttachmentPreview()
                     if (selectedDocument == null) binding.etMessageInput.hint = workModeHint()
                     setSendEnabled(true)
-                    binding.btnStopChat.visibility = View.GONE
+                    setStopButtonVisible(false)
                     setChatStatus("● READY", ChatStatusTone.READY)
                 }
             }
@@ -1363,7 +1481,7 @@ class ChatFragment : Fragment() {
                         binding.layoutChatWelcome.visibility = if (showWelcome) View.VISIBLE else View.GONE
                         val pending = turns.lastOrNull()?.jarvisResponse.isNullOrBlank() || providerEngine.isBusy
                         if (!pending && fileAnalysisJob == null && selectedDocument == null) {
-                            binding.btnStopChat.visibility = View.GONE
+                            setStopButtonVisible(false)
                             setSendEnabled(true)
                             setChatStatus("● READY", ChatStatusTone.READY)
 
@@ -1386,7 +1504,7 @@ class ChatFragment : Fragment() {
                             }
                         } else if (pending) {
                             lastPendingTurnId = turns.lastOrNull()?.id
-                            binding.btnStopChat.visibility = View.VISIBLE
+                            setStopButtonVisible(true)
                             setSendEnabled(false)
                             setChatStatus("● THINKING", ChatStatusTone.ACTIVE)
                         }
@@ -1928,6 +2046,7 @@ class ChatFragment : Fragment() {
     private fun setupInlineActivity() {
         chatAdapter.activityLookup = { turnId -> providerEngine.turnWork.get(turnId) }
         chatAdapter.activityAccent = { activityAccent() }
+        chatAdapter.isImeOpen = { imeCurrentlyVisible }
         chatAdapter.isTurnStreaming = { turnId ->
             JarvisApp.instance.chatRepository.isPending(turnId) ||
                 (providerEngine.state.value as? EngineState.Streaming)?.turnId == turnId

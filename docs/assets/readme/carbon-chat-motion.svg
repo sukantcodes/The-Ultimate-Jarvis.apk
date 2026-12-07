@@ -1,0 +1,170 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="Gemini 4 Carbon ChatBox and Task Execution Motion Showcase">
+  <defs>
+    <linearGradient id="cbBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0C0A0F"/>
+      <stop offset="50%" stop-color="#141019"/>
+      <stop offset="100%" stop-color="#0E0B11"/>
+    </linearGradient>
+    <radialGradient id="cbTL" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFF7E5" stop-opacity="0.52"/><stop offset="100%" stop-color="#F6CE9E" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="cbTR" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFE9DC" stop-opacity="0.50"/><stop offset="100%" stop-color="#F3B1C3" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="cbBL" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#F4E9FF" stop-opacity="0.48"/><stop offset="100%" stop-color="#E2C7FC" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="cbBR" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFF2DA" stop-opacity="0.52"/><stop offset="100%" stop-color="#F8CF99" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cbRim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF6E5" stop-opacity="0.65"/>
+      <stop offset="50%" stop-color="#FAD0C0" stop-opacity="0.30"/>
+      <stop offset="100%" stop-color="#FFEBD0" stop-opacity="0.65"/>
+    </linearGradient>
+    <linearGradient id="cardGlass" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFF8EC" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#FAD4B4" stop-opacity="0.025"/>
+    </linearGradient>
+    <filter id="cbGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="5" result="g"/>
+      <feMerge><feMergeNode in="g"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <clipPath id="cbClip"><rect x="6" y="6" width="1188" height="308" rx="24"/></clipPath>
+    <path id="flowTrack" d="M 180,175 L 1020,175"/>
+  </defs>
+
+  <g clip-path="url(#cbClip)">
+    <rect x="6" y="6" width="1188" height="308" rx="24" fill="url(#cbBg)"/>
+
+    <!-- 4 Creamy Corner Glows -->
+    <circle cx="70" cy="40" r="220" fill="url(#cbTL)"><animate attributeName="r" values="200;250;200" dur="6.5s" repeatCount="indefinite"/></circle>
+    <circle cx="1130" cy="45" r="220" fill="url(#cbTR)"><animate attributeName="r" values="245;195;245" dur="7.2s" repeatCount="indefinite"/></circle>
+    <circle cx="75" cy="285" r="215" fill="url(#cbBL)"><animate attributeName="r" values="195;245;195" dur="7.8s" repeatCount="indefinite"/></circle>
+    <circle cx="1125" cy="280" r="225" fill="url(#cbBR)"><animate attributeName="r" values="250;200;250" dur="6.2s" repeatCount="indefinite"/></circle>
+
+    <!-- Header Banner -->
+    <text x="44" y="46" fill="#FFF7E8" font-family="'Inter', system-ui, sans-serif" font-size="16" font-weight="700" letter-spacing="1.2">
+      GEMINI 4 CARBON CHATBOX · EXECUTION CHOREOGRAPHY
+    </text>
+    <text x="1156" y="46" text-anchor="end" fill="#FAD5B0" font-family="'JetBrains Mono', monospace" font-size="11.5" font-weight="600">
+      IME-AWARE · VIEWPORT-SIZED · 120Hz SPRING MOTION
+    </text>
+
+    <!-- Connector Rail Behind Cards -->
+    <line x1="160" y1="175" x2="1040" y2="175" stroke="#FFF1D8" stroke-opacity="0.24" stroke-width="2" stroke-dasharray="5 6"/>
+    <circle cy="175" r="4.5" fill="#FFF8EB" filter="url(#cbGlow)">
+      <animateMotion dur="3.4s" repeatCount="indefinite"><mpath href="#flowTrack"/></animateMotion>
+    </circle>
+    <circle cy="175" r="4" fill="#FBCAB8" filter="url(#cbGlow)">
+      <animateMotion dur="3.4s" begin="1.7s" repeatCount="indefinite"><mpath href="#flowTrack"/></animateMotion>
+    </circle>
+
+    <!-- Stage Card 1: Input & Space Efficiency -->
+    <g transform="translate(42, 74)">
+      <rect x="0" y="0" width="252" height="206" rx="18" fill="url(#cardGlass)" stroke="#FFF3DF" stroke-opacity="0.34"/>
+      <circle cx="24" cy="26" r="5" fill="#FFF4DA" filter="url(#cbGlow)">
+        <animate attributeName="opacity" values="0.5;1;0.5" dur="2s" repeatCount="indefinite"/>
+      </circle>
+      <text x="38" y="30" fill="#FFF6E6" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="700">01 · SPACE COMPOSER</text>
+      <text x="20" y="60" fill="#FFFFFF" font-family="'Inter', system-ui, sans-serif" font-size="15.5" font-weight="700">Edge-Smart Viewport</text>
+      <text x="20" y="82" fill="#E9D7C4" font-family="'Inter', system-ui, sans-serif" font-size="12">Reclaims ~80dp when IME opens</text>
+      <text x="20" y="100" fill="#E9D7C4" font-family="'Inter', system-ui, sans-serif" font-size="12">73 Tools + 4-Mode Pill Switcher</text>
+
+      <!-- Mini Animated Switcher Preview -->
+      <rect x="20" y="124" width="212" height="32" rx="16" fill="#0B090D" fill-opacity="0.7" stroke="#FDE2C2" stroke-opacity="0.32"/>
+      <rect y="128" width="66" height="24" rx="12" fill="#FDE1BD" opacity="0.92">
+        <animate attributeName="x" values="24;72;120;162;24" dur="6s" repeatCount="indefinite"/>
+      </rect>
+      <text x="126" y="182" text-anchor="middle" fill="#FAD7AE" font-family="'JetBrains Mono', monospace" font-size="10.5">ASK · DEBUG · CODE · DEVELOP</text>
+    </g>
+
+    <!-- Stage Card 2: Carbon Thinking Reactor -->
+    <g transform="translate(328, 74)">
+      <rect x="0" y="0" width="252" height="206" rx="18" fill="url(#cardGlass)" stroke="#FBCAC0" stroke-opacity="0.34"/>
+      <circle cx="24" cy="26" r="5" fill="#FBCAC0" filter="url(#cbGlow)">
+        <animate attributeName="opacity" values="0.5;1;0.5" dur="2s" begin="0.4s" repeatCount="indefinite"/>
+      </circle>
+      <text x="38" y="30" fill="#FFEBE2" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="700">02 · CARBON THINKING</text>
+      <text x="20" y="60" fill="#FFFFFF" font-family="'Inter', system-ui, sans-serif" font-size="15.5" font-weight="700">Dual Orbital Reactor</text>
+
+      <!-- Mini Carbon Reactor Animation -->
+      <g transform="translate(64, 122)">
+        <circle cx="0" cy="0" r="24" fill="none" stroke="#FDE4C4" stroke-width="2" stroke-dasharray="48 90">
+          <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="3.5s" repeatCount="indefinite"/>
+        </circle>
+        <circle cx="0" cy="0" r="16" fill="none" stroke="#E7CEFF" stroke-width="1.4" stroke-dasharray="28 60">
+          <animateTransform attributeName="transform" type="rotate" from="360" to="0" dur="2.6s" repeatCount="indefinite"/>
+        </circle>
+        <path d="M 0,-11 C 2,-3 3,-2 11,0 C 3,2 2,3 0,11 C -2,3 -3,2 -11,0 C -3,-2 -2,-3 0,-11 Z" fill="#FFF7E8" filter="url(#cbGlow)">
+          <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="8s" repeatCount="indefinite"/>
+        </path>
+      </g>
+
+      <!-- 4-Node Trace Bar -->
+      <g transform="translate(106, 114)">
+        <rect x="0" y="0" width="22" height="4" rx="2" fill="#FFF6E5"><animate attributeName="opacity" values="0.25;1;0.25" dur="1.4s" begin="0s" repeatCount="indefinite"/></rect>
+        <rect x="28" y="0" width="22" height="4" rx="2" fill="#FCD6B5"><animate attributeName="opacity" values="0.25;1;0.25" dur="1.4s" begin="0.25s" repeatCount="indefinite"/></rect>
+        <rect x="56" y="0" width="22" height="4" rx="2" fill="#F6BCCE"><animate attributeName="opacity" values="0.25;1;0.25" dur="1.4s" begin="0.5s" repeatCount="indefinite"/></rect>
+        <rect x="84" y="0" width="22" height="4" rx="2" fill="#E7CFFF"><animate attributeName="opacity" values="0.25;1;0.25" dur="1.4s" begin="0.75s" repeatCount="indefinite"/></rect>
+        <text x="0" y="24" fill="#E9D7C4" font-family="'Inter', system-ui, sans-serif" font-size="11.5">Synthesizing…</text>
+      </g>
+      <text x="20" y="182" fill="#FBCAC0" font-family="'JetBrains Mono', monospace" font-size="10.5">ZERO-ALLOCATION CANVAS</text>
+    </g>
+
+    <!-- Stage Card 3: Task Execution Timeline -->
+    <g transform="translate(614, 74)">
+      <rect x="0" y="0" width="252" height="206" rx="18" fill="url(#cardGlass)" stroke="#E7CEFF" stroke-opacity="0.34"/>
+      <circle cx="24" cy="26" r="5" fill="#E7CEFF" filter="url(#cbGlow)">
+        <animate attributeName="opacity" values="0.5;1;0.5" dur="2s" begin="0.8s" repeatCount="indefinite"/>
+      </circle>
+      <text x="38" y="30" fill="#F4EAFF" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="700">03 · TIMELINE SPINE</text>
+      <text x="20" y="60" fill="#FFFFFF" font-family="'Inter', system-ui, sans-serif" font-size="15.5" font-weight="700">Pipeline &amp; Photon Rail</text>
+
+      <!-- Animated Stage Pipeline & Progress Bar -->
+      <line x1="28" y1="98" x2="224" y2="98" stroke="#FFF2DF" stroke-opacity="0.25" stroke-width="2"/>
+      <circle cx="34" cy="98" r="6" fill="#FFE6C4"/>
+      <circle cx="96" cy="98" r="6" fill="#FBCBB8"/>
+      <circle cx="158" cy="98" r="7.5" fill="#FFF8EB" filter="url(#cbGlow)">
+        <animate attributeName="r" values="6;9;6" dur="1.6s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="220" cy="98" r="6" fill="none" stroke="#E7CEFF" stroke-width="1.6"/>
+
+      <rect x="22" y="132" width="208" height="8" rx="4" fill="#0B090D" stroke="#FFF2DF" stroke-opacity="0.25"/>
+      <rect x="22" y="132" width="140" height="8" rx="4" fill="url(#cbRim)">
+        <animate attributeName="width" values="36;196;36" dur="4.5s" repeatCount="indefinite"/>
+      </rect>
+      <text x="20" y="182" fill="#E7CEFF" font-family="'JetBrains Mono', monospace" font-size="10.5">PLAN · CREATE · CHECK · DELIVER</text>
+    </g>
+
+    <!-- Stage Card 4: Adaptive Output Windows -->
+    <g transform="translate(900, 74)">
+      <rect x="0" y="0" width="258" height="206" rx="18" fill="url(#cardGlass)" stroke="#FFEAD0" stroke-opacity="0.34"/>
+      <circle cx="24" cy="26" r="5" fill="#FFEAD0" filter="url(#cbGlow)">
+        <animate attributeName="opacity" values="0.5;1;0.5" dur="2s" begin="1.2s" repeatCount="indefinite"/>
+      </circle>
+      <text x="38" y="30" fill="#FFF4E0" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="700">04 · SMART OUTPUT</text>
+      <text x="20" y="60" fill="#FFFFFF" font-family="'Inter', system-ui, sans-serif" font-size="15.5" font-weight="700">Adaptive Text &amp; Code</text>
+
+      <!-- Mini Streaming Code Lines + 4-pt Star Caret -->
+      <rect x="20" y="82" width="218" height="74" rx="10" fill="#0A080D" fill-opacity="0.85" stroke="#FFE9CF" stroke-opacity="0.25"/>
+      <rect x="32" y="96" width="136" height="5" rx="2.5" fill="#FDE3BE" opacity="0.85"/>
+      <rect x="32" y="110" width="176" height="5" rx="2.5" fill="#FBCAB8" opacity="0.72"/>
+      <rect x="32" y="124" width="110" height="5" rx="2.5" fill="#E7CFFF" opacity="0.80">
+        <animate attributeName="width" values="42;165;42" dur="3s" repeatCount="indefinite"/>
+      </rect>
+      <path d="M 0,-6 C 1.5,-1.5 1.5,-1.5 6,0 C 1.5,1.5 1.5,1.5 0,6 C -1.5,1.5 -1.5,1.5 -6,0 C -1.5,-1.5 -1.5,-1.5 0,-6 Z" fill="#FFF8EB" filter="url(#cbGlow)">
+        <animateTransform attributeName="transform" type="translate" values="84 126.5; 207 126.5; 84 126.5" dur="3s" repeatCount="indefinite"/>
+      </path>
+
+      <text x="20" y="182" fill="#FFEAD0" font-family="'JetBrains Mono', monospace" font-size="10.5">LINE-HUGGING · VIEWPORT-CAPPED</text>
+    </g>
+
+    <!-- Corner Glow Dots -->
+    <circle cx="22" cy="22" r="3" fill="#FFF7E5" filter="url(#cbGlow)"/>
+    <circle cx="1178" cy="22" r="3" fill="#FFE9DC" filter="url(#cbGlow)"/>
+    <circle cx="22" cy="298" r="3" fill="#F4E9FF" filter="url(#cbGlow)"/>
+    <circle cx="1178" cy="298" r="3" fill="#FFF2DA" filter="url(#cbGlow)"/>
+    <rect x="6" y="6" width="1188" height="308" rx="24" fill="none" stroke="url(#cbRim)" stroke-width="1.4"/>
+  </g>
+</svg>
