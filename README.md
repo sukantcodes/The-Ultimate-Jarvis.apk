@@ -22,9 +22,11 @@
 
 <img src="assets/readme/ribbon-01-start.svg" width="100%" alt="Section 01 — start here">
 
-**The Ultimate JARVIS** is a fully native Android assistant, not a chat wrapper. You speak to it or hand it a request, it answers out loud and then actually does the work — placing calls, setting alarms, reading what is on screen, running multi-step playbooks and remembering what matters. Conversation happens over a live WebSocket; heavy state is kept in your own Supabase project instead of a server you have to run.
+## Overview
 
-One APK. No cloud dashboard. No subscription.
+**The Ultimate JARVIS** is a fully native Android assistant, not a chat wrapper. You speak to it or hand it a request, it answers out loud and then actually does the work — placing calls, setting alarms, reading what is on screen, running multi-step playbooks and remembering what matters.
+
+Conversation happens over a live WebSocket. Heavy state lives in your own Supabase project instead of a server you have to run yourself. One APK, no cloud dashboard, no subscription.
 
 > [!IMPORTANT]
 > Released under the **♪Sukant♪Codes♪ SOURCE CODE & CONTENT CREATOR LICENSE (TAMCL v1.0)**, © 2026 ♪Sukant♪Codes♪.
@@ -32,14 +34,24 @@ One APK. No cloud dashboard. No subscription.
 
 <img src="assets/readme/stats.svg" width="100%" alt="Version 1.8.7 · Android 8.0+ · 11 built-in skills · 2 live transports">
 
+### Quick start
+
+| Step | What to do |
+|:---:|---|
+| **1** | **Install the APK.** Grab the latest release and sideload it — Android will ask you to allow installs from your file manager the first time. |
+| **2** | **Grant the permissions you actually want.** Microphone for voice, notifications for awareness, plus any device controls you intend to use. Anything you withhold stops working on its own instead of breaking the assistant. |
+| **3** | **Give it a model.** A Gemini API key drives the Live session; a Groq key enables the low-latency path. Keys are never bundled with the APK — see [Configuration](#configuration). |
+| **4** | **Optional: connect Supabase.** Add your project URL and publishable key to enable sign-in and memory that follows the account. |
+
 ## Contents
 
-| Section | Section |
+| | |
 |---|---|
-| [What it does](#what-it-does) | [Configuration](#configuration) |
-| [How a request flows](#how-a-request-flows) | [Built-in skills](#built-in-skills) |
+| [Overview](#overview) | [Configuration](#configuration) |
+| [What it does](#what-it-does) | [Built-in skills](#built-in-skills) |
+| [How a request flows](#how-a-request-flows) | [Troubleshooting](#troubleshooting) |
 | [Requirements](#requirements) | [Documentation](#documentation) |
-| [Project layout](#project-layout) | [Privacy](#privacy) |
+| [Project layout](#project-layout) | [Privacy and trust](#privacy-and-trust) |
 | [Build from source](#build-from-source) | [License](#license) |
 
 <img src="assets/readme/divider.svg" width="100%" alt="">
@@ -56,7 +68,7 @@ One APK. No cloud dashboard. No subscription.
 | **Runs playbooks** | A skill loader (`skills/SkillParser.kt`, `SkillStore.kt`) reads Markdown playbooks and turns them into multi-step, resumable tasks. |
 | **Works offline** | An on-device fallback path in `offline/` keeps common commands working when the network or the model is unavailable. |
 | **Keeps accounts** | Supabase-backed authentication (`auth/`, `data/`) with durable memory per account; working files stay in app-private storage. |
-| **Never acts silently** | Every capability sits behind an explicit Settings switch *and* an explicit Android permission (`security/`, `Power/`). Missing a permission degrades the request to plain conversation — it does not improvise. |
+| **Never acts silently** | Every capability sits behind an explicit Settings switch *and* an explicit Android permission (`security/`, `Power/`). A missing permission degrades the request to plain conversation — it does not improvise. |
 
 <img src="assets/readme/ribbon-03-loop.svg" width="100%" alt="Section 03 — the loop">
 
@@ -64,11 +76,13 @@ One APK. No cloud dashboard. No subscription.
 
 <img src="assets/readme/flow.svg" width="100%" alt="Listen, reason, act, speak, remember — one loop with no dashboard and no server to run">
 
-1. **Listen** — a foreground service keeps the microphone open and streams audio upward.
-2. **Reason** — the audio meets either the Gemini Live session or the Groq session, which decides between answering directly and calling a tool.
-3. **Act** — tool and automation calls run on device through the action catalogue, each returning a real result.
-4. **Speak** — the reply is streamed back as audio, interruptible at any point.
-5. **Remember** — durable state is written to Supabase per account; everything else stays local.
+| Stage | What happens |
+|:---:|---|
+| **1 · Listen** | A foreground service keeps the microphone open and streams audio upward. |
+| **2 · Reason** | The audio meets either the Gemini Live session or the Groq session, which decides between answering directly and calling a tool. |
+| **3 · Act** | Tool and automation calls run on device through the action catalogue, each returning a real result. |
+| **4 · Speak** | The reply is streamed back as audio, interruptible at any point. |
+| **5 · Remember** | Durable state is written to Supabase per account; everything else stays local. |
 
 <img src="assets/readme/ribbon-04-specs.svg" width="100%" alt="Section 04 — specifications">
 
@@ -122,9 +136,12 @@ cd The-Ultimate-Jarvis.apk
 ./gradlew assembleDebug
 ```
 
-The debug APK lands in `app/build/outputs/apk/debug/`. Release builds are signed only if you provide your own keystore — the repository never ships one.
+The debug APK lands in `app/build/outputs/apk/debug/`.
 
-<img src="assets/readme/ribbon-10-secrets.svg" width="100%" alt="Section 10 — secrets">
+> [!NOTE]
+> Release builds are signed only if you supply your own keystore. The repository never ships one, and the release properties below are read from `local.properties` or the environment.
+
+<img src="assets/readme/ribbon-07-secrets.svg" width="100%" alt="Section 07 — secrets and configuration">
 
 ## Configuration
 
@@ -141,12 +158,12 @@ Copy `local.properties.example` to `local.properties` and fill in your values. S
 | `SUPABASE_PUBLISHABLE_KEY` | Client (publishable) key — never a service-role key |
 
 > [!NOTE]
-> If Supabase values are unset the build still succeeds and authentication simply reports *not configured*.
+> If the Supabase values are unset the build still succeeds, and authentication simply reports *not configured*.
 
 > [!CAUTION]
 > Never commit API keys, keystore files or a Supabase service-role token. Anything pushed to a public branch is public forever. `local.properties` is git-ignored — keep it that way.
 
-<img src="assets/readme/ribbon-07-skills.svg" width="100%" alt="Section 07 — playbooks">
+<img src="assets/readme/ribbon-08-playbooks.svg" width="100%" alt="Section 08 — built-in playbooks">
 
 ## Built-in skills
 
@@ -174,7 +191,20 @@ Copy `local.properties.example` to `local.properties` and fill in your values. S
 > [!TIP]
 > Each file is plain Markdown that states when the skill applies and how to execute it — you can edit or add a playbook without touching a line of Kotlin.
 
-<img src="assets/readme/ribbon-11-reference.svg" width="100%" alt="Section 11 — reference">
+<img src="assets/readme/ribbon-09-troubleshooting.svg" width="100%" alt="Section 09 — troubleshooting">
+
+## Troubleshooting
+
+| Symptom | Likely cause | What to do |
+|---|---|---|
+| Authentication reports *not configured* | `SUPABASE_URL` / `SUPABASE_PUBLISHABLE_KEY` unset | Expected behaviour — set both values, or run without accounts |
+| It answers, but nothing happens on the phone | A required Android permission was never granted | Grant it in Settings; unsupported requests fall back to conversation by design |
+| No reply, session never opens | No model key, or the network blocked the socket | Check the Gemini/Groq key first, then the connection; the offline path still handles common commands |
+| `adb install` rejects the APK | 32-bit device, or Android older than 8.0 | The build ships `arm64-v8a` and `x86_64` only, `minSdk` 26 |
+| Build fails in `:app:compileDebugKotlin` | JDK below 17 | Use JDK 17 with Android Studio Ladybug or newer |
+| Sign-in fails silently against Supabase | A service-role key was used as the publishable key | Use `SUPABASE_PUBLISHABLE_KEY` — the service-role key must never ship in a client |
+
+<img src="assets/readme/ribbon-10-reference.svg" width="100%" alt="Section 10 — reference">
 
 ## Documentation
 
@@ -184,7 +214,7 @@ Durable project notes live in [`docs/`](docs/README.md):
 - [Settings screen structure](docs/architecture/settings-structure.md) — how Settings is grouped and how to add a setting
 - [Voice issue recordings](docs/diagnostics/voice-videos/README.md) — recordings tied to reported voice and automation issues
 
-## Branches
+### Branches
 
 | Branch | Purpose |
 |---|---|
@@ -194,24 +224,26 @@ Durable project notes live in [`docs/`](docs/README.md):
 
 Feature work lands on `Antigravity` first, is validated through the `Google` pipeline, and documentation is kept current on `main`.
 
-<img src="assets/readme/ribbon-08-security.svg" width="100%" alt="Section 08 — trust model">
+<img src="assets/readme/ribbon-11-trust.svg" width="100%" alt="Section 11 — trust model">
 
-## Privacy
+## Privacy and trust
 
 Conversations, tool audit entries and long-term memory are stored per account. Speech is streamed to whichever model provider you configure and is not retained by this app beyond the local audit log, which exists so every action can be traced. Uninstalling clears local data; server-side records live in your own Supabase project, under your control.
 
 > [!WARNING]
 > Speech leaves the device as soon as a live session opens. Choose your model provider with the same care you would apply to any cloud voice service.
 
-<img src="assets/readme/ribbon-09-license.svg" width="100%" alt="Section 09 — terms">
+<img src="assets/readme/ribbon-12-terms.svg" width="100%" alt="Section 12 — terms">
 
 ## License
 
 **♪Sukant♪Codes♪ SOURCE CODE & CONTENT CREATOR LICENSE (TAMCL v1.0)** — © 2026 ♪Sukant♪Codes♪. All rights reserved.
 
-**Permitted:** use, copy, modify, merge, publish, distribute, sublicense and sell, provided the attribution conditions are honoured.
-**Required:** the copyright and permission notices must stay in all copies, forks and substantial portions — remove neither them nor the ♪Sukant♪Codes♪ credit in manifests, UI or documentation.
-**Content rule:** any video, short, livestream, reel, course, blog or podcast that uses or demonstrates this codebase must credit the author **verbally**, **in the description**, and **on screen**.
+| | |
+|---|---|
+| **Permitted** | Use, copy, modify, merge, publish, distribute, sublicense and sell — provided the attribution conditions are honoured. |
+| **Required** | The copyright and permission notices must stay in all copies, forks and substantial portions. Remove neither them nor the ♪Sukant♪Codes♪ credit in manifests, UI or documentation. |
+| **Content rule** | Any video, short, livestream, reel, course, blog or podcast that uses or demonstrates this codebase must credit the author **verbally**, **in the description**, and **on screen**. |
 
 Read [LICENSE](LICENSE) for the exact terms — the licence file is the authority, not this summary.
 
