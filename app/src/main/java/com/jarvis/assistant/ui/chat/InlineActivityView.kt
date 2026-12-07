@@ -1584,9 +1584,10 @@ class InlineActivityView @JvmOverloads constructor(context: Context, attrs: Attr
             cornerRadius = dp(2).toFloat()
             setColor(ColorUtils.setAlphaComponent(muted, 110))
         }
+        val isRunning = this@InlineActivityView.current?.running == true
         liveDot.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(if (current?.running == true) accent else ChatThemeColors.success(context))
+            setColor(if (isRunning) accent else ChatThemeColors.success(context))
         }
         liveCodeTitle.setTextColor(accent)
         liveCodeExpand.setTextColor(accent)
