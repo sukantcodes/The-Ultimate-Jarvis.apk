@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 190" width="1200" height="190" role="img" aria-label="JARVIS Creamy Glow Animated Footer">
+  <defs>
+    <linearGradient id="fBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B090E"/><stop offset="50%" stop-color="#130F18"/><stop offset="100%" stop-color="#0D0A10"/>
+    </linearGradient>
+    <radialGradient id="fTL" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#FFF7E4" stop-opacity="0.55"/><stop offset="100%" stop-color="#F4C998" stop-opacity="0"/></radialGradient>
+    <radialGradient id="fTR" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#FFE9DC" stop-opacity="0.52"/><stop offset="100%" stop-color="#F2ADC2" stop-opacity="0"/></radialGradient>
+    <radialGradient id="fBL" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#F3E7FF" stop-opacity="0.52"/><stop offset="100%" stop-color="#E1C6FA" stop-opacity="0"/></radialGradient>
+    <radialGradient id="fBR" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#FFF3DA" stop-opacity="0.55"/><stop offset="100%" stop-color="#FAD09A" stop-opacity="0"/></radialGradient>
+    <linearGradient id="wave1" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FFF6E5" stop-opacity="0.22"/>
+      <stop offset="50%" stop-color="#FBCBB9" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#E8D1FF" stop-opacity="0.22"/>
+    </linearGradient>
+    <linearGradient id="wave2" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#E8D1FF" stop-opacity="0.14"/>
+      <stop offset="50%" stop-color="#FFF5DF" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#FAD1AF" stop-opacity="0.14"/>
+    </linearGradient>
+    <linearGradient id="fRim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF6E5" stop-opacity="0.62"/>
+      <stop offset="50%" stop-color="#FBCAC0" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#FFEAD0" stop-opacity="0.62"/>
+    </linearGradient>
+    <filter id="fGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="4" result="g"/><feMerge><feMergeNode in="g"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <clipPath id="fClip"><rect x="6" y="6" width="1188" height="178" rx="22"/></clipPath>
+  </defs>
+
+  <g clip-path="url(#fClip)">
+    <rect x="6" y="6" width="1188" height="178" rx="22" fill="url(#fBg)"/>
+
+    <!-- All 4 Creamy Corner Glows -->
+    <circle cx="70" cy="30" r="190" fill="url(#fTL)"><animate attributeName="r" values="170;215;170" dur="6.5s" repeatCount="indefinite"/></circle>
+    <circle cx="1130" cy="30" r="190" fill="url(#fTR)"><animate attributeName="r" values="215;170;215" dur="7s" repeatCount="indefinite"/></circle>
+    <circle cx="75" cy="165" r="195" fill="url(#fBL)"><animate attributeName="r" values="175;220;175" dur="7.5s" repeatCount="indefinite"/></circle>
+    <circle cx="1125" cy="165" r="195" fill="url(#fBR)"><animate attributeName="r" values="220;175;220" dur="6s" repeatCount="indefinite"/></circle>
+
+    <!-- Animated Creamy Aurora Sine Waves -->
+    <path fill="url(#wave1)">
+      <animate attributeName="d"
+        values="M 0,120 Q 300,72 600,115 T 1200,110 L 1200,190 L 0,190 Z;
+                M 0,110 Q 300,148 600,104 T 1200,122 L 1200,190 L 0,190 Z;
+                M 0,120 Q 300,72 600,115 T 1200,110 L 1200,190 L 0,190 Z"
+        dur="8s" repeatCount="indefinite"/>
+    </path>
+    <path fill="url(#wave2)">
+      <animate attributeName="d"
+        values="M 0,136 Q 320,164 640,126 T 1200,138 L 1200,190 L 0,190 Z;
+                M 0,142 Q 320,98 640,142 T 1200,124 L 1200,190 L 0,190 Z;
+                M 0,136 Q 320,164 640,126 T 1200,138 L 1200,190 L 0,190 Z"
+        dur="6.5s" repeatCount="indefinite"/>
+    </path>
+
+    <!-- Center Footer Copy -->
+    <text x="600" y="76" text-anchor="middle" fill="#FFF7E8" font-family="'Inter', system-ui, sans-serif" font-size="22" font-weight="700" letter-spacing="1.6" filter="url(#fGlow)">
+      BUILT FOR AUTONOMY · DESIGNED WITH PRECISION
+    </text>
+    <text x="600" y="106" text-anchor="middle" fill="#FAD7B0" font-family="'JetBrains Mono', monospace" font-size="13" letter-spacing="1">
+      JARVIS VOICE &amp; CARBON ASSISTANT  ·  ♪Sukant♪Codes♪  ·  com.jarvis.assistant
+    </text>
+
+    <!-- 4 Corner Twinkling Stars -->
+    <path d="M 26,18 L 28,24 L 34,26 L 28,28 L 26,34 L 24,28 L 18,26 L 24,24 Z" fill="#FFF7E5" filter="url(#fGlow)">
+      <animate attributeName="opacity" values="0.45;1;0.45" dur="2.6s" repeatCount="indefinite"/>
+    </path>
+    <path d="M 1174,18 L 1176,24 L 1182,26 L 1176,28 L 1174,34 L 1172,28 L 1166,26 L 1172,24 Z" fill="#FFE9DC" filter="url(#fGlow)">
+      <animate attributeName="opacity" values="1;0.45;1" dur="2.9s" repeatCount="indefinite"/>
+    </path>
+    <path d="M 26,156 L 28,162 L 34,164 L 28,166 L 26,172 L 24,166 L 18,164 L 24,162 Z" fill="#F3E7FF" filter="url(#fGlow)">
+      <animate attributeName="opacity" values="0.45;1;0.45" dur="3.1s" repeatCount="indefinite"/>
+    </path>
+    <path d="M 1174,156 L 1176,162 L 1182,164 L 1176,166 L 1174,172 L 1172,166 L 1166,164 L 1172,162 Z" fill="#FFF3DA" filter="url(#fGlow)">
+      <animate attributeName="opacity" values="1;0.5;1" dur="2.4s" repeatCount="indefinite"/>
+    </path>
+
+    <rect x="6" y="6" width="1188" height="178" rx="22" fill="none" stroke="url(#fRim)" stroke-width="1.4"/>
+  </g>
+</svg>

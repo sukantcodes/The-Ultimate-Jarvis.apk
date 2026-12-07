@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="1200" height="360" role="img" aria-label="JARVIS Main Branch Architecture Constellation">
+  <defs>
+    <linearGradient id="maBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B090E"/><stop offset="55%" stop-color="#14101A"/><stop offset="100%" stop-color="#0C090F"/>
+    </linearGradient>
+    <radialGradient id="maTL" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#FFF7E4" stop-opacity="0.54"/><stop offset="100%" stop-color="#F3C892" stop-opacity="0"/></radialGradient>
+    <radialGradient id="maTR" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#FFE8D8" stop-opacity="0.52"/><stop offset="100%" stop-color="#F2ACC1" stop-opacity="0"/></radialGradient>
+    <radialGradient id="maBL" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#F3E7FF" stop-opacity="0.50"/><stop offset="100%" stop-color="#DFC4FA" stop-opacity="0"/></radialGradient>
+    <radialGradient id="maBR" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#FFF3DB" stop-opacity="0.54"/><stop offset="100%" stop-color="#FAD09A" stop-opacity="0"/></radialGradient>
+    <linearGradient id="maRim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF6E5" stop-opacity="0.68"/>
+      <stop offset="50%" stop-color="#E7CEFC" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#FFEAD0" stop-opacity="0.68"/>
+    </linearGradient>
+    <linearGradient id="maNodeFill" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF7EB" stop-opacity="0.11"/>
+      <stop offset="100%" stop-color="#FAD3B4" stop-opacity="0.03"/>
+    </linearGradient>
+    <filter id="maGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <clipPath id="maClip"><rect x="6" y="6" width="1188" height="348" rx="24"/></clipPath>
+
+    <path id="mLinkL1" d="M 600,180 C 440,180 410,92 260,92"/>
+    <path id="mLinkL2" d="M 600,180 L 260,180"/>
+    <path id="mLinkL3" d="M 600,180 C 440,180 410,268 260,268"/>
+    <path id="mLinkR1" d="M 600,180 C 760,180 790,92 940,92"/>
+    <path id="mLinkR2" d="M 600,180 L 940,180"/>
+    <path id="mLinkR3" d="M 600,180 C 760,180 790,268 940,268"/>
+  </defs>
+
+  <g clip-path="url(#maClip)">
+    <rect x="6" y="6" width="1188" height="348" rx="24" fill="url(#maBg)"/>
+
+    <circle cx="80" cy="45" r="230" fill="url(#maTL)"><animate attributeName="r" values="210;260;210" dur="7s" repeatCount="indefinite"/></circle>
+    <circle cx="1120" cy="45" r="230" fill="url(#maTR)"><animate attributeName="r" values="255;205;255" dur="7.5s" repeatCount="indefinite"/></circle>
+    <circle cx="80" cy="315" r="225" fill="url(#maBL)"><animate attributeName="r" values="205;255;205" dur="8s" repeatCount="indefinite"/></circle>
+    <circle cx="1120" cy="315" r="230" fill="url(#maBR)"><animate attributeName="r" values="260;210;260" dur="6.8s" repeatCount="indefinite"/></circle>
+
+    <text x="600" y="38" text-anchor="middle" fill="#FFF7E8" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="700" letter-spacing="2">
+      JARVIS VOICE &amp; AUTOMATION ARCHITECTURE
+    </text>
+
+    <g fill="none" stroke="#FFF2DC" stroke-opacity="0.28" stroke-width="1.5">
+      <use href="#mLinkL1"/><use href="#mLinkL2"/><use href="#mLinkL3"/>
+      <use href="#mLinkR1"/><use href="#mLinkR2"/><use href="#mLinkR3"/>
+    </g>
+
+    <circle r="3.6" fill="#FFF7E5" filter="url(#maGlow)"><animateMotion dur="2.8s" repeatCount="indefinite"><mpath href="#mLinkL1"/></animateMotion></circle>
+    <circle r="3.6" fill="#FBCAB8" filter="url(#maGlow)"><animateMotion dur="2.4s" begin="0.5s" repeatCount="indefinite"><mpath href="#mLinkL2"/></animateMotion></circle>
+    <circle r="3.6" fill="#E7CEFF" filter="url(#maGlow)"><animateMotion dur="3.0s" begin="1.0s" repeatCount="indefinite"><mpath href="#mLinkL3"/></animateMotion></circle>
+    <circle r="3.6" fill="#FFEAD0" filter="url(#maGlow)"><animateMotion dur="2.8s" begin="0.3s" repeatCount="indefinite"><mpath href="#mLinkR1"/></animateMotion></circle>
+    <circle r="3.6" fill="#FDE1BD" filter="url(#maGlow)"><animateMotion dur="2.4s" begin="0.9s" repeatCount="indefinite"><mpath href="#mLinkR2"/></animateMotion></circle>
+    <circle r="3.6" fill="#F5B9CE" filter="url(#maGlow)"><animateMotion dur="3.0s" begin="1.4s" repeatCount="indefinite"><mpath href="#mLinkR3"/></animateMotion></circle>
+
+    <g transform="translate(600, 180)">
+      <circle cx="0" cy="0" r="76" fill="none" stroke="#FFF5E1" stroke-opacity="0.30" stroke-dasharray="5 7">
+        <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="18s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="0" cy="0" r="64" fill="url(#maNodeFill)" stroke="#FFF5E1" stroke-opacity="0.72" stroke-width="1.6"/>
+      <circle cx="0" cy="0" r="64" fill="none" stroke="#FFF7E6" stroke-width="1.4">
+        <animate attributeName="r" values="64;86" dur="2.8s" repeatCount="indefinite"/>
+        <animate attributeName="stroke-opacity" values="0.65;0" dur="2.8s" repeatCount="indefinite"/>
+      </circle>
+      <path d="M 0,-18 C 3.5,-5 5,-3.5 18,0 C 5,3.5 3.5,5 0,18 C -3.5,5 -5,3.5 -18,0 C -5,-3.5 -3.5,-5 0,-18 Z" fill="#FFF7E8" filter="url(#maGlow)" transform="translate(0,-14)">
+        <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="14s" repeatCount="indefinite"/>
+      </path>
+      <text x="0" y="20" text-anchor="middle" fill="#FFFFFF" font-family="'Inter', system-ui, sans-serif" font-size="14" font-weight="800" letter-spacing="1.2">JARVIS</text>
+      <text x="0" y="36" text-anchor="middle" fill="#FAD7B0" font-family="'JetBrains Mono', monospace" font-size="10">ANDROID CORE</text>
+    </g>
+
+    <g transform="translate(46, 60)">
+      <rect x="0" y="0" width="234" height="64" rx="14" fill="url(#maNodeFill)" stroke="#FFF3DF" stroke-opacity="0.45"/>
+      <text x="16" y="26" fill="#FFF7E8" font-family="'Inter', system-ui, sans-serif" font-size="13.5" font-weight="700">Gemini Live &amp; Gateway</text>
+      <text x="16" y="46" fill="#E4D2C0" font-family="'JetBrains Mono', monospace" font-size="10.5">network/ · OpenAI · Claude · DeepSeek</text>
+    </g>
+    <g transform="translate(46, 148)">
+      <rect x="0" y="0" width="234" height="64" rx="14" fill="url(#maNodeFill)" stroke="#FBCAC0" stroke-opacity="0.45"/>
+      <text x="16" y="26" fill="#FFEFE6" font-family="'Inter', system-ui, sans-serif" font-size="13.5" font-weight="700">Voice &amp; Vosk Wake-Word</text>
+      <text x="16" y="46" fill="#E4D2C0" font-family="'JetBrains Mono', monospace" font-size="10.5">audio/ · Voice/ · assistant/ · background/</text>
+    </g>
+    <g transform="translate(46, 236)">
+      <rect x="0" y="0" width="234" height="64" rx="14" fill="url(#maNodeFill)" stroke="#E7CEFF" stroke-opacity="0.45"/>
+      <text x="16" y="26" fill="#F5EBFF" font-family="'Inter', system-ui, sans-serif" font-size="13.5" font-weight="700">Accessibility &amp; Macros</text>
+      <text x="16" y="46" fill="#E4D2C0" font-family="'JetBrains Mono', monospace" font-size="10.5">automation/ · Macro/ · Studio/</text>
+    </g>
+
+    <g transform="translate(920, 60)">
+      <rect x="0" y="0" width="234" height="64" rx="14" fill="url(#maNodeFill)" stroke="#FFEAD0" stroke-opacity="0.45"/>
+      <text x="16" y="26" fill="#FFF4E0" font-family="'Inter', system-ui, sans-serif" font-size="13.5" font-weight="700">Screen Capture &amp; Vision</text>
+      <text x="16" y="46" fill="#E4D2C0" font-family="'JetBrains Mono', monospace" font-size="10.5">vision/ · UI Grounding · Orchestrator</text>
+    </g>
+    <g transform="translate(920, 148)">
+      <rect x="0" y="0" width="234" height="64" rx="14" fill="url(#maNodeFill)" stroke="#FDE1BD" stroke-opacity="0.45"/>
+      <text x="16" y="26" fill="#FFF7EB" font-family="'Inter', system-ui, sans-serif" font-size="13.5" font-weight="700">Supabase Auth &amp; Security</text>
+      <text x="16" y="46" fill="#E4D2C0" font-family="'JetBrains Mono', monospace" font-size="10.5">auth/ · security/ · Guest Mode</text>
+    </g>
+    <g transform="translate(920, 236)">
+      <rect x="0" y="0" width="234" height="64" rx="14" fill="url(#maNodeFill)" stroke="#F5B9CE" stroke-opacity="0.45"/>
+      <text x="16" y="26" fill="#FFEAF1" font-family="'Inter', system-ui, sans-serif" font-size="13.5" font-weight="700">3D Orb UI &amp; Skill Store</text>
+      <text x="16" y="46" fill="#E4D2C0" font-family="'JetBrains Mono', monospace" font-size="10.5">ui/ · skills/ · 11 Built-In Playbooks</text>
+    </g>
+
+    <circle cx="22" cy="22" r="3" fill="#FFF7E4" filter="url(#maGlow)"/>
+    <circle cx="1178" cy="22" r="3" fill="#FFE8D8" filter="url(#maGlow)"/>
+    <circle cx="22" cy="338" r="3" fill="#F3E7FF" filter="url(#maGlow)"/>
+    <circle cx="1178" cy="338" r="3" fill="#FFF3DB" filter="url(#maGlow)"/>
+    <rect x="6" y="6" width="1188" height="348" rx="24" fill="none" stroke="url(#maRim)" stroke-width="1.4"/>
+  </g>
+</svg>
