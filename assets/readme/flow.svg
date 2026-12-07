@@ -1,91 +1,76 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 210" width="1200" height="210" role="img" aria-label="Request flow: listen, reason, act, speak, remember">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 240" width="1200" height="240" role="img" aria-label="Pipeline: listen, reason, act, speak, remember">
   <title>How a request flows</title>
   <defs>
-    <linearGradient id="boxFill" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FDF9F2"/>
-      <stop offset="1" stop-color="#F8EEE0"/>
-    </linearGradient>
-    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#C97B5A"/>
-      <stop offset="1" stop-color="#D9B15E"/>
-    </linearGradient>
+    <linearGradient id="c1" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#C97B5A"/><stop offset="1" stop-color="#E8A17B"/></linearGradient>
+    <linearGradient id="c2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#C9992F"/><stop offset="1" stop-color="#E8C77E"/></linearGradient>
+    <linearGradient id="c3" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6F8A6B"/><stop offset="1" stop-color="#A6C1A0"/></linearGradient>
+    <linearGradient id="c4" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#B0693F"/><stop offset="1" stop-color="#D98F6C"/></linearGradient>
+    <linearGradient id="c5" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5E8C8C"/><stop offset="1" stop-color="#9FC2C0"/></linearGradient>
   </defs>
 
-  <g font-family="'Segoe UI', Helvetica, Arial, sans-serif">
+  <rect width="1200" height="240" rx="20" fill="#FDF7EC"/>
+  <rect x="0.75" y="0.75" width="1198.5" height="238.5" rx="19.25" fill="none" stroke="#E7D7BF" stroke-width="1.5"/>
 
-    <!-- connectors -->
-    <g stroke="#C9A98C" stroke-width="2" stroke-dasharray="7 9" stroke-linecap="round">
-      <line x1="240" y1="100" x2="266" y2="100">
-        <animate attributeName="stroke-dashoffset" values="0;-32" dur="1.6s" repeatCount="indefinite"/>
-      </line>
-      <line x1="472" y1="100" x2="498" y2="100">
-        <animate attributeName="stroke-dashoffset" values="0;-32" dur="1.6s" begin="0.25s" repeatCount="indefinite"/>
-      </line>
-      <line x1="704" y1="100" x2="730" y2="100">
-        <animate attributeName="stroke-dashoffset" values="0;-32" dur="1.6s" begin="0.5s" repeatCount="indefinite"/>
-      </line>
-      <line x1="936" y1="100" x2="962" y2="100">
-        <animate attributeName="stroke-dashoffset" values="0;-32" dur="1.6s" begin="0.75s" repeatCount="indefinite"/>
-      </line>
-    </g>
+  <g stroke="#D9B15E" stroke-width="2" stroke-dasharray="5 6" stroke-linecap="round">
+    <line x1="238" y1="119" x2="254" y2="119"><animate attributeName="stroke-dashoffset" values="0;-22" dur="1.6s" repeatCount="indefinite"/></line>
+    <line x1="472" y1="119" x2="488" y2="119"><animate attributeName="stroke-dashoffset" values="0;-22" dur="1.6s" begin="0.3s" repeatCount="indefinite"/></line>
+    <line x1="706" y1="119" x2="722" y2="119"><animate attributeName="stroke-dashoffset" values="0;-22" dur="1.6s" begin="0.6s" repeatCount="indefinite"/></line>
+    <line x1="940" y1="119" x2="956" y2="119"><animate attributeName="stroke-dashoffset" values="0;-22" dur="1.6s" begin="0.9s" repeatCount="indefinite"/></line>
+  </g>
 
-    <!-- box 1 -->
-    <g>
-      <rect x="36" y="52" width="204" height="96" rx="16" fill="url(#boxFill)" stroke="#E4D3BE" stroke-width="2"/>
-      <rect x="36" y="52" width="204" height="5" rx="2.5" fill="url(#accent)"/>
-      <circle cx="70" cy="92" r="15" fill="#F3E3CE"/>
-      <text x="70" y="98" font-size="15" font-weight="bold" fill="#A8734F" text-anchor="middle">1</text>
-      <text x="96" y="90" font-size="17" font-weight="bold" fill="#2A211B">LISTEN</text>
-      <text x="96" y="112" font-size="13" fill="#7B6959">mic stays open</text>
-      <text x="96" y="131" font-size="13" fill="#9C8A79">audio streams up</text>
-    </g>
+  <g>
+    <rect x="24" y="44" width="212" height="152" rx="16" fill="#FFFBF3" stroke="#E7D7BF" stroke-width="1.5"/>
+    <rect x="42" y="62" width="52" height="4" rx="2" fill="url(#c1)"><animate attributeName="width" values="52;104;52" dur="8s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5;1" keySplines="0.4 0 0.2 1;0.4 0 0.2 1"/></rect>
+    <circle cx="62" cy="106" r="17" fill="#C97B5A"/>
+    <text x="62" y="112" text-anchor="middle" font-family="Georgia,'Times New Roman',serif" font-size="16" font-weight="bold" fill="#FFFBF3">1</text>
+    <text x="88" y="112" font-family="Georgia,'Times New Roman',serif" font-size="18" font-weight="bold" fill="#2A211B">Listen</text>
+    <text x="42" y="150" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#9A8570">Foreground service keeps</text>
+    <text x="42" y="169" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#9A8570">the microphone streaming.</text>
+  </g>
 
-    <!-- box 2 -->
-    <g>
-      <rect x="268" y="52" width="204" height="96" rx="16" fill="url(#boxFill)" stroke="#E4D3BE" stroke-width="2"/>
-      <rect x="268" y="52" width="204" height="5" rx="2.5" fill="url(#accent)"/>
-      <circle cx="302" cy="92" r="15" fill="#F3E3CE"/>
-      <text x="302" y="98" font-size="15" font-weight="bold" fill="#A8734F" text-anchor="middle">2</text>
-      <text x="328" y="90" font-size="17" font-weight="bold" fill="#2A211B">REASON</text>
-      <text x="328" y="112" font-size="13" fill="#7B6959">answer or act</text>
-      <text x="328" y="131" font-size="13" fill="#9C8A79">Gemini · Groq</text>
-    </g>
+  <g>
+    <rect x="258" y="44" width="212" height="152" rx="16" fill="#FFFBF3" stroke="#E7D7BF" stroke-width="1.5"/>
+    <rect x="276" y="62" width="52" height="4" rx="2" fill="url(#c2)"><animate attributeName="width" values="52;104;52" dur="8s" begin="0.4s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5;1" keySplines="0.4 0 0.2 1;0.4 0 0.2 1"/></rect>
+    <circle cx="296" cy="106" r="17" fill="#C9992F"/>
+    <text x="296" y="112" text-anchor="middle" font-family="Georgia,'Times New Roman',serif" font-size="16" font-weight="bold" fill="#FFFBF3">2</text>
+    <text x="322" y="112" font-family="Georgia,'Times New Roman',serif" font-size="18" font-weight="bold" fill="#2A211B">Reason</text>
+    <text x="276" y="150" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#9A8570">Gemini Live or Groq picks</text>
+    <text x="276" y="169" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#9A8570">between reply and tool.</text>
+  </g>
 
-    <!-- box 3 -->
-    <g>
-      <rect x="500" y="52" width="204" height="96" rx="16" fill="url(#boxFill)" stroke="#E4D3BE" stroke-width="2"/>
-      <rect x="500" y="52" width="204" height="5" rx="2.5" fill="url(#accent)"/>
-      <circle cx="534" cy="92" r="15" fill="#F3E3CE"/>
-      <text x="534" y="98" font-size="15" font-weight="bold" fill="#A8734F" text-anchor="middle">3</text>
-      <text x="560" y="90" font-size="17" font-weight="bold" fill="#2A211B">ACT</text>
-      <text x="560" y="112" font-size="13" fill="#7B6959">runs on device</text>
-      <text x="560" y="131" font-size="13" fill="#9C8A79">real tool result</text>
-    </g>
+  <g>
+    <rect x="492" y="44" width="212" height="152" rx="16" fill="#FFFBF3" stroke="#E7D7BF" stroke-width="1.5"/>
+    <rect x="510" y="62" width="52" height="4" rx="2" fill="url(#c3)"><animate attributeName="width" values="52;104;52" dur="8s" begin="0.8s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5;1" keySplines="0.4 0 0.2 1;0.4 0 0.2 1"/></rect>
+    <circle cx="530" cy="106" r="17" fill="#6F8A6B"/>
+    <text x="530" y="112" text-anchor="middle" font-family="Georgia,'Times New Roman',serif" font-size="16" font-weight="bold" fill="#FFFBF3">3</text>
+    <text x="556" y="112" font-family="Georgia,'Times New Roman',serif" font-size="18" font-weight="bold" fill="#2A211B">Act</text>
+    <text x="510" y="150" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#9A8570">Tools run on device and</text>
+    <text x="510" y="169" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#9A8570">each returns a real result.</text>
+  </g>
 
-    <!-- box 4 -->
-    <g>
-      <rect x="732" y="52" width="204" height="96" rx="16" fill="url(#boxFill)" stroke="#E4D3BE" stroke-width="2"/>
-      <rect x="732" y="52" width="204" height="5" rx="2.5" fill="url(#accent)"/>
-      <circle cx="766" cy="92" r="15" fill="#F3E3CE"/>
-      <text x="766" y="98" font-size="15" font-weight="bold" fill="#A8734F" text-anchor="middle">4</text>
-      <text x="792" y="90" font-size="17" font-weight="bold" fill="#2A211B">SPEAK</text>
-      <text x="792" y="112" font-size="13" fill="#7B6959">streamed audio</text>
-      <text x="792" y="131" font-size="13" fill="#9C8A79">barge-in ready</text>
-    </g>
+  <g>
+    <rect x="726" y="44" width="212" height="152" rx="16" fill="#FFFBF3" stroke="#E7D7BF" stroke-width="1.5"/>
+    <rect x="744" y="62" width="52" height="4" rx="2" fill="url(#c4)"><animate attributeName="width" values="52;104;52" dur="8s" begin="1.2s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5;1" keySplines="0.4 0 0.2 1;0.4 0 0.2 1"/></rect>
+    <circle cx="764" cy="106" r="17" fill="#B0693F"/>
+    <text x="764" y="112" text-anchor="middle" font-family="Georgia,'Times New Roman',serif" font-size="16" font-weight="bold" fill="#FFFBF3">4</text>
+    <text x="790" y="112" font-family="Georgia,'Times New Roman',serif" font-size="18" font-weight="bold" fill="#2A211B">Speak</text>
+    <text x="744" y="150" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#9A8570">Audio streams back with</text>
+    <text x="744" y="169" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#9A8570">barge-in at any point.</text>
+  </g>
 
-    <!-- box 5 -->
-    <g>
-      <rect x="964" y="52" width="200" height="96" rx="16" fill="url(#boxFill)" stroke="#E4D3BE" stroke-width="2"/>
-      <rect x="964" y="52" width="200" height="5" rx="2.5" fill="url(#accent)"/>
-      <circle cx="998" cy="92" r="15" fill="#F3E3CE"/>
-      <text x="998" y="98" font-size="15" font-weight="bold" fill="#A8734F" text-anchor="middle">5</text>
-      <text x="1024" y="90" font-size="17" font-weight="bold" fill="#2A211B">REMEMBER</text>
-      <text x="1024" y="112" font-size="13" fill="#7B6959">per account</text>
-      <text x="1024" y="131" font-size="13" fill="#9C8A79">Supabase state</text>
-    </g>
+  <g>
+    <rect x="960" y="44" width="212" height="152" rx="16" fill="#FFFBF3" stroke="#E7D7BF" stroke-width="1.5"/>
+    <rect x="978" y="62" width="52" height="4" rx="2" fill="url(#c5)"><animate attributeName="width" values="52;104;52" dur="8s" begin="1.6s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5;1" keySplines="0.4 0 0.2 1;0.4 0 0.2 1"/></rect>
+    <circle cx="998" cy="106" r="17" fill="#5E8C8C"/>
+    <text x="998" y="112" text-anchor="middle" font-family="Georgia,'Times New Roman',serif" font-size="16" font-weight="bold" fill="#FFFBF3">5</text>
+    <text x="1024" y="112" font-family="Georgia,'Times New Roman',serif" font-size="18" font-weight="bold" fill="#2A211B">Remember</text>
+    <text x="978" y="150" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#9A8570">Durable memory goes to</text>
+    <text x="978" y="169" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#9A8570">Supabase, per account.</text>
+  </g>
 
-    <!-- baseline -->
-    <line x1="36" y1="176" x2="1164" y2="176" stroke="#EADCC9" stroke-width="1.5"/>
-    <text x="600" y="199" text-anchor="middle" font-size="12.5" fill="#A99683" letter-spacing="1.5">ONE LOOP · NO DASHBOARD · NO SERVER TO RUN</text>
+  <g fill="#C99A6A">
+    <circle cx="596" cy="214" r="3"><animate attributeName="opacity" values="0.2;1;0.2" dur="3.6s" repeatCount="indefinite"/></circle>
+    <circle cx="612" cy="214" r="3"><animate attributeName="opacity" values="0.2;1;0.2" dur="3.6s" begin="0.6s" repeatCount="indefinite"/></circle>
+    <circle cx="628" cy="214" r="3"><animate attributeName="opacity" values="0.2;1;0.2" dur="3.6s" begin="1.2s" repeatCount="indefinite"/></circle>
   </g>
 </svg>
