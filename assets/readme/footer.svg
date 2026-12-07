@@ -1,28 +1,32 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 148" width="1200" height="148" role="img" aria-label="Built by Sukant Codes, licensed TAMCL v1.0">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 140" width="1200" height="140" role="img" aria-label="One APK. No cloud dashboard. No subscription.">
+  <title>Footer</title>
   <defs>
-    <linearGradient id="band" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#2E251D"/>
-      <stop offset="1" stop-color="#221A15"/>
+    <linearGradient id="ground" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2A211B"/>
+      <stop offset="1" stop-color="#201913"/>
     </linearGradient>
-    <linearGradient id="stroke" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#D98F6C"/>
+    <linearGradient id="rule" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#D98F6C" stop-opacity="0"/>
       <stop offset="0.5" stop-color="#E8C77E"/>
-      <stop offset="1" stop-color="#A6C1A0"/>
+      <stop offset="1" stop-color="#A6C1A0" stop-opacity="0"/>
     </linearGradient>
   </defs>
 
-  <rect width="1200" height="148" rx="24" fill="url(#band)"/>
-  <rect x="1.5" y="1.5" width="1197" height="145" rx="23" fill="none" stroke="#4A3B2E" stroke-width="2"/>
+  <rect width="1200" height="140" rx="24" fill="url(#ground)"/>
+  <rect x="1.5" y="1.5" width="1197" height="137" rx="22.5" fill="none" stroke="#4A3B2E" stroke-width="3"/>
 
-  <g font-family="'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">
-    <text x="600" y="56" font-family="Georgia, 'Times New Roman', serif" font-size="24" font-style="italic" fill="#E6D7C4">One phone, no servers, and a lot of arguing with Gradle.</text>
+  <rect x="480" y="24" width="240" height="3" rx="1.5" fill="url(#rule)">
+    <animate attributeName="width" values="240;420;240" dur="12s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5;1" keySplines="0.4 0 0.2 1;0.4 0 0.2 1"/>
+    <animate attributeName="x" values="480;390;480" dur="12s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5;1" keySplines="0.4 0 0.2 1;0.4 0 0.2 1"/>
+  </rect>
 
-    <rect x="540" y="76" width="120" height="3" rx="1.5" fill="url(#stroke)">
-      <animate attributeName="width" values="120;300;120" dur="11s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5;1" keySplines="0.4 0 0.2 1;0.4 0 0.2 1"/>
-      <animate attributeName="x" values="540;450;540" dur="11s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5;1" keySplines="0.4 0 0.2 1;0.4 0 0.2 1"/>
-    </rect>
+  <text x="600" y="72" text-anchor="middle" font-family="Georgia,'Times New Roman',serif" font-size="26" font-style="italic" fill="#F8EFE0">One APK. No cloud dashboard. No subscription.</text>
 
-    <text x="600" y="110" font-size="15" fill="#BFAE9C">Built and maintained by <tspan font-weight="bold" fill="#F8EFE0">&#9834;Sukant&#9834;Codes&#9834;</tspan></text>
-    <text x="600" y="132" font-size="12.5" letter-spacing="1.6" fill="#8B7969">TAMCL v1.0 · © 2026 · ANDROID · KOTLIN</text>
+  <text x="600" y="104" text-anchor="middle" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" letter-spacing="3.4" fill="#A98B6E">GRADLE · JDK 17 · KOTLIN · TAMCL v1.0 · © 2026 ♪SUKANT♪CODES♪</text>
+
+  <g fill="#C99A6A">
+    <circle cx="600" cy="122" r="2.5"><animate attributeName="opacity" values="0.15;1;0.15" dur="4s" repeatCount="indefinite"/></circle>
+    <circle cx="570" cy="122" r="2.5"><animate attributeName="opacity" values="0.15;1;0.15" dur="4s" begin="0.8s" repeatCount="indefinite"/></circle>
+    <circle cx="630" cy="122" r="2.5"><animate attributeName="opacity" values="0.15;1;0.15" dur="4s" begin="1.6s" repeatCount="indefinite"/></circle>
   </g>
 </svg>
