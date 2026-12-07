@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" width="1200" height="400" role="img" aria-label="The Ultimate JARVIS — a voice-first AI assistant that runs on your phone">
+  <title>The Ultimate JARVIS</title>
+  <defs>
+    <linearGradient id="ground" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#33291F"/>
+      <stop offset="0.52" stop-color="#2A211B"/>
+      <stop offset="1" stop-color="#221A15"/>
+    </linearGradient>
+    <linearGradient id="rule" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#D98F6C"/>
+      <stop offset="0.5" stop-color="#E8C77E"/>
+      <stop offset="1" stop-color="#A6C1A0"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#C98E5E" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#C98E5E" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="46"/>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="400" rx="28" fill="url(#ground)"/>
+
+  <g filter="url(#soft)">
+    <circle cx="978" cy="84" r="150" fill="#8C5533" opacity="0.5">
+      <animate attributeName="cx" values="978;904;978" dur="19s" repeatCount="indefinite"/>
+      <animate attributeName="cy" values="84;142;84" dur="15s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="170" cy="340" r="172" fill="#46583F" opacity="0.45">
+      <animate attributeName="cx" values="170;254;170" dur="23s" repeatCount="indefinite"/>
+      <animate attributeName="cy" values="340;280;340" dur="18s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="642" cy="392" r="126" fill="#8A6A2C" opacity="0.4">
+      <animate attributeName="cx" values="642;704;642" dur="21s" repeatCount="indefinite"/>
+      <animate attributeName="cy" values="392;350;392" dur="17s" repeatCount="indefinite"/>
+    </circle>
+  </g>
+
+  <ellipse cx="1010" cy="120" rx="230" ry="150" fill="url(#glow)" opacity="0.35"/>
+
+  <rect x="1.5" y="1.5" width="1197" height="397" rx="27" fill="none" stroke="#4A3B2E" stroke-width="3"/>
+
+  <g font-family="'Segoe UI', Helvetica, Arial, sans-serif">
+    <circle cx="82" cy="113" r="5" fill="#E8A17B">
+      <animate attributeName="r" values="4;7;4" dur="3.4s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="1;0.45;1" dur="3.4s" repeatCount="indefinite"/>
+    </circle>
+    <text x="100" y="118" font-size="14" letter-spacing="5.5" fill="#C09873">ANDROID · KOTLIN · GEMINI LIVE</text>
+
+    <text x="76" y="212" font-family="Georgia, 'Times New Roman', serif" font-size="74" font-weight="bold" fill="#F8EFE0">The Ultimate JARVIS</text>
+
+    <text x="80" y="262" font-size="23" fill="#D6C6B3">A voice-first assistant that runs on your phone —</text>
+    <text x="80" y="296" font-size="23" fill="#D6C6B3">not on someone else's server.</text>
+  </g>
+
+  <rect x="80" y="322" width="140" height="5" rx="2.5" fill="url(#rule)">
+    <animate attributeName="width" values="140;380;140" dur="10s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5;1" keySplines="0.4 0 0.2 1;0.4 0 0.2 1"/>
+  </rect>
+
+  <g fill="#8A7261">
+    <circle cx="1118" cy="330" r="3.5">
+      <animate attributeName="opacity" values="0.3;1;0.3" dur="4.2s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="1136" cy="330" r="3.5">
+      <animate attributeName="opacity" values="0.3;1;0.3" dur="4.2s" begin="0.7s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="1154" cy="330" r="3.5">
+      <animate attributeName="opacity" values="0.3;1;0.3" dur="4.2s" begin="1.4s" repeatCount="indefinite"/>
+    </circle>
+  </g>
+</svg>
