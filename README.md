@@ -6,8 +6,10 @@
 
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-C97B5A?style=flat-square&labelColor=F3E3CE&logo=android&logoColor=6B4A34)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-native-D9B15E?style=flat-square&labelColor=F3E3CE&logo=kotlin&logoColor=6B4A34)](https://kotlinlang.org)
-[![Version](https://img.shields.io/badge/version-1.8.7-8FA98C?style=flat-square&labelColor=F3E3CE)](https://github.com/sukantcodes/The-Ultimate-Jarvis.apk/releases/latest)
-[![License](https://img.shields.io/badge/license-TAMCL_v1.0-C97B5A?style=flat-square&labelColor=F3E3CE)](LICENSE)
+[![Jetpack Compose](https://img.shields.io/badge/Jetpack-Compose-8FA98C?style=flat-square&labelColor=F3E3CE&logo=jetpackcompose&logoColor=6B4A34)](https://developer.android.com/jetpack/compose)
+[![Supabase](https://img.shields.io/badge/Supabase-optional-5E8C8C?style=flat-square&labelColor=F3E3CE&logo=supabase&logoColor=6B4A34)](https://supabase.com)
+[![Version](https://img.shields.io/badge/version-1.8.7-8E6A87?style=flat-square&labelColor=F3E3CE)](https://github.com/sukantcodes/The-Ultimate-Jarvis.apk/releases/latest)
+[![License](https://img.shields.io/badge/license-TAMCL_v1.0-B0693F?style=flat-square&labelColor=F3E3CE)](LICENSE)
 
 **[↓ Download the APK](https://github.com/sukantcodes/The-Ultimate-Jarvis.apk/releases/latest)** &nbsp;·&nbsp;
 **[Documentation](docs/README.md)** &nbsp;·&nbsp;
@@ -18,6 +20,8 @@
 
 <img src="assets/readme/divider.svg" width="100%" alt="">
 
+<img src="assets/readme/ribbon-01-start.svg" width="100%" alt="Section 01 — start here">
+
 **The Ultimate JARVIS** is a fully native Android assistant, not a chat wrapper. You speak to it or hand it a request, it answers out loud and then actually does the work — placing calls, setting alarms, reading what is on screen, running multi-step playbooks and remembering what matters. Conversation happens over a live WebSocket; heavy state is kept in your own Supabase project instead of a server you have to run.
 
 One APK. No cloud dashboard. No subscription.
@@ -25,6 +29,22 @@ One APK. No cloud dashboard. No subscription.
 > [!IMPORTANT]
 > Released under the **♪Sukant♪Codes♪ SOURCE CODE & CONTENT CREATOR LICENSE (TAMCL v1.0)**, © 2026 ♪Sukant♪Codes♪.
 > Any video, livestream, course or post that demonstrates this project must credit the author **verbally, in the description, and on screen**. See [License](#license) before you fork.
+
+<img src="assets/readme/stats.svg" width="100%" alt="Version 1.8.7 · Android 8.0+ · 11 built-in skills · 2 live transports">
+
+## Contents
+
+| Section | Section |
+|---|---|
+| [What it does](#what-it-does) | [Configuration](#configuration) |
+| [How a request flows](#how-a-request-flows) | [Built-in skills](#built-in-skills) |
+| [Requirements](#requirements) | [Documentation](#documentation) |
+| [Project layout](#project-layout) | [Privacy](#privacy) |
+| [Build from source](#build-from-source) | [License](#license) |
+
+<img src="assets/readme/divider.svg" width="100%" alt="">
+
+<img src="assets/readme/ribbon-02-capabilities.svg" width="100%" alt="Section 02 — capabilities">
 
 ## What it does
 
@@ -38,7 +58,7 @@ One APK. No cloud dashboard. No subscription.
 | **Keeps accounts** | Supabase-backed authentication (`auth/`, `data/`) with durable memory per account; working files stay in app-private storage. |
 | **Never acts silently** | Every capability sits behind an explicit Settings switch *and* an explicit Android permission (`security/`, `Power/`). Missing a permission degrades the request to plain conversation — it does not improvise. |
 
-<img src="assets/readme/divider.svg" width="100%" alt="">
+<img src="assets/readme/ribbon-03-loop.svg" width="100%" alt="Section 03 — the loop">
 
 ## How a request flows
 
@@ -49,6 +69,20 @@ One APK. No cloud dashboard. No subscription.
 3. **Act** — tool and automation calls run on device through the action catalogue, each returning a real result.
 4. **Speak** — the reply is streamed back as audio, interruptible at any point.
 5. **Remember** — durable state is written to Supabase per account; everything else stays local.
+
+<img src="assets/readme/ribbon-04-specs.svg" width="100%" alt="Section 04 — specifications">
+
+## Requirements
+
+| | |
+|---|---|
+| **Android** | 8.0 (API 26) or newer — `targetSdk` / `compileSdk` 34 |
+| **Device** | `arm64-v8a` or `x86_64`; the NDK filters out 32-bit ABIs |
+| **Model access** | A Gemini API key for the Live session, or a Groq key for the fast path |
+| **Accounts** *(optional)* | A Supabase project if you want sign-in and synced memory |
+| **Build tools** | Android Studio Ladybug or newer with **JDK 17** |
+
+<img src="assets/readme/ribbon-05-layout.svg" width="100%" alt="Section 05 — source map">
 
 ## Project layout
 
@@ -78,15 +112,7 @@ The-Ultimate-Jarvis.apk/
 └── LICENSE                             TAMCL v1.0
 ```
 
-## Requirements
-
-| | |
-|---|---|
-| **Android** | 8.0 (API 26) or newer — `targetSdk` / `compileSdk` 34 |
-| **Device** | `arm64-v8a` or `x86_64`; the NDK filters out 32-bit ABIs |
-| **Model access** | A Gemini API key for the Live session, or a Groq key for the fast path |
-| **Accounts** *(optional)* | A Supabase project if you want sign-in and synced memory |
-| **Build tools** | Android Studio Ladybug or newer with **JDK 17** |
+<img src="assets/readme/ribbon-06-build.svg" width="100%" alt="Section 06 — get running">
 
 ## Build from source
 
@@ -97,6 +123,8 @@ cd The-Ultimate-Jarvis.apk
 ```
 
 The debug APK lands in `app/build/outputs/apk/debug/`. Release builds are signed only if you provide your own keystore — the repository never ships one.
+
+<img src="assets/readme/ribbon-10-secrets.svg" width="100%" alt="Section 10 — secrets">
 
 ## Configuration
 
@@ -112,15 +140,20 @@ Copy `local.properties.example` to `local.properties` and fill in your values. S
 | `SUPABASE_URL` | Your Supabase project URL |
 | `SUPABASE_PUBLISHABLE_KEY` | Client (publishable) key — never a service-role key |
 
-If Supabase values are unset the build still succeeds and authentication simply reports *not configured*.
+> [!NOTE]
+> If Supabase values are unset the build still succeeds and authentication simply reports *not configured*.
 
 > [!CAUTION]
 > Never commit API keys, keystore files or a Supabase service-role token. Anything pushed to a public branch is public forever. `local.properties` is git-ignored — keep it that way.
 
+<img src="assets/readme/ribbon-07-skills.svg" width="100%" alt="Section 07 — playbooks">
+
 ## Built-in skills
 
 <details>
-<summary><strong>The eleven playbooks in <code>app/src/main/assets/skills</code></strong></summary>
+<summary><strong>Expand the eleven playbooks in <code>app/src/main/assets/skills</code></strong></summary>
+
+<br>
 
 | Playbook | Covers |
 |---|---|
@@ -136,9 +169,12 @@ If Supabase values are unset the build still succeeds and authentication simply 
 | `chatgpt-image-gen.md` | Image generation requests |
 | `phone-care.md` | Device housekeeping and maintenance |
 
-Each file is plain Markdown that states when the skill applies and how to execute it, so you can edit or add a playbook without touching Kotlin.
-
 </details>
+
+> [!TIP]
+> Each file is plain Markdown that states when the skill applies and how to execute it — you can edit or add a playbook without touching a line of Kotlin.
+
+<img src="assets/readme/ribbon-11-reference.svg" width="100%" alt="Section 11 — reference">
 
 ## Documentation
 
@@ -152,15 +188,22 @@ Durable project notes live in [`docs/`](docs/README.md):
 
 | Branch | Purpose |
 |---|---|
-| `main` | Default branch; documentation source of truth |
-| `Google` | CI and Play-pipeline target |
-| `Antigravity` | Active release line (1.8.8 build) |
+| `main` ![default](https://img.shields.io/badge/default-C97B5A?style=flat-square&labelColor=F3E3CE) | Default branch; documentation source of truth |
+| `Google` ![ci](https://img.shields.io/badge/CI_pipeline-D9B15E?style=flat-square&labelColor=F3E3CE) | CI and Play-pipeline target |
+| `Antigravity` ![release](https://img.shields.io/badge/1.8.8_release_line-8FA98C?style=flat-square&labelColor=F3E3CE) | Active release line (1.8.8 build) |
 
 Feature work lands on `Antigravity` first, is validated through the `Google` pipeline, and documentation is kept current on `main`.
+
+<img src="assets/readme/ribbon-08-security.svg" width="100%" alt="Section 08 — trust model">
 
 ## Privacy
 
 Conversations, tool audit entries and long-term memory are stored per account. Speech is streamed to whichever model provider you configure and is not retained by this app beyond the local audit log, which exists so every action can be traced. Uninstalling clears local data; server-side records live in your own Supabase project, under your control.
+
+> [!WARNING]
+> Speech leaves the device as soon as a live session opens. Choose your model provider with the same care you would apply to any cloud voice service.
+
+<img src="assets/readme/ribbon-09-license.svg" width="100%" alt="Section 09 — terms">
 
 ## License
 
@@ -172,4 +215,6 @@ Conversations, tool audit entries and long-term memory are stored per account. S
 
 Read [LICENSE](LICENSE) for the exact terms — the licence file is the authority, not this summary.
 
-<img src="assets/readme/footer.svg" width="100%" alt="Built by Sukant Codes · TAMCL v1.0">
+<img src="assets/readme/divider.svg" width="100%" alt="">
+
+<img src="assets/readme/footer.svg" width="100%" alt="One APK. No cloud dashboard. No subscription.">
