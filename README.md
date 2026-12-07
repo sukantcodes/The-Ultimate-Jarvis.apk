@@ -1,24 +1,22 @@
 <div align="center">
 
-# The Ultimate JARVIS
+<img src="assets/readme/hero.svg" width="100%" alt="The Ultimate JARVIS — a voice-first AI assistant that runs on your phone">
 
-**A voice-first AI assistant that runs on your phone — not on someone else's server.**
+<br>
 
-[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](https://developer.android.com)
-[![Kotlin](https://img.shields.io/badge/Kotlin-native-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
-[![License](https://img.shields.io/badge/License-TAMCL%20v1.0-C9A227?style=flat-square)](LICENSE)
-[![Latest APK](https://img.shields.io/github/v/release/sukantcodes/The-Ultimate-Jarvis.apk?style=flat-square&label=latest%20APK&color=blueviolet)](https://github.com/sukantcodes/The-Ultimate-Jarvis.apk/releases/latest)
+[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-C97B5A?style=flat-square&labelColor=F3E3CE&logo=android&logoColor=6B4A34)](https://developer.android.com)
+[![Kotlin](https://img.shields.io/badge/Kotlin-native-D9B15E?style=flat-square&labelColor=F3E3CE&logo=kotlin&logoColor=6B4A34)](https://kotlinlang.org)
+[![Version](https://img.shields.io/badge/version-1.8.7-8FA98C?style=flat-square&labelColor=F3E3CE)](https://github.com/sukantcodes/The-Ultimate-Jarvis.apk/releases/latest)
+[![License](https://img.shields.io/badge/license-TAMCL_v1.0-C97B5A?style=flat-square&labelColor=F3E3CE)](LICENSE)
 
-**[Download the APK](https://github.com/sukantcodes/The-Ultimate-Jarvis.apk/releases/latest)** ·
-**[Documentation](docs/README.md)** ·
-**[Built-in skills](app/src/main/assets/skills)** ·
+**[↓ Download the APK](https://github.com/sukantcodes/The-Ultimate-Jarvis.apk/releases/latest)** &nbsp;·&nbsp;
+**[Documentation](docs/README.md)** &nbsp;·&nbsp;
+**[Built-in skills](app/src/main/assets/skills)** &nbsp;·&nbsp;
 **[License](LICENSE)**
-
-<sub>Built and maintained by <b>♪Sukant♪Codes♪</b> · <code>com.jarvis.assistant</code></sub>
 
 </div>
 
----
+<img src="assets/readme/divider.svg" width="100%" alt="">
 
 **The Ultimate JARVIS** is a fully native Android assistant, not a chat wrapper. You speak to it or hand it a request, it answers out loud and then actually does the work — placing calls, setting alarms, reading what is on screen, running multi-step playbooks and remembering what matters. Conversation happens over a live WebSocket; heavy state is kept in your own Supabase project instead of a server you have to run.
 
@@ -27,8 +25,6 @@ One APK. No cloud dashboard. No subscription.
 > [!IMPORTANT]
 > Released under the **♪Sukant♪Codes♪ SOURCE CODE & CONTENT CREATOR LICENSE (TAMCL v1.0)**, © 2026 ♪Sukant♪Codes♪.
 > Any video, livestream, course or post that demonstrates this project must credit the author **verbally, in the description, and on screen**. See [License](#license) before you fork.
-
----
 
 ## What it does
 
@@ -42,9 +38,11 @@ One APK. No cloud dashboard. No subscription.
 | **Keeps accounts** | Supabase-backed authentication (`auth/`, `data/`) with durable memory per account; working files stay in app-private storage. |
 | **Never acts silently** | Every capability sits behind an explicit Settings switch *and* an explicit Android permission (`security/`, `Power/`). Missing a permission degrades the request to plain conversation — it does not improvise. |
 
----
+<img src="assets/readme/divider.svg" width="100%" alt="">
 
 ## How a request flows
+
+<img src="assets/readme/flow.svg" width="100%" alt="Listen, reason, act, speak, remember — one loop with no dashboard and no server to run">
 
 1. **Listen** — a foreground service keeps the microphone open and streams audio upward.
 2. **Reason** — the audio meets either the Gemini Live session or the Groq session, which decides between answering directly and calling a tool.
@@ -52,14 +50,12 @@ One APK. No cloud dashboard. No subscription.
 4. **Speak** — the reply is streamed back as audio, interruptible at any point.
 5. **Remember** — durable state is written to Supabase per account; everything else stays local.
 
----
-
 ## Project layout
 
 ```text
 The-Ultimate-Jarvis.apk/
 ├── app/
-│   ├── build.gradle.kts                com.jarvis.assistant · versionName 1.8.7
+│   ├── build.gradle.kts                com.jarvis.assistant · versionName 1.8.7 · versionCode 143
 │   └── src/main/
 │       ├── java/com/jarvis/assistant/  application core
 │       │   ├── Voice/  audio/          capture, streaming, playback
@@ -82,17 +78,15 @@ The-Ultimate-Jarvis.apk/
 └── LICENSE                             TAMCL v1.0
 ```
 
----
-
 ## Requirements
 
-- Android **8.0 (API 26)** or newer — `targetSdk` / `compileSdk` 34
-- `arm64-v8a` or `x86_64` device (the NDK filters out 32-bit ABIs)
-- A Gemini API key for the Live session, or a Groq key for the fast path
-- A Supabase project if you want accounts and synced memory
-- Android Studio Ladybug or newer with **JDK 17** to build from source
-
----
+| | |
+|---|---|
+| **Android** | 8.0 (API 26) or newer — `targetSdk` / `compileSdk` 34 |
+| **Device** | `arm64-v8a` or `x86_64`; the NDK filters out 32-bit ABIs |
+| **Model access** | A Gemini API key for the Live session, or a Groq key for the fast path |
+| **Accounts** *(optional)* | A Supabase project if you want sign-in and synced memory |
+| **Build tools** | Android Studio Ladybug or newer with **JDK 17** |
 
 ## Build from source
 
@@ -103,8 +97,6 @@ cd The-Ultimate-Jarvis.apk
 ```
 
 The debug APK lands in `app/build/outputs/apk/debug/`. Release builds are signed only if you provide your own keystore — the repository never ships one.
-
----
 
 ## Configuration
 
@@ -124,8 +116,6 @@ If Supabase values are unset the build still succeeds and authentication simply 
 
 > [!CAUTION]
 > Never commit API keys, keystore files or a Supabase service-role token. Anything pushed to a public branch is public forever. `local.properties` is git-ignored — keep it that way.
-
----
 
 ## Built-in skills
 
@@ -150,8 +140,6 @@ Each file is plain Markdown that states when the skill applies and how to execut
 
 </details>
 
----
-
 ## Documentation
 
 Durable project notes live in [`docs/`](docs/README.md):
@@ -159,8 +147,6 @@ Durable project notes live in [`docs/`](docs/README.md):
 - [Voice architecture research](docs/architecture/voice-architecture-research.md) — background service behaviour, interaction states, platform constraints
 - [Settings screen structure](docs/architecture/settings-structure.md) — how Settings is grouped and how to add a setting
 - [Voice issue recordings](docs/diagnostics/voice-videos/README.md) — recordings tied to reported voice and automation issues
-
----
 
 ## Branches
 
@@ -172,13 +158,9 @@ Durable project notes live in [`docs/`](docs/README.md):
 
 Feature work lands on `Antigravity` first, is validated through the `Google` pipeline, and documentation is kept current on `main`.
 
----
-
 ## Privacy
 
 Conversations, tool audit entries and long-term memory are stored per account. Speech is streamed to whichever model provider you configure and is not retained by this app beyond the local audit log, which exists so every action can be traced. Uninstalling clears local data; server-side records live in your own Supabase project, under your control.
-
----
 
 ## License
 
@@ -190,6 +172,4 @@ Conversations, tool audit entries and long-term memory are stored per account. S
 
 Read [LICENSE](LICENSE) for the exact terms — the licence file is the authority, not this summary.
 
-<div align="center">
-<sub>One phone, no servers, and a lot of arguing with Gradle.</sub>
-</div>
+<img src="assets/readme/footer.svg" width="100%" alt="Built by Sukant Codes · TAMCL v1.0">
