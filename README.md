@@ -21,7 +21,7 @@
 **[🧩 Built-in skills](app/src/main/assets/skills)** &nbsp;·&nbsp;
 **[📄 License](LICENSE)**
 
-<sub>Built and maintained by <a href="https://github.com/sukantcodes"><b>DeveloperSukant</b></a> · <code>com.jarvis.assistant</code></sub>
+<sub>Built and maintained by <a href="https://github.com/sukantcodes"><b>♪Sukant♪Codes♪</b></a> · <code>com.jarvis.assistant</code></sub>
 
 </div>
 
@@ -343,16 +343,18 @@ Because of that split, a feature you read about in a release note may live on a 
 
 <div align="center">
 
-**DeveloperSukant** — creator and lead developer of The Ultimate JARVIS
+**♪Sukant♪Codes♪** — creator and lead developer of The Ultimate JARVIS
 
 [![GitHub](https://img.shields.io/badge/GitHub-sukantcodes-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/sukantcodes)
 [![Repository](https://img.shields.io/badge/Repository-The%20Ultimate%20Jarvis-00B8D4?style=for-the-badge&logo=git&logoColor=white)](https://github.com/sukantcodes/The-Ultimate-Jarvis.apk)
 
-Released under the **Source Code & Content Creator License (TAMCL v1.0)**.
-Copyright © 2026 DeveloperSukant. All rights reserved — see [LICENSE](LICENSE) for what you may and may not do.
-
-<sub>⭐ If this project is useful to you, a star helps it reach more people.</sub>
+Released under the **♪Sukant♪Codes♪ Source Code & Content Creator License (TAMCL v1.0)**.
+Copyright © 2026 ♪Sukant♪Codes♪ (♪Sukant♪Codes♪ Tax) / Sukant. All rights reserved — see [LICENSE](LICENSE) for the full terms.
 
 </div>
+
+> **The one unusual condition, stated plainly:** if you use this codebase in any published video, stream, course or blog, TAMCL v1.0 requires a visible credit to **♪Sukant♪Codes♪** — spoken in the audio, in the first lines of the description, and on screen. Attribution must stay intact in every copy and fork.
+
+<sub>⭐ If this project is useful to you, a star helps it reach more people.</sub>
 
 <img src="https://capsule-render.vercel.app/api?type=waving&color=0:00B8D4,50:123B5A,100:0B1020&height=110&section=footer" alt="" width="100%" />
