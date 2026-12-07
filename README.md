@@ -1,8 +1,58 @@
-# JARVIS Voice Assistant
+<div align="center">
 
-An Android voice assistant built with Kotlin, Gemini Live, on-device voice components, accessibility automation, screen capture, and a native Android UI.
+# 🤖 The Ultimate JARVIS
 
-## Project status
+### Your voice-first AI assistant for Android, built to see, listen, create and take action.
+
+![Platform](https://img.shields.io/badge/Platform-Android%208.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-Native-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
+![Gemini](https://img.shields.io/badge/Gemini%20Live-Voice-4285F4?style=for-the-badge&logo=googlegemini&logoColor=white)
+![Supabase](https://img.shields.io/badge/Supabase-Cloud-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)
+![Version](https://img.shields.io/badge/Version-1.8.7-00B8D4?style=for-the-badge)
+![License](https://img.shields.io/badge/License-TAMCL%20v1.0-orange?style=for-the-badge)
+
+**Developed by [DeveloperSukant](https://github.com/sukantcodes)** · [@sukantcodes](https://github.com/sukantcodes)
+
+</div>
+
+---
+
+## ✨ What is JARVIS?
+
+JARVIS is a fully native Android assistant. You talk to it, type to it, or hand it a file, and it answers, creates documents and websites, controls your phone and remembers what matters, all behind an animated 3D orb and a glass-style interface.
+
+## 🚀 Highlights
+
+| | Feature | What it does |
+|---|---|---|
+| 🎙️ | **Live voice** | Real-time conversation with Gemini Live, plus on-device voice components (Vosk models) |
+| 💬 | **ChatBox** | Text chat with 67 built-in writing, formatting and AI-prompt tools |
+| 🧠 | **Multi-provider AI gateway** | OpenAI, Anthropic Claude and DeepSeek for text and document analysis, with model discovery, latency tracking and automatic fallback |
+| 📱 | **Phone control** | Accessibility automation, screen capture and visual task execution, always behind explicit Android permissions |
+| 📂 | **File previews** | In-chat previews for documents, **PowerPoint** (real slides with auto-playing animations) and **Excel** (a real sheet with column letters, row numbers, formula bar, sheet tabs and zoom) |
+| 🛠️ | **Skill Store** | Switch skills on or off, install more from GitHub, and let the AI load them on demand |
+| ♾️ | **Lifetime skills** | Install website, document and other skills once. They are saved on the phone and in your Google account, and Website and Document skills are applied automatically on every such build |
+| 👤 | **Accounts** | Email and password, Google sign-in through Supabase, or Guest Mode with no forced login |
+| 🔮 | **3D orbs and themes** | Several WebGL orbs, adjustable glow and size, and a liquid-glass UI |
+| 📧 | **Gmail tools** | OAuth Gmail integration (see [GMAIL_SETUP.md](GMAIL_SETUP.md)) |
+
+## 🧩 Lifetime skills
+
+Open **Settings → Skill Store → Lifetime skills**, or tell JARVIS in the chat to install a skill.
+
+- Three shelves: **Website generation**, **Document generation** and **Other**.
+- Add a skill by pasting its text or giving a GitHub link to a `SKILL.md`.
+- Skills are written to the phone immediately and synced to the signed-in Google account (the `jarvis_lifetime_skills` table in `supabase/migrations`).
+- Built-in skills are shipped in `app/src/main/assets/lifetime_skills/website/` and `.../document/`.
+
+## 🧱 Tech stack
+
+- **Language and UI:** Kotlin, native Android views, WebView (three.js orbs, PPTX and spreadsheet viewers)
+- **AI:** Gemini Live, Groq, OpenAI, Anthropic, DeepSeek
+- **Backend:** Supabase (auth and per-user storage with Row Level Security)
+- **Build:** Gradle, with GitHub Actions building the APK
+
+## 📋 Project status
 
 - Android application module: `app`
 - Application ID: `com.jarvis.assistant`
@@ -11,14 +61,14 @@ An Android voice assistant built with Kotlin, Gemini Live, on-device voice compo
 - Java/Kotlin target: 17
 - Current app version: 1.8.7 (version code 143)
 
-## Getting started
+## ⚡ Getting started
 
-1. Open the project root in Android Studio and allow Gradle to sync.
-2. Set the Android SDK path in your local `local.properties` file. The file is machine-specific and is ignored by Git.
+1. Open the project root in Android Studio and let Gradle sync.
+2. Set the Android SDK path in your local `local.properties` (machine-specific, ignored by Git).
 3. Launch the app on an Android 8.0+ device or emulator.
 4. Add a Gemini API key in the app's Settings and grant the requested runtime permissions.
 
-The Gradle wrapper is included in this project. Use `gradlew.bat` on Windows or `./gradlew` on macOS/Linux.
+The Gradle wrapper is included. Use `gradlew.bat` on Windows or `./gradlew` on macOS/Linux.
 
 ## Build commands
 
@@ -107,3 +157,23 @@ Settings > Permissions & Automation > Skill Store lets you switch skills on or o
 ## Orb look and icon shape
 
 Theme & 3D Orb Colors in Settings has per-orb Glow and Size sliders and one slider for the Settings icon shape (Plain, Rectangular, Pillowy, Circular).
+
+## 👨‍💻 Developer
+
+<div align="center">
+
+**DeveloperSukant**
+
+Creator and lead developer of The Ultimate JARVIS
+
+[![GitHub](https://img.shields.io/badge/GitHub-sukantcodes-181717?style=for-the-badge&logo=github)](https://github.com/sukantcodes)
+
+</div>
+
+## 📄 License
+
+Released under the **Source Code & Content Creator License (TAMCL v1.0)**. Copyright © 2026 DeveloperSukant. All rights reserved. See [LICENSE](LICENSE) for what you may and may not do.
+
+---
+
+<div align="center">Made with ❤️ by <b>DeveloperSukant</b></div>
