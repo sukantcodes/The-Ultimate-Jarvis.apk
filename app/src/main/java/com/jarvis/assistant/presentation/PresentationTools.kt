@@ -9,6 +9,7 @@ import com.jarvis.assistant.tools.ToolContext
 import com.jarvis.assistant.tools.ToolParam
 import com.jarvis.assistant.tools.ToolResult
 import com.jarvis.assistant.tools.ToolSpec
+import com.jarvis.assistant.tools.files.DocumentTools
 import com.jarvis.assistant.ui.presentation.PresentationStudioActivity
 import java.io.File
 import java.util.Locale
@@ -36,14 +37,12 @@ class PresentationTools(private val appContext: Context) {
     inner class CreatePresentationTool : Tool {
         override val spec = ToolSpec(
             name = "create_presentation",
-            description = "Generate a next-generation interactive 3D presentation deck (.jarvis-deck.json) AND export genuine editable OOXML .pptx (with native charts, tables, transitions, animations & speaker notes) and optional .pdf, plus optionally open Presentation Studio UI.",
+            description = "Make a designed, editable .pptx slide deck in one of 16 premium designs, with transitions, animations and speaker notes. YOU write every slide in 'content'; the app does the layout and never invents text or figures. Format: slides separated by a line '---'; the first line of each slide is its title; slide 1 is the cover (title, subtitle, presenter); at most 6 short bullets per slide; end with a 'Thank You' or 'Next Steps' slide. Layouts follow the content: 'value | label' lines = number cards, 'year | event' = timeline, '| table |' rows = table, '> text' = takeaway or quote, one picture = split, 2-4 pictures = gallery; tags on their own line: [AGENDA] (filled from the titles) [SECTION] [TIMELINE] [COMPARE] with two '## Side' headings, [CHART name] with 'label: number', [STEPS] [QUOTE] [FULL] (full-screen picture) [CLOSING]. 'Notes: ...' = speaker notes. Pictures: ![caption](image: search words) or ![caption](ai: description) on its own line.",
             params = listOf(
-                ToolParam("topic", required = true, description = "Topic or full brief for the presentation."),
-                ToolParam("slide_count", type = "integer", description = "Target number of slides (4-14, default 7)."),
-                ToolParam("audience", description = "Intended audience (e.g. 'Series A Investors', 'Engineering Team')."),
-                ToolParam("preset", description = "Theme preset: LIQUID_OBSIDIAN, EXECUTIVE_SLATE, SOLAR_EDITORIAL, QUANTUM_NEON, ROYAL_IVORY."),
-                ToolParam("export_pdf", type = "boolean", description = "Also export a multi-page PDF alongside PPTX (default true)."),
-                ToolParam("open_studio", type = "boolean", description = "Open interactive Presentation Studio screen (default false; leave false so JARVIS auto-choreographs animations and delivers the finished presentation).")
+                ToolParam("topic", required = true, description = "Short topic; used as the file name."),
+                ToolParam("content", required = true, description = "All slides, written out in full in the format above."),
+                ToolParam("design", description = "heritage, academic, elegant, executive, vibrant, modern, corporate, royal, noir, magazine, minimal, aurora, blueprint, nature, voyage or coral. Pick one that suits the topic."),
+                ToolParam("open_studio", type = "boolean", description = "Also open the Presentation Studio screen (default false; the studio starts its own template draft and does not edit this file).")
             ),
             risk = Risk.WRITE,
             group = "presentation"
@@ -52,47 +51,25 @@ class PresentationTools(private val appContext: Context) {
         override fun describe(args: JsonObject) = "Create presentation: ${args.str("topic") ?: "Deck"}"
 
         override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {
-            val topic = args.str("topic")?.trim().orEmpty()
-            if (topic.isBlank()) return ToolResult.Error("Provide 'topic' for the presentation.")
-            val slideCount = args.get("slide_count")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt ?: 7
-            val audience = args.str("audience")?.takeIf { it.isNotBlank() } ?: "Executive & General"
-            val preset = args.str("preset")?.uppercase(Locale.ROOT)?.let {
-                runCatching { DeckPreset.valueOf(it) }.getOrNull()
+            val topic = args.str("topic").orEmpty()
+            var content = args.str("content").orEmpty()
+            if (content.split(Regex("(?m)^\\s*---+\\s*$")).count { it.isNotBlank() } < 2) {
+                return ToolResult.Error("Write the slides yourself in 'content': real text about the topic, slides separated by a line '---', the first line of each slide as its title. Then call create_presentation again.")
             }
-            val exportPdf = args.get("export_pdf")?.takeIf { it.isJsonPrimitive }?.asBoolean ?: true
-            val openStudio = args.get("open_studio")?.takeIf { it.isJsonPrimitive }?.asBoolean ?: false
+            val design = args.str("design")?.lowercase(Locale.ROOT)
+            if (design != null && !content.lineSequence().take(3).any { it.trim().startsWith("design:", ignoreCase = true) }) content = "design: $design\n$content"
 
-            ctx.progress("Architecting interactive 3D deck & slide flow…")
-            val engine = aiEngine(ctx)
-            val deck = engine.generateDeck(topic, slideCount, audience, preset)
-
-            val slug = topic.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_").trim('_').take(36).ifBlank { "jarvis_deck" }
-            val outDir = File(ctx.workspace.root, "presentations").apply { mkdirs() }
-            val pptxFile = File(outDir, "$slug.pptx")
-            ctx.progress("Exporting editable OOXML .pptx with charts, tables & animations…")
-            val pptxReport = PresentationPptxExporter.exportToFile(deck, pptxFile)
-
-            val artifacts = mutableListOf(
-                ToolArtifact(ctx.workspace.relative(pptxFile), pptxFile.name, MIME_PPTX)
-            )
-
-            if (exportPdf) {
-                val pdfFile = File(outDir, "$slug.pdf")
-                PresentationPdfExporter.exportToFile(deck, pdfFile)
-                artifacts += ToolArtifact(ctx.workspace.relative(pdfFile), pdfFile.name, MIME_PDF)
+            val slug = topic.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), "_").trim('_').take(36).ifBlank { "jarvis_deck" }
+            var name = "presentations/$slug.pptx"
+            var n = 2
+            while (ctx.workspace.resolve(name).exists()) name = "presentations/${slug}_${n++}.pptx"
+            ctx.progress("Designing the slides…")
+            val result = runCatching { DocumentTools.build(name, ctx.workspace.resolve(name), content, ctx, "Created") }
+                .getOrElse { ToolResult.Error("Could not make the presentation: ${it.message}") }
+            if (result is ToolResult.Ok && args.get("open_studio")?.takeIf { it.isJsonPrimitive }?.asBoolean == true) {
+                runCatching { PresentationStudioActivity.launch(appContext, null, topic) }
             }
-
-            if (openStudio) {
-                runCatching { PresentationStudioActivity.launch(appContext, deck.id) }
-            }
-
-            val summary = buildString {
-                appendLine("Presentation Created: '${deck.title}' (ID: ${deck.id})")
-                appendLine("Preset: ${deck.preset.displayName} | Slides: ${deck.slides.size}")
-                appendLine("Editable PPTX Export: ${ctx.workspace.relative(pptxFile)} (${pptxReport.nativeChartCount} native charts, ${pptxReport.nativeTableCount} tables, ${pptxReport.speakerNotesCount} speaker note slides)")
-                pptxReport.compatibilityNotes.forEach { appendLine("- $it") }
-            }.trim()
-            return ToolResult.Ok(summary, artifacts)
+            return result
         }
     }
 

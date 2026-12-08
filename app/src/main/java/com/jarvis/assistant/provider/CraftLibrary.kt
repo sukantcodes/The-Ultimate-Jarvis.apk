@@ -58,7 +58,7 @@ Pictures: ![caption](image: precise search words) on its own line (2-5 in a long
 2-4 short bullets become feature cards, a slide with a picture gets a split layout. Spreadsheets: start another sheet with a line '=== Sheet name', use real formulas
 such as =B2*C2, and a Status column (Done, Pending, Overdue) gets colour coded.
 Spreadsheets also get an Overview sheet with total cards and charts built for them; keep header names crisp (1-3 words), write amounts with currency symbols (₹1,200 or $45.50), dates as 2026-12-05, percentages as 18.5%, and real Excel formulas (=B2*C2, =SUM(D2:D9)) so every sheet renders print-ready with zero overlapping text.
-PRESENTATIONS: for PowerPoint/slides, call create_presentation (or create_document format=pptx) with open_studio=false so animated transitions and 5-second auto-advance slides are generated automatically without opening the editor popup.
+PRESENTATIONS: for PowerPoint/slides, write every slide yourself and pass it as 'content' to create_presentation (open_studio=false), or to create_document with a .pptx path. The app designs and animates it.
 CHANGES: when the user asks to change, fix, improve or add something in a file that already exists, NEVER create it again. Call read_document (it shows the exact source text), then
 edit_document with only the pieces that change; the file keeps its name and look. When asked to find or fix mistakes, call review_document, fix every listed problem in one
 edit_document call, and call review_document again until it reports 0 problems. If the user attached data (a photo, PDF or file), build the document from that data exactly; never invent rows.
@@ -112,11 +112,65 @@ BUILD FAST: decide the design silently, then write each file complete in a singl
 styles.css and script.js; a small game may be one index.html. Install nothing. Do not re-read a file that was written successfully.
 Start the preview once, then answer in a few lines naming the files. Do not paste file contents into the reply."""
 
+    private val slides = Regex("(?i)\\b(pptx?|power ?point|presentation|slides?|slide ?show|pitch deck)\\b|পাওয়ারপয়েন্ট|প্রেজেন্টেশন|प्रेजेंटेशन|पावरपॉइंट")
+
+    /** The whole slide format with one worked example, the same way as [PDF_DESIGN]. */
+    const val SLIDE_DESIGN = """
+PREMIUM SLIDES: the app draws every design, layout, animation and page number. You only write the text below, so never write HTML, XML or a script.
+Shape (copy it, replace every word with the real subject, drop any slide you have no real content for):
+design: executive
+Main Title
+One-line subtitle
+Presented by ...
+![](image: wide photo of the subject)
+---
+Agenda
+[AGENDA]
+---
+First Part
+[SECTION]
+One line saying what this part answers
+---
+A Clear Claim As The Title
+Short point with one **key term**
+Short point
+Short point
+![Caption](image: precise search words)
+> The one thing to remember
+Notes: What the speaker says here, in full sentences.
+---
+How It Developed
+[TIMELINE]
+1901 | What happened
+1921 | What happened
+---
+Two Choices Compared
+[COMPARE]
+## First choice
+Point
+## Second choice
+Point
+---
+The Details
+| Item | Cost | Why |
+|---|---|---|
+| ... | ... | ... |
+---
+Thank You
+Questions are welcome
+
+OTHER LAYOUTS: 'value | label' (2-4 lines) = big number cards; [CHART name] + 'label: number' = bar chart, only with real or clearly labelled sample figures;
+[STEPS] = numbered process; [QUOTE] + '> words' + who said it; [FULL] + one picture = full-screen photo; 2-4 pictures on a slide = photo gallery.
+DESIGNS: heritage, academic, elegant (framed); executive, vibrant (title band); modern, corporate (side bar); royal, noir (dark and gold); magazine, minimal (editorial);
+aurora, blueprint (geometric); nature, voyage (full photo cover); coral (colour block). Pick by subject or by what the user asks.
+STORY: 8-12 slides unless asked otherwise; one idea per slide; mix at least four layouts; at most 6 bullets of under 12 words; detail goes in Notes. Write in the user's language."""
+
     /** The extra instructions for [request], or an empty string when it is not a creation request. */
     fun forRequest(request: String): String {
         val isGame = game.containsMatchIn(request)
         val isWeb = web.containsMatchIn(request)
-        val isDocument = document.containsMatchIn(request) || pdf.containsMatchIn(request)
+        val isSlides = slides.containsMatchIn(request)
+        val isDocument = isSlides || document.containsMatchIn(request) || pdf.containsMatchIn(request)
         if (!isGame && !isWeb && !isDocument) return ""
         val parts = ArrayList<String>()
         if (isWeb || isGame) parts += DESIGN_RULES
@@ -125,6 +179,7 @@ Start the preview once, then answer in a few lines naming the files. Do not past
         if (isGame) parts += GAME
         if (isDocument) parts += DOCUMENTS
         if (pdf.containsMatchIn(request)) parts += PDF_DESIGN
+        if (isSlides) parts += SLIDE_DESIGN
         parts += SPEED
         return "\n\n" + parts.joinToString("\n") { it.trim() }
     }

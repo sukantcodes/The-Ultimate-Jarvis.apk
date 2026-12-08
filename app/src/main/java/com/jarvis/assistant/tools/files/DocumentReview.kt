@@ -46,19 +46,17 @@ internal object DocumentReview {
 
     private fun slides(body: String): List<Issue> {
         val out = ArrayList<Issue>()
-        val pages = body.split(Regex("(?m)^---\\s*$")).map { it.trim() }.filter { it.isNotEmpty() }
+        val pages = SlideDesigner.deck(body).slides
         if (pages.size < 3) out += Issue("deck", "Only ${pages.size} slide(s).", "A presentation needs at least a cover, content and a closing slide.")
-        val titles = pages.map { it.lines().first().trim() }
         pages.forEachIndexed { i, page ->
             val n = i + 1
-            val lines = page.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("Notes:", true) }
-            val bullets = lines.drop(1).filter { !it.startsWith("![") }
-            if (lines.first().length > 60) out += Issue("slide $n", "The title is ${lines.first().length} characters; it will wrap to several lines.", "Shorten it to under 60.")
-            if (bullets.size > 6) out += Issue("slide $n", "${bullets.size} bullets on one slide.", "Keep at most 6, or split the slide.")
-            bullets.filter { it.length > 110 }.forEach { out += Issue("slide $n", "A bullet of ${it.length} characters is a sentence, not a slide point: \"${it.take(50)}…\".", "Cut it to under 100 characters.") }
-            if (i > 0 && bullets.isEmpty() && lines.none { it.startsWith("![") } && i < pages.lastIndex) out += Issue("slide $n", "The slide \"${lines.first()}\" has no content.", "Add points or a picture, or remove it.")
+            if (page.title.length > 60) out += Issue("slide $n", "The title is ${page.title.length} characters; it will wrap to several lines.", "Shorten it to under 60.")
+            val listed = "AGENDA" in page.tags || "CHART" in page.tags
+            if (page.points.size > 8 && !listed) out += Issue("slide $n", "${page.points.size} bullets on one slide.", "Keep at most 6, or split the slide.")
+            page.points.filter { it.length > 130 }.forEach { out += Issue("slide $n", "A bullet of ${it.length} characters is a sentence, not a slide point: \"${it.take(50)}…\".", "Cut it to under 100 characters.") }
+            if (page.rows.size > 12) out += Issue("slide $n", "The table has ${page.rows.size} rows; only 12 are shown.", "Split it across two slides.")
         }
-        titles.groupBy { it.lowercase() }.filter { it.value.size > 1 }.keys.forEach { out += Issue("deck", "Two slides share the title \"$it\".", "Give each slide its own title.") }
+        pages.map { it.title.lowercase() }.groupBy { it }.filter { it.value.size > 1 }.keys.forEach { out += Issue("deck", "Two slides share the title \"$it\".", "Give each slide its own title.") }
         return out
     }
 
