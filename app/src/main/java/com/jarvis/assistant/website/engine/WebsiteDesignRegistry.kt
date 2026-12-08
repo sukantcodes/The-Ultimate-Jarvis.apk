@@ -243,4 +243,4 @@ object SeededWebsiteDesignFamilies {
     ): WebsiteDesignFamily = WebsiteDesignFamily(id, name, category, compatible, typography, palette, colorScheme, background, rules, spacing, grid, component, interaction, animation, image, mobile, accessibility, radius, symbolRadius, objectRadius, imageSaturation)
 }
 
-private fun Long.absoluteIndex(): Int = (this and Long.MAX_VALUE).toInt()
+private fun Long.absoluteIndex(): Int = ((this xor (this ushr 32)).toInt() and 0x3FFFFFFF)
