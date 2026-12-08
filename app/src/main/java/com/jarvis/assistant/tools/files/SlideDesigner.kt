@@ -9,7 +9,7 @@ import java.util.Locale
  */
 internal object SlideDesigner {
     private const val P = "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\""
-    private const val PSLD = "$P ${SlideTransitions.NS_DECLS}"
+    private const val PSLD = "$P ${SlideTransitions.NS_DECLS} ${Slide3DLibrary.NS_AM3D}"
     private const val TREE = "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>"
     private const val W = 960.0
     private const val H = 540.0
@@ -114,7 +114,9 @@ internal object SlideDesigner {
     internal class Shapes {
         val xml = StringBuilder()
         val animated = ArrayList<Int>()
+        val motion3dIds = ArrayList<Int>()
         val pictures = ArrayList<DocImage>()
+        val glbs = ArrayList<EmbeddedGlbAsset>()
         private var next = 2
 
         fun reserveAnimatedId(animate: Boolean = true): Int {
@@ -132,6 +134,20 @@ internal object SlideDesigner {
             anchor: String = "t", shape: String = "rect", animate: Boolean = false, alpha: Int = 100,
             shadow: Boolean = false, outline: String? = null, inset: Double = 7.0, dashed: Boolean = false
         ) {
+            boxInternal(x, y, w, h, fill, text, anchor, shape, animate, alpha, shadow, outline, inset, dashed, null, null)
+        }
+
+        fun box3d(
+            x: Double, y: Double, w: Double, h: Double, fill: String, shape: String,
+            alpha: Int = 92, outline: String? = null, name: String, dml3d: String
+        ): Int = boxInternal(x, y, w, h, fill, "<a:p/>", "ctr", shape, false, alpha, true, outline, 4.0, false, name, dml3d)
+
+        private fun boxInternal(
+            x: Double, y: Double, w: Double, h: Double, fill: String?, text: String,
+            anchor: String, shape: String, animate: Boolean, alpha: Int,
+            shadow: Boolean, outline: String?, inset: Double, dashed: Boolean,
+            customName: String?, dml3d: String?
+        ): Int {
             val id = reserveAnimatedId(animate)
             val paint = fill?.let {
                 val c = SlideColors.cleanHex(it)
@@ -142,9 +158,30 @@ internal object SlideDesigner {
                 "<a:ln w=\"15875\"><a:solidFill><a:srgbClr val=\"$c\"/></a:solidFill>" + (if (dashed) "<a:prstDash val=\"dash\"/>" else "") + "</a:ln>"
             } ?: "<a:ln><a:noFill/></a:ln>"
             val effect = if (shadow) "<a:effectLst><a:outerShdw blurRad=\"228600\" dist=\"76200\" dir=\"5400000\" rotWithShape=\"0\"><a:srgbClr val=\"000000\"><a:alpha val=\"15000\"/></a:srgbClr></a:outerShdw></a:effectLst>" else ""
-            xml.append("<p:sp><p:nvSpPr><p:cNvPr id=\"$id\" name=\"Shape $id\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"${emu(x)}\" y=\"${emu(y)}\"/><a:ext cx=\"${emu(w)}\" cy=\"${emu(h)}\"/></a:xfrm>")
-                .append("<a:prstGeom prst=\"$shape\"><a:avLst/></a:prstGeom>$paint$line$effect</p:spPr>")
+            val safeName = OfficeDesigner.esc(customName ?: "Shape $id")
+            xml.append("<p:sp><p:nvSpPr><p:cNvPr id=\"$id\" name=\"$safeName\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"${emu(x)}\" y=\"${emu(y)}\"/><a:ext cx=\"${emu(w)}\" cy=\"${emu(h)}\"/></a:xfrm>")
+                .append("<a:prstGeom prst=\"$shape\"><a:avLst/></a:prstGeom>$paint$line$effect${dml3d.orEmpty()}</p:spPr>")
                 .append("<p:txBody><a:bodyPr wrap=\"square\" lIns=\"${emu(inset)}\" rIns=\"${emu(inset)}\" tIns=\"45720\" bIns=\"45720\" anchor=\"$anchor\"><a:normAutofit/></a:bodyPr><a:lstStyle/>$text</p:txBody></p:sp>")
+            return id
+        }
+
+        fun embedGlbWithFallback(asset: EmbeddedGlbAsset, x: Double, y: Double, w: Double, h: Double): Int {
+            val id = reserveAnimatedId(animate = false)
+            val baseRId = 1 + pictures.size + glbs.size * 2
+            val rIdPng = "rId${baseRId + 1}"
+            val rIdGlb = "rId${baseRId + 2}"
+            glbs += asset
+            val nm = OfficeDesigner.esc("JarvisGLB:${asset.kind.id}")
+            xml.append("<mc:AlternateContent><mc:Choice Requires=\"am3d\">")
+                .append("<am3d:model3d r:embed=\"$rIdGlb\">")
+                .append("<am3d:spPr><a:xfrm><a:off x=\"${emu(x)}\" y=\"${emu(y)}\"/><a:ext cx=\"${emu(w)}\" cy=\"${emu(h)}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></am3d:spPr>")
+                .append("<am3d:camera><am3d:pos x=\"0\" y=\"0\" z=\"2600000\"/><am3d:up dx=\"0\" dy=\"1000000\" dz=\"0\"/><am3d:lookAt x=\"0\" y=\"0\" z=\"0\"/><am3d:perspective fov=\"4500000\"/></am3d:camera>")
+                .append("<am3d:trans><am3d:meterPerModelUnit n=\"1\" d=\"1\"/><am3d:preTrans x=\"0\" y=\"0\" z=\"0\"/><am3d:scale sx=\"100000\" sy=\"100000\" sz=\"100000\"/><am3d:rot ax=\"0\" ay=\"100000\" az=\"0\" ang=\"0\"/><am3d:postTrans x=\"0\" y=\"0\" z=\"0\"/></am3d:trans>")
+                .append("</am3d:model3d></mc:Choice><mc:Fallback>")
+                .append("<p:pic><p:nvPicPr><p:cNvPr id=\"$id\" name=\"$nm\"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed=\"$rIdPng\"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>")
+                .append("<p:spPr><a:xfrm><a:off x=\"${emu(x)}\" y=\"${emu(y)}\"/><a:ext cx=\"${emu(w)}\" cy=\"${emu(h)}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:pic>")
+                .append("</mc:Fallback></mc:AlternateContent>")
+            return id
         }
 
         fun picture(image: DocImage, x: Double, y: Double, w: Double, h: Double, animate: Boolean = true) {
@@ -380,6 +417,22 @@ internal object SlideDesigner {
             return
         }
 
+        if ("3D" in slide.tags && slide.rows.isEmpty() && found.isEmpty()) {
+            val top = SlideCoverAndChrome.drawHeaderChrome(s, c.d, slide.title, index, c.deck.slides.size)
+            val bottom = if (takeText.isNotEmpty()) 420.0 else 490.0
+            val kind = Slide3DLibrary.resolveKind(slide.tags["3D"] ?: c.deck.object3dHint, slide.title, c.d.family) ?: Slide3DKind.CUBES
+            if (points.isNotEmpty()) {
+                bulletList(c, s, points.map { it.removePrefix("## ").replace("|", " – ") }, 43.0, top + 12.0, 496.0, bottom - top - 16.0)
+            }
+            if (takeText.isNotEmpty()) takeaway(c, s, takeText, 50.0, 434.0, 490.0)
+            val stageX = if (points.isEmpty()) 300.0 else 574.0
+            val stageW = if (points.isEmpty()) 360.0 else 336.0
+            val stageH = (bottom - top - 18.0).coerceIn(180.0, 330.0)
+            val placed = Slide3DLibrary.place3DCluster(s, c.d, kind, stageX, top + 8.0, stageW, stageH, embedGlb = true, continuousMotion = c.deck.motionMood != "none")
+            if (c.deck.motionMood != "none") s.motion3dIds += placed.shapeIds
+            return
+        }
+
         val beside = found.size == 1 && slide.rows.isEmpty() && "CHART" !in slide.tags && "TIMELINE" !in slide.tags && "COMPARE" !in slide.tags
         if (beside) {
             val right = index % 2 == 1
@@ -515,7 +568,15 @@ internal object SlideDesigner {
         }
     }
 
-    private class Rendered(val xml: String, val pictures: List<DocImage>)
+    private class Rendered(val xml: String, val pictures: List<DocImage>, val glbs: List<EmbeddedGlbAsset>)
+
+    private fun slideRels(items: List<Pair<String, String>>): String {
+        val body = items.mapIndexed { idx, (type, target) ->
+            val fullType = if (type.startsWith("http")) type else "http://schemas.openxmlformats.org/officeDocument/2006/relationships/$type"
+            "<Relationship Id=\"rId${idx + 1}\" Type=\"$fullType\" Target=\"$target\"/>"
+        }.joinToString("")
+        return OfficeDesigner.XML + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">$body</Relationships>"
+    }
 
     private fun render(c: Context, index: Int, transition: SlideTransitionDef?): Rendered {
         val d = c.d
@@ -536,6 +597,31 @@ internal object SlideDesigner {
             isSection -> section(c, s, slide, c.deck.slides.take(index + 1).count { "SECTION" in it.tags }.coerceAtLeast(1))
             "AGENDA" in slide.tags -> agenda(c, s, slide, index)
             else -> content(c, s, slide, index)
+        }
+
+        // Optional showcase 3D sculpted element on cover / section slides without user photos
+        val wantAutoCover3d = isCover && c.found(slide).isEmpty() && (
+            !c.deck.object3dHint.isNullOrBlank() ||
+                (!d.isLegacy && d.coverComp in setOf(
+                    CoverComp.ISOMETRIC_STAGE, CoverComp.ASYMMETRIC_SPLIT,
+                    CoverComp.SIDEBAR_MONOGRAM, CoverComp.DIAGONAL_RIBBON,
+                    CoverComp.FULL_BLEED_SCRIM, CoverComp.ARCH_MEDALLION
+                ))
+            )
+        val wantSection3d = isSection && c.found(slide).isEmpty() && (!d.isLegacy || !c.deck.object3dHint.isNullOrBlank())
+        if (wantAutoCover3d || wantSection3d) {
+            Slide3DLibrary.resolveKind(c.deck.object3dHint, slide.title, d.family)?.let { k ->
+                val sx = if (isCover) 642.0 else 784.0
+                val sy = if (isCover) 140.0 else 348.0
+                val sw = if (isCover) 244.0 else 136.0
+                val sh = if (isCover) 244.0 else 136.0
+                val placed = Slide3DLibrary.place3DCluster(
+                    s, d, k, sx, sy, sw, sh,
+                    embedGlb = !c.deck.object3dHint.isNullOrBlank() && isCover,
+                    continuousMotion = c.deck.motionMood != "none"
+                )
+                if (c.deck.motionMood != "none") s.motion3dIds += placed.shapeIds
+            }
         }
 
         if (c.deck.marked) {
@@ -573,10 +659,10 @@ internal object SlideDesigner {
 
         val transitionXml = transition?.toXml(5000) ?: "<p:transition spd=\"fast\" advTm=\"5000\"/>"
         val animCombo = SlideAnimations.selectForSlide(c.deck.motionMood, c.deck.hasExplicitMood, index)
-        val timingXml = SlideAnimations.buildTimingXml(s.animated, animCombo)
+        val timingXml = SlideAnimations.buildTimingXml(s.animated, animCombo, s.motion3dIds)
         val xml = OfficeDesigner.XML + "<p:sld $PSLD><p:cSld><p:bg><p:bgPr>$background<a:effectLst/></p:bgPr></p:bg><p:spTree>$TREE${s.xml}</p:spTree></p:cSld>" +
             "$clrOvr$transitionXml$timingXml</p:sld>"
-        return Rendered(xml, s.pictures)
+        return Rendered(xml, s.pictures, s.glbs)
     }
 
     private fun theme(d: SlideDesign, hasBengali: Boolean): String {
@@ -615,12 +701,22 @@ internal object SlideDesigner {
         )
         val transitions = SlideTransitions.sequenceForDeck(pages.size, deck.motionMood, deck.hasExplicitMood)
         val ids = StringBuilder()
+        var modelCount = 0
         pages.forEachIndexed { i, p ->
             val drawn = render(context, i, transitions[i])
             val rels = arrayListOf("slideLayout" to "../slideLayouts/slideLayout1.xml")
             for (image in drawn.pictures) {
                 val file = stored.getOrPut(image) { "image${stored.size + 1}.jpg".also { media["ppt/media/$it"] = image.jpeg } }
                 rels += "image" to "../media/$file"
+            }
+            for (glb in drawn.glbs) {
+                modelCount++
+                val fbFile = "model_fb_$modelCount.png"
+                val glbFile = "model_$modelCount.glb"
+                media["ppt/media/$fbFile"] = glb.pngFallbackBytes
+                media["ppt/media/$glbFile"] = glb.glbBytes
+                rels += "image" to "../media/$fbFile"
+                rels += Slide3DLibrary.REL_MODEL3D to "../media/$glbFile"
             }
             parts += "ppt/slides/slide${i + 1}.xml" to drawn.xml
             if (p.notes.isNotEmpty()) {
@@ -630,15 +726,20 @@ internal object SlideDesigner {
                 overrides += "ppt/notesSlides/notesSlide${i + 1}.xml" to "presentationml.notesSlide"
                 rels += "notesSlide" to "../notesSlides/notesSlide${i + 1}.xml"
             }
-            parts += "ppt/slides/_rels/slide${i + 1}.xml.rels" to OfficeDesigner.rels(*rels.toTypedArray())
+            parts += "ppt/slides/_rels/slide${i + 1}.xml.rels" to slideRels(rels)
             overrides += "ppt/slides/slide${i + 1}.xml" to "presentationml.slide"
             ids.append("<p:sldId id=\"${256 + i}\" r:id=\"rId${i + 2}\"/>")
         }
         val presentationRels = listOf("slideMaster" to "slideMasters/slideMaster1.xml") + pages.indices.map { "slide" to "slides/slide${it + 1}.xml" }
         val clrMap = "<p:clrMap bg1=\"lt1\" tx1=\"dk1\" bg2=\"lt2\" tx2=\"dk2\" accent1=\"accent1\" accent2=\"accent2\" accent3=\"accent3\" accent4=\"accent4\" accent5=\"accent5\" accent6=\"accent6\" hlink=\"hlink\" folHlink=\"folHlink\"/>"
+        val mediaDefaults = ArrayList<Pair<String, String>>().apply {
+            if (media.keys.any { it.endsWith(".jpg") }) add("jpg" to "image/jpeg")
+            if (media.keys.any { it.endsWith(".png") }) add("png" to "image/png")
+            if (media.keys.any { it.endsWith(".glb") }) add("glb" to "model/gltf-binary")
+        }
         val x = OfficeDesigner.XML
         val all = listOf(
-            "[Content_Types].xml" to OfficeDesigner.types(overrides, if (media.isEmpty()) emptyList() else listOf("jpg" to "image/jpeg")),
+            "[Content_Types].xml" to OfficeDesigner.types(overrides, mediaDefaults),
             "_rels/.rels" to OfficeDesigner.rels("officeDocument" to "ppt/presentation.xml"),
             "ppt/presentation.xml" to x + "<p:presentation $P><p:sldMasterIdLst><p:sldMasterId id=\"2147483648\" r:id=\"rId1\"/></p:sldMasterIdLst><p:sldIdLst>$ids</p:sldIdLst><p:sldSz cx=\"12192000\" cy=\"6858000\"/><p:notesSz cx=\"6858000\" cy=\"9144000\"/></p:presentation>",
             "ppt/_rels/presentation.xml.rels" to OfficeDesigner.rels(*presentationRels.toTypedArray()),

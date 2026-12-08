@@ -292,21 +292,22 @@ internal object SlideAnimations {
         return candidatePool[Math.floorMod(slideIndex * 7 + (mood?.hashCode() ?: 0), candidatePool.size)]
     }
 
-    /** Generates a complete valid OOXML `<p:timing>` tree staggering shapes in reading order. */
-    fun buildTimingXml(ids: List<Int>, combo: SlideAnimationCombo?): String {
-        if (ids.isEmpty() || combo == null) return ""
+    /** Generates a complete valid OOXML `<p:timing>` tree staggering shapes in reading order and looping active 3D motion. */
+    fun buildTimingXml(ids: List<Int>, combo: SlideAnimationCombo?, continuous3dIds: List<Int> = emptyList()): String {
+        if ((ids.isEmpty() && continuous3dIds.isEmpty()) || combo == null) return ""
         var node = 3
         val nextId = { node++ }
-        val cappedStepMs = minOf(combo.staggerMs, maxOf(70, 1400 / ids.size.coerceAtLeast(1)))
+        val cappedStepMs = if (ids.isEmpty()) 0 else minOf(combo.staggerMs, maxOf(70, 1400 / ids.size))
         val steps = ids.mapIndexed { i, spid ->
             combo.buildStepXml(spid, i, i * cappedStepMs, nextId, includeExitOnDemand = false)
         }.joinToString("")
+        val motion3d = Slide3DLibrary.buildContinuousMotionXml(continuous3dIds, nextId)
         val wrapA = nextId()
         val wrapB = nextId()
         return "<p:timing><p:tnLst><p:par><p:cTn id=\"1\" dur=\"indefinite\" restart=\"never\" nodeType=\"tmRoot\"><p:childTnLst>" +
             "<p:seq concurrent=\"1\" nextAc=\"seek\"><p:cTn id=\"2\" dur=\"indefinite\" nodeType=\"mainSeq\"><p:childTnLst>" +
             "<p:par><p:cTn id=\"$wrapA\" fill=\"hold\"><p:stCondLst><p:cond delay=\"indefinite\"/><p:cond evt=\"onBegin\" delay=\"0\"><p:tn val=\"2\"/></p:cond></p:stCondLst><p:childTnLst>" +
-            "<p:par><p:cTn id=\"$wrapB\" fill=\"hold\"><p:stCondLst><p:cond delay=\"0\"/></p:stCondLst><p:childTnLst>$steps</p:childTnLst></p:cTn></p:par>" +
+            "<p:par><p:cTn id=\"$wrapB\" fill=\"hold\"><p:stCondLst><p:cond delay=\"0\"/></p:stCondLst><p:childTnLst>$steps$motion3d</p:childTnLst></p:cTn></p:par>" +
             "</p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn>" +
             "<p:prevCondLst><p:cond evt=\"onPrev\" delay=\"0\"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst>" +
             "<p:nextCondLst><p:cond evt=\"onNext\" delay=\"0\"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst></p:seq>" +
