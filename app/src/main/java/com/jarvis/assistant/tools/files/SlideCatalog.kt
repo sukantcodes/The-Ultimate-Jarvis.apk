@@ -351,7 +351,7 @@ internal object SlideCatalog {
             SlideFamily.TECH, "tech",
             listOf("terminal", "silicon", "quantum", "neural", "circuit", "vector", "cloud", "robotics", "telemetry"),
             listOf("tech_silicon", "cobalt_mist", "smoked_glass", "cyber_cyan", "iso_blueprint", "tech_clean_cloud", "crystal_slate", "iso_monolith", "volt_graphite"),
-            listOf(CoverComp.ISOMETRIC_STAGE, CoverComp.SIDEBAR_MONOGRAM, CoverComp.DIAGONAL_RIBBON, CoverComp.SWISS_POSTER_GRID, CoverComp.GLASS_HERO_PANEL, CoverComp.MODULAR_MOSAIC, CoverComp.ASYMMETRIC_SPLIT, CoverComp.CENTERED_SEAL, CoverComp.DIAGONAL_RIBBON),
+            listOf(CoverComp.ISOMETRIC_STAGE, CoverComp.SIDEBAR_MONOGRAM, CoverComp.DIAGONAL_RIBBON, CoverComp.SWISS_POSTER_GRID, CoverComp.GLASS_HERO_PANEL, CoverComp.MODULAR_MOSAIC, CoverComp.DOUBLE_FRAME_CREST, CoverComp.CENTERED_SEAL, CoverComp.DIAGONAL_RIBBON),
             listOf(TitleTreatment.UNDERLINE_BRACKET, TitleTreatment.OVERSIZE_INDEX_TAG, TitleTreatment.LEFT_ACCENT_PILLAR, TitleTreatment.FLOATING_PILL_BADGE, TitleTreatment.FULL_HEADER_BAND, TitleTreatment.SPLIT_KICKER, TitleTreatment.TOP_HAIRLINE, TitleTreatment.UNDERLINE_BRACKET, TitleTreatment.OVERSIZE_INDEX_TAG),
             listOf(CardShape.CHAMFERED_OCTAGON, CardShape.LEFT_ACCENT_CARD, CardShape.GLASS_TRANSLUCENT, CardShape.ISOMETRIC_BEVEL, CardShape.TOP_BAR_TAB, CardShape.ROUNDED_SOFT, CardShape.SHARP_HAIRLINE, CardShape.CHAMFERED_OCTAGON, CardShape.GLASS_TRANSLUCENT),
             listOf(BgArt.TECH_CIRCUIT_NODES, BgArt.SWISS_GRID_LINES, BgArt.ISOMETRIC_PRISMS, BgArt.DIAGONAL_PLANES, BgArt.TECH_CIRCUIT_NODES, BgArt.CLEAN_GRADIENT, BgArt.SWISS_GRID_LINES, BgArt.TECH_CIRCUIT_NODES, BgArt.DIAGONAL_PLANES),
@@ -363,7 +363,7 @@ internal object SlideCatalog {
         FamilyRecipe(
             SlideFamily.ACADEMIC, "academic",
             listOf("oxbridge", "ivy", "symposium", "fellow", "thesis", "archive", "seminar", "treatise", "laurel"),
-            listOf("academic_oxbridge", "imperial_navy", "academic_fellow", "monograph_navy", "sepia_archive", "broadsheet_ink", "pearl_taupe", "champagne_ivory", "chronicle_olive"),
+            listOf("academic_oxbridge", "imperial_navy", "academic_fellow", "monograph_navy", "sepia_archive", "broadsheet_ink", "pearl_taupe", "champagne_ivory", "academic_fellow"),
             listOf(CoverComp.DOUBLE_FRAME_CREST, CoverComp.CENTERED_SEAL, CoverComp.EDITORIAL_MASTHEAD, CoverComp.SIDEBAR_MONOGRAM, CoverComp.ASYMMETRIC_SPLIT, CoverComp.ARCH_MEDALLION, CoverComp.DOUBLE_FRAME_CREST, CoverComp.SWISS_POSTER_GRID, CoverComp.FULL_BLEED_SCRIM),
             listOf(TitleTreatment.CENTERED_ORNAMENT, TitleTreatment.TOP_HAIRLINE, TitleTreatment.SPLIT_KICKER, TitleTreatment.LEFT_ACCENT_PILLAR, TitleTreatment.UNDERLINE_BRACKET, TitleTreatment.FULL_HEADER_BAND, TitleTreatment.CENTERED_ORNAMENT, TitleTreatment.TOP_HAIRLINE, TitleTreatment.OVERSIZE_INDEX_TAG),
             listOf(CardShape.SHARP_HAIRLINE, CardShape.LEFT_ACCENT_CARD, CardShape.ROUNDED_SOFT, CardShape.TOP_BAR_TAB, CardShape.SHARP_HAIRLINE, CardShape.ROUNDED_ELEVATED, CardShape.LEFT_ACCENT_CARD, CardShape.CHAMFERED_OCTAGON, CardShape.SHARP_HAIRLINE),
@@ -402,7 +402,7 @@ internal object SlideCatalog {
         FamilyRecipe(
             SlideFamily.CREATIVE, "creative",
             listOf("kinetic", "origami", "cutout", "studio", "stage", "mosaic", "pop", "zest", "prism"),
-            listOf("tokyo_night", "bauhaus_primary", "terrazzo_peach", "vogue_crimson", "synthwave_sunset", "prism_frost", "cassette_cobalt", "solaris_gold", "plasma_amber"),
+            listOf("tokyo_night", "oceania_reef", "terrazzo_peach", "vogue_crimson", "synthwave_sunset", "prism_frost", "cassette_cobalt", "solaris_gold", "plasma_amber"),
             listOf(CoverComp.MODULAR_MOSAIC, CoverComp.DIAGONAL_RIBBON, CoverComp.SWISS_POSTER_GRID, CoverComp.ARCH_MEDALLION, CoverComp.GLASS_HERO_PANEL, CoverComp.ISOMETRIC_STAGE, CoverComp.FULL_BLEED_SCRIM, CoverComp.ASYMMETRIC_SPLIT, CoverComp.EDITORIAL_MASTHEAD),
             listOf(TitleTreatment.FLOATING_PILL_BADGE, TitleTreatment.OVERSIZE_INDEX_TAG, TitleTreatment.SPLIT_KICKER, TitleTreatment.FULL_HEADER_BAND, TitleTreatment.UNDERLINE_BRACKET, TitleTreatment.LEFT_ACCENT_PILLAR, TitleTreatment.FLOATING_PILL_BADGE, TitleTreatment.CENTERED_ORNAMENT, TitleTreatment.OVERSIZE_INDEX_TAG),
             listOf(CardShape.ROUNDED_ELEVATED, CardShape.CHAMFERED_OCTAGON, CardShape.ROUNDED_SOFT, CardShape.TOP_BAR_TAB, CardShape.GLASS_TRANSLUCENT, CardShape.ISOMETRIC_BEVEL, CardShape.LEFT_ACCENT_CARD, CardShape.ROUNDED_ELEVATED, CardShape.ROUNDED_SOFT),

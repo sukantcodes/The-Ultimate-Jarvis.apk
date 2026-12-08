@@ -78,13 +78,15 @@ internal object SlideColors {
     }
 
     fun bestInk(bgHex: String, minRatio: Double = 4.55): String {
-        val darkCandidate = "141821"
-        val lightCandidate = "FFFFFF"
         val bg = cleanHex(bgHex)
-        val cd = contrastRatio(darkCandidate, bg)
-        val cl = contrastRatio(lightCandidate, bg)
-        val chosen = if (cl >= cd) lightCandidate else darkCandidate
-        return ensureContrast(chosen, bg, minRatio)
+        val darkPreferred = "141821"
+        val lightPreferred = "FFFFFF"
+        val cd = contrastRatio(darkPreferred, bg)
+        val cl = contrastRatio(lightPreferred, bg)
+        if (cl >= cd && cl >= minRatio) return lightPreferred
+        if (cd >= cl && cd >= minRatio) return darkPreferred
+        val blackRatio = contrastRatio("000000", bg)
+        return if (cl >= blackRatio) lightPreferred else ensureContrast(darkPreferred, bg, minRatio)
     }
 
     fun blend(hexA: String, hexB: String, t: Double): String {
@@ -103,9 +105,7 @@ internal object SlideColors {
         val fg = cleanHex(fgHex)
         val bg = cleanHex(bgHex)
         if (contrastRatio(fg, bg) >= minRatio) return fg
-        val bgLum = luminance(bg)
-        val goLight = bgLum < 0.36
-        val target = if (goLight) "FFFFFF" else "090C12"
+        val target = if (contrastRatio("FFFFFF", bg) >= contrastRatio("000000", bg)) "FFFFFF" else "000000"
         var lo = 0.0
         var hi = 1.0
         var best = target
