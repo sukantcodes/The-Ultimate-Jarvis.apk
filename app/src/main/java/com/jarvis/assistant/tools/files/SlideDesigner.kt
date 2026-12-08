@@ -9,6 +9,7 @@ import java.util.Locale
  */
 internal object SlideDesigner {
     private const val P = "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\""
+    private const val PSLD = "$P ${SlideTransitions.NS_DECLS}"
     private const val TREE = "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>"
     private const val W = 960.0
     private const val H = 540.0
@@ -31,6 +32,7 @@ internal object SlideDesigner {
         val marked: Boolean,
         val design: SlideDesign = SlideCatalog.byName(style.name) ?: SlideCatalog.allDesigns.first(),
         val motionMood: String? = design.motionTheme,
+        val hasExplicitMood: Boolean = false,
         val object3dHint: String? = null
     )
 
@@ -74,6 +76,7 @@ internal object SlideDesigner {
             marked = marked,
             design = resolvedDesign,
             motionMood = SlideCatalog.normalizeMotionMood(mood) ?: resolvedDesign.motionTheme,
+            hasExplicitMood = !mood.isNullOrBlank(),
             object3dHint = settings["3d"]
         )
     }
@@ -539,7 +542,7 @@ internal object SlideDesigner {
 
     private class Rendered(val xml: String, val pictures: List<DocImage>)
 
-    private fun render(c: Context, index: Int): Rendered {
+    private fun render(c: Context, index: Int, transition: SlideTransitionDef?): Rendered {
         val d = c.d
         val pal = c.pal
         val slide = c.deck.slides[index]
@@ -593,14 +596,10 @@ internal object SlideDesigner {
             "<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>"
         }
 
-        val transition = when {
-            isCover || isClosing || isSection -> "<p:fade/>"
-            index % 3 == 0 -> "<p:wipe dir=\"l\"/>"
-            index % 3 == 1 -> "<p:push dir=\"l\"/>"
-            else -> "<p:cover dir=\"l\"/>"
-        }
-        val xml = OfficeDesigner.XML + "<p:sld $P><p:cSld><p:bg><p:bgPr>$background<a:effectLst/></p:bgPr></p:bg><p:spTree>$TREE${s.xml}</p:spTree></p:cSld>" +
-            "$clrOvr<p:transition spd=\"med\" advTm=\"5000\">$transition</p:transition>${timing(s.animated)}</p:sld>"
+        val transitionXml = transition?.toXml(5000) ?: "<p:transition spd=\"fast\" advTm=\"5000\"/>"
+        val timingXml = if (c.deck.motionMood == "none") "" else timing(s.animated)
+        val xml = OfficeDesigner.XML + "<p:sld $PSLD><p:cSld><p:bg><p:bgPr>$background<a:effectLst/></p:bgPr></p:bg><p:spTree>$TREE${s.xml}</p:spTree></p:cSld>" +
+            "$clrOvr$transitionXml$timingXml</p:sld>"
         return Rendered(xml, s.pictures)
     }
 
@@ -638,9 +637,10 @@ internal object SlideDesigner {
             "ppt/presentation.xml" to "presentationml.presentation.main", "ppt/slideMasters/slideMaster1.xml" to "presentationml.slideMaster",
             "ppt/slideLayouts/slideLayout1.xml" to "presentationml.slideLayout", "ppt/theme/theme1.xml" to "theme"
         )
+        val transitions = SlideTransitions.sequenceForDeck(pages.size, deck.motionMood, deck.hasExplicitMood)
         val ids = StringBuilder()
         pages.forEachIndexed { i, p ->
-            val drawn = render(context, i)
+            val drawn = render(context, i, transitions[i])
             val rels = arrayListOf("slideLayout" to "../slideLayouts/slideLayout1.xml")
             for (image in drawn.pictures) {
                 val file = stored.getOrPut(image) { "image${stored.size + 1}.jpg".also { media["ppt/media/$it"] = image.jpeg } }
