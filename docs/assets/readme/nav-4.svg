@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 170 52" width="170" height="52" role="img" aria-label="Build"><defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0B090D"/><stop offset=".5" stop-color="#16111C"/><stop offset="1" stop-color="#0E0B10"/></linearGradient>
+<linearGradient id="cr" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFF8EA"/><stop offset=".5" stop-color="#FDE0B6"/><stop offset="1" stop-color="#F7C2D4"/></linearGradient>
+<linearGradient id="cd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF3DC" stop-opacity=".14"/><stop offset="1" stop-color="#E5CEFC" stop-opacity=".05"/></linearGradient>
+<linearGradient id="sw" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFF3DC" stop-opacity="0"/><stop offset=".5" stop-color="#FFF3DC" stop-opacity=".55"/><stop offset="1" stop-color="#FFF3DC" stop-opacity="0"/></linearGradient>
+<radialGradient id="gl" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#FFEBD0" stop-opacity=".5"/><stop offset="1" stop-color="#FFEBD0" stop-opacity="0"/></radialGradient>
+<filter id="bl"><feGaussianBlur stdDeviation="20"/></filter>
+</defs><rect width="170" height="52" rx="26" fill="url(#bg)"/><circle cx="22" cy="26" r="6" fill="#FDE0B6"><animate attributeName="r" values="4;7;4" dur="3.2s" repeatCount="indefinite"/></circle><text x="94" y="33" text-anchor="middle" font-family="Inter,'Segoe UI',Arial,sans-serif" font-size="21" font-weight="700" fill="#FFF3DC">Build</text><rect x="-60" width="60" height="52" fill="url(#sw)" opacity=".5"><animate attributeName="x" from="-60" to="170" dur="4.4s" repeatCount="indefinite"/></rect></svg>
