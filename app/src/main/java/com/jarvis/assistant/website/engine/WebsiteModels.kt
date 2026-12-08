@@ -288,7 +288,7 @@ object WebsiteSpecFallback {
             listOf("fashion", "store", "shop", "ecommerce", "checkout").any { it in lower } -> WebsiteCategory.ECOMMERCE
             listOf("architecture", "architect", "portfolio").any { it in lower } -> WebsiteCategory.PORTFOLIO
             listOf("agency", "studio", "creative").any { it in lower } -> WebsiteCategory.AGENCY
-            listOf("3d", "product launch", "launch").any { it in lower } -> WebsiteCategory.PRODUCT_LAUNCH
+            listOf("product launch", "launch").any { it in lower } -> WebsiteCategory.PRODUCT_LAUNCH
             listOf("consulting", "advisor", "advisory").any { it in lower } -> WebsiteCategory.CONSULTING
             listOf("saas", "software", "platform").any { it in lower } -> WebsiteCategory.SAAS
             listOf("restaurant", "dining", "menu").any { it in lower } -> WebsiteCategory.RESTAURANT
@@ -297,6 +297,7 @@ object WebsiteSpecFallback {
             listOf("education", "course", "learning").any { it in lower } -> WebsiteCategory.EDUCATION
             listOf("automotive", "car", "vehicle").any { it in lower } -> WebsiteCategory.AUTOMOTIVE
             listOf("photography", "photographer", "gallery").any { it in lower } -> WebsiteCategory.PHOTOGRAPHY
+            "3d" in lower -> WebsiteCategory.PRODUCT_LAUNCH
             else -> WebsiteCategory.LANDING_PAGE
         }
     }
