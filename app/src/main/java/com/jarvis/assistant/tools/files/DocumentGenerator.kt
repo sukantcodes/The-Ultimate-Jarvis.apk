@@ -93,7 +93,7 @@ class DocumentGenerator(private val extractor: DocumentExtractor = DocumentExtra
 
     fun pdf(content: String, images: Map<String, DocImage> = emptyMap()): Pair<ByteArray, List<String>> {
         val (bytes, lost) = PdfDesigner.render(content, images)
-        val notes = if (lost) listOf("Characters the built-in fonts lack (such as Bengali, Hindi or emoji) can not be drawn with the built-in PDF font and were replaced with '?'. Use DOCX or HTML for those scripts.") else emptyList()
+        val notes = if (lost) listOf("Characters outside Latin-1 (such as Bengali, Hindi or emoji) can not be drawn with the built-in PDF font and were replaced with '?'. Use DOCX or HTML for those scripts.") else emptyList()
         return bytes to notes
     }
 }
