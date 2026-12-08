@@ -437,10 +437,6 @@ class LiquidGlassLayout @JvmOverloads constructor(
         } else {
             shader.setFloatUniform("chroma", 1.0f, 0.97f, 0.94f)
         }
-        applyCrystalShaders(w, h)
-    }
-
-    private fun applyCrystalShaders(w: Int, h: Int) {
         val accent = runCatching { ThemeManager.getThemeAccentColor() }.getOrDefault(Color.WHITE)
         shader.setFloatUniform("glowBoost", if (lockedGlass) 1f else 0f)
         shader.setFloatUniform("glowColor", Color.red(accent) / 255f, Color.green(accent) / 255f, Color.blue(accent) / 255f)
