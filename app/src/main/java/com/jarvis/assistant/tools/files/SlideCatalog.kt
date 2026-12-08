@@ -192,7 +192,7 @@ internal object SlideCatalog {
             CoverLayout.EDITORIAL -> BgArt.EDITORIAL_MARGINS
             else -> BgArt.RADIAL_ORBS
         }
-        val card = if (dark) CardShape.LEFT_ACCENT_CARD else CardShape.ROUNDED_SOFT
+        val card = if (s.cover == CoverLayout.DARK) CardShape.LEFT_ACCENT_CARD else CardShape.ROUNDED_SOFT
         val dec = if (s.serifHeadings) DecorationStyle.DIAMOND_CREST else DecorationStyle.PILL_CHIPS
         val tbl = if (s.headings == HeadingStyle.BLOCK) SlideTableStyle.BOLD_HEADER_BAND else SlideTableStyle.ZEBRA_FILLED
         val cht = if (s.cover == CoverLayout.GEOMETRIC) SlideChartStyle.GRADIENT_PILLARS else SlideChartStyle.CRISP_COLUMNS
