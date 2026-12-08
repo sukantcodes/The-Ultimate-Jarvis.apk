@@ -4,13 +4,14 @@
 
 <br/>
 
-<a href="#project-status"><img src="docs/assets/readme/nav-1.svg" alt="Status" height="34" /></a>
-<a href="#architecture"><img src="docs/assets/readme/nav-2.svg" alt="Architecture" height="34" /></a>
-<a href="#features"><img src="docs/assets/readme/nav-3.svg" alt="Features" height="34" /></a>
-<a href="#build-commands"><img src="docs/assets/readme/nav-4.svg" alt="Build" height="34" /></a>
-<a href="#security"><img src="docs/assets/readme/nav-5.svg" alt="Security" height="34" /></a>
-<a href="#license"><img src="docs/assets/readme/nav-6.svg" alt="License" height="34" /></a>
-<a href="#docs"><img src="docs/assets/readme/nav-7.svg" alt="Docs" height="34" /></a>
+<a href="#setup"><img src="docs/assets/readme/nav-1.svg" alt="Setup" height="30" /></a>
+<a href="#project-status"><img src="docs/assets/readme/nav-2.svg" alt="Status" height="30" /></a>
+<a href="#architecture"><img src="docs/assets/readme/nav-3.svg" alt="Architecture" height="30" /></a>
+<a href="#features"><img src="docs/assets/readme/nav-4.svg" alt="Features" height="30" /></a>
+<a href="#build-commands"><img src="docs/assets/readme/nav-5.svg" alt="Build" height="30" /></a>
+<a href="#security"><img src="docs/assets/readme/nav-6.svg" alt="Security" height="30" /></a>
+<a href="#license"><img src="docs/assets/readme/nav-7.svg" alt="License" height="30" /></a>
+<a href="#docs"><img src="docs/assets/readme/nav-8.svg" alt="Docs" height="30" /></a>
 
 <br/><br/>
 
@@ -29,6 +30,35 @@
 <br/>
 
 <img src="docs/assets/readme/intro-panel.svg" alt="About JARVIS" width="100%" />
+
+<br/>
+
+<a id="setup"></a>
+<img src="docs/assets/readme/h-setup.svg" alt="Complete Setup Guide" width="100%" />
+
+<br/>
+
+<img src="docs/assets/readme/setup-1.svg" alt="Phase 1: Install and sign in" width="100%" />
+
+<br/>
+
+<img src="docs/assets/readme/setup-2.svg" alt="Phase 2: Connect the AI brain" width="100%" />
+
+<br/>
+
+<img src="docs/assets/readme/setup-3.svg" alt="Phase 3: Grant the permissions" width="100%" />
+
+<br/>
+
+<img src="docs/assets/readme/setup-4.svg" alt="Phase 4: Make it your assistant" width="100%" />
+
+<br/>
+
+<img src="docs/assets/readme/setup-5.svg" alt="Phase 5: Personalize and protect" width="100%" />
+
+<br/>
+
+<img src="docs/assets/readme/setup-done.svg" alt="You are fully set up" width="100%" />
 
 <br/>
 
