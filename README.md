@@ -16,7 +16,7 @@
 
 <br/>
 
-[**Project Status**](#project-status) &nbsp;·&nbsp; [**Architecture**](#architecture) &nbsp;·&nbsp; [**Features**](#features) &nbsp;·&nbsp; [**Build Commands**](#build-commands) &nbsp;·&nbsp; [**License**](#license) &nbsp;·&nbsp; [**Docs**](docs/README.md)
+[**Project Status**](#project-status) &nbsp;·&nbsp; [**Architecture**](#architecture) &nbsp;·&nbsp; [**Features**](#features) &nbsp;·&nbsp; [**Build Commands**](#build-commands) &nbsp;·&nbsp; [**Security**](#security) &nbsp;·&nbsp; [**License**](#license) &nbsp;·&nbsp; [**Docs**](docs/README.md)
 
 </div>
 
@@ -27,6 +27,10 @@
 <br/>
 
 <img src="docs/assets/readme/creamy-metrics-deck.svg" alt="JARVIS Main Branch Platform Matrix" width="100%" />
+
+<br/>
+
+<img src="docs/assets/readme/feature-showcase.svg" alt="Everything JARVIS can do" width="100%" />
 
 <br/>
 
@@ -115,7 +119,7 @@
 Includes a configurable text API gateway for **OpenAI**, **Anthropic/Claude**, and **DeepSeek**. OpenAI uses the Responses API; Claude uses the Messages API; DeepSeek uses its OpenAI-compatible chat endpoint. Provider credentials are stored with Android encrypted preferences. The gateway discovers available models, suggests a low-latency model, tracks measured response latency, and falls back to another configured provider on request failure. General text chat and text/code/Office document analysis use this gateway; live voice sessions, phone-control tools, and inline PDF/image/audio/video analysis continue through the Gemini/Groq paths.
 
 ### ◈ Accounts & Guest Mode
-JARVIS offers email/password login and registration, Google sign-in (via the Supabase project `JARVIS-CLOUD_CLI`), and **Guest Mode**. Guests are never forced to sign in, and signing in does not grant Pro. The Supabase publishable key is read from the `SUPABASE_PUBLISHABLE_KEY` Gradle property or environment variable (a GitHub Actions secret in CI). Setup steps—including the Supabase redirect URL and Google Cloud configuration—are documented in [docs/architecture/authentication.md](docs/architecture/authentication.md).
+JARVIS offers email/password login and registration, Google sign-in (through Supabase), and **Guest Mode**. Guests are never forced to sign in, and signing in does not grant Pro. The Supabase publishable key is read from the `SUPABASE_PUBLISHABLE_KEY` Gradle property or environment variable (a GitHub Actions secret in CI). Setup steps—including the Supabase redirect URL and Google Cloud configuration—are documented in [docs/architecture/authentication.md](docs/architecture/authentication.md).
 
 ### ⬡ Skill Store
 **Settings → Permissions & Automation → Skill Store** lets you switch skills on or off and install more from a GitHub skill store. Skills are step-by-step playbooks the AI loads on demand with the `use_skill` tool. **11 built-in skills** ship in `app/src/main/assets/skills/`. See [docs/architecture/settings-structure.md](docs/architecture/settings-structure.md) for how it works.
@@ -183,6 +187,28 @@ The certificate fingerprint must be calculated from the same key used to sign th
 - [**Settings Structure**](docs/architecture/settings-structure.md)
 - [**Voice Architecture Research**](docs/architecture/voice-architecture-research.md)
 - [**Voice Issue Recordings**](docs/diagnostics/voice-videos/README.md)
+
+<br/>
+
+<a id="security"></a>
+<img src="docs/assets/readme/creamy-divider.svg" alt="" width="100%" />
+
+## 🛡️ Security
+
+<img src="docs/assets/readme/security-pillars.svg" alt="Secure by design" width="100%" />
+
+<br/>
+
+- **No secrets in the repository.** API keys, tokens and signing keystores live in local files, environment variables or GitHub Actions secrets, never in Git.
+- **Release integrity.** Release builds refuse to package without a dedicated keystore and a pinned certificate fingerprint, and the app verifies its own signer.
+- **Keys protected on the device.** Provider credentials and unlock data use Android encrypted storage.
+- **You stay in control.** Screen capture, accessibility automation and the microphone only run after explicit Android permission.
+- **Leaked a key?** Revoke it right away and create a new one.
+- **Found a vulnerability?** Report it privately. See [SECURITY.md](SECURITY.md).
+
+<br/>
+
+<img src="docs/assets/readme/developer-card.svg" alt="Developed by DeveloperSukant" width="100%" />
 
 <br/>
 
