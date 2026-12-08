@@ -1,181 +1,105 @@
 <div align="center">
 
-<img src="docs/assets/readme/hero-banner.svg" alt="J.A.R.V.I.S. Voice &amp; Carbon Assistant — Antigravity Branch" width="100%" />
+<img src="docs/assets/banner.svg" alt="The Ultimate JARVIS: a dreamy, voice-first AI assistant for Android" width="100%">
 
-<br/><br/>
+<br>
 
-<a href="#carbon-chatbox"><img src="https://img.shields.io/badge/ChatBox-Gemini_4_Carbon_Core-FFF3DC?style=for-the-badge&amp;labelColor=18131E&amp;color=FDE0B6" alt="Carbon Core" /></a>
-<a href="#topology"><img src="https://img.shields.io/badge/Android-API_26_to_34-FFE9DC?style=for-the-badge&amp;labelColor=18131E&amp;color=FBC9B5" alt="Android API 26-34" /></a>
-<a href="#build-release"><img src="https://img.shields.io/badge/Kotlin-2.0.20_%C2%B7_JDK_17-F4EAFF?style=for-the-badge&amp;labelColor=18131E&amp;color=E2C6FA" alt="Kotlin 2.0.20" /></a>
-<a href="#ecosystem"><img src="https://img.shields.io/badge/Release-v1.8.8_(144)-FFF5DF?style=for-the-badge&amp;labelColor=18131E&amp;color=FAD39F" alt="Version 1.8.8" /></a>
-<a href="LICENSE"><img src="https://img.shields.io/badge/Publisher-%E2%99%AASukant%E2%99%AACodes%E2%99%AA-FFF8EC?style=for-the-badge&amp;labelColor=18131E&amp;color=F6C99E" alt="Publisher" /></a>
+![Android](https://img.shields.io/badge/Android%208.0%2B-FFD6C0?style=for-the-badge&logo=android&logoColor=4A3F5C&labelColor=FFF6E5)
+![Kotlin](https://img.shields.io/badge/Kotlin%20Native-D9C8F5?style=for-the-badge&logo=kotlin&logoColor=4A3F5C&labelColor=FFF6E5)
+![Gemini](https://img.shields.io/badge/Gemini%20Live-BFE3F5?style=for-the-badge&logo=googlegemini&logoColor=4A3F5C&labelColor=FFF6E5)
+![Supabase](https://img.shields.io/badge/Supabase%20Cloud-C8EBD9?style=for-the-badge&logo=supabase&logoColor=4A3F5C&labelColor=FFF6E5)
+![Version](https://img.shields.io/badge/Version%201.8.7-F9C6D4?style=for-the-badge&labelColor=FFF6E5&color=F9C6D4)
+![Security](https://img.shields.io/badge/Security%20Policy-E8DDF7?style=for-the-badge&logo=shield&logoColor=4A3F5C&labelColor=FFF6E5)
 
-<br/><br/>
+### ☁️ Talk to it. Show it. Let it create and act for you. ☁️
 
-**Developed by [DeveloperSukant](https://github.com/sukantcodes)** · `@sukantcodes` · **♪Sukant♪Codes♪**
-
-<br/>
-
-[**Carbon ChatBox**](#carbon-chatbox) &nbsp;·&nbsp; [**Topology**](#topology) &nbsp;·&nbsp; [**Capabilities**](#capabilities) &nbsp;·&nbsp; [**Ecosystem**](#ecosystem) &nbsp;·&nbsp; [**Build & CI**](#build-release) &nbsp;·&nbsp; [**License**](#license) &nbsp;·&nbsp; [**Docs**](docs/README.md)
+**💜 Developed by [DeveloperSukant](https://github.com/sukantcodes) 💜**
 
 </div>
 
-<br/>
+<img src="docs/assets/divider.svg" alt="" width="100%">
 
-<img src="docs/assets/readme/creamy-divider.svg" alt="" width="100%" />
+## 🌸 What is JARVIS?
 
-<br/>
+JARVIS is a fully native Android assistant. You talk to it, type to it, or hand it a file, and it answers, creates documents and websites, controls your phone and remembers what matters, all behind an animated 3D orb and a soft liquid-glass interface.
 
-<img src="docs/assets/readme/creamy-metrics-deck.svg" alt="JARVIS Platform &amp; Telemetry Matrix" width="100%" />
 
-<br/>
+<img src="docs/assets/divider.svg" alt="" width="100%">
 
-> **J.A.R.V.I.S.** (`com.jarvis.assistant`) is a full-stack autonomous Android intelligence suite engineered in **Kotlin**, combining **Gemini Live** duplex voice, a **Multi-Provider AI Gateway** (Gemini, OpenAI, Anthropic Claude, DeepSeek, Groq), **Gemini 4 Carbon Task Execution ChatBox** choreography, **Liquid Glass** dynamic theming, on-device **Vosk** wake-word & **Kokoro / Piper** neural TTS, **Accessibility & Screen-Capture Vision Automation**, a **Universal Creation Engine**, **Jarvis Home Hub**, **Windows UDN Agent**, and **OTA Self-Improvement**.
+## 🍑 Highlights
 
-<br/>
+| | Feature | What it does |
+|:-:|---|---|
+| 🎙️ | **Live voice** | Real-time conversation with Gemini Live, plus on-device voice components (Vosk models) |
+| 💬 | **ChatBox** | Text chat with 67 built-in writing, formatting and AI-prompt tools |
+| 🧠 | **Multi-provider AI gateway** | OpenAI, Anthropic Claude and DeepSeek for text and document analysis, with model discovery, latency tracking and automatic fallback |
+| 📱 | **Phone control** | Accessibility automation, screen capture and visual task execution, always behind explicit Android permissions |
+| 📂 | **File previews** | In-chat previews for documents, **PowerPoint** (real slides with auto-playing animations) and **Excel** (column letters, row numbers, formula bar, sheet tabs and zoom) |
+| 🛠️ | **Skill Store** | Switch skills on or off, install more from GitHub, and let the AI load them on demand |
+| ♾️ | **Lifetime skills** | Install website, document and other skills once. They are saved on the phone and in your Google account, and Website and Document skills are applied automatically on every such build |
+| 👤 | **Accounts** | Email and password, Google sign-in through Supabase, or Guest Mode with no forced login |
+| 🔮 | **3D orbs and themes** | Several WebGL orbs, adjustable glow and size, and a liquid-glass UI |
+| 📧 | **Gmail tools** | OAuth Gmail integration (see [GMAIL_SETUP.md](GMAIL_SETUP.md)) |
 
-<a id="carbon-chatbox"></a>
-<img src="docs/assets/readme/creamy-divider.svg" alt="" width="100%" />
 
-## ✦ Carbon ChatBox & UI Choreography
+<img src="docs/assets/divider.svg" alt="" width="100%">
 
-<img src="docs/assets/readme/carbon-chat-motion.svg" alt="Gemini 4 Carbon ChatBox &amp; Task Execution Motion Pipeline" width="100%" />
+## 💎 Lifetime skills
 
-<br/>
+Open **Settings → Skill Store → Lifetime skills**, or tell JARVIS in the chat to install a skill.
 
-<table>
-<tr>
-<td width="50%" valign="top">
+- Three shelves: **Website generation**, **Document generation** and **Other**.
+- Add a skill by pasting its text or giving a GitHub link to a `SKILL.md`.
+- Skills are written to the phone immediately and synced to the signed-in Google account (the `jarvis_lifetime_skills` table in `supabase/migrations`).
+- Built-in skills are shipped in `app/src/main/assets/lifetime_skills/website/` and `.../document/`.
 
-### ✧ Gemini 4 Carbon Execution Motion
-- **Neural Thinking Reactor (`ThinkingIndicatorView`)** — Dual counter-rotating telemetry rings, a morphing concave 4-point Carbon star core, orbital micro-particles, rolling phase verbs, and a 4-node neural compute trace filament.
-- **Timeline Execution Spine (`InlineActivityView`)** — Chronological vertical step spine with a Carbon Photon Trace scanline, segmented energy progress rail (`GlowProgressBarView`), and 4-stage pipeline (`Plan → Create → Check → Deliver`).
-- **Carbon Horizon Rim Sweep (`LiquidPane`)** — Luminous dual-tone border trace orbiting glass cards during active generation and arrival.
-- **Sparkle Stream Materialization (`StreamFade`)** — Word-frontier color bloom paired with a rotating 4-point concave Carbon star caret.
 
-</td>
-<td width="50%" valign="top">
+<img src="docs/assets/divider.svg" alt="" width="100%">
 
-### ◈ Space-Efficient Adaptive Windows
-- **IME-Aware Viewport Reclamation (`ChatOutputWindowSizer`)** — Collapses bottom composer clearance from `86dp` to `6dp` the instant the soft keyboard opens, reclaiming ~`80dp` of live screen height.
-- **Line-Hugging & Viewport-Capped Code Cards** — Short snippets shrink snugly to content lines without blank padding; multi-line previews scale proportionally (`22%–32%` viewport height) and support fullscreen syntax-themed viewing (`CodeViewerBottomSheet`).
-- **Smart Edge & Corner Allocation** — Integrated `⚡ TOOLS` hub (73 Chatbox actions + MD/PDF/TXT export) sits cleanly in the top-left composer corner opposite `WorkModeSwitcher` (`Ask · Debug · Code · Develop`), while turn timestamps anchor cleanly in the top-right card header.
+## 🧱 Tech stack
 
-</td>
-</tr>
-</table>
+- **Language and UI:** Kotlin, native Android views, WebView (three.js orbs, PPTX and spreadsheet viewers)
+- **AI:** Gemini Live, Groq, OpenAI, Anthropic, DeepSeek
+- **Backend:** Supabase (auth and per-user storage with Row Level Security)
+- **Build:** Gradle, with GitHub Actions building the APK
 
-<br/>
+## 🌿 Project status
 
-<a id="topology"></a>
-<img src="docs/assets/readme/creamy-divider.svg" alt="" width="100%" />
+- Android application module: `app`
+- Application ID: `com.jarvis.assistant`
+- Minimum Android version: Android 8.0 (API 26)
+- Compile and target SDK: 34
+- Java/Kotlin target: 17
+- Current app version: 1.8.7 (version code 143)
 
-## ◈ System Topology & Modules
+## ⚡ Getting started
 
-<img src="docs/assets/readme/architecture-constellation.svg" alt="Antigravity Multimodal System Architecture Constellation" width="100%" />
+1. Open the project root in Android Studio and let Gradle sync.
+2. Set the Android SDK path in your local `local.properties` (machine-specific, ignored by Git).
+3. Launch the app on an Android 8.0+ device or emulator.
+4. Add a Gemini API key in the app's Settings and grant the requested runtime permissions.
 
-<br/>
+The Gradle wrapper is included. Use `gradlew.bat` on Windows or `./gradlew` on macOS/Linux.
 
-<details>
-<summary><b>Explore full repository layout & Kotlin package map</b></summary>
+## 🔨 Build commands
 
-```text
-.
-├── app/                                 Android application module (com.jarvis.assistant)
-│   └── src/main/
-│       ├── java/com/jarvis/assistant/
-│       │   ├── audio/                   Audio capture, Vosk wake-word, VAD, headset routing
-│       │   ├── automation/              Accessibility service, Amazon/Blinkit/Maps/Rapido flows
-│       │   ├── auth/                    Supabase email/Google sign-in & Guest Mode helpers
-│       │   ├── background/              Foreground conversation & wake-word services
-│       │   ├── clock/                   Alarms, timers, clock UI & voice command mappers
-│       │   ├── creation/                3D Web architect, OOXML/ODF/PDF document craft, skills
-│       │   ├── data/                    Preferences, chat repository, persistence models
-│       │   ├── filesys/                 Universal file organizer & workspace management
-│       │   ├── gallery/                 Smart gallery similarity & media tools
-│       │   ├── gmail/                   Gmail audit PDF, reply approval cards, Skill Hub
-│       │   ├── home/                    Jarvis Home automation state & device sync
-│       │   ├── lifememory/ & memory/    Persistent contextual memory & lifetime skills
-│       │   ├── network/                 Gemini Live WebSocket transport
-│       │   ├── notifications/           Intelligent rich compact/expanded alerts
-│       │   ├── onboarding/ & owner/     First-run experience & Owner Analytics Dashboard
-│       │   ├── presentation/            Interactive PPTX slide player & charts
-│       │   ├── provider/                Multi-Provider Gateway, Token Modes, WorkActivityStore
-│       │   ├── security/                App lock, face lock, identity & signer verification
-│       │   ├── selfaware/ & selfimprove/ App blueprint awareness & autonomous self-improve
-│       │   ├── skills/                  27 built-in playbooks & GitHub Skill Store
-│       │   ├── study/                   Interactive Study Board, canvas export & AI tutor
-│       │   ├── telemetry/               Cybernetic hardware telemetry HUD
-│       │   ├── tools/                   Terminal, web search, Cloudflare FLUX, local server, tunnels
-│       │   ├── tts/                     Kokoro-82M & Piper offline neural TTS + Cloud TTS
-│       │   ├── udn/                     Unified Device Network intent routing & mesh control
-│       │   ├── ui/                      Liquid Glass & Carbon ChatBox, Settings, Weather, Orbs
-│       │   ├── updates/                 Monotonic GitHub Releases OTA updater & installer
-│       │   ├── util/                    ThemeManager, Dynamic Colors, Refresh Rate, Fonts
-│       │   └── vision/                  Screen capture & UI grounding orchestrator
-│       ├── assets/                      Orbs (3D/Aurora/Crystal/Ultron), Vosk models, skills, HUD
-│       └── res/                         Layouts, dynamic theme styles, sw600dp/sw840dp dimens
-├── hub/                                 Python Jarvis Home Hub (jarvis_home_hub.py)
-├── windows-agent/                       Windows UDN companion agent (jarvis_udn_agent.py)
-├── supabase/                            SQL migrations & 8 Deno Edge Functions
-├── scripts/                             OTA versioning, Self-Improve pipeline, release tools
-└── docs/                                Master blueprint, architecture guides, motion assets
+```powershell
+# Windows: compile and package a debug APK
+.\gradlew.bat :app:assembleDebug
+
+# Windows: compile and package a release APK
+.\gradlew.bat :app:assembleRelease
 ```
-
-</details>
-
-<br/>
-
-<a id="capabilities"></a>
-<img src="docs/assets/readme/creamy-divider.svg" alt="" width="100%" />
-
-## ⚡ Core Capabilities
-
-| Domain | Highlights & Verified Components |
-| :--- | :--- |
-| **Multimodal AI & Gateway** | **Gemini Live** duplex streaming alongside OpenAI (Responses API), Anthropic/Claude (Messages API), DeepSeek, and Groq via encrypted credentials, latency-aware routing, and `WorkRoutingActivity`. |
-| **Voice, Wake-Word & Neural TTS** | Offline **Vosk** wake-word detection, **Kokoro-82M** & **Piper VITS** neural synthesis, plus Gemini / ElevenLabs cloud voices and concise `SpokenSummaryGenerator` output. |
-| **Universal Creation & Previews** | Generates & previews Three.js/WebGL 3D experiences, formatted **PDF**, **PPTX** (live slide player), **XLSX** (multi-sheet grid renderer), **ODF** docs, and **Cloudflare FLUX** / Gemini images. |
-| **Autonomous Phone & App Control** | Accessibility-driven automation for **Blinkit**, **Rapido**, **Amazon**, **Google Maps**, **Gmail**, **WhatsApp**, **Clock/Alarms**, and **System Settings**, with task-scoped and auto-approve policies. |
-| **Liquid Glass & Dynamic Themes** | Zero static hex colors: `ThemeManager` drives **Light**, **Dark**, **Red**, **Sunset**, **Crystal Mirror** (wallpaper-aware), and dual-swatch **Custom** themes with 60–144 Hz refresh control and 3D WebGL Orbs. |
-| **Skill Store & Self-Awareness** | **27 built-in runtime skills** (`app/src/main/assets/skills/`), **8 creation craft skills** (`creation_skills/`), GitHub Skill Store sync, and runtime blueprint introspection (`app_blueprint.json`). |
-
-<br/>
-
-<a id="ecosystem"></a>
-<img src="docs/assets/readme/creamy-divider.svg" alt="" width="100%" />
-
-## ⬡ Ecosystem & Cloud Services
-
-- **Accounts & Guest Mode** — Email/password login, Google Sign-In via Supabase project `JARVIS-CLOUD_CLI`, and frictionless Guest Mode (never blocks guests). Configured via `SUPABASE_PUBLISHABLE_KEY` Gradle property / CI secret ([authentication guide](docs/architecture/authentication.md)).
-- **8 Supabase Edge Functions** (`supabase/functions/`) — `app-updates`, `device-telemetry`, `flux-proxy`, `ota-publish`, `ota-updates`, `owner-dashboard`, `self-improve`, and `udn-api`.
-- **Jarvis Home Hub** ([`hub/README.md`](hub/README.md)) & **Windows UDN Agent** ([`windows-agent/README.md`](windows-agent/README.md)) — Cross-device command execution, telemetry, and home automation mesh ([UDN spec](docs/architecture/udn.md)).
-- **Autonomous Self-Improvement & OTA** ([`docs/self-improvement.md`](docs/self-improvement.md)) — Guarded patch validation, monotonic release checks (`scripts/ota/`), and over-the-air APK delivery.
-
-<br/>
-
-<a id="build-release"></a>
-<img src="docs/assets/readme/creamy-divider.svg" alt="" width="100%" />
-
-## ⚙ Build & Release Pipeline
-
-### Quick Start
-1. Clone the repo on the `Antigravity` branch and open the root folder in Android Studio (JDK 17, Android SDK 34).
-2. Create a local-only `local.properties` starting from [`local.properties.example`](local.properties.example) (never commit API keys or signing secrets).
-3. Build or run unit tests with the included Gradle wrapper (`gradlew.bat` on Windows, `./gradlew` on macOS/Linux):
 
 ```bash
-# Run unit tests (Debug)
-./gradlew :app:testDebugUnitTest
-
-# Build Debug APK (arm64-v8a & armeabi-v7a)
+# macOS/Linux
 ./gradlew :app:assembleDebug
+./gradlew :app:assembleRelease
 ```
 
-<details>
-<summary><b>Release Signing, Pinning & CI Workflows</b></summary>
+Build outputs are written under `app/build/outputs/` and are generated files, not source files. Release builds enable R8 and resource shrinking. `assembleRelease` intentionally refuses to package unless a dedicated keystore, its SHA-256 certificate pin, and publisher metadata are configured. Never commit keystores or passwords.
 
-`assembleRelease` enables R8 minification + resource shrinking and intentionally refuses to package unless a keystore, SHA-256 certificate pin, and publisher metadata are supplied externally:
+Create and protect a release key outside this repository, then supply these values only in the local shell or Gradle user properties:
 
 ```powershell
 $env:JARVIS_RELEASE_STORE_FILE = 'C:\secure\jarvis-release.jks'
@@ -184,51 +108,95 @@ $env:JARVIS_RELEASE_KEY_ALIAS = 'jarvis-release'
 $env:JARVIS_RELEASE_KEY_PASSWORD = '<local secret>'
 $env:JARVIS_RELEASE_CERT_SHA256 = '<64 hex characters from keytool -list -v>'
 $env:JARVIS_DEVELOPER_NAME = '♪Sukant♪Codes♪'
-$env:JARVIS_COPYRIGHT_OWNER = 'Sukant Sir'
+$env:JARVIS_COPYRIGHT_OWNER = '♪Sukant♪Codes♪'
 .\gradlew.bat :app:assembleRelease
 ```
 
-GitHub Actions (`.github/workflows/build.yml`) automatically verifies `testDebugUnitTest`, `assembleDebug`, and a throwaway-signed R8 `minified-test-apk` on pushes to `Antigravity`.
+The certificate fingerprint must be calculated from the same key used to sign the APK. This project currently has no deployed verification backend or agreed verification API protocol. Local signer pinning and APK signatures do not provide server-side authentication, Play Integrity attestation, or rate limiting; the app identity screen reports remote verification as unavailable until that service is implemented and deployed.
 
-</details>
+## 🗂️ Repository layout
 
-### Configuration & Privacy
-- Keep `local.properties`, keystores, API keys, and OAuth client secrets out of Git.
-- Accessibility automation and screen capture require explicit Android user permissions.
-- Bundled Vosk acoustic model directories inside `app/src/main/assets/` are runtime dependencies; keep directory names aligned with `VoskModelManager`.
-- Theme & 3D Orb customization lives under **Settings → Appearance & Theme**, with per-orb Glow, Size, Speed, Hue, and Settings icon shape sliders.
+```text
+.
+├── app/                         Android application module
+│   └── src/main/
+│       ├── java/com/jarvis/assistant/
+│       │   ├── audio/           Audio capture, playback, and voice handling
+│       │   ├── automation/      Accessibility, actions, and app integrations
+│       │   ├── background/      Conversation foreground service
+│       │   ├── data/            Preferences, persistence, and data models
+│       │   ├── network/         Gemini Live transport
+│       │   ├── ui/              Activities, fragments, and adapters
+│       │   ├── util/            Shared app utilities
+│       │   └── vision/          Screen capture and visual task execution
+│       ├── assets/              Bundled web UI and offline voice models
+│       └── res/                 Android layouts, drawables, values, and config
+├── docs/
+│   ├── architecture/            Design notes and research
+│   └── diagnostics/             User-provided issue recordings and index
+├── gradle/                      Gradle wrapper configuration
+├── build.gradle.kts             Root Gradle plugin declarations
+├── settings.gradle.kts          Project and repository configuration
+└── gradle.properties             Gradle runtime settings
+```
 
-<br/>
+## 📚 Documentation
 
-<img src="docs/assets/readme/creamy-divider.svg" alt="" width="100%" />
+- [Documentation index](docs/README.md)
+- [Voice architecture research](docs/architecture/voice-architecture-research.md)
+- [Voice issue recordings](docs/diagnostics/voice-videos/README.md)
 
-## 📚 Documentation Index
+## 🔒 Configuration and privacy
 
-- [**Documentation Hub**](docs/README.md) — Central navigation across architecture & diagnostics
-- [**Master Blueprint**](docs/architecture/JARVIS_MASTER_BLUEPRINT.md) — System blueprint & module integration
-- [**Settings Structure**](docs/architecture/settings-structure.md) — Preference hierarchy & dynamic theme rules
-- [**Authentication Architecture**](docs/architecture/authentication.md) — Supabase & Google OAuth setup
-- [**Voice Architecture Research**](docs/architecture/voice-architecture-research.md) — Background service & audio pipeline
-- [**ChatBox 67+ Tools Guide**](docs/CHATBOX_67_FEATURES.md) — Prompt templates, text transforms & exports
-- [**Feature Roadmap**](docs/JARVIS_FEATURE_ROADMAP.md) — Completed phases & engineering milestones
+- Keep API keys, SDK paths, signing keys, and local machine settings out of source control.
+- `local.properties` is local-only; start from `local.properties.example` when setting up a new machine.
+- Screen sharing and accessibility automation require explicit Android user consent and permissions.
+- Bundled Vosk model assets are runtime dependencies; do not remove or rename their directories without updating the model-loading code.
 
-<br/>
+## 🧠 AI API Gateway
 
-<a id="license"></a>
-<img src="docs/assets/readme/creamy-divider.svg" alt="" width="100%" />
+The Google branch includes a configurable text API gateway for OpenAI, Anthropic/Claude, and DeepSeek. OpenAI uses the Responses API; Claude uses the Messages API; DeepSeek uses its OpenAI-compatible chat endpoint. Provider credentials are stored with Android encrypted preferences. The gateway can discover models available to the supplied key, suggest a low-latency model, remember measured response latency, and fall back to another configured provider after a request error. General text chat and text/code/Office document analysis can use this gateway; live voice sessions, phone-control tools, and inline PDF/image/audio/video analysis continue through the existing Gemini/Groq paths until provider-specific tool and multimodal adapters are implemented.
 
-## 📜 Developer & License (TAMCL v1.0)
+## 👤 Accounts and Guest Mode
 
-**♪Sukant♪Codes♪ SOURCE CODE & CONTENT CREATOR LICENSE (TAMCL v1.0)** — Copyright © 2026 **DeveloperSukant (`@sukantcodes`) / ♪Sukant♪Codes♪**. All rights reserved.
+JARVIS offers email/password login and registration, Google sign-in (through Supabase) and Guest Mode. Guests are never forced to sign in, and signing in does not grant Pro. The Supabase publishable key is read from the `SUPABASE_PUBLISHABLE_KEY` Gradle property or environment variable (a GitHub Actions secret in CI). Setup steps, including the Supabase redirect URL and Google Cloud configuration, are in [docs/architecture/authentication.md](docs/architecture/authentication.md).
 
-| Requirement | Condition Summary |
-| :--- | :--- |
-| **Permitted** | Use, copy, modify, merge, publish, distribute, sublicense, and sell subject to strict attribution rules. |
-| **Attribution Preservation** | Preserve all copyright, permission, and **♪Sukant♪Codes♪** attribution notices across manifests, UI, forks, and documentation. |
-| **Content Creator Shoutout** | Videos, reels, courses, blogs, or livestreams showcasing this project must credit **♪Sukant♪Codes♪** **verbally**, **in the top 3 description lines**, and **on screen**. |
+## 🛠️ Skill Store
 
-Read [LICENSE](LICENSE) for the full binding legal terms.
+Settings > Permissions & Automation > Skill Store lets you switch skills on or off and install more from a GitHub skill store. Skills are step-by-step playbooks the AI loads on demand with the `use_skill` tool. Eight Jarvis-adapted skills are built in (`app/src/main/assets/skills/`). See `docs/architecture/settings-structure.md` for how it works.
 
-<br/>
+## 🔮 Orb look and icon shape
 
-<img src="docs/assets/readme/footer-wave.svg" alt="Built for Autonomy — Designed with Precision by ♪Sukant♪Codes♪" width="100%" />
+Theme & 3D Orb Colors in Settings has per-orb Glow and Size sliders and one slider for the Settings icon shape (Plain, Rectangular, Pillowy, Circular).
+
+
+<img src="docs/assets/divider.svg" alt="" width="100%">
+
+## 🛡️ Security
+
+- **No secrets in the repo.** Keys, tokens and signing keystores stay in local files, environment variables or GitHub Actions secrets. Release builds refuse to package without a dedicated keystore and certificate pin.
+- **Encrypted keys on device.** Provider credentials are kept in Android encrypted preferences.
+- **Private by design.** Synced data is stored per user with Supabase Row Level Security, so one account cannot read another's.
+- **You stay in control.** Screen capture, accessibility automation and the microphone only run after explicit Android permission.
+- **Leaked a key?** Revoke it right away and create a new one.
+- **Found a vulnerability?** Please report it privately. See [SECURITY.md](SECURITY.md).
+
+## 👨‍💻 Developer
+
+<div align="center">
+
+**DeveloperSukant**
+
+Creator and lead developer of The Ultimate JARVIS ✨
+
+[![GitHub](https://img.shields.io/badge/GitHub-sukantcodes-181717?style=for-the-badge&logo=github)](https://github.com/sukantcodes)
+
+</div>
+
+## 📄 License
+
+Released under the **Source Code & Content Creator License (TAMCL v1.0)**. Copyright © 2026 DeveloperSukant. All rights reserved. See [LICENSE](LICENSE) for what you may and may not do.
+
+---
+
+<div align="center">Made with ❤️ by <b>DeveloperSukant</b></div>
