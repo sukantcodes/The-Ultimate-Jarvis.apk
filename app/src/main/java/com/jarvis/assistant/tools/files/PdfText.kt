@@ -128,7 +128,7 @@ class PdfHandler : FileHandler {
             val m = cmap
             if (m != null) { var k = 0; val two = m.keys.any { it > 255 }
                 while (k < bytes.size) { if (two && k + 1 < bytes.size) { val code = ((bytes[k].toInt() and 0xFF) shl 8) or (bytes[k + 1].toInt() and 0xFF); out.append(m[code] ?: ""); k += 2 } else { val code = bytes[k].toInt() and 0xFF; out.append(m[code] ?: code.toChar().toString()); k++ } } }
-            else out.append(String(bytes, Charsets.ISO_8859_1))
+            else out.append(String(bytes, charset("windows-1252")))
         }
         while (i < c.length) {
             val ch = c[i]

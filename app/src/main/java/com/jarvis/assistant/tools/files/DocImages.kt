@@ -18,7 +18,7 @@ class DocImage(val jpeg: ByteArray, val width: Int, val height: Int)
 fun interface DocImageSource { suspend fun fetch(source: String, workspace: Workspace): File? }
 
 object DocImages {
-    private const val MAX_PICTURES = 12
+    private const val MAX_PICTURES = 16
 
     /** The picture sources named in [content], in order, without repeats. */
     fun references(content: String): List<String> = content.lines().mapNotNull { RichText.picture.find(it.trim())?.groupValues?.get(2)?.trim() }.distinct()

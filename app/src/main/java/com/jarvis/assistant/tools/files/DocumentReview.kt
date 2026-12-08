@@ -5,7 +5,6 @@ internal object DocumentReview {
     class Issue(val where: String, val problem: String, val fix: String)
 
     private val placeholder = Regex("(?i)\\b(lorem ipsum|todo|tbd|xxx+|insert (name|text|date|here)|your (name|company|text) here|\\[(insert|name|date|company)[^\\]]*\\]|coming soon)\\b")
-    private val brokenPicture = Regex("(?m)^\\s*!\\[[^\\]]*\\]\\((image|ai):")
 
     fun check(extension: String, source: String): List<Issue> {
         val (unmarked, _) = JarvisMark.split(source)
@@ -32,7 +31,6 @@ internal object DocumentReview {
                 if (next == null || next.startsWith("#") && !line.startsWith("# ")) out += Issue("line ${i + 1}", "The section \"${line.trim('#', ' ')}\" has no content.", "Add content under it or remove the heading.")
             }
             if (line.length > 900 && !line.startsWith("|")) out += Issue("line ${i + 1}", "A paragraph of ${line.length} characters is too long to read comfortably.", "Split it into short paragraphs or bullets.")
-            if (brokenPicture.containsMatchIn(line)) out += Issue("line ${i + 1}", "A picture request is still written as text: ${line.trim().take(70)}.", "Keep it only if the picture was fetched; otherwise remove the line.")
         }
         val table = lines.filter { it.trim().startsWith("|") && !it.contains("---") }
         table.groupBy { 1 }.values.firstOrNull()?.let { rows ->

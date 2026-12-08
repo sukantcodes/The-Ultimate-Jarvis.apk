@@ -30,7 +30,9 @@ internal object RichText {
         .replace(Regex("(?<![*\\w])\\*(?!\\s)(.+?)(?<!\\s)\\*(?![*\\w])"), "$1")
         .replace(Regex("`([^`]+)`"), "$1")
 
-    fun parse(content: String): List<Block> {
+    /** With [keepMarks] the inline marks (bold, italic, links) stay in the text for designers that draw them. */
+    fun parse(content: String, keepMarks: Boolean = false): List<Block> {
+        val clean: (String) -> String = if (keepMarks) { s -> s } else { s -> plain(s) }
         val lines = content.replace("\r", "").replace("\t", "    ").lines()
         val out = ArrayList<Block>()
         var i = 0
@@ -62,9 +64,9 @@ internal object RichText {
             }
             if (t.startsWith("|") && i + 1 < lines.size && separator.matches(lines[i + 1])) {
                 val rows = ArrayList<List<String>>()
-                rows += cells(t)
+                rows += cells(t, clean)
                 i += 2
-                while (i < lines.size && lines[i].trim().startsWith("|")) rows += cells(lines[i++].trim())
+                while (i < lines.size && lines[i].trim().startsWith("|")) rows += cells(lines[i++].trim(), clean)
                 out += Block.Table(rows)
                 continue
             }
@@ -73,18 +75,18 @@ internal object RichText {
             val n = numbered.find(l)
             when {
                 t.isEmpty() -> Unit
-                picture.matches(t) -> picture.find(t)!!.let { out += Block.Image(plain(it.groupValues[1]), it.groupValues[2].trim()) }
+                picture.matches(t) -> picture.find(t)!!.let { out += Block.Image(clean(it.groupValues[1]), it.groupValues[2].trim()) }
                 t == "---" || t == "***" -> out += Block.Rule
-                h != null -> out += Block.Heading(h.groupValues[1].length, plain(h.groupValues[2]))
-                t.startsWith(">") -> out += Block.Quote(plain(t.removePrefix(">").trim()))
-                b != null -> out += Block.Bullet(plain(b.groupValues[1]), null)
-                n != null -> out += Block.Bullet(plain(n.groupValues[2]), n.groupValues[1] + ".")
-                else -> out += Block.Paragraph(plain(t))
+                h != null -> out += Block.Heading(h.groupValues[1].length, clean(h.groupValues[2]))
+                t.startsWith(">") -> out += Block.Quote(clean(t.removePrefix(">").trim()))
+                b != null -> out += Block.Bullet(clean(b.groupValues[1]), null)
+                n != null -> out += Block.Bullet(clean(n.groupValues[2]), n.groupValues[1] + ".")
+                else -> out += Block.Paragraph(clean(t))
             }
             i++
         }
         return out
     }
 
-    private fun cells(row: String) = row.trim().removePrefix("|").removeSuffix("|").split("|").map { plain(it.trim()) }
+    private fun cells(row: String, clean: (String) -> String) = row.trim().removePrefix("|").removeSuffix("|").split("|").map { clean(it.trim()) }
 }

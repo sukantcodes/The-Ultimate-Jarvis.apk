@@ -64,6 +64,49 @@ edit_document with only the pieces that change; the file keeps its name and look
 edit_document call, and call review_document again until it reports 0 problems. If the user attached data (a photo, PDF or file), build the document from that data exactly; never invent rows.
 Never invent figures, quotes or sources; if a number is an assumption, label it. Write in the user's language."""
 
+    private val pdf = Regex("(?i)\\b(pdf|assignment|project (report|file)|report|brochure|study notes|certificate|resume|cv|proposal|itinerary)\\b|পিডিএফ|पीडीएफ")
+
+    /** The whole PDF format with one worked example, so a small model can copy the shape and a large one can vary it. */
+    const val PDF_DESIGN = """
+PREMIUM PDF: the app draws the cover, frames, headings, tables, photo plates, contents page and page numbers. You only write the text below, so never write HTML, CSS or a script.
+Shape (copy it, replace every word with the real subject, drop any line you have no real content for):
+design: heritage
+badge: College English Project • 2026-2027
+# Main Title
+> One-line subtitle
+![](image: wide photo of the subject)
+strip: Key fact • Key fact • Key fact
+motto: "A short real quotation" | Who said it
+[DETAILS Student & Submission Details]
+Student Name:
+Roll Number:
+
+## 1. First Section
+Two to four full paragraphs with **key terms** in bold.
+> **Key Summary** The one thing to remember.
+
+## 2. Second Section
+| Year | Event | Why it matters |
+|---|---|---|
+| 1901 | ... | ... |
+
+[PHOTOS Heading for these pictures]
+![Name of place | One line about it](image: precise search words)
+![Name of place | One line about it](image: precise search words)
+
+[FINALE Closing Picture]
+![Closing title | Closing sentence](image: wide scenic photo)
+
+## Sources
+1. [Site name](https://real-address-you-actually-used)
+
+DESIGNS, choose by subject or by what the user asks and vary between files: heritage, academic, elegant (framed); executive, vibrant (title band); modern, corporate (side bar);
+royal, noir (dark and gold); magazine, minimal (editorial); aurora, blueprint (geometric); nature, voyage (full photo cover); coral (colour block).
+BLOCKS: '[CUTOUTS Heading]' makes large print-and-paste pictures with dashed edges, two per page. '[CHART Title]' then 'label: number' lines makes a bar chart. '[PAGEBREAK]' starts a page.
+'contents: off' or 'cover: off' removes those pages; a letter, resume or one-page note should use 'cover: off'. An empty value in [DETAILS] prints a blank line to write on; never invent a name or roll number.
+PICTURES: 'image:' finds real photos (use it for real places and people); 'ai:' draws an illustration, and then say in the text that it is an illustration. At most 16.
+QUALITY: real, specific, complete writing; each section earns its heading; cite only sources you actually have; no placeholder text. Write in the user's language."""
+
     private const val SPEED = """
 BUILD FAST: decide the design silently, then write each file complete in a single tool call (append_file only if it will not fit). A website is a folder with index.html,
 styles.css and script.js; a small game may be one index.html. Install nothing. Do not re-read a file that was written successfully.
@@ -73,7 +116,7 @@ Start the preview once, then answer in a few lines naming the files. Do not past
     fun forRequest(request: String): String {
         val isGame = game.containsMatchIn(request)
         val isWeb = web.containsMatchIn(request)
-        val isDocument = document.containsMatchIn(request)
+        val isDocument = document.containsMatchIn(request) || pdf.containsMatchIn(request)
         if (!isGame && !isWeb && !isDocument) return ""
         val parts = ArrayList<String>()
         if (isWeb || isGame) parts += DESIGN_RULES
@@ -81,6 +124,7 @@ Start the preview once, then answer in a few lines naming the files. Do not past
         if (three.containsMatchIn(request)) parts += THREE
         if (isGame) parts += GAME
         if (isDocument) parts += DOCUMENTS
+        if (pdf.containsMatchIn(request)) parts += PDF_DESIGN
         parts += SPEED
         return "\n\n" + parts.joinToString("\n") { it.trim() }
     }

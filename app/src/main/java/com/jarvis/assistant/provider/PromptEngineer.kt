@@ -408,7 +408,7 @@ Rules:
                     appendLine("- Live Excel formulas (`=B2*C2`, `=SUM(...)`, `=AVERAGE(...)`) throughout — never hardcode derived totals where formulas belong.")
                 } else {
                     appendLine("\n## 2. Document Structure & Typographic Hierarchy")
-                    appendLine("- Clean executive title block (`# Title` + `> Subtitle`), clear `theme: <palette>` selection, well-paced `## Section` headings, analytical paragraphs, bulleted insights, markdown comparison tables, callout highlights, and actionable Next Steps.")
+                    appendLine("- Clean executive title block (`# Title` + `> Subtitle`), clear `design: <name>` (PDF) or `theme: <palette>` (Word) selection, well-paced `## Section` headings, analytical paragraphs, bulleted insights, markdown comparison tables, callout highlights, and actionable Next Steps.")
                     appendLine("- High-density clarity with zero truncated sentences, zero fabricated metrics, and balanced pagination.")
                 }
                 appendLine("\n## 3. Quality Assurance & Delivery")

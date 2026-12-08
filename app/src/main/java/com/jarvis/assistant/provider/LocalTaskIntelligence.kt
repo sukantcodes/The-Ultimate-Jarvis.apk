@@ -237,6 +237,7 @@ object LocalTaskIntelligence {
             append("\n- To read PDF/DOCX/XLSX/PPTX/ODT/ODS/ODP/ODG/ZIP/code files accurately, use read_document or search_document rather than raw binary reads.")
             append("\n- To deliver a pdf, docx, xlsx, pptx or OpenDocument file, write the full content and call create_document ONCE, straight away: no web search, no browser, no terminal, no scripts and no checking run unless the person asked for research.")
             append("\n- Pictures inside a document: put ![caption](image: precise search words) on its own line; the app fetches them. Use ![caption](ai: description) only when the person wants an AI-made picture.")
+            append("\n- A pdf is designed by the app: start with 'design: <heritage|academic|executive|modern|royal|magazine|nature|...>' to suit the subject, then '# Title', '> subtitle', '## sections'; '[PHOTOS heading]' before picture lines makes a photo grid. Never write HTML or CSS for a pdf.")
             append("\n- Deliver only the requested file. Keep it in the workspace (relative path); never save to Download or /sdcard unless the person asks. To hand over a file that already exists, call deliver_file once.")
         }
 

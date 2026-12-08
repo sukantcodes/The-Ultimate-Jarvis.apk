@@ -10,9 +10,12 @@ attribution: Synthesized from Anthropic document skills (Apache-2.0) and appauto
 # Professional PDF & OOXML Document Craft (DOCX / XLSX / PPTX / PDF)
 
 ## 1. PDF Generation Standards
-- Never dump raw unformatted lines into an edge-clipped PDF. Always establish consistent page margins (`>= 54pt`), typography scale (Title `20-24pt`, H1 `15pt`, H2 `12.5pt`, Body `10.5pt` with `1.4x` line leading), accent header rules, running page header & footer (`Page X of Y`), and automatic page-break pagination with table header repeat when overflowing!
-- Wrap long paragraphs using true font metric width estimation and escape non-Latin-1 glyphs cleanly without corrupting streams.
-- Render crisp structured tables (header shading, alternating zebra rows, cell padding, right-aligned numeric columns) and vector data charts (bar/line charts with axis labels) when presenting quantitative data.
+- Always make PDFs with `create_document`. The app draws all design; never write HTML, CSS or a PDF script.
+- Start with `design:` (heritage, academic, elegant, executive, vibrant, modern, corporate, royal, noir, magazine, minimal, aurora, blueprint, nature, voyage, coral), chosen by subject or the user's wish. Vary it between files.
+- Cover lines before the first `##`: `badge:`, `# Title`, `> subtitle`, one picture, `strip:`, `motto: quote | source`, `[DETAILS Heading]` with `Label: value` lines.
+- Body: `##` sections, paragraphs with `**bold**` and `[links](url)`, bullets, tables, `> **Box title** text`, `[CHART Title]`, `[PHOTOS heading]`, `[CUTOUTS heading]`, `[FINALE heading]` followed by `![Title | line](image: words)` lines, `[PAGEBREAK]`.
+- Contents page and page numbers are automatic. Use `cover: off` for letters, resumes and one-page notes.
+- Real content only: no invented names, figures, quotations or sources. Label AI illustrations as illustrations.
 
 ## 2. Word Documents (DOCX)
 - Include complete OOXML package parts: `[Content_Types].xml`, `_rels/.rels`, `word/document.xml`, `word/styles.xml`, `word/numbering.xml`, optional `word/header1.xml`, `word/footer1.xml` (with dynamic `PAGE` / `NUMPAGES` fields), and embedded images in `word/media/`.
