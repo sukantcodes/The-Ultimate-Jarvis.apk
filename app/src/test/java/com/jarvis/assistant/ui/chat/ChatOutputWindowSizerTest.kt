@@ -61,4 +61,15 @@ class ChatOutputWindowSizerTest {
         assertEquals(8, ChatOutputWindowSizer.lineNumberEndPaddingDp(240))
         assertEquals(10, ChatOutputWindowSizer.lineNumberEndPaddingDp(1450))
     }
+
+    @Test
+    fun userAndAssistantSidesMaintainClearOppositeMargins() {
+        listOf(320, 393, 600, 960).forEach { w ->
+            val u = ChatOutputWindowSizer.userOppositeMarginDp(w)
+            val a = ChatOutputWindowSizer.assistantOppositeMarginDp(w)
+            assertTrue("Expected clear left gap for user bubble at $w dp: $u", u >= 40)
+            assertTrue("Expected clear right gap for assistant panel at $w dp: $a", a >= 18)
+            assertTrue("User bubble should have deeper opposite inset than assistant card ($u > $a)", u > a)
+        }
+    }
 }

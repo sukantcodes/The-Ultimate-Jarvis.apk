@@ -71,7 +71,9 @@ internal object CrystalPolish {
     private fun walk(v: View) {
         if (v is LiquidRippleOverlay) return
         if (v.id == R.id.bottomDock || v.id == R.id.micDock) return // the dock is locked
-        if (v.getTag(DONE) == null && v.visibility == View.VISIBLE && v.width > 0 && v.height > 0 && v.getTag(LiquidTouch.SKIP_TAG_KEY) != true) {
+        if (v.id != R.id.cardInputContainer &&
+            v.getTag(DONE) == null && v.visibility == View.VISIBLE && v.width > 0 && v.height > 0 && v.getTag(LiquidTouch.SKIP_TAG_KEY) != true
+        ) {
             try { polish(v) } catch (_: Throwable) {}
         }
         if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))

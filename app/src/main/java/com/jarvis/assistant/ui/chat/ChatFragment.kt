@@ -687,12 +687,11 @@ class ChatFragment : Fragment() {
     private fun workModeHint(): String =
         if (selectedDocument != null) "Message JARVIS…" else if (_binding == null) "Message JARVIS…" else currentWorkMode().inputHint
 
-    /** With Liquid Glass off, the header and composer adapt cleanly to the active light or dark theme. */
+    /** With Liquid Glass off, the header adapts to the theme while the composer stays permanent Crystal Liquid Glass. */
     private fun applyPlainLookIfGlassOff() {
         val b = _binding ?: return
         val ctx = context ?: return
         if (!com.jarvis.assistant.ui.glass.GlassMode.plain()) return
-        b.cardInputContainer.background = Glass.panel(ctx, 24f)
         b.layoutChatHeader.background = ContextCompat.getDrawable(ctx, R.drawable.bg_chat_hero)
         b.btnChatMenu.imageTintList = ColorStateList.valueOf(ChatThemeColors.textPrimary(ctx))
         b.btnChatNew.imageTintList = ColorStateList.valueOf(ChatThemeColors.textPrimary(ctx))
@@ -700,11 +699,6 @@ class ChatFragment : Fragment() {
         b.tvChatSubtitle.setTextColor(ChatThemeColors.textSecondary(ctx))
         b.tvChatTokens.setTextColor(ChatThemeColors.accent(ctx))
         b.tvHardwareTelemetry.setTextColor(ChatThemeColors.accent(ctx))
-        b.btnCamera.background = ContextCompat.getDrawable(ctx, R.drawable.bg_chat_attach_button)
-        b.btnAttach.background = ContextCompat.getDrawable(ctx, R.drawable.bg_chat_attach_button)
-        if (!isVoiceListening) {
-            b.btnVoiceInput.background = ContextCompat.getDrawable(ctx, R.drawable.bg_chat_attach_button)
-        }
     }
 
     private fun styleComposerActionButtons() {
@@ -716,11 +710,7 @@ class ChatFragment : Fragment() {
             ChatThemeColors.attr(ctx, R.attr.themeAccent2, accent),
             0.5f
         )
-        val onSendBg = if (com.jarvis.assistant.ui.glass.GlassMode.plain()) {
-            ChatThemeColors.onColor(accent)
-        } else {
-            ChatThemeColors.onColor(heroMid)
-        }
+        val onSendBg = ChatThemeColors.onColor(heroMid)
         val secondaryInk = ChatThemeColors.textSecondary(ctx)
         val err = ChatThemeColors.error(ctx)
         val onErr = ChatThemeColors.onColor(err)
@@ -735,10 +725,6 @@ class ChatFragment : Fragment() {
 
         b.btnSendMessage.imageTintList = ColorStateList.valueOf(onSendBg)
         b.btnVoiceStopAndSend.imageTintList = ColorStateList.valueOf(onSendBg)
-        if (com.jarvis.assistant.ui.glass.GlassMode.plain()) {
-            b.btnSendMessage.background = ContextCompat.getDrawable(ctx, R.drawable.bg_cc_send)
-            b.btnVoiceStopAndSend.background = ContextCompat.getDrawable(ctx, R.drawable.bg_cc_send)
-        }
         val stopInset = (2f * resources.displayMetrics.density).toInt()
         val stopCircle = ChatThemeColors.circleDrawable(
             context = ctx,
@@ -1548,6 +1534,7 @@ class ChatFragment : Fragment() {
         val ctx = context ?: return
         ThemeManager.applyFragmentBackground(b.root)
         b.liquidAurora.refreshTheme()
+        b.cardInputContainer.refreshTheme()
         b.orbWelcome.refreshTheme()
         b.chipSuggestionExplain.refreshTheme()
         b.chipSuggestionWrite.refreshTheme()
@@ -1726,21 +1713,13 @@ class ChatFragment : Fragment() {
         binding.voiceWaveView.refreshColors()
         bar.animate().cancel()
         bar.visibility = View.VISIBLE
-        if (com.jarvis.assistant.ui.glass.GlassMode.enabled()) {
-            val d = resources.displayMetrics.density
-            bar.alpha = 0f; bar.scaleX = 0.92f; bar.scaleY = 0.92f; bar.translationY = 18f * d
-            bar.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f).setDuration(420L)
-                .setInterpolator(android.view.animation.OvershootInterpolator(0.9f)).start()
-            GlassMotion.sweep(bar, 20f, 140L)
-        }
+        val d = resources.displayMetrics.density
+        bar.alpha = 0f; bar.scaleX = 0.96f; bar.scaleY = 0.96f; bar.translationY = 10f * d
+        bar.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f).setDuration(280L)
+            .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start()
         binding.voiceWaveView.start()
         com.jarvis.assistant.ui.glass.DockPods.setGlow(binding.btnVoiceInput, true)
-        binding.btnVoiceInput.imageTintList = ColorStateList.valueOf(
-            if (com.jarvis.assistant.ui.glass.GlassMode.plain()) ChatThemeColors.onColor(accent) else accent
-        )
-        if (com.jarvis.assistant.ui.glass.GlassMode.plain()) {
-            binding.btnVoiceInput.background = ContextCompat.getDrawable(ctx, R.drawable.bg_cc_send)
-        }
+        binding.btnVoiceInput.imageTintList = ColorStateList.valueOf(accent)
         micPulse?.cancel()
         micPulse = android.animation.ObjectAnimator.ofPropertyValuesHolder(
             binding.btnVoiceInput,
@@ -1963,10 +1942,10 @@ class ChatFragment : Fragment() {
         b.btnVoiceInput.scaleX = 1f
         b.btnVoiceInput.scaleY = 1f
         val bar = b.layoutVoiceListening
-        if (bar.visibility == View.VISIBLE && com.jarvis.assistant.ui.glass.GlassMode.enabled()) {
+        if (bar.visibility == View.VISIBLE && GlassMotion.animationsOn(bar)) {
             val d = resources.displayMetrics.density
             bar.animate().cancel()
-            bar.animate().alpha(0f).scaleX(0.94f).scaleY(0.94f).translationY(10f * d).setDuration(220L)
+            bar.animate().alpha(0f).scaleX(0.96f).scaleY(0.96f).translationY(8f * d).setDuration(200L)
                 .withEndAction {
                     if (_binding != null && !isVoiceListening) {
                         bar.visibility = View.GONE
@@ -1978,9 +1957,6 @@ class ChatFragment : Fragment() {
         }
         b.voiceWaveView.stop()
         com.jarvis.assistant.ui.glass.DockPods.setGlow(b.btnVoiceInput, false)
-        if (com.jarvis.assistant.ui.glass.GlassMode.plain()) {
-            b.btnVoiceInput.background = ContextCompat.getDrawable(ctx, R.drawable.bg_chat_attach_button)
-        }
         b.btnVoiceInput.imageTintList = ColorStateList.valueOf(ChatThemeColors.textSecondary(ctx))
     }
 

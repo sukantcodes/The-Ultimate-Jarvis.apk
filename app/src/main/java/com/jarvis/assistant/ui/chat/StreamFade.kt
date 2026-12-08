@@ -53,17 +53,15 @@ object StreamFade {
         var alpha = 0f
         override fun updateDrawState(tp: TextPaint) {
             if (alpha >= 1f) return
-            val harmonic = ColorUtils.blendARGB(secondary, accent, (alpha * 1.35f).coerceIn(0f, 1f))
-            val glowWeight = ((1f - alpha) * 0.78f).coerceIn(0f, 1f)
-            val ink = ColorUtils.blendARGB(tp.color, harmonic, glowWeight)
-            val easedAlpha = (0.18f + 0.82f * alpha).coerceIn(0f, 1f)
+            val glowWeight = ((1f - alpha) * 0.22f).coerceIn(0f, 1f)
+            val ink = ColorUtils.blendARGB(tp.color, accent, glowWeight)
+            val easedAlpha = (0.30f + 0.70f * alpha).coerceIn(0f, 1f)
             tp.color = ColorUtils.setAlphaComponent(ink, (Color.alpha(tp.color) * easedAlpha).toInt().coerceIn(0, 255))
         }
     }
 
     /**
-     * Gemini 4 Carbon 4-point concave sparkle caret with dual radial aura.
-     * Pre-allocates its [Path] so drawing per animation frame creates zero garbage.
+     * Clean editorial pill caret that breathes gently at the tip of live output without spinning symbols.
      */
     private class CaretSpan(
         private val accent: Int,
@@ -76,7 +74,7 @@ object StreamFade {
         var rotDeg = 0f
 
         override fun getSize(p: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int =
-            (15f * density).toInt()
+            (9f * density).toInt()
 
         override fun draw(
             canvas: Canvas,
@@ -89,37 +87,23 @@ object StreamFade {
             bottom: Int,
             p: Paint
         ) {
-            val cy = y + p.fontMetrics.ascent * 0.36f
-            val cx = x + 7.5f * density
-            val outerR = 5.2f * density * (0.86f + 0.18f * pulse)
-            val innerR = outerR * 0.30f
-
-            // Outer breathing Carbon harmonic aura
+            val fm = p.fontMetrics
+            val barTop = y + fm.ascent * 0.78f
+            val barBottom = y + fm.descent * 0.35f
+            val barW = 2.6f * density
+            val cx = x + 4.5f * density
+            val a = (0.36f + 0.60f * pulse).coerceIn(0f, 1f)
             paint.style = Paint.Style.FILL
-            paint.color = ColorUtils.setAlphaComponent(secondary, (46 * pulse).toInt().coerceIn(0, 255))
-            canvas.drawCircle(cx, cy, outerR * 1.45f, paint)
-            paint.color = ColorUtils.setAlphaComponent(accent, (80 * pulse).toInt().coerceIn(0, 255))
-            canvas.drawCircle(cx, cy, outerR * 0.95f, paint)
-
-            // Crisp 4-point concave Carbon star core
-            starPath.reset()
-            val steps = 20
-            val rotRad = Math.toRadians(rotDeg.toDouble()).toFloat()
-            for (i in 0 until steps) {
-                val a = (i.toFloat() / steps) * (2f * PI.toFloat())
-                val r = CarbonMotionMath.starContourRadius(a, outerR, innerR)
-                val ra = a + rotRad
-                val px = cx + cos(ra) * r
-                val py = cy + sin(ra) * r
-                if (i == 0) starPath.moveTo(px, py) else starPath.lineTo(px, py)
-            }
-            starPath.close()
-
-            paint.color = ColorUtils.setAlphaComponent(
-                ColorUtils.blendARGB(accent, secondary, 0.28f * pulse),
-                (215 + 40 * pulse).toInt().coerceIn(0, 255)
+            paint.color = ColorUtils.setAlphaComponent(accent, (255 * a).toInt())
+            canvas.drawRoundRect(
+                cx - barW / 2f,
+                barTop,
+                cx + barW / 2f,
+                barBottom.coerceAtLeast(barTop + 10f * density),
+                barW / 2f,
+                barW / 2f,
+                paint
             )
-            canvas.drawPath(starPath, paint)
         }
     }
 

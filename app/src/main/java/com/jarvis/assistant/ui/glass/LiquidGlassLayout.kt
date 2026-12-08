@@ -203,6 +203,13 @@ class LiquidGlassLayout @JvmOverloads constructor(
         canvas.drawRoundRect(rimRect, r, r, edgePaint)
     }
 
+    /** Rebuilds the crystal rim/aura/shader tints immediately when the app theme changes. */
+    fun refreshTheme() {
+        if (plain || width <= 0 || height <= 0) return
+        applyCrystalShaders(width, height)
+        invalidate()
+    }
+
     /**
      * Places a crystal lens inside the pane. [cx], [cy], [halfW], [halfH] are in this view's pixels; [amount] is 0 (off) to 1 (full).
      * The backdrop inside it is magnified by [zoom] and bent at the lens rim. Needs Android 13+; below that it is ignored.
@@ -322,6 +329,10 @@ class LiquidGlassLayout @JvmOverloads constructor(
         }
         cur = 0
 
+        applyCrystalShaders(w, h)
+    }
+
+    private fun applyCrystalShaders(w: Int, h: Int) {
         val accent = runCatching { ThemeManager.getThemeAccentColor() }.getOrDefault(Color.WHITE)
         val secondary = runCatching { ThemeManager.getThemeSecondaryColor() }.getOrDefault(accent)
         if (lockedGlass) {
@@ -426,6 +437,10 @@ class LiquidGlassLayout @JvmOverloads constructor(
         } else {
             shader.setFloatUniform("chroma", 1.0f, 0.97f, 0.94f)
         }
+        applyCrystalShaders(w, h)
+    }
+
+    private fun applyCrystalShaders(w: Int, h: Int) {
         val accent = runCatching { ThemeManager.getThemeAccentColor() }.getOrDefault(Color.WHITE)
         shader.setFloatUniform("glowBoost", if (lockedGlass) 1f else 0f)
         shader.setFloatUniform("glowColor", Color.red(accent) / 255f, Color.green(accent) / 255f, Color.blue(accent) / 255f)

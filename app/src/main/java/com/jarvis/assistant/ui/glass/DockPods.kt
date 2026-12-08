@@ -37,8 +37,8 @@ object DockPods {
         hero: Boolean = false,
         touchHook: ((View, MotionEvent) -> Boolean)? = null
     ) {
-        // Only the bottom dock (group "dock") is locked to glass; every other pod follows the Liquid Glass setting.
-        if (group != "dock" && GlassMode.plain()) return
+        // Both the bottom dock ("dock") and the ChatBox message typing composer ("composer") stay permanent Liquid Glass.
+        if (group != "dock" && group != "composer" && GlassMode.plain()) return
         // Dock options carry no bead of their own: the crystal lens marks the selection. Only the hero (voice) keeps a sphere.
         val pod = DockPodDrawable(tab, heightDp, maxWidthDp, circle, offsetYDp, padDp, hero, quiet = group == "dock" && !hero)
         tab.background = pod

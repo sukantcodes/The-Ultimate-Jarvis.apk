@@ -304,13 +304,29 @@ class JarvisChatAdapter(
         fun applyResponsiveWindowSizing() {
             val ctx = binding.root.context
             val res = ctx.resources
+            val d = res.displayMetrics.density
+            val screenWidthDp = (res.displayMetrics.widthPixels / d).toInt()
             val metrics = ChatOutputWindowSizer.resolve(ctx, isImeOpen())
             val maxColPx = runCatching { res.getDimensionPixelSize(R.dimen.chat_content_max_width) }
                 .getOrDefault(res.displayMetrics.widthPixels)
             val effectiveW = minOf(res.displayMetrics.widthPixels, maxColPx)
+            val userSidePx = (ChatOutputWindowSizer.userOppositeMarginDp(screenWidthDp) * d).toInt()
+            val assistantSidePx = (ChatOutputWindowSizer.assistantOppositeMarginDp(screenWidthDp) * d).toInt()
             val userMaxPx = (effectiveW * metrics.userBubbleMaxWidthFraction).toInt().coerceAtLeast(180)
             binding.tvUserMessage.maxWidth = userMaxPx
             binding.tvUserAttachment.maxWidth = userMaxPx
+            (binding.layoutUserContainer.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+                if (lp.marginStart != userSidePx) {
+                    lp.marginStart = userSidePx
+                    binding.layoutUserContainer.layoutParams = lp
+                }
+            }
+            (binding.layoutAssistantGlass.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+                if (lp.marginEnd != assistantSidePx) {
+                    lp.marginEnd = assistantSidePx
+                    binding.layoutAssistantGlass.layoutParams = lp
+                }
+            }
             binding.layoutAssistantGlass.applyResponsivePadding()
             binding.inlineActivity.applyWindowSizing(isImeOpen())
         }

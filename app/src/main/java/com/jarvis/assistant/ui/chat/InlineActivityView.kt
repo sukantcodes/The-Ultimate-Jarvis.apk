@@ -303,7 +303,7 @@ class OrbitSpinnerView @JvmOverloads constructor(context: Context, attrs: Attrib
         val s = min(width, height).toFloat()
         if (mode == Mode.RUNNING) {
             ring.color = accent
-            ring.alpha = 36
+            ring.alpha = 30
             canvas.drawOval(box, ring)
 
             sweepShader?.let { sh ->
@@ -311,27 +311,15 @@ class OrbitSpinnerView @JvmOverloads constructor(context: Context, attrs: Attrib
                 arcMatrix.postTranslate(cx, cy)
                 sh.setLocalMatrix(arcMatrix)
             }
-            canvas.drawArc(box, outerAngle, 220f, false, arc)
+            canvas.drawArc(box, outerAngle, 240f, false, arc)
 
-            innerArc.color = ColorUtils.setAlphaComponent(secondary, 155)
-            canvas.drawArc(innerBox, innerAngle, 130f, false, innerArc)
-
-            val pulse = 0.5f + 0.5f * sin(starPhase * 4.0 * PI).toFloat()
-            val starOuter = s * (0.21f + 0.04f * pulse)
-            val starInner = starOuter * CarbonMotionMath.starInnerRatio(starPhase, 0.25f, 0.39f)
-            buildCoreStar(cx, cy, starOuter, starInner, starPhase * 90f)
-            core.color = ColorUtils.blendARGB(accent, secondary, pulse * 0.4f)
-            core.alpha = (205 + 50 * pulse).toInt().coerceIn(0, 255)
-            canvas.drawPath(starPath, core)
+            val pulse = 0.5f + 0.5f * sin(starPhase * 2.0 * PI).toFloat()
+            core.color = accent
+            core.alpha = (155 + 80 * pulse).toInt().coerceIn(0, 255)
+            canvas.drawCircle(cx, cy, s * (0.14f + 0.03f * pulse), core)
         } else {
             val tone = if (mode == Mode.DONE) doneColor else failColor
-            val sc = overshoot.getInterpolation(resultT)
-            if (resultT in 0.01f..0.98f) {
-                pulseRing.color = tone
-                pulseRing.alpha = (170f * (1f - resultT)).toInt().coerceIn(0, 255)
-                val pr = (s * 0.41f) * (1f + 0.44f * resultT)
-                canvas.drawCircle(cx, cy, pr, pulseRing)
-            }
+            val sc = 0.88f + 0.12f * resultT
             canvas.save()
             canvas.scale(sc, sc, cx, cy)
             ring.color = tone
@@ -680,11 +668,11 @@ class GlowProgressBarView @JvmOverloads constructor(context: Context, attrs: Att
         canvas.drawRoundRect(rect, r, r, shine)
         canvas.restore()
 
-        // Glowing comet tip flare when progress is in flight
+        // Subtle progress tip highlight when active
         if (shown in 1f..99.5f) {
             tipPaint.color = light
-            tipPaint.alpha = 215
-            canvas.drawCircle(fw - r * 0.5f, h / 2f, bar * 0.62f, tipPaint)
+            tipPaint.alpha = 115
+            canvas.drawCircle(fw - r * 0.5f, h / 2f, bar * 0.45f, tipPaint)
         }
     }
 }

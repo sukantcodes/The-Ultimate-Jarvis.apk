@@ -160,6 +160,28 @@ object ChatOutputWindowSizer {
     }
 
     /**
+     * Clear horizontal breathing space on the opposite side of user bubbles so user prompts
+     * stay cleanly anchored on the right side without congesting the center axis.
+     */
+    fun userOppositeMarginDp(screenWidthDp: Int): Int = when {
+        screenWidthDp >= 840 -> 156
+        screenWidthDp >= 600 -> 96
+        screenWidthDp < 360 -> 40
+        else -> 56
+    }
+
+    /**
+     * Clear horizontal breathing space on the opposite side of assistant output cards so JARVIS
+     * replies stay cleanly anchored on the left side opposite user bubbles.
+     */
+    fun assistantOppositeMarginDp(screenWidthDp: Int): Int = when {
+        screenWidthDp >= 840 -> 96
+        screenWidthDp >= 600 -> 56
+        screenWidthDp < 360 -> 18
+        else -> 28
+    }
+
+    /**
      * Computes compact line-number gutter width padding (dp) so 1-digit snippets don't waste horizontal space.
      */
     fun lineNumberEndPaddingDp(totalLines: Int): Int = when {

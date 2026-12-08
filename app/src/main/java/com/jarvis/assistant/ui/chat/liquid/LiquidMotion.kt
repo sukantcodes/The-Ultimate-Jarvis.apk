@@ -27,10 +27,10 @@ object LiquidMotion {
     private val pressEase = PathInterpolator(0.2f, 0f, 0f, 1f)
 
     /**
-     * A message materializes cleanly with Carbon magnetic snap-in: crisp vertical rise + subtle directional glide
-     * and focal scale settle, without exaggerated tilt rotation.
+     * A message materializes calmly and effortlessly: soft vertical rise + subtle scale settle
+     * with zero jumpy horizontal fling or cartoonish overshoot.
      */
-    fun arrive(view: View, fade: Boolean, riseDp: Float = 16f, side: Int = 0): Animator? {
+    fun arrive(view: View, fade: Boolean, riseDp: Float = 10f, side: Int = 0): Animator? {
         if (!GlassMotion.animationsOn(view)) return null
         val d = view.resources.displayMetrics.density
         settle(view)
@@ -41,42 +41,42 @@ object LiquidMotion {
         view.setLayerType(View.LAYER_TYPE_HARDWARE, null)
 
         view.pivotX = when {
-            side > 0 -> view.width * 0.90f
-            side < 0 -> view.width * 0.10f
+            side > 0 -> view.width * 0.88f
+            side < 0 -> view.width * 0.12f
             else -> view.width / 2f
         }
         view.pivotY = view.height.toFloat()
-        val slide = side * 10f * d
-        val scaleStart = if (side > 0) 0.945f else 0.968f
+        val slide = side * 4f * d
+        val scaleStart = 0.985f
         view.translationY = riseDp * d
         view.translationX = slide
         view.rotation = 0f
         view.scaleX = scaleStart
         view.scaleY = scaleStart
 
-        val durationMain = if (side > 0) 320L else 380L
+        val durationMain = 260L
         val parts = ArrayList<Animator>(5)
         parts += ObjectAnimator.ofFloat(view, View.TRANSLATION_Y, riseDp * d, 0f).apply {
             duration = durationMain
-            interpolator = carbonSpring
+            interpolator = carbonEaseOut
         }
         if (slide != 0f) {
             parts += ObjectAnimator.ofFloat(view, View.TRANSLATION_X, slide, 0f).apply {
-                duration = durationMain - 20L
+                duration = durationMain
                 interpolator = carbonEaseOut
             }
         }
         parts += ObjectAnimator.ofFloat(view, View.SCALE_X, scaleStart, 1f).apply {
             duration = durationMain
-            interpolator = carbonSpring
+            interpolator = carbonEaseOut
         }
         parts += ObjectAnimator.ofFloat(view, View.SCALE_Y, scaleStart, 1f).apply {
             duration = durationMain
-            interpolator = carbonSpring
+            interpolator = carbonEaseOut
         }
         if (fade) {
             parts += ObjectAnimator.ofFloat(view, View.ALPHA, 0f, 1f).apply {
-                duration = 210L
+                duration = 200L
                 interpolator = carbonEaseOut
             }
         }

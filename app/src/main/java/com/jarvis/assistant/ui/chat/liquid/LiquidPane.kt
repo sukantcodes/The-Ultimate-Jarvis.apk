@@ -219,11 +219,11 @@ class LiquidPaneDrawable(
         fringeA.color = accent(if (fringeOn) 0.24f * k else 0f)
         fringeB.color = second(if (fringeOn) 0.20f * k else 0f)
 
-        // 6. Dual-harmonic glint prism band + Gemini Carbon perimeter edge trace
-        glintBand = max(w * 0.44f, 64f * density)
+        // 6. Subtle glass surface sheen (quiet editorial glaze; no distracting perimeter race)
+        glintBand = max(w * 0.48f, 72f * density)
         val core = if (t.light) t.accent else t.specular
-        val peak = ColorUtils.setAlphaComponent(core, if (t.light) 0x52 else 0x4A)
-        val rimCol = ColorUtils.setAlphaComponent(t.secondary, if (t.light) 0x2C else 0x28)
+        val peak = ColorUtils.setAlphaComponent(core, if (t.light) 0x26 else 0x22)
+        val rimCol = ColorUtils.setAlphaComponent(t.secondary, if (t.light) 0x14 else 0x12)
         val none = ColorUtils.setAlphaComponent(t.secondary, 0)
         glintShader = LinearGradient(
             0f, 0f, glintBand, 0f,
@@ -232,21 +232,7 @@ class LiquidPaneDrawable(
             Shader.TileMode.CLAMP
         )
         glintPaint.shader = glintShader
-
-        rimSweepPaint.strokeWidth = 1.8f * density
-        val rimPeak = ColorUtils.blendARGB(t.accent, t.specular, 0.35f)
-        rimSweepShader = SweepGradient(
-            b.exactCenterX(), b.exactCenterY(),
-            intArrayOf(
-                ColorUtils.setAlphaComponent(t.accent, 0),
-                ColorUtils.setAlphaComponent(t.secondary, 150),
-                ColorUtils.setAlphaComponent(rimPeak, 235),
-                ColorUtils.setAlphaComponent(t.accent, 140),
-                ColorUtils.setAlphaComponent(t.accent, 0)
-            ),
-            floatArrayOf(0f, 0.14f, 0.24f, 0.34f, 0.50f)
-        )
-        rimSweepPaint.shader = rimSweepShader
+        rimSweepShader = null
     }
 
     override fun draw(canvas: Canvas) {
@@ -264,7 +250,6 @@ class LiquidPaneDrawable(
             canvas.save(); canvas.translate(s, s); canvas.drawPath(rimPath, fringeB); canvas.restore()
         }
         canvas.drawPath(rimPath, rim)
-        drawCarbonRimSweep(canvas)
     }
 
     private fun drawGlint(canvas: Canvas) {
@@ -281,20 +266,7 @@ class LiquidPaneDrawable(
         canvas.drawPath(body, glintPaint)
     }
 
-    private fun drawCarbonRimSweep(canvas: Canvas) {
-        val sweep = rimSweepShader ?: return
-        if (glintProgress < 0f) return
-        val p = if (glintLoop) glintProgress else glintProgress
-        if (p <= 0f || p >= 1f) return
-        val deg = p * 360f
-        rimSweepMatrix.setRotate(deg, rect.centerX(), rect.centerY())
-        sweep.setLocalMatrix(rimSweepMatrix)
-        val fade = if (glintLoop) 0.78f else LiquidMath.glintAlpha(p)
-        rimSweepPaint.alpha = (255 * fade).toInt().coerceIn(0, 255)
-        canvas.drawPath(rimPath, rimSweepPaint)
-    }
-
-    /** Sends a Carbon horizon rim trace & subtle surface light sweep across the pane. */
+    /** Sends a gentle glass light sweep across the pane. */
     fun playGlint(durationMs: Long, loop: Boolean) {
         val host = callback as? View ?: return
         if (!GlassMotion.animationsOn(host) || bounds.isEmpty) return
@@ -302,7 +274,7 @@ class LiquidPaneDrawable(
         glintLoop = loop
         glintProgress = 0f
         glintAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = durationMs
+            duration = if (loop) max(durationMs, 3200L) else durationMs
             interpolator = LinearInterpolator()
             if (loop) {
                 repeatCount = ValueAnimator.INFINITE

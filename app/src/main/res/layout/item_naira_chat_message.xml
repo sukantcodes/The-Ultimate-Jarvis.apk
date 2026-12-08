@@ -5,14 +5,16 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:paddingTop="4dp"
-    android:paddingBottom="6dp">
+    android:paddingTop="8dp"
+    android:paddingBottom="10dp">
 
-    <!-- Your message: space-efficient right-aligned liquid-glass bubble -->
+    <!-- Your message: clean right-side liquid-glass bubble with generous left breathing space -->
     <LinearLayout
         android:id="@+id/layoutUserContainer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginStart="56dp"
+        android:layout_marginBottom="6dp"
         android:orientation="vertical"
         android:visibility="gone">
 
@@ -89,12 +91,13 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Everything JARVIS says for this turn lives in one Carbon-infused liquid-glass panel -->
+    <!-- JARVIS reply: clean left-side glass card with opposite-side breathing space -->
     <com.jarvis.assistant.ui.chat.liquid.LiquidPaneLayout
         android:id="@+id/layoutAssistantGlass"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
+        android:layout_marginEnd="28dp"
         android:visibility="gone">
 
         <!-- Header row: Orb + Name on left | subtle Turn Timestamp in top-right corner -->

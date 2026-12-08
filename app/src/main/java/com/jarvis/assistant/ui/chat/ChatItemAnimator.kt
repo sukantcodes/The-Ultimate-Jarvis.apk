@@ -15,9 +15,9 @@ import com.jarvis.assistant.ui.chat.liquid.LiquidPane
 class ChatItemAnimator : DefaultItemAnimator() {
 
     init {
-        addDuration = 380L
-        moveDuration = 280L
-        removeDuration = 160L
+        addDuration = 280L
+        moveDuration = 220L
+        removeDuration = 150L
         supportsChangeAnimations = false
     }
 
@@ -27,15 +27,12 @@ class ChatItemAnimator : DefaultItemAnimator() {
         val activityShown = v.findViewById<View>(R.id.inlineActivity)?.visibility == View.VISIBLE
         val userShown = v.findViewById<View>(R.id.layoutUserContainer)?.visibility == View.VISIBLE
         val glass = v.findViewById<View>(R.id.layoutAssistantGlass)?.takeIf { it.visibility == View.VISIBLE }
-        val user = v.findViewById<View>(R.id.tvUserMessage)?.takeIf { it.visibility == View.VISIBLE }
         val side = when {
             userShown && !answerShown && !activityShown -> 1
             !userShown && (answerShown || activityShown || glass != null) -> -1
             else -> 0
         }
-        LiquidMotion.arrive(v, fade = false, riseDp = 16f, side = side)
-        val glintTarget = if (side >= 0) (user ?: glass) else glass
-        glintTarget?.let { LiquidPane.glint(it, delayMs = 140L) }
+        LiquidMotion.arrive(v, fade = true, riseDp = 10f, side = side)
     }
 
     override fun onAddFinished(item: RecyclerView.ViewHolder) {

@@ -412,7 +412,7 @@
         </com.jarvis.assistant.ui.chat.liquid.LiquidWelcomeLayout>
     </androidx.core.widget.NestedScrollView>
 
-    <!-- Space-efficient liquid glass composer: bottom margin dynamically collapses when keyboard is visible -->
+    <!-- Space-efficient permanent Crystal Liquid Glass composer matching the bottom dock refraction look -->
     <com.jarvis.assistant.ui.glass.LiquidGlassLayout
         android:id="@+id/cardInputContainer"
         android:layout_width="0dp"
@@ -421,16 +421,19 @@
         android:layout_marginStart="@dimen/chat_outer_pad_h"
         android:layout_marginEnd="@dimen/chat_outer_pad_h"
         android:layout_marginBottom="86dp"
-        app:lgPlainBackground="@drawable/bg_cc_composer"
-        app:lgPlainElevation="2dp"
-        app:lgCornerRadius="24dp"
-        app:lgBlur="10"
-        app:lgDistortionScale="-220"
-        app:lgGreenOffset="28"
-        app:lgBlueOffset="40"
-        app:lgRefraction="14"
-        app:lgBezel="18"
-        app:lgVeil="0.10"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        app:lgLocked="true"
+        app:lgCornerRadius="28dp"
+        app:lgRefreshFps="90"
+        app:lgBlur="3.5"
+        app:lgDistortionScale="-260"
+        app:lgRedOffset="-20"
+        app:lgGreenOffset="32"
+        app:lgBlueOffset="68"
+        app:lgRefraction="36"
+        app:lgBezel="28"
+        app:lgVeil="0.025"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">

@@ -216,12 +216,10 @@ class CreationStageView(context: Context) : View(context) {
             } else if (isLive) {
                 fill.color = color
                 if (failed) {
-                    canvas.drawCircle(cx, cy, 3.4f * d, fill)
+                    canvas.drawCircle(cx, cy, 3.2f * d, fill)
                 } else {
-                    val outer = 4.9f * d * (0.90f + 0.14f * sin(phase * 2f * PI.toFloat()))
-                    val inner = outer * CarbonMotionMath.starInnerRatio(phase, 0.26f, 0.42f)
-                    buildMiniStar(cx, cy, outer, inner, phase * 90f)
-                    canvas.drawPath(starPath, fill)
+                    val coreR = 3.2f * d + 0.8f * d * sin(phase * 2f * PI.toFloat())
+                    canvas.drawCircle(cx, cy, coreR, fill)
                 }
             }
 

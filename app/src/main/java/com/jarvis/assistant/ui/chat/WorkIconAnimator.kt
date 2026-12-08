@@ -77,94 +77,16 @@ object WorkIconAnimator {
             if (!GlassMotion.animationsOn(iconView)) return
 
             ensureDetachCleanup(iconView, frameView)
-            val d = iconView.resources.displayMetrics.density
-            val anim: Animator = when (type) {
-                WorkActionType.FILE_CREATE -> AnimatorSet().apply {
-                    playTogether(
-                        ObjectAnimator.ofPropertyValuesHolder(
-                            iconView,
-                            PropertyValuesHolder.ofFloat(View.SCALE_X, 0.86f, 1.12f),
-                            PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.86f, 1.12f),
-                            PropertyValuesHolder.ofFloat(View.ALPHA, 0.72f, 1f)
-                        ).apply {
-                            duration = 680L
-                            repeatMode = ValueAnimator.REVERSE
-                            repeatCount = ValueAnimator.INFINITE
-                            interpolator = AccelerateDecelerateInterpolator()
-                        },
-                        ObjectAnimator.ofFloat(iconView, View.TRANSLATION_Y, 1f * d, -1.2f * d).apply {
-                            duration = 680L
-                            repeatMode = ValueAnimator.REVERSE
-                            repeatCount = ValueAnimator.INFINITE
-                            interpolator = AccelerateDecelerateInterpolator()
-                        }
-                    )
-                }
-                WorkActionType.FILE_EDIT -> AnimatorSet().apply {
-                    playTogether(
-                        ObjectAnimator.ofFloat(iconView, View.ROTATION, -11f, 11f).apply {
-                            duration = 460L
-                            repeatMode = ValueAnimator.REVERSE
-                            repeatCount = ValueAnimator.INFINITE
-                            interpolator = AccelerateDecelerateInterpolator()
-                        },
-                        ObjectAnimator.ofPropertyValuesHolder(
-                            iconView,
-                            PropertyValuesHolder.ofFloat(View.SCALE_X, 0.92f, 1.08f),
-                            PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.92f, 1.08f)
-                        ).apply {
-                            duration = 460L
-                            repeatMode = ValueAnimator.REVERSE
-                            repeatCount = ValueAnimator.INFINITE
-                            interpolator = AccelerateDecelerateInterpolator()
-                        }
-                    )
-                }
-                WorkActionType.TERMINAL -> ObjectAnimator.ofPropertyValuesHolder(
-                    iconView,
-                    PropertyValuesHolder.ofFloat(View.ALPHA, 0.42f, 1f),
-                    PropertyValuesHolder.ofFloat(View.SCALE_X, 0.92f, 1.08f),
-                    PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.92f, 1.08f)
-                ).apply {
-                    duration = 480L
-                    repeatMode = ValueAnimator.REVERSE
-                    repeatCount = ValueAnimator.INFINITE
-                    interpolator = AccelerateDecelerateInterpolator()
-                }
-                WorkActionType.WEB_SEARCH -> ObjectAnimator.ofFloat(iconView, View.ROTATION, 0f, 360f).apply {
-                    duration = 1600L
-                    interpolator = LinearInterpolator()
-                    repeatCount = ValueAnimator.INFINITE
-                }
-                WorkActionType.FILE_READ -> ObjectAnimator.ofPropertyValuesHolder(
-                    iconView,
-                    PropertyValuesHolder.ofFloat(View.TRANSLATION_X, -2.2f * d, 2.2f * d),
-                    PropertyValuesHolder.ofFloat(View.ALPHA, 0.72f, 1f)
-                ).apply {
-                    duration = 600L
-                    repeatMode = ValueAnimator.REVERSE
-                    repeatCount = ValueAnimator.INFINITE
-                    interpolator = AccelerateDecelerateInterpolator()
-                }
-                WorkActionType.CODE_SYNTHESIS -> AnimatorSet().apply {
-                    playTogether(
-                        ObjectAnimator.ofFloat(iconView, View.ROTATION, 0f, 360f).apply {
-                            duration = 2800L
-                            interpolator = LinearInterpolator()
-                            repeatCount = ValueAnimator.INFINITE
-                        },
-                        ObjectAnimator.ofPropertyValuesHolder(
-                            iconView,
-                            PropertyValuesHolder.ofFloat(View.SCALE_X, 0.88f, 1.12f),
-                            PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.88f, 1.12f)
-                        ).apply {
-                            duration = 720L
-                            repeatMode = ValueAnimator.REVERSE
-                            repeatCount = ValueAnimator.INFINITE
-                            interpolator = AccelerateDecelerateInterpolator()
-                        }
-                    )
-                }
+            val anim: Animator = ObjectAnimator.ofPropertyValuesHolder(
+                iconView,
+                PropertyValuesHolder.ofFloat(View.ALPHA, 0.70f, 1f),
+                PropertyValuesHolder.ofFloat(View.SCALE_X, 0.96f, 1.03f),
+                PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.96f, 1.03f)
+            ).apply {
+                duration = 920L
+                repeatMode = ValueAnimator.REVERSE
+                repeatCount = ValueAnimator.INFINITE
+                interpolator = AccelerateDecelerateInterpolator()
             }
             iconView.setTag(TAG_ANIM, anim)
             anim.start()
@@ -172,11 +94,9 @@ object WorkIconAnimator {
             frameView?.let { f ->
                 val pulse = ObjectAnimator.ofPropertyValuesHolder(
                     f,
-                    PropertyValuesHolder.ofFloat(View.ALPHA, 0.72f, 1f),
-                    PropertyValuesHolder.ofFloat(View.SCALE_X, 0.96f, 1.07f),
-                    PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.96f, 1.07f)
+                    PropertyValuesHolder.ofFloat(View.ALPHA, 0.80f, 1f)
                 ).apply {
-                    duration = 760L
+                    duration = 920L
                     repeatMode = ValueAnimator.REVERSE
                     repeatCount = ValueAnimator.INFINITE
                     interpolator = AccelerateDecelerateInterpolator()
@@ -196,23 +116,14 @@ object WorkIconAnimator {
             iconView.setTag(TAG_STATE, stateKey)
 
             if (wasWriting && GlassMotion.animationsOn(iconView) && iconView.isAttachedToWindow) {
-                iconView.scaleX = 0.45f
-                iconView.scaleY = 0.45f
+                iconView.scaleX = 0.82f
+                iconView.scaleY = 0.82f
                 iconView.alpha = 0f
                 iconView.animate().withLayer()
                     .scaleX(1f).scaleY(1f).alpha(1f)
-                    .setDuration(300L)
-                    .setInterpolator(OvershootInterpolator(2.1f))
+                    .setDuration(220L)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f))
                     .start()
-                frameView?.let { f ->
-                    f.scaleX = 0.88f
-                    f.scaleY = 0.88f
-                    f.animate().withLayer()
-                        .scaleX(1f).scaleY(1f)
-                        .setDuration(320L)
-                        .setInterpolator(OvershootInterpolator(1.7f))
-                        .start()
-                }
             }
         }
     }
