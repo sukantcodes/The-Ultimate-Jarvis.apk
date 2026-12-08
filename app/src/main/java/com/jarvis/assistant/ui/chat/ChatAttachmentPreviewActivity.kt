@@ -847,7 +847,12 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
                     override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                         val url = request?.url ?: return null
                         if (url.scheme == "data") return null
-                        val part = url.path.orEmpty().removePrefix("/media/")
+                        val path = url.path.orEmpty()
+                        if (url.host == "appassets.jarvis.local" && path == "/assets/three.min.js") {
+                            val stream = runCatching { assets.open("three.min.js") }.getOrNull()
+                            if (stream != null) return WebResourceResponse("application/javascript", "utf-8", stream)
+                        }
+                        val part = path.removePrefix("/media/")
                         val entry = if (url.host == "appassets.jarvis.local" && part.startsWith("ppt/media/")) media.getEntry(part) else null
                         // The deck is self-contained, so every other request is refused.
                         return if (entry == null) WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), "".byteInputStream())

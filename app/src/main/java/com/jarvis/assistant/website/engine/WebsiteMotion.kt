@@ -65,7 +65,7 @@ class WebsiteMotionRegistry(
                 compareByDescending<WebsiteMotionRecipe> { scoreRecipe(it, spec, family) }
                     .thenBy { it.id }
             )
-        val offset = if (compatible.isEmpty()) 0 else seed.absoluteIndex() % compatible.size
+        val offset = if (compatible.isEmpty()) 0 else ((seed and Long.MAX_VALUE).toInt() % compatible.size)
         return compatible.drop(offset).plus(compatible.take(offset)).take(limit.coerceAtLeast(1))
     }
 

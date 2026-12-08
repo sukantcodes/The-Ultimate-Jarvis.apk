@@ -5,13 +5,16 @@ import org.w3c.dom.Element
 /** One animation effect on one shape (or on some paragraphs of it). */
 internal class Effect(
     val shape: String, val kind: String, val preset: Int, val subtype: Int, val start: Long, val duration: Long,
-    val firstParagraph: Int?, val lastParagraph: Int?, val path: String?, val scale: Double?, val rotate: Double?
+    val firstParagraph: Int?, val lastParagraph: Int?, val path: String?, val scale: Double?, val rotate: Double?,
+    val loop: Boolean = false, val autoReverse: Boolean = false
 ) {
     fun json(): String = "{\"s\":\"${safe(shape)}\",\"c\":\"$kind\",\"p\":$preset,\"t\":$subtype,\"d\":$start,\"u\":$duration" +
         (firstParagraph?.let { ",\"a\":$it,\"b\":${lastParagraph ?: it}" } ?: "") +
         (path?.let { ",\"path\":\"${safe(it)}\"" } ?: "") +
         (scale?.let { ",\"scale\":${fmt(it)}" } ?: "") +
-        (rotate?.let { ",\"rot\":${fmt(it)}" } ?: "") + "}"
+        (rotate?.let { ",\"rot\":${fmt(it)}" } ?: "") +
+        (if (loop) ",\"loop\":true" else "") +
+        (if (autoReverse) ",\"rev\":true" else "") + "}"
 
     private fun safe(v: String) = v.filter { it.isLetterOrDigit() || it in " .-,_" }
 }
@@ -22,18 +25,31 @@ internal class Step(val auto: Boolean, val effects: List<Effect>) {
 }
 
 internal class Transition(val type: String, val direction: String, val duration: Long, val advanceAfter: Long?) {
-    fun json(): String = "{\"type\":\"${type.filter { it.isLetterOrDigit() }}\",\"dir\":\"${direction.filter { it.isLetterOrDigit() }}\",\"dur\":$duration" +
+    fun json(): String = "{\"type\":\"${type.filter { it.isLetterOrDigit() || it == '_' }}\",\"dir\":\"${direction.filter { it.isLetterOrDigit() }}\",\"dur\":$duration" +
         (advanceAfter?.let { ",\"adv\":$it" } ?: "") + "}"
 }
 
 internal object PptxTiming {
     fun transition(slide: Element): Transition? {
-        // Newer effects sit inside mc:AlternateContent, so look anywhere below the slide.
+        // Prefer p14/p15/p159 inside mc:Choice when present so modern transitions play instead of flat fallbacks.
         val t = slide.child("transition") ?: slide.first("transition") ?: return null
         val effect = t.kids().firstOrNull { it.tag != "sndAc" && it.tag != "extLst" }
-        val duration = t.num("dur") ?: when (t.at("spd")) { "slow" -> 1000L; "med" -> 700L; else -> 500L }
-        val direction = effect?.at("dir") ?: effect?.at("orient") ?: ""
-        return Transition(effect?.tag ?: "cut", direction, duration.coerceIn(100, 5000), t.num("advTm"))
+        val duration = t.num("dur") ?: when (t.at("spd")) { "slow" -> 950L; "med" -> 700L; else -> 500L }
+        val rawTag = effect?.tag ?: "cut"
+        val resolvedType = when (rawTag) {
+            "prstTrans" -> effect?.at("prst") ?: "fade"
+            "prism" -> if (effect?.at("isInverted") == "1") "box" else "cube"
+            "pull" -> "uncover"
+            else -> rawTag
+        }
+        val direction = effect?.at("dir")
+            ?: effect?.at("orient")
+            ?: when {
+                effect?.at("invX") == "1" -> "r"
+                effect?.at("invY") == "1" -> "d"
+                else -> ""
+            }
+        return Transition(resolvedType, direction, duration.coerceIn(100, 5000), t.num("advTm"))
     }
 
     fun steps(slide: Element): List<Step> {
@@ -62,14 +78,17 @@ internal object PptxTiming {
         val target = cTn.first("spTgt") ?: return null
         val kind = cTn.at("presetClass") ?: if (cTn.first("animMotion") != null) "path" else "entr"
         val range = target.first("pRg")
-        val duration = cTn.deep("cTn").mapNotNull { it.num("dur") }.filter { it > 1 }.maxOrNull() ?: 500L
+        val childCtns = cTn.deep("cTn")
+        val duration = childCtns.mapNotNull { it.num("dur") }.filter { it > 1 }.maxOrNull() ?: 500L
+        val loop = childCtns.any { it.at("repeatCount") == "indefinite" } || cTn.at("repeatCount") == "indefinite"
+        val autoRev = childCtns.any { it.at("autoRev") == "1" } || cTn.at("autoRev") == "1"
         val scale = cTn.first("animScale")?.let { s -> (s.child("by") ?: s.child("to"))?.num("x")?.let { it / 100000.0 } }
         val rotate = cTn.first("animRot")?.num("by")?.let { it / 60000.0 }
         return Effect(
             target.at("spid").orEmpty(), kind, cTn.num("presetID")?.toInt() ?: 10, cTn.num("presetSubtype")?.toInt() ?: 0,
             start.coerceIn(0, 60_000), duration.coerceIn(1, 20_000),
             range?.num("st")?.toInt(), range?.num("end")?.toInt(),
-            cTn.first("animMotion")?.at("path"), scale, rotate
+            cTn.first("animMotion")?.at("path"), scale, rotate, loop, autoRev
         )
     }
 }

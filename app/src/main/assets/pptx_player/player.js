@@ -3,8 +3,10 @@
   var $ = function (id) { return document.getElementById(id); };
   var stage = $('stage'), viewport = $('viewport'), grid = $('grid');
   var slides = Array.prototype.slice.call(stage.querySelectorAll('.slide'));
-  var current = -1, step = 0, running = [], timers = [], playing = true, scale = 1, busy = false;
+  var current = -1, step = 0, running = [], loopRunning = [], timers = [], playing = true, scale = 1, busy = false;
   var DEFAULT_ADVANCE_GAP_MS = 5000;
+  var reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  var active3d = null;
 
   /* Shrinks text that overflows its box, as PowerPoint's autofit does; phone fonts are wider than Office fonts. */
   function fit(root) {
@@ -35,9 +37,23 @@
 
   function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
 
+  function teardown3d() {
+    if (!active3d) return;
+    try {
+      if (active3d.raf) cancelAnimationFrame(active3d.raf);
+      active3d.renders.forEach(function (item) {
+        try { item.renderer.dispose(); } catch (e) {}
+        if (item.canvas && item.canvas.parentNode) item.canvas.parentNode.removeChild(item.canvas);
+      });
+    } catch (e) {}
+    active3d = null;
+  }
+
   function stop() {
     timers.forEach(clearTimeout); timers = [];
     running.forEach(function (a) { a.cancel(); }); running = [];
+    loopRunning.forEach(function (a) { a.cancel(); }); loopRunning = [];
+    teardown3d();
   }
 
   function targets(slide, fx) {
@@ -52,30 +68,37 @@
 
   /* Keyframes from the hidden state to the resting state of an entrance effect. */
   function entrance(fx, node) {
+    if (reducedMotion) return [{ opacity: 0 }, { opacity: 1 }];
     var box = (node.closest('.el') || node), x = box.offsetLeft, y = box.offsetTop, w = box.offsetWidth, h = box.offsetHeight;
-    var t = fx.t, from;
+    var t = fx.t;
     function move(dx, dy) { return 'translate(' + dx + 'px,' + dy + 'px)'; }
     switch (fx.p) {
       case 1: return [{ opacity: 0 }, { opacity: 1 }];
       case 2: case 7:
-        from = move((t & 8) ? -(x + w) : (t & 2) ? DECK.w - x : 0, (t & 1) ? -(y + h) : (t & 4) || !t ? DECK.h - y : 0);
-        return [{ transform: from }, { transform: 'none' }];
+        return [{ transform: move((t & 8) ? -(x + w) : (t & 2) ? DECK.w - x : 0, (t & 1) ? -(y + h) : (t & 4) || !t ? DECK.h - y : 0) }, { transform: 'none' }];
       case 12: return [{ opacity: 0, transform: move((t & 8) ? -w / 3 : (t & 2) ? w / 3 : 0, (t & 1) ? -h / 3 : (t & 4) ? h / 3 : 0) }, { opacity: 1, transform: 'none' }];
       case 42: return [{ opacity: 0, transform: move(0, DECK.h * 0.08) }, { opacity: 1, transform: 'none' }];
       case 47: return [{ opacity: 0, transform: move(0, -DECK.h * 0.08) }, { opacity: 1, transform: 'none' }];
       case 22: case 18: case 5: case 9:
-        from = (t & 8) ? 'inset(0 100% 0 0)' : (t & 2) ? 'inset(0 0 0 100%)' : (t & 1) ? 'inset(0 0 100% 0)' : 'inset(100% 0 0 0)';
+        var from = (t & 8) ? 'inset(0 100% 0 0)' : (t & 2) ? 'inset(0 0 0 100%)' : (t & 1) ? 'inset(0 0 100% 0)' : 'inset(100% 0 0 0)';
         return [{ clipPath: from }, { clipPath: 'inset(0 0 0 0)', offset: 0.999 }, { clipPath: 'none' }];
       case 16: case 14: case 3: return [{ clipPath: 'inset(0 50% 0 50%)' }, { clipPath: 'inset(0 0 0 0)' }];
       case 4: case 6: case 8: case 13: case 20: case 21:
         return [{ clipPath: 'circle(0% at 50% 50%)' }, { clipPath: 'circle(75% at 50% 50%)' }];
-      case 23: case 53: return [{ opacity: 0, transform: 'scale(0.2)' }, { opacity: 1, transform: 'scale(1)' }];
+      case 23:
+        return [{ opacity: 0, transform: 'perspective(900px) translateZ(-220px) scale(0.75)' }, { opacity: 1, transform: 'none' }];
+      case 28:
+        return [{ opacity: 0, transform: 'perspective(900px) rotateY(88deg) scale(0.92)' }, { opacity: 1, transform: 'none' }];
+      case 37:
+        return [{ opacity: 0, transform: 'perspective(900px) scale(0.72) rotate(-14deg)' }, { opacity: 1, transform: 'none' }];
+      case 53:
+        return [{ opacity: 0, transform: 'scale(0.62) rotate(-180deg)' }, { opacity: 1, transform: 'none' }];
+      case 56: case 15: case 19: case 25:
+        return [{ opacity: 0, transform: 'perspective(900px) rotateX(-86deg) scale(0.92)' }, { opacity: 1, transform: 'none' }];
       case 26: return [{ opacity: 0, transform: move(0, -h), offset: 0 }, { opacity: 1, transform: move(0, 0), offset: 0.4 },
         { transform: move(0, -h * 0.25), offset: 0.6 }, { transform: move(0, 0), offset: 0.8 }, { transform: move(0, -h * 0.08), offset: 0.9 }, { opacity: 1, transform: 'none', offset: 1 }];
       case 31: case 49: case 45: return [{ opacity: 0, transform: 'scale(0.3) rotate(-90deg)' }, { opacity: 1, transform: 'none' }];
       case 17: return [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }];
-      case 56: case 15: case 19: case 25: return [{ opacity: 0, transform: 'perspective(900px) rotateY(90deg)' }, { opacity: 1, transform: 'none' }];
-      case 37: return [{ opacity: 0, transform: move(0, h) }, { opacity: 1, transform: move(0, -h * 0.08), offset: 0.8 }, { opacity: 1, transform: 'none' }];
       default: return [{ opacity: 0 }, { opacity: 1 }];
     }
   }
@@ -99,13 +122,16 @@
   }
 
   function play(slide, fx, instant) {
+    if (fx.loop && reducedMotion) return;
     targets(slide, fx).forEach(function (node) {
       var frames, hold = 'both';
-      if (fx.c === 'path' && fx.path) frames = motion(fx.path);
+      if (fx.c === 'path' && fx.path) frames = reducedMotion ? [{ opacity: 0.85 }, { opacity: 1 }] : motion(fx.path);
       else if (fx.c === 'emph') {
-        if (fx.scale) frames = [{ transform: 'scale(1)' }, { transform: 'scale(' + fx.scale + ')' }];
-        else if (fx.rot) frames = [{ transform: 'rotate(0deg)' }, { transform: 'rotate(' + fx.rot + 'deg)' }];
-        else { frames = [{ transform: 'scale(1)' }, { transform: 'scale(1.08)', opacity: 0.75 }, { transform: 'scale(1)' }]; hold = 'none'; }
+        if (reducedMotion) return;
+        if (fx.path) frames = motion(fx.path);
+        else if (fx.scale) frames = [{ transform: 'scale(1)' }, { transform: 'scale(' + fx.scale + ')' }];
+        else if (fx.rot) frames = [{ transform: 'rotate(0deg)' }, { transform: 'rotate(' + (fx.loop ? 360 : fx.rot) + 'deg)' }];
+        else { frames = [{ transform: 'scale(1)' }, { transform: 'scale(1.06)', opacity: 0.84 }, { transform: 'scale(1)' }]; hold = 'none'; }
       } else {
         frames = entrance(fx, node);
         if (fx.c === 'exit') frames = frames.slice().reverse().map(function (f) { var c = {}; for (var k in f) if (k !== 'offset') c[k] = f[k]; return c; });
@@ -114,11 +140,123 @@
       function reveal() { if (fx.c === 'entr') node.classList.remove('hide'); }
       var duration = instant || (fx.c === 'entr' && fx.p === 1) ? 1 : Math.max(fx.u, 1);
       var delay = instant ? 0 : fx.d;
-      var animation = node.animate(frames, { duration: duration, delay: delay, fill: hold === 'none' ? 'backwards' : 'both', easing: 'cubic-bezier(.25,.8,.35,1)' });
-      running.push(animation);
+      var animOpts = {
+        duration: duration,
+        delay: delay,
+        fill: hold === 'none' ? 'backwards' : 'both',
+        easing: fx.loop ? 'ease-in-out' : 'cubic-bezier(.25,.8,.35,1)',
+        iterations: fx.loop && !instant ? Infinity : 1,
+        direction: fx.rev ? 'alternate' : 'normal'
+      };
+      var animation = node.animate(frames, animOpts);
+      if (fx.loop) loopRunning.push(animation); else running.push(animation);
       if (fx.c === 'entr') { if (delay) later(reveal, delay); else reveal(); }
       if (fx.c === 'exit') animation.onfinish = function () { node.classList.add('hide'); animation.cancel(); };
     });
+  }
+
+  /* Mounts live Three.js WebGL 3D procedural sculpture for [data-j3d] containers on visible slide only. */
+  function mountThreeForSlide(slide) {
+    teardown3d();
+    if (typeof window.THREE !== 'object' || !window.THREE) return;
+    var T = window.THREE;
+    var holders = slide.querySelectorAll('.el[data-j3d]');
+    if (!holders.length) return;
+    var primaryHex = slide.getAttribute('data-primary') || '#1D4ED8';
+    var accentHex = slide.getAttribute('data-accent') || '#38BDF8';
+    var renders = [];
+
+    // Limit active WebGL renderer to primary holder per slide to stay silky-smooth on mid-range phones
+    var holder = holders[0];
+    try {
+      var cw = Math.max(holder.offsetWidth || 220, 120), ch = Math.max(holder.offsetHeight || 220, 120);
+      var renderer = new T.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      renderer.setSize(cw, ch, false);
+      var canvas = renderer.domElement;
+      canvas.className = 'j3d-canvas';
+      holder.appendChild(canvas);
+
+      var scene = new T.Scene();
+      var cam = new T.PerspectiveCamera(40, cw / ch, 0.1, 100);
+      cam.position.set(0, 0.25, 4.4);
+      scene.add(new T.AmbientLight(0xffffff, 0.72));
+      var key = new T.DirectionalLight(0xffffff, 1.25); key.position.set(3, 4, 5); scene.add(key);
+      var rim = new T.PointLight(accentHex, 1.1, 16); rim.position.set(-3, -2, 3); scene.add(rim);
+
+      var root = new T.Group();
+      var matPrimary = new T.MeshStandardMaterial({ color: primaryHex, metalness: 0.48, roughness: 0.28 });
+      var matAccent = new T.MeshStandardMaterial({ color: accentHex, metalness: 0.62, roughness: 0.22 });
+      var kind = holder.getAttribute('data-j3d') || 'cubes';
+
+      if (kind === 'globe') {
+        root.add(new T.Mesh(new T.SphereGeometry(1.12, 24, 18), matPrimary));
+        var wire = new T.Mesh(new T.SphereGeometry(1.14, 14, 10), new T.MeshBasicMaterial({ color: accentHex, wireframe: true, transparent: true, opacity: 0.55 }));
+        root.add(wire);
+        var ring = new T.Mesh(new T.TorusGeometry(1.52, 0.05, 12, 48), matAccent);
+        ring.rotation.x = 1.2; ring.rotation.y = 0.35; root.add(ring);
+      } else if (kind === 'rings') {
+        var r1 = new T.Mesh(new T.TorusGeometry(1.15, 0.14, 16, 48), matPrimary); r1.rotation.x = 0.8; root.add(r1);
+        var r2 = new T.Mesh(new T.TorusGeometry(0.84, 0.11, 14, 42), matAccent); r2.rotation.y = 0.9; root.add(r2);
+        root.add(new T.Mesh(new T.SphereGeometry(0.36, 18, 14), matAccent));
+      } else if (kind === 'spheres' || kind === 'topic_eco') {
+        var s1 = new T.Mesh(new T.SphereGeometry(0.86, 24, 18), matPrimary); s1.position.set(-0.32, 0.12, 0); root.add(s1);
+        var s2 = new T.Mesh(new T.SphereGeometry(0.54, 20, 16), matAccent); s2.position.set(0.64, -0.25, 0.45); root.add(s2);
+        var s3 = new T.Mesh(new T.SphereGeometry(0.32, 16, 12), matAccent); s3.position.set(-0.55, -0.68, 0.35); root.add(s3);
+      } else if (kind === 'ribbons') {
+        root.add(new T.Mesh(new T.TorusKnotGeometry(0.92, 0.24, 96, 16), matAccent));
+      } else if (kind === 'particles') {
+        var cnt = 140, pos = new Float32Array(cnt * 3);
+        for (var i = 0; i < cnt; i++) {
+          var theta = i * 2.39996, rad = 0.45 + 1.15 * Math.sqrt((i + 1) / cnt);
+          pos[i * 3] = Math.cos(theta) * rad; pos[i * 3 + 1] = ((i % 9) - 4) * 0.22; pos[i * 3 + 2] = Math.sin(theta) * rad;
+        }
+        var geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(pos, 3));
+        root.add(new T.Points(geo, new T.PointsMaterial({ color: accentHex, size: 0.14 })));
+        root.add(new T.Mesh(new T.IcosahedronGeometry(0.55, 0), matPrimary));
+      } else if (kind === 'podiums' || kind === 'topic_finance') {
+        var bars = [[0.55, 0.85, -0.75, -0.4], [0.55, 1.55, 0, -0.05], [0.55, 1.15, 0.75, -0.25]];
+        bars.forEach(function (b, idx) {
+          var m = new T.Mesh(new T.BoxGeometry(b[0], b[1], b[0]), idx === 1 ? matAccent : matPrimary);
+          m.position.set(b[2], b[3], 0); root.add(m);
+        });
+      } else {
+        // cubes / topic_tech / topic_heritage
+        var c1 = new T.Mesh(new T.BoxGeometry(0.95, 0.95, 0.95), matPrimary); c1.rotation.set(0.4, 0.5, 0); root.add(c1);
+        var c2 = new T.Mesh(new T.BoxGeometry(0.62, 0.62, 0.62), matAccent); c2.position.set(0.75, -0.45, 0.35); c2.rotation.set(0.3, 0.8, 0.2); root.add(c2);
+        var c3 = new T.Mesh(new T.OctahedronGeometry(0.45, 0), matAccent); c3.position.set(-0.72, 0.55, 0.25); root.add(c3);
+      }
+      scene.add(root);
+      renders.push({ renderer: renderer, canvas: canvas, scene: scene, cam: cam, root: root });
+
+      // Fade subtle SVG/PNG layer under WebGL slightly once Three.js successfully mounts
+      holder.querySelectorAll('.paint, .crop').forEach(function (n) { n.style.opacity = '0.18'; });
+    } catch (e) {
+      teardown3d();
+      return;
+    }
+
+    var startMs = performance.now();
+    active3d = {
+      renders: renders,
+      raf: 0
+    };
+    function tick(now) {
+      if (!active3d) return;
+      var t = (now - startMs) * 0.001;
+      renders.forEach(function (r) {
+        if (!reducedMotion) {
+          r.root.rotation.y = t * 0.55;
+          r.root.rotation.x = Math.sin(t * 0.6) * 0.16;
+          r.root.position.y = Math.sin(t * 1.1) * 0.08;
+        } else {
+          r.root.rotation.y = 0.55; r.root.rotation.x = 0.18;
+        }
+        r.renderer.render(r.scene, r.cam);
+      });
+      if (!reducedMotion) active3d.raf = requestAnimationFrame(tick);
+    }
+    tick(performance.now());
   }
 
   /* Hides everything that has an entrance effect still to come. */
@@ -134,7 +272,9 @@
     });
   }
 
-  function length(s) { return s.fx.reduce(function (m, f) { return Math.max(m, f.d + f.u); }, 0); }
+  function length(s) {
+    return s.fx.reduce(function (m, f) { return f.loop ? m : Math.max(m, f.d + f.u); }, 0);
+  }
 
   function runStep(instant) {
     var data = DECK.slides[current];
@@ -160,37 +300,80 @@
   }
 
   function transition(incoming, outgoing, tr) {
-    var type = tr.type, d = tr.dir, options = { duration: tr.dur, easing: 'ease-in-out', fill: 'both' };
+    var type = (tr.type || 'fade').toLowerCase(), d = (tr.dir || 'l').toLowerCase();
+    var dur = reducedMotion ? 220 : tr.dur;
+    var options = { duration: dur, easing: 'cubic-bezier(.22,.8,.28,1)', fill: 'both' };
     var dx = d === 'r' ? -1 : (d === 'u' || d === 'd') ? 0 : 1, dy = d === 'd' ? -1 : d === 'u' ? 1 : 0;
     function at(x, y) { return 'translate(' + (x * DECK.w) + 'px,' + (y * DECK.h) + 'px)'; }
-    function anim(node, frames) { var a = node.animate(frames, options); running.push(a); return a; }
+    function anim(node, frames, opts) { var a = node.animate(frames, opts || options); running.push(a); return a; }
     var main;
+
     if (type === 'cut') return 0;
-    if (type === 'push' || type === 'pan' || type === 'conveyor') {
-      anim(outgoing, [{ transform: 'none' }, { transform: at(-dx, -dy) }]);
-      main = anim(incoming, [{ transform: at(dx, dy) }, { transform: 'none' }]);
+    if (reducedMotion || type === 'fade' || type === 'morph' || type === 'prestige' || type === 'flash') {
+      if (type === 'morph' && !reducedMotion) {
+        anim(outgoing, [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.03)' }]);
+        main = anim(incoming, [{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }]);
+      } else {
+        main = anim(incoming, [{ opacity: 0 }, { opacity: 1 }]);
+      }
+    } else if (type === 'push' || type === 'pan' || type === 'conveyor') {
+      var tilt = type === 'conveyor' ? ' perspective(1200px) rotateY(' + (-18 * dx) + 'deg) scale(0.92)' : '';
+      anim(outgoing, [{ transform: 'none' }, { transform: at(-dx, -dy) + tilt }]);
+      main = anim(incoming, [{ transform: at(dx, dy) + tilt }, { transform: 'none' }]);
     } else if (type === 'cover') {
       main = anim(incoming, [{ transform: at(dx, dy) }, { transform: 'none' }]);
     } else if (type === 'pull' || type === 'uncover') {
       outgoing.style.zIndex = 2;
       main = anim(outgoing, [{ transform: 'none' }, { transform: at(-dx, -dy) }]);
-    } else if (type === 'wipe' || type === 'reveal' || type === 'strips') {
-      var from = d === 'r' ? 'inset(0 100% 0 0)' : d === 'u' ? 'inset(100% 0 0 0)' : d === 'd' ? 'inset(0 0 100% 0)' : 'inset(0 0 0 100%)';
-      main = anim(incoming, [{ clipPath: from }, { clipPath: 'inset(0 0 0 0)' }]);
-    } else if (type === 'split' || type === 'doors' || type === 'window' || type === 'blinds' || type === 'comb') {
-      main = anim(incoming, [{ clipPath: d === 'vert' ? 'inset(0 50% 0 50%)' : 'inset(50% 0 50% 0)' }, { clipPath: 'inset(0 0 0 0)' }]);
-    } else if (type === 'circle' || type === 'diamond' || type === 'plus' || type === 'wheel' || type === 'ripple') {
-      main = anim(incoming, [{ clipPath: 'circle(0% at 50% 50%)' }, { clipPath: 'circle(75% at 50% 50%)' }]);
+    } else if (type === 'cube' || type === 'prism' || type === 'box') {
+      var sign = dx !== 0 ? dx : (dy !== 0 ? dy : 1);
+      var axis = (d === 'u' || d === 'd') ? 'rotateX' : 'rotateY';
+      var outDeg = axis === 'rotateY' ? (-88 * sign) : (88 * sign);
+      var inDeg = axis === 'rotateY' ? (88 * sign) : (-88 * sign);
+      var originOut = axis === 'rotateY' ? (sign > 0 ? '0% 50%' : '100% 50%') : (sign > 0 ? '50% 0%' : '50% 100%');
+      var originIn = axis === 'rotateY' ? (sign > 0 ? '100% 50%' : '0% 50%') : (sign > 0 ? '50% 100%' : '50% 0%');
+      outgoing.style.transformOrigin = originOut; incoming.style.transformOrigin = originIn;
+      anim(outgoing, [{ opacity: 1, transform: 'perspective(1600px) ' + axis + '(0deg)' }, { opacity: 0.2, transform: 'perspective(1600px) ' + axis + '(' + outDeg + 'deg)' }]);
+      main = anim(incoming, [{ opacity: 0.25, transform: 'perspective(1600px) ' + axis + '(' + inDeg + 'deg)' }, { opacity: 1, transform: 'none' }]);
+    } else if (type === 'flip' || type === 'fallover') {
+      anim(outgoing, [{ opacity: 1, transform: 'perspective(1400px) rotateY(0deg)' }, { opacity: 0, transform: 'perspective(1400px) rotateY(' + (-90 * (dx || 1)) + 'deg)' }]);
+      main = anim(incoming, [{ opacity: 0, transform: 'perspective(1400px) rotateY(' + (90 * (dx || 1)) + 'deg)' }, { opacity: 1, transform: 'none' }]);
+    } else if (type === 'switch' || type === 'ferris' || type === 'orbit' || type === 'gallery') {
+      var deg = type === 'gallery' ? 28 : 42;
+      anim(outgoing, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'perspective(1400px) translateX(' + (-dx * DECK.w * 0.45) + 'px) translateZ(-260px) rotateY(' + (dx * deg) + 'deg)' }]);
+      main = anim(incoming, [{ opacity: 0, transform: 'perspective(1400px) translateX(' + (dx * DECK.w * 0.45) + 'px) translateZ(-260px) rotateY(' + (-dx * deg) + 'deg)' }, { opacity: 1, transform: 'none' }]);
+    } else if (type === 'doors' || type === 'window' || type === 'curtains' || type === 'drape' || type === 'split') {
+      var vert = d === 'vert' || type === 'curtains' || type === 'doors';
+      anim(outgoing, [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(0.92)' }]);
+      main = anim(incoming, [{ clipPath: vert ? 'inset(0 50% 0 50%)' : 'inset(50% 0 50% 0)', transform: 'perspective(1400px) scale(0.96)' }, { clipPath: 'inset(0 0 0 0)', transform: 'none' }]);
+    } else if (type === 'vortex' || type === 'honeycomb' || type === 'glitter' || type === 'fracture' || type === 'crush' || type === 'shred') {
+      anim(outgoing, [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.06) rotate(4deg)' }]);
+      main = anim(incoming, [{ opacity: 0, transform: 'perspective(1400px) scale(0.84) rotate(-8deg)', clipPath: 'circle(10% at 50% 50%)' }, { opacity: 1, transform: 'none', clipPath: 'circle(85% at 50% 50%)' }]);
+    } else if (type === 'pagecurlsingle' || type === 'pagecurldouble' || type === 'peeloff' || type === 'origami' || type === 'airplane') {
+      var tiltA = (type === 'origami' || type === 'airplane') ? 'perspective(1400px) rotateY(' + (-34 * (dx || 1)) + 'deg) rotateX(12deg) translate(' + (dx * DECK.w * 0.3) + 'px,-40px)' : 'perspective(1400px) rotateY(' + (-16 * (dx || 1)) + 'deg)';
+      anim(outgoing, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: tiltA }]);
+      main = anim(incoming, [{ clipPath: 'inset(0 100% 0 0)', opacity: 0.4, transform: 'perspective(1400px) rotateY(18deg)' }, { clipPath: 'inset(0 0 0 0)', opacity: 1, transform: 'none' }]);
+    } else if (type === 'circle' || type === 'diamond' || type === 'plus' || type === 'wheel' || type === 'wheelreverse' || type === 'ripple') {
+      main = anim(incoming, [{ clipPath: 'circle(0% at 50% 50%)' }, { clipPath: 'circle(80% at 50% 50%)' }]);
     } else if (type === 'zoom' || type === 'newsflash' || type === 'warp' || type === 'flythrough') {
-      main = anim(incoming, [{ opacity: 0, transform: 'scale(0.35)' }, { opacity: 1, transform: 'none' }]);
-    } else if (type === 'flip' || type === 'prism' || type === 'switch' || type === 'gallery') {
-      main = anim(incoming, [{ opacity: 0, transform: 'rotateY(' + (dx < 0 ? -80 : 80) + 'deg)' }, { opacity: 1, transform: 'none' }]);
-      anim(outgoing, [{ opacity: 1 }, { opacity: 0 }]);
+      anim(outgoing, [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.22)' }]);
+      main = anim(incoming, [{ opacity: 0, transform: 'scale(0.55)' }, { opacity: 1, transform: 'none' }]);
+    } else if (type === 'wipe' || type === 'reveal' || type === 'strips' || type === 'wind') {
+      var wf = d === 'r' ? 'inset(0 100% 0 0)' : d === 'u' ? 'inset(100% 0 0 0)' : d === 'd' ? 'inset(0 0 100% 0)' : 'inset(0 0 0 100%)';
+      main = anim(incoming, [{ clipPath: wf }, { clipPath: 'inset(0 0 0 0)' }]);
     } else {
       main = anim(incoming, [{ opacity: 0 }, { opacity: 1 }]);
     }
-    main.onfinish = function () { outgoing.classList.remove('on'); outgoing.style.zIndex = ''; running.forEach(function (a) { a.cancel(); }); running = []; };
-    return tr.dur;
+
+    main.onfinish = function () {
+      outgoing.classList.remove('on');
+      outgoing.style.zIndex = '';
+      outgoing.style.transformOrigin = '';
+      incoming.style.transformOrigin = '';
+      running.forEach(function (a) { a.cancel(); });
+      running = [];
+    };
+    return dur;
   }
 
   /* forward: play the transition and animations; otherwise show the finished slide. */
@@ -198,11 +381,12 @@
     if (index < 0 || index >= slides.length) return;
     stop();
     var previous = current >= 0 ? slides[current] : null;
-    slides.forEach(function (s) { s.classList.remove('on'); s.style.zIndex = ''; });
+    slides.forEach(function (s) { s.classList.remove('on'); s.style.zIndex = ''; s.style.transformOrigin = ''; });
     current = index; step = 0; busy = false;
     var slide = slides[index], data = DECK.slides[index], wait = 0;
     slide.classList.add('on');
     stage.appendChild(slide);
+    mountThreeForSlide(slide);
     prepare(slide, data);
     if (forward) {
       var tr = data.tr || { type: ['fade', 'push', 'wipe', 'cover', 'flip'][index % 5], dir: 'l', dur: 650, adv: DEFAULT_ADVANCE_GAP_MS };
@@ -218,6 +402,7 @@
     stop(); busy = false;
     var data = DECK.slides[current];
     slides[current].classList.add('on');
+    mountThreeForSlide(slides[current]);
     prepare(slides[current], data);
     step = 0;
     while (step < data.steps.length) runStep(true);
@@ -242,6 +427,13 @@
     $('play').textContent = on ? 'Pause' : 'Play';
   }
 
+  function updateMotionBtn() {
+    var btn = $('motion');
+    if (!btn) return;
+    btn.textContent = reducedMotion ? 'Reduced' : '3D Motion';
+    btn.setAttribute('aria-pressed', reducedMotion ? 'true' : 'false');
+  }
+
   function sizeGrid() {
     var width = Math.min(grid.clientWidth - 16, 900), s = width / DECK.w;
     grid.querySelectorAll('.thumb').forEach(function (t) {
@@ -254,7 +446,7 @@
     stop(); setPlaying(false);
     grid.hidden = !open; viewport.hidden = open;
     $('all').textContent = open ? 'Slideshow' : 'All slides';
-    ['prev', 'next', 'play'].forEach(function (id) { $(id).style.visibility = open ? 'hidden' : ''; });
+    ['prev', 'next', 'play', 'motion'].forEach(function (id) { if ($(id)) $(id).style.visibility = open ? 'hidden' : ''; });
     if (!open) { resize(); show(current, false); return; }
     if (!grid.firstChild) {
       slides.slice().sort(function (a, b) { return a.getAttribute('data-i') - b.getAttribute('data-i'); }).forEach(function (s, i) {
@@ -289,6 +481,13 @@
     setPlaying(true);
     show(current === slides.length - 1 ? 0 : current, true);
   };
+  if ($('motion')) {
+    $('motion').onclick = function () {
+      reducedMotion = !reducedMotion;
+      updateMotionBtn();
+      show(current, false);
+    };
+  }
   $('all').onclick = function () { openGrid(grid.hidden); };
   $('rotate').onclick = function () { location.href = 'https://appassets.jarvis.local/__rotate'; };
   window.addEventListener('resize', resize);
@@ -322,6 +521,7 @@
   function start() {
     if (started) return; started = true;
     ensureChoreography();
+    updateMotionBtn();
     slides.forEach(function (s) { try { s.classList.add('on'); fit(s); } catch (e) {} s.classList.remove('on'); });
     resize();
     setPlaying(true);

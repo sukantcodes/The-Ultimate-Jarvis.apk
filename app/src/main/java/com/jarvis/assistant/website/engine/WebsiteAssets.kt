@@ -155,7 +155,7 @@ object SeededWebsiteAssets {
         WebsiteAsset(id, WebsiteAssetType.PHOTO, title, tags + "image", "remote-photo", "Unsplash License", "Photo loaded from Unsplash Source; verify final image attribution before commercial export", source, source, false, setOf("html", "image", "responsive"))
 
     private fun background(id: String, title: String, tags: Set<String>): WebsiteAsset =
-        WebsiteAsset(id, WebsiteAssetType.BACKGROUND, title, tags + "background", "css-generated", "Original generated CSS", "local://jarvis/generated-backgrounds/$id", null, true, setOf("html", "css", "reduced-motion"))
+        WebsiteAsset(id, WebsiteAssetType.BACKGROUND, title, tags + "background", "css-generated", "Original generated CSS", "Generated CSS pattern by Jarvis", "local://jarvis/generated-backgrounds/$id", null, true, setOf("html", "css", "reduced-motion"))
 
     private fun runtime(id: String, title: String, source: String, format: String, tags: Set<String>): WebsiteAsset =
         WebsiteAsset(id, WebsiteAssetType.SCRIPT_RUNTIME, title, tags + "runtime", format, "Upstream package license applies", "$title from public package registry; pin and mirror in production builds", source, null, false, setOf("html", "javascript", "fallback-required"))

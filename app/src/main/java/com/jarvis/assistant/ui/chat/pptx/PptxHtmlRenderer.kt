@@ -80,14 +80,16 @@ object PptxHtmlRenderer {
             require(count > 0) { "This presentation has no readable slides." }
             val w = fmt(px(width))
             val h = fmt(px(height))
+            val threeTag = if (script.isNotBlank()) "<script src=\"https://appassets.jarvis.local/assets/three.min.js\"></script>" else ""
             val html = "<!doctype html><html><head><meta charset=\"utf-8\">" +
                 "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no\">" +
                 "<style>:root{--bg:${colors.background};--fg:${colors.text};--accent:${colors.accent};--on:${colors.onAccent};--w:${w}px;--h:${h}px}\n$style</style></head>" +
                 "<body><main id=\"viewport\"><div id=\"stage\">$slides</div></main><section id=\"grid\" hidden></section>" +
                 "<nav><div id=\"progress\"><i></i></div><div class=\"row\">" +
                 "<button id=\"prev\" aria-label=\"Previous\">&#9664;</button><button id=\"play\">Play</button><span id=\"label\"></span>" +
+                "<button id=\"motion\" aria-label=\"Toggle reduced motion\">3D Motion</button>" +
                 "<button id=\"all\">All slides</button><button id=\"rotate\" aria-label=\"Rotate screen\">&#10530;</button><button id=\"next\" aria-label=\"Next\">&#9654;</button></div></nav>" +
-                "<script>var DECK={w:$w,h:$h,slides:[${data.joinToString(",")}]};</script><script>$script</script></body></html>"
+                "<script>var DECK={w:$w,h:$h,slides:[${data.joinToString(",")}]};</script>$threeTag<script>$script</script></body></html>"
             return Deck(html, count)
         }
 
@@ -116,7 +118,9 @@ object PptxHtmlRenderer {
                     break
                 }
             }
-            val out = StringBuilder("<div class=\"slide\" data-i=\"${number - 1}\" style=\"$background\">")
+            val accentHex = theme.schemeHex("accent2")
+            val primaryHex = theme.schemeHex("accent1")
+            val out = StringBuilder("<div class=\"slide\" data-i=\"${number - 1}\" data-accent=\"#$accentHex\" data-primary=\"#$primaryHex\" style=\"$background\">")
             val showMaster = slide.root.at("showMasterSp") != "0"
             if (showMaster && layout?.root?.at("showMasterSp") != "0") master?.let { tree(out, it, scene, inherited = true) }
             if (showMaster) layout?.let { tree(out, it, scene, inherited = true) }
@@ -180,9 +184,16 @@ object PptxHtmlRenderer {
         }
 
         private fun open(out: StringBuilder, node: Element, f: Frame, inherited: Boolean, extra: String = "") {
-            val id = if (inherited) "" else " data-id=\"${escape(identity(node)?.at("id").orEmpty())}\""
+            val cNvPr = identity(node)
+            val id = if (inherited) "" else " data-id=\"${escape(cNvPr?.at("id").orEmpty())}\""
+            val rawName = cNvPr?.at("name").orEmpty()
+            val j3dTag = when {
+                rawName.startsWith("JarvisGLB:") -> " data-j3d=\"${escape(rawName.removePrefix("JarvisGLB:"))}\""
+                rawName.startsWith("Jarvis3D:") && rawName.endsWith(":0") -> " data-j3d=\"${escape(rawName.removePrefix("Jarvis3D:").substringBefore(':'))}\""
+                else -> ""
+            }
             val rotate = if (f.rotation != 0.0) "transform:rotate(${fmt(f.rotation)}deg);" else ""
-            out.append("<div class=\"el\"$id style=\"left:${fmt(px(f.x))}px;top:${fmt(px(f.y))}px;width:${fmt(px(f.w))}px;height:${fmt(px(f.h))}px;$rotate$extra\"><div class=\"fx\">")
+            out.append("<div class=\"el\"$id$j3dTag style=\"left:${fmt(px(f.x))}px;top:${fmt(px(f.y))}px;width:${fmt(px(f.w))}px;height:${fmt(px(f.h))}px;$rotate$extra\"><div class=\"fx\">")
         }
 
         private fun close(out: StringBuilder) {

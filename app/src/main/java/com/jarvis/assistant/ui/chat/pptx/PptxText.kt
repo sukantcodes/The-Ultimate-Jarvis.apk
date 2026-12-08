@@ -68,8 +68,10 @@ internal object PptxText {
         if (index > 0) spacing("spcBef")?.let { style.append("margin-top:$it;") }
         spacing("spcAft")?.let { style.append("margin-bottom:$it;") }
         val line = chain.firstNotNullOfOrNull { it.child("lnSpc") }
+        val hasIndic = textRuns.any { tr -> tr.child("t")?.textContent.orEmpty().any { it in '\u0900'..'\u09FF' } }
+        val baseLineRatio = if (hasIndic) 1.36 else 1.2
         val lineHeight = line?.child("spcPts")?.num("val")?.let { fmt(it / 100.0 * PT) + "px" }
-            ?: fmt(1.2 * ((line?.child("spcPct")?.num("val") ?: 100000L) / 100000.0))
+            ?: fmt(baseLineRatio * ((line?.child("spcPct")?.num("val") ?: 100000L) / 100000.0))
         style.append("line-height:$lineHeight;")
 
         val content = StringBuilder()
@@ -131,13 +133,22 @@ internal object PptxText {
         attr("spc")?.toLongOrNull()?.let { style.append("letter-spacing:${fmt(it / 100.0 * PT)}px;") }
         if (attr("cap") == "all") style.append("text-transform:uppercase;")
         val face = props.firstNotNullOfOrNull { it.child("latin")?.at("typeface") }
+        val csFace = props.firstNotNullOfOrNull { it.child("cs")?.at("typeface") }?.takeIf { it.isNotBlank() }
+        val hasBengali = text.any { it in '\u0980'..'\u09FF' }
+        val hasDevanagari = text.any { it in '\u0900'..'\u097F' }
         val family = when {
             face == null -> if (ctx.major) ctx.theme.majorFont else ctx.theme.minorFont
             face.startsWith("+mj") -> ctx.theme.majorFont
             face.startsWith("+mn") -> ctx.theme.minorFont
             else -> face
         }
-        style.append("font-family:").append(fontStack(family)).append(';')
+        val indicFallback = when {
+            hasBengali -> "'Noto Sans Bengali','MiSansBengaliVF',"
+            hasDevanagari -> "'Noto Sans Devanagari','MiSansDevanagariVF',"
+            csFace != null -> "'${csFace.filter { it.isLetterOrDigit() || it == ' ' || it == '-' }}',"
+            else -> ""
+        }
+        style.append("font-family:").append(indicFallback).append(fontStack(family)).append(';')
         props.firstNotNullOfOrNull { it.child("highlight") }?.let { h -> ctx.theme.color(h)?.let { style.append("background:${it.css()};") } }
         return "<span style=\"$style\">${escape(text)}</span>"
     }

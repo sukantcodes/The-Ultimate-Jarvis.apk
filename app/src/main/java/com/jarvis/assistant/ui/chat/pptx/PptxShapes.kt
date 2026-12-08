@@ -47,6 +47,8 @@ internal object PptxShapes {
             "star10", "star12", "star16", "star24", "star32" -> regular(16, .78)
             "plus", "mathPlus" -> poly(a to 0.0, w - a to 0.0, w - a to a, w to a, w to h - a, w - a to h - a, w - a to h, a to h, a to h - a, 0.0 to h - a, 0.0 to a, a to a)
             "donut" -> ellipse(w / 2, h / 2, w / 2, h / 2) + ellipse(w / 2, h / 2, maxOf(w / 2 - a, 0.0), maxOf(h / 2 - a, 0.0))
+            "wave" -> "M0 ${fmt(h * .55)}C${fmt(w * .25)} ${fmt(-h * .1)} ${fmt(w * .45)} ${fmt(h * 1.1)} ${fmt(w * .72)} ${fmt(h * .35)}C${fmt(w * .88)} ${fmt(h * .02)} ${fmt(w * .96)} ${fmt(h * .2)} ${fmt(w)} ${fmt(h * .45)}L${fmt(w)} ${fmt(h * .85)}C${fmt(w * .76)} ${fmt(h * 1.1)} ${fmt(w * .45)} ${fmt(h * .1)} ${fmt(w * .18)} ${fmt(h * .82)}L0 ${fmt(h * .9)}Z"
+            "teardrop" -> "M${fmt(w * .5)} 0C${fmt(w * .85)} ${fmt(h * .35)} ${fmt(w)} ${fmt(h * .65)} ${fmt(w * .5)} ${fmt(h)}C0 ${fmt(h * .65)} ${fmt(w * .15)} ${fmt(h * .35)} ${fmt(w * .5)} 0Z"
             "wedgeRectCallout" -> poly(0.0 to 0.0, w to 0.0, w to h, w * .42 to h, w * .29 to h * 1.12, w * .17 to h, 0.0 to h)
             "snip1Rect" -> poly(0.0 to 0.0, w - a to 0.0, w to a, w to h, 0.0 to h)
             "round2SameRect", "round1Rect" -> { val r = s * .167; "M0 ${fmt(h)}L0 ${fmt(r)}Q0 0 ${fmt(r)} 0L${fmt(w - r)} 0Q${fmt(w)} 0 ${fmt(w)} ${fmt(r)}L${fmt(w)} ${fmt(h)}Z" }

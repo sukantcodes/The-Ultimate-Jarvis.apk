@@ -45,4 +45,38 @@ class PptxHtmlRendererTest {
         assertTrue(html.contains("\"auto\":true"))
         assertTrue(html.contains("\"c\":\"entr\",\"p\":42"))
     }
+
+    @Test fun renders3dTransitionsLoopsObjectsAndIndicStacks() {
+        val parts = SlideDesigner.pptx(
+            "design: iso_monolith\n3d: globe\nmotion: vortex\nशांतिनिकेतन Overview\nClean WebGL 3D\n---\nArchitecture\n[3D cubes]\nস্বাগতম বাংলা\n---\nThank You\nDone"
+        )
+        val file = folder.newFile("full3d.pptx")
+        ZipOutputStream(file.outputStream()).use { zip ->
+            for ((name, xml) in parts.parts) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(xml.toByteArray())
+                zip.closeEntry()
+            }
+            for ((name, bytes) in parts.media) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+        val html = PptxHtmlRenderer.render(
+            file,
+            PptxViewerColors("#111", "#fff", "#38bdf8", "#000"),
+            "/*player*/",
+            ""
+        ) { it }.html
+
+        assertTrue(html.contains("three.min.js"))
+        assertTrue(html.contains("id=\"motion\""))
+        assertTrue(html.contains("\"type\":\"vortex\""))
+        assertTrue(html.contains("data-j3d=\"globe\""))
+        assertTrue(html.contains("data-j3d=\"cubes\""))
+        assertTrue(html.contains("\"loop\":true"))
+        assertTrue(html.contains("Noto Sans Devanagari"))
+        assertTrue(html.contains("Noto Sans Bengali"))
+    }
 }
