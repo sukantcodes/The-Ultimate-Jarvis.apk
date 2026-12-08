@@ -114,11 +114,13 @@ Start the preview once, then answer in a few lines naming the files. Do not past
 
     private val slides = Regex("(?i)\\b(pptx?|power ?point|presentation|slides?|slide ?show|pitch deck)\\b|পাওয়ারপয়েন্ট|প্রেজেন্টেশন|प्रेजेंटेशन|पावरपॉइंट")
 
-    /** The whole slide format with one worked example, the same way as [PDF_DESIGN]. */
+    /** The whole slide format with one worked example, concise for any model size. */
     const val SLIDE_DESIGN = """
-PREMIUM SLIDES: the app draws every design, layout, animation and page number. You only write the text below, so never write HTML, XML or a script.
-Shape (copy it, replace every word with the real subject, drop any slide you have no real content for):
-design: executive
+PREMIUM SLIDES: the app draws every design, colour palette, 3D visual, transition and animation. You only write the text below; never write HTML, XML or scripts, and never invent figures.
+Shape (copy it, replace every word with real facts for the subject):
+design: auto
+motion: cinematic
+palette: auto
 Main Title
 One-line subtitle
 Presented by ...
@@ -130,6 +132,7 @@ Agenda
 First Part
 [SECTION]
 One line saying what this part answers
+[3D globe]
 ---
 A Clear Claim As The Title
 Short point with one **key term**
@@ -141,8 +144,8 @@ Notes: What the speaker says here, in full sentences.
 ---
 How It Developed
 [TIMELINE]
-1901 | What happened
-1921 | What happened
+Year | What happened
+Year | What happened
 ---
 Two Choices Compared
 [COMPARE]
@@ -152,18 +155,19 @@ Point
 Point
 ---
 The Details
-| Item | Cost | Why |
+| Item | Role | Why |
 |---|---|---|
 | ... | ... | ... |
 ---
 Thank You
 Questions are welcome
 
-OTHER LAYOUTS: 'value | label' (2-4 lines) = big number cards; [CHART name] + 'label: number' = bar chart, only with real or clearly labelled sample figures;
-[STEPS] = numbered process; [QUOTE] + '> words' + who said it; [FULL] + one picture = full-screen photo; 2-4 pictures on a slide = photo gallery.
-DESIGNS: heritage, academic, elegant (framed); executive, vibrant (title band); modern, corporate (side bar); royal, noir (dark and gold); magazine, minimal (editorial);
-aurora, blueprint (geometric); nature, voyage (full photo cover); coral (colour block). Pick by subject or by what the user asks.
-STORY: 8-12 slides unless asked otherwise; one idea per slide; mix at least four layouts; at most 6 bullets of under 12 words; detail goes in Notes. Write in the user's language."""
+OPTIONS (keep them simple — unknown values fall back cleanly):
+- design: 'auto' (picks by topic and avoids repeating recent decks), or a style/family such as luxury, glass, neon, editorial, isometric, aurora, swiss, retro, nature, tech, academic, indian heritage, noir, modern, royal, blueprint, voyage, coral.
+- motion: calm, cinematic, dynamic, minimal, or no animation.
+- palette: optional colours such as 'blue and gold' or 'teal and obsidian' (auto-contrasted).
+- tags: [AGENDA] [SECTION] [TIMELINE] [COMPARE] [STEPS] [QUOTE] [FULL] [CHART name] (only real/labelled numbers) [3D globe|cubes|rings|spheres|ribbons|particles|podiums] [CLOSING].
+- story: 8-12 slides unless asked otherwise; mix 4+ layouts; <=6 short bullets (<12 words) per slide; detail goes in Notes. Write in the user's language."""
 
     /** The extra instructions for [request], or an empty string when it is not a creation request. */
     fun forRequest(request: String): String {

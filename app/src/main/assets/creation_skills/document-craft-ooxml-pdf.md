@@ -27,8 +27,9 @@ attribution: Synthesized from Anthropic document skills (Apache-2.0) and appauto
 - Add conditional formatting rules and real `xl/charts/chart1.xml` drawings when financial/metric trends are requested.
 
 ## 4. Presentations (PPTX)
-- Use `create_presentation` (or `create_document` with a `.pptx` path) and write only the slide text; the app does the design. Start with `design: <name>` (same 16 names as PDF), separate slides with `---`, first line of each slide is its title.
-- Layouts: `value | label` number cards, `year | event` timeline, markdown table, `> takeaway`, pictures `![caption](image: words)`, tags `[AGENDA] [SECTION] [COMPARE] [CHART name] [STEPS] [QUOTE] [FULL]`, `Notes:` for speaker notes. Never invent figures.
+- Use `create_presentation` (or `create_document` with a `.pptx` path) and write ONLY the real slide text; the app chooses/rotates layout architecture, palette, 3D visuals, transitions, and staggered animations.
+- Optional top lines: `design: auto` (or family/style like `luxury`, `glass`, `neon`, `editorial`, `isometric`, `aurora`, `swiss`, `retro`, `nature`, `tech`, `academic`, `indian heritage`), `motion: calm|cinematic|dynamic|minimal|no animation`, `palette: blue and gold` (unknown values fall back safely). Separate slides with `---`; first line of each slide is its title.
+- Layouts: `value | label` number cards, `year | event` timeline, markdown table, `> quote/takeaway`, pictures `![caption](image: words)`, tags `[AGENDA] [SECTION] [COMPARE] [CHART name] [STEPS] [QUOTE] [FULL] [3D globe|cubes|rings|spheres|ribbons|particles|podiums]`, `Notes:` for speaker notes. Never invent figures or filler text.
 - The rules below apply only when hand-building a deck some other way.
 - Design widescreen `16:9` (`12192000 x 6858000` EMU) slides using cohesive color theme (`a:clrScheme`), title/section/two-column/metric-grid/chart-table visual variety (never repeat identical dense bullet dumps on every slide), speaker notes (`ppt/notesSlides/`), clean shapes, and capped text density (max 5 concise bullets per card, <=15 words each).
 - After creating any binary document, validate ZIP integrity, XML well-formedness, and round-trip text extraction before reporting completion.

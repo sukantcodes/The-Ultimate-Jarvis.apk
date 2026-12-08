@@ -87,4 +87,43 @@ class PresentationStudioTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun offlineDeckNeverInventsMetricsAndUsesSuppliedNotes() {
+        val dir = Files.createTempDirectory("pres-studio-truth-test").toFile()
+        try {
+            val engine = PresentationAiEngine(File(dir, "drafts"))
+            val deck = runBlocking { engine.generateDeck("Series A Pitch Deck for Autonomous Edge AI", slideCount = 7) }
+            val dump = buildString {
+                deck.slides.forEach { s ->
+                    appendLine(s.title)
+                    appendLine(s.subtitle)
+                    appendLine(s.speakerNotes)
+                    s.elements.forEach { el ->
+                        appendLine(el.text)
+                        appendLine(el.metricValue)
+                        appendLine(el.metricDelta)
+                        el.bullets.forEach { appendLine(it) }
+                        el.table?.rows?.flatten()?.forEach { appendLine(it) }
+                    }
+                }
+            }
+            val forbidden = listOf("$42.8M", "99.4%", "42%", "540 ops/s", "120 Hz", "+Verified", "48ms", "3.9x", "100k Active")
+            forbidden.forEach { fake ->
+                assertFalse("Deterministic offline deck must not invent '$fake'", dump.contains(fake))
+            }
+
+            val withNotes = runBlocking {
+                engine.generateDeck("Solar Survey\n- South-facing roof confirmed\nPanels: 12\nInverters: 2", slideCount = 5)
+            }
+            val bullets = withNotes.slides.flatMap { it.elements }.flatMap { it.bullets }
+            assertTrue("Expected user bullet in deck", bullets.any { it.contains("South-facing roof confirmed") })
+            val chartEl = withNotes.slides.flatMap { it.elements }.firstOrNull { it.chart != null }
+            assertNotNull("Expected user chart from supplied numeric pairs", chartEl)
+            val vals = chartEl!!.chart!!.series.first().values
+            assertEquals(listOf(12.0, 2.0), vals)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

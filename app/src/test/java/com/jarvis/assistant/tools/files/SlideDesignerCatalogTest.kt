@@ -157,4 +157,42 @@ class SlideDesignerCatalogTest {
         val secondAuto = SlideDesigner.deck("design: auto\nQuantum Computing Basics\nIntro\n---\nQubits\nSuperposition").design.id
         assertNotEquals("Consecutive auto decks should vary design", firstAuto, secondAuto)
     }
+
+    @Test
+    fun unknownHeadersFallBackSafelyAndCraftGuideStaysCompact() {
+        val gen = DocumentGenerator(DocumentExtractor())
+        val bytes = gen.create(
+            "fallback.pptx",
+            """
+            design: nonexistent_style_xyz
+            motion: hyper_turbo_invalid
+            palette: ultraviolet_nonsense
+            Cover Title
+            Real subtitle
+            ---
+            Key Overview
+            - Grounded observation
+            ---
+            Thank You
+            Questions welcome
+            """.trimIndent()
+        ).bytes
+        assertTrue("Expected valid fallback PPTX bytes", bytes.size > 1000)
+        val entries = HashMap<String, String>()
+        java.util.zip.ZipInputStream(bytes.inputStream()).use { z ->
+            var e = z.nextEntry
+            while (e != null) {
+                if (e.name.endsWith(".xml")) entries[e.name] = z.readBytes().toString(Charsets.UTF_8)
+                e = z.nextEntry
+            }
+        }
+        assertTrue(entries.containsKey("ppt/slides/slide1.xml"))
+        assertTrue(entries.containsKey("ppt/slides/slide2.xml"))
+        assertTrue(entries["ppt/slides/slide2.xml"]!!.contains("Grounded observation"))
+
+        val craft = com.jarvis.assistant.provider.CraftLibrary.SLIDE_DESIGN
+        assertTrue(craft.contains("design: auto"))
+        assertTrue(craft.contains("motion: cinematic"))
+        assertTrue("SLIDE_DESIGN must remain concise (got ${craft.length} chars)", craft.length < 2500)
+    }
 }

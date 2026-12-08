@@ -37,12 +37,14 @@ class PresentationTools(private val appContext: Context) {
     inner class CreatePresentationTool : Tool {
         override val spec = ToolSpec(
             name = "create_presentation",
-            description = "Make a designed, editable .pptx slide deck in one of 16 premium designs, with transitions, animations and speaker notes. YOU write every slide in 'content'; the app does the layout and never invents text or figures. Format: slides separated by a line '---'; the first line of each slide is its title; slide 1 is the cover (title, subtitle, presenter); at most 6 short bullets per slide; end with a 'Thank You' or 'Next Steps' slide. Layouts follow the content: 'value | label' lines = number cards, 'year | event' = timeline, '| table |' rows = table, '> text' = takeaway or quote, one picture = split, 2-4 pictures = gallery; tags on their own line: [AGENDA] (filled from the titles) [SECTION] [TIMELINE] [COMPARE] with two '## Side' headings, [CHART name] with 'label: number', [STEPS] [QUOTE] [FULL] (full-screen picture) [CLOSING]. 'Notes: ...' = speaker notes. Pictures: ![caption](image: search words) or ![caption](ai: description) on its own line.",
+            description = "Make a designed, editable .pptx slide deck across 140+ structures/palettes with 3D transitions, staggered animations, 3D visuals and speaker notes. YOU write only real slide text in 'content' (never invent figures or filler); the app handles design, colour, 3D and motion. Optional top lines: 'design: auto' (or family/style name, unknown falls back cleanly), 'motion: calm|cinematic|dynamic|minimal|no animation', 'palette: blue and gold'. Separate slides with '---'; first line of each slide is its title; slide 1 is the cover; at most 6 short bullets per slide; end with 'Thank You' or 'Next Steps'. Content layouts: 'value | label' = number cards, 'year | event' = timeline, '| table |' = table, '> text' = quote/takeaway, one picture = split, 2-4 pictures = gallery; tags on own line: [AGENDA] [SECTION] [TIMELINE] [COMPARE] with '## Side', [CHART name] with 'label: number', [STEPS] [QUOTE] [FULL] [3D globe|cubes|rings|spheres|ribbons|particles|podiums] [CLOSING]. 'Notes: ...' = speaker notes. Pictures: ![caption](image: words) or ![caption](ai: description).",
             params = listOf(
                 ToolParam("topic", required = true, description = "Short topic; used as the file name."),
                 ToolParam("content", required = true, description = "All slides, written out in full in the format above."),
-                ToolParam("design", description = "heritage, academic, elegant, executive, vibrant, modern, corporate, royal, noir, magazine, minimal, aurora, blueprint, nature, voyage or coral. Pick one that suits the topic."),
-                ToolParam("open_studio", type = "boolean", description = "Also open the Presentation Studio screen (default false; the studio starts its own template draft and does not edit this file).")
+                ToolParam("design", description = "'auto' (recommended — varies designs by topic and avoids repeating recent decks), a family/style (luxury, glass, neon, editorial, isometric, aurora, swiss, retro, nature, tech, academic, heritage), or any preset name."),
+                ToolParam("motion", description = "Optional motion mood: calm, cinematic, dynamic, minimal, or no animation."),
+                ToolParam("palette", description = "Optional colour harmony such as 'blue and gold' or 'teal and obsidian'."),
+                ToolParam("open_studio", type = "boolean", description = "Also open the Presentation Studio screen (default false; the studio uses your topic rather than editing this file).")
             ),
             risk = Risk.WRITE,
             group = "presentation"
@@ -56,8 +58,19 @@ class PresentationTools(private val appContext: Context) {
             if (content.split(Regex("(?m)^\\s*---+\\s*$")).count { it.isNotBlank() } < 2) {
                 return ToolResult.Error("Write the slides yourself in 'content': real text about the topic, slides separated by a line '---', the first line of each slide as its title. Then call create_presentation again.")
             }
+            val topHeaders = content.lineSequence().take(5).toList()
+            val palette = args.str("palette")
+            if (palette != null && topHeaders.none { it.trim().startsWith("palette:", ignoreCase = true) || it.trim().startsWith("colors:", ignoreCase = true) }) {
+                content = "palette: $palette\n$content"
+            }
+            val motion = args.str("motion")?.lowercase(Locale.ROOT)
+            if (motion != null && topHeaders.none { it.trim().startsWith("motion:", ignoreCase = true) || it.trim().startsWith("mood:", ignoreCase = true) }) {
+                content = "motion: $motion\n$content"
+            }
             val design = args.str("design")?.lowercase(Locale.ROOT)
-            if (design != null && !content.lineSequence().take(3).any { it.trim().startsWith("design:", ignoreCase = true) }) content = "design: $design\n$content"
+            if (design != null && topHeaders.none { it.trim().startsWith("design:", ignoreCase = true) }) {
+                content = "design: $design\n$content"
+            }
 
             val slug = topic.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), "_").trim('_').take(36).ifBlank { "jarvis_deck" }
             var name = "presentations/$slug.pptx"
@@ -93,7 +106,9 @@ class PresentationTools(private val appContext: Context) {
             val engine = aiEngine(ctx)
             val resolvedId = when {
                 !deckId.isNullOrBlank() -> deckId
-                !topic.isNullOrBlank() -> engine.generateDeck(topic).id
+                !topic.isNullOrBlank() -> engine.generateDeck(topic) { sys, usr ->
+                    PresentationAiEngine.defaultAiComplete(appContext, sys, usr)
+                }.id
                 else -> engine.listDrafts().firstOrNull()?.id
             }
             PresentationStudioActivity.launch(appContext, resolvedId, topic)

@@ -2,6 +2,17 @@ package com.jarvis.assistant.presentation
 
 import android.content.Context
 import com.google.gson.JsonParser
+import com.jarvis.assistant.JarvisApp
+import com.jarvis.assistant.provider.ChatClientFactory
+import com.jarvis.assistant.provider.ChatMessage
+import com.jarvis.assistant.provider.ChatRequest
+import com.jarvis.assistant.provider.ChatResolution
+import com.jarvis.assistant.provider.ChatRole
+import com.jarvis.assistant.provider.ProviderRuntime
+import com.jarvis.assistant.provider.Thinking
+import com.jarvis.assistant.provider.WorkCategory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 import java.util.UUID
@@ -83,15 +94,16 @@ You are JARVIS Presentation Studio Architect. Respond with ONLY valid compact JS
       "threeDModel": "NONE|GLASS_PRISM|ORBITAL_ATOM|DATA_HELIX|TERRAIN_WAVE|ARCHITECTURAL_CUBE|AI_NEURAL_SPHERE",
       "transition": "PORTAL_MORPH|FOLD_UNFOLD|GLASS_SHATTER_SWEEP|DEPTH_ORBIT|LIQUID_IRIS|KINETIC_WIPE|PARALLAX_GLIDE|STAGGER_CASCADE|WARP_DISSOLVE|ORIGAMI_PEEL|VORTEX_FLIP",
       "bullets": ["Point 1", "Point 2", "Point 3"],
-      "chart": {"title":"Chart Title","kind":"BAR|LINE|DONUT","categories":["Q1","Q2","Q3","Q4"],"values":[24,48,72,96]},
-      "table": {"headers":["Dimension","Baseline","Next-Gen"],"rows":[["Speed","1.2x","4.8x"],["Accuracy","88%","99.2%"]]},
+      "chart": null,
+      "table": {"headers":["Dimension","Core Focus","Key Evidence"],"rows":[["Scope","Core problem for the subject","Source observation"]]},
       "speakerNotes": "Detailed presenter speaking notes for this slide."
     }
   ]
 }
-Target $slideCount slides tailored to audience: $audience. Include real 3D visuals on hero/concept slides, at least one data chart, one comparison table, and speaker notes on every slide.
+Target $slideCount slides tailored to audience: $audience.
+CRITICAL INTEGRITY RULE: Ground every slide in accurate, domain-specific facts or the user's supplied notes. NEVER invent statistics, percentages, revenue, latencies, user counts, dates, or citations. Include a numeric "chart" object ONLY when real figures were provided in the prompt/notes or well-established factual data applies; otherwise keep "chart": null and use qualitative slides/tables. Include 3D visuals on key concept slides and speaker notes on every slide.
 """.trimIndent()
-        val raw = aiComplete(sys, "Create an executive presentation about: $topic")?.trim()
+        val raw = aiComplete(sys, "Create a factual, well-structured presentation from this input:\n$topic")?.trim()
             ?.removePrefix("```json")?.removePrefix("```")?.removeSuffix("```")?.trim() ?: return null
         val root = JsonParser.parseString(raw).asJsonObject
         val arr = root.getAsJsonArray("slides") ?: return null
@@ -138,8 +150,8 @@ Target $slideCount slides tailored to audience: $audience. Include real 3D visua
                     animation = AnimationSpec(ElementAnimationType.ORBIT_PULSE, delayMs = 240, durationMs = 700, order = 3)
                 )
             }
-            val cObj = o.getAsJsonObject("chart")
-            val tObj = o.getAsJsonObject("table")
+            val cObj = o.get("chart")?.takeIf { it.isJsonObject }?.asJsonObject
+            val tObj = o.get("table")?.takeIf { it.isJsonObject }?.asJsonObject
             if (cObj != null) {
                 val cats = cObj.getAsJsonArray("categories")?.mapNotNull { it.asString }.orEmpty()
                 val vals = cObj.getAsJsonArray("values")?.mapNotNull { runCatching { it.asDouble }.getOrNull() }.orEmpty()
@@ -205,51 +217,21 @@ Target $slideCount slides tailored to audience: $audience. Include real 3D visua
         preset: DeckPreset
     ): PresentationDeck {
         val id = "deck_${UUID.randomUUID().toString().take(8)}"
-        val shortTopic = topic.take(64)
+        val lines = topic.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val headline = lines.firstOrNull()?.take(64).orEmpty().ifBlank { "Presentation Draft" }
+        val userBullets = extractUserBullets(lines.drop(1))
+        val userChart = extractUserChart(lines, headline)
+        val userTable = extractUserTable(lines)
 
-        val templates: List<SlideSpec> = when (archetype) {
-            DeckArchetype.STARTUP_PITCH -> listOf(
-                heroSlide("slide_1", shortTopic, "Category-Defining Vision & 3D Architecture · $audience", ThreeDModelType.GLASS_PRISM, SlideTransition.PORTAL_MORPH, "Open with a bold hook highlighting why $shortTopic solves an urgent market bottleneck."),
-                splitSlide("slide_2", "The Friction & Market Opportunity", "Why legacy workflows break at scale", listOf("Manual operational drag cuts team velocity by 42%", "Fragmented toolchains create blind spots across data silos", "Customers demand real-time autonomy and zero-friction UX"), ThreeDModelType.ORBITAL_ATOM, SlideTransition.DEPTH_ORBIT, "Frame customer pain quantitatively before revealing the solution."),
-                chartSlide("slide_3", "Addressable Growth & Revenue Trajectory", "Projected ARR & adoption curves ($shortTopic)", SlideChartSpec("Projected Scale (\$ Millions)", ChartKind.BAR, listOf("Yr 1", "Yr 2", "Yr 3", "Yr 4"), listOf(ChartSeriesSpec("ARR (\$M)", listOf(1.8, 6.4, 18.5, 44.0)))), SlideTransition.GLASS_SHATTER_SWEEP, "Walk investors through conservative unit economics and expansion levers."),
-                metricsSlide("slide_4", "Validated Traction & Unit Economics", "Early performance metrics", listOf("99.4%" to "Retention Rate", "3.9x" to "LTV : CAC", "48ms" to "Median Latency"), SlideTransition.LIQUID_IRIS, "Highlight customer love and compounding capital efficiency."),
-                tableSlide("slide_5", "Competitive Differentiation Matrix", "Why $shortTopic wins cleanly", SlideTableSpec(listOf("Capability", shortTopic.take(18), "Legacy Incumbent"), listOf(listOf("3D Interactive Workflows", "Native Real-Time", "Static Uploads"), listOf("AI Reasoning Depth", "Context-Anchored", "Template Scripts"), listOf("Time to Deploy", "< 5 Minutes", "6 Weeks"))), SlideTransition.STAGGER_CASCADE, "Reinforce sustainable moat around native integration."),
-                timelineSlide("slide_6", "12-Month Execution Roadmap", "From Beta to Global Scale", listOf("Q1: Enterprise Design Partners & Core Telemetry", "Q2: Autonomous Workflow Store & Ecosystem API", "Q3: Multi-Region Cloud Edge & SOC-2 Type II", "Q4: 100k Active Organizations Milestone"), SlideTransition.PARALLAX_GLIDE, "Connect funding allocation directly to concrete milestones."),
-                closingSlide("slide_7", "Partner With Us", "Building the next frontier of $shortTopic", ThreeDModelType.AI_NEURAL_SPHERE, SlideTransition.WARP_DISSOLVE, "Invite final questions and propose concrete next follow-up steps.")
-            )
-            DeckArchetype.SCIENCE_TECHNICAL -> listOf(
-                heroSlide("slide_1", shortTopic, "Technical Seminar & Structural Visualization", ThreeDModelType.DATA_HELIX, SlideTransition.PORTAL_MORPH, "Introduce core thesis, scientific context, and scope of inquiry."),
-                splitSlide("slide_2", "Foundational Principles & Mechanism", "Physical & computational foundations", listOf("Governing variables operate across multi-scale boundary conditions", "Non-linear coupling drives emergent efficiency gains", "Empirical telemetry validates theoretical predictions"), ThreeDModelType.ORBITAL_ATOM, SlideTransition.DEPTH_ORBIT, "Explain the primary model intuitively using the 3D spatial orbital schematic."),
-                chartSlide("slide_3", "Experimental Response & Yield Curve", "Observed measurements across test sweeps", SlideChartSpec("Observed Efficiency (%)", ChartKind.LINE, listOf("Trial 1", "Trial 2", "Trial 3", "Trial 4", "Trial 5"), listOf(ChartSeriesSpec("Efficiency", listOf(58.0, 71.5, 83.0, 91.2, 95.8)))), SlideTransition.KINETIC_WIPE, "Point out inflection points between Trial 2 and Trial 4."),
-                tableSlide("slide_4", "Comparative Parameter Benchmark", "Baseline vs Optimized Configuration", SlideTableSpec(listOf("Parameter", "Standard Method", "Proposed System"), listOf(listOf("Throughput", "120 ops/s", "540 ops/s"), listOf("Error Variance", "± 4.8%", "± 0.4%"), listOf("Energy Budget", "68 W", "29 W"))), SlideTransition.ORIGAMI_PEEL, "Detail methodology used to isolate experimental variance."),
-                splitSlide("slide_5", "System Architecture & Reproducibility", "Open instrumentation & edge resilience", listOf("Deterministic verification pipeline catches drift early", "Hardware-accelerated rendering preserves real-time diagnostics", "Modular checkpoints allow independent lab validation"), ThreeDModelType.TERRAIN_WAVE, SlideTransition.FOLD_UNFOLD, "Discuss reproducibility protocols and dataset controls."),
-                closingSlide("slide_6", "Conclusions & Future Research", "Open questions & live discussion on $shortTopic", ThreeDModelType.AI_NEURAL_SPHERE, SlideTransition.VORTEX_FLIP, "Summarize takeaway theorems and open floor for peer questions.")
-            )
-            DeckArchetype.FINANCIAL_REVIEW -> listOf(
-                heroSlide("slide_1", shortTopic, "Quarterly Performance & Margin Analysis · $audience", ThreeDModelType.ARCHITECTURAL_CUBE, SlideTransition.GLASS_SHATTER_SWEEP, "Set concise executive tone framing revenue acceleration and discipline."),
-                metricsSlide("slide_2", "Headline Financial Snapshot", "Consolidated fiscal performance", listOf("$42.8M" to "+31% YoY Revenue", "74.2%" to "+340 bps Gross Margin", "$11.4M" to "Free Cash Flow"), SlideTransition.DEPTH_ORBIT, "Anchor leadership on topline growth paired with expanding operating leverage."),
-                chartSlide("slide_3", "Quarterly Revenue vs Operating Margin", "Four-quarter trajectory", SlideChartSpec("Revenue (\$M) by Quarter", ChartKind.BAR, listOf("Q1", "Q2", "Q3", "Q4"), listOf(ChartSeriesSpec("Revenue (\$M)", listOf(8.4, 9.8, 11.6, 13.0)))), SlideTransition.KINETIC_WIPE, "Emphasize accelerating net-new Enterprise contribution in Q3-Q4."),
-                tableSlide("slide_4", "Segment & Cost Structure Breakdown", "Audited allocation vs plan", SlideTableSpec(listOf("Division", "Actual", "YoY Delta"), listOf(listOf("Enterprise Cloud", "$26.2M", "+38%"), listOf("Platform Licensing", "$11.4M", "+24%"), listOf("R&D Investment", "$6.8M", "Optimal"))), SlideTransition.STAGGER_CASCADE, "Address R&D ROI and compute efficiency optimizations."),
-                timelineSlide("slide_5", "Next Quarter Priorities", "Capital allocation & strategic targets", listOf("Month 1: Lock top-10 Fortune renewals ahead of schedule", "Month 2: Expand EMEA self-serve funnel with lower CAC", "Month 3: Launch automated billing tier & audit readiness"), SlideTransition.PARALLAX_GLIDE, "Clarify accountability owners for Q1 targets."),
-                closingSlide("slide_6", "Executive Outlook", "Sustained compounding growth for $shortTopic", ThreeDModelType.GLASS_PRISM, SlideTransition.WARP_DISSOLVE, "Confirm guidance band and invite board questions.")
-            )
-            DeckArchetype.PRODUCT_LAUNCH -> listOf(
-                heroSlide("slide_1", shortTopic, "Introducing the Next-Generation Flagship", ThreeDModelType.GLASS_PRISM, SlideTransition.PORTAL_MORPH, "Reveal flagship vision with dramatic 3D product stage."),
-                splitSlide("slide_2", "Crafted Without Compromise", "Core engineering breakthroughs", listOf("Precision liquid-glass ergonomics running smoothly at 120Hz", "Unified edge + cloud intelligence with zero wasted taps", "Adaptive power & thermal governance under peak workloads"), ThreeDModelType.ARCHITECTURAL_CUBE, SlideTransition.DEPTH_ORBIT, "Highlight tactile responsiveness and design craftsmanship."),
-                chartSlide("slide_3", "Real-World Benchmark Leap", "Measured speed & efficiency gain", SlideChartSpec("Performance Index (Higher = Better)", ChartKind.BAR, listOf("Gen 1", "Gen 2", "Legacy", "Flagship"), listOf(ChartSeriesSpec("Score", listOf(100.0, 148.0, 165.0, 295.0)))), SlideTransition.GLASS_SHATTER_SWEEP, "Showcase real benchmark gains over previous generation."),
-                metricsSlide("slide_4", "Flagship Hardware Specs", "Engineered to perform everywhere", listOf("120 Hz" to "Pro Motion Glass", "2.4x" to "Neural Throughput", "28 hrs" to "Adaptive Endurance"), SlideTransition.LIQUID_IRIS, "Let headline specs sink in before live workflow demo."),
-                timelineSlide("slide_5", "Global Availability & Rollout", "From keynote to customers worldwide", listOf("Today: Developer Preview & Early Access Kit", "Week 2: OTA Studio Sync across Desktop & Mobile", "Week 4: General Commercial Release"), SlideTransition.ORIGAMI_PEEL, "Announce availability timeline clearly."),
-                closingSlide("slide_6", "Experience $shortTopic Today", "Live demonstration & hands-on showcase", ThreeDModelType.AI_NEURAL_SPHERE, SlideTransition.VORTEX_FLIP, "Transition directly into live interactive demo.")
-            )
-            DeckArchetype.EDUCATIONAL_INFOGRAPHIC -> listOf(
-                heroSlide("slide_1", shortTopic, "Visual Learning Deck & Interactive Breakdown", ThreeDModelType.AI_NEURAL_SPHERE, SlideTransition.PORTAL_MORPH, "Engage learners immediately with clear framing question."),
-                splitSlide("slide_2", "Core Concept Simplified", "How the system fits together", listOf("Input Signals flow through structured validation gates", "Core Engine transforms complexity into repeatable insight", "Feedback Loops continuously sharpen long-term mastery"), ThreeDModelType.DATA_HELIX, SlideTransition.DEPTH_ORBIT, "Connect abstract terms to an intuitive everyday analogy."),
-                timelineSlide("slide_3", "Step-by-Step Chronology", "How key milestones unfolded", listOf("Stage 1: Foundational Discovery & Prototypes", "Stage 2: Standardization & Modular Expansion", "Stage 3: Real-Time Autonomous Intelligence"), SlideTransition.PARALLAX_GLIDE, "Walk chronologically through how each stage unlocked the next."),
-                chartSlide("slide_4", "Distribution & Component Weights", "Relative impact across factors", SlideChartSpec("Contribution Share (%)", ChartKind.DONUT, listOf("Foundation", "Execution", "Verification", "Feedback"), listOf(ChartSeriesSpec("Weight %", listOf(30.0, 35.0, 20.0, 15.0)))), SlideTransition.LIQUID_IRIS, "Explain why verification and execution carry the highest weight."),
-                tableSlide("slide_5", "Quick Reference Comparison", "Essential distinctions at a glance", SlideTableSpec(listOf("Concept", "Primary Role", "Common Pitfall"), listOf(listOf("Design Spec", "Define clear scope", "Skipping constraints"), listOf("Verification", "Catch regression", "Assuming success"), listOf("Synthesis", "Deliver insight", "Information overload"))), SlideTransition.STAGGER_CASCADE, "Use this slide as a cheat-sheet summary."),
-                closingSlide("slide_6", "Key Takeaways & Practice Quiz", "Reflect, apply, and explore further", ThreeDModelType.ORBITAL_ATOM, SlideTransition.WARP_DISSOLVE, "Ask students 1 reflection question to cement recall.")
-            )
-        }
+        val templates: List<SlideSpec> = buildTopicScaffold(
+            headline = headline,
+            fullTopic = topic,
+            audience = audience,
+            archetype = archetype,
+            userBullets = userBullets,
+            userChart = userChart,
+            userTable = userTable
+        )
 
         val finalSlides = if (targetSlidesCountMatch(templates.size, slideCount)) {
             templates.take(slideCount)
@@ -258,20 +240,23 @@ Target $slideCount slides tailored to audience: $audience. Include real 3D visua
             var extraIdx = 1
             while (mutable.size < slideCount) {
                 val insertPos = (mutable.size - 1).coerceAtLeast(1)
+                val chunk = userBullets.drop((extraIdx - 1) * 3).take(3)
                 mutable.add(
                     insertPos,
                     splitSlide(
                         "slide_ext_${extraIdx++}",
-                        "Deep Dive: Pillar ${(insertPos)}",
-                        "Focused operational module for $shortTopic",
-                        listOf(
-                            "Modular execution layer decouples complexity safely",
-                            "Automated telemetry verifies outputs continuously",
-                            "Adaptive scaling optimizes resource allocation"
-                        ),
+                        "$headline — Section $insertPos",
+                        "Audience: $audience",
+                        chunk.ifEmpty {
+                            listOf(
+                                "State the concrete goal for this section of $headline",
+                                "Include observed evidence or source facts supplied by the author",
+                                "Capture decisions, owners, and open questions for $audience"
+                            )
+                        },
                         ThreeDModelType.entries[(insertPos % 5) + 1],
                         SlideTransition.entries[(insertPos % 10) + 1],
-                        "Expand with concrete domain examples for Pillar $insertPos."
+                        "Review key points and real evidence for section $insertPos of $headline."
                     )
                 )
             }
@@ -280,7 +265,7 @@ Target $slideCount slides tailored to audience: $audience. Include real 3D visua
 
         return PresentationDeck(
             id = id,
-            title = shortTopic,
+            title = headline,
             topic = topic,
             audience = audience,
             tone = archetype.name.lowercase(Locale.ROOT).replace('_', ' '),
@@ -288,6 +273,190 @@ Target $slideCount slides tailored to audience: $audience. Include real 3D visua
             slides = finalSlides
         )
     }
+
+    private fun extractUserBullets(lines: List<String>): List<String> =
+        lines.mapNotNull { l ->
+            when {
+                l.startsWith("|") -> null
+                Regex("^[A-Za-z0-9\\s/_()-]{2,28}:\\s*-?\\d+(\\.\\d+)?\\s*%?$").matches(l) -> null
+                l.startsWith("Source notes", ignoreCase = true) -> null
+                else -> l.removePrefix("-").removePrefix("*").removePrefix("•").trim().take(110)
+            }
+        }.filter { it.isNotBlank() }.distinct()
+
+    private fun extractUserChart(lines: List<String>, headline: String): SlideChartSpec? {
+        val pairs = ArrayList<Pair<String, Double>>()
+        for (l in lines) {
+            val m = Regex("^([A-Za-z0-9\\s/_()-]{2,28}):\\s*(-?\\d+(?:\\.\\d+)?)").find(l.removePrefix("-").trim())
+            if (m != null) {
+                val v = m.groupValues[2].toDoubleOrNull() ?: continue
+                pairs += m.groupValues[1].trim() to v
+            }
+        }
+        return if (pairs.size >= 2) {
+            SlideChartSpec(
+                title = "$headline — Supplied Data",
+                kind = ChartKind.BAR,
+                categories = pairs.map { it.first },
+                series = listOf(ChartSeriesSpec("Value", pairs.map { it.second }))
+            )
+        } else null
+    }
+
+    private fun extractUserTable(lines: List<String>): SlideTableSpec? {
+        val tableLines = lines.filter { it.startsWith("|") && it.contains("|") }
+            .filterNot { Regex("^\\|[\\s:-|]+\\|$").matches(it) }
+        if (tableLines.size < 2) return null
+        val rows = tableLines.map { row ->
+            row.trim('|').split('|').map { it.trim() }
+        }.filter { it.isNotEmpty() }
+        if (rows.size < 2) return null
+        return SlideTableSpec(headers = rows.first(), rows = rows.drop(1).take(6))
+    }
+
+    private fun buildTopicScaffold(
+        headline: String,
+        fullTopic: String,
+        audience: String,
+        archetype: DeckArchetype,
+        userBullets: List<String>,
+        userChart: SlideChartSpec?,
+        userTable: SlideTableSpec?
+    ): List<SlideSpec> {
+        val part1 = userBullets.take(3)
+        val part2 = userBullets.drop(3).take(3)
+        val defaultPacingChart = userChart ?: SlideChartSpec(
+            title = "Deck Structure Balance (Equal-Weight Guide — Replace With Verified Data)",
+            kind = ChartKind.BAR,
+            categories = listOf("Context", "Core Thesis", "Method", "Next Steps"),
+            series = listOf(ChartSeriesSpec("Sections", listOf(1.0, 1.0, 1.0, 1.0)))
+        )
+        val defaultMatrix = userTable ?: SlideTableSpec(
+            headers = listOf("Dimension", "Focus for $headline", "Evidence Source"),
+            rows = listOf(
+                listOf("Objective", "Core outcome needed by $audience", "Author input"),
+                listOf("Scope & Tradeoffs", "Constraints, dependencies, and risk boundaries", "Project records"),
+                listOf("Verification", "Measured results added once validated", "To be supplied")
+            )
+        )
+        val copy = when (archetype) {
+            DeckArchetype.STARTUP_PITCH -> ScaffoldCopy(
+                "Strategy & Execution Briefing · $audience",
+                "Problem Context & Opportunity",
+                "Specific challenges and user needs in $headline",
+                "Execution Sequence & Milestones",
+                "Discussion & Next Decisions",
+                "Aligning on priorities and open validation items for $headline"
+            )
+            DeckArchetype.SCIENCE_TECHNICAL -> ScaffoldCopy(
+                "Technical Seminar & Architectural Overview",
+                "Core Mechanism & System Principles",
+                "Foundational design choices in $headline",
+                "Experimental & Validation Sequence",
+                "Conclusions & Open Research Questions",
+                "Methodological review and next investigation steps for $headline"
+            )
+            DeckArchetype.FINANCIAL_REVIEW -> ScaffoldCopy(
+                "Executive Review & Resource Briefing · $audience",
+                "Key Drivers & Operating Context",
+                "Qualifying factors shaping $headline (add audited numbers in Studio)",
+                "Upcoming Period Priorities",
+                "Executive Alignment & Decisions",
+                "Confirming review criteria and reporting owners for $headline"
+            )
+            DeckArchetype.PRODUCT_LAUNCH -> ScaffoldCopy(
+                "Product Architecture & Release Overview",
+                "User Workflow & Key Capabilities",
+                "How $headline improves clarity and responsiveness",
+                "Rollout Stages & Readiness Gates",
+                "Next Steps & Hands-On Evaluation",
+                "Testing workflows and gathering direct feedback on $headline"
+            )
+            DeckArchetype.EDUCATIONAL_INFOGRAPHIC -> ScaffoldCopy(
+                "Structured Visual Guide · $audience",
+                "Core Concepts & Mental Model",
+                "Understanding the building blocks of $headline",
+                "Learning Progression & Sequence",
+                "Summary & Discussion Prompts",
+                "Reflecting on key concepts and practical applications of $headline"
+            )
+        }
+        val modelHero = when (archetype) {
+            DeckArchetype.SCIENCE_TECHNICAL -> ThreeDModelType.DATA_HELIX
+            DeckArchetype.FINANCIAL_REVIEW -> ThreeDModelType.ARCHITECTURAL_CUBE
+            DeckArchetype.EDUCATIONAL_INFOGRAPHIC -> ThreeDModelType.AI_NEURAL_SPHERE
+            else -> ThreeDModelType.GLASS_PRISM
+        }
+        return listOf(
+            heroSlide(
+                "slide_1", headline, copy.heroSub, modelHero, SlideTransition.PORTAL_MORPH,
+                "Introduce $headline clearly for $audience without unverified claims."
+            ),
+            splitSlide(
+                "slide_2", copy.splitTitle, copy.splitSub,
+                part1.ifEmpty {
+                    listOf(
+                        "Define the core purpose and scope of $headline",
+                        "Highlight verified facts or constraints provided for $audience",
+                        "Identify exact questions this presentation must answer"
+                    )
+                },
+                ThreeDModelType.ORBITAL_ATOM, SlideTransition.DEPTH_ORBIT,
+                "Explain the qualitative background behind $headline cleanly."
+            ),
+            chartSlide(
+                "slide_3",
+                if (userChart != null) "$headline — Key Data" else "Deck Structure & Evidence Slot",
+                if (userChart != null) "Plotted directly from supplied figures" else "No external numbers supplied — edit chart in Studio to add verified measurements",
+                defaultPacingChart,
+                SlideTransition.GLASS_SHATTER_SWEEP,
+                "Present only verified figures or use this chart slot once real data is gathered."
+            ),
+            tableSlide(
+                "slide_4",
+                "Structured Comparison & Criteria",
+                "Qualitative evaluation matrix for $headline",
+                defaultMatrix,
+                SlideTransition.STAGGER_CASCADE,
+                "Walk through each criterion and confirm which metrics $audience tracks."
+            ),
+            timelineSlide(
+                "slide_5",
+                copy.timelineTitle,
+                "Ordered sequence without assumed dates",
+                part2.ifEmpty {
+                    listOf(
+                        "Phase 1: Gather validated inputs and baseline requirements for $headline",
+                        "Phase 2: Implement core deliverables and document assumptions",
+                        "Phase 3: Verify outputs with stakeholders before final sign-off"
+                    )
+                },
+                SlideTransition.PARALLAX_GLIDE,
+                "Clarify ownership and sequence rather than inventing arbitrary dates."
+            ),
+            metricsSlide(
+                "slide_6",
+                "Core Pillars & Attention Areas",
+                "Qualitative focus areas for $headline",
+                listOf("Focus 01" to "Scope & Clarity", "Focus 02" to "Verified Evidence", "Focus 03" to "Actionable Owners"),
+                SlideTransition.LIQUID_IRIS,
+                "Use these cards to highlight real measured KPIs once supplied by the user."
+            ),
+            closingSlide(
+                "slide_7", copy.closeTitle, copy.closeSub, ThreeDModelType.AI_NEURAL_SPHERE, SlideTransition.WARP_DISSOLVE,
+                "Invite feedback, verify open figures, and confirm next owners for $headline."
+            )
+        )
+    }
+
+    private data class ScaffoldCopy(
+        val heroSub: String,
+        val splitTitle: String,
+        val splitSub: String,
+        val timelineTitle: String,
+        val closeTitle: String,
+        val closeSub: String
+    )
 
     private fun targetSlidesCountMatch(have: Int, want: Int): Boolean = have >= want
 
@@ -323,7 +492,7 @@ Target $slideCount slides tailored to audience: $audience. Include real 3D visua
             val x = 6f + i * 30f
             els += SlideElement(
                 "${id}_m$i", SlideElementKind.METRIC_CARD, x, 36f, 27f, 44f,
-                title = lbl, metricValue = v, metricDelta = "+Verified",
+                title = lbl, metricValue = v, metricDelta = "",
                 animation = AnimationSpec(ElementAnimationType.SCALE_SNAP, 240 + i * 140, 540, 3 + i)
             )
         }
@@ -384,6 +553,29 @@ Target $slideCount slides tailored to audience: $audience. Include real 3D visua
             DeckArchetype.PRODUCT_LAUNCH -> DeckPreset.QUANTUM_NEON
             DeckArchetype.SCIENCE_TECHNICAL -> DeckPreset.SOLAR_EDITORIAL
             DeckArchetype.EDUCATIONAL_INFOGRAPHIC -> DeckPreset.ROYAL_IVORY
+        }
+
+        /** Uses the active configured chat provider (or built-in Gemini) to author real domain slides. */
+        suspend fun defaultAiComplete(context: Context, system: String, user: String): String? = withContext(Dispatchers.IO) {
+            val appCtx = context.applicationContext
+            val mgr = runCatching { ProviderRuntime.manager(appCtx) }.getOrNull() ?: return@withContext null
+            val res = (runCatching { mgr.resolveChat(WorkCategory.CHAT) }.getOrNull() as? ChatResolution.Ready)
+                ?: runCatching {
+                    ProviderRuntime.resolveBuiltinGemini(appCtx, JarvisApp.instance.preferences) as? ChatResolution.Ready
+                }.getOrNull()
+                ?: return@withContext null
+            runCatching {
+                val client = ChatClientFactory.create(res.provider.protocol, ProviderRuntime.transport())
+                client.complete(
+                    ChatRequest(
+                        provider = res.provider,
+                        system = system,
+                        messages = listOf(ChatMessage(ChatRole.USER, user)),
+                        maxTokens = 2600,
+                        thinking = Thinking.LOW
+                    )
+                ).text.trim().takeIf { it.isNotEmpty() }
+            }.getOrNull()
         }
     }
 }

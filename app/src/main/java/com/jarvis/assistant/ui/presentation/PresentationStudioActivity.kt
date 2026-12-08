@@ -80,14 +80,13 @@ class PresentationStudioActivity : AppCompatActivity() {
         val secondary = colors.secondary
 
         val initialDeckId = intent.getStringExtra(EXTRA_DECK_ID)
-        val initialTopic = intent.getStringExtra(EXTRA_TOPIC)
+        val initialTopic = intent.getStringExtra(EXTRA_TOPIC)?.trim()?.takeIf { it.isNotEmpty() }
         val loadedDeck = initialDeckId?.let { aiEngine.loadDraft(it) }
             ?: aiEngine.listDrafts().firstOrNull()
-        undoStack = DeckUndoStack(
-            loadedDeck ?: kotlinx.coroutines.runBlocking {
-                aiEngine.generateDeck(initialTopic ?: "JARVIS Autonomous Intelligence Showcase", slideCount = 7)
-            }
-        )
+        val initialDraft = loadedDeck ?: kotlinx.coroutines.runBlocking {
+            aiEngine.generateDeck(initialTopic ?: "Untitled Presentation", slideCount = 6)
+        }
+        undoStack = DeckUndoStack(initialDraft)
 
         val root = FrameLayout(this)
         root.addView(GlassBackdropView(this).apply {
@@ -192,6 +191,21 @@ class PresentationStudioActivity : AppCompatActivity() {
         root.addView(col)
         setContentView(root)
         renderAll(reloadStage = true)
+        if (loadedDeck == null && initialTopic != null) {
+            lifecycleScope.launch {
+                val aiFresh = withContext(Dispatchers.IO) {
+                    aiEngine.generateDeck(initialTopic, slideCount = 7) { sys, usr ->
+                        PresentationAiEngine.defaultAiComplete(this@PresentationStudioActivity, sys, usr)
+                    }
+                }
+                if (aiFresh.slides != initialDraft.slides) {
+                    currentSlideIdx = 0
+                    selectedElementId = null
+                    undoStack.push(aiFresh)
+                    renderAll(reloadStage = true)
+                }
+            }
+        }
     }
 
     private fun renderAll(reloadStage: Boolean) {
@@ -463,16 +477,34 @@ class PresentationStudioActivity : AppCompatActivity() {
     }
 
     private fun promptNewAiDeck() {
-        val et = EditText(this).apply {
-            hint = "Enter presentation topic (e.g. Series A Pitch, Quantum Seminar, Q4 Review)"
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val etTopic = EditText(this).apply {
+            hint = "Presentation topic or title (e.g. Solar Microgrids in Assam)"
             setTextColor(colors.textPrimary)
             setHintTextColor(colors.textSecondary)
         }
-        StudioUiTheme.promptView(this, "AI STUDIO", "Create New Presentation", null, et, "Generate Deck", "Cancel") {
-            val t = et.text?.toString().orEmpty().trim()
-            if (t.isNotEmpty()) {
+        val etNotes = EditText(this).apply {
+            hint = "Optional: paste real facts, bullet points, or verified numbers (label: value)"
+            minLines = 3
+            setTextColor(colors.textPrimary)
+            setHintTextColor(colors.textSecondary)
+        }
+        box.addView(etTopic)
+        box.addView(etNotes)
+        StudioUiTheme.promptView(this, "AI STUDIO", "Create Real Content Deck", null, box, "Generate Deck", "Cancel") {
+            val t = etTopic.text?.toString().orEmpty().trim()
+            val notes = etNotes.text?.toString().orEmpty().trim()
+            val combined = if (notes.isNotEmpty()) "$t\n\nSource notes / data:\n$notes" else t
+            if (combined.isNotEmpty()) {
+                Toast.makeText(this, "Generating grounded presentation…", Toast.LENGTH_SHORT).show()
                 lifecycleScope.launch {
-                    val fresh = withContext(Dispatchers.IO) { aiEngine.generateDeck(t, slideCount = 7) }
+                    val fresh = withContext(Dispatchers.IO) {
+                        aiEngine.generateDeck(combined, slideCount = 7) { sys, usr ->
+                            PresentationAiEngine.defaultAiComplete(this@PresentationStudioActivity, sys, usr)
+                        }
+                    }
                     currentSlideIdx = 0
                     selectedElementId = null
                     undoStack.push(fresh)
