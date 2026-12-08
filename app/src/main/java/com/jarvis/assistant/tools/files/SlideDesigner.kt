@@ -162,31 +162,6 @@ internal object SlideDesigner {
         }
     }
 
-    private fun timing(ids: List<Int>): String {
-        if (ids.isEmpty()) return ""
-        var node = 3
-        val steps = ids.mapIndexed { i, id ->
-            val outer = node++
-            fun target() = "<p:tgtEl><p:spTgt spid=\"$id\"/></p:tgtEl>"
-            val set = node++; val fade = node++; val move = node++
-            "<p:par><p:cTn id=\"$outer\" presetID=\"42\" presetClass=\"entr\" presetSubtype=\"0\" fill=\"hold\" nodeType=\"${if (i == 0) "afterEffect" else "withEffect"}\">" +
-                "<p:stCondLst><p:cond delay=\"${i * 180}\"/></p:stCondLst><p:childTnLst>" +
-                "<p:set><p:cBhvr><p:cTn id=\"$set\" dur=\"1\" fill=\"hold\"><p:stCondLst><p:cond delay=\"0\"/></p:stCondLst></p:cTn>${target()}<p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val=\"visible\"/></p:to></p:set>" +
-                "<p:animEffect transition=\"in\" filter=\"fade\"><p:cBhvr><p:cTn id=\"$fade\" dur=\"600\"/>${target()}</p:cBhvr></p:animEffect>" +
-                "<p:anim calcmode=\"lin\" valueType=\"num\"><p:cBhvr><p:cTn id=\"$move\" dur=\"600\" decel=\"100000\" fill=\"hold\"/>${target()}<p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr>" +
-                "<p:tavLst><p:tav tm=\"0\"><p:val><p:strVal val=\"#ppt_y+.08\"/></p:val></p:tav><p:tav tm=\"100000\"><p:val><p:strVal val=\"#ppt_y\"/></p:val></p:tav></p:tavLst></p:anim>" +
-                "</p:childTnLst></p:cTn></p:par>"
-        }.joinToString("")
-        val wrapA = node++; val wrapB = node
-        return "<p:timing><p:tnLst><p:par><p:cTn id=\"1\" dur=\"indefinite\" restart=\"never\" nodeType=\"tmRoot\"><p:childTnLst>" +
-            "<p:seq concurrent=\"1\" nextAc=\"seek\"><p:cTn id=\"2\" dur=\"indefinite\" nodeType=\"mainSeq\"><p:childTnLst>" +
-            "<p:par><p:cTn id=\"$wrapA\" fill=\"hold\"><p:stCondLst><p:cond delay=\"indefinite\"/><p:cond evt=\"onBegin\" delay=\"0\"><p:tn val=\"2\"/></p:cond></p:stCondLst><p:childTnLst>" +
-            "<p:par><p:cTn id=\"$wrapB\" fill=\"hold\"><p:stCondLst><p:cond delay=\"0\"/></p:stCondLst><p:childTnLst>$steps</p:childTnLst></p:cTn></p:par>" +
-            "</p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn>" +
-            "<p:prevCondLst><p:cond evt=\"onPrev\" delay=\"0\"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst><p:nextCondLst><p:cond evt=\"onNext\" delay=\"0\"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst></p:seq>" +
-            "</p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>"
-    }
-
     private class Context(val deck: Deck, val images: Map<String, DocImage>) {
         val d = deck.design
         val pal = d.palette
@@ -597,7 +572,8 @@ internal object SlideDesigner {
         }
 
         val transitionXml = transition?.toXml(5000) ?: "<p:transition spd=\"fast\" advTm=\"5000\"/>"
-        val timingXml = if (c.deck.motionMood == "none") "" else timing(s.animated)
+        val animCombo = SlideAnimations.selectForSlide(c.deck.motionMood, c.deck.hasExplicitMood, index)
+        val timingXml = SlideAnimations.buildTimingXml(s.animated, animCombo)
         val xml = OfficeDesigner.XML + "<p:sld $PSLD><p:cSld><p:bg><p:bgPr>$background<a:effectLst/></p:bgPr></p:bg><p:spTree>$TREE${s.xml}</p:spTree></p:cSld>" +
             "$clrOvr$transitionXml$timingXml</p:sld>"
         return Rendered(xml, s.pictures)
