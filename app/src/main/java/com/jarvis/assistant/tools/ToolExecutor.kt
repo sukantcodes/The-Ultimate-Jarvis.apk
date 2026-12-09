@@ -32,9 +32,14 @@ class ToolExecutor(
         return result
     }
 
-    private suspend fun run(call: ToolCall, timeoutMs: Long): ToolResult {
+    private suspend fun run(raw: ToolCall, timeoutMs: Long): ToolResult {
+        // Weak models mangle names and arguments; fix them toward what the registered tool declares before anything else.
+        val call = com.jarvis.assistant.agent.ToolCallRepair.repair(raw, registry.specs())
         val tool = registry.get(call.name)
-            ?: return ToolResult.Error("There is no tool named \"${call.name}\".").also { audit.record(call.name, call.source, Risk.READ, "n/a", "unknown tool", "error") }
+            ?: return ToolResult.Error(
+                "There is no tool named \"${call.name}\". Closest tools: " +
+                    com.jarvis.assistant.agent.ToolCallRepair.suggestions(call.name, registry.specs().map { it.name }).joinToString(", ") + "."
+            ).also { audit.record(call.name, call.source, Risk.READ, "n/a", "unknown tool", "error") }
         val spec = tool.spec
         val missing = spec.params.filter { it.required && !call.args.has(it.name) }.map { it.name }
         if (missing.isNotEmpty()) return ToolResult.Error("Missing required argument(s): ${missing.joinToString()}.")
@@ -46,6 +51,7 @@ class ToolExecutor(
         val summary = try { tool.describe(call.args) } catch (e: Exception) { spec.description }
         val destructive = try { tool.isDestructive(call.args, ctx) } catch (e: Exception) { true }
         val effectiveRisk = if (destructive) Risk.DESTRUCTIVE else spec.risk
+        com.jarvis.assistant.agent.ToolHooks.runPre(call)?.let { return deny(call, effectiveRisk, summary, it) }
         if (!policy.isInternetAllowed() && (spec.risk == Risk.NETWORK || spec.group in PermissionPolicy.INTERNET_GROUPS)) {
             return deny(call, effectiveRisk, summary, "Internet access for tools is switched off. Turn it on from the ChatBox + menu, under Workspace tools.")
         }
@@ -80,7 +86,7 @@ class ToolExecutor(
         }
 
         val result = try {
-            withTimeout(timeoutMs) { tool.run(call.args, ctx) }
+            withTimeout(tool.timeoutMs ?: timeoutMs) { tool.run(call.args, ctx) }
         } catch (e: TimeoutCancellationException) {
             ToolResult.Error("The tool took longer than ${timeoutMs / 1000} seconds and was stopped.")
         } catch (e: CancellationException) {
@@ -90,10 +96,11 @@ class ToolExecutor(
         } catch (e: Exception) {
             ToolResult.Error("${e.javaClass.simpleName}: ${e.message.orEmpty()}")
         }
-        val safe = when (result) {
-            is ToolResult.Ok -> result.copy(output = redactor.redact(result.output).take(MAX_OUTPUT))
-            is ToolResult.Error -> result.copy(message = redactor.redact(result.message).take(MAX_OUTPUT))
-            is ToolResult.Denied -> result
+        val hooked = com.jarvis.assistant.agent.ToolHooks.runPost(call, result)
+        val safe = when (hooked) {
+            is ToolResult.Ok -> hooked.copy(output = redactor.redact(hooked.output).take(MAX_OUTPUT))
+            is ToolResult.Error -> hooked.copy(message = redactor.redact(hooked.message).take(MAX_OUTPUT))
+            is ToolResult.Denied -> hooked
         }
         audit.record(spec.name, call.source, effectiveRisk, decision, summary, if (safe.isOk) "ok" else safe.text)
         if (safe is ToolResult.Error) com.jarvis.assistant.selfimprove.SelfImproveObserver.onToolError(spec.name, safe.message)

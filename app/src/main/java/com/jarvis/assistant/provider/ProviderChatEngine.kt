@@ -641,7 +641,7 @@ class ProviderChatEngine(
                                 val projectRules = runCatching {
                                     com.jarvis.assistant.agent.AgentPrompt.projectMemory(java.io.File(com.jarvis.assistant.JarvisApp.instance.filesDir, "workspace"))
                                 }.getOrDefault("")
-                                val fullToolSystem = sys0 + TOOL_PROMPT + projectRules + modeText + taskProfile.directive + craft
+                                val fullToolSystem = sys0 + TOOL_PROMPT + projectRules + com.jarvis.assistant.agent.SlashCommands.directiveFor(sentText[id] ?: text) + modeText + taskProfile.directive + craft
                                 val res: ToolChatResult? = coroutineScope {
                                     val runTask = async {
                                         loop.run(

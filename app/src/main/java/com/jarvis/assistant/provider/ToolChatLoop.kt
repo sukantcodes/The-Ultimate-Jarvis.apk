@@ -56,6 +56,9 @@ abstract class ToolChatLoop @JvmOverloads constructor(
     /** [truncated] is true when the provider cut the answer off at its own output limit, so the work is not complete. */
     protected class Round(val text: String, val calls: List<ToolCall>, val state: Any?, val truncated: Boolean = false)
 
+    /** Adds a reminder as a user message for the next round. Returns false when this protocol can not. */
+    protected open fun injectNudge(state: Any?, text: String): Boolean = false
+
     /** Receives the provider's own token count for every answer it sends back, including answers that are then retried. */
     var onUsage: ((TokenUsage) -> Unit)? = null
 
@@ -98,6 +101,7 @@ abstract class ToolChatLoop @JvmOverloads constructor(
         val producedArtifacts = LinkedHashMap<String, ToolArtifact>()
         var wrapUpWarned = false
         var finalGraceTriggered = false
+        var nudges = 0
         for (n in 1..maxRounds) {
             currentCoroutineContext().ensureActive()
             val hardDeadline = deadlineMs
@@ -117,6 +121,15 @@ abstract class ToolChatLoop @JvmOverloads constructor(
             val r: Round = round(request, state, results)
             pulse(null)
             state = r.state
+            // A model that only promises work ("I'm creating it...") gets one firm reminder instead of ending the turn.
+            if (r.calls.isEmpty() && !r.truncated &&
+                com.jarvis.assistant.agent.NarratedNotActed.shouldNudge(r.text, total, nudges) &&
+                injectNudge(state, com.jarvis.assistant.agent.NarratedNotActed.NUDGE)
+            ) {
+                nudges++
+                results = emptyList()
+                continue
+            }
             if (r.text.isNotBlank()) {
                 if (collected.isNotEmpty()) collected.append("\n\n")
                 collected.append(r.text.trim())
@@ -403,6 +416,12 @@ class OpenAiToolLoop @JvmOverloads constructor(
         return State(m)
     }
 
+    override fun injectNudge(state: Any?, text: String): Boolean {
+        val st = state as? State ?: return false
+        st.messages.add(JsonObject().apply { addProperty("role", "user"); addProperty("content", text) })
+        return true
+    }
+
     override suspend fun round(request: ChatRequest, state: Any?, results: List<Pair<ToolCall, String>>): Round {
         val st = state as State
         for ((c, text) in results) st.messages.add(JsonObject().apply {
@@ -511,6 +530,15 @@ class GeminiToolLoop @JvmOverloads constructor(
             })
         }
         return State(c)
+    }
+
+    override fun injectNudge(state: Any?, text: String): Boolean {
+        val st = state as? State ?: return false
+        st.contents.add(JsonObject().apply {
+            addProperty("role", "user")
+            add("parts", JsonArray().apply { add(JsonObject().apply { addProperty("text", text) }) })
+        })
+        return true
     }
 
     override suspend fun round(request: ChatRequest, state: Any?, results: List<Pair<ToolCall, String>>): Round {

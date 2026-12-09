@@ -192,6 +192,14 @@ object ToolRuntime {
                 { com.jarvis.assistant.provider.ChatContext.systemPrompt((app as? android.app.Application)?.let { com.jarvis.assistant.JarvisApp.instance.preferences.userName } ?: "") })
         })
         com.jarvis.assistant.tools.tasks.TaskTools(tasks).runTools(taskRunner, tasks).forEach(registry::register)
+        // Helper agent: a clean-context, read-only researcher the main agent can send wide searches to.
+        val helperBackend = com.jarvis.assistant.agent.RestrictedBackend(backend, com.jarvis.assistant.agent.SubAgentTool.READ_ONLY)
+        registry.register(com.jarvis.assistant.agent.SubAgentTool { prompt, onActivity ->
+            com.jarvis.assistant.provider.TaskSegmentRunner(
+                ProviderRuntime.manager(app), transport, helperBackend, ProviderRuntime.keyRotation(app),
+                { com.jarvis.assistant.agent.SubAgentTool.SYSTEM }
+            ).run(prompt, onActivity)
+        })
         return Built(workspace, registry, executor, backend, audit, policy, redactor, terminal, servers, web, tokens, memory, tasks, tunnels)
     }
 

@@ -67,6 +67,9 @@ interface ToolContext {
 interface Tool {
     val spec: ToolSpec
 
+    /** A tool that legitimately runs long (a helper agent) asks for more than the default time. Null keeps the default. */
+    val timeoutMs: Long? get() = null
+
     /** A short, plain description of exactly what this call would do (shown in the confirmation prompt). */
     fun describe(args: JsonObject): String = spec.description
 
