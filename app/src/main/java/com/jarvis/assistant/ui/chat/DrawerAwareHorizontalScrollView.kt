@@ -5,22 +5,25 @@ import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.widget.HorizontalScrollView
+import com.jarvis.assistant.util.HorizontalPanGuard
 import kotlin.math.abs
 
 /**
- * A [HorizontalScrollView] that keeps sideways drags for itself.
+ * A [HorizontalScrollView] that keeps sideways drags for itself and locks out the drawer.
  *
  * Code blocks in the ChatBox scroll horizontally. Those blocks sit inside the chat
- * RecyclerView, which sits inside the app's DrawerLayout. By default a left/right pan
- * over code bubbles up the view tree: DrawerLayout reads it as an edge/content swipe and
- * opens the navigation drawer, and the RecyclerView can also grab it. The result is that
- * panning code sideways yanks the drawer open or jitters the list.
+ * RecyclerView, inside a [GuardedDrawerLayout]. Two mechanisms want to open the drawer
+ * on a horizontal swipe:
+ *  1. DrawerLayout's own edge/content swipe detection (blocked via requestDisallowInterceptTouchEvent).
+ *  2. MainActivity's dispatchTouchEvent, which calls openDrawer() programmatically on any
+ *     ≥56dp horizontal swipe across the whole surface — above the view hierarchy, so the
+ *     disallow chain never reaches it.
  *
- * The fix is the standard, reliable one: as soon as the user's gesture is clearly
- * horizontal (and there is somewhere to scroll), ask every ancestor not to intercept, so
- * the pan stays with the code. A clearly vertical gesture is handed back immediately so
- * the chat list keeps scrolling, and the hold is always released on UP/CANCEL. No framework
- * internals are touched, so it behaves identically on every supported API level.
+ * Both are blocked by holding [HorizontalPanGuard] together with the standard disallow call,
+ * so [GuardedDrawerLayout.openDrawer] also stands down while this view owns the gesture.
+ *
+ * A clearly vertical gesture releases everything immediately so the chat list keeps scrolling.
+ * UP/CANCEL always release, so the guard can never stay held between independent gestures.
  */
 class DrawerAwareHorizontalScrollView @JvmOverloads constructor(
     context: Context,
@@ -33,10 +36,11 @@ class DrawerAwareHorizontalScrollView @JvmOverloads constructor(
     private var decided = false
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
-    private fun hold(disallow: Boolean) {
-        // ViewGroup forwards this request up the whole ancestor chain, so one call reaches
-        // both the RecyclerView and the DrawerLayout.
-        parent?.requestDisallowInterceptTouchEvent(disallow)
+    private fun lockDrawer(lock: Boolean) {
+        // 1. Standard Android ancestor chain (covers DrawerLayout's own intercept).
+        parent?.requestDisallowInterceptTouchEvent(lock)
+        // 2. Process-wide guard (covers MainActivity's dispatchTouchEvent path).
+        if (lock) HorizontalPanGuard.claim() else HorizontalPanGuard.release()
     }
 
     private fun canPanSideways(): Boolean = canScrollHorizontally(-1) || canScrollHorizontally(1)
@@ -57,22 +61,23 @@ class DrawerAwareHorizontalScrollView @JvmOverloads constructor(
                 downX = ev.x
                 downY = ev.y
                 decided = false
-                // Provisionally hold only if there is room to pan; a one-screen-wide block
-                // should never block the list from scrolling vertically.
-                if (canPanSideways()) hold(true)
+                // Provisionally claim only when there is content to pan — an already-
+                // at-rest block should never swallow a vertical scroll.
+                if (canPanSideways()) lockDrawer(true)
             }
             MotionEvent.ACTION_MOVE -> {
                 if (decided) return
                 val dx = abs(ev.x - downX)
                 val dy = abs(ev.y - downY)
                 when {
-                    dx > touchSlop && dx >= dy -> { decided = true; hold(true) }
-                    dy > touchSlop && dy > dx -> { decided = true; hold(false) }
+                    dx > touchSlop && dx >= dy -> { decided = true; lockDrawer(true) }
+                    dy > touchSlop && dy > dx  -> { decided = true; lockDrawer(false) }
                 }
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+            MotionEvent.ACTION_UP,
+            MotionEvent.ACTION_CANCEL -> {
                 decided = false
-                hold(false)
+                lockDrawer(false)
             }
         }
     }
