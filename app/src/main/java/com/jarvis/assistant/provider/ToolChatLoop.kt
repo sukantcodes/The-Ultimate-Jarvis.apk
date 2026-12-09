@@ -160,7 +160,9 @@ abstract class ToolChatLoop @JvmOverloads constructor(
                 prefetchJob = job
                 val scope = kotlinx.coroutines.CoroutineScope(ctx.minusKey(kotlinx.coroutines.Job) + kotlinx.coroutines.Dispatchers.IO + job)
                 for (pc in roundCalls) {
-                    if (pc.name in PARALLEL_SAFE_TOOLS && pc.id.isNotBlank() && !prefetched.containsKey(pc.id)) {
+                    // Once a strict time budget has run out, exploratory reads are skipped, so they must not be started early either.
+                    val pastDeadline = deadlineMs?.let { System.currentTimeMillis() >= it } == true
+                    if (!pastDeadline && pc.name in PARALLEL_SAFE_TOOLS && pc.id.isNotBlank() && !prefetched.containsKey(pc.id)) {
                         prefetched[pc.id] = scope.async { backend.execute(pc) }
                     }
                 }
