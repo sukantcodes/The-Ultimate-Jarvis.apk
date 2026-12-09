@@ -33,7 +33,7 @@ data class WebsiteAssetQuery(
 )
 
 class WebsiteAssetRegistry(
-    private val assets: List<WebsiteAsset> = SeededWebsiteAssets.assets
+    private val assets: List<WebsiteAsset> = WebsiteAssetCatalog.assets
 ) {
     fun count(): Int = assets.size
 
