@@ -29,6 +29,11 @@ class CodeIndenterTest {
         assertEquals("", CodeIndenter.nextIndent("x = 1\n", "Python"))
     }
 
+    @Test fun alsoWorksWhenCaretTextDoesNotEndInNewline() {
+        assertEquals("    ", CodeIndenter.nextIndent("def f():", "Python"))
+        assertEquals("  ", CodeIndenter.nextIndent("function f() {", "JavaScript"))
+    }
+
     @Test fun indentUnitDiffersByLanguage() {
         assertEquals("    ", CodeIndenter.indentUnit("python"))
         assertEquals("  ", CodeIndenter.indentUnit("Java"))

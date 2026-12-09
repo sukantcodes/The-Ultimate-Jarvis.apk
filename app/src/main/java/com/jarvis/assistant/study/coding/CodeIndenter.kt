@@ -24,9 +24,14 @@ object CodeIndenter {
      * The indentation the next line should start with, given everything typed up to the caret.
      * Adds one unit after a block opener (`:` for Python, `{` elsewhere), otherwise keeps the current
      * indentation so code stays aligned.
+     *
+     * The editable view calls this immediately AFTER inserting a newline, so remove that one trailing
+     * newline before selecting the previous line. It also works when callers pass text ending at the
+     * caret without a newline (useful for tests and future hardware-keyboard integration).
      */
     fun nextIndent(textBeforeCaret: String, language: String): String {
-        val currentLine = textBeforeCaret.substringAfterLast('\n')
+        val beforeNewLine = textBeforeCaret.removeSuffix("\n")
+        val currentLine = beforeNewLine.substringAfterLast('\n')
         val base = leadingWhitespace(currentLine)
         val trimmed = currentLine.trimEnd()
         val opensBlock = if (language.lowercase() in COLON_LANGUAGES) {
