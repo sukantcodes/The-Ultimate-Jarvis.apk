@@ -30,6 +30,8 @@ class MindFreshActivity : AppCompatActivity() {
     private var dots: DotsBoxesState? = null
     private var checkers: CheckersState? = null
     private var selected: Int? = null
+    private var chess: ChessState? = null
+    private var chessSelected: Int? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,9 +58,9 @@ class MindFreshActivity : AppCompatActivity() {
         listOf(
             "Tic-Tac-Toe" to "tic_tac_toe", "Connect Four" to "connect_four",
             "Reversi" to "reversi", "Memory Match" to "memory_match",
-            "Snake" to "snake", "Dots and Boxes" to "dots_and_boxes", "Checkers" to "checkers"
+            "Snake" to "snake", "Dots and Boxes" to "dots_and_boxes", "Checkers" to "checkers", "Chess" to "chess"
         ).forEach { (name, id) -> card(name) { startGame(id) } }
-        text("Chess and Ludo are not listed until their full rule engines are implemented.", 12, 0xFF8492A4.toInt(), false, 8)
+        text("Ludo will appear when its complete rule engine is ready.", 12, 0xFF8492A4.toInt(), false, 8)
     }
 
     private fun startGame(id: String) {
@@ -75,6 +77,7 @@ class MindFreshActivity : AppCompatActivity() {
             "snake" -> { snake = SnakeEngine.newGame(listOf(p1)); renderSnake() }
             "dots_and_boxes" -> { dots = DotsBoxesEngine.newGame(listOf(p1, p2)); renderDots() }
             "checkers" -> { checkers = CheckersEngine.newGame(listOf(p1, p2)); selected = null; renderCheckers() }
+            "chess" -> { chess = ChessEngine.newGame(listOf(p1, p2)); chessSelected = null; renderChess() }
         }
     }
 
@@ -304,6 +307,61 @@ class MindFreshActivity : AppCompatActivity() {
         }
         selected = if (s.cells[index]?.player == s.nextPlayerIndex + 1) index else null
         renderCheckers()
+    }
+
+    private fun renderChess() {
+        val s = chess ?: return
+        val turn = if (s.status == GameStatus.InProgress) {
+            if (s.nextPlayerIndex == 0) "White to move" else "Black to move"
+        } else status(s.status, s.players)
+        header("Chess", turn + if (ChessEngine.isInCheck(s)) " • Check" else "") {
+            chess = ChessEngine.newGame(listOf(p1, p2)); chessSelected = null; renderChess()
+        }
+        val legal = ChessEngine.legalMoves(s)
+        val grid = GridLayout(this).apply { columnCount = 8 }
+        for (displayRow in 0..7) for (displayCol in 0..7) {
+            val index = displayRow * 8 + displayCol
+            val piece = s.board[index]
+            val isTarget = chessSelected != null && legal.any { it.from == chessSelected && it.to == index }
+            val glyph = when (piece?.type) {
+                ChessPieceType.KING -> if (piece.color == ChessColor.WHITE) "♔" else "♚"
+                ChessPieceType.QUEEN -> if (piece.color == ChessColor.WHITE) "♕" else "♛"
+                ChessPieceType.ROOK -> if (piece.color == ChessColor.WHITE) "♖" else "♜"
+                ChessPieceType.BISHOP -> if (piece.color == ChessColor.WHITE) "♗" else "♝"
+                ChessPieceType.KNIGHT -> if (piece.color == ChessColor.WHITE) "♘" else "♞"
+                ChessPieceType.PAWN -> if (piece.color == ChessColor.WHITE) "♙" else "♟"
+                null -> if (isTarget) "·" else ""
+            }
+            grid.addView(Button(this).apply {
+                text = glyph
+                textSize = 23f
+                isAllCaps = false
+                setTextColor(if (piece?.color == ChessColor.WHITE) Color.WHITE else 0xFF18202B.toInt())
+                background = rounded(
+                    if (chessSelected == index) 0xFF6D8FB3.toInt()
+                    else if ((displayRow + displayCol) % 2 == 0) 0xFFCBD5E1.toInt()
+                    else 0xFF496176.toInt(), 3
+                )
+                setOnClickListener { chessTap(index) }
+            }, gridParams(39, 43))
+        }
+        root.addView(grid, LinearLayout.LayoutParams(-1, -2).apply { gravity = Gravity.CENTER })
+        text("Tap a piece, then a highlighted destination. Pawns promote to queen.", 12, 0xFF9AA8BA.toInt(), false, 8)
+    }
+
+    private fun chessTap(index: Int) {
+        val s = chess ?: return
+        val actor = ChessEngine.currentPlayerId(s) ?: return
+        val legal = ChessEngine.legalMoves(s)
+        val from = chessSelected
+        val move = if (from == null) null else legal.firstOrNull { it.from == from && it.to == index }
+        if (move != null) {
+            val promotion = if (move.promotion != null) move.copy(promotion = ChessPieceType.QUEEN) else move
+            val result = ChessEngine.applyMove(s, actor, promotion)
+            if (result.accepted) { chess = result.newState; chessSelected = null; renderChess(); return }
+        }
+        chessSelected = if (s.board[index]?.color == if (s.nextPlayerIndex == 0) ChessColor.WHITE else ChessColor.BLACK) index else null
+        renderChess()
     }
 
     private fun text(value: String, size: Int, color: Int, bold: Boolean, bottom: Int) {
