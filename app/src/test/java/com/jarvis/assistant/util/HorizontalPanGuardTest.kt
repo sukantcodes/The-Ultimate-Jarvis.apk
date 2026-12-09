@@ -6,7 +6,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows
 import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
 
@@ -15,12 +14,13 @@ class HorizontalPanGuardTest {
 
     @After
     fun tearDown() {
-        // Guard is a process-wide object; never leak a held claim into another test.
+        // The guard is process-wide; never leak a held claim into another test.
         HorizontalPanGuard.release()
     }
 
     @Test
     fun not_held_before_any_claim() {
+        HorizontalPanGuard.release()
         assertFalse(HorizontalPanGuard.isHeld())
     }
 
@@ -41,7 +41,6 @@ class HorizontalPanGuardTest {
     fun claim_self_expires_so_a_dropped_cancel_cannot_block_the_drawer_forever() {
         HorizontalPanGuard.claim()
         assertTrue(HorizontalPanGuard.isHeld())
-        Shadows.shadowOf(android.os.SystemClock::class.java)
         ShadowSystemClock.advanceBy(Duration.ofMillis(1_500))
         assertFalse(HorizontalPanGuard.isHeld())
     }
