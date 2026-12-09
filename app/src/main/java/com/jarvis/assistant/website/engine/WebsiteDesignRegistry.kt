@@ -73,7 +73,7 @@ data class WebsiteComposition(
 )
 
 class WebsiteDesignRegistry(
-    private val families: List<WebsiteDesignFamily> = SeededWebsiteDesignFamilies.families
+    private val families: List<WebsiteDesignFamily> = WebsiteDesignCatalog.families
 ) {
     fun all(): List<WebsiteDesignFamily> = families
 
