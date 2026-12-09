@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
@@ -147,14 +148,18 @@ internal object StudyTheme {
         if (!GlassMode.plain()) {
             LiquidGlass.apply(view, radiusDp, pal.accent, soft = soft, elevationDp = if (soft) 1f else 4f)
         } else {
+            val fill = if (soft) alpha(pal.floatPanelBg, 0.82f) else alpha(pal.floatPanelBg, 0.94f)
+            val stroke = if (soft) alpha(pal.floatPanelBorder, 0.62f) else pal.floatPanelBorder
             view.background = ThemeManager.createDynamicCardDrawable(
-                strokeColor = pal.cardBorder,
-                fillColor = alpha(pal.solidPanel, 0.90f),
+                strokeColor = stroke,
+                fillColor = fill,
                 cornerRadiusDp = radiusDp,
-                strokeWidthDp = 1f,
+                strokeWidthDp = if (soft) 0.75f else 1f,
                 context = view.context
             )
         }
+        view.elevation = dpf(view.context, if (soft) 1.5f else 5f)
+        view.translationZ = 0f
     }
 
     fun pillDrawable(ctx: Context, radiusDp: Float, fill: Int, stroke: Int, strokeDp: Float = 1f): GradientDrawable =
@@ -173,9 +178,23 @@ internal object StudyTheme {
     @SuppressLint("ClickableViewAccessibility")
     fun applyPressSpring(view: View, pressedScale: Float = 0.93f) {
         view.setOnTouchListener { v, e ->
+            if (!v.isEnabled) return@setOnTouchListener false
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> v.animate().scaleX(pressedScale).scaleY(pressedScale).setDuration(75L).start()
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> ViewSprings.pop(v, v.scaleX, 1f)
+                MotionEvent.ACTION_DOWN -> {
+                    v.animate().cancel()
+                    v.isPressed = true
+                    v.animate()
+                        .scaleX(pressedScale)
+                        .scaleY(pressedScale)
+                        .alpha(0.92f)
+                        .setDuration(70L)
+                        .start()
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    v.isPressed = false
+                    v.animate().alpha(1f).setDuration(90L).start()
+                    ViewSprings.pop(v, v.scaleX, 1f)
+                }
             }
             false
         }
@@ -195,7 +214,14 @@ internal object StudyTheme {
         val p = dp(ctx, padDp)
         setImageResource(res)
         setColorFilter(tint)
-        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.TRANSPARENT) }
+        background = pillDrawable(
+            ctx,
+            sizeDp.coerceAtLeast(44) / 2f,
+            alpha(pal.floatPanelBg, if (pal.light) 0.72f else 0.54f),
+            alpha(pal.floatPanelBorder, if (pal.light) 0.74f else 0.58f),
+            0.8f
+        )
+        elevation = dpf(ctx, 1.25f)
         contentDescription = desc
         layoutParams = LinearLayout.LayoutParams(sz, sz)
         minimumWidth = sz
@@ -232,14 +258,36 @@ internal object StudyTheme {
         pal: Palette,
         minHeightDp: Int = 44,
         onClick: () -> Unit
-    ): TextView = label(ctx, text, 12.5f, pal.textPrimary, bold = true).apply {
+    ): TextView = label(ctx, text, 12.5f, pal.floatPanelInk, bold = true).apply {
         minHeight = dp(ctx, minHeightDp.coerceAtLeast(44))
-        setPadding(dp(ctx, 14), dp(ctx, 10), dp(ctx, 14), dp(ctx, 10))
-        background = pillDrawable(ctx, 18f, alpha(pal.cardBg, 0.65f), pal.cardBorder)
+        minWidth = dp(ctx, 52)
+        setPadding(dp(ctx, 15), dp(ctx, 10), dp(ctx, 15), dp(ctx, 10))
+        val start = ColorUtils.compositeColors(alpha(pal.accent, if (pal.light) 0.10f else 0.20f), pal.floatPanelBg)
+        val end = ColorUtils.compositeColors(alpha(pal.secondary, if (pal.light) 0.08f else 0.16f), pal.chipBg)
+        background = gradientPillDrawable(ctx, 18f, start, end, alpha(pal.floatPanelBorder, 0.72f))
         gravity = Gravity.CENTER
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        letterSpacing = 0.015f
+        elevation = dpf(ctx, 1f)
         isClickable = true
         isFocusable = true
         applyPressSpring(this, 0.95f)
         setOnClickListener { onClick() }
+    }
+
+    fun statusPill(
+        ctx: Context,
+        text: String,
+        pal: Palette,
+        toneColor: Int = pal.accent
+    ): TextView = label(ctx, text, 11.5f, onColor(alpha(toneColor, 0.18f), pal.textPrimary, pal.baseBg), bold = true, hud = true).apply {
+        minHeight = dp(ctx, 30)
+        setPadding(dp(ctx, 11), dp(ctx, 6), dp(ctx, 11), dp(ctx, 6))
+        background = pillDrawable(ctx, 15f, alpha(toneColor, if (pal.light) 0.13f else 0.18f), alpha(toneColor, 0.38f), 0.8f)
+        gravity = Gravity.CENTER
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        letterSpacing = 0.025f
     }
 }
