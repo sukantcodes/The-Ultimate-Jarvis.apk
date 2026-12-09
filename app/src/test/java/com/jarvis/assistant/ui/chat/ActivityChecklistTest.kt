@@ -17,8 +17,11 @@ class ActivityChecklistTest {
         tool: String = "read_file",
         target: String = "a.txt",
         state: StepState = StepState.RUNNING,
-        op: OpStatus? = null
-    ) = ActivityStep(id, tool, target, "text", state, "$tool $target", opStatus = op)
+        op: OpStatus? = null,
+        language: String = "text",
+        request: String = "$tool $target",
+        response: String? = null
+    ) = ActivityStep(id, tool, target, language, state, request, response, op)
 
     private fun running(vararg steps: ActivityStep, percent: Int = -1) =
         TurnActivity(turnId = "t", startedAt = 1_000L, steps = steps.toList(), percent = percent)
@@ -131,5 +134,31 @@ class ActivityChecklistTest {
         assertEquals(3, summary.done)
         assertEquals(4, summary.total)
         assertNull(summary.percent)
+    }
+
+    @Test fun detail_uses_real_tool_response_when_available() {
+        val row = ActivityChecklist.rows(running(step(
+            id = "read",
+            tool = "read_file",
+            target = "Main.kt",
+            state = StepState.DONE,
+            response = "class Main"
+        ))).single()
+        assertEquals("class Main", row.detail)
+        assertEquals("text", row.language)
+        assertEquals("read_file", row.tool)
+    }
+
+    @Test fun detail_uses_real_code_embedded_in_write_request() {
+        val code = "fun main() = println(\"hi\")"
+        val row = ActivityChecklist.rows(running(step(
+            id = "write",
+            tool = "write_file",
+            target = "Main.kt",
+            language = "kotlin",
+            request = "write_file Main.kt\n\n$code"
+        ))).single()
+        assertEquals(code, row.detail)
+        assertEquals("kotlin", row.language)
     }
 }
