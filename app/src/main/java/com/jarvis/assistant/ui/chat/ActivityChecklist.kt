@@ -16,7 +16,13 @@ data class ChecklistRow(
     val label: String,
     val mark: ChecklistMark,
     /** The tool answered from its cache instead of running again. */
-    val cached: Boolean
+    val cached: Boolean,
+    /** The raw tool name, kept so the view can label an opened step. Empty only for synthetic rows. */
+    val tool: String = "",
+    /** Language hint for the opened code block, e.g. "kotlin", "bash". */
+    val language: String = "",
+    /** The real code written or output returned by this step. Empty when the step produced nothing to show. */
+    val detail: String = ""
 )
 
 data class ChecklistSummary(
@@ -38,6 +44,7 @@ data class ChecklistSummary(
 object ActivityChecklist {
 
     private const val MAX_TARGET_CHARS = 80
+    private const val MAX_DETAIL_CHARS = 6000
 
     private val VERBS = mapOf(
         "write_file" to "Writing",
@@ -60,13 +67,30 @@ object ActivityChecklist {
         return if (target.isEmpty()) verb else "$verb $target"
     }
 
+    /**
+     * The real code or output to reveal when a step is opened. Prefers the tool's response; for write tools the
+     * engine embeds the written code in the request after a blank line, so that body is used instead. Never
+     * fabricated: an empty string means the step genuinely had nothing to show.
+     */
+    fun detail(step: ActivityStep): String {
+        val response = step.response?.trim().orEmpty()
+        if (response.isNotEmpty()) return cap(response)
+        val request = step.request
+        val split = request.indexOf("\n\n")
+        val body = if (split >= 0) request.substring(split + 2).trim() else ""
+        return cap(body)
+    }
+
     /** One row per real step, in the order the steps started. */
     fun rows(activity: TurnActivity): List<ChecklistRow> = activity.steps.map { step ->
         ChecklistRow(
             id = step.id,
             label = label(step),
             mark = markOf(activity, step),
-            cached = step.opStatus == OpStatus.SKIPPED
+            cached = step.opStatus == OpStatus.SKIPPED,
+            tool = step.toolName,
+            language = step.language,
+            detail = detail(step)
         )
     }
 
@@ -117,6 +141,11 @@ object ActivityChecklist {
     private fun clean(raw: String): String {
         val one = raw.replace(whitespace, " ").trim()
         return if (one.length <= MAX_TARGET_CHARS) one else one.take(MAX_TARGET_CHARS - 1).trimEnd() + "\u2026"
+    }
+
+    private fun cap(raw: String): String {
+        if (raw.length <= MAX_DETAIL_CHARS) return raw
+        return raw.take(MAX_DETAIL_CHARS).trimEnd() + "\n\u2026"
     }
 
     private fun humanize(toolName: String): String {
