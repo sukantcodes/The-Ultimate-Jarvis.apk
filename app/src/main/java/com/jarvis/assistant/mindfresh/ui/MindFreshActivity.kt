@@ -411,12 +411,12 @@ class MindFreshActivity : AppCompatActivity() {
             val piece = s.board[index]
             val isTarget = chessSelected != null && legal.any { it.from == chessSelected && it.to == index }
             val glyph = when (piece?.type) {
-                ChessPieceType.KING -> if (piece.color == ChessColor.WHITE) "♔" else "♚"
-                ChessPieceType.QUEEN -> if (piece.color == ChessColor.WHITE) "♕" else "♛"
-                ChessPieceType.ROOK -> if (piece.color == ChessColor.WHITE) "♖" else "♜"
-                ChessPieceType.BISHOP -> if (piece.color == ChessColor.WHITE) "♗" else "♝"
-                ChessPieceType.KNIGHT -> if (piece.color == ChessColor.WHITE) "♘" else "♞"
-                ChessPieceType.PAWN -> if (piece.color == ChessColor.WHITE) "♙" else "♟"
+                ChessPieceType.KING -> if (piece?.color == ChessColor.WHITE) "♔" else "♚"
+                ChessPieceType.QUEEN -> if (piece?.color == ChessColor.WHITE) "♕" else "♛"
+                ChessPieceType.ROOK -> if (piece?.color == ChessColor.WHITE) "♖" else "♜"
+                ChessPieceType.BISHOP -> if (piece?.color == ChessColor.WHITE) "♗" else "♝"
+                ChessPieceType.KNIGHT -> if (piece?.color == ChessColor.WHITE) "♘" else "♞"
+                ChessPieceType.PAWN -> if (piece?.color == ChessColor.WHITE) "♙" else "♟"
                 null -> if (isTarget) "·" else ""
             }
             grid.addView(Button(this).apply {
