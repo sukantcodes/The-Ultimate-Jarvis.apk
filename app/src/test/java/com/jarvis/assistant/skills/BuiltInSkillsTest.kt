@@ -35,7 +35,11 @@ class BuiltInSkillsTest {
         "rapido_location_status", "rapido_find_rides", "rapido_prepare_booking", "rapido_book", "rapido_status",
         "rapido_cancel_ride",
         "clock_set_alarm", "clock_list_alarms", "clock_next_alarm", "clock_change_alarm", "clock_set_alarm_enabled",
-        "clock_delete_alarm", "clock_ring_control", "clock_open_settings"
+        "clock_delete_alarm", "clock_ring_control", "clock_open_settings",
+        // website engine and project server tools (registered in ServerTools)
+        "website_generate", "website_design_families", "website_inspect",
+        "project_create", "project_check", "project_snapshot", "project_restore", "project_export",
+        "preview_start", "preview_stop", "preview_status"
     )
 
     /** Words that look like tool calls but are argument names written inside a call. */
