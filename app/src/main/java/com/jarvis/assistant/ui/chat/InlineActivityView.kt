@@ -9,12 +9,16 @@ import android.text.TextUtils
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.view.View
 import android.view.accessibility.AccessibilityEvent
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.widget.NestedScrollView
 import com.jarvis.assistant.provider.TurnActivity
 import com.jarvis.assistant.util.JarvisFonts
 import kotlin.math.cos
@@ -29,17 +33,12 @@ fun formatElapsed(elapsedMs: Long): String {
     if (totalMinutes == 0L) return "${seconds}s"
     val minutes = totalMinutes % 60L
     val hours = totalMinutes / 60L
-    return if (hours == 0L) "%dm %02ds".format(minutes, seconds)
-    else "%dh %02dm".format(hours, minutes)
+    return if (hours == 0L) "%dm %02ds".format(minutes, seconds) else "%dh %02dm".format(hours, minutes)
 }
 
 /**
- * Premium live execution panel backed only by [TurnActivity].
- *
- * The list never creates speculative tasks and never derives a percentage from row counts. Rows come from
- * [ActivityChecklist.rows], completion marks come from the engine's step state, and progress is visible only when the
- * engine supplied it. The view keeps its children stable between updates so a streaming activity refresh does not
- * flicker or restart every animation.
+ * Live execution surface backed only by [TurnActivity]. The header stays pinned, the real task list scrolls in its own
+ * bounded viewport, and every expandable detail comes from the engine's ActivityStep. No tasks or progress are guessed.
  */
 class InlineActivityView @JvmOverloads constructor(
     context: Context,
@@ -52,6 +51,8 @@ class InlineActivityView @JvmOverloads constructor(
     private var currentAccent = ChatThemeColors.accent(context)
     private var tickerRunning = false
     private var compactWindow = false
+    private var codeExpanded = false
+    private var codeKey = ""
 
     private val headerOrb = WorkOrbView(context)
     private val title = label("Working", 14.5f, Typeface.BOLD)
@@ -63,27 +64,61 @@ class InlineActivityView @JvmOverloads constructor(
         setPadding(dp(9), dp(4), dp(9), dp(4))
     }
     private val progress = HonestProgressView(context).apply { visibility = GONE }
-    private val list = LinearLayout(context).apply { orientation = VERTICAL }
-    private val scroller = BoundedScrollView(context).apply {
+    private val sectionTitle = label("TO-DO", 10.5f, Typeface.BOLD).apply { letterSpacing = .13f }
+    private val sectionCount = label("0 tasks", 10.5f, Typeface.BOLD).apply {
+        typeface = JarvisFonts.mono
+        gravity = Gravity.END
+    }
+    private val divider = View(context)
+    private val list = LinearLayout(context).apply {
+        orientation = VERTICAL
+        clipChildren = false
+        clipToPadding = false
+    }
+    private val scroller = BoundedNestedScrollView(context).apply {
         isFillViewport = false
-        isVerticalScrollBarEnabled = false
-        overScrollMode = OVER_SCROLL_NEVER
+        isVerticalScrollBarEnabled = true
+        scrollBarStyle = SCROLLBARS_INSIDE_OVERLAY
+        overScrollMode = OVER_SCROLL_IF_CONTENT_SCROLLS
+        ViewCompat.setNestedScrollingEnabled(this, true)
         addView(list, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
-    private val codeTarget = label("", 11.5f, Typeface.BOLD)
+
+    private val codeTarget = label("", 11.5f, Typeface.BOLD).apply {
+        maxLines = 2
+        gravity = Gravity.CENTER_VERTICAL
+    }
+    private val codeToggle = label("EXPAND", 9.5f, Typeface.BOLD).apply {
+        gravity = Gravity.CENTER
+        setPadding(dp(9), dp(6), dp(9), dp(6))
+        isClickable = true
+        isFocusable = true
+        minHeight = dp(36)
+    }
     private val codeText = label("", 11.5f, Typeface.NORMAL).apply {
         typeface = JarvisFonts.mono
         setTextIsSelectable(true)
-        setLineSpacing(0f, 1.15f)
-        maxLines = 8
+        setLineSpacing(0f, 1.18f)
+        maxLines = 12
         ellipsize = TextUtils.TruncateAt.END
+        setPadding(0, dp(3), dp(8), dp(3))
+    }
+    private val codeScroll = HorizontalScrollView(context).apply {
+        isHorizontalScrollBarEnabled = true
+        overScrollMode = OVER_SCROLL_IF_CONTENT_SCROLLS
+        addView(codeText, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
     }
     private val codePanel = LinearLayout(context).apply {
         orientation = VERTICAL
         visibility = GONE
-        setPadding(dp(12), dp(10), dp(12), dp(10))
-        addView(codeTarget, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        addView(codeText, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+        setPadding(dp(12), dp(9), dp(12), dp(10))
+        addView(LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(codeTarget, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            addView(codeToggle, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
+        }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(codeScroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(5) })
     }
 
     private val tick = object : Runnable {
@@ -116,18 +151,35 @@ class InlineActivityView @JvmOverloads constructor(
             addView(LinearLayout(context).apply {
                 orientation = VERTICAL
                 addView(title, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-                addView(summary, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(1) })
+                addView(summary, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
             }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginStart = dp(10)
                 marginEnd = dp(8)
             })
             addView(elapsed, LayoutParams(LayoutParams.WRAP_CONTENT, dp(28)))
         }
+        val sectionHeader = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(sectionTitle, LayoutParams(0, dp(32), 1f))
+            addView(sectionCount, LayoutParams(LayoutParams.WRAP_CONTENT, dp(32)))
+        }
 
         addView(header, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         addView(progress, LayoutParams(LayoutParams.MATCH_PARENT, dp(4)).apply { topMargin = dp(10) })
-        addView(scroller, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(9) })
+        addView(divider, LayoutParams(LayoutParams.MATCH_PARENT, dp(1)).apply {
+            topMargin = dp(11)
+            bottomMargin = dp(4)
+        })
+        addView(sectionHeader, LayoutParams(LayoutParams.MATCH_PARENT, dp(32)))
+        addView(scroller, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         addView(codePanel, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+
+        codeToggle.setOnClickListener {
+            codeExpanded = !codeExpanded
+            applyCodeExpansion()
+            codeToggle.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        }
         refreshTheme()
     }
 
@@ -153,16 +205,16 @@ class InlineActivityView @JvmOverloads constructor(
 
         if (previous?.running == true && !activity.running) {
             announceCompletion(title.text)
-            performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         }
         if (activity.running) startTicker() else stopTicker()
     }
 
-    /** Adapts the checklist window to the keyboard without hiding any task; the list remains scrollable. */
+    /** Keeps both real task scrolling and code legibility when the keyboard reduces the chat window. */
     fun applyWindowSizing(imeOpen: Boolean) {
         compactWindow = imeOpen
-        scroller.maxHeightPx = dp(if (imeOpen) 164 else 252)
-        codeText.maxLines = if (imeOpen) 5 else 8
+        scroller.maxHeightPx = dp(if (imeOpen) 184 else 304)
+        applyCodeExpansion()
         requestLayout()
     }
 
@@ -191,6 +243,11 @@ class InlineActivityView @JvmOverloads constructor(
         }
         summary.text = info.text
         elapsed.text = formatElapsed(activity.elapsedMs(System.currentTimeMillis()))
+        sectionCount.text = when {
+            info.total == 0 -> "WAITING"
+            info.phase == ChecklistPhase.RUNNING -> "${info.done}/${info.total} DONE"
+            else -> "${info.done}/${info.total} DONE"
+        }
         val phaseColor = when (info.phase) {
             ChecklistPhase.RUNNING -> currentAccent
             ChecklistPhase.DONE -> ChatThemeColors.success(context)
@@ -200,6 +257,8 @@ class InlineActivityView @JvmOverloads constructor(
         headerOrb.bind(info.phase, phaseColor)
         title.setTextColor(ChatThemeColors.textPrimary(context))
         summary.setTextColor(ChatThemeColors.textSecondary(context))
+        sectionTitle.setTextColor(ChatThemeColors.textMuted(context))
+        sectionCount.setTextColor(phaseColor)
         elapsed.setTextColor(phaseColor)
         elapsed.background = ChatThemeColors.pillDrawable(
             context,
@@ -222,6 +281,8 @@ class InlineActivityView @JvmOverloads constructor(
         val ids = rows.map { it.id }
         val oldIds = rowViews.keys.toList()
         val setChanged = ids != oldIds
+        val shouldFollowNewStep = oldIds.isNotEmpty() && rows.size > oldIds.size && scroller.isNearBottom()
+
         if (setChanged) {
             val retained = HashMap(rowViews)
             list.removeAllViews()
@@ -229,13 +290,15 @@ class InlineActivityView @JvmOverloads constructor(
             rows.forEachIndexed { index, row ->
                 val existing = retained.remove(row.id)
                 val child = existing ?: ChecklistRowView(context)
-                // A row that already existed keeps animating its own mark change (spinner to tick or cross),
-                // even when the same snapshot also added the next step. Only brand-new rows skip the pop.
-                child.bind(row, currentAccent, animateChange = existing != null)
+                child.bind(
+                    row = row,
+                    accent = currentAccent,
+                    first = index == 0,
+                    last = index == rows.lastIndex,
+                    animateChange = existing != null
+                )
                 rowViews[row.id] = child
-                list.addView(child, LayoutParams(LayoutParams.MATCH_PARENT, dp(44)).apply {
-                    if (index > 0) topMargin = dp(2)
-                })
+                list.addView(child, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
                 if (existing == null && GlassMotion.animationsOn(this)) {
                     child.alpha = 0f
                     child.translationY = dp(7).toFloat()
@@ -245,13 +308,13 @@ class InlineActivityView @JvmOverloads constructor(
             }
             retained.values.forEach { it.release() }
         } else {
-            rows.forEach { row -> rowViews[row.id]?.bind(row, currentAccent, animateChange = true) }
+            rows.forEachIndexed { index, row ->
+                rowViews[row.id]?.bind(row, currentAccent, index == 0, index == rows.lastIndex, animateChange = true)
+            }
         }
         scroller.visibility = if (rows.isEmpty()) GONE else VISIBLE
-        scroller.maxHeightPx = dp(if (compactWindow) 164 else 252)
-        // Follow the newest step only when one actually joined the list, so a reader scrolling up to look at
-        // earlier steps is not dragged back to the bottom by every streaming refresh.
-        if (setChanged && rows.isNotEmpty()) post { scroller.smoothScrollTo(0, list.bottom) }
+        scroller.maxHeightPx = dp(if (compactWindow) 184 else 304)
+        if (shouldFollowNewStep) post { scroller.smoothScrollTo(0, list.bottom) }
     }
 
     private fun bindCode(activity: TurnActivity) {
@@ -260,21 +323,46 @@ class InlineActivityView @JvmOverloads constructor(
         if (!visible) return
         val target = activity.liveCodeTarget.trim()
         val language = activity.liveCodeLanguage.trim()
-        codeTarget.text = listOf(language, target).filter { it.isNotBlank() }.joinToString("  ·  ").ifBlank { "Live output" }
-        codeText.text = activity.liveCode
+        val newKey = "$language|$target"
+        if (newKey != codeKey) {
+            codeKey = newKey
+            codeExpanded = false
+        }
+        codeTarget.text = listOf("LIVE CODE", language, target).filter { it.isNotBlank() }.joinToString("  ·  ")
+        if (codeText.text.toString() != activity.liveCode) codeText.text = activity.liveCode
+        applyCodeExpansion()
         val fill = ColorUtils.setAlphaComponent(ChatThemeColors.chipBg(context), if (ChatThemeColors.isLight(context)) 150 else 105)
         codePanel.background = ChatThemeColors.cardDrawable(
             context, fill, ColorUtils.setAlphaComponent(currentAccent, 58), 13f, 1f
         )
         codeTarget.setTextColor(currentAccent)
         codeText.setTextColor(ChatThemeColors.textSecondary(context))
+        codeToggle.setTextColor(currentAccent)
+        codeToggle.background = ChatThemeColors.pillDrawable(
+            context,
+            ColorUtils.setAlphaComponent(currentAccent, if (ChatThemeColors.isLight(context)) 18 else 26),
+            strokeColor = ColorUtils.setAlphaComponent(currentAccent, 56),
+            cornerRadiusDp = 12f
+        )
+    }
+
+    private fun applyCodeExpansion() {
+        codeToggle.text = if (codeExpanded) "COLLAPSE" else "EXPAND"
+        codeText.maxLines = if (codeExpanded) Int.MAX_VALUE else if (compactWindow) 7 else 12
+        codeText.ellipsize = if (codeExpanded) null else TextUtils.TruncateAt.END
+        codeText.requestLayout()
     }
 
     private fun refreshTheme() {
-        val fill = ColorUtils.setAlphaComponent(ChatThemeColors.chipBg(context), if (ChatThemeColors.isLight(context)) 115 else 72)
+        val fill = ColorUtils.setAlphaComponent(ChatThemeColors.chipBg(context), if (ChatThemeColors.isLight(context)) 86 else 54)
         background = ChatThemeColors.cardDrawable(
-            context, fill, ColorUtils.setAlphaComponent(currentAccent, if (ChatThemeColors.isLight(context)) 54 else 76), 18f, 1f
+            context,
+            fill,
+            ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), if (ChatThemeColors.isLight(context)) 45 else 62),
+            17f,
+            1f
         )
+        divider.setBackgroundColor(ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 58))
         rowViews.values.forEach { it.refreshTheme(currentAccent) }
     }
 
@@ -291,7 +379,7 @@ class InlineActivityView @JvmOverloads constructor(
                 ChecklistMark.DONE -> "done"
                 ChecklistMark.FAILED -> "failed"
             }
-            "${it.label}, $status${if (it.cached) ", cached" else ""}"
+            "${it.label}, $status${if (it.cached) ", cached" else ""}${if (it.detail.isNotBlank()) ", details available" else ""}"
         }
         return listOf(phase, info.text, tasks).filter { it.isNotBlank() }.joinToString(". ")
     }
@@ -317,10 +405,7 @@ class InlineActivityView @JvmOverloads constructor(
     private fun label(text: String, sp: Float, style: Int) = TextView(context).apply {
         this.text = text
         setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
-        typeface = when (style) {
-            Typeface.BOLD -> JarvisFonts.semibold
-            else -> JarvisFonts.regular
-        }
+        typeface = if (style == Typeface.BOLD) JarvisFonts.semibold else JarvisFonts.regular
         includeFontPadding = false
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
@@ -329,25 +414,52 @@ class InlineActivityView @JvmOverloads constructor(
     private fun dp(value: Int): Int = (value * density + 0.5f).toInt()
 }
 
-/** A bounded viewport that measures all real rows but avoids letting long tool runs consume the whole answer. */
-private class BoundedScrollView(context: Context) : ScrollView(context) {
+/** Bounded nested viewport that keeps ownership while it can scroll, then hands the gesture back to chat. */
+private class BoundedNestedScrollView(context: Context) : NestedScrollView(context) {
     var maxHeightPx: Int = Int.MAX_VALUE
+    private var lastY = 0f
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val bounded = MeasureSpec.makeMeasureSpec(maxHeightPx, MeasureSpec.AT_MOST)
-        super.onMeasure(widthMeasureSpec, bounded)
+        val parentSize = MeasureSpec.getSize(heightMeasureSpec)
+        val limit = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) maxHeightPx else min(maxHeightPx, parentSize)
+        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST))
     }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                lastY = event.y
+                parent?.requestDisallowInterceptTouchEvent(canScrollVertically(-1) || canScrollVertically(1))
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val fingerMovedUp = event.y < lastY
+                val ownsDirection = canScrollVertically(if (fingerMovedUp) 1 else -1)
+                parent?.requestDisallowInterceptTouchEvent(ownsDirection)
+                lastY = event.y
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> parent?.requestDisallowInterceptTouchEvent(false)
+        }
+        return super.onTouchEvent(event)
+    }
+
+    fun isNearBottom(): Boolean = !canScrollVertically(1) || scrollY + height >= getChildAt(0)?.height.orZero() - dp(36)
+    private fun Int?.orZero() = this ?: 0
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density + .5f).toInt()
 }
 
+/** One truthful checklist row with a connected rail and an optional real code/output disclosure. */
 private class ChecklistRowView(context: Context) : LinearLayout(context) {
     private val density = resources.displayMetrics.density
+    private val rail = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = dp(1).toFloat() }
     private val mark = ChecklistMarkView(context)
     private val text = TextView(context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
         typeface = JarvisFonts.regular
         includeFontPadding = false
-        maxLines = 2
+        maxLines = 3
         ellipsize = TextUtils.TruncateAt.END
         gravity = Gravity.CENTER_VERTICAL
+        setLineSpacing(dp(1).toFloat(), 1.04f)
     }
     private val cache = TextView(context).apply {
         text = "CACHED"
@@ -358,36 +470,127 @@ private class ChecklistRowView(context: Context) : LinearLayout(context) {
         setPadding(dp(6), dp(3), dp(6), dp(3))
         visibility = GONE
     }
-    private var bound: ChecklistRow? = null
-
-    init {
+    private val disclosure = TextView(context).apply {
+        text = "VIEW"
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
+        typeface = JarvisFonts.semibold
+        gravity = Gravity.CENTER
+        includeFontPadding = false
+        minWidth = dp(44)
+        minHeight = dp(44)
+        visibility = GONE
+    }
+    private val detailTitle = TextView(context).apply {
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+        typeface = JarvisFonts.semibold
+        includeFontPadding = false
+        letterSpacing = .08f
+    }
+    private val detailText = TextView(context).apply {
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+        typeface = JarvisFonts.mono
+        includeFontPadding = false
+        setTextIsSelectable(true)
+        setLineSpacing(0f, 1.18f)
+        setPadding(0, dp(6), dp(8), dp(3))
+    }
+    private val detailScroll = HorizontalScrollView(context).apply {
+        isHorizontalScrollBarEnabled = true
+        overScrollMode = OVER_SCROLL_IF_CONTENT_SCROLLS
+        addView(detailText, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+    }
+    private val detailPanel = LinearLayout(context).apply {
+        orientation = VERTICAL
+        visibility = GONE
+        setPadding(dp(11), dp(9), dp(11), dp(9))
+        addView(detailTitle, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(detailScroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(3) })
+    }
+    private val topRow = LinearLayout(context).apply {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(6), 0, dp(6), 0)
-        addView(mark, LayoutParams(dp(26), dp(26)))
-        addView(text, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply {
+        minimumHeight = dp(52)
+        setPadding(dp(4), dp(3), 0, dp(3))
+        addView(mark, LayoutParams(dp(28), dp(28)))
+        addView(text, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
             marginStart = dp(9)
-            marginEnd = dp(6)
+            marginEnd = dp(5)
         })
-        addView(cache, LayoutParams(LayoutParams.WRAP_CONTENT, dp(22)))
+        addView(cache, LayoutParams(LayoutParams.WRAP_CONTENT, dp(22)).apply { marginEnd = dp(3) })
+        addView(disclosure, LayoutParams(dp(44), dp(44)))
+    }
+    private var bound: ChecklistRow? = null
+    private var first = false
+    private var last = false
+    private var expanded = false
+
+    init {
+        orientation = VERTICAL
+        setWillNotDraw(false)
+        addView(topRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(detailPanel, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            marginStart = dp(41)
+            marginEnd = dp(3)
+            bottomMargin = dp(8)
+        })
+        topRow.setOnClickListener {
+            val row = bound ?: return@setOnClickListener
+            if (row.detail.isBlank()) return@setOnClickListener
+            expanded = !expanded
+            applyExpansion(animate = true)
+            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        }
     }
 
-    fun bind(row: ChecklistRow, accent: Int, animateChange: Boolean) {
+    fun bind(row: ChecklistRow, accent: Int, first: Boolean, last: Boolean, animateChange: Boolean) {
         val changed = bound?.mark != null && bound?.mark != row.mark
+        this.first = first
+        this.last = last
         bound = row
         text.text = row.label
         cache.visibility = if (row.cached) VISIBLE else GONE
+        disclosure.visibility = if (row.detail.isNotBlank()) VISIBLE else GONE
+        if (row.detail.isNotBlank()) {
+            detailTitle.text = listOf(row.tool.replace('_', ' ').uppercase(), row.language.uppercase())
+                .filter { it.isNotBlank() }.joinToString("  ·  ").ifBlank { "STEP OUTPUT" }
+            if (detailText.text.toString() != row.detail) detailText.text = row.detail
+        } else {
+            expanded = false
+        }
+        applyExpansion(animate = false)
         refreshTheme(accent)
         contentDescription = "${row.label}, ${when (row.mark) {
             ChecklistMark.ACTIVE -> "running"
             ChecklistMark.DONE -> "done"
             ChecklistMark.FAILED -> "failed"
-        }}${if (row.cached) ", cached" else ""}"
+        }}${if (row.cached) ", cached" else ""}${if (row.detail.isNotBlank()) ", tap to view details" else ""}"
+        topRow.isClickable = row.detail.isNotBlank()
+        topRow.isFocusable = row.detail.isNotBlank()
         if (changed && animateChange && GlassMotion.animationsOn(this)) {
-            mark.scaleX = 0.62f
-            mark.scaleY = 0.62f
+            mark.scaleX = .62f
+            mark.scaleY = .62f
             mark.animate().scaleX(1f).scaleY(1f).setDuration(260L).start()
         }
+        invalidate()
+    }
+
+    private fun applyExpansion(animate: Boolean) {
+        disclosure.text = if (expanded) "HIDE" else "VIEW"
+        detailPanel.visibility = if (expanded && bound?.detail?.isNotBlank() == true) VISIBLE else GONE
+        if (animate && detailPanel.visibility == VISIBLE && GlassMotion.animationsOn(this)) {
+            detailPanel.alpha = 0f
+            detailPanel.translationY = -dp(4).toFloat()
+            detailPanel.animate().alpha(1f).translationY(0f).setDuration(180L).start()
+        }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val centerX = dp(18).toFloat()
+        val nodeCenterY = dp(29).toFloat()
+        rail.color = ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 100)
+        if (!first) canvas.drawLine(centerX, 0f, centerX, nodeCenterY - dp(15), rail)
+        if (!last) canvas.drawLine(centerX, nodeCenterY + dp(15), centerX, height.toFloat(), rail)
     }
 
     fun refreshTheme(accent: Int) {
@@ -399,13 +602,23 @@ private class ChecklistRowView(context: Context) : LinearLayout(context) {
         }
         text.setTextColor(if (row.mark == ChecklistMark.ACTIVE) ChatThemeColors.textPrimary(context) else ChatThemeColors.textSecondary(context))
         cache.setTextColor(ChatThemeColors.textMuted(context))
+        disclosure.setTextColor(if (row.detail.isNotBlank()) stateColor else ChatThemeColors.textMuted(context))
+        detailTitle.setTextColor(stateColor)
+        detailText.setTextColor(ChatThemeColors.textSecondary(context))
         cache.background = ChatThemeColors.pillDrawable(
             context,
             ColorUtils.setAlphaComponent(ChatThemeColors.chipBg(context), 118),
             strokeColor = ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 82),
             cornerRadiusDp = 11f
         )
-        background = if (row.mark == ChecklistMark.ACTIVE) ChatThemeColors.cardDrawable(
+        detailPanel.background = ChatThemeColors.cardDrawable(
+            context,
+            ColorUtils.setAlphaComponent(ChatThemeColors.chipBg(context), if (ChatThemeColors.isLight(context)) 115 else 82),
+            ColorUtils.setAlphaComponent(stateColor, 44),
+            11f,
+            1f
+        )
+        topRow.background = if (row.mark == ChecklistMark.ACTIVE) ChatThemeColors.cardDrawable(
             context,
             ColorUtils.setAlphaComponent(stateColor, if (ChatThemeColors.isLight(context)) 13 else 18),
             ColorUtils.setAlphaComponent(stateColor, 38),
@@ -413,11 +626,16 @@ private class ChecklistRowView(context: Context) : LinearLayout(context) {
             1f
         ) else null
         mark.bind(row.mark, accent)
+        invalidate()
     }
 
     fun frame(now: Long) { mark.frameTimeMs = now }
-    fun release() { animate().cancel(); mark.animate().cancel() }
-    private fun dp(value: Int): Int = (value * density + 0.5f).toInt()
+    fun release() {
+        animate().cancel()
+        mark.animate().cancel()
+        detailPanel.animate().cancel()
+    }
+    private fun dp(value: Int): Int = (value * density + .5f).toInt()
 }
 
 /** Calm orbital state mark: animated only for a genuinely running task. */
@@ -449,7 +667,7 @@ private class ChecklistMarkView(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         val cx = width / 2f
         val cy = height / 2f
-        val r = min(width, height) * 0.29f
+        val r = min(width, height) * .29f
         fill.color = ColorUtils.setAlphaComponent(color, if (ChatThemeColors.isLight(context)) 22 else 32)
         canvas.drawCircle(cx, cy, r + 2.4f * density, fill)
         paint.color = color
@@ -462,7 +680,7 @@ private class ChecklistMarkView(context: Context) : View(context) {
                 val rotation = ((frameTimeMs % 1_600L) / 1_600f) * 360f
                 canvas.drawArc(box, rotation, 112f, false, paint)
                 fill.color = color
-                val pulse = 1f + 0.22f * sin(frameTimeMs / 230f)
+                val pulse = 1f + .22f * sin(frameTimeMs / 230f)
                 canvas.drawCircle(cx, cy, 1.7f * density * pulse, fill)
             }
             ChecklistMark.DONE -> {
