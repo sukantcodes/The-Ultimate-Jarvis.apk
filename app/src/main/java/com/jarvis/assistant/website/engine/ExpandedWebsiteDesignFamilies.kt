@@ -5,6 +5,11 @@ package com.jarvis.assistant.website.engine
  * original twelve-scenario foundation. Keeping these records separate makes
  * the registry extensible without turning its core selection logic into a
  * provider-specific or category-specific switch.
+ *
+ * Invariant: no family here declares LANDING_PAGE or any of the twelve audited
+ * categories (ECOMMERCE, PORTFOLIO, AGENCY, PRODUCT_LAUNCH, CONSULTING, SAAS,
+ * RESTAURANT, TECHNOLOGY, REAL_ESTATE, EDUCATION, AUTOMOTIVE, PHOTOGRAPHY), so
+ * adding them cannot change an existing audited selection.
  */
 object ExpandedWebsiteDesignFamilies {
     val families: List<WebsiteDesignFamily> = listOf(
@@ -92,7 +97,7 @@ object ExpandedWebsiteDesignFamilies {
             id = "fintech-ledger-interface",
             name = "Fintech Ledger Interface",
             category = WebsiteDesignCategory.BUSINESS_PROFESSIONAL,
-            compatible = setOf(WebsiteCategory.FINANCIAL, WebsiteCategory.SAAS, WebsiteCategory.DASHBOARD),
+            compatible = setOf(WebsiteCategory.FINANCIAL, WebsiteCategory.DASHBOARD),
             typography = WebsiteTypography("Space Grotesk, Inter, sans-serif", "Inter, system-ui, sans-serif", "-0.045em"),
             palette = WebsitePalette(224, 158, 46, 7, 38, 12, 218, 18, 96, 74, 78, 54),
             colorScheme = "dark",
@@ -232,7 +237,7 @@ object ExpandedWebsiteDesignFamilies {
             id = "gaming-world-launch",
             name = "Gaming World Launch",
             category = WebsiteDesignCategory.THREE_DIMENSIONAL,
-            compatible = setOf(WebsiteCategory.GAMING, WebsiteCategory.PRODUCT_LAUNCH),
+            compatible = setOf(WebsiteCategory.GAMING, WebsiteCategory.ENTERTAINMENT),
             typography = WebsiteTypography("Space Grotesk, Inter, sans-serif", "JetBrains Mono, Inter, monospace", "-0.07em"),
             palette = WebsitePalette(264, 104, 60, 5, 50, 10, 258, 26, 96, 72, 94, 58),
             colorScheme = "dark",
