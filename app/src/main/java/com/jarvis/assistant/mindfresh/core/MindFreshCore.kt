@@ -79,6 +79,8 @@ object TicTacToeEngine : MindFreshGameEngine<TicTacToeState, TicTacToeMove> {
         return TicTacToeState(players = players)
     }
 
+    override fun status(state: TicTacToeState): GameStatus = state.status
+
     override fun currentPlayerId(state: TicTacToeState): String? =
         if (state.status == GameStatus.InProgress) state.players[state.nextPlayerIndex].id else null
 
@@ -128,7 +130,15 @@ object TicTacToeEngine : MindFreshGameEngine<TicTacToeState, TicTacToeMove> {
 
 /** Only register engines that are implemented and playable; never advertise placeholder games. */
 object MindFreshGameCatalog {
-    val engines: List<MindFreshGameEngine<*, *>> = listOf(TicTacToeEngine)
+    val engines: List<MindFreshGameEngine<*, *>> = listOf(
+        TicTacToeEngine,
+        ConnectFourEngine,
+        ReversiEngine,
+        MemoryMatchEngine,
+        SnakeEngine,
+        DotsBoxesEngine,
+        CheckersEngine
+    )
 
     fun contains(gameId: String): Boolean = engines.any { it.gameId == gameId }
 }
