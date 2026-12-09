@@ -13,7 +13,6 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.accessibility.AccessibilityEvent
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
@@ -37,8 +36,15 @@ fun formatElapsed(elapsedMs: Long): String {
 }
 
 /**
- * Live execution surface backed only by [TurnActivity]. The header stays pinned, the real task list scrolls in its own
- * bounded viewport, and every expandable detail comes from the engine's ActivityStep. No tasks or progress are guessed.
+ * Live execution surface backed only by [TurnActivity].
+ *
+ * Three stacked surfaces, each with a distinct job:
+ *  1. a pinned header (state orb, phase title, honest elapsed time, engine-reported progress),
+ *  2. a real TO-DO checklist card showing every task at a glance,
+ *  3. an ACTIVITY timeline whose rows can each reveal the step's real code or tool output.
+ *
+ * Every row comes from [ActivityChecklist], which only ever lists steps the engine actually started,
+ * so no task and no percentage is ever guessed.
  */
 class InlineActivityView @JvmOverloads constructor(
     context: Context,
@@ -47,6 +53,7 @@ class InlineActivityView @JvmOverloads constructor(
 
     private val density = resources.displayMetrics.density
     private val rowViews = LinkedHashMap<String, ChecklistRowView>()
+    private val todoViews = LinkedHashMap<String, TodoItemView>()
     private var current: TurnActivity? = null
     private var currentAccent = ChatThemeColors.accent(context)
     private var tickerRunning = false
@@ -64,26 +71,71 @@ class InlineActivityView @JvmOverloads constructor(
         setPadding(dp(9), dp(4), dp(9), dp(4))
     }
     private val progress = HonestProgressView(context).apply { visibility = GONE }
-    private val sectionTitle = label("TO-DO", 10.5f, Typeface.BOLD).apply { letterSpacing = .13f }
-    private val sectionCount = label("0 tasks", 10.5f, Typeface.BOLD).apply {
+
+    // ---- TO-DO checklist card -------------------------------------------------------------
+    private val todoTitle = label("TO-DO", 10.5f, Typeface.BOLD).apply { letterSpacing = .13f }
+    private val todoCount = label("WAITING", 10.5f, Typeface.BOLD).apply {
         typeface = JarvisFonts.mono
         gravity = Gravity.END
     }
+    private val todoList = LinearLayout(context).apply {
+        orientation = VERTICAL
+        clipChildren = true
+        clipToPadding = true
+    }
+    private val todoCard = LinearLayout(context).apply {
+        orientation = VERTICAL
+        visibility = GONE
+        clipChildren = true
+        clipToPadding = true
+        setPadding(dp(12), dp(9), dp(12), dp(10))
+        addView(LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(todoTitle, LayoutParams(0, dp(22), 1f))
+            addView(todoCount, LayoutParams(LayoutParams.WRAP_CONTENT, dp(22)))
+        }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(todoList, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(5)
+        })
+    }
+
+    // ---- ACTIVITY timeline ----------------------------------------------------------------
+    private val activityTitle = label("ACTIVITY", 10.5f, Typeface.BOLD).apply { letterSpacing = .13f }
+    private val activityHint = label("", 10.5f, Typeface.NORMAL).apply {
+        typeface = JarvisFonts.mono
+        gravity = Gravity.END
+    }
+    private val activityHeader = LinearLayout(context).apply {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        visibility = GONE
+        addView(activityTitle, LayoutParams(0, dp(30), 1f))
+        addView(activityHint, LayoutParams(LayoutParams.WRAP_CONTENT, dp(30)))
+    }
     private val divider = View(context)
+
+    /**
+     * Clipping is deliberate. With clipChildren off, an expanded detail panel painted outside its
+     * own row and over the next one, which is exactly the overlap seen when two code views are open.
+     */
     private val list = LinearLayout(context).apply {
         orientation = VERTICAL
-        clipChildren = false
-        clipToPadding = false
+        clipChildren = true
+        clipToPadding = true
     }
     private val scroller = BoundedNestedScrollView(context).apply {
         isFillViewport = false
         isVerticalScrollBarEnabled = true
         scrollBarStyle = SCROLLBARS_INSIDE_OVERLAY
         overScrollMode = OVER_SCROLL_IF_CONTENT_SCROLLS
+        clipChildren = true
+        clipToPadding = true
         ViewCompat.setNestedScrollingEnabled(this, true)
         addView(list, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
 
+    // ---- live code ------------------------------------------------------------------------
     private val codeTarget = label("", 11.5f, Typeface.BOLD).apply {
         maxLines = 2
         gravity = Gravity.CENTER_VERTICAL
@@ -103,7 +155,7 @@ class InlineActivityView @JvmOverloads constructor(
         ellipsize = TextUtils.TruncateAt.END
         setPadding(0, dp(3), dp(8), dp(3))
     }
-    private val codeScroll = HorizontalScrollView(context).apply {
+    private val codeScroll = DrawerAwareHorizontalScrollView(context).apply {
         isHorizontalScrollBarEnabled = true
         overScrollMode = OVER_SCROLL_IF_CONTENT_SCROLLS
         addView(codeText, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
@@ -111,6 +163,8 @@ class InlineActivityView @JvmOverloads constructor(
     private val codePanel = LinearLayout(context).apply {
         orientation = VERTICAL
         visibility = GONE
+        clipChildren = true
+        clipToPadding = true
         setPadding(dp(12), dp(9), dp(12), dp(10))
         addView(LinearLayout(context).apply {
             orientation = HORIZONTAL
@@ -129,6 +183,7 @@ class InlineActivityView @JvmOverloads constructor(
             elapsed.text = formatElapsed(activity.elapsedMs(now))
             headerOrb.frameTimeMs = now
             rowViews.values.forEach { it.frame(now) }
+            todoViews.values.forEach { it.frame(now) }
             if (activity.running && GlassMotion.animationsOn(this@InlineActivityView)) {
                 postOnAnimationDelayed(this, 48L)
             } else {
@@ -139,8 +194,8 @@ class InlineActivityView @JvmOverloads constructor(
 
     init {
         orientation = VERTICAL
-        clipChildren = false
-        clipToPadding = false
+        clipChildren = true
+        clipToPadding = true
         setPadding(dp(13), dp(12), dp(13), dp(12))
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
 
@@ -158,20 +213,15 @@ class InlineActivityView @JvmOverloads constructor(
             })
             addView(elapsed, LayoutParams(LayoutParams.WRAP_CONTENT, dp(28)))
         }
-        val sectionHeader = LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(sectionTitle, LayoutParams(0, dp(32), 1f))
-            addView(sectionCount, LayoutParams(LayoutParams.WRAP_CONTENT, dp(32)))
-        }
 
         addView(header, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         addView(progress, LayoutParams(LayoutParams.MATCH_PARENT, dp(4)).apply { topMargin = dp(10) })
+        addView(todoCard, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(11) })
         addView(divider, LayoutParams(LayoutParams.MATCH_PARENT, dp(1)).apply {
             topMargin = dp(11)
-            bottomMargin = dp(4)
+            bottomMargin = dp(2)
         })
-        addView(sectionHeader, LayoutParams(LayoutParams.MATCH_PARENT, dp(32)))
+        addView(activityHeader, LayoutParams(LayoutParams.MATCH_PARENT, dp(30)))
         addView(scroller, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         addView(codePanel, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
 
@@ -183,7 +233,7 @@ class InlineActivityView @JvmOverloads constructor(
         refreshTheme()
     }
 
-    /** Binds a new immutable engine snapshot without replacing unchanged checklist rows. */
+    /** Binds a new immutable engine snapshot without replacing unchanged rows. */
     fun bind(activity: TurnActivity, accent: Int = 0) {
         val previous = current
         current = activity
@@ -199,6 +249,7 @@ class InlineActivityView @JvmOverloads constructor(
 
         refreshTheme()
         bindHeader(activity, info)
+        bindTodo(rows, info)
         bindRows(rows)
         bindCode(activity)
         contentDescription = accessibleDescription(info, rows)
@@ -210,7 +261,7 @@ class InlineActivityView @JvmOverloads constructor(
         if (activity.running) startTicker() else stopTicker()
     }
 
-    /** Keeps both real task scrolling and code legibility when the keyboard reduces the chat window. */
+    /** Keeps both task scrolling and code legibility when the keyboard shrinks the chat window. */
     fun applyWindowSizing(imeOpen: Boolean) {
         compactWindow = imeOpen
         scroller.maxHeightPx = dp(if (imeOpen) 184 else 304)
@@ -221,6 +272,7 @@ class InlineActivityView @JvmOverloads constructor(
     fun release() {
         stopTicker()
         rowViews.values.forEach { it.release() }
+        todoViews.values.forEach { it.release() }
         current = null
     }
 
@@ -234,6 +286,13 @@ class InlineActivityView @JvmOverloads constructor(
         super.onDetachedFromWindow()
     }
 
+    private fun phaseColor(phase: ChecklistPhase): Int = when (phase) {
+        ChecklistPhase.RUNNING -> currentAccent
+        ChecklistPhase.DONE -> ChatThemeColors.success(context)
+        ChecklistPhase.FAILED -> ChatThemeColors.error(context)
+        ChecklistPhase.INTERRUPTED -> ChatThemeColors.warning(context)
+    }
+
     private fun bindHeader(activity: TurnActivity, info: ChecklistSummary) {
         title.text = when (info.phase) {
             ChecklistPhase.RUNNING -> "Working"
@@ -243,37 +302,72 @@ class InlineActivityView @JvmOverloads constructor(
         }
         summary.text = info.text
         elapsed.text = formatElapsed(activity.elapsedMs(System.currentTimeMillis()))
-        sectionCount.text = when {
-            info.total == 0 -> "WAITING"
-            info.phase == ChecklistPhase.RUNNING -> "${info.done}/${info.total} DONE"
-            else -> "${info.done}/${info.total} DONE"
-        }
-        val phaseColor = when (info.phase) {
-            ChecklistPhase.RUNNING -> currentAccent
-            ChecklistPhase.DONE -> ChatThemeColors.success(context)
-            ChecklistPhase.FAILED -> ChatThemeColors.error(context)
-            ChecklistPhase.INTERRUPTED -> ChatThemeColors.warning(context)
-        }
-        headerOrb.bind(info.phase, phaseColor)
+
+        val color = phaseColor(info.phase)
+        headerOrb.bind(info.phase, color)
         title.setTextColor(ChatThemeColors.textPrimary(context))
         summary.setTextColor(ChatThemeColors.textSecondary(context))
-        sectionTitle.setTextColor(ChatThemeColors.textMuted(context))
-        sectionCount.setTextColor(phaseColor)
-        elapsed.setTextColor(phaseColor)
+        elapsed.setTextColor(color)
         elapsed.background = ChatThemeColors.pillDrawable(
             context,
-            ColorUtils.setAlphaComponent(phaseColor, if (ChatThemeColors.isLight(context)) 22 else 30),
-            ColorUtils.setAlphaComponent(phaseColor, if (ChatThemeColors.isLight(context)) 12 else 18),
+            ColorUtils.setAlphaComponent(color, if (ChatThemeColors.isLight(context)) 22 else 30),
+            ColorUtils.setAlphaComponent(color, if (ChatThemeColors.isLight(context)) 12 else 18),
             14f,
-            ColorUtils.setAlphaComponent(phaseColor, 64)
+            ColorUtils.setAlphaComponent(color, 64)
         )
 
         if (info.percent != null) {
             progress.visibility = VISIBLE
-            progress.bind(info.percent, phaseColor)
+            progress.bind(info.percent, color)
             progress.contentDescription = "Reported progress ${info.percent} percent"
         } else {
             progress.visibility = GONE
+        }
+    }
+
+    /** The at-a-glance checklist. Same real rows as the timeline, drawn as true checkboxes. */
+    private fun bindTodo(rows: List<ChecklistRow>, info: ChecklistSummary) {
+        todoCard.visibility = if (rows.isEmpty()) GONE else VISIBLE
+        if (rows.isEmpty()) {
+            todoViews.values.forEach { it.release() }
+            todoViews.clear()
+            todoList.removeAllViews()
+            return
+        }
+
+        val color = phaseColor(info.phase)
+        todoCount.text = "${info.done}/${info.total} DONE"
+        todoTitle.setTextColor(ChatThemeColors.textMuted(context))
+        todoCount.setTextColor(color)
+        todoCard.background = ChatThemeColors.cardDrawable(
+            context,
+            ColorUtils.setAlphaComponent(ChatThemeColors.chipBg(context), if (ChatThemeColors.isLight(context)) 120 else 76),
+            ColorUtils.setAlphaComponent(color, 46),
+            13f,
+            1f
+        )
+
+        val ids = rows.map { it.id }
+        if (ids != todoViews.keys.toList()) {
+            val retained = HashMap(todoViews)
+            todoList.removeAllViews()
+            todoViews.clear()
+            rows.forEachIndexed { index, row ->
+                val existing = retained.remove(row.id)
+                val item = existing ?: TodoItemView(context)
+                item.bind(row, currentAccent, animateChange = existing != null)
+                todoViews[row.id] = item
+                todoList.addView(item, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+                if (existing == null && GlassMotion.animationsOn(this)) {
+                    item.alpha = 0f
+                    item.animate().alpha(1f)
+                        .setStartDelay(CarbonMotionMath.stepEntranceDelayMs(index))
+                        .setDuration(200L).start()
+                }
+            }
+            retained.values.forEach { it.release() }
+        } else {
+            rows.forEach { todoViews[it.id]?.bind(it, currentAccent, animateChange = true) }
         }
     }
 
@@ -301,9 +395,9 @@ class InlineActivityView @JvmOverloads constructor(
                 list.addView(child, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
                 if (existing == null && GlassMotion.animationsOn(this)) {
                     child.alpha = 0f
-                    child.translationY = dp(7).toFloat()
-                    child.animate().alpha(1f).translationY(0f)
-                        .setStartDelay(CarbonMotionMath.stepEntranceDelayMs(index)).setDuration(240L).start()
+                    child.animate().alpha(1f)
+                        .setStartDelay(CarbonMotionMath.stepEntranceDelayMs(index))
+                        .setDuration(240L).start()
                 }
             }
             retained.values.forEach { it.release() }
@@ -312,7 +406,14 @@ class InlineActivityView @JvmOverloads constructor(
                 rowViews[row.id]?.bind(row, currentAccent, index == 0, index == rows.lastIndex, animateChange = true)
             }
         }
-        scroller.visibility = if (rows.isEmpty()) GONE else VISIBLE
+
+        val hasRows = rows.isNotEmpty()
+        scroller.visibility = if (hasRows) VISIBLE else GONE
+        activityHeader.visibility = if (hasRows) VISIBLE else GONE
+        divider.visibility = if (hasRows) VISIBLE else GONE
+        activityTitle.setTextColor(ChatThemeColors.textMuted(context))
+        activityHint.setTextColor(ChatThemeColors.textMuted(context))
+        activityHint.text = if (rows.any { it.detail.isNotBlank() }) "TAP A STEP" else ""
         scroller.maxHeightPx = dp(if (compactWindow) 184 else 304)
         if (shouldFollowNewStep) post { scroller.smoothScrollTo(0, list.bottom) }
     }
@@ -364,6 +465,7 @@ class InlineActivityView @JvmOverloads constructor(
         )
         divider.setBackgroundColor(ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 58))
         rowViews.values.forEach { it.refreshTheme(currentAccent) }
+        todoViews.values.forEach { it.refreshTheme(currentAccent) }
     }
 
     private fun accessibleDescription(info: ChecklistSummary, rows: List<ChecklistRow>): String {
@@ -381,7 +483,8 @@ class InlineActivityView @JvmOverloads constructor(
             }
             "${it.label}, $status${if (it.cached) ", cached" else ""}${if (it.detail.isNotBlank()) ", details available" else ""}"
         }
-        return listOf(phase, info.text, tasks).filter { it.isNotBlank() }.joinToString(". ")
+        return listOf(phase, info.text, "Checklist ${info.done} of ${info.total} done", tasks)
+            .filter { it.isNotBlank() }.joinToString(". ")
     }
 
     private fun announceCompletion(message: CharSequence) {
@@ -447,7 +550,167 @@ private class BoundedNestedScrollView(context: Context) : NestedScrollView(conte
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density + .5f).toInt()
 }
 
-/** One truthful checklist row with a connected rail and an optional real code/output disclosure. */
+/**
+ * One line of the TO-DO card: a real checkbox, the task, and a CACHED tag when the tool reused a result.
+ * Completed work is struck through so finished and remaining tasks separate instantly.
+ */
+private class TodoItemView(context: Context) : LinearLayout(context) {
+    private val density = resources.displayMetrics.density
+    private val box = TodoBoxView(context)
+    private val text = TextView(context).apply {
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+        typeface = JarvisFonts.regular
+        includeFontPadding = false
+        maxLines = 2
+        ellipsize = TextUtils.TruncateAt.END
+        gravity = Gravity.CENTER_VERTICAL
+        setLineSpacing(0f, 1.05f)
+    }
+    private val cache = TextView(context).apply {
+        text = "CACHED"
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f)
+        typeface = JarvisFonts.mono
+        gravity = Gravity.CENTER
+        includeFontPadding = false
+        setPadding(dp(5), dp(2), dp(5), dp(2))
+        visibility = GONE
+    }
+    private var bound: ChecklistRow? = null
+
+    init {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        clipChildren = true
+        clipToPadding = true
+        minimumHeight = dp(30)
+        setPadding(0, dp(3), 0, dp(3))
+        addView(box, LayoutParams(dp(17), dp(17)))
+        addView(text, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginStart = dp(9)
+            marginEnd = dp(5)
+        })
+        addView(cache, LayoutParams(LayoutParams.WRAP_CONTENT, dp(18)))
+    }
+
+    fun bind(row: ChecklistRow, accent: Int, animateChange: Boolean) {
+        val changed = bound != null && bound?.mark != row.mark
+        bound = row
+        text.text = row.label
+        text.paintFlags = if (row.mark == ChecklistMark.DONE) {
+            text.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+        } else {
+            text.paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
+        }
+        cache.visibility = if (row.cached) VISIBLE else GONE
+        refreshTheme(accent)
+        contentDescription = "${row.label}, ${when (row.mark) {
+            ChecklistMark.ACTIVE -> "in progress"
+            ChecklistMark.DONE -> "completed"
+            ChecklistMark.FAILED -> "failed"
+        }}"
+        if (changed && animateChange && GlassMotion.animationsOn(this)) {
+            box.scaleX = .55f
+            box.scaleY = .55f
+            box.animate().scaleX(1f).scaleY(1f).setDuration(240L).start()
+        }
+    }
+
+    fun refreshTheme(accent: Int) {
+        val row = bound ?: return
+        val stateColor = when (row.mark) {
+            ChecklistMark.ACTIVE -> accent
+            ChecklistMark.DONE -> ChatThemeColors.success(context)
+            ChecklistMark.FAILED -> ChatThemeColors.error(context)
+        }
+        text.setTextColor(
+            when (row.mark) {
+                ChecklistMark.ACTIVE -> ChatThemeColors.textPrimary(context)
+                ChecklistMark.DONE -> ChatThemeColors.textMuted(context)
+                ChecklistMark.FAILED -> ChatThemeColors.textSecondary(context)
+            }
+        )
+        cache.setTextColor(ChatThemeColors.textMuted(context))
+        cache.background = ChatThemeColors.pillDrawable(
+            context,
+            ColorUtils.setAlphaComponent(ChatThemeColors.chipBg(context), 118),
+            strokeColor = ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 82),
+            cornerRadiusDp = 10f
+        )
+        box.bind(row.mark, stateColor)
+    }
+
+    fun frame(now: Long) { box.frameTimeMs = now }
+    fun release() {
+        animate().cancel()
+        box.animate().cancel()
+    }
+    private fun dp(value: Int): Int = (value * density + .5f).toInt()
+}
+
+/** A rounded checkbox: live sweep while running, filled tick when done, filled cross when failed. */
+private class TodoBoxView(context: Context) : View(context) {
+    private val density = resources.displayMetrics.density
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.6f * density
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rect = RectF()
+    private var state = ChecklistMark.ACTIVE
+    private var color = ChatThemeColors.accent(context)
+    var frameTimeMs: Long = 0L
+        set(value) { field = value; if (state == ChecklistMark.ACTIVE) invalidate() }
+
+    fun bind(mark: ChecklistMark, stateColor: Int) {
+        state = mark
+        color = stateColor
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val inset = 1.2f * density
+        rect.set(inset, inset, width - inset, height - inset)
+        val radius = 4.5f * density
+        when (state) {
+            ChecklistMark.ACTIVE -> {
+                stroke.color = ColorUtils.setAlphaComponent(color, 90)
+                canvas.drawRoundRect(rect, radius, radius, stroke)
+                // A short sweep along the box edge: motion that never implies a percentage.
+                val sweep = ((frameTimeMs % 1_500L) / 1_500f)
+                val cx = rect.centerX()
+                val cy = rect.centerY()
+                val r = min(rect.width(), rect.height()) * .3f
+                fill.color = color
+                fill.alpha = (140 + 100 * sin(sweep * 2f * Math.PI.toFloat())).toInt().coerceIn(60, 255)
+                canvas.drawCircle(cx, cy, r * .72f, fill)
+            }
+            ChecklistMark.DONE -> {
+                fill.color = color
+                fill.alpha = 255
+                canvas.drawRoundRect(rect, radius, radius, fill)
+                stroke.color = ChatThemeColors.onAccent(context, color)
+                val w = rect.width()
+                val h = rect.height()
+                canvas.drawLine(rect.left + w * .26f, rect.top + h * .52f, rect.left + w * .44f, rect.top + h * .70f, stroke)
+                canvas.drawLine(rect.left + w * .44f, rect.top + h * .70f, rect.left + w * .75f, rect.top + h * .31f, stroke)
+            }
+            ChecklistMark.FAILED -> {
+                fill.color = color
+                fill.alpha = 255
+                canvas.drawRoundRect(rect, radius, radius, fill)
+                stroke.color = ChatThemeColors.onAccent(context, color)
+                val w = rect.width()
+                val h = rect.height()
+                canvas.drawLine(rect.left + w * .31f, rect.top + h * .31f, rect.left + w * .69f, rect.top + h * .69f, stroke)
+                canvas.drawLine(rect.left + w * .69f, rect.top + h * .31f, rect.left + w * .31f, rect.top + h * .69f, stroke)
+            }
+        }
+    }
+}
+
+/** One ACTIVITY row: connected rail, live mark, and an optional real code/output disclosure. */
 private class ChecklistRowView(context: Context) : LinearLayout(context) {
     private val density = resources.displayMetrics.density
     private val rail = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = dp(1).toFloat() }
@@ -460,15 +723,6 @@ private class ChecklistRowView(context: Context) : LinearLayout(context) {
         ellipsize = TextUtils.TruncateAt.END
         gravity = Gravity.CENTER_VERTICAL
         setLineSpacing(dp(1).toFloat(), 1.04f)
-    }
-    private val cache = TextView(context).apply {
-        text = "CACHED"
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
-        typeface = JarvisFonts.mono
-        gravity = Gravity.CENTER
-        includeFontPadding = false
-        setPadding(dp(6), dp(3), dp(6), dp(3))
-        visibility = GONE
     }
     private val disclosure = TextView(context).apply {
         text = "VIEW"
@@ -494,7 +748,9 @@ private class ChecklistRowView(context: Context) : LinearLayout(context) {
         setLineSpacing(0f, 1.18f)
         setPadding(0, dp(6), dp(8), dp(3))
     }
-    private val detailScroll = HorizontalScrollView(context).apply {
+
+    /** Drawer-aware so panning this code sideways never drags the navigation drawer open. */
+    private val detailScroll = DrawerAwareHorizontalScrollView(context).apply {
         isHorizontalScrollBarEnabled = true
         overScrollMode = OVER_SCROLL_IF_CONTENT_SCROLLS
         addView(detailText, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
@@ -502,6 +758,9 @@ private class ChecklistRowView(context: Context) : LinearLayout(context) {
     private val detailPanel = LinearLayout(context).apply {
         orientation = VERTICAL
         visibility = GONE
+        clipChildren = true
+        clipToPadding = true
+        clipToOutline = true
         setPadding(dp(11), dp(9), dp(11), dp(9))
         addView(detailTitle, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         addView(detailScroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(3) })
@@ -510,13 +769,14 @@ private class ChecklistRowView(context: Context) : LinearLayout(context) {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = dp(52)
+        clipChildren = true
+        clipToPadding = true
         setPadding(dp(4), dp(3), 0, dp(3))
         addView(mark, LayoutParams(dp(28), dp(28)))
         addView(text, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
             marginStart = dp(9)
             marginEnd = dp(5)
         })
-        addView(cache, LayoutParams(LayoutParams.WRAP_CONTENT, dp(22)).apply { marginEnd = dp(3) })
         addView(disclosure, LayoutParams(dp(44), dp(44)))
     }
     private var bound: ChecklistRow? = null
@@ -526,6 +786,8 @@ private class ChecklistRowView(context: Context) : LinearLayout(context) {
 
     init {
         orientation = VERTICAL
+        clipChildren = true
+        clipToPadding = true
         setWillNotDraw(false)
         addView(topRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         addView(detailPanel, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
@@ -543,12 +805,11 @@ private class ChecklistRowView(context: Context) : LinearLayout(context) {
     }
 
     fun bind(row: ChecklistRow, accent: Int, first: Boolean, last: Boolean, animateChange: Boolean) {
-        val changed = bound?.mark != null && bound?.mark != row.mark
+        val changed = bound != null && bound?.mark != row.mark
         this.first = first
         this.last = last
         bound = row
         text.text = row.label
-        cache.visibility = if (row.cached) VISIBLE else GONE
         disclosure.visibility = if (row.detail.isNotBlank()) VISIBLE else GONE
         if (row.detail.isNotBlank()) {
             detailTitle.text = listOf(row.tool.replace('_', ' ').uppercase(), row.language.uppercase())
@@ -579,18 +840,23 @@ private class ChecklistRowView(context: Context) : LinearLayout(context) {
         detailPanel.visibility = if (expanded && bound?.detail?.isNotBlank() == true) VISIBLE else GONE
         if (animate && detailPanel.visibility == VISIBLE && GlassMotion.animationsOn(this)) {
             detailPanel.alpha = 0f
-            detailPanel.translationY = -dp(4).toFloat()
-            detailPanel.animate().alpha(1f).translationY(0f).setDuration(180L).start()
+            detailPanel.animate().alpha(1f).setDuration(180L).start()
         }
+        requestLayout()
     }
 
+    /**
+     * The rail connects this node to its neighbours. It is drawn only beside the row header, never
+     * down the side of an expanded detail panel, so an open code view keeps a clean edge.
+     */
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val centerX = dp(18).toFloat()
-        val nodeCenterY = dp(29).toFloat()
+        val nodeCenterY = (topRow.top + topRow.height / 2f)
+        val gap = dp(15).toFloat()
         rail.color = ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 100)
-        if (!first) canvas.drawLine(centerX, 0f, centerX, nodeCenterY - dp(15), rail)
-        if (!last) canvas.drawLine(centerX, nodeCenterY + dp(15), centerX, height.toFloat(), rail)
+        if (!first) canvas.drawLine(centerX, 0f, centerX, nodeCenterY - gap, rail)
+        if (!last) canvas.drawLine(centerX, nodeCenterY + gap, centerX, height.toFloat(), rail)
     }
 
     fun refreshTheme(accent: Int) {
@@ -601,16 +867,9 @@ private class ChecklistRowView(context: Context) : LinearLayout(context) {
             ChecklistMark.FAILED -> ChatThemeColors.error(context)
         }
         text.setTextColor(if (row.mark == ChecklistMark.ACTIVE) ChatThemeColors.textPrimary(context) else ChatThemeColors.textSecondary(context))
-        cache.setTextColor(ChatThemeColors.textMuted(context))
         disclosure.setTextColor(if (row.detail.isNotBlank()) stateColor else ChatThemeColors.textMuted(context))
         detailTitle.setTextColor(stateColor)
         detailText.setTextColor(ChatThemeColors.textSecondary(context))
-        cache.background = ChatThemeColors.pillDrawable(
-            context,
-            ColorUtils.setAlphaComponent(ChatThemeColors.chipBg(context), 118),
-            strokeColor = ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 82),
-            cornerRadiusDp = 11f
-        )
         detailPanel.background = ChatThemeColors.cardDrawable(
             context,
             ColorUtils.setAlphaComponent(ChatThemeColors.chipBg(context), if (ChatThemeColors.isLight(context)) 115 else 82),
@@ -692,93 +951,111 @@ private class ChecklistMarkView(context: Context) : View(context) {
             ChecklistMark.FAILED -> {
                 paint.alpha = 255
                 canvas.drawCircle(cx, cy, r, paint)
-                canvas.drawLine(cx - r * .38f, cy - r * .38f, cx + r * .38f, cy + r * .38f, paint)
-                canvas.drawLine(cx + r * .38f, cy - r * .38f, cx - r * .38f, cy + r * .38f, paint)
+                canvas.drawLine(cx - r * .42f, cy - r * .42f, cx + r * .42f, cy + r * .42f, paint)
+                canvas.drawLine(cx + r * .42f, cy - r * .42f, cx - r * .42f, cy + r * .42f, paint)
             }
         }
     }
 }
 
-/** Header reactor with restrained motion and explicit terminal-state glyphs. */
+/** Header reactor: breathing orbit while working, settled glyph once the turn really ended. */
 private class WorkOrbView(context: Context) : View(context) {
     private val density = resources.displayMetrics.density
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1.4f * density
+        strokeWidth = 1.9f * density
         strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
     }
-    private val oval = RectF()
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val arc = RectF()
     private var phase = ChecklistPhase.RUNNING
     private var color = ChatThemeColors.accent(context)
     var frameTimeMs: Long = 0L
         set(value) { field = value; if (phase == ChecklistPhase.RUNNING) invalidate() }
 
-    fun bind(value: ChecklistPhase, tint: Int) {
-        phase = value
-        color = tint
+    fun bind(newPhase: ChecklistPhase, phaseColor: Int) {
+        phase = newPhase
+        color = phaseColor
         invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
         val cx = width / 2f
         val cy = height / 2f
-        val r = min(width, height) * .29f
-        paint.color = ColorUtils.setAlphaComponent(color, if (ChatThemeColors.isLight(context)) 24 else 38)
-        canvas.drawCircle(cx, cy, r * 1.55f, paint)
+        val r = min(width, height) * .32f
+        fill.color = ColorUtils.setAlphaComponent(color, if (ChatThemeColors.isLight(context)) 26 else 38)
+        canvas.drawCircle(cx, cy, r + 3.2f * density, fill)
         stroke.color = color
-        oval.set(cx - r, cy - r, cx + r, cy + r)
-        if (phase == ChecklistPhase.RUNNING) {
-            val angle = ((frameTimeMs % 2_200L) / 2_200f) * 360f
-            stroke.alpha = 88
-            canvas.drawCircle(cx, cy, r, stroke)
-            stroke.alpha = 255
-            canvas.drawArc(oval, angle, 118f, false, stroke)
-            paint.color = color
-            canvas.drawCircle(cx, cy, (2.7f + .45f * sin(frameTimeMs / 260f)) * density, paint)
-            for (i in 0..1) {
-                val a = frameTimeMs / 480f + Math.PI.toFloat() * i
-                canvas.drawCircle(cx + cos(a) * r * .92f, cy + sin(a) * r * .52f, 1.05f * density, paint)
+
+        when (phase) {
+            ChecklistPhase.RUNNING -> {
+                stroke.alpha = 62
+                canvas.drawCircle(cx, cy, r, stroke)
+                stroke.alpha = 255
+                arc.set(cx - r, cy - r, cx + r, cy + r)
+                canvas.drawArc(arc, ((frameTimeMs % 1_900L) / 1_900f) * 360f, 96f, false, stroke)
+                // Two counter-orbiting nodes: visible life, no implied progress.
+                val t = frameTimeMs / 520f
+                fill.color = color
+                fill.alpha = 235
+                canvas.drawCircle(cx + r * .62f * cos(t), cy + r * .62f * sin(t), 1.6f * density, fill)
+                canvas.drawCircle(cx - r * .62f * cos(t * .78f), cy - r * .62f * sin(t * .78f), 1.3f * density, fill)
             }
-        } else {
-            stroke.alpha = 255
-            canvas.drawCircle(cx, cy, r, stroke)
-            if (phase == ChecklistPhase.DONE) {
-                canvas.drawLine(cx - r * .45f, cy, cx - r * .08f, cy + r * .36f, stroke)
-                canvas.drawLine(cx - r * .08f, cy + r * .36f, cx + r * .55f, cy - r * .42f, stroke)
-            } else {
-                canvas.drawLine(cx, cy - r * .42f, cx, cy + r * .14f, stroke)
-                paint.color = color
-                canvas.drawCircle(cx, cy + r * .48f, 1.1f * density, paint)
+            ChecklistPhase.DONE -> {
+                stroke.alpha = 255
+                canvas.drawCircle(cx, cy, r, stroke)
+                canvas.drawLine(cx - r * .46f, cy, cx - r * .08f, cy + r * .37f, stroke)
+                canvas.drawLine(cx - r * .08f, cy + r * .37f, cx + r * .54f, cy - r * .41f, stroke)
+            }
+            ChecklistPhase.FAILED -> {
+                stroke.alpha = 255
+                canvas.drawCircle(cx, cy, r, stroke)
+                canvas.drawLine(cx - r * .40f, cy - r * .40f, cx + r * .40f, cy + r * .40f, stroke)
+                canvas.drawLine(cx + r * .40f, cy - r * .40f, cx - r * .40f, cy + r * .40f, stroke)
+            }
+            ChecklistPhase.INTERRUPTED -> {
+                stroke.alpha = 255
+                canvas.drawCircle(cx, cy, r, stroke)
+                fill.color = color
+                fill.alpha = 255
+                val barW = 1.9f * density
+                val barH = r * .86f
+                canvas.drawRoundRect(
+                    RectF(cx - r * .30f - barW / 2f, cy - barH / 2f, cx - r * .30f + barW / 2f, cy + barH / 2f),
+                    barW / 2f, barW / 2f, fill
+                )
+                canvas.drawRoundRect(
+                    RectF(cx + r * .30f - barW / 2f, cy - barH / 2f, cx + r * .30f + barW / 2f, cy + barH / 2f),
+                    barW / 2f, barW / 2f, fill
+                )
             }
         }
     }
 }
 
-/** A progress bar shown only for engine-reported percentages. */
+/** A progress bar that is only ever shown when the engine reported a real 0..100 value. */
 private class HonestProgressView(context: Context) : View(context) {
+    private val density = resources.displayMetrics.density
     private val track = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bar = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
     private var percent = 0
-    private var color = ChatThemeColors.accent(context)
 
-    fun bind(reportedPercent: Int, tint: Int) {
+    fun bind(reportedPercent: Int, color: Int) {
         percent = reportedPercent.coerceIn(0, 100)
-        color = tint
+        bar.color = color
+        track.color = ColorUtils.setAlphaComponent(color, if (ChatThemeColors.isLight(context)) 36 else 46)
         invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
         val radius = height / 2f
-        track.color = ColorUtils.setAlphaComponent(color, if (ChatThemeColors.isLight(context)) 32 else 45)
         rect.set(0f, 0f, width.toFloat(), height.toFloat())
         canvas.drawRoundRect(rect, radius, radius, track)
-        val right = width * (percent / 100f)
-        if (right > 0f) {
-            bar.color = color
-            rect.set(0f, 0f, right.coerceAtLeast(height.toFloat()), height.toFloat())
-            canvas.drawRoundRect(rect, radius, radius, bar)
-        }
+        if (percent <= 0) return
+        val filled = (width * (percent / 100f)).coerceAtLeast(height.toFloat())
+        rect.set(0f, 0f, filled, height.toFloat())
+        canvas.drawRoundRect(rect, radius, radius, bar)
     }
 }
