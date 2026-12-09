@@ -34,6 +34,7 @@ class MindFreshActivity : AppCompatActivity() {
     private var selected: Int? = null
     private var chess: ChessState? = null
     private var chessSelected: Int? = null
+    private var chessCoachTarget: Int? = null
     private var ludo: LudoState? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -80,7 +81,7 @@ class MindFreshActivity : AppCompatActivity() {
             "snake" -> { snake = SnakeEngine.newGame(listOf(p1)); renderSnake() }
             "dots_and_boxes" -> { dots = DotsBoxesEngine.newGame(listOf(p1, p2)); renderDots() }
             "checkers" -> { checkers = CheckersEngine.newGame(listOf(p1, p2)); selected = null; renderCheckers() }
-            "chess" -> { chess = ChessEngine.newGame(listOf(p1, p2)); chessSelected = null; renderChess() }
+            "chess" -> { chess = ChessEngine.newGame(listOf(p1, p2)); chessSelected = null; chessCoachTarget = null; renderChess() }
             "ludo" -> androidx.appcompat.app.AlertDialog.Builder(this)
                 .setTitle("Ludo players")
                 .setItems(arrayOf("2 players", "3 players", "4 players")) { _, choice ->
@@ -425,7 +426,8 @@ class MindFreshActivity : AppCompatActivity() {
                 isAllCaps = false
                 setTextColor(if (piece?.color == ChessColor.WHITE) Color.WHITE else 0xFF18202B.toInt())
                 background = rounded(
-                    if (chessSelected == index) 0xFF6D8FB3.toInt()
+                    if (chessCoachTarget == index) 0xFFE0B04E.toInt()
+                    else if (chessSelected == index) 0xFF6D8FB3.toInt()
                     else if ((displayRow + displayCol) % 2 == 0) 0xFFCBD5E1.toInt()
                     else 0xFF496176.toInt(), 3
                 )
@@ -434,6 +436,26 @@ class MindFreshActivity : AppCompatActivity() {
         }
         root.addView(grid, LinearLayout.LayoutParams(-1, -2).apply { gravity = Gravity.CENTER })
         text("Tap a piece, then a highlighted destination. Pawns promote to queen.", 12, 0xFF9AA8BA.toInt(), false, 8)
+        root.addView(Button(this).apply {
+            text = "✦  Game Coach • Suggest a move"
+            setOnClickListener {
+                val current = chess ?: return@setOnClickListener
+                val advice = MindFreshCoach.chess(current)
+                if (advice == null) {
+                    android.widget.Toast.makeText(this@MindFreshActivity, "No coaching move available.", android.widget.Toast.LENGTH_SHORT).show()
+                } else {
+                    chessSelected = advice.from
+                    chessCoachTarget = advice.to
+                    renderChess()
+                    android.widget.Toast.makeText(
+                        this@MindFreshActivity,
+                        "${advice.moveLabel} — ${advice.explanation}",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(8) })
+
     }
 
     private fun chessTap(index: Int) {
@@ -445,9 +467,10 @@ class MindFreshActivity : AppCompatActivity() {
         if (move != null) {
             val promotion = if (move.promotion != null) move.copy(promotion = ChessPieceType.QUEEN) else move
             val result = ChessEngine.applyMove(s, actor, promotion)
-            if (result.accepted) { chess = result.newState; chessSelected = null; renderChess(); return }
+            if (result.accepted) { chess = result.newState; chessSelected = null; chessCoachTarget = null; renderChess(); return }
         }
         chessSelected = if (s.board[index]?.color == if (s.nextPlayerIndex == 0) ChessColor.WHITE else ChessColor.BLACK) index else null
+        chessCoachTarget = null
         renderChess()
     }
 
