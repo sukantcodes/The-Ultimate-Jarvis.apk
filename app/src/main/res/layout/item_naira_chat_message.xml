@@ -105,7 +105,7 @@
             android:id="@+id/layoutAssistantHeader"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="5dp"
+            android:layout_marginBottom="3dp"
             android:orientation="horizontal"
             android:gravity="center_vertical">
 
@@ -169,12 +169,13 @@
                 android:id="@+id/tvAssistantMessage"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:paddingStart="1dp"
-                android:paddingEnd="1dp"
+                android:paddingStart="2dp"
+                android:paddingEnd="2dp"
                 android:textColor="?attr/themeTextPrimary"
                 android:fontFamily="@font/jarvis_sans"
-                android:textSize="15.5sp"
-                android:lineSpacingExtra="4dp"
+                android:textSize="16sp"
+                android:letterSpacing="0.005"
+                android:includeFontPadding="false"
                 android:breakStrategy="high_quality"
                 android:hyphenationFrequency="none"
                 android:textIsSelectable="true" />
