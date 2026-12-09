@@ -138,7 +138,8 @@ object MindFreshGameCatalog {
         SnakeEngine,
         DotsBoxesEngine,
         CheckersEngine,
-        ChessEngine
+        ChessEngine,
+        LudoEngine
     )
 
     fun contains(gameId: String): Boolean = engines.any { it.gameId == gameId }
