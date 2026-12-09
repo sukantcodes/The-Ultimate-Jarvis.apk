@@ -3,7 +3,9 @@ package com.jarvis.assistant.ui.chat
 import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.net.Uri
 import android.text.Layout
@@ -15,19 +17,35 @@ import android.text.style.BackgroundColorSpan
 import android.text.style.ClickableSpan
 import android.text.style.ForegroundColorSpan
 import android.text.style.LeadingMarginSpan
+import android.text.style.LineBackgroundSpan
+import android.text.style.LineHeightSpan
+import android.text.style.MetricAffectingSpan
 import android.text.style.RelativeSizeSpan
+import android.text.style.ReplacementSpan
 import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
 import android.view.MotionEvent
 import android.view.View
 import android.widget.TextView
+import androidx.core.graphics.ColorUtils
+import com.jarvis.assistant.util.JarvisFonts
+import com.jarvis.assistant.util.JarvisTypefaceSpan
 import com.jarvis.assistant.util.ThemeManager
 
 /**
- * Dependency-free markdown renderer for assistant replies. Built to make answers easy to read on phones and tablets:
- * theme-derived headings with breathing room, bullets and numbered lists with hanging indents (also nested), task lists,
- * block quotes with a side bar, horizontal rules, tables (aligned when they fit, stacked as cards when they do not),
- * links, **bold**, *italic*, ~~strikethrough~~, `inline code` and fenced code.
+ * Dependency-free markdown renderer for assistant replies, built to make an answer look typeset rather than printed.
+ *
+ * Spacing is real leading ([GapSpan], [ReadingRhythmSpan]) instead of inserted blank lines, so what the reader sees is
+ * airy while what they copy stays clean. Rules under headings and `---` are drawn hairlines ([DividerSpan]) instead of
+ * box-drawing characters that never line up. Inline code sits in a rounded chip that hugs the glyphs ([CodeChipSpan]),
+ * and a fenced block is one slab with rounded ends and an accent edge ([CodeSlabSpan]).
+ *
+ * Every colour is taken from the active theme through [AnswerPalette] and [ThemeManager]: the semantic `{red:…}` tags
+ * keep their hue but take their saturation and lightness from the theme, so nothing is a hardcoded ARGB constant.
+ *
+ * Supports: headings, bullets and numbered lists (nested), task lists, block quotes, horizontal rules, tables (aligned
+ * when they fit, stacked as cards when they do not), links, **bold**, *italic*, ~~strikethrough~~, ==highlight==,
+ * `inline code` and fenced code.
  */
 object MarkdownRenderer {
 
@@ -36,14 +54,6 @@ object MarkdownRenderer {
             """https?://[^\s<>()\]]*[^\s<>()\].,;:!?'"]|(?<![*\w])\*[^*\s][^*\n]*\*(?![*\w])|""" +
             """==[^=\n]+==|\{(?:red|green|blue|orange|purple|yellow|big|small):[^{}\n]+\})"""
     )
-    private val styled = mapOf(
-        "red" to android.graphics.Color.RED,
-        "green" to android.graphics.Color.GREEN,
-        "blue" to android.graphics.Color.BLUE,
-        "orange" to android.graphics.Color.rgb(255, 171, 64),
-        "purple" to android.graphics.Color.MAGENTA,
-        "yellow" to android.graphics.Color.YELLOW
-    )
     private val heading = Regex("""^\s{0,3}(#{1,4})\s+(.*)$""")
     private val rule = Regex("""^\s*([-*_])(\s*\1){2,}\s*$""")
     private val quote = Regex("""^\s*>\s?(.*)$""")
@@ -51,39 +61,49 @@ object MarkdownRenderer {
     private val bullet = Regex("""^(\s*)[-*+\u2022]\s+(.*)$""")
     private val numbered = Regex("""^(\s*)(\d{1,3})[.)]\s+(.*)$""")
     private val tableSeparator = Regex("""^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$""")
+
     private const val MAX_ALIGNED_TABLE_CHARS = 44
     private const val MAX_CELL_CHARS = 24
 
-    private fun codeBgColor(): Int = androidx.core.graphics.ColorUtils.setAlphaComponent(mutedColor, 38)
-    private fun ruleLineColor(): Int = androidx.core.graphics.ColorUtils.setAlphaComponent(mutedColor, 102)
-    private fun tableCellTint(): Int = androidx.core.graphics.ColorUtils.setAlphaComponent(mutedColor, 20)
-    private fun styledTagColor(tag: String, accent: Int): Int = when (tag) {
-        "red" -> androidx.core.graphics.ColorUtils.blendARGB(accent, android.graphics.Color.rgb(239, 68, 68), 0.78f)
-        "green" -> successColor
-        "blue" -> accent
-        "orange" -> androidx.core.graphics.ColorUtils.blendARGB(accent2, android.graphics.Color.rgb(245, 158, 11), 0.78f)
-        "purple" -> accent2
-        "yellow" -> androidx.core.graphics.ColorUtils.blendARGB(successColor, android.graphics.Color.rgb(250, 204, 21), 0.80f)
-        else -> styled[tag] ?: accent
-    }
+    /** Longer than this and inline code is left to wrap normally; a chip cannot break across lines. */
+    private const val MAX_CHIP_CHARS = 48
 
-    fun render(source: String, density: Float): CharSequence = render(source, density, AnswerPalette.themed(defaultAccent()))
-
-    fun render(source: String, density: Float, accent: Int): CharSequence = render(source, density, AnswerPalette.themed(accent))
-
-    // Set for the duration of one render (always on the main thread).
+    // Set for the duration of one render, which always happens on the main thread.
     private var accent2 = 0
     private var emph = 0
     private var variant = 0
-    private var mutedColor = android.graphics.Color.GRAY
-    private var successColor = android.graphics.Color.GREEN
+    private var mutedColor = Color.GRAY
+    private var successColor = Color.GREEN
+    private var lightTheme = false
 
-    private fun headingFont(level: Int): Typeface = com.jarvis.assistant.util.JarvisFonts.serifSemibold
+    private fun codeFillColor(): Int = ColorUtils.setAlphaComponent(mutedColor, if (lightTheme) 30 else 38)
+    private fun chipFillColor(): Int = ColorUtils.setAlphaComponent(mutedColor, if (lightTheme) 36 else 46)
+    private fun ruleLineColor(): Int = ColorUtils.setAlphaComponent(mutedColor, 96)
+    private fun tableCellTint(): Int = ColorUtils.setAlphaComponent(mutedColor, 20)
 
-    private class FaceSpan(private val face: Typeface) : android.text.style.MetricAffectingSpan() {
-        override fun updateDrawState(tp: TextPaint) { tp.typeface = face }
-        override fun updateMeasureState(tp: TextPaint) { tp.typeface = face }
+    /**
+     * A semantic hue (red for danger, orange and yellow for caution) kept recognisable while its saturation and
+     * lightness follow the active theme, so it stays readable on light, dark and custom palettes alike.
+     */
+    private fun semantic(hueDeg: Float): Int = ColorUtils.HSLToColor(
+        floatArrayOf(hueDeg, if (lightTheme) 0.74f else 0.82f, if (lightTheme) 0.36f else 0.66f)
+    )
+
+    private fun styledTagColor(tag: String, accent: Int): Int = when (tag) {
+        "red" -> semantic(2f)
+        "orange" -> semantic(28f)
+        "yellow" -> semantic(46f)
+        "green" -> successColor
+        "blue" -> accent
+        "purple" -> accent2
+        else -> accent
     }
+
+    fun render(source: String, density: Float): CharSequence =
+        render(source, density, AnswerPalette.themed(defaultAccent()))
+
+    fun render(source: String, density: Float, accent: Int): CharSequence =
+        render(source, density, AnswerPalette.themed(accent))
 
     fun render(source: String, density: Float, palette: AnswerPalette.Palette): CharSequence {
         val accent = palette.accent
@@ -92,141 +112,253 @@ object MarkdownRenderer {
         variant = palette.variant
         mutedColor = palette.muted
         successColor = palette.success
-        if (!source.contains('\n') && source.none { it == '*' || it == '`' || it == '#' || it == '-' || it == '+' || it == '\u2022' || it == '>' || it == '[' || it == '~' || it == '|' || it == '_' || it == '{' || it == '=' || it.isDigit() } && !source.contains("http")) return source.trimEnd()
+        lightTheme = try { ThemeManager.isCurrentThemeLight() } catch (_: Throwable) { false }
+
+        if (isPlainSentence(source)) return source.trimEnd()
+
         val out = SpannableStringBuilder()
         val lines = source.replace("\r\n", "\n").split('\n')
-        var inFence = false
-        var gapPending = false
+        var previous: MarkdownTypography.Block? = null
+        var blankLineBetween = false
+        var pendingGapPx = 0
         var i = 0
 
-        fun beginBlock(extraGap: Boolean) {
-            if (out.isEmpty()) { gapPending = false; return }
-            out.append('\n')
-            if (gapPending || extraGap) {
-                val at = out.length
-                out.append('\n')
-                out.setSpan(RelativeSizeSpan(0.7f), at, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        /** Starts a block, reserving the right amount of air above it. Returns where the block's text begins. */
+        fun open(kind: MarkdownTypography.Block, headingLevel: Int = 0): Int {
+            pendingGapPx = dp(MarkdownTypography.gapDp(kind, previous, blankLineBetween, headingLevel), density)
+            if (out.isNotEmpty()) out.append('\n')
+            blankLineBetween = false
+            return out.length
+        }
+
+        /** Closes a block: the reserved air becomes real leading on its first line. */
+        fun close(kind: MarkdownTypography.Block, start: Int) {
+            if (pendingGapPx > 0 && out.length > start) {
+                out.setSpan(GapSpan(pendingGapPx), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
-            gapPending = false
+            pendingGapPx = 0
+            previous = kind
         }
 
         while (i < lines.size) {
             val raw = lines[i]
             val trimmed = raw.trim()
 
-            if (trimmed.startsWith("```")) { inFence = !inFence; i++; continue }
-            if (inFence) {
-                beginBlock(false)
-                val s = out.length
-                out.append(raw)
-                out.setSpan(com.jarvis.assistant.util.JarvisTypefaceSpan(com.jarvis.assistant.util.JarvisFonts.mono), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                out.setSpan(BackgroundColorSpan(codeBgColor()), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                out.setSpan(RelativeSizeSpan(0.92f), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                i++; continue
+            // Fenced code: collected whole so it can be drawn as one slab. An unclosed fence (still streaming) renders
+            // what has arrived so far.
+            if (trimmed.startsWith("```")) {
+                val body = ArrayList<String>()
+                var j = i + 1
+                while (j < lines.size && !lines[j].trim().startsWith("```")) {
+                    body += lines[j]
+                    j++
+                }
+                i = if (j < lines.size) j + 1 else j
+                if (body.isNotEmpty()) {
+                    val s = open(MarkdownTypography.Block.CODE)
+                    out.append(body.joinToString("\n").trimEnd())
+                    val e = out.length
+                    out.setSpan(JarvisTypefaceSpan(JarvisFonts.mono), s, e, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    out.setSpan(RelativeSizeSpan(0.9f), s, e, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    out.setSpan(
+                        LeadingMarginSpan.Standard(dp(14, density)),
+                        s, e, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                    )
+                    out.setSpan(
+                        CodeSlabSpan(
+                            fill = codeFillColor(),
+                            edge = ColorUtils.setAlphaComponent(accent, 150),
+                            radiusPx = dp(10, density).toFloat(),
+                            edgeWidthPx = dp(3, density).toFloat(),
+                            padVerticalPx = dp(6, density).toFloat(),
+                            spanStart = s,
+                            spanEnd = e
+                        ),
+                        s, e, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                    )
+                    close(MarkdownTypography.Block.CODE, s)
+                }
+                continue
             }
-            if (trimmed.isEmpty()) { if (out.isNotEmpty()) gapPending = true; i++; continue }
+
+            if (trimmed.isEmpty()) {
+                if (out.isNotEmpty()) blankLineBetween = true
+                i++
+                continue
+            }
 
             // Table: a header row, a separator row, then body rows.
-            if (trimmed.startsWith("|") && i + 1 < lines.size && tableSeparator.matches(lines[i + 1]) && lines[i + 1].contains('-')) {
+            if (trimmed.startsWith("|") && i + 1 < lines.size &&
+                tableSeparator.matches(lines[i + 1]) && lines[i + 1].contains('-')
+            ) {
                 val rows = ArrayList<List<String>>()
                 rows += cells(trimmed)
                 var j = i + 2
-                while (j < lines.size && lines[j].trim().startsWith("|")) { rows += cells(lines[j].trim()); j++ }
-                beginBlock(false)
+                while (j < lines.size && lines[j].trim().startsWith("|")) {
+                    rows += cells(lines[j].trim())
+                    j++
+                }
+                val s = open(MarkdownTypography.Block.TABLE)
                 renderTable(out, rows, density, accent)
+                close(MarkdownTypography.Block.TABLE, s)
                 i = j
                 continue
             }
 
             val h = heading.find(raw)
             if (h != null) {
-                beginBlock(true)
-                val s = out.length
-                appendInline(out, h.groupValues[2], accent)
                 val level = h.groupValues[1].length
-                val scale = when (level) { 1 -> 1.38f; 2 -> 1.24f; 3 -> 1.12f; else -> 1.04f }
-                out.setSpan(FaceSpan(headingFont(level)), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                out.setSpan(StyleSpan(Typeface.BOLD), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                out.setSpan(RelativeSizeSpan(scale), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                val hc = when (level) { 1 -> accent; 2 -> accent2; 3 -> androidx.core.graphics.ColorUtils.blendARGB(accent, accent2, 0.5f); else -> 0 }
-                if (hc != 0) out.setSpan(ForegroundColorSpan(hc), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                if (level <= 2) {
-                    out.append('\n')
-                    val r = out.length
-                    out.append("━━━━━━━━━━━━")
-                    out.setSpan(ForegroundColorSpan(androidx.core.graphics.ColorUtils.setAlphaComponent(hc, 150)), r, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    out.setSpan(RelativeSizeSpan(0.55f), r, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                val s = open(MarkdownTypography.Block.HEADING, level)
+                appendInline(out, h.groupValues[2], accent)
+                val textEnd = out.length
+                val tone = when (level) {
+                    1 -> accent
+                    2 -> accent2
+                    3 -> ColorUtils.blendARGB(accent, accent2, 0.5f)
+                    else -> 0
                 }
-                i++; continue
+                out.setSpan(
+                    FaceSpan(JarvisFonts.displaySemibold, MarkdownTypography.headingTracking(level)),
+                    s, textEnd, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+                out.setSpan(StyleSpan(Typeface.BOLD), s, textEnd, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                out.setSpan(
+                    RelativeSizeSpan(MarkdownTypography.headingScale(level)),
+                    s, textEnd, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+                if (tone != 0) {
+                    out.setSpan(ForegroundColorSpan(tone), s, textEnd, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+                if (MarkdownTypography.underlined(level)) {
+                    appendDivider(
+                        out = out,
+                        density = density,
+                        color = ColorUtils.setAlphaComponent(if (tone != 0) tone else accent, 190),
+                        thicknessDp = 2f,
+                        widthFraction = MarkdownTypography.underlineWidthFraction(level),
+                        heightScale = 0.5f
+                    )
+                }
+                close(MarkdownTypography.Block.HEADING, s)
+                i++
+                continue
             }
 
             if (rule.matches(raw)) {
-                beginBlock(true)
-                val s = out.length
-                out.append("────────────────")
-                out.setSpan(ForegroundColorSpan(ruleLineColor()), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                out.setSpan(RelativeSizeSpan(0.8f), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                i++; continue
+                val s = open(MarkdownTypography.Block.RULE)
+                appendDivider(
+                    out = out,
+                    density = density,
+                    color = ruleLineColor(),
+                    thicknessDp = 1f,
+                    widthFraction = 1f,
+                    heightScale = 0.6f,
+                    onNewLine = false
+                )
+                close(MarkdownTypography.Block.RULE, s)
+                i++
+                continue
             }
 
             val q = quote.find(raw)
             if (q != null) {
-                beginBlock(false)
-                val s = out.length
+                val s = open(MarkdownTypography.Block.QUOTE)
                 appendInline(out, q.groupValues[1], accent)
                 out.setSpan(StyleSpan(Typeface.ITALIC), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 out.setSpan(ForegroundColorSpan(mutedColor), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                out.setSpan(BarSpan(accent2, dp(3, density), dp(9, density)), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                i++; continue
+                out.setSpan(
+                    BarSpan(ColorUtils.setAlphaComponent(accent2, 190), dp(3, density), dp(12, density)),
+                    s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+                close(MarkdownTypography.Block.QUOTE, s)
+                i++
+                continue
             }
 
             val t = task.find(raw)
             if (t != null) {
-                beginBlock(false)
-                val s = out.length
+                val lv = MarkdownTypography.nestingLevel(t.groupValues[1])
+                val s = open(MarkdownTypography.Block.TASK)
                 val done = t.groupValues[2].isNotBlank()
-                val base = dp(16, density) * level(t.groupValues[1])
-                out.append(if (done) "☑  " else "☐  ")
-                out.setSpan(ForegroundColorSpan(if (done) successColor else accent), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                out.append(if (done) "\u2611  " else "\u2610  ")
+                out.setSpan(
+                    ForegroundColorSpan(if (done) successColor else accent),
+                    s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
                 val textStart = out.length
                 appendInline(out, t.groupValues[3], accent)
-                if (done) out.setSpan(ForegroundColorSpan(mutedColor), textStart, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                out.setSpan(LeadingMarginSpan.Standard(base, base + dp(22, density)), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                i++; continue
+                if (done) {
+                    out.setSpan(ForegroundColorSpan(mutedColor), textStart, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+                out.setSpan(
+                    LeadingMarginSpan.Standard(
+                        dp(MarkdownTypography.listIndentDp(lv), density),
+                        dp(MarkdownTypography.taskHangingDp(lv), density)
+                    ),
+                    s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+                close(MarkdownTypography.Block.TASK, s)
+                i++
+                continue
             }
 
             val b = bullet.find(raw)
             if (b != null) {
-                beginBlock(false)
-                val s = out.length
-                val lv = level(b.groupValues[1])
-                val base = dp(14, density) * lv
-                out.append(when (lv) { 0 -> "●  "; 1 -> "◆  "; else -> "▪  " })
-                out.setSpan(ForegroundColorSpan(if (lv % 2 == 0) accent else accent2), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                out.setSpan(RelativeSizeSpan(0.8f), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                val lv = MarkdownTypography.nestingLevel(b.groupValues[1])
+                val s = open(MarkdownTypography.Block.LIST)
+                out.append(when (lv) { 0 -> "\u2022  "; 1 -> "\u25E6  "; else -> "\u25AA  " })
+                out.setSpan(
+                    ForegroundColorSpan(if (lv % 2 == 0) accent else accent2),
+                    s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
                 out.setSpan(StyleSpan(Typeface.BOLD), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 appendInline(out, b.groupValues[2], accent)
-                out.setSpan(LeadingMarginSpan.Standard(base, base + dp(18, density)), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                i++; continue
+                out.setSpan(
+                    LeadingMarginSpan.Standard(
+                        dp(MarkdownTypography.listIndentDp(lv), density),
+                        dp(MarkdownTypography.listHangingDp(lv), density)
+                    ),
+                    s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+                close(MarkdownTypography.Block.LIST, s)
+                i++
+                continue
             }
 
             val n = numbered.find(raw)
             if (n != null) {
-                beginBlock(false)
-                val s = out.length
-                val base = dp(14, density) * level(n.groupValues[1])
+                val lv = MarkdownTypography.nestingLevel(n.groupValues[1])
+                val s = open(MarkdownTypography.Block.LIST)
                 out.append(n.groupValues[2]).append(".  ")
                 out.setSpan(ForegroundColorSpan(accent2), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                out.setSpan(StyleSpan(Typeface.BOLD), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                out.setSpan(RelativeSizeSpan(1.1f), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                out.setSpan(
+                    FaceSpan(JarvisFonts.monoMedium, 0f),
+                    s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
                 appendInline(out, n.groupValues[3], accent)
-                out.setSpan(LeadingMarginSpan.Standard(base, base + dp(24, density)), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                i++; continue
+                out.setSpan(
+                    LeadingMarginSpan.Standard(
+                        dp(MarkdownTypography.listIndentDp(lv), density),
+                        dp(MarkdownTypography.numberHangingDp(lv), density)
+                    ),
+                    s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+                close(MarkdownTypography.Block.LIST, s)
+                i++
+                continue
             }
 
-            beginBlock(false)
+            val s = open(MarkdownTypography.Block.PARAGRAPH)
             appendInline(out, raw.trimEnd(), accent)
+            close(MarkdownTypography.Block.PARAGRAPH, s)
             i++
+        }
+
+        if (out.isNotEmpty()) {
+            out.setSpan(
+                ReadingRhythmSpan(dp(MarkdownTypography.READING_LEADING_DP, density)),
+                0, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
         }
         return out
     }
@@ -254,14 +386,46 @@ object MarkdownRenderer {
         }
     }
 
-    private fun level(indent: String): Int = (indent.replace("\t", "    ").length / 2).coerceIn(0, 3)
+    /** True when the text has no markdown worth parsing, so it can be shown exactly as it arrived. */
+    private fun isPlainSentence(source: String): Boolean {
+        if (source.contains('\n')) return false
+        if (source.contains("http")) return false
+        return source.none {
+            it == '*' || it == '`' || it == '#' || it == '-' || it == '+' || it == '\u2022' || it == '>' ||
+                it == '[' || it == '~' || it == '|' || it == '_' || it == '{' || it == '=' || it.isDigit()
+        }
+    }
+
+    /**
+     * Appends a drawn hairline on its own line. The line holds one invisible space so the layout gives it a row to
+     * live in; [DividerSpan] paints across the full width of that row.
+     */
+    private fun appendDivider(
+        out: SpannableStringBuilder,
+        density: Float,
+        color: Int,
+        thicknessDp: Float,
+        widthFraction: Float,
+        heightScale: Float,
+        onNewLine: Boolean = true
+    ) {
+        if (onNewLine) out.append('\n')
+        val s = out.length
+        out.append('\u00A0')
+        out.setSpan(RelativeSizeSpan(heightScale), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        out.setSpan(ForegroundColorSpan(Color.TRANSPARENT), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        out.setSpan(
+            DividerSpan(color, thicknessDp * density, widthFraction),
+            s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+    }
 
     private fun dp(v: Int, density: Float): Int = (v * density).toInt()
 
     private fun defaultAccent(): Int = try {
         ThemeManager.getThemeAccentColor()
     } catch (_: Throwable) {
-        androidx.core.graphics.ColorUtils.HSLToColor(floatArrayOf(192f, 0.9f, 0.55f))
+        ColorUtils.HSLToColor(floatArrayOf(192f, 0.9f, 0.55f))
     }
 
     private fun cells(row: String): List<String> {
@@ -271,19 +435,24 @@ object MarkdownRenderer {
         return r.split('|').map { it.trim() }
     }
 
-    private fun plain(s: String): String = s.replace(Regex("""\{(?:red|green|blue|orange|purple|yellow|big|small):([^{}]*)\}"""), "$1").replace(Regex("""\*\*|__|~~|==|`"""), "").replace(Regex("""\[([^\]]+)]\([^)]*\)"""), "$1")
+    private fun plain(s: String): String = s
+        .replace(Regex("""\{(?:red|green|blue|orange|purple|yellow|big|small):([^{}]*)\}"""), "$1")
+        .replace(Regex("""\*\*|__|~~|==|`"""), "")
+        .replace(Regex("""\[([^\]]+)]\([^)]*\)"""), "$1")
 
     private fun renderTable(out: SpannableStringBuilder, rows: List<List<String>>, density: Float, accent: Int) {
         if (rows.isEmpty()) return
         val cols = rows.maxOf { it.size }
         val header = rows.first() + List(cols - rows.first().size) { "" }
         val body = rows.drop(1).map { it + List(cols - it.size) { "" } }
-        val widths = IntArray(cols) { c -> minOf(MAX_CELL_CHARS, (listOf(header) + body).maxOf { plain(it[c]).length }.coerceAtLeast(1)) }
+        val widths = IntArray(cols) { c ->
+            minOf(MAX_CELL_CHARS, (listOf(header) + body).maxOf { plain(it[c]).length }.coerceAtLeast(1))
+        }
         val total = widths.sum() + 3 * (cols - 1)
 
         fun fit(s: String, w: Int): String {
             val p = plain(s)
-            return if (p.length > w) p.take(w - 1) + "…" else p.padEnd(w)
+            return if (p.length > w) p.take(w - 1) + "\u2026" else p.padEnd(w)
         }
 
         if (total <= MAX_ALIGNED_TABLE_CHARS) {
@@ -291,7 +460,7 @@ object MarkdownRenderer {
                 if (!first) out.append('\n')
                 val s = out.length
                 out.append(cells.indices.joinToString("   ") { fit(cells[it], widths[it]) }.trimEnd())
-                out.setSpan(com.jarvis.assistant.util.JarvisTypefaceSpan(com.jarvis.assistant.util.JarvisFonts.mono), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                out.setSpan(JarvisTypefaceSpan(JarvisFonts.mono), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 out.setSpan(RelativeSizeSpan(0.86f), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 out.setSpan(BackgroundColorSpan(tableCellTint()), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 if (bold) {
@@ -300,33 +469,37 @@ object MarkdownRenderer {
                 }
             }
             line(header, bold = true, first = true)
-            val sepStart = out.length + 1
-            out.append('\n').append(widths.joinToString("───") { "─".repeat(it) })
-            out.setSpan(com.jarvis.assistant.util.JarvisTypefaceSpan(com.jarvis.assistant.util.JarvisFonts.mono), sepStart, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-            out.setSpan(RelativeSizeSpan(0.86f), sepStart, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-            out.setSpan(ForegroundColorSpan(ruleLineColor()), sepStart, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            appendDivider(
+                out = out,
+                density = density,
+                color = ColorUtils.setAlphaComponent(accent, 150),
+                thicknessDp = 1.5f,
+                widthFraction = 1f,
+                heightScale = 0.45f
+            )
             body.forEach { line(it, bold = false, first = false) }
         } else {
             body.forEachIndexed { idx, row ->
-                if (idx > 0) {
-                    out.append('\n')
-                    val g = out.length
-                    out.append('\n')
-                    out.setSpan(RelativeSizeSpan(0.55f), g, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                }
+                if (idx > 0) out.append('\n')
                 val s = out.length
-                appendInline(out, row[0].ifBlank { "—" }, accent)
+                appendInline(out, row[0].ifBlank { "\u2014" }, accent)
                 out.setSpan(StyleSpan(Typeface.BOLD), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 out.setSpan(ForegroundColorSpan(accent), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                if (idx > 0) {
+                    out.setSpan(GapSpan(dp(8, density)), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
                 for (c in 1 until cols) {
                     if (row[c].isBlank()) continue
                     out.append('\n')
                     val ls = out.length
-                    out.append(plain(header[c]).ifBlank { "•" }).append(": ")
+                    out.append(plain(header[c]).ifBlank { "\u2022" }).append(": ")
                     out.setSpan(StyleSpan(Typeface.BOLD), ls, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                     out.setSpan(ForegroundColorSpan(mutedColor), ls, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                     appendInline(out, row[c], accent)
-                    out.setSpan(LeadingMarginSpan.Standard(dp(12, density), dp(12, density)), ls, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    out.setSpan(
+                        LeadingMarginSpan.Standard(dp(12, density), dp(12, density)),
+                        ls, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                    )
                 }
             }
         }
@@ -342,11 +515,16 @@ object MarkdownRenderer {
                 tok.startsWith("**") || tok.startsWith("__") -> {
                     out.append(tok.substring(2, tok.length - 2))
                     out.setSpan(StyleSpan(Typeface.BOLD), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    if (emph != 0) out.setSpan(ForegroundColorSpan(emph), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    if (emph != 0) {
+                        out.setSpan(ForegroundColorSpan(emph), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
                 }
                 tok.startsWith("==") -> {
                     out.append(tok.substring(2, tok.length - 2))
-                    out.setSpan(BackgroundColorSpan((accent and 0x00FFFFFF) or 0x40000000), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    out.setSpan(
+                        BackgroundColorSpan(ColorUtils.setAlphaComponent(accent, 64)),
+                        start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                    )
                     out.setSpan(StyleSpan(Typeface.BOLD), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
                 tok.startsWith("{") -> {
@@ -360,7 +538,10 @@ object MarkdownRenderer {
                         }
                         "small" -> out.setSpan(RelativeSizeSpan(0.8f), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                         else -> {
-                            out.setSpan(ForegroundColorSpan(styledTagColor(tag, accent)), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                            out.setSpan(
+                                ForegroundColorSpan(styledTagColor(tag, accent)),
+                                start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                            )
                             out.setSpan(StyleSpan(Typeface.BOLD), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                         }
                     }
@@ -370,16 +551,28 @@ object MarkdownRenderer {
                     out.setSpan(StrikethroughSpan(), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
                 tok.startsWith("`") -> {
-                    out.append(tok.substring(1, tok.length - 1))
-                    out.setSpan(com.jarvis.assistant.util.JarvisTypefaceSpan(com.jarvis.assistant.util.JarvisFonts.mono), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    out.setSpan(BackgroundColorSpan(codeBgColor()), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    out.setSpan(RelativeSizeSpan(0.92f), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    if (accent2 != 0) out.setSpan(ForegroundColorSpan(accent2), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    val code = tok.substring(1, tok.length - 1)
+                    out.append(code)
+                    val ink = if (accent2 != 0) accent2 else accent
+                    if (code.length <= MAX_CHIP_CHARS) {
+                        out.setSpan(
+                            CodeChipSpan(chipFillColor(), ink, JarvisFonts.mono),
+                            start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                        )
+                    } else {
+                        out.setSpan(JarvisTypefaceSpan(JarvisFonts.mono), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        out.setSpan(BackgroundColorSpan(codeFillColor()), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        out.setSpan(RelativeSizeSpan(0.92f), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        out.setSpan(ForegroundColorSpan(ink), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
                 }
                 tok.startsWith("[") -> {
                     val close = tok.indexOf("](")
                     out.append(tok.substring(1, close))
-                    out.setSpan(LinkSpan(tok.substring(close + 2, tok.length - 1), accent), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    out.setSpan(
+                        LinkSpan(tok.substring(close + 2, tok.length - 1), accent),
+                        start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                    )
                 }
                 tok.startsWith("http") -> {
                     out.append(tok)
@@ -395,12 +588,217 @@ object MarkdownRenderer {
         out.append(text, last, text.length)
     }
 
+    /** A typeface plus optional tracking, applied without needing API 28's TypefaceSpan(Typeface). */
+    private class FaceSpan(private val face: Typeface, private val trackingEm: Float) : MetricAffectingSpan() {
+        private fun apply(tp: TextPaint) {
+            tp.typeface = face
+            if (trackingEm != 0f) tp.letterSpacing = trackingEm
+        }
+
+        override fun updateDrawState(tp: TextPaint) = apply(tp)
+        override fun updateMeasureState(tp: TextPaint) = apply(tp)
+    }
+
+    /**
+     * Air above a block, added as leading on its first line instead of as an empty line of text, so the answer reads
+     * open on screen and stays tidy when it is copied.
+     */
+    private class GapSpan(private val topPx: Int) : LineHeightSpan {
+        override fun chooseHeight(
+            text: CharSequence,
+            start: Int,
+            end: Int,
+            spanstartv: Int,
+            lineHeight: Int,
+            fm: Paint.FontMetricsInt
+        ) {
+            val spanStart = (text as? Spanned)?.getSpanStart(this) ?: start
+            if (start <= spanStart) {
+                fm.ascent -= topPx
+                fm.top -= topPx
+            }
+        }
+    }
+
+    /** A little extra leading on every line, which is what makes a long answer comfortable to read. */
+    private class ReadingRhythmSpan(private val extraPx: Int) : LineHeightSpan {
+        override fun chooseHeight(
+            text: CharSequence,
+            start: Int,
+            end: Int,
+            spanstartv: Int,
+            lineHeight: Int,
+            fm: Paint.FontMetricsInt
+        ) {
+            fm.descent += extraPx
+            fm.bottom += extraPx
+        }
+    }
+
+    /** A drawn hairline that fills its own line, used under headings and for horizontal rules. */
+    private class DividerSpan(
+        private val color: Int,
+        private val thicknessPx: Float,
+        private val widthFraction: Float
+    ) : LineBackgroundSpan {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        override fun drawBackground(
+            canvas: Canvas,
+            p: Paint,
+            left: Int,
+            right: Int,
+            top: Int,
+            baseline: Int,
+            bottom: Int,
+            text: CharSequence,
+            start: Int,
+            end: Int,
+            lnum: Int
+        ) {
+            paint.color = color
+            paint.style = Paint.Style.FILL
+            val cy = (top + bottom) / 2f
+            val half = thicknessPx / 2f
+            val w = (right - left) * widthFraction.coerceIn(0.05f, 1f)
+            canvas.drawRoundRect(
+                left.toFloat(), cy - half, left + w, cy + half, half, half, paint
+            )
+        }
+    }
+
+    /**
+     * One continuous slab behind a fenced code block: rounded at the top and bottom of the whole block (not of every
+     * line) with an accent edge down the left side.
+     */
+    private class CodeSlabSpan(
+        private val fill: Int,
+        private val edge: Int,
+        private val radiusPx: Float,
+        private val edgeWidthPx: Float,
+        private val padVerticalPx: Float,
+        private val spanStart: Int,
+        private val spanEnd: Int
+    ) : LineBackgroundSpan {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val rect = RectF()
+
+        override fun drawBackground(
+            canvas: Canvas,
+            p: Paint,
+            left: Int,
+            right: Int,
+            top: Int,
+            baseline: Int,
+            bottom: Int,
+            text: CharSequence,
+            start: Int,
+            end: Int,
+            lnum: Int
+        ) {
+            val isFirst = start <= spanStart
+            val isLast = end >= spanEnd
+            val t = if (isFirst) top - padVerticalPx else top.toFloat()
+            val b = if (isLast) bottom + padVerticalPx else bottom.toFloat()
+
+            paint.style = Paint.Style.FILL
+            paint.color = fill
+            // Corners are rounded only where the block really begins and ends; middle lines bleed past the edge so the
+            // neighbouring line hides the curve and the slab reads as one shape.
+            rect.set(
+                left.toFloat(),
+                if (isFirst) t else t - radiusPx,
+                right.toFloat(),
+                if (isLast) b else b + radiusPx
+            )
+            canvas.drawRoundRect(rect, radiusPx, radiusPx, paint)
+
+            paint.color = edge
+            rect.set(
+                left.toFloat(),
+                if (isFirst) t else t - radiusPx,
+                left + edgeWidthPx,
+                if (isLast) b else b + radiusPx
+            )
+            canvas.drawRoundRect(rect, edgeWidthPx / 2f, edgeWidthPx / 2f, paint)
+        }
+    }
+
+    /** A rounded chip that hugs `inline code`, drawn with the glyphs so the fill never runs past the text. */
+    private class CodeChipSpan(
+        private val fill: Int,
+        private val ink: Int,
+        private val face: Typeface
+    ) : ReplacementSpan() {
+        private val chip = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val rect = RectF()
+        private var padPx = 0f
+        private var radiusPx = 0f
+
+        private fun measurePaint(p: Paint): TextPaint {
+            val tp = TextPaint(p)
+            tp.typeface = face
+            tp.textSize = p.textSize * 0.93f
+            padPx = p.textSize * 0.22f
+            radiusPx = p.textSize * 0.26f
+            return tp
+        }
+
+        override fun getSize(
+            paint: Paint,
+            text: CharSequence,
+            start: Int,
+            end: Int,
+            fm: Paint.FontMetricsInt?
+        ): Int {
+            val tp = measurePaint(paint)
+            if (fm != null) {
+                val m = tp.fontMetricsInt
+                fm.ascent = m.ascent
+                fm.top = m.top
+                fm.descent = m.descent
+                fm.bottom = m.bottom
+            }
+            return (tp.measureText(text, start, end) + padPx * 2f).toInt()
+        }
+
+        override fun draw(
+            canvas: Canvas,
+            text: CharSequence,
+            start: Int,
+            end: Int,
+            x: Float,
+            top: Int,
+            y: Int,
+            bottom: Int,
+            paint: Paint
+        ) {
+            val tp = measurePaint(paint)
+            val w = tp.measureText(text, start, end)
+            val m = tp.fontMetricsInt
+            chip.style = Paint.Style.FILL
+            chip.color = fill
+            rect.set(
+                x,
+                y + m.ascent - padPx * 0.28f,
+                x + w + padPx * 2f,
+                y + m.descent + padPx * 0.28f
+            )
+            canvas.drawRoundRect(rect, radiusPx, radiusPx, chip)
+            tp.color = ink
+            canvas.drawText(text, start, end, x + padPx, y.toFloat(), tp)
+        }
+    }
+
     private class LinkSpan(private val url: String, private val color: Int) : ClickableSpan() {
         override fun onClick(widget: View) {
             val uri = try { Uri.parse(url) } catch (_: Exception) { return }
             if (uri.scheme != "http" && uri.scheme != "https") return
             val ctx: Context = widget.context
-            try { ctx.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { }
+            try {
+                ctx.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: Exception) {
+            }
         }
 
         override fun updateDrawState(ds: TextPaint) {
@@ -409,20 +807,38 @@ object MarkdownRenderer {
         }
     }
 
-    private class BarSpan(private val color: Int, private val barPx: Int, private val gapPx: Int) : LeadingMarginSpan {
+    /** The rounded accent bar down the side of a block quote. */
+    private class BarSpan(
+        private val color: Int,
+        private val barPx: Int,
+        private val gapPx: Int
+    ) : LeadingMarginSpan {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val rect = RectF()
+
         override fun getLeadingMargin(first: Boolean): Int = barPx + gapPx
 
         override fun drawLeadingMargin(
-            c: Canvas, p: Paint, x: Int, dir: Int, top: Int, baseline: Int, bottom: Int,
-            text: CharSequence, start: Int, end: Int, first: Boolean, layout: Layout
+            c: Canvas,
+            p: Paint,
+            x: Int,
+            dir: Int,
+            top: Int,
+            baseline: Int,
+            bottom: Int,
+            text: CharSequence,
+            start: Int,
+            end: Int,
+            first: Boolean,
+            layout: Layout
         ) {
-            val oldStyle = p.style
-            val oldColor = p.color
-            p.style = Paint.Style.FILL
-            p.color = color
-            c.drawRect(x.toFloat(), top.toFloat(), (x + dir * barPx).toFloat(), bottom.toFloat(), p)
-            p.style = oldStyle
-            p.color = oldColor
+            paint.style = Paint.Style.FILL
+            paint.color = color
+            val r = barPx / 2f
+            val x1 = x.toFloat()
+            val x2 = (x + dir * barPx).toFloat()
+            rect.set(minOf(x1, x2), top.toFloat(), maxOf(x1, x2), bottom.toFloat())
+            c.drawRoundRect(rect, r, r, paint)
         }
     }
 }
