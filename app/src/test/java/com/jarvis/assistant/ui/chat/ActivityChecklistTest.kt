@@ -89,7 +89,7 @@ class ActivityChecklistTest {
     @Test fun labels_use_friendly_tool_verbs() {
         assertEquals("Reading src/Main.kt", ActivityChecklist.rows(running(step("r", "read_file", "src/Main.kt"))).single().label)
         assertEquals("Writing index.html", ActivityChecklist.rows(running(step("w", "write_file", "index.html"))).single().label)
-        assertEquals("Running ls -la", ActivityChecklist.rows(running(step("x", "shell", "ls -la"))).single().label)
+        assertEquals("Running ls -la", ActivityChecklist.rows(running(step("x", "terminal_run", "ls -la"))).single().label)
         assertEquals("Web search kotlin flow", ActivityChecklist.rows(running(step("s", "web_search", "kotlin flow"))).single().label)
     }
 
@@ -108,7 +108,7 @@ class ActivityChecklistTest {
         val after = ActivityChecklist.rows(running(
             step("read", target = "spec.md", state = StepState.DONE),
             step("write", tool = "write_file", target = "Main.kt", state = StepState.RUNNING),
-            step("test", tool = "shell", target = "./gradlew test")
+            step("test", tool = "terminal_run", target = "./gradlew test")
         ))
 
         assertEquals(listOf("read", "write"), before.map { it.id })
@@ -116,6 +116,7 @@ class ActivityChecklistTest {
         assertEquals("Reading spec.md", after.first { it.id == "read" }.label)
         assertEquals(ChecklistMark.DONE, after.first { it.id == "read" }.mark)
         assertEquals(ChecklistMark.ACTIVE, after.first { it.id == "write" }.mark)
+        assertEquals("Running ./gradlew test", after.first { it.id == "test" }.label)
     }
 
     @Test fun progress_never_uses_done_over_total_as_a_fake_percentage() {
