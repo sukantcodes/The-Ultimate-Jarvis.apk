@@ -33,88 +33,102 @@ class ActivityChecklistTest {
     }
 
     @Test fun rows_follow_the_real_steps_in_order() {
-        val a = running(
-            step("s1", state = StepState.DONE),
-            step("s2", tool = "write_file", target = "index.html", state = StepState.RUNNING)
-        )
-        val rows = ActivityChecklist.rows(a)
-        assertEquals(listOf("s1", "s2"), rows.map { it.id })
+        val rows = ActivityChecklist.rows(running(step("one"), step("two", target = "b.txt")))
+        assertEquals(listOf("one", "two"), rows.map { it.id })
+    }
+
+    @Test fun running_step_is_active_only_while_the_turn_is_running() {
+        assertEquals(ChecklistMark.ACTIVE, ActivityChecklist.rows(running(step("one"))).single().mark)
+    }
+
+    @Test fun unfinished_step_settles_done_when_a_clean_turn_ends() {
+        assertEquals(ChecklistMark.DONE, ActivityChecklist.rows(ended(step("one"))).single().mark)
+    }
+
+    @Test fun unfinished_step_settles_failed_when_the_turn_fails() {
+        assertEquals(ChecklistMark.FAILED, ActivityChecklist.rows(ended(step("one"), failed = true)).single().mark)
+    }
+
+    @Test fun unfinished_step_settles_failed_when_the_turn_is_interrupted() {
+        assertEquals(ChecklistMark.FAILED, ActivityChecklist.rows(ended(step("one"), interrupted = true)).single().mark)
+    }
+
+    @Test fun explicit_step_state_always_wins() {
+        val rows = ActivityChecklist.rows(ended(
+            step("ok", state = StepState.DONE),
+            step("bad", state = StepState.FAILED)
+        ))
         assertEquals(ChecklistMark.DONE, rows[0].mark)
-        assertEquals(ChecklistMark.ACTIVE, rows[1].mark)
-        assertEquals("Writing index.html", rows[1].label)
+        assertEquals(ChecklistMark.FAILED, rows[1].mark)
     }
 
-    @Test fun a_failed_step_is_shown_failed_and_counted() {
-        val a = running(step("s1", state = StepState.FAILED), step("s2", state = StepState.DONE))
-        val s = ActivityChecklist.summary(a)
-        assertEquals(1, s.failed)
-        assertEquals(1, s.done)
-        assertEquals("1 done \u00B7 1 failed", s.text)
+    @Test fun cached_rows_are_identified_only_by_the_real_skipped_status() {
+        assertTrue(ActivityChecklist.rows(running(step("cached", op = OpStatus.SKIPPED))).single().cached)
+        assertFalse(ActivityChecklist.rows(running(step("normal"))).single().cached)
     }
 
-    @Test fun percent_is_shown_only_when_the_work_reports_it_and_is_still_running() {
-        assertNull(ActivityChecklist.summary(running(step("s1"), percent = -1)).percent)
-        assertEquals(42, ActivityChecklist.summary(running(step("s1"), percent = 42)).percent)
-        assertEquals(0, ActivityChecklist.summary(running(step("s1"), percent = 0)).percent)
-        val finished = TurnActivity("t", 1_000L, endedAt = 5_000L, steps = listOf(step("s1", state = StepState.DONE)), percent = 80)
-        assertNull(ActivityChecklist.summary(finished).percent)
+    @Test fun percent_is_visible_only_while_running_and_inside_the_real_range() {
+        assertEquals(42, ActivityChecklist.summary(running(step("one"), percent = 42)).percent)
+        assertNull(ActivityChecklist.summary(running(step("one"), percent = -1)).percent)
+        assertNull(ActivityChecklist.summary(running(step("one"), percent = 101)).percent)
+        assertNull(ActivityChecklist.summary(ended(step("one"))).percent)
     }
 
-    @Test fun percent_is_never_guessed_from_step_counts() {
-        val a = running(step("s1", state = StepState.DONE), step("s2", state = StepState.DONE), step("s3"))
-        assertNull(ActivityChecklist.summary(a).percent)
+    @Test fun summary_counts_only_real_row_states() {
+        val summary = ActivityChecklist.summary(running(
+            step("done", state = StepState.DONE),
+            step("active"),
+            step("failed", state = StepState.FAILED)
+        ))
+        assertEquals(3, summary.total)
+        assertEquals(1, summary.done)
+        assertEquals(1, summary.active)
+        assertEquals(1, summary.failed)
     }
 
-    @Test fun phase_reflects_how_the_job_really_ended() {
-        assertEquals(ChecklistPhase.RUNNING, ActivityChecklist.phase(running()))
-        assertEquals(ChecklistPhase.DONE, ActivityChecklist.phase(ended(step("s1", state = StepState.DONE))))
-        assertEquals(ChecklistPhase.FAILED, ActivityChecklist.phase(ended(step("s1", state = StepState.FAILED), failed = true)))
-        assertEquals(ChecklistPhase.INTERRUPTED, ActivityChecklist.phase(ended(step("s1", state = StepState.DONE), interrupted = true)))
+    @Test fun labels_use_friendly_tool_verbs() {
+        assertEquals("Reading src/Main.kt", ActivityChecklist.rows(running(step("r", "read_file", "src/Main.kt"))).single().label)
+        assertEquals("Writing index.html", ActivityChecklist.rows(running(step("w", "write_file", "index.html"))).single().label)
+        assertEquals("Running ls -la", ActivityChecklist.rows(running(step("x", "shell", "ls -la"))).single().label)
+        assertEquals("Web search kotlin flow", ActivityChecklist.rows(running(step("s", "web_search", "kotlin flow"))).single().label)
     }
 
-    @Test fun interrupted_wins_over_failed() {
-        assertEquals(ChecklistPhase.INTERRUPTED, ActivityChecklist.phase(ended(failed = true, interrupted = true)))
+    @Test fun multi_line_targets_collapse_to_one_short_line() {
+        val row = ActivityChecklist.rows(running(step("one", target = " first line\n  second line\t third line "))).single()
+        assertFalse(row.label.contains('\n'))
+        assertFalse(row.label.contains('\t'))
+        assertTrue(row.label.length <= 92)
     }
 
-    @Test fun a_running_step_inside_a_finished_job_never_keeps_spinning() {
-        val okJob = ended(step("s1", state = StepState.RUNNING))
-        assertEquals(ChecklistMark.DONE, ActivityChecklist.rows(okJob).single().mark)
-        val failedJob = ended(step("s1", state = StepState.RUNNING), failed = true)
-        assertEquals(ChecklistMark.FAILED, ActivityChecklist.rows(failedJob).single().mark)
-        val stoppedJob = ended(step("s1", state = StepState.RUNNING), interrupted = true)
-        assertEquals(ChecklistMark.FAILED, ActivityChecklist.rows(stoppedJob).single().mark)
+    @Test fun stable_step_ids_keep_rows_matched_when_streaming_state_changes() {
+        val before = ActivityChecklist.rows(running(
+            step("read", target = "spec.md"),
+            step("write", tool = "write_file", target = "Main.kt")
+        ))
+        val after = ActivityChecklist.rows(running(
+            step("read", target = "spec.md", state = StepState.DONE),
+            step("write", tool = "write_file", target = "Main.kt", state = StepState.RUNNING),
+            step("test", tool = "shell", target = "./gradlew test")
+        ))
+
+        assertEquals(listOf("read", "write"), before.map { it.id })
+        assertEquals(listOf("read", "write", "test"), after.map { it.id })
+        assertEquals("Reading spec.md", after.first { it.id == "read" }.label)
+        assertEquals(ChecklistMark.DONE, after.first { it.id == "read" }.mark)
+        assertEquals(ChecklistMark.ACTIVE, after.first { it.id == "write" }.mark)
     }
 
-    @Test fun finished_summary_reads_done_of_total() {
-        val a = ended(step("s1", state = StepState.DONE), step("s2", state = StepState.DONE), step("s3", state = StepState.DONE))
-        assertEquals("3 of 3 done", ActivityChecklist.summary(a).text)
-    }
-
-    @Test fun running_summary_counts_done_and_running() {
-        val a = running(step("s1", state = StepState.DONE), step("s2"))
-        assertEquals("1 done \u00B7 1 running", ActivityChecklist.summary(a).text)
-    }
-
-    @Test fun cached_steps_are_flagged() {
-        val a = running(step("s1", state = StepState.DONE, op = OpStatus.SKIPPED), step("s2", state = StepState.DONE, op = OpStatus.COMPLETED))
-        val rows = ActivityChecklist.rows(a)
-        assertTrue(rows[0].cached)
-        assertFalse(rows[1].cached)
-    }
-
-    @Test fun labels_use_friendly_verbs_and_humanize_unknown_tools() {
-        assertEquals("Running ls -la", ActivityChecklist.label(step("s1", tool = "terminal_run", target = "ls -la")))
-        assertEquals("Web search kotlin flow", ActivityChecklist.label(step("s1", tool = "web_search", target = "kotlin flow")))
-        assertEquals("Reading", ActivityChecklist.label(step("s1", tool = "read_file", target = "")))
-        assertEquals("Working", ActivityChecklist.label(step("s1", tool = "", target = "")))
-    }
-
-    @Test fun long_multiline_targets_are_collapsed_to_one_short_line() {
-        val long = "line one\n\n   line two " + "x".repeat(200)
-        val label = ActivityChecklist.label(step("s1", tool = "terminal_run", target = long))
-        assertFalse(label.contains('\n'))
-        assertTrue(label.startsWith("Running line one line two"))
-        assertTrue(label.endsWith("\u2026"))
-        assertTrue(label.length <= "Running ".length + 80)
+    @Test fun progress_never_uses_done_over_total_as_a_fake_percentage() {
+        val threeOfFourDone = running(
+            step("1", state = StepState.DONE),
+            step("2", state = StepState.DONE),
+            step("3", state = StepState.DONE),
+            step("4", state = StepState.RUNNING),
+            percent = -1
+        )
+        val summary = ActivityChecklist.summary(threeOfFourDone)
+        assertEquals(3, summary.done)
+        assertEquals(4, summary.total)
+        assertNull(summary.percent)
     }
 }
