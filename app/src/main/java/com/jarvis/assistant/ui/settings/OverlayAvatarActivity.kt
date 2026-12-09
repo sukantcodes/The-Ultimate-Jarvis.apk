@@ -91,7 +91,9 @@ class OverlayAvatarActivity : AppCompatActivity() {
     }
 
     private fun selectInGallery(name: String) {
-        avatarGallery.evaluateJavascript("window.setSelectedAvatar && window.setSelectedAvatar('$name')", null)
+        // Escape the name as a proper JS string literal so a stray quote can never break out of the call.
+        val quoted = org.json.JSONObject.quote(name)
+        avatarGallery.evaluateJavascript("window.setSelectedAvatar && window.setSelectedAvatar($quoted)", null)
     }
 
     private fun themeColor(attribute: Int): String {

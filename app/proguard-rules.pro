@@ -34,8 +34,14 @@
 -keep class androidx.room.** { *; }
 -keep class * extends androidx.room.RoomDatabase
 
+# Keep chatbox live-activity & markdown presentation models so release stack traces stay readable
+# and data-class copy()/componentN() are not inlined away under R8 full mode.
+-keep class com.jarvis.assistant.ui.chat.ActivityChecklist { *; }
+-keep class com.jarvis.assistant.ui.chat.ActivityChecklist$* { *; }
+-keep class com.jarvis.assistant.ui.chat.MarkdownTypography { *; }
+-keep class com.jarvis.assistant.ui.chat.MarkdownTypography$* { *; }
 
-# ── ♪Sukant♪Codes♪ Security Module — keep rules ───────────────────────────────────
+# ── ♪Sukant♪Codes♪ Security Module — keep rules ─────────────────
 -keep class com.jarvis.assistant.security.SecurityManager { *; }
 -keep class com.jarvis.assistant.security.DeveloperInfo { *; }
 -keep class com.jarvis.assistant.security.AppIdentityVerifier { *; }
