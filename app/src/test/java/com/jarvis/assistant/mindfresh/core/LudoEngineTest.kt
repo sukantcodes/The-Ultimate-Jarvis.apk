@@ -37,9 +37,8 @@ class LudoEngineTest {
         val base = LudoEngine.newGame(players.take(2))
         val nearFinish = base.copy(tokenProgress = listOf(listOf(56, -1, -1, -1), listOf(-1, -1, -1, -1)))
         val six = LudoEngine.rollDice(nearFinish, "red", 6)
-        assertTrue(six.newState.pendingDice == 6)
-        assertTrue(LudoEngine.legalMoves(six.newState).isEmpty())
-        assertEquals("blue", LudoEngine.currentPlayerId(six.newState.copy(pendingDice = null, nextPlayerIndex = 1)))
+        assertEquals(null, six.newState.pendingDice)
+        assertEquals("blue", LudoEngine.currentPlayerId(six.newState))
     }
 
     @Test fun landingOnUnsafeOpponentSquareCapturesAndGrantsExtraTurn() {
@@ -47,7 +46,7 @@ class LudoEngineTest {
         // Red starts at global 0. Blue starts at global 13; blue progress 39 also lands on 0.
         val prepared = base.copy(tokenProgress = listOf(
             listOf(0, -1, -1, -1),
-            listOf(39, -1, -1, -1)
+            listOf(40, -1, -1, -1)
         ), nextPlayerIndex = 0)
         val rolled = LudoEngine.rollDice(prepared, "red", 1)
         val result = LudoEngine.applyMove(rolled.newState, "red", LudoMove(0))
