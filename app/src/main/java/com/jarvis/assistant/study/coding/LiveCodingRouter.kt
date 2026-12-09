@@ -33,30 +33,36 @@ object LiveCodingRouter {
     /** Default language when a coding request names a concept but no language (e.g. "explain recursion"). */
     const val DEFAULT_LANGUAGE = "Python"
 
-    // Ordered most-specific-first so "binary search tree" wins over "tree", etc.
+    /**
+     * Ordered most-specific-first so "binary search" wins over "arrays", etc.
+     *
+     * Every alternative is anchored on word boundaries. Without them short alternatives match inside
+     * unrelated words: "oop" matched the middle of "loops", which sent "teach me for loops" to the
+     * classes lesson. Anchoring keeps the ordering meaningful instead of accidental.
+     */
     private val CONCEPTS: List<Pair<Regex, String>> = listOf(
-        re("recursion|recursive") to "recursion",
-        re("linked list") to "linked list",
-        re("binary search") to "binary search",
-        re("bubble sort|merge sort|quick ?sort|sorting") to "sorting",
-        re("data structures?") to "data structures",
-        re("list comprehension") to "list comprehension",
-        re("dictionary|hash ?map|hash ?table") to "dictionaries",
-        re("polymorphism") to "polymorphism",
-        re("inheritance") to "inheritance",
-        re("class(es)?|object[- ]oriented|oop") to "classes",
-        re("coroutines?") to "coroutines",
-        re("lambda") to "lambdas",
-        re("pointers?") to "pointers",
-        re("string methods?|strings?") to "strings",
-        re("arrays?") to "arrays",
-        re("stack") to "stacks",
-        re("queue") to "queues",
-        re("loops?|for loop|while loop|iterate|iteration") to "loops",
-        re("functions?|methods?|def ") to "functions",
-        re("variables?") to "variables",
-        re("select .+ from|sql query|queries") to "sql queries",
-        re("android app|build an? app") to "android basics"
+        re("""\b(recursion|recursive)\b""") to "recursion",
+        re("""\blinked lists?\b""") to "linked list",
+        re("""\bbinary search\b""") to "binary search",
+        re("""\b(bubble sort|merge sort|quick ?sort|sorting)\b""") to "sorting",
+        re("""\bdata structures?\b""") to "data structures",
+        re("""\blist comprehensions?\b""") to "list comprehension",
+        re("""\b(dictionary|dictionaries|hash ?maps?|hash ?tables?)\b""") to "dictionaries",
+        re("""\bpolymorphism\b""") to "polymorphism",
+        re("""\binheritance\b""") to "inheritance",
+        re("""\b(class|classes|object[- ]oriented|oop)\b""") to "classes",
+        re("""\bcoroutines?\b""") to "coroutines",
+        re("""\blambdas?\b""") to "lambdas",
+        re("""\bpointers?\b""") to "pointers",
+        re("""\b(string methods?|strings?)\b""") to "strings",
+        re("""\barrays?\b""") to "arrays",
+        re("""\bstacks?\b""") to "stacks",
+        re("""\bqueues?\b""") to "queues",
+        re("""\b(for loops?|while loops?|loops?|iterate|iteration)\b""") to "loops",
+        re("""\b(functions?|methods?|def)\b""") to "functions",
+        re("""\bvariables?\b""") to "variables",
+        re("""\bsql quer(y|ies)\b|\bselect\b.+\bfrom\b""") to "sql queries",
+        re("""\bandroid app\b|\bbuild an? app\b""") to "android basics"
     )
 
     /**
