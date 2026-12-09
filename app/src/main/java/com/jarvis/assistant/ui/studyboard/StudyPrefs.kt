@@ -91,13 +91,29 @@ class StudyPrefs(context: Context) {
 
     /** Persist the user's last zoom so Study Board re-opens at the familiar level. */
     var lastZoom: Float
-        get() = p.getFloat("last_zoom", 1f).coerceIn(0.25f, 4f)
-        set(v) { p.edit().putFloat("last_zoom", v.coerceIn(0.25f, 4f)).apply() }
+        get() = p.getFloat("last_zoom", 1f).let { if (it.isFinite()) it.coerceIn(0.25f, 4f) else 1f }
+        set(v) { if (v.isFinite()) p.edit().putFloat("last_zoom", v.coerceIn(0.25f, 4f)).apply() }
 
-    /** JSON-serialised set of bookmarked step indices for the current lesson, re-applied on restore. */
+    /**
+     * Encoded per-lesson bookmark map (see [StudyBoardState.encode]). Never read step indices from this
+     * directly: use [bookmarksFor] / [saveBookmarks] so bookmarks stay scoped to the lesson they belong to.
+     */
     var bookmarksJson: String
         get() = p.getString("bookmarks_json", "") ?: ""
         set(v) { p.edit().putString("bookmarks_json", v).apply() }
+
+    /** Bookmarked step indices for one lesson; empty when [lessonKey] is null or unknown. */
+    fun bookmarksFor(lessonKey: String?): Set<Int> = StudyBoardState.bookmarksFor(bookmarksJson, lessonKey)
+
+    /** Stores [steps] for [lessonKey] (empty set removes that lesson). No-op for a null key. */
+    fun saveBookmarks(lessonKey: String?, steps: Set<Int>) {
+        if (!StudyBoardState.isValidKey(lessonKey)) return
+        bookmarksJson = StudyBoardState.withBookmarks(bookmarksJson, lessonKey, steps)
+    }
+
+    fun clearAllBookmarks() {
+        p.edit().remove("bookmarks_json").apply()
+    }
 
     /** Highest zoom override already shown as a tip; prevents the overview-hint from reappearing forever. */
     var overviewTipShown: Boolean
@@ -109,11 +125,13 @@ class StudyPrefs(context: Context) {
         userAge = runCatching { JarvisApp.instance.preferences.userAge }.getOrDefault("")
     )
 
-    /** Reset only session-scoped memory (does not touch user-chosen settings). */
+    /**
+     * Reset only session-scoped state (does not touch user-chosen settings). Bookmarks are lesson-scoped and
+     * belong to saved lessons, so they survive; use [clearAllBookmarks] to wipe them explicitly.
+     */
     fun clearSession() {
         p.edit()
             .remove("memory_json")
-            .remove("bookmarks_json")
             .remove("last_zoom")
             .apply()
     }
