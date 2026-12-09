@@ -46,6 +46,7 @@ object FileTools {
             if (!isText(f)) return ToolResult.Error("This looks like a binary file; it can not be read as text.")
             val limit = (args.int("max_chars") ?: 20_000).coerceIn(1, 200_000)
             val text = f.readText()
+            com.jarvis.assistant.agent.FileReadTracker.markKnown(f)
             return ToolResult.Ok(if (text.length > limit) text.take(limit) + "\n… (${text.length - limit} more characters)" else text)
         }
     }
@@ -68,6 +69,7 @@ object FileTools {
             }
             f.parentFile?.mkdirs()
             f.writeText(if (f.extension.lowercase() in setOf("html", "htm")) com.jarvis.assistant.tools.files.JarvisMark.markHtml(content) else content)
+            com.jarvis.assistant.agent.FileReadTracker.markKnown(f)
             return ToolResult.Ok("Wrote ${ctx.workspace.relative(f)} (${f.length()} bytes).", listOf(ToolArtifact(f.path, f.name, mimeOf(f.name))))
         }
     }
@@ -101,6 +103,7 @@ object FileTools {
             if (f.length() > MAX_READ_BYTES) return ToolResult.Error("The file is too large to edit safely with edit_file.")
             if (!isText(f)) return ToolResult.Error("This looks like a binary file; edit_file only modifies text files.")
 
+            com.jarvis.assistant.agent.FileReadTracker.checkBeforeEdit(f, ctx.workspace.relative(f))?.let { return ToolResult.Error(it) }
             val target = args.str("target") ?: args.str("old_text") ?: args.str("old_string")
                 ?: return ToolResult.Error("target text is required.")
             if (target.isEmpty()) return ToolResult.Error("target text must not be empty.")
@@ -133,6 +136,7 @@ object FileTools {
                 return ToolResult.Error("The workspace is full. Delete something first.")
             }
             f.writeText(updated)
+            com.jarvis.assistant.agent.FileReadTracker.markKnown(f)
             val totalLines = updated.count { it == '\n' } + 1
             return ToolResult.Ok(
                 "Updated ${ctx.workspace.relative(f)} ($count replacement${if (count == 1) "" else "s"}, now $totalLines lines).",
@@ -148,6 +152,7 @@ object FileTools {
             val f = ctx.workspace.resolve(args.str("path")!!)
             if (f.isDirectory) return ToolResult.Error("That path is a folder.")
             f.parentFile?.mkdirs(); f.appendText(args.str("content")!!)
+            com.jarvis.assistant.agent.FileReadTracker.markKnown(f)
             return ToolResult.Ok("Appended to ${ctx.workspace.relative(f)}.")
         }
     }

@@ -81,10 +81,33 @@ class LocalTaskIntelligenceAndToolsTest {
         assertFalse(ask.directive.contains("write_file"))
     }
 
+
+    private suspend fun readFirst(path: String) = backend.execute(
+        ToolCall(id = "r-" + System.nanoTime(), name = "read_file", args = JsonParser.parseString("""{"path":"$path"}""").asJsonObject, source = "test")
+    )
+
+    @Test
+    fun edit_file_refuses_a_file_that_was_not_read_first() = runBlocking {
+        val target = File(dir, "unread.js")
+        target.writeText("let x = 1;\n")
+        val res = backend.execute(
+            ToolCall(
+                id = "g1",
+                name = "edit_file",
+                args = JsonParser.parseString("""{"path":"unread.js","target":"x = 1","replacement":"x = 2"}""").asJsonObject,
+                source = "test"
+            )
+        )
+        assertFalse(res.isOk)
+        assertTrue(res.text.contains("read_file"))
+        assertEquals("let x = 1;\n", target.readText())
+    }
+
     @Test
     fun edit_file_tool_performs_surgical_edits_and_enforces_exact_match_guards() = runBlocking {
         val target = File(dir, "app.js")
         target.writeText("const a = 1;\nconst b = 2;\nconsole.log(a + b);\n")
+        assertTrue(readFirst("app.js").isOk)
 
         // Single exact replacement succeeds
         val okRes = backend.execute(
@@ -100,6 +123,7 @@ class LocalTaskIntelligenceAndToolsTest {
 
         // Ambiguous duplicate match without replace_all fails clearly
         target.writeText("item\nitem\n")
+        assertTrue(readFirst("app.js").isOk)
         val dupErr = backend.execute(
             ToolCall(
                 id = "e2",

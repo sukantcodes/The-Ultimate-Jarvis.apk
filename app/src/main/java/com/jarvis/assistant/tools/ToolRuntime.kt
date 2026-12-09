@@ -176,6 +176,7 @@ object ToolRuntime {
         com.jarvis.assistant.tools.memory.MemoryTools.all(memory).forEach(registry::register)
         val tasks = com.jarvis.assistant.tools.tasks.TaskStore(File(workspace.root, ".jarvis/tasks"))
         com.jarvis.assistant.tools.tasks.TaskTools(tasks).all().forEach(registry::register)
+        com.jarvis.assistant.agent.TodoTools().all().forEach(registry::register)
 
         // Self-improvement exists for the owner account only: the filter hides these tools from everyone else.
         com.jarvis.assistant.selfimprove.SelfImproveTools(

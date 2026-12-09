@@ -7,6 +7,7 @@ import com.jarvis.assistant.tools.ToolBackend
 import com.jarvis.assistant.tools.ToolCall
 import com.jarvis.assistant.tools.ToolResult
 import com.jarvis.assistant.tools.ToolSchemas
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -134,7 +135,22 @@ abstract class ToolChatLoop @JvmOverloads constructor(
                 return ToolChatResult(withPictures(collected.toString(), pictures), total, n, null, producedArtifacts.values.toList(), ledger)
             }
             val out = ArrayList<Pair<ToolCall, String>>()
-            for (c in r.calls.map { it.copy(source = source) }) {
+            val roundCalls = r.calls.map { it.copy(source = source) }
+            // Like Claude Code: independent read-only calls requested together run at the same time. Results are still
+            // handed back in the original order, and anything that changes state keeps running one after another.
+            val prefetched = HashMap<String, kotlinx.coroutines.Deferred<ToolResult>>()
+            if (roundCalls.size > 1) {
+                val ctx = currentCoroutineContext()
+                val scope = kotlinx.coroutines.CoroutineScope(
+                    ctx.minusKey(kotlinx.coroutines.Job) + kotlinx.coroutines.Dispatchers.IO + kotlinx.coroutines.SupervisorJob(ctx[kotlinx.coroutines.Job])
+                )
+                for (pc in roundCalls) {
+                    if (pc.name in PARALLEL_SAFE_TOOLS && pc.id.isNotBlank() && !prefetched.containsKey(pc.id)) {
+                        prefetched[pc.id] = scope.async { backend.execute(pc) }
+                    }
+                }
+            }
+            for (c in roundCalls) {
                 currentCoroutineContext().ensureActive()
                 if (total >= maxToolCalls) {
                     return ToolChatResult(
@@ -230,7 +246,7 @@ abstract class ToolChatLoop @JvmOverloads constructor(
                     ToolResult.Ok("STRICT TIME BUDGET REACHED: Skipped exploratory call '${c.name}'. Immediately finalize any remaining deliverable with write_file/create_document/deliver_file/preview_start and present the finished result now.")
                 } else {
                     try {
-                        backend.execute(c)
+                        prefetched[c.id]?.await() ?: backend.execute(c)
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -326,6 +342,12 @@ abstract class ToolChatLoop @JvmOverloads constructor(
     }
 
     private val changingTools = setOf("write_file", "append_file", "edit_file", "create_document", "edit_document", "project_create", "delete_path", "move_path", "make_directory", "terminal_run")
+
+    /** Read-only tools that are safe to run side by side. Nothing here writes, runs a program, or asks the user a question. */
+    private val PARALLEL_SAFE_TOOLS = setOf(
+        "read_file", "list_files", "search_files", "web_search", "web_fetch", "search_document", "read_document",
+        "github_read_file", "github_list_files", "github_search_code", "github_repo_info"
+    )
 
     private val READ_OR_SEARCH_TOOLS = setOf("read_file", "search_web", "web_search", "search_document", "list_files", "find_files", "grep", "browser_get_text", "fetch_url")
 
