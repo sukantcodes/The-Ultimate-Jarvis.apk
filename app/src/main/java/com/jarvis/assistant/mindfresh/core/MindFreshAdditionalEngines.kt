@@ -148,7 +148,7 @@ object MemoryMatchEngine : MindFreshGameEngine<MemoryMatchState, MemoryMatchMove
     override val maximumPlayers = 4
     override fun newGame(players: List<GamePlayer>): MemoryMatchState {
         require(players.size in 1..4 && players.map { it.id }.distinct().size == players.size)
-        val deck = (0 until 8).flatMap { listOf(it, it) }
+        val deck = listOf(0, 1, 2, 3, 4, 5, 6, 7, 3, 0, 6, 1, 5, 2, 7, 4)
         return MemoryMatchState(players, deck)
     }
     override fun currentPlayerId(state: MemoryMatchState) =
