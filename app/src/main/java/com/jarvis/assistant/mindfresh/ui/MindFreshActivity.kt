@@ -282,7 +282,7 @@ class MindFreshActivity : AppCompatActivity() {
         for (i in 0..63) {
             val piece = s.cells[i]
             grid.addView(Button(this).apply {
-                text = when { piece == null -> if (selected != null && legal.any { it.from == selected && it.to == i }) "·" else ""; piece.king -> "♛"; else -> "●" }
+                text = when { piece == null -> if (selected != null && legal.any { it.from == selected && it.to == i }) "·" else ""; piece?.king == true -> "♛"; else -> "●" }
                 textSize = 17f
                 setTextColor(if (piece?.player == 1) 0xFF72D5FF.toInt() else 0xFFFFC66D.toInt())
                 background = rounded(if (selected == i) 0xFF496A8A.toInt() else if ((i / 8 + i % 8) % 2 == 0) 0xFF27384A.toInt() else 0xFF101A27.toInt(), 3)
