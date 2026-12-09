@@ -160,7 +160,7 @@ class MindFreshActivity : AppCompatActivity() {
         for (r in 0..7) for (c in 0..7) {
             val mark = s.cells[r * 8 + c]
             grid.addView(Button(this).apply {
-                text = if (mark == null) if (ReversiMove(r, c) in legal) "·" else "" else "●"
+                text = if (mark == 0) if (ReversiMove(r, c) in legal) "·" else "" else "●"
                 textSize = 17f
                 setTextColor(if (mark == 1) Color.WHITE else if (mark == 2) Color.BLACK else 0xFFB7D8C4.toInt())
                 background = rounded(0xFF23543F.toInt(), 4)
