@@ -221,6 +221,10 @@ class HomeFragment : Fragment() {
             startActivity(Intent(requireContext(), com.jarvis.assistant.ui.studyboard.StudyBoardActivity::class.java))
         }
 
+        binding.btnHomeMindFresh.setOnClickListener {
+            startActivity(Intent(requireContext(), com.jarvis.assistant.mindfresh.ui.MindFreshActivity::class.java))
+        }
+
         binding.btnHomeKyraa.setOnClickListener {
             startActivity(Intent(requireContext(), com.jarvis.assistant.ui.kyraa.KyraaModeActivity::class.java))
         }
