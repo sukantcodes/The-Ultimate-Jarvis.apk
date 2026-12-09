@@ -10,10 +10,10 @@ class MindFreshAdditionalEnginesTest {
     private val two = GamePlayer("two", "Player Two")
 
     @Test fun catalogOnlyListsEnginesThatAreImplemented() {
-        listOf("tic_tac_toe", "connect_four", "reversi", "memory_match", "snake", "dots_and_boxes", "checkers")
-            .forEach { assertTrue(MindFreshGameCatalog.contains(it)) }
-        assertFalse(MindFreshGameCatalog.contains("chess"))
-        assertFalse(MindFreshGameCatalog.contains("ludo"))
+        listOf(
+            "tic_tac_toe", "connect_four", "reversi", "memory_match",
+            "snake", "dots_and_boxes", "checkers", "chess", "ludo"
+        ).forEach { assertTrue(MindFreshGameCatalog.contains(it)) }
     }
 
     @Test fun connectFourDetectsVerticalWinAndRejectsFullColumn() {
