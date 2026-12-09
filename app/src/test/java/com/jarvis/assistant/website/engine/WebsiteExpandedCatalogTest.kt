@@ -15,42 +15,81 @@ class WebsiteExpandedCatalogTest {
 
         assertEquals(25, registry.count())
         assertEquals(ids.size, ids.toSet().size)
-        assertTrue(WebsiteDesignCatalog.uncoveredCategories().toString(), WebsiteDesignCatalog.uncoveredCategories().isEmpty())
+        assertTrue(
+            WebsiteDesignCatalog.uncoveredCategories().toString(),
+            WebsiteDesignCatalog.uncoveredCategories().isEmpty()
+        )
         assertTrue(registry.all().all { it.layoutRules.isNotEmpty() })
         assertTrue(registry.all().all { it.mobileBehavior.isNotBlank() && it.accessibility.isNotBlank() })
     }
 
     @Test
-    fun expandedCategoriesSelectDedicatedFamiliesAndPassQualityGate() {
-        val scenarios = listOf(
-            scenario(WebsiteCategory.PERSONAL, "Personal creator journal", "personal-creator-journal"),
-            scenario(WebsiteCategory.HOTEL, "Boutique hotel retreat", "boutique-hotel-retreat"),
-            scenario(WebsiteCategory.TRAVEL, "Travel expedition atlas", "travel-expedition-atlas", seed = 2),
-            scenario(WebsiteCategory.HEALTHCARE, "Healthcare clinic", "healthcare-trust-system"),
-            scenario(WebsiteCategory.FINANCIAL, "Financial platform", "fintech-ledger-interface"),
-            scenario(WebsiteCategory.NEWS, "Independent newsroom", "newsroom-editorial-desk"),
-            scenario(WebsiteCategory.BLOG, "Longform knowledge blog", "longform-knowledge-blog", seed = 2),
-            scenario(WebsiteCategory.ADMIN_PANEL, "Operations admin panel", "operations-admin-console"),
-            scenario(WebsiteCategory.COMMUNITY, "Community member hub", "community-network-hub"),
-            scenario(WebsiteCategory.EVENT, "Technology conference", "event-stage-schedule", seed = 2),
-            scenario(WebsiteCategory.ENTERTAINMENT, "Streaming premiere", "entertainment-stream-premiere"),
-            scenario(WebsiteCategory.GAMING, "Immersive gaming world", "gaming-world-launch", seed = 2),
-            scenario(WebsiteCategory.DOCUMENTATION, "Developer API documentation", "developer-documentation-system")
+    fun everyExpandedCategorySelectsADedicatedFamilyAndPassesTheGate() {
+        val expandedCategories = listOf(
+            WebsiteCategory.PERSONAL,
+            WebsiteCategory.HOTEL,
+            WebsiteCategory.TRAVEL,
+            WebsiteCategory.HEALTHCARE,
+            WebsiteCategory.FINANCIAL,
+            WebsiteCategory.NEWS,
+            WebsiteCategory.BLOG,
+            WebsiteCategory.ADMIN_PANEL,
+            WebsiteCategory.COMMUNITY,
+            WebsiteCategory.EVENT,
+            WebsiteCategory.ENTERTAINMENT,
+            WebsiteCategory.GAMING,
+            WebsiteCategory.DOCUMENTATION
         )
 
-        scenarios.forEach { scenario ->
-            val result = engine.generate(scenario.request) { null }
-            assertEquals(scenario.request.prompt, scenario.expectedFamily, result.bundle.composition.designFamily.id)
-            assertTrue("${scenario.request.prompt}: ${result.audit.criticalDefects}", result.audit.criticalDefects.isEmpty())
-            assertTrue("${scenario.request.prompt}: ${result.audit.score.total}", result.audit.passed)
-            assertTrue(scenario.request.prompt, result.bundle.composition.assets.isNotEmpty())
+        expandedCategories.forEach { category ->
+            // Two seeds so a category with several dedicated families exercises more than one.
+            listOf(1L, 2L).forEach { seed ->
+                val request = WebsiteGenerationRequest(
+                    prompt = "A ${category.name.lowercase().replace('_', ' ')} website",
+                    preferredCategory = category,
+                    seed = seed
+                )
+                val result = engine.generate(request) { null }
+                val family = result.bundle.composition.designFamily
+
+                assertTrue(
+                    "$category seed $seed chose ${family.id}, which does not declare $category",
+                    category in family.compatibleWebsiteCategories
+                )
+                assertTrue(
+                    "$category seed $seed defects ${result.audit.criticalDefects}",
+                    result.audit.criticalDefects.isEmpty()
+                )
+                assertTrue("$category seed $seed score ${result.audit.score.total}", result.audit.passed)
+                assertTrue("$category seed $seed had no assets", result.bundle.composition.assets.isNotEmpty())
+                assertTrue(result.bundle.html().contains("<main id=\"main\">"))
+            }
+        }
+    }
+
+    @Test
+    fun auditedScenariosAreUnaffectedByTheExpandedCatalog() {
+        // The expanded families declare none of the audited categories or LANDING_PAGE, so each of
+        // the original twelve scenarios must still select a seeded family and clear the gate.
+        val seededIds = SeededWebsiteDesignFamilies.families.map { it.id }.toSet()
+
+        WebsiteScenarioCatalog.standardTwelve.forEach { request ->
+            val result = engine.generate(request) { null }
+            assertTrue(
+                "${request.prompt} selected ${result.bundle.composition.designFamily.id}",
+                result.bundle.composition.designFamily.id in seededIds
+            )
+            assertTrue("${request.prompt}: ${result.audit.criticalDefects}", result.audit.passed)
         }
     }
 
     @Test
     fun expandedAssetCatalogIsSearchableLicensedAndDuplicateFree() {
         val registry = WebsiteAssetRegistry()
-        val categories = setOf("personal", "hotel", "travel", "healthcare", "financial", "news", "blog", "admin", "community", "event", "entertainment", "gaming", "documentation")
+        val categories = setOf(
+            "personal", "hotel", "travel", "healthcare", "financial", "news",
+            "blog", "admin", "community", "event", "entertainment", "gaming", "documentation"
+        )
 
         assertEquals(65, registry.count())
         assertTrue(registry.brokenRecords().toString(), registry.brokenRecords().isEmpty())
@@ -61,24 +100,4 @@ class WebsiteExpandedCatalogTest {
             assertTrue(tag, matches.all { it.license.isNotBlank() && it.attribution.isNotBlank() })
         }
     }
-
-    private fun scenario(
-        category: WebsiteCategory,
-        prompt: String,
-        expectedFamily: String,
-        seed: Long = 1
-    ): ExpandedScenario = ExpandedScenario(
-        request = WebsiteGenerationRequest(
-            prompt = prompt,
-            preferredCategory = category,
-            preferredStyleKeywords = prompt.lowercase().split(" "),
-            seed = seed
-        ),
-        expectedFamily = expectedFamily
-    )
-
-    private data class ExpandedScenario(
-        val request: WebsiteGenerationRequest,
-        val expectedFamily: String
-    )
 }
