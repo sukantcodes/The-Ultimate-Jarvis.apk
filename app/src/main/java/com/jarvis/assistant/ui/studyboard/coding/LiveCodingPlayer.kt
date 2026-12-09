@@ -7,7 +7,7 @@ import com.jarvis.assistant.study.coding.CodeLesson
 import com.jarvis.assistant.study.coding.ExplanationSynchronizer
 
 /**
- * Drives a [ExplanationSynchronizer] from the Android main looper and forwards its events to the UI.
+ * Drives an [ExplanationSynchronizer] from the Android main looper and forwards its events to the UI.
  *
  * All timing lives in the pure synchronizer; this class only supplies the clock, so playback stays
  * unit-testable on the JVM while the view layer stays dumb. The ticker runs at ~33 ms (30 fps), which
@@ -20,7 +20,7 @@ import com.jarvis.assistant.study.coding.ExplanationSynchronizer
 class LiveCodingPlayer(
     lesson: CodeLesson,
     voiceEnabled: Boolean,
-    speed: Float = 1f
+    initialSpeed: Float = 1f
 ) {
 
     interface Listener {
@@ -38,7 +38,7 @@ class LiveCodingPlayer(
     }
 
     private val handler = Handler(Looper.getMainLooper())
-    private val sync = ExplanationSynchronizer(lesson, speed, voiceEnabled)
+    private val sync = ExplanationSynchronizer(lesson, initialSpeed, voiceEnabled)
 
     private var listener: Listener? = null
     private var running = false
@@ -83,6 +83,7 @@ class LiveCodingPlayer(
         listener = l
     }
 
+    /** Playback speed multiplier, forwarded to the pure synchronizer. */
     var speed: Float
         get() = sync.speed
         set(value) {

@@ -25,14 +25,21 @@ object CodingIntentDetector {
         "SQL" to Regex("""\bsql\b|\bmysql\b|\bpostgres(ql)?\b|\bsqlite\b""")
     )
 
+    /**
+     * Explicit "answer me in plain text" opt-out. The user must always be able to refuse the
+     * interactive editor, so this is checked before any scoring and wins outright.
+     *
+     * Kept deliberately narrow: "no code editor" opts out, but "I have no code yet" must not, which is
+     * why the editor/coding noun is required rather than the bare word "code".
+     */
     private val TEXT_ONLY = Regex(
-        """\b(without|don'?t (need|want|use)|skip)\b.{0,20}\b(code|editor|coding)\b|\btext[- ]only\b|\bjust (explain|tell) (me )?(in )?(words|text)\b"""
+        """\b(without|don'?t (need|want|use)|skip)\b.{0,20}\b(code|editor|coding)\b|\btext[- ]only\b|\bjust (explain|tell) (me )?(in )?(words|text)\b|\bno (code |coding )?editor\b|\b(in )?words only\b|\bonly (in )?words\b"""
     )
     private val CODING_VERBS = Regex(
         """\b(write|teach|explain|debug|fix|solve|implement|build|create|show|code|program|refactor|optimi[sz]e|learn)\b"""
     )
     private val CODING_NOUNS = Regex(
-        """\b(function|functions|loop|loops|recursion|array|arrays|list comprehension|class|classes|object oriented|oop|algorithm|algorithms|data structures?|linked list|binary search|sorting|stack|queue|pointer|pointers|variable|variables|syntax|compiler|bug|exception|query|queries|api|android app|string methods?|dictionary|lambda|inheritance|polymorphism|coroutine|coroutines|code|program|snippet|script)\b"""
+        """\b(function|functions|method|methods|loop|loops|recursion|array|arrays|list comprehension|class|classes|object oriented|oop|algorithm|algorithms|data structures?|linked list|binary search|sorting|stack|queue|pointer|pointers|variable|variables|syntax|compiler|bug|exception|query|queries|api|android app|string methods?|dictionary|lambda|inheritance|polymorphism|coroutine|coroutines|code|program|snippet|script)\b"""
     )
     private val STRONG_NOUNS = Regex(
         """\b(recursion|recursive|algorithm|algorithms|data structures?|linked list|binary search|pointers?|polymorphism|inheritance|coroutines?|lambda|compiler|syntax error|oop|object oriented)\b"""
