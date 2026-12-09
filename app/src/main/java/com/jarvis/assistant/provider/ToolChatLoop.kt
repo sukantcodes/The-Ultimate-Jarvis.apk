@@ -152,17 +152,20 @@ abstract class ToolChatLoop @JvmOverloads constructor(
             // Like Claude Code: independent read-only calls requested together run at the same time. Results are still
             // handed back in the original order, and anything that changes state keeps running one after another.
             val prefetched = HashMap<String, kotlinx.coroutines.Deferred<ToolResult>>()
+            // This job is a child of the caller, so it MUST be finished when the round ends (finally below), or the caller waits forever.
+            var prefetchJob: kotlinx.coroutines.CompletableJob? = null
             if (roundCalls.size > 1) {
                 val ctx = currentCoroutineContext()
-                val scope = kotlinx.coroutines.CoroutineScope(
-                    ctx.minusKey(kotlinx.coroutines.Job) + kotlinx.coroutines.Dispatchers.IO + kotlinx.coroutines.SupervisorJob(ctx[kotlinx.coroutines.Job])
-                )
+                val job = kotlinx.coroutines.SupervisorJob(ctx[kotlinx.coroutines.Job])
+                prefetchJob = job
+                val scope = kotlinx.coroutines.CoroutineScope(ctx.minusKey(kotlinx.coroutines.Job) + kotlinx.coroutines.Dispatchers.IO + job)
                 for (pc in roundCalls) {
                     if (pc.name in PARALLEL_SAFE_TOOLS && pc.id.isNotBlank() && !prefetched.containsKey(pc.id)) {
                         prefetched[pc.id] = scope.async { backend.execute(pc) }
                     }
                 }
             }
+            try {
             for (c in roundCalls) {
                 currentCoroutineContext().ensureActive()
                 if (total >= maxToolCalls) {
@@ -356,6 +359,9 @@ abstract class ToolChatLoop @JvmOverloads constructor(
                 if (collected.isNotEmpty()) collected.append("\n\n")
                 collected.append(only.second.trim())
                 return ToolChatResult(withPictures(collected.toString(), pictures), total, n, null, producedArtifacts.values.toList(), ledger)
+            }
+            } finally {
+                prefetchJob?.cancel()
             }
         }
         return ToolChatResult(withPictures(collected.toString(), pictures), total, maxRounds, "Completed up to round limit ($maxRounds steps). All generated code and files are saved in the workspace.", producedArtifacts.values.toList(), ledger)
