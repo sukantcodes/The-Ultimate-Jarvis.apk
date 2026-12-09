@@ -38,7 +38,7 @@ class InteractiveCodeEditorView @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
     private val palette = CodeSyntaxHighlighter.themePalette(context)
-    private private val handler = Handler(Looper.getMainLooper())
+    private val handler = Handler(Looper.getMainLooper())
 
     private val verticalScroll = ScrollView(context).apply {
         isFillViewport = true
@@ -101,8 +101,8 @@ class InteractiveCodeEditorView @JvmOverloads constructor(
         row.addView(gutter, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         row.addView(input, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         horizontalScroll.addView(row, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
-        verticalScroll.addView(horizontalScroll, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-        addView(verticalScroll, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+        verticalScroll.addView(horizontalScroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(verticalScroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
         input.addTextChangedListener(object : TextWatcher {
             private var autoIndentAt = -1
@@ -164,7 +164,7 @@ class InteractiveCodeEditorView @JvmOverloads constructor(
     }
 
     /** Reset to the starter code at the student's request. */
-    fun reset(starter: Term) = setStarterCode(starter, force = true)
+    fun reset(starter: String) = setStarterCode(starter, force = true)
 
     private fun rehighlight() {
         val text = input.text ?: return
