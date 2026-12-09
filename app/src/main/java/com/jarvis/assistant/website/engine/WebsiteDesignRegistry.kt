@@ -185,9 +185,16 @@ class WebsiteCompositionEngine(
         val highlights = spec.contentHighlights.ifEmpty {
             listOf("Premium execution", "Responsive build", "Accessible experience", "Clear conversion path")
         }
+        val reservedAnchors = setOf("top", "main", "contact", "primary-navigation")
+        val usedAnchors = mutableSetOf<String>()
         return base.mapIndexed { index, title ->
+            var anchor = slug(title)
+            if (anchor in reservedAnchors || anchor in usedAnchors) {
+                anchor = "$anchor-$index"
+            }
+            usedAnchors += anchor
             WebsiteSectionPlan(
-                anchor = slug(title),
+                anchor = anchor,
                 title = title,
                 detail = "${spec.businessName} presents ${title.lowercase()} with a ${spec.tone.lowercase()} experience for ${spec.targetAudience.lowercase()}.",
                 points = List(3) { pointIndex ->
