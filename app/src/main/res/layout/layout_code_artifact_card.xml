@@ -20,7 +20,6 @@
         android:paddingTop="4dp"
         android:paddingBottom="4dp">
 
-        <!-- Claude-style reactive animated icon frame -->
         <FrameLayout
             android:id="@+id/flCardIconContainer"
             android:layout_width="32dp"
@@ -76,7 +75,6 @@
                 android:visibility="gone" />
         </LinearLayout>
 
-        <!-- Toggle preview -->
         <LinearLayout
             android:id="@+id/btnToggleMiniTerminal"
             android:layout_width="44dp"
@@ -125,7 +123,8 @@
             android:focusable="true" />
     </LinearLayout>
 
-    <!-- Expandable Mini Terminal / Code Window -->
+    <!-- Each expanded window owns its bounds. clipChildren/clipToPadding prevent
+         a second open card from painting or receiving touches through this one. -->
     <LinearLayout
         android:id="@+id/layoutMiniTerminal"
         android:layout_width="match_parent"
@@ -133,12 +132,13 @@
         android:orientation="vertical"
         android:background="@drawable/bg_code_window"
         android:clipToOutline="true"
+        android:clipChildren="true"
+        android:clipToPadding="true"
         android:layout_marginStart="6dp"
         android:layout_marginEnd="6dp"
-        android:layout_marginBottom="6dp"
+        android:layout_marginBottom="8dp"
         android:visibility="visible">
 
-        <!-- Mini Terminal Top Bar -->
         <LinearLayout
             android:id="@+id/layoutTerminalHeaderBar"
             android:layout_width="match_parent"
@@ -151,25 +151,9 @@
             android:paddingTop="4dp"
             android:paddingBottom="4dp">
 
-            <View
-                android:id="@+id/dotTerminal1"
-                android:layout_width="7dp"
-                android:layout_height="7dp"
-                android:background="@drawable/bg_chat_status" />
-
-            <View
-                android:id="@+id/dotTerminal2"
-                android:layout_width="7dp"
-                android:layout_height="7dp"
-                android:layout_marginStart="4dp"
-                android:background="@drawable/bg_chat_status" />
-
-            <View
-                android:id="@+id/dotTerminal3"
-                android:layout_width="7dp"
-                android:layout_height="7dp"
-                android:layout_marginStart="4dp"
-                android:background="@drawable/bg_chat_status" />
+            <View android:id="@+id/dotTerminal1" android:layout_width="7dp" android:layout_height="7dp" android:background="@drawable/bg_chat_status" />
+            <View android:id="@+id/dotTerminal2" android:layout_width="7dp" android:layout_height="7dp" android:layout_marginStart="4dp" android:background="@drawable/bg_chat_status" />
+            <View android:id="@+id/dotTerminal3" android:layout_width="7dp" android:layout_height="7dp" android:layout_marginStart="4dp" android:background="@drawable/bg_chat_status" />
 
             <TextView
                 android:id="@+id/tvTerminalTitle"
@@ -190,11 +174,14 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:fillViewport="false"
+            android:clipChildren="true"
+            android:clipToPadding="true"
             android:scrollbars="vertical">
 
-            <HorizontalScrollView
+            <com.jarvis.assistant.ui.chat.DrawerAwareHorizontalScrollView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:fillViewport="true"
                 android:scrollbars="horizontal"
                 android:overScrollMode="ifContentScrolls">
 
@@ -229,7 +216,7 @@
                         android:lineSpacingExtra="3dp"
                         android:textIsSelectable="true" />
                 </LinearLayout>
-            </HorizontalScrollView>
+            </com.jarvis.assistant.ui.chat.DrawerAwareHorizontalScrollView>
         </com.jarvis.assistant.ui.chat.AutoFollowNestedScrollView>
     </LinearLayout>
 
