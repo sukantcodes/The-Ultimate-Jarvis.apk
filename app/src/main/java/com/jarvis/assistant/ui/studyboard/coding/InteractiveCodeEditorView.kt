@@ -112,9 +112,10 @@ class InteractiveCodeEditorView @JvmOverloads constructor(
 
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 if (suppress || s == null) return
-                // A single newline was just typed: work out the indentation for the new line.
+                // A single newline was just typed. The pure indenter expects the text before that
+                // newline/caret, so do not pass the fresh empty line as the "current" line.
                 if (count == 1 && before == 0 && s.getOrNull(start) == '\n') {
-                    val indent = CodeIndenter.nextIndent(s.substring(0, start + 1), language)
+                    val indent = CodeIndenter.nextIndent(s.substring(0, start), language)
                     if (indent.isNotEmpty()) {
                         autoIndentAt = start + 1
                         autoIndent = indent
