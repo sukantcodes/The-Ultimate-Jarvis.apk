@@ -33,12 +33,26 @@ class LudoEngineTest {
         assertEquals("blue", LudoEngine.currentPlayerId(moved.newState))
     }
 
-    @Test fun exactRollRequiredToFinishAndOvershootIsNotLegal() {
+    @Test fun exactRollRequiredToFinishAndOvershootPassesTurn() {
         val base = LudoEngine.newGame(players.take(2))
-        val nearFinish = base.copy(tokenProgress = listOf(listOf(56, -1, -1, -1), listOf(-1, -1, -1, -1)))
-        val six = LudoEngine.rollDice(nearFinish, "red", 6)
-        assertEquals(null, six.newState.pendingDice)
-        assertEquals("blue", LudoEngine.currentPlayerId(six.newState))
+        // Keep all other tokens out of the yard so a six cannot make a different token movable.
+        val nearFinish = base.copy(tokenProgress = listOf(
+            listOf(56, 57, 57, 57), listOf(57, 57, 57, 57)
+        ))
+
+        val overshoot = LudoEngine.rollDice(nearFinish, "red", 2)
+        assertTrue(overshoot.accepted)
+        assertTrue(LudoEngine.legalMoves(overshoot.newState).isEmpty())
+        assertEquals(null, overshoot.newState.pendingDice)
+        assertEquals("blue", LudoEngine.currentPlayerId(overshoot.newState))
+
+        val exactFinish = LudoEngine.rollDice(nearFinish, "red", 1)
+        assertTrue(exactFinish.accepted)
+        assertEquals(listOf(LudoMove(0)), LudoEngine.legalMoves(exactFinish.newState))
+        val finished = LudoEngine.applyMove(exactFinish.newState, "red", LudoMove(0))
+        assertTrue(finished.accepted)
+        assertEquals(57, finished.newState.tokenProgress[0][0])
+        assertEquals(GameStatus.Won("red"), finished.newState.status)
     }
 
     @Test fun landingOnUnsafeOpponentSquareCapturesAndGrantsExtraTurn() {
