@@ -1,9 +1,5 @@
 package com.jarvis.assistant.ui.chat
 
-import android.text.Spannable
-import android.text.SpannableStringBuilder
-import android.text.style.RelativeSizeSpan
-
 /**
  * Renders a growing answer without re-parsing all of it on every update.
  *
@@ -68,24 +64,30 @@ class IncrementalMarkdown {
             this.density = density; accent = palette.accent; accent2 = palette.accent2
             emphasis = palette.emphasis; variant = palette.variant
         } else if (prefix.length > prefixSource.length) {
-            // New blocks finished since last time: render only those and add them to the kept part.
-            val delta = prefix.substring(prefixSource.length).trimStart('\n')
-            if (delta.isNotEmpty()) prefixOut = join(prefixOut, MarkdownRenderer.render(delta, density, palette))
-            prefixSource = prefix
+            // New blocks finished since last time. Keep the raw blank-line boundary so MarkdownRenderer alone owns
+            // visual spacing. This avoids reintroducing phantom blank rows after the premium GapSpan rewrite.
+            val delta = prefix.substring(prefixSource.length)
+            if (delta.isNotBlank()) {
+                prefixSource = prefix
+                prefixOut = MarkdownRenderer.render(prefixSource, density, palette)
+            }
         }
-        return join(prefixOut, MarkdownRenderer.render(tail, density, palette))
+        return renderJoined(prefixSource, tail, density, palette)
     }
 
-    /** Two rendered parts with the same line break and half-height gap the renderer puts between blocks after a blank line. */
-    private fun join(a: CharSequence, b: CharSequence): CharSequence {
-        if (a.isEmpty()) return b
-        if (b.isEmpty()) return a
-        val out = SpannableStringBuilder(a)
-        out.append('\n')
-        val gapAt = out.length
-        out.append('\n')
-        out.setSpan(RelativeSizeSpan(0.7f), gapAt, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-        out.append(b)
-        return out
+    /**
+     * Renders the visible source as one markdown document so block-kind context and [GapSpan] rhythm remain identical
+     * to a normal render. The settled-prefix cache still prevents split discovery and table work from growing with the
+     * whole answer; more importantly, streaming can never invent a second spacing system that disagrees at completion.
+     */
+    private fun renderJoined(
+        prefix: String,
+        tail: String,
+        density: Float,
+        palette: AnswerPalette.Palette
+    ): CharSequence {
+        if (prefix.isEmpty()) return MarkdownRenderer.render(tail, density, palette)
+        if (tail.isEmpty()) return prefixOut
+        return MarkdownRenderer.render("$prefix\n\n$tail", density, palette)
     }
 }
