@@ -21,7 +21,9 @@ data class WebsiteQualityAudit(
     val findings: List<String>
 )
 
-class WebsiteQualityAuditor {
+class WebsiteQualityAuditor(
+    private val inspector: WebsiteStaticInspector = WebsiteStaticInspector()
+) {
     fun audit(bundle: WebsiteBundle): WebsiteQualityAudit {
         val html = bundle.html()
         val critical = mutableListOf<String>()
@@ -36,6 +38,14 @@ class WebsiteQualityAuditor {
         if (Regex("<img\\b(?![^>]*\\balt=)", RegexOption.IGNORE_CASE).containsMatchIn(html)) critical += "An image is missing alt text."
         if (html.contains("console.error")) critical += "Generated runtime contains console.error."
         if (html.contains("href=\"#\"")) critical += "Placeholder links are present."
+
+        // Unified quality gate: run the static DOM inspector and promote its ERROR findings to
+        // critical defects, and its WARNING findings to rubric findings. This means a single quality
+        // path: the rubric score can never pass a document that has a structural, accessibility or
+        // runtime error (duplicate ids, broken references, missing landmarks, console.error, and so on).
+        val inspection = inspector.inspect(html)
+        inspection.errors.forEach { critical += "Static ${it.code}: ${it.message}" }
+        inspection.warnings.forEach { findings += "Static ${it.code}: ${it.message}" }
 
         val navLinks = Regex("class=\"nav-link\"").findAll(html).count()
         val sections = Regex("<section\\b").findAll(html).count()
@@ -70,11 +80,12 @@ class WebsiteQualityAuditor {
             accessibility = scoreAccessibility(html),
             performance = scorePerformance(html, bundle)
         )
+        val criticalDefects = critical.distinct()
         return WebsiteQualityAudit(
             score = score,
-            passed = critical.isEmpty() && score.total >= 90,
-            criticalDefects = critical,
-            findings = findings
+            passed = criticalDefects.isEmpty() && score.total >= 90,
+            criticalDefects = criticalDefects,
+            findings = findings.distinct()
         )
     }
 
