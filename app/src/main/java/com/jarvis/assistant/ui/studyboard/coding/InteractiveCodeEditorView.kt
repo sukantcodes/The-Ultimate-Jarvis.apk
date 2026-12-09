@@ -38,7 +38,7 @@ class InteractiveCodeEditorView @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
     private val palette = CodeSyntaxHighlighter.themePalette(context)
-    private val handler = Handler(Looper.getMainLooper())
+    private private val handler = Handler(Looper.getMainLooper())
 
     private val verticalScroll = ScrollView(context).apply {
         isFillViewport = true
@@ -79,7 +79,7 @@ class InteractiveCodeEditorView @JvmOverloads constructor(
     private var lastLineCount = -1
 
     /** True once the student has typed anything, so JARVIS never silently overwrites their work. */
-    var isDirty: Boolean = false
+    var studentEdited: Boolean = false
         private set
 
     /** Called after the student stops typing, for live analysis (Phase 7). */
@@ -100,9 +100,9 @@ class InteractiveCodeEditorView @JvmOverloads constructor(
 
         row.addView(gutter, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         row.addView(input, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
-        horizontalScroll.addView(row, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
-        verticalScroll.addView(horizontalScroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        addView(verticalScroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        horizontalScroll.addView(row, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        verticalScroll.addView(horizontalScroll, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+        addView(verticalScroll, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
 
         input.addTextChangedListener(object : TextWatcher {
             private var autoIndentAt = -1
@@ -125,7 +125,7 @@ class InteractiveCodeEditorView @JvmOverloads constructor(
 
             override fun afterTextChanged(s: Editable?) {
                 if (suppress || s == null) return
-                isDirty = true
+                studentEdited = true
                 if (autoIndentAt >= 0) {
                     val at = autoIndentAt
                     val indent = autoIndent
@@ -153,18 +153,18 @@ class InteractiveCodeEditorView @JvmOverloads constructor(
      * button), honouring "the user's code must never be automatically replaced".
      */
     fun setStarterCode(starter: String, force: Boolean = false) {
-        if (isDirty && !force) return
+        if (studentEdited && !force) return
         suppress = true
         input.setText(starter)
         suppress = false
-        isDirty = false
+        studentEdited = false
         input.setSelection(input.text?.length ?: 0)
         updateGutter(input.text)
         rehighlight()
     }
 
     /** Reset to the starter code at the student's request. */
-    fun reset(starter: String) = setStarterCode(starter, force = true)
+    fun reset(starter: Term) = setStarterCode(starter, force = true)
 
     private fun rehighlight() {
         val text = input.text ?: return
