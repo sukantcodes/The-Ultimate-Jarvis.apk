@@ -20,6 +20,8 @@ class MindFreshActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private val p1 = GamePlayer("p1", "Player 1")
     private val p2 = GamePlayer("p2", "Player 2")
+    private val p3 = GamePlayer("p3", "Player 3")
+    private val p4 = GamePlayer("p4", "Player 4")
     private val jarvis = GamePlayer("jarvis", "JARVIS", PlayerKind.JARVIS)
     private var vsJarvis = true
     private var ttt: TicTacToeState? = null
@@ -32,6 +34,7 @@ class MindFreshActivity : AppCompatActivity() {
     private var selected: Int? = null
     private var chess: ChessState? = null
     private var chessSelected: Int? = null
+    private var ludo: LudoState? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,7 +61,7 @@ class MindFreshActivity : AppCompatActivity() {
         listOf(
             "Tic-Tac-Toe" to "tic_tac_toe", "Connect Four" to "connect_four",
             "Reversi" to "reversi", "Memory Match" to "memory_match",
-            "Snake" to "snake", "Dots and Boxes" to "dots_and_boxes", "Checkers" to "checkers", "Chess" to "chess"
+            "Snake" to "snake", "Dots and Boxes" to "dots_and_boxes", "Checkers" to "checkers", "Chess" to "chess", "Ludo" to "ludo"
         ).forEach { (name, id) -> card(name) { startGame(id) } }
         text("Ludo will appear when its complete rule engine is ready.", 12, 0xFF8492A4.toInt(), false, 8)
     }
@@ -78,6 +81,13 @@ class MindFreshActivity : AppCompatActivity() {
             "dots_and_boxes" -> { dots = DotsBoxesEngine.newGame(listOf(p1, p2)); renderDots() }
             "checkers" -> { checkers = CheckersEngine.newGame(listOf(p1, p2)); selected = null; renderCheckers() }
             "chess" -> { chess = ChessEngine.newGame(listOf(p1, p2)); chessSelected = null; renderChess() }
+            "ludo" -> androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Ludo players")
+                .setItems(arrayOf("2 players", "3 players", "4 players")) { _, choice ->
+                    val players = listOf(p1, p2, p3, p4).take(choice + 2)
+                    ludo = LudoEngine.newGame(players)
+                    renderLudo()
+                }.show()
         }
     }
 
@@ -307,6 +317,83 @@ class MindFreshActivity : AppCompatActivity() {
         }
         selected = if (s.cells[index]?.player == s.nextPlayerIndex + 1) index else null
         renderCheckers()
+    }
+
+    private fun renderLudo() {
+        val s = ludo ?: return
+        val active = s.players[s.nextPlayerIndex].displayName
+        val subtitle = if (s.pendingDice == null) "$active • Roll the die" else "$active • Dice: ${s.pendingDice} • Choose a token"
+        header("Ludo", subtitle) {
+            ludo = LudoEngine.newGame(s.players); renderLudo()
+        }
+        val board = GridLayout(this).apply { columnCount = 2 }
+        s.players.forEachIndexed { playerIndex, player ->
+            val tokenSummary = s.tokenProgress[playerIndex].mapIndexed { token, progress ->
+                when (progress) {
+                    -1 -> "T${token + 1}: Yard"
+                    57 -> "T${token + 1}: Home"
+                    else -> "T${token + 1}: ${progress}/57"
+                }
+            }.joinToString("   ")
+            val panel = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                background = rounded(if (playerIndex == s.nextPlayerIndex) 0xFF243B52.toInt() else 0xFF172333.toInt(), 12)
+            }
+            panel.addView(TextView(this).apply {
+                text = player.displayName
+                textSize = 15f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD
+            })
+            panel.addView(TextView(this).apply {
+                text = tokenSummary; textSize = 11f; setTextColor(0xFFB8C6D8.toInt())
+            })
+            board.addView(panel, GridLayout.LayoutParams().apply {
+                width = 0; height = dp(82); columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                setMargins(dp(3), dp(3), dp(3), dp(3))
+            })
+        }
+        root.addView(board, LinearLayout.LayoutParams(-1, -2))
+        if (s.pendingDice == null && s.status == GameStatus.InProgress) {
+            root.addView(Button(this).apply {
+                text = "🎲  Roll Dice"
+                textSize = 18f
+                setOnClickListener {
+                    val current = ludo ?: return@setOnClickListener
+                    val actor = LudoEngine.currentPlayerId(current) ?: return@setOnClickListener
+                    val roll = kotlin.random.Random.nextInt(1, 7)
+                    val result = LudoEngine.rollDice(current, actor, roll)
+                    if (result.accepted) {
+                        ludo = result.newState
+                        if (result.newState.pendingDice == null) {
+                            android.widget.Toast.makeText(this@MindFreshActivity, "Rolled $roll • No legal move", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                        renderLudo()
+                    }
+                }
+            }, LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(8) })
+        } else if (s.pendingDice != null) {
+            text("Select one of the highlighted legal tokens.", 13, 0xFF9AA8BA.toInt(), false, 8)
+            val choices = LudoEngine.legalMoves(s).map { it.tokenIndex }.toSet()
+            for (token in 0..3) {
+                val progress = s.tokenProgress[s.nextPlayerIndex][token]
+                val label = when (progress) {
+                    -1 -> "Token ${token + 1} • Yard → Start"
+                    57 -> "Token ${token + 1} • Finished"
+                    else -> "Token ${token + 1} • Track ${progress}"
+                }
+                root.addView(Button(this).apply {
+                    text = label
+                    isEnabled = token in choices
+                    setOnClickListener {
+                        val current = ludo ?: return@setOnClickListener
+                        val actor = LudoEngine.currentPlayerId(current) ?: return@setOnClickListener
+                        val result = LudoEngine.applyMove(current, actor, LudoMove(token))
+                        if (result.accepted) { ludo = result.newState; renderLudo() }
+                    }
+                }, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(5) })
+            }
+        }
+        if (s.status is GameStatus.Won) text(status(s.status, s.players), 18, 0xFF72D5FF.toInt(), true, 8)
     }
 
     private fun renderChess() {
