@@ -218,7 +218,7 @@ object ChessEngine : MindFreshGameEngine<ChessState, ChessMove> {
             val dr = targetRow - r
             val dc = targetCol - c
             val attacked = when (piece.type) {
-                ChessPieceType.PAWN -> dr == if (by == ChessColor.WHITE) -1 else 1 && kotlin.math.abs(dc) == 1
+                ChessPieceType.PAWN -> dr == (if (by == ChessColor.WHITE) -1 else 1) && kotlin.math.abs(dc) == 1
                 ChessPieceType.KNIGHT -> (kotlin.math.abs(dr) == 2 && kotlin.math.abs(dc) == 1) ||
                     (kotlin.math.abs(dr) == 1 && kotlin.math.abs(dc) == 2)
                 ChessPieceType.KING -> kotlin.math.abs(dr) <= 1 && kotlin.math.abs(dc) <= 1 && (dr != 0 || dc != 0)
