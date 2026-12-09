@@ -126,6 +126,33 @@ class TicTacToeEngineTest {
         assertNull(TicTacToeAi.chooseMove(state, "jarvis"))
     }
 
+
+    @Test fun aiTakesAnImmediateWinningMove() {
+        var state = fresh()
+        listOf(0, 3, 1, 4).forEachIndexed { index, cell ->
+            state = TicTacToeEngine.applyMove(
+                state,
+                if (index % 2 == 0) "human" else "jarvis",
+                TicTacToeMove(cell)
+            ).newState
+        }
+        val move = TicTacToeAi.chooseMove(state, "human")
+        assertEquals(TicTacToeMove(2), move)
+    }
+
+    @Test fun aiBlocksAnImmediateOpponentWin() {
+        var state = fresh()
+        listOf(0, 4, 1).forEachIndexed { index, cell ->
+            state = TicTacToeEngine.applyMove(
+                state,
+                if (index % 2 == 0) "human" else "jarvis",
+                TicTacToeMove(cell)
+            ).newState
+        }
+        val move = TicTacToeAi.chooseMove(state, "jarvis")
+        assertEquals(TicTacToeMove(2), move)
+    }
+
     @Test fun aiNeverLosesAgainstAnyHumanMoveSequence() {
         fun explore(state: TicTacToeState): Boolean {
             if (state.status is GameStatus.Won) return state.status.playerId != "human"
@@ -133,7 +160,7 @@ class TicTacToeEngineTest {
 
             val current = TicTacToeEngine.currentPlayerId(state) ?: return true
             val moves = if (current == "jarvis") {
-                listOfNotNull(TicTacToeAi.chooseMove(state, "jarvis"))
+                listOf(TicTacToeAi.chooseMove(state, "jarvis") ?: return false)
             } else {
                 TicTacToeEngine.legalMoves(state)
             }
