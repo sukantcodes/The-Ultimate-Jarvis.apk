@@ -180,6 +180,24 @@ internal object ChatThemeColors {
         return if (pureLight >= pureDark) Color.WHITE else Color.BLACK
     }
 
+    /**
+     * Ink for glyphs drawn directly on a solid accent-tinted swatch, such as the tick and
+     * cross inside a filled to-do checkbox or a solid state pill.
+     *
+     * Light themes keep their own dark primary ink as the dark candidate so a filled chip
+     * matches the surrounding ChatBox type instead of jumping to a different near-black.
+     * On dark themes the theme ink is already light, so the neutral slate candidate is used
+     * to guarantee a readable glyph on a bright accent fill. Either way the winner is chosen
+     * by real WCAG contrast in [onColor], never assumed.
+     */
+    @ColorInt
+    fun onAccent(context: Context, @ColorInt swatchColor: Int): Int {
+        val themeInk = textPrimary(context)
+        val darkCandidate = if (isLight(context)) themeInk else Color.rgb(15, 23, 42)
+        val lightCandidate = if (isLight(context)) Color.WHITE else themeInk
+        return onColor(swatchColor, lightCandidate, darkCandidate)
+    }
+
     /** Computes a readable text color on top of a translucent tinted fill composited over [backdropColor]. */
     @ColorInt
     fun readableInkOverTint(
