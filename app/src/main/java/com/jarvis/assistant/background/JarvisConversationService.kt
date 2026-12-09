@@ -3541,6 +3541,9 @@ class JarvisConversationService : Service() {
 
                     else -> {
                         val shared = com.jarvis.assistant.tools.ToolRuntime.get(applicationContext)
+                        // A voice model may say "bash" or "ReadFile": map it to the real tool the same way the ChatBox does.
+                        val name = if (shared.registry.get(name) != null) name
+                            else com.jarvis.assistant.agent.ToolCallRepair.resolveName(name, shared.registry.specs().map { it.name }) ?: name
                         if (shared.registry.get(name) != null) {
                             // Workspace tool: same executor, permissions, sandbox and audit log as the Custom API.
                             val spokenRequest = currentTurnUserText.toString().trim()

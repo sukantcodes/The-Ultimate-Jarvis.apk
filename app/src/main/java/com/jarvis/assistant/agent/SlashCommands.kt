@@ -24,7 +24,12 @@ object SlashCommands {
 
     fun find(userText: String): Command? {
         val t = userText.trimStart()
-        if (!t.startsWith("/") || t.length < 2) return null
+        // Spoken form for voice and typing without a slash: "plan mode, build a game".
+        if (!t.startsWith("/")) {
+            val lower = t.lowercase()
+            return ALL.firstOrNull { lower.startsWith(it.name + " mode") }
+        }
+        if (t.length < 2) return null
         val word = t.drop(1).takeWhile { !it.isWhitespace() }.lowercase()
         return ALL.firstOrNull { it.name == word }
     }

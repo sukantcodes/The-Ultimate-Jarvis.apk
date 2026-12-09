@@ -74,3 +74,26 @@ class AgentRobustnessTest {
         assertEquals("Wrote a.json", (ToolHooks.runPost(good, ToolResult.Ok("Wrote a.json")) as ToolResult.Ok).output)
     }
 }
+
+class ModelProfileTest {
+    @Test fun small_models_are_weak_and_big_ones_strong() {
+        assertEquals(ModelStrength.WEAK, ModelProfile.classify("llama-3.1-8b-instant"))
+        assertEquals(ModelStrength.WEAK, ModelProfile.classify("qwen2.5-7b-instruct"))
+        assertEquals(ModelStrength.WEAK, ModelProfile.classify("gemini-2.0-flash-lite"))
+        assertEquals(ModelStrength.STRONG, ModelProfile.classify("claude-sonnet-4"))
+        assertEquals(ModelStrength.STRONG, ModelProfile.classify("deepseek-r1"))
+        assertEquals(ModelStrength.MEDIUM, ModelProfile.classify("llama-3.3-70b-versatile"))
+        assertEquals(ModelStrength.MEDIUM, ModelProfile.classify("gpt-4o-mini"))
+        assertEquals(ModelStrength.MEDIUM, ModelProfile.classify(""))
+    }
+
+    @Test fun only_weak_models_get_the_step_by_step_rules() {
+        assertEquals("", ModelProfile.directive(ModelStrength.STRONG))
+        assertTrue(ModelProfile.directive(ModelStrength.WEAK).contains("todo_write"))
+    }
+
+    @Test fun spoken_mode_names_work_like_slash_commands() {
+        assertTrue(SlashCommands.directiveFor("plan mode, build a todo app").contains("PLAN MODE"))
+        assertEquals("", SlashCommands.directiveFor("let's plan the weekend"))
+    }
+}

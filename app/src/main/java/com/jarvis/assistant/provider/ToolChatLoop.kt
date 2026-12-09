@@ -189,6 +189,7 @@ abstract class ToolChatLoop @JvmOverloads constructor(
                         c.args.get("path")?.takeIf { it.isJsonPrimitive }?.asString ?: "file"
                     "project_create", "project_check", "preview_start" ->
                         c.args.get("name")?.takeIf { it.isJsonPrimitive }?.asString ?: c.name
+                    "todo_write" -> "Plan"
                     "terminal_run" -> c.args.get("command")?.takeIf { it.isJsonPrimitive }?.asString ?: "terminal"
                     "make_directory" -> c.args.get("path")?.takeIf { it.isJsonPrimitive }?.asString ?: "folder"
                     "search_web", "web_search" -> c.args.get("query")?.takeIf { it.isJsonPrimitive }?.asString ?: "web search"
@@ -201,12 +202,19 @@ abstract class ToolChatLoop @JvmOverloads constructor(
                         c.args.get("replacement")?.takeIf { it.isJsonPrimitive }?.asString
                             ?: c.args.get("new_text")?.takeIf { it.isJsonPrimitive }?.asString
                             ?: c.args.get("content")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+                    "todo_write" -> com.jarvis.assistant.agent.TodoBoard.render(
+                        com.jarvis.assistant.agent.TodoBoard.parse(
+                            c.args.getAsJsonArray("todos")?.mapNotNull { runCatching { it.asString }.getOrNull() }.orEmpty()
+                        )
+                    )
+                    "agent_explore" -> "Helper agent: " + (c.args.get("task")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty().take(200))
                     "terminal_run" -> "$ $target"
                     "search_web", "web_search" -> "Searching: $target…"
                     "read_file" -> "Reading $target…"
                     else -> ""
                 }
                 val lang = when (c.name) {
+                    "todo_write" -> "todo"
                     "terminal_run" -> "terminal"
                     "search_web", "web_search" -> "search"
                     "read_file" -> "read"
@@ -248,6 +256,8 @@ abstract class ToolChatLoop @JvmOverloads constructor(
                     "preview_start" -> "Starting preview for $target…"
                     "terminal_run" -> "Terminal: $target…"
                     "search_web", "web_search" -> "Searching web: $target…"
+                    "todo_write" -> "Updating the plan…"
+                    "agent_explore" -> "Helper agent is researching…"
                     "read_file" -> "Reading $target…"
                     else -> "Using ${c.name}…"
                 }
@@ -277,6 +287,8 @@ abstract class ToolChatLoop @JvmOverloads constructor(
                 }
 
                 val finalOutput = when (c.name) {
+                    "todo_write" -> content
+                    "agent_explore" -> res.text
                     "terminal_run" -> "$ $target\n${res.text}"
                     "search_web", "web_search" -> "Query: $target\n\n${res.text}"
                     "read_file" -> res.text
@@ -292,6 +304,8 @@ abstract class ToolChatLoop @JvmOverloads constructor(
                     "project_check" -> "Checked $target"
                     "terminal_run" -> "Finished: $target"
                     "search_web", "web_search" -> "Retrieved: $target"
+                    "todo_write" -> "Plan updated"
+                    "agent_explore" -> "Helper agent finished"
                     "read_file" -> "Read: $target"
                     else -> "${c.name} finished"
                 }
@@ -505,6 +519,21 @@ class GeminiToolLoop @JvmOverloads constructor(
 ) : ToolChatLoop(backend, maxRounds, maxResultChars, maxToolCalls) {
     private class State(val contents: JsonArray)
 
+    /** Same idea as the OpenAI loop: once the conversation is large, shrink old tool answers so a long build never overflows the model. */
+    private fun compactOldResults(contents: JsonArray) {
+        if (contents.size() <= 14) return
+        if (contents.sumOf { it.toString().length } <= 140_000) return
+        val cutoff = contents.size() - 10
+        for (i in 1 until cutoff) {
+            val parts = contents[i].takeIf { it.isJsonObject }?.asJsonObject?.getAsJsonArrayOrNull("parts") ?: continue
+            for (part in parts) {
+                val resp = part.takeIf { it.isJsonObject }?.asJsonObject?.getAsJsonObjectOrNull("functionResponse")?.getAsJsonObjectOrNull("response") ?: continue
+                val r = resp.stringOrNull("result") ?: continue
+                if (r.length > 1200) resp.addProperty("result", r.take(800) + "\n… [older tool output compacted to keep context within model limits]")
+            }
+        }
+    }
+
     /** Set when the model refused a thinking setting, so later rounds are sent without it. */
     @Volatile private var thinkingRejected = false
 
@@ -557,6 +586,7 @@ class GeminiToolLoop @JvmOverloads constructor(
                 }
             })
         })
+        compactOldResults(st.contents)
         val p = request.provider
         val base = (ProviderUrl.validateBase(p.baseUrl) as? ProviderUrl.Check.Ok)?.url ?: throw ProviderException(ProviderError(ProviderErrorKind.INVALID_ENDPOINT, "The provider's endpoint URL is not valid."))
         val tools = JsonArray().apply { add(JsonObject().apply { add("functionDeclarations", ToolSchemas.toGemini(backend.specs())) }) }
