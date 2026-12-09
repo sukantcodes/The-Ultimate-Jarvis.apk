@@ -47,7 +47,9 @@ class BuiltInSkillsTest {
         "contact_name", "recipient_name", "app_number", "call_type", "app_name", "target_name", "element_id",
         // action values written in backticks, not tool names
         "skip_ad", "open_channel", "click_first", "open_comments", "comment", "open_notification_menu",
-        "select_all_notifications", "speaker_on", "speaker_off", "record_start", "record_stop", "block", "unblock", "phone_number", "email"
+        "select_all_notifications", "speaker_on", "speaker_off", "record_start", "record_stop", "block", "unblock", "phone_number", "email",
+        // website_generate arguments and the enum-style values the website skill documents
+        "spec_json", "three_d", "real_estate", "product_launch"
     )
 
     @Test
