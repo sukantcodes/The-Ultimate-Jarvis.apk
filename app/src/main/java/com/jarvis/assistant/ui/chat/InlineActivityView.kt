@@ -5,18 +5,14 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Space
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import com.jarvis.assistant.provider.TurnActivity
@@ -67,10 +63,7 @@ class InlineActivityView @JvmOverloads constructor(
         setPadding(dp(9), dp(4), dp(9), dp(4))
     }
     private val progress = HonestProgressView(context).apply { visibility = GONE }
-    private val list = LinearLayout(context).apply {
-        orientation = VERTICAL
-        dividerPadding = 0
-    }
+    private val list = LinearLayout(context).apply { orientation = VERTICAL }
     private val scroller = BoundedScrollView(context).apply {
         isFillViewport = false
         isVerticalScrollBarEnabled = false
@@ -90,9 +83,7 @@ class InlineActivityView @JvmOverloads constructor(
         visibility = GONE
         setPadding(dp(12), dp(10), dp(12), dp(10))
         addView(codeTarget, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        addView(codeText, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(6)
-        })
+        addView(codeText, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
     }
 
     private val tick = object : Runnable {
@@ -125,9 +116,7 @@ class InlineActivityView @JvmOverloads constructor(
             addView(LinearLayout(context).apply {
                 orientation = VERTICAL
                 addView(title, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-                addView(summary, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = dp(1)
-                })
+                addView(summary, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(1) })
             }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginStart = dp(10)
                 marginEnd = dp(8)
@@ -163,7 +152,7 @@ class InlineActivityView @JvmOverloads constructor(
         contentDescription = accessibleDescription(info, rows)
 
         if (previous?.running == true && !activity.running) {
-            announceForAccessibility(title.text)
+            announceCompletion(title.text)
             performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
         }
         if (activity.running) startTicker() else stopTicker()
@@ -246,10 +235,8 @@ class InlineActivityView @JvmOverloads constructor(
                 if (!oldIds.contains(row.id) && GlassMotion.animationsOn(this)) {
                     child.alpha = 0f
                     child.translationY = dp(7).toFloat()
-                    child.animate()
-                        .alpha(1f).translationY(0f)
-                        .setStartDelay(CarbonMotionMath.stepEntranceDelayMs(index))
-                        .setDuration(240L).start()
+                    child.animate().alpha(1f).translationY(0f)
+                        .setStartDelay(CarbonMotionMath.stepEntranceDelayMs(index)).setDuration(240L).start()
                 }
             }
             retained.values.forEach { it.release() }
@@ -280,11 +267,7 @@ class InlineActivityView @JvmOverloads constructor(
     private fun refreshTheme() {
         val fill = ColorUtils.setAlphaComponent(ChatThemeColors.chipBg(context), if (ChatThemeColors.isLight(context)) 115 else 72)
         background = ChatThemeColors.cardDrawable(
-            context,
-            fill,
-            ColorUtils.setAlphaComponent(currentAccent, if (ChatThemeColors.isLight(context)) 54 else 76),
-            18f,
-            1f
+            context, fill, ColorUtils.setAlphaComponent(currentAccent, if (ChatThemeColors.isLight(context)) 54 else 76), 18f, 1f
         )
         rowViews.values.forEach { it.refreshTheme(currentAccent) }
     }
@@ -307,9 +290,9 @@ class InlineActivityView @JvmOverloads constructor(
         return listOf(phase, info.text, tasks).filter { it.isNotBlank() }.joinToString(". ")
     }
 
-    private fun announceForAccessibility(message: CharSequence) {
+    private fun announceCompletion(message: CharSequence) {
         if (!isShown) return
-        announceForAccessibility(message)
+        super.announceForAccessibility(message)
         sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
     }
 
@@ -328,7 +311,10 @@ class InlineActivityView @JvmOverloads constructor(
     private fun label(text: String, sp: Float, style: Int) = TextView(context).apply {
         this.text = text
         setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
-        typeface = Typeface.create(JarvisFonts.sans, style)
+        typeface = when (style) {
+            Typeface.BOLD -> JarvisFonts.semibold
+            else -> JarvisFonts.regular
+        }
         includeFontPadding = false
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
@@ -351,7 +337,7 @@ private class ChecklistRowView(context: Context) : LinearLayout(context) {
     private val mark = ChecklistMarkView(context)
     private val text = TextView(context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
-        typeface = JarvisFonts.sans
+        typeface = JarvisFonts.regular
         includeFontPadding = false
         maxLines = 2
         ellipsize = TextUtils.TruncateAt.END
@@ -386,7 +372,6 @@ private class ChecklistRowView(context: Context) : LinearLayout(context) {
         text.text = row.label
         cache.visibility = if (row.cached) VISIBLE else GONE
         refreshTheme(accent)
-        mark.bind(row.mark, accent)
         contentDescription = "${row.label}, ${when (row.mark) {
             ChecklistMark.ACTIVE -> "running"
             ChecklistMark.DONE -> "done"
@@ -548,7 +533,6 @@ private class WorkOrbView(context: Context) : View(context) {
 
 /** A progress bar shown only for engine-reported percentages. */
 private class HonestProgressView(context: Context) : View(context) {
-    private val density = resources.displayMetrics.density
     private val track = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bar = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
