@@ -8,9 +8,9 @@ class MindFreshCoachTest {
     @Test fun chessCoachAlwaysRecommendsAnEngineLegalMoveDuringPlay() {
         val players = listOf(GamePlayer("white", "White"), GamePlayer("black", "Black"))
         val state = ChessEngine.newGame(players)
-        val advice = MindFreshCoach.chess(state)
+        val advice = MindFreshCoach.chess(state) ?: throw AssertionError("Coach should suggest a move.")
         assertNotNull(advice)
-        assertTrue(ChessEngine.legalMoves(state).any { it.from == advice!!.from && it.to == advice.to })
+        assertTrue(ChessEngine.legalMoves(state).any { it.from == advice.from && it.to == advice.to })
     }
 
     @Test fun chessCoachReturnsNullAfterTheGameHasEnded() {
