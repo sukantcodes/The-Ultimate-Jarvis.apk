@@ -42,7 +42,7 @@ class MindFreshAdditionalEnginesTest {
         var state = MemoryMatchEngine.newGame(listOf(one, two))
         state = MemoryMatchEngine.applyMove(state, one.id, MemoryMatchMove(0)).newState
         state = MemoryMatchEngine.applyMove(state, one.id, MemoryMatchMove(9)).newState
-        assertEquals(setOf(0, 1), state.matched)
+        assertEquals(setOf(0, 9), state.matched)
         assertEquals(1, state.scores[0])
         assertEquals(one.id, MemoryMatchEngine.currentPlayerId(state))
         state = MemoryMatchEngine.hideResolvedCards(state)
