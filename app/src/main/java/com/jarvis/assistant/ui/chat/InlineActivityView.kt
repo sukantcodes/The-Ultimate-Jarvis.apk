@@ -221,18 +221,22 @@ class InlineActivityView @JvmOverloads constructor(
     private fun bindRows(rows: List<ChecklistRow>) {
         val ids = rows.map { it.id }
         val oldIds = rowViews.keys.toList()
-        if (ids != oldIds) {
+        val setChanged = ids != oldIds
+        if (setChanged) {
             val retained = HashMap(rowViews)
             list.removeAllViews()
             rowViews.clear()
             rows.forEachIndexed { index, row ->
-                val child = retained.remove(row.id) ?: ChecklistRowView(context)
-                child.bind(row, currentAccent, animateChange = false)
+                val existing = retained.remove(row.id)
+                val child = existing ?: ChecklistRowView(context)
+                // A row that already existed keeps animating its own mark change (spinner to tick or cross),
+                // even when the same snapshot also added the next step. Only brand-new rows skip the pop.
+                child.bind(row, currentAccent, animateChange = existing != null)
                 rowViews[row.id] = child
                 list.addView(child, LayoutParams(LayoutParams.MATCH_PARENT, dp(44)).apply {
                     if (index > 0) topMargin = dp(2)
                 })
-                if (!oldIds.contains(row.id) && GlassMotion.animationsOn(this)) {
+                if (existing == null && GlassMotion.animationsOn(this)) {
                     child.alpha = 0f
                     child.translationY = dp(7).toFloat()
                     child.animate().alpha(1f).translationY(0f)
@@ -245,7 +249,9 @@ class InlineActivityView @JvmOverloads constructor(
         }
         scroller.visibility = if (rows.isEmpty()) GONE else VISIBLE
         scroller.maxHeightPx = dp(if (compactWindow) 164 else 252)
-        if (rows.isNotEmpty()) post { scroller.smoothScrollTo(0, list.bottom) }
+        // Follow the newest step only when one actually joined the list, so a reader scrolling up to look at
+        // earlier steps is not dragged back to the bottom by every streaming refresh.
+        if (setChanged && rows.isNotEmpty()) post { scroller.smoothScrollTo(0, list.bottom) }
     }
 
     private fun bindCode(activity: TurnActivity) {
