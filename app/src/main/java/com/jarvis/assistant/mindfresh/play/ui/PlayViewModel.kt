@@ -46,7 +46,7 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
     private var jarvisJob: Job? = null
     private var snakeJob: Job? = null
     private var pendingDirection: SnakeDirection? = null
-    private var companion: MindFreshCompanion? = null
+    private var buddy: MindFreshCompanion? = null
     private var lastJarvisLabel: String? = null
     private var lastJarvisAnalysis: MoveAnalysis? = null
     private var lastSetup: GameSetup? = null
@@ -116,8 +116,8 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
         session = s; screen = PlayScreen.GAME
         selected = null; hint = null; reveal = emptySet(); locked = false; pendingPromotion = null
         lastJarvisLabel = null; lastJarvisAnalysis = null; pendingDirection = null
-        companion = MindFreshCompanion(language, s.players.filter { it.kind == PlayerKind.JARVIS }.map { it.id }.toSet(), s.setup.seed)
-        if (announceStart) say(companion!!.say(Chatter.START, userName), speak = true) else bubble = ""
+        buddy = MindFreshCompanion(language, s.players.filter { it.kind == PlayerKind.JARVIS }.map { it.id }.toSet(), s.setup.seed)
+        if (announceStart) say(buddy!!.say(Chatter.START, userName), speak = true) else bubble = ""
         refreshOverlay()
         afterChange()
     }
@@ -135,7 +135,7 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
     fun togglePause() {
         val s = session ?: return
         if (s.isFinished) return
-        if (s.paused) { s.resume(); say(companion?.say(Chatter.RESUME, userName).orEmpty()) } else { s.pause(); say(companion?.say(Chatter.PAUSE, userName).orEmpty()); saveIfNeeded() }
+        if (s.paused) { s.resume(); say(buddy?.say(Chatter.RESUME, userName).orEmpty()) } else { s.pause(); say(buddy?.say(Chatter.PAUSE, userName).orEmpty()); saveIfNeeded() }
         refreshOverlay(); afterChange(save = false)
     }
 
@@ -210,7 +210,7 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
         val r = submitTyped(s, player.id, move)
         if (!r.accepted) { say(r.message.orEmpty()); bump(); return }
         selected = null; hint = null
-        val reaction = s.lastEvents.firstNotNullOfOrNull { companion?.react(it, player.displayName) }
+        val reaction = s.lastEvents.firstNotNullOfOrNull { buddy?.react(it, player.displayName) }
         val coachText = feedback?.message
         say(listOfNotNull(coachText, reaction).joinToString("\n"), speak = false)
         holdMemoryMismatch(s)
@@ -243,7 +243,7 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
                 if (!result.accepted) break
                 thinking = false
                 lastJarvisLabel = s.lastMoveLabel; lastJarvisAnalysis = s.lastAnalysis
-                val reaction = s.lastEvents.firstNotNullOfOrNull { companion?.react(it, userName) }
+                val reaction = s.lastEvents.firstNotNullOfOrNull { buddy?.react(it, userName) }
                 if (reaction != null) say(reaction, speak = true)
                 hint = null
                 holdMemoryMismatch(s)
@@ -294,7 +294,7 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun why() {
-        val c = companion ?: return
+        val c = buddy ?: return
         say(c.explainLastMove(lastJarvisLabel, lastJarvisAnalysis))
         bump()
     }
@@ -391,7 +391,7 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
         val s = session ?: return ""
         val lang = language
         if (screen == PlayScreen.COACH) return drill?.let { PlayText.drillProgress.fill(lang, it.level, it.total) }.orEmpty()
-        return when (val st = s.game.engine.status(s.state)) {
+        return when (val st = s.status()) {
             is GameStatus.Won -> PlayText.won.fill(lang, s.players.firstOrNull { it.id == st.playerId }?.displayName.orEmpty())
             GameStatus.Draw -> if (s.state is SnakeState) PlayText.gameOver.fill(lang, (s.state as SnakeState).score) else PlayText.draw.get(lang)
             GameStatus.InProgress -> when {

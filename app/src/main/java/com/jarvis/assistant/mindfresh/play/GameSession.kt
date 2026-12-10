@@ -39,6 +39,7 @@ class GameSession<S, M>(
     val moveCount: Int get() = log.size
     val moves: List<LoggedMove> get() = log.toList()
     val isFinished: Boolean get() = game.engine.status(state) != GameStatus.InProgress
+    fun status(): GameStatus = game.engine.status(state)
     /** The last explanation worth showing, e.g. "why JARVIS played that". */
     var lastAnalysis: MoveAnalysis? = null
         private set

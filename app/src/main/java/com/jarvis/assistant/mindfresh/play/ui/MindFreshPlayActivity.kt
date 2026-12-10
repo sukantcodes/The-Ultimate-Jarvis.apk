@@ -337,12 +337,13 @@ class MindFreshPlayActivity : AppCompatActivity() {
         val title = if (coaching) vm.drill?.title?.let { PlayText.drillTitle.fill(lang, it) } ?: t(PlayText.coach) else s?.game?.title.orEmpty()
         top.addView(label(title, 18f, palette.text, true).apply { setPadding(dp(12), 0, 0, 0) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
-        statusView = label("", 16f, palette.text, true).apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, dp(6), 0, dp(2)) }
-        scoreView = label("", 13f, palette.textSecondary).apply { gravity = Gravity.CENTER_HORIZONTAL }
-        bubbleView = label("", 14f, palette.text).apply {
+        val status = label("", 16f, palette.text, true).apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, dp(6), 0, dp(2)) }
+        val score = label("", 13f, palette.textSecondary).apply { gravity = Gravity.CENTER_HORIZONTAL }
+        val bubble = label("", 14f, palette.text).apply {
             setPadding(dp(14), dp(10), dp(14), dp(10))
             background = surface(palette.blend(palette.card, palette.accent, 0.18f), palette.border)
         }
+        statusView = status; scoreView = score; bubbleView = bubble
         val boardView = BoardView(this).apply {
             palette = this@MindFreshPlayActivity.palette
             onTap = { vm.onTap(it) }
@@ -353,36 +354,39 @@ class MindFreshPlayActivity : AppCompatActivity() {
         val actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         if (coaching) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            showMeButton = button(t(PlayText.showMe)) { vm.drillDemo() }
-            row.addView(weighted(showMeButton!!))
+            val showMe = button(t(PlayText.showMe)) { vm.drillDemo() }
+            val next = button(t(PlayText.nextLesson), primary = true) { vm.nextDrill() }
+            showMeButton = showMe; nextButton = next
+            row.addView(weighted(showMe))
             row.addView(weighted(button(t(PlayText.tryAgain)) { vm.retryDrill() }))
-            nextButton = button(t(PlayText.nextLesson), primary = true) { vm.nextDrill() }
-            row.addView(weighted(nextButton!!))
+            row.addView(weighted(next))
             actions.addView(row)
         } else {
             val play = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            hintButton = button(t(PlayText.hint)) { vm.hint() }
-            whyButton = button(t(PlayText.why)) { vm.why() }
-            pauseButton = button(t(PlayText.pause)) { vm.togglePause() }
-            play.addView(weighted(hintButton!!)); play.addView(weighted(whyButton!!))
+            val hintBtn = button(t(PlayText.hint)) { vm.hint() }
+            val whyBtn = button(t(PlayText.why)) { vm.why() }
+            val pauseBtn = button(t(PlayText.pause)) { vm.togglePause() }
+            hintButton = hintBtn; whyButton = whyBtn; pauseButton = pauseBtn
+            play.addView(weighted(hintBtn)); play.addView(weighted(whyBtn))
             if (s != null && s.game.coachable) play.addView(weighted(button(t(PlayText.coach)) { vm.openCoach(s.game.id) }))
-            play.addView(weighted(pauseButton!!))
+            play.addView(weighted(pauseBtn))
             playRow = play
-            rollButton = button(t(PlayText.roll), primary = true) { vm.roll() }
-            padRow = buildPad()
+            val rollBtn = button(t(PlayText.roll), primary = true) { vm.roll() }
+            val pad = buildPad()
+            rollButton = rollBtn; padRow = pad
             val over = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             over.addView(weighted(button(t(PlayText.restart), primary = true) { vm.restart() }))
             over.addView(weighted(button(t(PlayText.exit)) { vm.exitGame() }))
             overRow = over
-            actions.addView(rollButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) })
-            actions.addView(padRow); actions.addView(play); actions.addView(over)
+            actions.addView(rollBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) })
+            actions.addView(pad); actions.addView(play); actions.addView(over)
         }
 
         val heading = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        heading.addView(statusView); heading.addView(scoreView)
+        heading.addView(status); heading.addView(score)
 
         val infoColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        infoColumn.addView(bubbleView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8); bottomMargin = dp(8) })
+        infoColumn.addView(bubble, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8); bottomMargin = dp(8) })
         infoColumn.addView(actions)
 
         val outer = LinearLayout(this).apply {
