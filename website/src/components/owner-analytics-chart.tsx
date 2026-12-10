@@ -1,0 +1,3 @@
+"use client";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+export function OwnerAnalyticsChart({data}:{data:{date:string;views:number;downloads:number}[]}){return <div style={{width:"100%",height:360}}><ResponsiveContainer><BarChart data={data}><CartesianGrid stroke="rgba(158,173,191,.15)" vertical={false}/><XAxis dataKey="date" stroke="#9EADBF"/><YAxis stroke="#9EADBF"/><Tooltip contentStyle={{background:"#0A1019",border:"1px solid rgba(158,173,191,.2)"}}/><Bar dataKey="views" fill="#70E7F4" radius={[5,5,0,0]}/><Bar dataKey="downloads" fill="#8A7CFF" radius={[5,5,0,0]}/></BarChart></ResponsiveContainer></div>}

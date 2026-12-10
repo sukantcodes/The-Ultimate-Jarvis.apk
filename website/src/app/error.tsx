@@ -1,0 +1,2 @@
+"use client";
+export default function ErrorPage({ reset }: { reset: () => void }) { return <section className="page-hero"><div className="shell"><span className="eyebrow">System interruption</span><h1 className="display">This page could not complete its request.</h1><p className="subtitle">The website stayed intact. Retry the failed request or return through the navigation.</p><button className="button button-primary" onClick={reset}>Try again</button></div></section>; }
