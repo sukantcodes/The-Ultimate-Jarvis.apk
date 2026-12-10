@@ -68,8 +68,8 @@ object LiveCodingRouter {
     /**
      * Route a raw Chatbox [request]. [idProvider] supplies the session id so tests stay deterministic.
      */
-    fun route(request: String, idProvider: () -> String = ::defaultId): Decision {
-        val detection = CodingIntentDetector.detect(request)
+    fun route(request: String, lenient: Boolean = false, idProvider: () -> String = ::defaultId): Decision {
+        val detection = CodingIntentDetector.detect(request, lenient)
         if (detection.intent != CodingIntentDetector.Intent.LIVE_CODING) {
             return Decision(
                 activate = false,

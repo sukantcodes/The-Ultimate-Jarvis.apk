@@ -49,7 +49,17 @@ object CodingIntentDetector {
     )
     private val CODE_SHAPE = Regex("""(def \w+\(|fun \w+\(|public static void|#include\s*<|console\.log\(|select\s+.+\s+from\s+\w+|=>\s*\{|</?\w+>)""", RegexOption.IGNORE_CASE)
 
-    fun detect(text: String?): Result {
+    /** Typical programming-exercise vocabulary. Only counted in lenient (Study Board) mode, where the student is already studying. */
+    private val EXERCISE_WORDS = Regex(
+        """\b(factorial|fibonacci|palindrome|prime|reverse|swap|anagram|matrix|bubble sort|merge sort|quick sort|two sum|tuple|dictionary|stack|queue|time complexity|output of|find the output|pseudocode|program|programs|programming|coding|code|script)\b"""
+    )
+
+    /**
+     * [lenient] is used inside the Study Board, where a typed or spoken problem is almost always a study question:
+     * a named language or an ordinary exercise phrase is enough to open the interactive editor. Chatbox keeps the strict rule
+     * so everyday conversation is never turned into a lesson.
+     */
+    fun detect(text: String?, lenient: Boolean = false): Result {
         val t = text.orEmpty().trim().lowercase(Locale.ROOT)
         if (t.length < 3) return Result(Intent.CHAT, null, 0)
         if (TEXT_ONLY.containsMatchIn(t)) {
@@ -63,8 +73,10 @@ object CodingIntentDetector {
         if (STRONG_NOUNS.containsMatchIn(t)) score += 2
         if (CODING_NOUNS.containsMatchIn(t)) score += 1
         if (CODING_VERBS.containsMatchIn(t)) score += 1
+        if (lenient && EXERCISE_WORDS.containsMatchIn(t)) score += 1
+        val needed = if (lenient) 2 else 3
         return when {
-            score >= 3 -> Result(Intent.LIVE_CODING, language, score)
+            score >= needed -> Result(Intent.LIVE_CODING, language, score)
             score >= 1 && t.endsWith("?") -> Result(Intent.GENERAL_EDUCATION, language, score)
             score >= 1 -> Result(Intent.GENERAL_EDUCATION, language, score)
             else -> Result(Intent.CHAT, null, score)

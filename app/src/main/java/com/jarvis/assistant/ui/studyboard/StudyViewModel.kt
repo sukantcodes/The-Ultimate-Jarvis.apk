@@ -394,7 +394,7 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
         if (explicitMode != "doubt" && explicitStepNumber == null &&
             !(quizState.value.visible && quizState.value.currentQuestion != null)
         ) {
-            val coding = com.jarvis.assistant.study.coding.LiveCodingRouter.route(t)
+            val coding = com.jarvis.assistant.study.coding.LiveCodingRouter.route(t, lenient = true)
             if (coding.activate && coding.session != null) {
                 stopSpeech()
                 if (playback.state == StudyPlayback.State.PLAYING) playback.pause()
