@@ -23,6 +23,7 @@ object LiveCodingSessionCodec {
         o.addProperty("studentCode", s.studentCode)
         o.addProperty("completedSegments", s.completedSegments)
         o.addProperty("challengeSolved", s.challengeSolved)
+        o.addProperty("challengeKey", s.challengeKey)
         return o.toString()
     }
 
@@ -39,6 +40,7 @@ object LiveCodingSessionCodec {
             studentCode = o.get("studentCode")?.asString ?: ""
             completedSegments = o.get("completedSegments")?.asInt ?: 0
             challengeSolved = o.get("challengeSolved")?.asBoolean ?: false
+            challengeKey = o.get("challengeKey")?.asString ?: ""
         }
     } catch (_: Exception) {
         null

@@ -21,7 +21,9 @@ data class LiveCodingSession(
     var phase: LiveCodingPhase = LiveCodingPhase.TEACHING,
     var studentCode: String = "",
     var completedSegments: Int = 0,
-    var challengeSolved: Boolean = false
+    var challengeSolved: Boolean = false,
+    /** Identifies which challenge the student is working on so reopening restores the same one. */
+    var challengeKey: String = ""
 ) {
     /** A short human-readable summary shown after a session, used by the learning summary card. */
     fun summary(): String = buildString {

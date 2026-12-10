@@ -112,6 +112,12 @@ object AdaptiveDifficultyEngine {
         return chosen.first to chosen.second
     }
 
+    /** Finds the challenge a session was working on, so reopening restores it instead of picking a new one. */
+    fun byId(language: String, concept: String, id: String): CodingChallenge? {
+        val pool = ChallengeVariants.forConcept(language, concept).map { it.first } + CodingChallengeGenerator.generate(language, concept)
+        return pool.firstOrNull { challengeId(it) == id }
+    }
+
     fun challengeId(c: CodingChallenge): String = (c.concept.lowercase() + "|" + c.functionName + "|" + c.title + "|" + c.prompt.take(50)).hashCode().toString(16)
 
     fun summary(p: LearningProgress, sessionConcept: String, solved: Boolean, hintsUsed: Int): String = buildString {

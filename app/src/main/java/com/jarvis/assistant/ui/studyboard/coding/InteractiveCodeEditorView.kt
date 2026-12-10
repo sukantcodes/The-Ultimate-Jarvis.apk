@@ -172,10 +172,40 @@ class InteractiveCodeEditorView @JvmOverloads constructor(
         val caret = input.selectionStart
         val highlighted = CodeSyntaxHighlighter.highlight(text.toString(), language, palette)
         suppress = true
-        input.setText(highlighted)
+        input.setText(withIssueMarks(highlighted, text.toString()))
         suppress = false
         val safe = caret.coerceIn(0, input.text?.length ?: 0)
         input.setSelection(safe)
+    }
+
+    private var issueLines: Set<Int> = emptySet()
+
+    /** Highlights the given 1-based lines as problem lines (live error highlighting). */
+    fun setIssueLines(lines: Set<Int>) {
+        if (lines == issueLines) return
+        issueLines = lines
+        rehighlight()
+    }
+
+    private fun withIssueMarks(highlighted: CharSequence, plain: String): CharSequence {
+        if (issueLines.isEmpty()) return highlighted
+        val out = android.text.SpannableStringBuilder(highlighted)
+        val tint = androidx.core.graphics.ColorUtils.setAlphaComponent(
+            com.jarvis.assistant.ui.studyboard.StudyTheme.palette(context).error, 70
+        )
+        var lineNo = 1
+        var start = 0
+        while (start <= plain.length) {
+            var end = plain.indexOf('\n', start)
+            if (end < 0) end = plain.length
+            if (lineNo in issueLines && end > start) {
+                out.setSpan(android.text.style.BackgroundColorSpan(tint), start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            if (end >= plain.length) break
+            start = end + 1
+            lineNo++
+        }
+        return out
     }
 
     private fun updateGutter(s: CharSequence?) {

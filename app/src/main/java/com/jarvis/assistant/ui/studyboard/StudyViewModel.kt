@@ -108,6 +108,18 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     val ui = MutableStateFlow(Ui())
+
+    /** The active Live Coding session, if a coding request opened the interactive coding board. Survives rotation with the ViewModel. */
+    val liveCoding = MutableStateFlow<com.jarvis.assistant.study.coding.LiveCodingSession?>(null)
+    @Volatile var liveCodingFromChat: Boolean = false
+    fun closeLiveCoding() { liveCoding.value = null }
+
+    /** Reopens the most recent unfinished coding session (from memory or disk). Returns false when there is none. */
+    fun resumeLiveCoding(): Boolean {
+        val s = com.jarvis.assistant.study.coding.LiveCodingSessionDisk.latestOpen(getApplication()) ?: return false
+        liveCoding.value = s
+        return true
+    }
     val blocks = MutableStateFlow<List<BoardBlock>>(emptyList())
     /** Bumped whenever playback or the session changes, so the screen refreshes its controls. */
     val version = MutableStateFlow(0)
@@ -378,6 +390,18 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
     fun submit(text: String, explicitMode: String = "auto", explicitStepNumber: Int? = null) {
         val t = text.trim()
         if (t.isEmpty()) return
+        if (RESUME_CODING.containsMatchIn(t) && resumeLiveCoding()) return
+        if (explicitMode != "doubt" && explicitStepNumber == null &&
+            !(quizState.value.visible && quizState.value.currentQuestion != null)
+        ) {
+            val coding = com.jarvis.assistant.study.coding.LiveCodingRouter.route(t)
+            if (coding.activate && coding.session != null) {
+                stopSpeech()
+                if (playback.state == StudyPlayback.State.PLAYING) playback.pause()
+                liveCoding.value = coding.session
+                return
+            }
+        }
         val hasRealLesson = lesson?.steps?.isNotEmpty() == true
         val modeArg = when {
             explicitStepNumber != null && explicitMode == "auto" -> "doubt"
@@ -1672,3 +1696,5 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
 private object StudyMathLike {
     fun isMath(s: String) = com.jarvis.assistant.study.StudyMath.looksLikeMath(s)
 }
+
+private val RESUME_CODING = Regex("""\b(resume|reopen|continue|open)\b.{0,25}\b(coding|code)\b.{0,15}\b(lesson|session|challenge)\b""", RegexOption.IGNORE_CASE)

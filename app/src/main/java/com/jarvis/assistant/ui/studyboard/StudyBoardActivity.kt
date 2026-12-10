@@ -80,6 +80,39 @@ import java.io.File
 class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandlesInsets {
 
     private val vm: StudyViewModel by viewModels()
+
+    // Live Coding overlay (shown when a coding request is detected)
+    private var codingPanel: com.jarvis.assistant.ui.studyboard.coding.LiveCodingPanel? = null
+    private var codingSessionId: String? = null
+    private val codingBack = object : androidx.activity.OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() { codingPanel?.requestExit() }
+    }
+
+    private fun showLiveCoding(session: com.jarvis.assistant.study.coding.LiveCodingSession) {
+        if (codingPanel != null && codingSessionId == session.sessionId) return
+        hideLiveCoding()
+        val panel = com.jarvis.assistant.ui.studyboard.coding.LiveCodingPanel(this, object : com.jarvis.assistant.ui.studyboard.coding.LiveCodingPanel.Host {
+            override fun onExit(closeBoard: Boolean) {
+                vm.closeLiveCoding()
+                hideLiveCoding()
+                if (closeBoard) finish()
+            }
+        })
+        codingPanel = panel
+        codingSessionId = session.sessionId
+        addContentView(panel, android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
+        codingBack.isEnabled = true
+        panel.start(session, vm.liveCodingFromChat)
+    }
+
+    private fun hideLiveCoding() {
+        codingBack.isEnabled = false
+        codingSessionId = null
+        val panel = codingPanel ?: return
+        codingPanel = null
+        panel.shutdown()
+        (panel.parent as? android.view.ViewGroup)?.removeView(panel)
+    }
     private lateinit var board: StudyBoardView
     private lateinit var voice: StudyVoiceInput
     private lateinit var pal: StudyTheme.Palette
@@ -215,6 +248,7 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
         pal = StudyTheme.palette(this)
         voice = StudyVoiceInput(this)
         setContentView(buildUi())
+        onBackPressedDispatcher.addCallback(this, codingBack)
         board.bind(vm.playback, vm.blocks.value, vm.eraseLimit.value)
         observe()
         refresh()
@@ -240,6 +274,13 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
 
     /** "Explain this in Study Board" by voice: the question arrives in the intent, types into the prompt bar, and runs. */
     private fun runQuestionFrom(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_RESUME_CODING, false) == true) {
+            intent.removeExtra(EXTRA_RESUME_CODING)
+            if (!vm.resumeLiveCoding()) toast("There is no earlier coding session to reopen.")
+            return
+        }
+        vm.liveCodingFromChat = intent?.getBooleanExtra(EXTRA_FROM_CHAT, false) == true
+        intent?.removeExtra(EXTRA_FROM_CHAT)
         val q = intent?.getStringExtra(EXTRA_QUESTION)?.trim().orEmpty()
         if (q.isEmpty()) return
         val mode = intent?.getStringExtra(EXTRA_MODE)?.trim().orEmpty().ifEmpty { "new" }
@@ -1771,6 +1812,7 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
                 launch { vm.blocks.collect { board.setBlocks(it); refresh() } }
                 launch { vm.version.collect { board.kick(); refresh() } }
                 launch { vm.ui.collect { refresh() } }
+                launch { vm.liveCoding.collect { s -> if (s != null) showLiveCoding(s) else hideLiveCoding() } }
                 launch { vm.eraseLimit.collect { board.setEraseLimit(it) } }
                 launch { vm.selectedBlock.collect { board.selectedBlock = it; refresh() } }
                 launch { vm.bookmarks.collect { board.bookmarkedBlocks = it; refresh() } }
@@ -2612,10 +2654,12 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
         if (listening) { voice.cancel(); listening = false }
         if (vm.playback.state == StudyPlayback.State.PLAYING) { vm.resumeAfterBackground = true; vm.playback.pause() }
         vm.stopSpeech()
+        hideLiveCoding() // the session is saved; the collector reopens it (restoring the student's code) on return
         super.onStop()
     }
 
     override fun onDestroy() {
+        hideLiveCoding()
         typingJob?.cancel()
         statusDotPulse?.cancel()
         statusHaloPulse?.cancel()
@@ -2632,5 +2676,9 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
         const val EXTRA_LEVEL = "study_level"
         const val EXTRA_DEPTH = "study_depth"
         const val EXTRA_STEP = "study_step"
+        /** The question came straight from Chatbox, so leaving Live Coding returns to the chat. */
+        const val EXTRA_FROM_CHAT = "study_from_chat"
+        /** Reopen the most recent unfinished Live Coding session. */
+        const val EXTRA_RESUME_CODING = "study_resume_coding"
     }
 }
