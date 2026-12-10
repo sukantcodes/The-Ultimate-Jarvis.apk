@@ -250,7 +250,9 @@ open class GeminiLiveWebSocket(
     }
 
     private fun buildSetupJson(): JSONObject {
-        val effectivePrompt = systemPrompt
+        val effectivePrompt = systemPrompt + com.jarvis.assistant.agent.AgentPrompt.VOICE_RULES + runCatching {
+            com.jarvis.assistant.agent.AgentPrompt.projectMemory(java.io.File(com.jarvis.assistant.JarvisApp.instance.filesDir, "workspace"))
+        }.getOrDefault("")
         val setup = JSONObject().apply {
             put("setup", JSONObject().apply {
                 put("model", activeModel)

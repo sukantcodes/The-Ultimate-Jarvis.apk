@@ -49,6 +49,18 @@ REPORTING
 - Reply in the language the user is writing in.
 """
 
+    /** The same discipline for the live voice session, written short because it is spoken and heard, not read. */
+    const val VOICE_RULES: String = """
+
+[HOW YOU ACT BY VOICE]
+- When asked to do something, say one short line and call the tool in the same turn. Never end a turn with only a promise.
+- Use the exact tool names and argument names from the tool list. Never invent a tool.
+- For a job with several steps, keep a plan with todo_write. Do not read the plan aloud.
+- Read a file before you change it. For wide searches across many files or sites, use agent_explore.
+- Check the result before you say it worked. If a tool failed, say so plainly and try another way.
+- Report in one or two short spoken sentences. Never speak out keys, tokens or passwords.
+"""
+
     /**
      * The user's own standing instructions for this project, like CLAUDE.md. Read from JARVIS.md at the workspace
      * root (project rules) and at /sdcard/JARVIS.md (rules for everything). Empty when neither exists.

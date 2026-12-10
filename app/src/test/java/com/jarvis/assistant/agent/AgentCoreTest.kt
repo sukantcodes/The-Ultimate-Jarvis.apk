@@ -66,4 +66,10 @@ class AgentCoreTest {
         val m = AgentPrompt.OPERATING_MANUAL
         listOf("todo_write", "edit_file", "parallel", "VERIFYING", "REPORTING").forEach { assertTrue(it, m.contains(it)) }
     }
+
+    @Test fun voice_rules_are_short_and_cover_acting_not_promising() {
+        val v = AgentPrompt.VOICE_RULES
+        assertTrue(v.length < 1200)
+        listOf("todo_write", "agent_explore", "exact tool names").forEach { assertTrue(it, v.contains(it)) }
+    }
 }
