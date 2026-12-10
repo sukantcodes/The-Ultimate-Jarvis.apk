@@ -1,0 +1,2 @@
+import Link from "next/link";
+export default function NotFound() { return <section className="page-hero"><div className="shell"><span className="eyebrow">404 / Signal lost</span><h1 className="display">This route is outside the system.</h1><p className="subtitle">The page may have moved or never existed.</p><div className="hero-actions"><Link className="button button-primary" href="/">Return home</Link><Link className="button button-secondary" href="/features">Explore features</Link></div></div></section>; }
