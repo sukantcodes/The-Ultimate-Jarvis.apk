@@ -28,7 +28,8 @@ object ToolCallRepair {
         "delete_file" to "delete_path", "remove_file" to "delete_path", "rm" to "delete_path",
         "mkdir" to "make_directory", "create_directory" to "make_directory", "create_folder" to "make_directory",
         "mv" to "move_path", "rename_file" to "move_path", "move_file" to "move_path",
-        "task" to "agent_explore", "agent" to "agent_explore", "subagent" to "agent_explore", "explore" to "agent_explore"
+        "task" to "agent_explore", "agent" to "agent_explore", "subagent" to "agent_explore", "explore" to "agent_explore",
+        "review" to "agent_review", "reviewer" to "agent_review", "verify" to "agent_review", "worker" to "agent_worker", "delegate" to "agent_worker"
     )
 
     private val PREFIXES = listOf("functions.", "function.", "default_api.", "tools.", "tool.", "api.", "mcp__")

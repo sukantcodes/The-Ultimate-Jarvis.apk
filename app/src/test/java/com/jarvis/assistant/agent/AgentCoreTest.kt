@@ -73,3 +73,28 @@ class AgentCoreTest {
         listOf("todo_write", "agent_explore", "exact tool names").forEach { assertTrue(it, v.contains(it)) }
     }
 }
+
+class AgentRolesTest {
+    @Test fun explorer_and_reviewer_cannot_change_anything() {
+        val writers = setOf("write_file", "edit_file", "append_file", "make_directory", "terminal_run", "delete_path", "move_path")
+        listOf(AgentRoles.EXPLORE, AgentRoles.REVIEW).forEach { r ->
+            assertTrue(r.toolName, r.allowed.none { it in writers })
+            assertEquals(com.jarvis.assistant.tools.Risk.READ, r.risk)
+        }
+    }
+
+    @Test fun worker_can_write_files_but_not_run_programs_or_start_agents() {
+        val w = AgentRoles.WORKER.allowed
+        assertTrue("write_file" in w && "edit_file" in w)
+        assertTrue(w.none { it == "terminal_run" || it.startsWith("agent_") })
+    }
+
+    @Test fun no_helper_can_start_another_helper() {
+        AgentRoles.ALL.forEach { r -> assertTrue(r.toolName, r.allowed.none { it.startsWith("agent_") }) }
+    }
+
+    @Test fun helper_names_are_unique_and_the_worker_asks_for_verification() {
+        assertEquals(AgentRoles.ALL.size, AgentRoles.ALL.map { it.toolName }.toSet().size)
+        assertTrue(AgentRoles.WORKER.resultNote.contains("agent_review"))
+    }
+}

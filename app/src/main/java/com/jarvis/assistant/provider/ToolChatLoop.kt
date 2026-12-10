@@ -381,7 +381,9 @@ abstract class ToolChatLoop @JvmOverloads constructor(
     /** Read-only tools that are safe to run side by side. Nothing here writes, runs a program, or asks the user a question. */
     private val PARALLEL_SAFE_TOOLS = setOf(
         "read_file", "list_files", "search_files", "web_search", "web_fetch", "search_document", "read_document",
-        "github_read_file", "github_list_files", "github_search_code", "github_repo_info"
+        "github_read_file", "github_list_files", "github_search_code", "github_repo_info",
+        // independent helper agents with read-only tools can research side by side
+        "agent_explore", "agent_review"
     )
 
     private val READ_OR_SEARCH_TOOLS = setOf("read_file", "search_web", "web_search", "search_document", "list_files", "find_files", "grep", "browser_get_text", "fetch_url")
