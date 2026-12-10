@@ -90,6 +90,13 @@ class HomeFragment : Fragment() {
         if (appliedLandscapeLayout == landscape) return
         appliedLandscapeLayout = landscape
 
+        // ConstraintSet.clone()/applyTo() require an id on every child. Views added in code (progress panels, overlays,
+        // the full-screen orb stage) must never be able to crash the layout switch.
+        for (i in 0 until root.childCount) {
+            val child = root.getChildAt(i)
+            if (child.id == View.NO_ID) child.id = View.generateViewId()
+        }
+
         if (!landscape) {
             androidx.constraintlayout.widget.ConstraintSet().apply {
                 clone(requireContext(), R.layout.fragment_home)
@@ -1078,6 +1085,7 @@ class HomeFragment : Fragment() {
     private fun createTaskFallbackPanel() {
         val root = binding.root as? androidx.constraintlayout.widget.ConstraintLayout ?: return
         val panel = android.widget.LinearLayout(requireContext()).apply {
+            id = View.generateViewId()          // ConstraintSet.clone(root) throws for any child without an id
             orientation = android.widget.LinearLayout.VERTICAL
             setPadding(dp(14), dp(10), dp(14), dp(10))
             background = android.graphics.drawable.GradientDrawable().apply {
