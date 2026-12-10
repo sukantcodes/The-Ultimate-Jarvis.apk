@@ -33,18 +33,18 @@ object MindFreshChatBridge {
                 val game = MindFreshGames.byId(intent.gameId) ?: return null
                 smartPlay.noteGameStarted(game.id)
                 launch(app, MindFreshPlayActivity.intentForGame(app, game.id))
-                MindFreshSmartPlayLines.started.fill(language, game.title)
+                MindFreshSmartPlayLines.startedLine().fill(language, game.title)
             }
             SmartPlayIntent.OpenLauncher -> {
                 launch(app, MindFreshPlayActivity.intentForLauncher(app))
-                MindFreshSmartPlayLines.opening.get(language)
+                MindFreshSmartPlayLines.openingLine().get(language)
             }
             SmartPlayIntent.Resume -> {
                 val saved = store.lastSavedGameId()
                 if (saved == null) MindFreshSmartPlayLines.noActive.get(language)
                 else {
                     launch(app, MindFreshPlayActivity.intentForResume(app, saved))
-                    MindFreshSmartPlayLines.resumed.get(language)
+                    MindFreshSmartPlayLines.resumedLine().get(language)
                 }
             }
             // Backgrounding a game already pauses and saves it, so "pause" only needs to confirm that.

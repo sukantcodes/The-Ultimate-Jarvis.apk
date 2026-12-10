@@ -84,13 +84,16 @@ object MindFreshPhrases {
 enum class Chatter {
     START, JARVIS_CAPTURE, HUMAN_CAPTURE, JARVIS_CHECK, HUMAN_CHECK, JARVIS_SCORE, HUMAN_SCORE,
     JARVIS_SPECIAL, HUMAN_SPECIAL, JARVIS_SMALLTALK, HUMAN_SMALLTALK, WIN_JARVIS, WIN_HUMAN, DRAW,
-    HINT, PAUSE, RESUME, THINKING
+    HINT, PAUSE, RESUME, THINKING,
+    BLUNDER, MISSED_WIN, SLOW, STREAK_LOSS, COMEBACK
 }
 
 object MindFreshLines {
     private fun p(en: String, hi: String, hing: String) = L3(en, hi, hing)
 
-    val pools: Map<Chatter, List<L3>> = mapOf(
+    val pools: Map<Chatter, List<L3>> by lazy { base.mapValues { (k, v) -> v + MindFreshBanter.extra[k].orEmpty() } + MindFreshBanter.extra.filterKeys { it !in base } }
+
+    private val base: Map<Chatter, List<L3>> = mapOf(
         Chatter.START to listOf(
             p("Let's play, {0}. I will go easy on you. Maybe.", "चलिए खेलें, {0}। मैं हल्का खेलूँगा। शायद।", "Chaliye khelein, {0}. Main halka khelunga. Shayad."),
             p("{0}, my circuits are warmed up. Are your fingers?", "{0}, मेरे सर्किट गरम हैं। आपकी उँगलियाँ?", "{0}, mere circuits garam hain. Aapki ungliyaan?"),
@@ -193,7 +196,7 @@ class MindFreshCompanion(
     private val jarvisPlayerIds: Set<String>,
     seed: Long = 0L,
     /** Quiet moves only get a remark every this many moves, so JARVIS does not talk over the game. */
-    private val smalltalkEvery: Int = 5
+    private val smalltalkEvery: Int = 3
 ) {
     private val random = java.util.Random(seed)
     private val order = HashMap<Chatter, MutableList<Int>>()
@@ -203,14 +206,38 @@ class MindFreshCompanion(
     private fun pick(kind: Chatter, name: String): String {
         val pool = MindFreshLines.pools.getValue(kind)
         val queue = order.getOrPut(kind) { mutableListOf() }
-        if (queue.isEmpty()) {
+        // Lines said recently in any game are off limits, as many as the pool can spare.
+        val window = recentTexts(minOf(RECENT_LIMIT, maxOf(pool.size - 2, if (pool.size > 1) 1 else 0)))
+        if (queue.isEmpty()) queue.addAll(pool.indices.shuffled(random))
+        var candidates = queue.filter { pool[it].en !in window }
+        if (candidates.isEmpty()) {
+            queue.clear()
             queue.addAll(pool.indices.shuffled(random))
-            // Never start a new cycle with the line that ended the previous one.
-            if (queue.size > 1 && queue.first() == lastIndex[kind]) queue.add(queue.removeAt(0))
+            candidates = queue.filter { pool[it].en !in window }.ifEmpty { queue.toList() }
         }
-        val index = queue.removeAt(0)
+        val index = candidates.first()
+        queue.remove(index)
         lastIndex[kind] = index
+        remember(pool[index].en)
         return pool[index].fill(language, name)
+    }
+
+    fun blunder(missedWin: Boolean, humanName: String): String = pick(if (missedWin) Chatter.MISSED_WIN else Chatter.BLUNDER, humanName)
+    fun slow(humanName: String): String = pick(Chatter.SLOW, humanName)
+    fun lossStreak(losses: Int): String =
+        pick(Chatter.STREAK_LOSS, losses.toString())
+    fun comeback(humanName: String): String = pick(Chatter.COMEBACK, humanName)
+
+    private companion object {
+        private val RECENT = ArrayDeque<String>()
+        private const val RECENT_LIMIT = 14
+
+        @Synchronized private fun recentTexts(count: Int): Set<String> = if (count <= 0) emptySet() else RECENT.toList().takeLast(count).toSet()
+
+        @Synchronized private fun remember(key: String) {
+            RECENT.addLast(key)
+            while (RECENT.size > RECENT_LIMIT) RECENT.removeFirst()
+        }
     }
 
     fun say(kind: Chatter, humanName: String = ""): String = pick(kind, humanName)

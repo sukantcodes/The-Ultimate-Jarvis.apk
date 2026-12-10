@@ -46,9 +46,9 @@ class PlayStore(context: Context) {
         get() = runCatching { Difficulty.valueOf(prefs.getString(KEY_DIFFICULTY, Difficulty.MEDIUM.name).orEmpty()) }.getOrDefault(Difficulty.MEDIUM)
         set(value) { prefs.edit().putString(KEY_DIFFICULTY, value.name).apply() }
 
-    /** Spoken JARVIS commentary is off by default: it uses the cloud voice, while the games themselves are fully offline. */
+    /** JARVIS talks by default, using the phone's own offline voice; the person can turn it off. */
     var voiceCommentary: Boolean
-        get() = prefs.getBoolean(KEY_VOICE, false)
+        get() = prefs.getBoolean(KEY_VOICE, true)
         set(value) { prefs.edit().putBoolean(KEY_VOICE, value).apply() }
 
     var coachAssist: Boolean

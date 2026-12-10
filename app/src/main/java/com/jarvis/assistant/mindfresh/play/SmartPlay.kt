@@ -61,7 +61,7 @@ class SmartPlay(
             if (isNo(text)) {
                 pendingOffer = null
                 quietUntil = messageNumber + cooldownMessages
-                return SmartPlayIntent.Reply(MindFreshSmartPlayLines.declined.get(language))
+                return SmartPlayIntent.Reply(MindFreshSmartPlayLines.declinedLine().get(language))
             }
         }
 
@@ -85,7 +85,7 @@ class SmartPlay(
             recentGames.remove(game)
             recentGames.addLast(game)
             while (recentGames.size > recentMemory) recentGames.removeFirst()
-            return SmartPlayIntent.Suggest(game, MindFreshSmartPlayLines.offer.fill(language, title))
+            return SmartPlayIntent.Suggest(game, MindFreshSmartPlayLines.offerLine().fill(language, title))
         }
         return SmartPlayIntent.None
     }
@@ -169,4 +169,44 @@ object MindFreshSmartPlayLines {
     val exited = L3("Game closed. Back to normal.", "खेल बंद हो गया। अब सामान्य बातचीत।", "Game band ho gaya. Ab normal baat-cheet.")
     val noActive = L3("There is no game running right now.", "अभी कोई खेल नहीं चल रहा।", "Abhi koi game nahi chal raha.")
     val opening = L3("Opening MindFresh.", "MindFresh खोल रहा हूँ।", "MindFresh khol raha hoon.")
+
+    private fun l(en: String, hi: String, hing: String) = L3(en, hi, hing)
+
+    private val offerVariants = listOf(
+        offer,
+        l("Bored already? How about a round of {0}? Say yes and I will set it up. I might even go easy.", "इतनी जल्दी बोर? {0} की एक बाज़ी? हाँ कहो, मैं लगा देता हूँ। शायद हल्का खेलूँ।", "Itni jaldi bore? {0} ki ek baazi? Haan bol, main laga deta hoon. Shayad halka khelun."),
+        l("You look like you need a distraction. {0}? I promise to only mildly destroy you.", "लगता है ध्यान बँटाना है। {0}? वादा, हल्का-सा ही हराऊँगा।", "Lagta hai distraction chahiye. {0}? Promise, bas halka sa haraunga."),
+        l("Want to settle who is smarter? {0}. Say yes.", "तय करें कौन ज़्यादा समझदार है? {0}। हाँ बोलो।", "Decide karein kaun zyada smart hai? {0}. Haan bol."),
+        l("Honestly, a quick {0} would fix your mood. Yes?", "सच कहूँ तो {0} की एक बाज़ी से मूड ठीक हो जाएगा। हाँ?", "Sach bolun toh {0} ki ek baazi se mood theek ho jayega. Haan?")
+    )
+    private val declinedVariants = listOf(
+        declined,
+        l("Fine, no games. I will sulk quietly.", "ठीक है, खेल नहीं। मैं चुपचाप मुँह फुला लेता हूँ।", "Theek hai, game nahi. Main chupchaap muh phula leta hoon."),
+        l("Your loss. Literally, it would have been.", "तुम्हारा नुक़सान। हारते ही तो।", "Tera loss. Waise haarta hi tu."),
+        l("Okay okay, boring mode on. Tell me if you change your mind.", "ठीक है, बोरिंग मोड चालू। मन बदले तो बताना।", "Okay okay, boring mode on. Mann badle toh bata dena.")
+    )
+    private val startedVariants = listOf(
+        started,
+        l("{0}, coming right up. Try not to embarrass yourself.", "{0} आ रहा है। शर्मिंदा होने की कोशिश मत करना।", "{0} aa raha hai. Sharminda hone ki koshish mat karna."),
+        l("Opening {0}. Hope you stretched your fingers.", "{0} खोल रहा हूँ। उँगलियाँ खींच ली हैं ना?", "{0} khol raha hoon. Ungliyan stretch kar li na?"),
+        l("{0} it is. Bring your best. You will need it.", "{0} ही सही। अपना सबसे अच्छा लाओ। ज़रूरत पड़ेगी।", "{0} hi sahi. Apna best la. Zaroorat padegi."),
+        l("Setting up {0}. Winner brags, loser gets my sympathy.", "{0} लगा रहा हूँ। जीतने वाला शेखी बघारेगा, हारने वाले को मेरी सहानुभूति।", "{0} laga raha hoon. Jeetne wala shekhi maarega, haarne wale ko meri sympathy.")
+    )
+    private val resumedVariants = listOf(
+        resumed,
+        l("Back to your game. I kept the board warm.", "आपके खेल पर वापस। मैंने बोर्ड गर्म रखा।", "Tere game pe wapas. Maine board garam rakha."),
+        l("Resuming. You were losing, if I remember correctly.", "फिर शुरू। मुझे याद है तुम हार रहे थे।", "Phir shuru. Mujhe yaad hai tu haar raha tha."),
+        l("Welcome back. Pieces are exactly where you left them. Sadly for you.", "वापसी पर स्वागत। मोहरे वहीं हैं जहाँ छोड़े थे। तुम्हारा दुर्भाग्य।", "Welcome back. Mohre wahin hain jahan chhode the. Tere liye sad.")
+    )
+    private val openingVariants = listOf(
+        opening,
+        l("Opening MindFresh. Pick your poison.", "MindFresh खोल रहा हूँ। अपना ज़हर चुन लो।", "MindFresh khol raha hoon. Apna zehar chun le."),
+        l("MindFresh, on the way. Nine games, zero excuses.", "MindFresh आ रहा है। नौ खेल, कोई बहाना नहीं।", "MindFresh aa raha hai. Nau games, zero bahane.")
+    )
+
+    fun offerLine(): L3 = MindFreshRotator.next("offer", offerVariants)
+    fun declinedLine(): L3 = MindFreshRotator.next("declined", declinedVariants)
+    fun startedLine(): L3 = MindFreshRotator.next("started", startedVariants)
+    fun resumedLine(): L3 = MindFreshRotator.next("resumed", resumedVariants)
+    fun openingLine(): L3 = MindFreshRotator.next("opening", openingVariants)
 }

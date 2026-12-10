@@ -4,7 +4,6 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.jarvis.assistant.JarvisApp
-import com.jarvis.assistant.background.JarvisConversationService
 import com.jarvis.assistant.mindfresh.core.GamePlayer
 import com.jarvis.assistant.mindfresh.core.GameStatus
 import com.jarvis.assistant.mindfresh.core.PlayerKind
@@ -50,6 +49,11 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
     private var lastJarvisLabel: String? = null
     private var lastJarvisAnalysis: MoveAnalysis? = null
     private var lastSetup: GameSetup? = null
+    private var slowJob: Job? = null
+    private var lastSlowRoastAt = 0L
+    private var lastRoastAtMove = -10
+    private var resultRecorded = false
+    private val speaker = PlaySpeaker(app)
 
     val language: MindFreshLanguage
         get() = MindFreshLanguage.fromSetting(runCatching { JarvisApp.instance.preferences.language }.getOrNull())
@@ -61,7 +65,7 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun say(text: String, speak: Boolean = false) {
         bubble = text
-        if (speak && store.voiceCommentary) runCatching { JarvisConversationService.announceMessage(text) }
+        if (speak && store.voiceCommentary && text.isNotBlank()) runCatching { speaker.speak(text, language) }
     }
 
     // ---- navigation ---------------------------------------------------------------------------------------------
@@ -115,7 +119,7 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
         drill = null
         session = s; screen = PlayScreen.GAME
         selected = null; hint = null; reveal = emptySet(); locked = false; pendingPromotion = null
-        lastJarvisLabel = null; lastJarvisAnalysis = null; pendingDirection = null
+        lastJarvisLabel = null; lastJarvisAnalysis = null; pendingDirection = null; resultRecorded = false; lastRoastAtMove = -10
         buddy = MindFreshCompanion(language, s.players.filter { it.kind == PlayerKind.JARVIS }.map { it.id }.toSet(), s.setup.seed)
         if (announceStart) say(buddy!!.say(Chatter.START, userName), speak = true) else bubble = ""
         refreshOverlay()
@@ -129,13 +133,14 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
         val s = session ?: return
         if (screen == PlayScreen.GAME && !s.isFinished) { s.pause(); saveIfNeeded() }
         stopLoops()
+        speaker.stop()
         bump()
     }
 
     fun togglePause() {
         val s = session ?: return
         if (s.isFinished) return
-        if (s.paused) { s.resume(); say(buddy?.say(Chatter.RESUME, userName).orEmpty()) } else { s.pause(); say(buddy?.say(Chatter.PAUSE, userName).orEmpty()); saveIfNeeded() }
+        if (s.paused) { s.resume(); say(buddy?.say(Chatter.RESUME, userName).orEmpty(), speak = true) } else { s.pause(); say(buddy?.say(Chatter.PAUSE, userName).orEmpty(), speak = true); saveIfNeeded() }
         refreshOverlay(); afterChange(save = false)
     }
 
@@ -145,7 +150,7 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
         if (s.isFinished) store.clearSession(s.game.id) else store.saveSession(s.snapshot())
     }
 
-    private fun stopLoops() { jarvisJob?.cancel(); jarvisJob = null; snakeJob?.cancel(); snakeJob = null; thinking = false }
+    private fun stopLoops() { jarvisJob?.cancel(); jarvisJob = null; snakeJob?.cancel(); snakeJob = null; slowJob?.cancel(); slowJob = null; thinking = false }
 
     // ---- turn flow ----------------------------------------------------------------------------------------------
 
@@ -167,7 +172,7 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
         if (save) saveIfNeeded()
         bump()
         if (screen == PlayScreen.GAME) {
-            if (s.game.realtime) startSnakeLoop(s) else scheduleJarvis(s)
+            if (s.game.realtime) startSnakeLoop(s) else { scheduleJarvis(s); armSlowTimer(s) }
         }
     }
 
@@ -206,15 +211,59 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun playHuman(s: GameSession<*, *>, move: Any) {
         val player = s.currentPlayer() ?: return
+        val facingJarvis = s.players.any { it.kind == PlayerKind.JARVIS }
         val feedback = if (store.coachAssist && !s.game.realtime) judgeTyped(s, player.id, move) else null
+        val tactical = if (facingJarvis && !s.game.realtime) runCatching { tacticalTyped(s, player.id, move) }.getOrNull() else null
         val r = submitTyped(s, player.id, move)
         if (!r.accepted) { say(r.message.orEmpty()); bump(); return }
         selected = null; hint = null
-        val reaction = s.lastEvents.firstNotNullOfOrNull { buddy?.react(it, player.displayName) }
-        val coachText = feedback?.message
-        say(listOfNotNull(coachText, reaction).joinToString("\n"), speak = false)
+        slowJob?.cancel()
+        var line: String? = null
+        if (tactical != null && !s.isFinished && s.moveCount - lastRoastAtMove >= 3) {
+            line = buddy?.blunder(tactical == Verdict.MISSED_WIN, player.displayName)
+            if (line != null) lastRoastAtMove = s.moveCount
+        }
+        if (line == null) line = s.lastEvents.firstNotNullOfOrNull { buddy?.react(it, player.displayName) }
+        val finishNote = noteFinish(s, player.displayName)
+        val spoken = listOfNotNull(line, finishNote).joinToString(" ")
+        val shown = listOfNotNull(feedback?.message, line, finishNote).joinToString("\n")
+        say(shown)
+        speakLine(spoken)
         holdMemoryMismatch(s)
         afterChange()
+    }
+
+    private fun speakLine(text: String) {
+        if (store.voiceCommentary && text.isNotBlank()) runCatching { speaker.speak(text, language) }
+    }
+
+    /** On the first look at a finished game against JARVIS: remember the result and return a streak/comeback remark. */
+    private fun noteFinish(s: GameSession<*, *>, humanName: String): String? {
+        if (!s.isFinished || resultRecorded || s.players.none { it.kind == PlayerKind.JARVIS }) return null
+        resultRecorded = true
+        val winner = (s.status() as? GameStatus.Won)?.playerId?.let { id -> s.players.firstOrNull { it.id == id } }
+        val note = history.record(humanWon = winner?.kind == PlayerKind.HUMAN, humanLost = winner?.kind == PlayerKind.JARVIS)
+        return when (note) {
+            MatchHistory.Note.LOSS_STREAK -> buddy?.lossStreak(history.lossStreak)
+            MatchHistory.Note.COMEBACK -> buddy?.comeback(humanName)
+            MatchHistory.Note.NONE -> null
+        }
+    }
+
+    /** If the person sits on a move too long, JARVIS teases them once, at most every minute and a half. */
+    private fun armSlowTimer(s: GameSession<*, *>) {
+        slowJob?.cancel()
+        if (screen != PlayScreen.GAME || s.game.realtime || !humanTurn(s) || s.players.none { it.kind == PlayerKind.JARVIS }) return
+        val atMove = s.moveCount
+        slowJob = viewModelScope.launch {
+            delay(30_000)
+            val now = System.currentTimeMillis()
+            if (session === s && s.moveCount == atMove && humanTurn(s) && now - lastSlowRoastAt > 90_000) {
+                lastSlowRoastAt = now
+                val line = buddy?.slow(userName) ?: return@launch
+                say(line); speakLine(line); bump()
+            }
+        }
     }
 
     private fun holdMemoryMismatch(s: GameSession<*, *>) {
@@ -244,13 +293,16 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
                 thinking = false
                 lastJarvisLabel = s.lastMoveLabel; lastJarvisAnalysis = s.lastAnalysis
                 val reaction = s.lastEvents.firstNotNullOfOrNull { buddy?.react(it, userName) }
-                if (reaction != null) say(reaction, speak = true)
+                val finishNote = noteFinish(s, userName)
+                val text = listOfNotNull(reaction, finishNote).joinToString(" ")
+                if (text.isNotBlank()) say(text, speak = true)
                 hint = null
                 holdMemoryMismatch(s)
                 refreshOverlay(); saveIfNeeded(); bump()
             }
             thinking = false
             refreshOverlay(); bump()
+            armSlowTimer(s)
         }
     }
 
@@ -289,13 +341,13 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
         val h = if (humanTurn(s)) hintTyped(s) else null
         if (h == null) { say(PlayText.noHint.get(language)); bump(); return }
         hint = BoardInput.hintOverlay(s, h.move)
-        say("${h.label}: ${MindFreshPhrases.explain(h.explanation, language)}")
+        say("${h.label}: ${MindFreshPhrases.explain(h.explanation, language)}", speak = true)
         refreshOverlay(); bump()
     }
 
     fun why() {
         val c = buddy ?: return
-        say(c.explainLastMove(lastJarvisLabel, lastJarvisAnalysis))
+        say(c.explainLastMove(lastJarvisLabel, lastJarvisAnalysis), speak = true)
         bump()
     }
 
@@ -420,7 +472,12 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun <S, M> summaryTyped(s: GameSession<S, M>): String = s.game.summary(s.state)
 
-    override fun onCleared() { stopLoops(); super.onCleared() }
+    companion object {
+        /** Results against JARVIS for this app run; used for streak and comeback banter. */
+        private val history = MatchHistory()
+    }
+
+    override fun onCleared() { stopLoops(); speaker.shutdown(); super.onCleared() }
 
     // ---- type-erasure helpers: the only unchecked casts, each guarded by the session's own legal-move list --------
 
@@ -432,6 +489,10 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
     @Suppress("UNCHECKED_CAST")
     private fun <S, M> applyPlanTyped(s: GameSession<S, M>, plan: Any): com.jarvis.assistant.mindfresh.core.GameMoveResult<S>? =
         s.applyPlanned(plan as GameSession.PlannedMove<M>)
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <S, M> tacticalTyped(s: GameSession<S, M>, id: String, move: Any?): Verdict? =
+        GameCoach(s.game, language).tactical(s.state, id, move as M)
 
     private fun <S, M> hintTyped(s: GameSession<S, M>): Hint<M>? = s.hint()
 

@@ -107,6 +107,28 @@ class GameCoach<S, M>(
         return CoachFeedback(Verdict.OKAY, T.okay.fill(language, game.label(state, best), bestWhy), best)
     }
 
+    /**
+     * A quick, search-free tactical read used for banter: [Verdict.MISSED_WIN] when a winning move was available and
+     * not played, [Verdict.RISKY] when the move lets the opponent win at once, otherwise null.
+     */
+    fun tactical(state: S, humanId: String, move: M): Verdict? {
+        val engine = game.engine
+        val result = engine.applyMove(state, humanId, move)
+        if (!result.accepted || isWin(result.newState, humanId)) return null
+        val hadWin = engine.legalMoves(state).any { m ->
+            engine.applyMove(state, humanId, m).let { it.accepted && isWin(it.newState, humanId) }
+        }
+        if (hadWin) return Verdict.MISSED_WIN
+        val replyId = engine.currentPlayerId(result.newState)
+        if (replyId != null && replyId != humanId) {
+            val losesAtOnce = engine.legalMoves(result.newState).any { m ->
+                engine.applyMove(result.newState, replyId, m).let { it.accepted && isWin(it.newState, replyId) }
+            }
+            if (losesAtOnce) return Verdict.RISKY
+        }
+        return null
+    }
+
     private fun isWin(state: S, playerId: String) = game.engine.status(state).let { it is GameStatus.Won && it.playerId == playerId }
 
     private fun illegal(reason: String?): CoachFeedback<M> =

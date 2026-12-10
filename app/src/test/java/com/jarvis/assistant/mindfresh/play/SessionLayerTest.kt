@@ -419,3 +419,75 @@ class DrillRunTest {
         org.junit.Assert.assertEquals(0, run.session.moveCount)
     }
 }
+
+class BanterTest {
+    private val langs = MindFreshLanguage.values()
+
+    @org.junit.Test fun everyKindHasManyDistinctLinesInEveryLanguage() {
+        for (kind in Chatter.values()) {
+            val pool = MindFreshLines.pools.getValue(kind)
+            org.junit.Assert.assertTrue("$kind has only ${pool.size}", pool.size >= 2)
+            for (lang in langs) {
+                val texts = pool.map { it.get(lang) }
+                org.junit.Assert.assertTrue("$kind/$lang has blank", texts.none { it.isBlank() })
+                org.junit.Assert.assertEquals("$kind/$lang duplicates", texts.size, texts.toSet().size)
+            }
+        }
+        for (kind in listOf(Chatter.BLUNDER, Chatter.JARVIS_CAPTURE, Chatter.HUMAN_SMALLTALK, Chatter.WIN_JARVIS, Chatter.START)) {
+            org.junit.Assert.assertTrue("$kind needs variety", MindFreshLines.pools.getValue(kind).size >= 8)
+        }
+    }
+
+    @org.junit.Test fun placeholdersAreAlwaysFilled() {
+        for (lang in langs) {
+            val c = MindFreshCompanion(lang, setOf("jarvis"), 3L)
+            for (kind in Chatter.values()) repeat(12) {
+                val line = if (kind == Chatter.STREAK_LOSS) c.lossStreak(3) else c.say(kind, "Sukant")
+                org.junit.Assert.assertFalse("$kind/$lang left a placeholder: $line", line.contains("{"))
+            }
+        }
+    }
+
+    @org.junit.Test fun aLongEveningDoesNotRepeatTheSameLineBackToBack() {
+        val c = MindFreshCompanion(MindFreshLanguage.HINGLISH, setOf("jarvis"), 11L)
+        val said = (1..200).map { c.blunder(false, "Sukant") }
+        org.junit.Assert.assertTrue(said.zipWithNext().none { (a, b) -> a == b })
+        // within any window of 5 the lines differ
+        org.junit.Assert.assertTrue(said.windowed(5).all { w -> w.toSet().size == 5 })
+    }
+
+    @org.junit.Test fun newGamesDoNotOpenWithTheSameLineAsTheLastOne() {
+        val openers = (1..30).map { MindFreshCompanion(MindFreshLanguage.ENGLISH, setOf("jarvis"), it.toLong()).say(Chatter.START, "Sukant") }
+        org.junit.Assert.assertTrue("openers repeat back to back", openers.zipWithNext().none { (a, b) -> a == b })
+    }
+
+    @org.junit.Test fun tacticalReadSpotsMissedWinsAndGiftedWins() {
+        val you = com.jarvis.assistant.mindfresh.core.GamePlayer("you", "You")
+        val jv = com.jarvis.assistant.mindfresh.core.GamePlayer("jarvis", "JARVIS", com.jarvis.assistant.mindfresh.core.PlayerKind.JARVIS)
+        val start = com.jarvis.assistant.mindfresh.core.TicTacToeState(listOf(you, jv), listOf("X", "X", null, "O", "O", null, null, null, null))
+        val coach = GameCoach(TicTacToeGame, MindFreshLanguage.ENGLISH)
+        // 2 wins; 8 does not win and leaves O's win at 5 open
+        org.junit.Assert.assertNull(coach.tactical(start, "you", com.jarvis.assistant.mindfresh.core.TicTacToeMove(2)))
+        org.junit.Assert.assertEquals(Verdict.MISSED_WIN, coach.tactical(start, "you", com.jarvis.assistant.mindfresh.core.TicTacToeMove(8)))
+        val danger = com.jarvis.assistant.mindfresh.core.TicTacToeState(listOf(you, jv), listOf("O", "O", null, null, "X", null, null, null, "X"))
+        org.junit.Assert.assertEquals(Verdict.RISKY, coach.tactical(danger, "you", com.jarvis.assistant.mindfresh.core.TicTacToeMove(3)))
+        org.junit.Assert.assertNull(coach.tactical(danger, "you", com.jarvis.assistant.mindfresh.core.TicTacToeMove(2)))
+    }
+
+    @org.junit.Test fun historyNoticesStreaksAndComebacks() {
+        val h = MatchHistory()
+        org.junit.Assert.assertEquals(MatchHistory.Note.NONE, h.record(humanWon = false, humanLost = true))
+        org.junit.Assert.assertEquals(MatchHistory.Note.LOSS_STREAK, h.record(false, true))
+        org.junit.Assert.assertEquals(2, h.lossStreak)
+        org.junit.Assert.assertEquals(MatchHistory.Note.COMEBACK, h.record(true, false))
+        org.junit.Assert.assertEquals(0, h.lossStreak)
+        org.junit.Assert.assertEquals(MatchHistory.Note.NONE, h.record(true, false))
+        org.junit.Assert.assertEquals(MatchHistory.Note.NONE, h.record(false, false))
+    }
+
+    @org.junit.Test fun rotatorNeverRepeatsImmediately() {
+        val opts = listOf(L3("a", "a", "a"), L3("b", "b", "b"), L3("c", "c", "c"))
+        val seq = (1..100).map { MindFreshRotator.next("k", opts).en }
+        org.junit.Assert.assertTrue(seq.zipWithNext().none { (x, y) -> x == y })
+    }
+}

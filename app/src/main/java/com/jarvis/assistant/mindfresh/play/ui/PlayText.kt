@@ -26,7 +26,7 @@ object PlayText {
     val why = l("Why?", "क्यों?", "Kyun?")
     val coach = l("Coach", "कोच", "Coach")
     val coachAssist = l("Coach tips while I play", "खेलते समय कोच की सलाह", "Khelte waqt coach tips")
-    val voice = l("JARVIS speaks comments (uses cloud voice)", "JARVIS बोलकर टिप्पणी करे (क्लाउड आवाज़)", "JARVIS bolke comment kare (cloud voice)")
+    val voice = l("JARVIS talks while we play (phone voice)", "खेलते समय JARVIS बोलेगा (फ़ोन की आवाज़)", "Khelte waqt JARVIS bolega (phone ki awaaz)")
     val exit = l("Exit", "बाहर", "Exit")
     val restart = l("Play again", "फिर खेलें", "Phir khelein")
     val roll = l("Roll dice", "पासा फेंकें", "Dice phenkein")
