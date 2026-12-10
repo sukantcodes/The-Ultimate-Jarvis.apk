@@ -1,0 +1,1 @@
+import { describe,expect,it } from "vitest";import { formatBytes } from "./github";describe("release formatting",()=>{it("does not fabricate unavailable size",()=>expect(formatBytes(0)).toBe("Size unavailable"));it("formats apk size",()=>expect(formatBytes(10*1024*1024)).toBe("10 MB"))});
