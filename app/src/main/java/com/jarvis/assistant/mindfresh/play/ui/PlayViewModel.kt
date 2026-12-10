@@ -1,0 +1,449 @@
+package com.jarvis.assistant.mindfresh.play.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.jarvis.assistant.JarvisApp
+import com.jarvis.assistant.background.JarvisConversationService
+import com.jarvis.assistant.mindfresh.core.GamePlayer
+import com.jarvis.assistant.mindfresh.core.GameStatus
+import com.jarvis.assistant.mindfresh.core.PlayerKind
+import com.jarvis.assistant.mindfresh.play.*
+import com.jarvis.assistant.mindfresh.play.data.PlayStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+enum class PlayScreen { LAUNCHER, GAME, COACH }
+
+/**
+ * Owns the running game so it survives rotation. All rules, AI and teaching come from the pure engine layer; this class
+ * only sequences them in time (JARVIS thinking, Snake ticks, memory-card reveal) and exposes plain fields for the UI.
+ */
+class PlayViewModel(app: Application) : AndroidViewModel(app) {
+    val store = PlayStore(app)
+    /** Bumped on every visible change; the Activity re-renders when it moves. */
+    val revision = MutableStateFlow(0)
+
+    var screen = PlayScreen.LAUNCHER; private set
+    var session: GameSession<*, *>? = null; private set
+    var drill: DrillRun? = null; private set
+    var overlay = BoardOverlay(); private set
+    var bubble: String = ""; private set
+    var thinking = false; private set
+    var pendingPromotion: List<Any>? = null; private set
+    var drillSolved = false; private set
+    var drillFinished = false; private set
+
+    private var selected: Int? = null
+    private var hint: BoardOverlay? = null
+    private var reveal: Set<Int> = emptySet()
+    private var locked = false
+    private var jarvisJob: Job? = null
+    private var snakeJob: Job? = null
+    private var pendingDirection: SnakeDirection? = null
+    private var companion: MindFreshCompanion? = null
+    private var lastJarvisLabel: String? = null
+    private var lastJarvisAnalysis: MoveAnalysis? = null
+    private var lastSetup: GameSetup? = null
+
+    val language: MindFreshLanguage
+        get() = MindFreshLanguage.fromSetting(runCatching { JarvisApp.instance.preferences.language }.getOrNull())
+
+    private val userName: String
+        get() = runCatching { JarvisApp.instance.preferences.userName }.getOrNull().orEmpty().ifBlank { PlayText.you.get(language) }
+
+    private fun bump() { revision.value = revision.value + 1 }
+
+    private fun say(text: String, speak: Boolean = false) {
+        bubble = text
+        if (speak && store.voiceCommentary) runCatching { JarvisConversationService.announceMessage(text) }
+    }
+
+    // ---- navigation ---------------------------------------------------------------------------------------------
+
+    fun openLauncher() {
+        stopLoops()
+        saveIfNeeded()
+        session = null; drill = null; screen = PlayScreen.LAUNCHER
+        overlay = BoardOverlay(); bubble = ""; thinking = false
+        bump()
+    }
+
+    fun buildPlayers(game: MindFreshGame<*, *>, versusJarvis: Boolean, count: Int): List<GamePlayer> {
+        val n = if (game.engine.maximumPlayers == 1) 1 else count.coerceIn(game.engine.minimumPlayers, game.engine.maximumPlayers)
+        val humanName = userName
+        return List(n) { i ->
+            val jarvisSeat = versusJarvis && i > 0
+            when {
+                n == 1 -> GamePlayer("p1", humanName)
+                jarvisSeat -> GamePlayer(if (i == 1) "jarvis" else "jarvis$i", if (i == 1) "JARVIS" else "JARVIS $i", PlayerKind.JARVIS)
+                else -> GamePlayer("p${i + 1}", if (i == 0) humanName else "${PlayText.you.get(language)} ${i + 1}")
+            }
+        }
+    }
+
+    fun startGame(gameId: String, versusJarvis: Boolean, count: Int, difficulty: Difficulty) {
+        val game = MindFreshGames.byId(gameId) ?: return
+        store.difficulty = difficulty
+        val setup = GameSetup(gameId, buildPlayers(game, versusJarvis, count), difficulty, System.nanoTime())
+        lastSetup = setup
+        store.clearSession(gameId)
+        begin(MindFreshGames.start(setup), announceStart = true)
+    }
+
+    fun restart() { lastSetup?.let { startGame(it.gameId, it.players.any { p -> p.kind == PlayerKind.JARVIS }, it.players.size, it.difficulty) } }
+
+    /** Loads the saved game for [gameId] and carries on; returns false when nothing usable is saved. */
+    fun resumeGame(gameId: String): Boolean {
+        val snapshot = store.loadSession(gameId) ?: return false
+        val restored = GameSession.restoreAny(snapshot) ?: run { store.clearSession(gameId); return false }
+        lastSetup = snapshot.setup
+        restored.resume()
+        begin(restored, announceStart = false)
+        say(L3("Welcome back. Your game is where you left it.", "वापसी पर स्वागत। आपका खेल वहीं है जहाँ छोड़ा था।", "Welcome back. Aapka game wahin hai jahan chhoda tha.").get(language))
+        bump()
+        return true
+    }
+
+    private fun begin(s: GameSession<*, *>, announceStart: Boolean) {
+        stopLoops()
+        drill = null
+        session = s; screen = PlayScreen.GAME
+        selected = null; hint = null; reveal = emptySet(); locked = false; pendingPromotion = null
+        lastJarvisLabel = null; lastJarvisAnalysis = null; pendingDirection = null
+        companion = MindFreshCompanion(language, s.players.filter { it.kind == PlayerKind.JARVIS }.map { it.id }.toSet(), s.setup.seed)
+        if (announceStart) say(companion!!.say(Chatter.START, userName), speak = true) else bubble = ""
+        refreshOverlay()
+        afterChange()
+    }
+
+    /** Leaves the board. A finished or custom game is discarded; an unfinished one stays saved for "Resume". */
+    fun exitGame() = openLauncher()
+
+    fun onBackground() {
+        val s = session ?: return
+        if (screen == PlayScreen.GAME && !s.isFinished) { s.pause(); saveIfNeeded() }
+        stopLoops()
+        bump()
+    }
+
+    fun togglePause() {
+        val s = session ?: return
+        if (s.isFinished) return
+        if (s.paused) { s.resume(); say(companion?.say(Chatter.RESUME, userName).orEmpty()) } else { s.pause(); say(companion?.say(Chatter.PAUSE, userName).orEmpty()); saveIfNeeded() }
+        refreshOverlay(); afterChange(save = false)
+    }
+
+    private fun saveIfNeeded() {
+        val s = session ?: return
+        if (screen != PlayScreen.GAME || s.isCustomStart) return
+        if (s.isFinished) store.clearSession(s.game.id) else store.saveSession(s.snapshot())
+    }
+
+    private fun stopLoops() { jarvisJob?.cancel(); jarvisJob = null; snakeJob?.cancel(); snakeJob = null; thinking = false }
+
+    // ---- turn flow ----------------------------------------------------------------------------------------------
+
+    private fun humanTurn(s: GameSession<*, *>) = !s.paused && !s.isFinished && !locked && s.currentPlayer()?.kind == PlayerKind.HUMAN
+
+    private fun refreshOverlay() {
+        val s = session ?: return
+        val base = if (humanTurn(s)) BoardInput.overlayFor(s, selected) else BoardOverlay()
+        val h = hint
+        overlay = base.copy(
+            hintFrom = h?.hintFrom, hintTo = h?.hintTo, hintEdge = h?.hintEdge, reveal = reveal
+        )
+        if (selected != null && overlay.selected == null) selected = null
+    }
+
+    private fun afterChange(save: Boolean = true) {
+        val s = session ?: return
+        refreshOverlay()
+        if (save) saveIfNeeded()
+        bump()
+        if (screen == PlayScreen.GAME) {
+            if (s.game.realtime) startSnakeLoop(s) else scheduleJarvis(s)
+        }
+    }
+
+    fun onTap(tap: BoardTap) {
+        val s = session ?: return
+        if (screen == PlayScreen.COACH) { onDrillTap(tap); return }
+        if (!humanTurn(s)) { if (!s.isFinished && !s.paused && s.currentPlayer()?.kind == PlayerKind.JARVIS) say(PlayText.notYourTurn.get(language)); bump(); return }
+        val result = BoardInput.resolve(s, tap, selected)
+        when {
+            result.move != null -> playHuman(s, result.move)
+            result.choices.isNotEmpty() -> { pendingPromotion = result.choices; bump() }
+            else -> {
+                selected = result.selected
+                hint = null
+                if (selected != null && store.coachAssist) explainSelection(s, selected!!)
+                refreshOverlay(); bump()
+            }
+        }
+    }
+
+    fun choosePromotion(index: Int) {
+        val s = session ?: return
+        val move = pendingPromotion?.getOrNull(index) ?: return
+        pendingPromotion = null
+        playHuman(s, move)
+    }
+
+    fun cancelPromotion() { pendingPromotion = null; bump() }
+
+    fun roll() {
+        val s = session ?: return
+        if (humanTurn(s) && s.legalMoves().contains(LudoMove.Roll)) playHuman(s, LudoMove.Roll)
+    }
+
+    val canRoll: Boolean get() = session?.let { it.game.id == "ludo" && humanTurn(it) && it.legalMoves().contains(LudoMove.Roll) } ?: false
+
+    private fun playHuman(s: GameSession<*, *>, move: Any) {
+        val player = s.currentPlayer() ?: return
+        val feedback = if (store.coachAssist && !s.game.realtime) judgeTyped(s, player.id, move) else null
+        val r = submitTyped(s, player.id, move)
+        if (!r.accepted) { say(r.message.orEmpty()); bump(); return }
+        selected = null; hint = null
+        val reaction = s.lastEvents.firstNotNullOfOrNull { companion?.react(it, player.displayName) }
+        val coachText = feedback?.message
+        say(listOfNotNull(coachText, reaction).joinToString("\n"), speak = false)
+        holdMemoryMismatch(s)
+        afterChange()
+    }
+
+    private fun holdMemoryMismatch(s: GameSession<*, *>) {
+        val st = s.state as? MemoryMatchState ?: return
+        val pair = st.lastMismatch ?: return
+        reveal = setOf(pair.first, pair.second)
+        locked = true
+        viewModelScope.launch {
+            delay(1200)
+            reveal = emptySet(); locked = false
+            refreshOverlay(); bump()
+            scheduleJarvis(s)
+        }
+    }
+
+    private fun scheduleJarvis(s: GameSession<*, *>) {
+        if (jarvisJob?.isActive == true || !s.isJarvisTurn()) return
+        jarvisJob = viewModelScope.launch {
+            while (isActive && session === s && screen == PlayScreen.GAME && s.isJarvisTurn()) {
+                thinking = true; bump()
+                delay(650)
+                while (locked) delay(100)
+                val plan = withContext(Dispatchers.Default) { planTyped(s) }
+                if (plan == null || session !== s) break
+                val result = applyPlanTyped(s, plan) ?: break
+                if (!result.accepted) break
+                thinking = false
+                lastJarvisLabel = s.lastMoveLabel; lastJarvisAnalysis = s.lastAnalysis
+                val reaction = s.lastEvents.firstNotNullOfOrNull { companion?.react(it, userName) }
+                if (reaction != null) say(reaction, speak = true)
+                hint = null
+                holdMemoryMismatch(s)
+                refreshOverlay(); saveIfNeeded(); bump()
+            }
+            thinking = false
+            refreshOverlay(); bump()
+        }
+    }
+
+    // ---- Snake --------------------------------------------------------------------------------------------------
+
+    fun steer(direction: SnakeDirection) { pendingDirection = direction }
+
+    private fun startSnakeLoop(s: GameSession<*, *>) {
+        if (snakeJob?.isActive == true) return
+        val tickMs = when (s.setup.difficulty) { Difficulty.EASY -> 420L; Difficulty.MEDIUM -> 300L; else -> 200L }
+        snakeJob = viewModelScope.launch {
+            while (isActive && session === s && !s.isFinished) {
+                delay(tickMs)
+                if (s.paused) continue
+                val st = s.state as? SnakeState ?: break
+                var dir = pendingDirection ?: st.heading
+                pendingDirection = null
+                if (dir == st.heading.opposite()) dir = st.heading
+                val id = s.currentPlayer()?.id ?: break
+                if (!submitTyped(s, id, SnakeMove(dir)).accepted) break
+                refreshOverlay(); bump()
+                if (s.isFinished) {
+                    val score = (s.state as? SnakeState)?.score ?: 0
+                    say(PlayText.gameOver.fill(language, score), speak = true)
+                    saveIfNeeded(); bump()
+                }
+            }
+        }
+    }
+
+    // ---- help: hint, why, coach ---------------------------------------------------------------------------------
+
+    fun hint() {
+        val s = session ?: return
+        if (screen == PlayScreen.COACH) { drillDemo(); return }
+        val h = if (humanTurn(s)) hintTyped(s) else null
+        if (h == null) { say(PlayText.noHint.get(language)); bump(); return }
+        hint = BoardInput.hintOverlay(s, h.move)
+        say("${h.label}: ${MindFreshPhrases.explain(h.explanation, language)}")
+        refreshOverlay(); bump()
+    }
+
+    fun why() {
+        val c = companion ?: return
+        say(c.explainLastMove(lastJarvisLabel, lastJarvisAnalysis))
+        bump()
+    }
+
+    private fun explainSelection(s: GameSession<*, *>, square: Int) {
+        val text = highlightReasonTyped(s, square, language) ?: return
+        say(text)
+    }
+
+    fun toggleCoachAssist(on: Boolean) { store.coachAssist = on; bump() }
+    fun toggleVoice(on: Boolean) { store.voiceCommentary = on; bump() }
+
+    fun openCoach(gameId: String) {
+        val game = MindFreshGames.byId(gameId) ?: return
+        if (!game.coachable) return
+        saveIfNeeded()
+        stopLoops()
+        loadNextDrill(gameId)
+    }
+
+    private var coachGameId: String? = null
+
+    private fun loadNextDrill(gameId: String) {
+        coachGameId = gameId
+        val run = CoachDrillRuns.next(gameId, store.completedDrills(), language)
+        drillSolved = false
+        hint = null; selected = null
+        if (run == null) {
+            drill = null; drillFinished = true; session = null; screen = PlayScreen.COACH
+            say(PlayText.allDone.get(language))
+        } else {
+            drillFinished = false
+            drill = run; session = run.session; screen = PlayScreen.COACH
+            say(run.instruction)
+        }
+        refreshOverlayForDrill(); bump()
+    }
+
+    fun nextDrill() { coachGameId?.let { loadNextDrill(it) } }
+
+    /** Restarts the current lesson from its starting position. */
+    fun retryDrill() { coachGameId?.let { loadNextDrill(it) } }
+
+    private fun refreshOverlayForDrill() {
+        val s = session ?: run { overlay = BoardOverlay(); return }
+        val base = if (!drillSolved) BoardInput.overlayFor(s, selected) else BoardOverlay()
+        val h = hint
+        overlay = base.copy(hintFrom = h?.hintFrom, hintTo = h?.hintTo, hintEdge = h?.hintEdge)
+        if (selected != null && overlay.selected == null) selected = null
+    }
+
+    private fun onDrillTap(tap: BoardTap) {
+        val run = drill ?: return
+        if (drillSolved) return
+        val s = run.session
+        val result = BoardInput.resolve(s, tap, selected)
+        when {
+            result.move != null -> judgeDrillMove(run, result.move)
+            result.choices.isNotEmpty() -> { pendingPromotion = result.choices; bump() }
+            else -> { selected = result.selected; hint = null; refreshOverlayForDrill(); bump() }
+        }
+    }
+
+    fun chooseDrillPromotion(index: Int) {
+        val run = drill ?: return
+        val move = pendingPromotion?.getOrNull(index) ?: return
+        pendingPromotion = null
+        judgeDrillMove(run, move)
+    }
+
+    private fun judgeDrillMove(run: DrillRun, move: Any?) {
+        val feedback = run.judge(move)
+        say(feedback.message)
+        selected = null; hint = null
+        if (feedback.verdict == Verdict.SOLVED) {
+            run.play(move)
+            store.markDrillCompleted(run.drillId)
+            drillSolved = true
+        }
+        refreshOverlayForDrill(); bump()
+    }
+
+    fun drillDemo() {
+        val run = drill ?: return
+        val demo = run.demonstrate() ?: return
+        hint = BoardInput.hintOverlay(run.session, demo.move)
+        say("${demo.label}: ${demo.reason}")
+        refreshOverlayForDrill(); bump()
+    }
+
+    // ---- derived display ----------------------------------------------------------------------------------------
+
+    fun statusLine(): String {
+        val s = session ?: return ""
+        val lang = language
+        if (screen == PlayScreen.COACH) return drill?.let { PlayText.drillProgress.fill(lang, it.level, it.total) }.orEmpty()
+        return when (val st = s.game.engine.status(s.state)) {
+            is GameStatus.Won -> PlayText.won.fill(lang, s.players.firstOrNull { it.id == st.playerId }?.displayName.orEmpty())
+            GameStatus.Draw -> if (s.state is SnakeState) PlayText.gameOver.fill(lang, (s.state as SnakeState).score) else PlayText.draw.get(lang)
+            GameStatus.InProgress -> when {
+                s.paused -> PlayText.paused.get(lang)
+                thinking -> PlayText.thinking.get(lang)
+                else -> PlayText.yourTurn.fill(lang, s.currentPlayer()?.displayName.orEmpty()) +
+                    ((s.state as? LudoState)?.dice?.let { "  ·  " + PlayText.dice.fill(lang, it) } ?: "")
+            }
+        }
+    }
+
+    /** Name/score pairs for games that keep score. */
+    fun scoreboard(): List<Pair<String, String>> {
+        val s = session ?: return emptyList()
+        return when (val st = s.state) {
+            is MemoryMatchState -> s.players.mapIndexed { i, p -> p.displayName to st.scores[i].toString() }
+            is DotsAndBoxesState -> s.players.mapIndexed { i, p -> p.displayName to st.boxOwners.count { it == i }.toString() }
+            is SnakeState -> listOf(s.players.first().displayName to st.score.toString())
+            is LudoState -> s.players.mapIndexed { i, p -> p.displayName to "${st.tokens[i].count { it == LudoEngine.HOME }}/4" }
+            else -> emptyList()
+        }
+    }
+
+    /** A short text picture of the position, used as the board's accessibility description. */
+    fun boardDescription(): String = session?.let { runCatching { summaryTyped(it) }.getOrNull() }.orEmpty()
+
+    private fun <S, M> summaryTyped(s: GameSession<S, M>): String = s.game.summary(s.state)
+
+    override fun onCleared() { stopLoops(); super.onCleared() }
+
+    // ---- type-erasure helpers: the only unchecked casts, each guarded by the session's own legal-move list --------
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <S, M> submitTyped(s: GameSession<S, M>, id: String, move: Any?): com.jarvis.assistant.mindfresh.core.GameMoveResult<S> = s.submit(id, move as M)
+
+    private fun <S, M> planTyped(s: GameSession<S, M>): GameSession.PlannedMove<M>? = s.planJarvisMove()
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <S, M> applyPlanTyped(s: GameSession<S, M>, plan: Any): com.jarvis.assistant.mindfresh.core.GameMoveResult<S>? =
+        s.applyPlanned(plan as GameSession.PlannedMove<M>)
+
+    private fun <S, M> hintTyped(s: GameSession<S, M>): Hint<M>? = s.hint()
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <S, M> judgeTyped(s: GameSession<S, M>, id: String, move: Any?): CoachFeedback<M> =
+        GameCoach(s.game, language).judge(s.state, id, move as M)
+
+    /** The coach's rule text for the first legal move from [square] (chess/checkers selection). */
+    private fun <S, M> highlightReasonTyped(s: GameSession<S, M>, square: Int, lang: MindFreshLanguage): String? {
+        val from = GameCoach(s.game, lang).highlights(s.state).firstOrNull { h ->
+            when (val m = h.move) { is ChessMove -> m.from == square; is CheckersMove -> m.from == square; else -> false }
+        } ?: return null
+        return from.reason
+    }
+}
