@@ -182,7 +182,6 @@ internal object StudyTheme {
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     v.animate().cancel()
-                    v.isPressed = true
                     v.animate()
                         .scaleX(pressedScale)
                         .scaleY(pressedScale)
@@ -191,7 +190,8 @@ internal object StudyTheme {
                         .start()
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    v.isPressed = false
+                    // Never touch isPressed here: this listener runs BEFORE the view's own touch handling, so clearing
+                    // the pressed state on ACTION_UP cancels the click and the button silently does nothing.
                     v.animate().alpha(1f).setDuration(90L).start()
                     ViewSprings.pop(v, v.scaleX, 1f)
                 }
