@@ -12,7 +12,11 @@ class TaskSegmentRunner(
     private val transport: HttpTransport,
     private val backend: ToolBackend,
     private val keyRotation: KeyRotationSource?,
-    private val systemPrompt: () -> String
+    private val systemPrompt: () -> String,
+    /** Helper agents set these so a confused model cannot loop or spend for long. Long tasks keep the defaults. */
+    private val maxRounds: Int = DEFAULT_MAX_ROUNDS,
+    private val budgetMs: Long? = null,
+    private val helper: Boolean = false
 ) : SegmentRunner {
 
     override suspend fun run(prompt: String, onActivity: (String) -> Unit): String {
@@ -23,7 +27,10 @@ class TaskSegmentRunner(
         }
         val pool = keyRotation?.takeIf { it.hasKeys(provider.profileId) }
         val tried = HashSet<String>()
-        val system = systemPrompt() + ProviderChatEngine.TOOL_PROMPT
+        val system = systemPrompt() + if (helper) {
+            // A helper cannot call the agent tools or todo_write, so it must not be told about them.
+            ProviderChatEngine.TOOL_PROMPT.removeSuffix(com.jarvis.assistant.agent.AgentPrompt.OPERATING_MANUAL) + com.jarvis.assistant.agent.AgentPrompt.HELPER_RULES
+        } else ProviderChatEngine.TOOL_PROMPT
         val messages = listOf(ChatMessage(ChatRole.USER, prompt))
         while (true) {
             var lease: KeyLease? = null
@@ -34,7 +41,8 @@ class TaskSegmentRunner(
                     model = if (lease.modelId.isBlank()) provider.model else (provider.model.takeIf { it.id == lease.modelId } ?: ModelInfo(id = lease.modelId, manual = true)))
             }
             try {
-                val loop = if (active.protocol == ProviderProtocol.GEMINI) GeminiToolLoop(transport, backend) else OpenAiToolLoop(transport, backend)
+                val loop = if (active.protocol == ProviderProtocol.GEMINI) GeminiToolLoop(transport, backend, maxRounds) else OpenAiToolLoop(transport, backend, maxRounds)
+                budgetMs?.let { loop.deadlineMs = System.currentTimeMillis() + it }
                 val res = loop.run(ChatRequest(active, system, messages), "task", onActivity)
                 lease?.let { pool?.reportSuccess(it.keyId) }
                 return res.text + (res.stoppedEarly?.let { "\n$it" } ?: "")

@@ -16,7 +16,7 @@ object ToolHooks {
     fun interface Post { fun after(call: ToolCall, result: ToolResult): ToolResult }
 
     private val pre = CopyOnWriteArrayList<Pre>()
-    private val post = CopyOnWriteArrayList<Post>().apply { add(Post { c, r -> jsonCheck(c, r) }) }
+    private val post = CopyOnWriteArrayList<Post>().apply { add(Post { c, r -> jsonCheck(c, r) }); add(Post { c, r -> placeholderCheck(c, r) }) }
 
     fun addPre(h: Pre) { pre.add(h) }
     fun addPost(h: Post) { post.add(h) }
@@ -36,6 +36,17 @@ object ToolHooks {
         val content = call.args.get("content")?.takeIf { it.isJsonPrimitive }?.asString ?: return result
         return if (isValidJson(content)) result
         else result.copy(output = result.output + "\nWARNING: $path is not valid JSON. Fix it now before going on.")
+    }
+
+    /** Code with "rest of the code here" in it is the commonest way a weak model ships something broken. Tell it at once. */
+    private fun placeholderCheck(call: ToolCall, result: ToolResult): ToolResult {
+        if (result !is ToolResult.Ok || (call.name != "write_file" && call.name != "edit_file")) return result
+        val path = call.args.get("path")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+        if (!WorkChecks.isCode(path)) return result
+        val text = listOf("content", "replacement", "new_string", "new_text")
+            .firstNotNullOfOrNull { k -> call.args.get(k)?.takeIf { it.isJsonPrimitive }?.asString } ?: return result
+        val found = WorkChecks.placeholder(text) ?: return result
+        return result.copy(output = result.output + "\nWARNING: $path contains $found. Write the real, complete code now.")
     }
 
     internal fun isValidJson(s: String): Boolean = try {

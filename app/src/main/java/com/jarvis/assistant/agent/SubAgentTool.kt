@@ -10,12 +10,31 @@ import com.jarvis.assistant.tools.ToolParam
 import com.jarvis.assistant.tools.ToolResult
 import com.jarvis.assistant.tools.ToolSpec
 
-/** A backend that offers only some tools. A sub-agent gets one of these, so it can never write, run or spawn more agents. */
-class RestrictedBackend(private val inner: ToolBackend, private val allowed: Set<String>) : ToolBackend {
+/**
+ * A backend that offers only some tools. A sub-agent gets one of these, so it can never run programs or spawn more agents.
+ * With [writeScope] it may write only inside those files or folders, which is what makes parallel workers safe.
+ */
+class RestrictedBackend(
+    private val inner: ToolBackend,
+    private val allowed: Set<String>,
+    private val writeScope: List<java.io.File>? = null,
+    private val resolve: ((String) -> java.io.File?)? = null
+) : ToolBackend {
     override fun specs(): List<ToolSpec> = inner.specs().filter { it.name in allowed }
-    override suspend fun execute(call: ToolCall): ToolResult =
-        if (call.name in allowed) inner.execute(call)
-        else ToolResult.Denied("This helper agent can only read and search. It cannot use ${call.name}.")
+
+    override suspend fun execute(call: ToolCall): ToolResult {
+        if (call.name !in allowed) return ToolResult.Denied("This helper agent can only use its own tools. It cannot use ${call.name}.")
+        if (writeScope != null && call.name in WRITE_TOOLS) {
+            val path = call.args.get("path")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+            val target = runCatching { resolve?.invoke(path) }.getOrNull()
+            if (target == null || writeScope.none { PathClaims.covers(it, target) }) {
+                return ToolResult.Denied("This worker may only write inside the files it was given. \"$path\" is outside them.")
+            }
+        }
+        return inner.execute(call)
+    }
+
+    companion object { val WRITE_TOOLS = setOf("write_file", "edit_file", "append_file", "make_directory") }
 }
 
 /** One kind of helper agent: what it is called, what it may touch, and how it is told to behave. */
@@ -26,7 +45,13 @@ data class AgentRole(
     val allowed: Set<String>,
     val system: String,
     val taskHelp: String,
-    val resultNote: String = ""
+    val resultNote: String = "",
+    /** The most model rounds this helper may use, so a confused model cannot spend for long. */
+    val maxRounds: Int = 14,
+    /** The most time this helper may take before it is told to stop and report what it has. */
+    val budgetMs: Long = 120_000L,
+    /** True for a helper that writes: it must be told which files it owns. */
+    val scoped: Boolean = false
 )
 
 object AgentRoles {
@@ -44,7 +69,8 @@ object AgentRoles {
         Risk.READ, READ_ONLY,
         "You are a read-only research helper agent. Investigate the task with the tools you have, then reply with a short factual report. " +
             "Never claim you changed anything. Reply in the language of the task.",
-        "What to find out, with all the context the helper needs and what the report must contain."
+        "What to find out, with all the context the helper needs and what the report must contain.",
+        maxRounds = 14, budgetMs = 120_000L
     )
 
     val REVIEW = AgentRole(
@@ -56,19 +82,23 @@ object AgentRoles {
         "You are a strict, independent reviewer. You did not write this work. Read the actual files, never trust claims about them. " +
             "Check them against the original request: missing pieces, bugs, broken links or imports, placeholder text, unfinished code. " +
             "Start your reply with PASS or FAIL. For FAIL, list each problem with the file, the line or snippet, and the fix. Do not praise. Do not change anything.",
-        "The original request, which files or folders were produced, and what must be true for the work to be correct."
+        "The original request, which files or folders were produced, and what must be true for the work to be correct.",
+        maxRounds = 16, budgetMs = 150_000L
     )
 
     val WORKER = AgentRole(
         "agent_worker",
         "Hand one well-defined, self-contained piece of work (for example: write these files, apply this change across several files) to a worker agent " +
             "that can read, create and edit files but cannot run programs or start other agents. Give it exact file paths and exact requirements. " +
+            "It may write ONLY inside the files or folders you list in files. Workers whose files do not overlap run at the same time, so split independent parts " +
+            "(for example the CSS file and the JavaScript file) across several agent_worker calls in the same turn. A quick automatic check runs on what it wrote. " +
             "Check its work afterwards with agent_review or by reading the files.",
         Risk.WRITE, READ_ONLY + WRITERS,
         "You are a focused worker agent. Do exactly the task given, nothing more. Read a file before you edit it, write complete files with no placeholders, " +
             "and read back what you wrote. Reply with a short list of the files you created or changed and anything you could not finish.",
         "The exact files to create or change and the exact requirements. The worker knows nothing you have not written here.",
-        "The worker has finished. Do not trust its report: read the files or use agent_review before telling the user it is done."
+        "The worker has finished. Do not trust its report: read the files or use agent_review before telling the user it is done.",
+        maxRounds = 40, budgetMs = 420_000L, scoped = true
     )
 
     val ALL = listOf(EXPLORE, REVIEW, WORKER)
@@ -80,26 +110,41 @@ object AgentRoles {
  */
 class SubAgentTool(
     private val role: AgentRole,
-    private val runner: suspend (prompt: String, onActivity: (String) -> Unit) -> String
+    private val runner: suspend (prompt: String, claims: List<String>, onActivity: (String) -> Unit) -> String
 ) : Tool {
 
     override val spec = ToolSpec(
         role.toolName, role.description,
-        listOf(ToolParam("task", required = true, description = role.taskHelp)),
+        buildList {
+            add(ToolParam("task", required = true, description = role.taskHelp))
+            if (role.scoped) add(ToolParam("files", "array", "Every file or folder this worker may write, as paths. It cannot write anywhere else.", required = true))
+        },
         role.risk, "agent"
     )
 
-    override val timeoutMs: Long? = 600_000L
+    override val timeoutMs: Long? = role.budgetMs + 90_000L
 
     override fun describe(args: JsonObject) = "Helper agent: " + (args.get("task")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty().take(80))
 
     override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {
         val task = args.get("task")?.takeIf { it.isJsonPrimitive }?.asString?.trim().orEmpty()
         if (task.isEmpty()) return ToolResult.Error("task is required.")
-        val prompt = "$task\n\nReply with a concise report (under 300 words): what you found or did, exact file paths or links, and anything you could not do. No guesses."
-        val report = runner(prompt) { ctx.progress(it) }.trim()
+        val claims = args.getAsJsonArray("files")?.mapNotNull { runCatching { it.asString.trim() }.getOrNull() }?.filter { it.isNotEmpty() }.orEmpty()
+        if (role.scoped && claims.isEmpty()) return ToolResult.Error("files is required: list every file or folder this worker may write.")
+        val prompt = buildString {
+            append(task)
+            if (claims.isNotEmpty()) append("\n\nYou may write ONLY these paths: ${claims.joinToString(", ")}. Anything else will be refused.")
+            append("\n\nReply with a concise report (under 300 words): what you found or did, exact file paths or links, and anything you could not do. No guesses.")
+        }
+        val report = runner(prompt, claims) { ctx.progress(it) }.trim()
         val body = if (report.isEmpty()) "The helper agent finished but returned no report." else report
-        return ToolResult.Ok(if (role.resultNote.isEmpty()) body else body + "\n\n" + role.resultNote)
+        val check = if (role.scoped) {
+            val files = claims.mapNotNull { runCatching { ctx.workspace.resolve(it) }.getOrNull() }
+            val problems = WorkChecks.verify(files) { runCatching { ctx.workspace.relative(it) }.getOrDefault(it.path) }
+            if (problems.isEmpty()) "AUTOMATIC CHECK: every claimed file exists, is not empty, and has no placeholder text."
+            else "AUTOMATIC CHECK FOUND PROBLEMS. Fix these now (fix them yourself or send the worker again):\n" + problems.take(12).joinToString("\n") { "- $it" }
+        } else ""
+        return ToolResult.Ok(listOf(body, check, role.resultNote).filter { it.isNotEmpty() }.joinToString("\n\n"))
     }
 
     companion object {

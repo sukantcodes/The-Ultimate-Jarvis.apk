@@ -159,10 +159,18 @@ abstract class ToolChatLoop @JvmOverloads constructor(
                 val job = kotlinx.coroutines.SupervisorJob(ctx[kotlinx.coroutines.Job])
                 prefetchJob = job
                 val scope = kotlinx.coroutines.CoroutineScope(ctx.minusKey(kotlinx.coroutines.Job) + kotlinx.coroutines.Dispatchers.IO + job)
+                // Workers that were each given their own files can write side by side; overlapping ones wait their turn.
+                val parallelWorkers = roundCalls.filter { it.name == "agent_worker" }.let { ws ->
+                    if (ws.size < 2) emptySet<String>() else com.jarvis.assistant.agent.PathClaims.parallelIds(
+                        ws.map { w ->
+                            w.id to (w.args.getAsJsonArray("files")?.mapNotNull { runCatching { it.asString }.getOrNull() }.orEmpty())
+                        }
+                    )
+                }
                 for (pc in roundCalls) {
                     // Once a strict time budget has run out, exploratory reads are skipped, so they must not be started early either.
                     val pastDeadline = deadlineMs?.let { System.currentTimeMillis() >= it } == true
-                    if (!pastDeadline && pc.name in PARALLEL_SAFE_TOOLS && pc.id.isNotBlank() && !prefetched.containsKey(pc.id)) {
+                    if (!pastDeadline && (pc.name in PARALLEL_SAFE_TOOLS || pc.id in parallelWorkers) && pc.id.isNotBlank() && !prefetched.containsKey(pc.id)) {
                         prefetched[pc.id] = scope.async { backend.execute(pc) }
                     }
                 }

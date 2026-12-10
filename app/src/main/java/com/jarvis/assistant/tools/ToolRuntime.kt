@@ -194,11 +194,18 @@ object ToolRuntime {
         com.jarvis.assistant.tools.tasks.TaskTools(tasks).runTools(taskRunner, tasks).forEach(registry::register)
         // Helper agents (Claude Code's Task agents): explorer and reviewer are read-only, the worker may write files. None can start another agent.
         for (role in com.jarvis.assistant.agent.AgentRoles.ALL) {
-            val roleBackend = com.jarvis.assistant.agent.RestrictedBackend(backend, role.allowed)
-            registry.register(com.jarvis.assistant.agent.SubAgentTool(role) { prompt, onActivity ->
+            registry.register(com.jarvis.assistant.agent.SubAgentTool(role) { prompt, claims, onActivity ->
+                val roleBackend = if (role.scoped) {
+                    com.jarvis.assistant.agent.RestrictedBackend(
+                        backend, role.allowed,
+                        writeScope = claims.mapNotNull { runCatching { workspace.resolve(it) }.getOrNull() },
+                        resolve = { p -> runCatching { workspace.resolve(p) }.getOrNull() }
+                    )
+                } else com.jarvis.assistant.agent.RestrictedBackend(backend, role.allowed)
                 com.jarvis.assistant.provider.TaskSegmentRunner(
                     ProviderRuntime.manager(app), transport, roleBackend, ProviderRuntime.keyRotation(app),
-                    { role.system }
+                    { role.system },
+                    maxRounds = role.maxRounds, budgetMs = role.budgetMs, helper = true
                 ).run(prompt, onActivity)
             })
         }

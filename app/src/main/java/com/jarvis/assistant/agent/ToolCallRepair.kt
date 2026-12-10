@@ -43,6 +43,7 @@ object ToolCallRepair {
         "target" to listOf("old_string", "old_text", "old", "find", "search_text", "original"),
         "replacement" to listOf("new_string", "new_text", "new", "replace", "replace_with"),
         "todos" to listOf("items", "tasks", "steps", "list", "todo_list"),
+        "files" to listOf("paths", "file_list", "file_paths", "targets", "owned_files", "write_paths"),
         "task" to listOf("prompt", "question", "instruction", "goal", "description")
     )
 
