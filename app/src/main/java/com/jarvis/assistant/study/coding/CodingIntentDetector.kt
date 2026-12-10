@@ -60,7 +60,7 @@ object CodingIntentDetector {
      * so everyday conversation is never turned into a lesson.
      */
     fun detect(text: String?, lenient: Boolean = false): Result {
-        val t = text.orEmpty().trim().lowercase(Locale.ROOT)
+        val t = MultilingualHints.normalize(text.orEmpty().trim().lowercase(Locale.ROOT))
         if (t.length < 3) return Result(Intent.CHAT, null, 0)
         if (TEXT_ONLY.containsMatchIn(t)) {
             return Result(Intent.GENERAL_EDUCATION, languageOf(t), 0)
