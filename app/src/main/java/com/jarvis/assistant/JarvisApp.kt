@@ -154,6 +154,7 @@ class JarvisApp : Application() {
             }
             override fun onActivityResumed(activity: android.app.Activity) {
                 currentResumedActivity = activity
+                com.jarvis.assistant.util.LandscapeSupport.install(activity)
                 com.jarvis.assistant.util.ThemeManager.applyTheme(activity)
                 com.jarvis.assistant.util.DisplayRefreshRateController.applyMaximumRefreshRate(activity)
                 com.jarvis.assistant.perf.JarvisPerformanceGovernor.attachWindow(activity)
