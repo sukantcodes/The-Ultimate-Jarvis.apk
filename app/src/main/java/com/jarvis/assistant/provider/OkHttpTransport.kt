@@ -15,6 +15,7 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okhttp3.ResponseBody
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
@@ -116,12 +117,15 @@ class OkHttpTransport(base: OkHttpClient = OkHttpClient()) : HttpTransport {
                             val ct = it.header("Content-Type").orEmpty().lowercase()
                             val headers = HashMap<String, String>()
                             for (name in it.headers.names()) headers[name.lowercase()] = it.header(name).orEmpty()
+                            // Never call body.bytes()/string() here: they allocate the WHOLE body before any cap is applied, so a
+                            // huge response (e.g. 175 MB) throws an uncatchable OutOfMemoryError. Read at most MAX_BODY bytes.
+                            val capped = readCapped(it.body, MAX_BODY)
                             if (ct.startsWith("image/") || ct.startsWith("application/octet-stream")) {
-                                val bytes = it.body?.bytes()?.let { b -> if (b.size > MAX_BODY) b.copyOf(MAX_BODY) else b }
-                                Result.success(HttpResponse(it.code, "", headers, bodyBytes = bytes))
+                                Result.success(
+                                    HttpResponse(it.code, "", headers, bodyBytes = if (capped.truncated) null else capped.bytes, truncated = capped.truncated)
+                                )
                             } else {
-                                val text = it.body?.string().orEmpty().take(MAX_BODY)
-                                Result.success(HttpResponse(it.code, text, headers))
+                                Result.success(HttpResponse(it.code, decode(capped.bytes, it.body), headers, truncated = capped.truncated))
                             }
                         }
                     } catch (e: IOException) {
@@ -139,7 +143,7 @@ class OkHttpTransport(base: OkHttpClient = OkHttpClient()) : HttpTransport {
             val response = try { call.execute() } catch (e: IOException) { throw map(e) }
             response.use { r ->
                 if (!r.isSuccessful) {
-                    val text = try { r.body?.string().orEmpty().take(MAX_BODY) } catch (_: IOException) { "" }
+                    val text = try { decode(readCapped(r.body, ERROR_BODY_MAX).bytes, r.body) } catch (_: IOException) { "" }
                     throw HttpStatusException(r.code, text, r.header("Retry-After"))
                 }
                 val source = r.body?.source() ?: return@use
@@ -192,7 +196,28 @@ class OkHttpTransport(base: OkHttpClient = OkHttpClient()) : HttpTransport {
         }
     }
 
+    private class Capped(val bytes: ByteArray, val truncated: Boolean)
+
+    /**
+     * Reads at most [max] bytes of [body] and stops. Memory use is bounded by [max] no matter how large the response
+     * is; anything beyond is abandoned (closing the response drops the connection instead of downloading it).
+     */
+    private fun readCapped(body: ResponseBody?, max: Int): Capped {
+        if (body == null) return Capped(ByteArray(0), false)
+        val source = body.source()
+        source.request(max.toLong() + 1L)                       // buffers at most max + 1 bytes
+        val available = source.buffer.size
+        val truncated = available > max
+        return Capped(source.readByteArray(minOf(available, max.toLong())), truncated)
+    }
+
+    private fun decode(bytes: ByteArray, body: ResponseBody?): String {
+        val charset = try { body?.contentType()?.charset(Charsets.UTF_8) } catch (_: Exception) { null } ?: Charsets.UTF_8
+        return String(bytes, charset)
+    }
+
     companion object {
         private const val MAX_BODY = 8 * 1024 * 1024
+        private const val ERROR_BODY_MAX = 256 * 1024          // an error message never needs more than this
     }
 }

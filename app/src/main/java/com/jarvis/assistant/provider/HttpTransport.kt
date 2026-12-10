@@ -57,7 +57,11 @@ class HttpRequestSpec(
     override fun toString(): String = "HttpRequestSpec($method ${ProviderUrl.redactQuery(url)})"
 }
 
-class HttpResponse(val code: Int, val body: String, val headers: Map<String, String> = emptyMap(), val bodyBytes: ByteArray? = null) {
+/**
+ * [truncated] is true when the server sent more than the transport's safety cap; [bodyBytes] is then null (a cut-off
+ * image/binary is worse than none) and [body] holds only the first part of a text answer.
+ */
+class HttpResponse(val code: Int, val body: String, val headers: Map<String, String> = emptyMap(), val bodyBytes: ByteArray? = null, val truncated: Boolean = false) {
     val isSuccessful: Boolean get() = code in 200..299
     override fun toString(): String = "HttpResponse($code)"
 }
