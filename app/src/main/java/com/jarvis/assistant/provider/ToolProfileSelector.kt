@@ -27,7 +27,9 @@ object ToolProfileSelector {
         "creation_skills",
         "lifetime_skills",
         "web",
-        "tasks"
+        "tasks",
+        // helper agents (agent_explore / agent_review / agent_worker) must always be offered, or the model says it has none
+        "agent"
     )
 
     fun select(
@@ -112,7 +114,8 @@ object ToolProfileSelector {
                 "list_files", "read_file", "write_file", "edit_file", "delete_path", "search_files",
                 "project_create", "project_check", "project_validate_browser", "preview_start",
                 "create_document", "read_document", "inspect_3d_model", "asset_search", "asset_import",
-                "creation_skill_select", "terminal_run", "web_search", "web_fetch", "open_url"
+                "creation_skill_select", "terminal_run", "web_search", "web_fetch", "open_url",
+                "todo_write", "agent_explore", "agent_review", "agent_worker"
             )
             selected.filter { it in priority }.toSet().ifEmpty { selected }
         } else {
