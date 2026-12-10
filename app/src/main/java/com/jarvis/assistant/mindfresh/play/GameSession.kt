@@ -20,9 +20,15 @@ data class SessionSnapshot(
 class GameSession<S, M>(
     val game: MindFreshGame<S, M>,
     val setup: GameSetup,
-    val context: MindFreshSessionContext = MindFreshSessionContext()
+    val context: MindFreshSessionContext = MindFreshSessionContext(),
+    /** Starts from a prepared position instead of a fresh game (coach drills); such sessions are never saved. */
+    initialState: S? = null
 ) {
-    var state: S = game.create(setup)
+    var state: S = initialState ?: game.create(setup)
+        private set
+    val isCustomStart: Boolean = initialState != null
+    /** Events produced by the most recent accepted move, in order. */
+    var lastEvents: List<MindFreshEvent> = emptyList()
         private set
     var paused: Boolean = false
         private set
@@ -71,14 +77,17 @@ class GameSession<S, M>(
         val label = game.label(before, move)
         lastAnalysis = analysis
         lastMoveLabel = label
-        context.record(MindFreshEvent.MovePlayed(game.id, playerId, player.displayName, label, analysis.moment))
+        val produced = ArrayList<MindFreshEvent>(2)
+        produced += MindFreshEvent.MovePlayed(game.id, playerId, player.displayName, label, analysis.moment)
         when (val st = game.engine.status(after)) {
-            is GameStatus.Won -> context.record(MindFreshEvent.GameWon(game.id, st.playerId, players.first { it.id == st.playerId }.displayName))
-            GameStatus.Draw -> context.record(MindFreshEvent.GameDrawn(game.id))
+            is GameStatus.Won -> produced += MindFreshEvent.GameWon(game.id, st.playerId, players.first { it.id == st.playerId }.displayName)
+            GameStatus.Draw -> produced += MindFreshEvent.GameDrawn(game.id)
             GameStatus.InProgress -> game.engine.currentPlayerId(after)?.let { next ->
-                if (next != playerId) context.record(MindFreshEvent.TurnChanged(game.id, next, players.first { it.id == next }.displayName))
+                if (next != playerId) produced += MindFreshEvent.TurnChanged(game.id, next, players.first { it.id == next }.displayName)
             }
         }
+        produced.forEach { context.record(it) }
+        lastEvents = produced
     }
 
     /** JARVIS plays one move with the local engine AI. Returns null when it is not JARVIS's turn. */
@@ -87,6 +96,22 @@ class GameSession<S, M>(
         val id = game.engine.currentPlayerId(state) ?: return null
         val move = game.ai.chooseMove(state, id, setup.difficulty, seedFor()) ?: return null
         return submit(id, move)
+    }
+
+    /** A JARVIS move chosen but not yet played, so the search can run off the main thread. */
+    data class PlannedMove<M>(val playerId: String, val move: M, val atMoveCount: Int)
+
+    fun planJarvisMove(): PlannedMove<M>? {
+        if (!isJarvisTurn()) return null
+        val id = game.engine.currentPlayerId(state) ?: return null
+        val move = game.ai.chooseMove(state, id, setup.difficulty, seedFor()) ?: return null
+        return PlannedMove(id, move, log.size)
+    }
+
+    /** Plays a planned move only if nothing changed meanwhile (pause, exit, another move); otherwise returns null. */
+    fun applyPlanned(plan: PlannedMove<M>): GameMoveResult<S>? {
+        if (log.size != plan.atMoveCount || !isJarvisTurn() || game.engine.currentPlayerId(state) != plan.playerId) return null
+        return submit(plan.playerId, plan.move)
     }
 
     /** Best move for whoever is to play, at full strength, with the reason. Never changes the game. */

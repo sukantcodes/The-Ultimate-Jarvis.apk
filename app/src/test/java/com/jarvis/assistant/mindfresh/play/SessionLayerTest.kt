@@ -113,6 +113,27 @@ class GameSessionTest {
         assertEquals(ExplainKind.WINS, s.lastAnalysis!!.explanation.kind)
     }
 
+    @Test fun plannedJarvisMoveIsAppliedOnlyIfNothingChanged() {
+        val s = MindFreshGames.start(setup("connect_four")) as GameSession<ConnectFourState, ConnectFourMove>
+        assertNull(s.planJarvisMove())
+        s.submit("human", ConnectFourMove(3))
+        val plan = s.planJarvisMove()!!
+        s.pause()
+        assertNull(s.applyPlanned(plan))
+        s.resume()
+        assertTrue(s.applyPlanned(plan)!!.accepted)
+        assertNull(s.applyPlanned(plan)) // stale: the move count changed
+    }
+
+    @Test fun customStartSessionsUseThePreparedPositionAndExposeEvents() {
+        val prepared = ChessEngine.fromFen(listOf(me, ai), "6k1/5ppp/8/8/8/8/8/R3K3 w - - 0 1")
+        val s = GameSession(ChessGame, setup("chess"), initialState = prepared)
+        assertTrue(s.isCustomStart)
+        s.submit("human", ChessMove(ChessEngine.squareOf("a1"), ChessEngine.squareOf("a8")))
+        assertTrue(s.lastEvents.any { it is MindFreshEvent.GameWon })
+        assertTrue(s.isFinished)
+    }
+
     @Test fun hintIsLegalAndDoesNotChangeTheGame() {
         val s = MindFreshGames.start(setup("chess")) as GameSession<ChessState, ChessMove>
         val before = s.state
@@ -259,6 +280,9 @@ class SmartPlayTest {
         assertEquals(SmartPlayIntent.Exit, sp.interpret("quit the game", en))
         assertEquals(SmartPlayIntent.OpenLauncher, sp.interpret("open games", en))
         assertEquals(SmartPlayIntent.None, sp.interpret("how do I exit vim", en))
+        assertEquals(SmartPlayIntent.None, sp.interpret("how do I play chess", en))
+        assertEquals(SmartPlayIntent.None, sp.interpret("what are the rules of ludo", en))
+        assertEquals(SmartPlayIntent.Start("chess"), sp.interpret("let's play chess", en))
     }
 
     @Test fun recentGamesAreNotOfferedAgainImmediately() {
@@ -362,5 +386,36 @@ class CoachTest {
         assertEquals(2, sols.size) // both rooks are available for the white king
         val promote = coach.drills.first { it.id == "chess_promote" }
         assertEquals(4, coach.solutions(promote).size)
+    }
+}
+
+class DrillRunTest {
+    @org.junit.Test fun everyCoachableGameServesADrillThatItsOwnDemonstrationSolves() {
+        for (game in MindFreshGames.all.filter { it.coachable }) {
+            val run = CoachDrillRuns.next(game.id, emptySet(), MindFreshLanguage.ENGLISH)
+            org.junit.Assert.assertNotNull("${game.id} should have a drill", run)
+            run!!
+            val demo = run.demonstrate()
+            org.junit.Assert.assertNotNull("${game.id} drill ${run.drillId} should be demonstrable", demo)
+            val feedback = run.judge(demo!!.move)
+            org.junit.Assert.assertEquals("${game.id}: ${feedback.message}", Verdict.SOLVED, feedback.verdict)
+            org.junit.Assert.assertTrue(run.play(demo.move))
+        }
+    }
+
+    @org.junit.Test fun completedDrillsAreSkippedAndSnakeHasNone() {
+        val first = CoachDrillRuns.next("tic_tac_toe", emptySet(), MindFreshLanguage.HINGLISH)!!
+        val second = CoachDrillRuns.next("tic_tac_toe", setOf(first.drillId), MindFreshLanguage.HINGLISH)!!
+        org.junit.Assert.assertNotEquals(first.drillId, second.drillId)
+        org.junit.Assert.assertNull(CoachDrillRuns.next("tic_tac_toe", setOf(first.drillId, second.drillId), MindFreshLanguage.ENGLISH))
+        org.junit.Assert.assertNull(CoachDrillRuns.next("snake", emptySet(), MindFreshLanguage.ENGLISH))
+    }
+
+    @org.junit.Test fun aWrongMoveIsExplainedAndNotPlayed() {
+        val run = CoachDrillRuns.next("tic_tac_toe", emptySet(), MindFreshLanguage.ENGLISH)!!
+        val wrong = run.session.legalMoves().first { m -> run.judge(m).verdict != Verdict.SOLVED }
+        val fb = run.judge(wrong)
+        org.junit.Assert.assertTrue(fb.message.isNotBlank())
+        org.junit.Assert.assertEquals(0, run.session.moveCount)
     }
 }

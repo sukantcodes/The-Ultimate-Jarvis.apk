@@ -70,7 +70,8 @@ class SmartPlay(
         if (hasAny(text, RESUME_WORDS) && looksLikeGameCommand(text)) return SmartPlayIntent.Resume
 
         val named = gameNamed(text)
-        if (named != null && (hasAny(text, PLAY_WORDS) || text.length <= 14)) return SmartPlayIntent.Start(named)
+        val asksQuestion = QUESTION_STARTS.any { text.startsWith(it) } && !hasAny(text, INVITE_WORDS)
+        if (named != null && !asksQuestion && (hasAny(text, PLAY_WORDS) || text.length <= 14)) return SmartPlayIntent.Start(named)
         if (hasAny(text, LAUNCHER_WORDS)) return SmartPlayIntent.OpenLauncher
 
         if (isBored(text) && text.length <= 90 && messageNumber >= quietUntil &&
@@ -121,6 +122,8 @@ class SmartPlay(
             "ludo" to listOf("ludo", "लूडो"),
             "snake" to listOf("snake game", "play snake", "saanp", "सांप", "साँप")
         )
+        val QUESTION_STARTS = listOf("how", "what", "why", "who", "when", "where", "which", "can you explain", "explain", "rules of", "tell me about", "kaise", "kya", "kyun", "क्या", "कैसे")
+        val INVITE_WORDS = listOf("let's", "lets", "chalo", "start", "shuru", "शुरू", "चलो")
         val PLAY_WORDS = listOf("play", "start", "let's", "lets", "chalo", "khel", "खेल", "शुरू", "shuru", "open", "launch", "game")
         val LAUNCHER_WORDS = listOf("mindfresh", "mind fresh", "open games", "show games", "list games", "game menu", "games kholo", "खेल दिखाओ")
         val PAUSE_WORDS = listOf("pause", "hold the game", "ruko", "ruk jao", "रुको")
