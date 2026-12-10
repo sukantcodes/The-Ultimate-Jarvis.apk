@@ -16,7 +16,8 @@ sealed interface MindFreshEvent {
         override val gameId: String,
         val playerId: String,
         val playerName: String,
-        val moveLabel: String
+        val moveLabel: String,
+        val moment: Moment = Moment.NORMAL
     ) : MindFreshEvent
 
     data class GameWon(
