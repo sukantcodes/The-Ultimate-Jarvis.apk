@@ -3887,6 +3887,7 @@ class JarvisConversationService : Service() {
 
         val app = application as? JarvisApp ?: return
         if (tryUdnVoice(cleanSpeech)) return
+        if (tryMindFreshVoice(cleanSpeech)) return
 
         val isAwaitingConfirm = app.whatsAppAssistant.hasPendingDraft() || pendingGenericCommand != null
         val isAwaitingDisambig = app.whatsAppAssistant.isAwaitingDisambiguation()
@@ -3955,6 +3956,26 @@ class JarvisConversationService : Service() {
             announce(reply)
             speakAnnouncement(reply)
         }
+        return true
+    }
+
+    /** Games by voice: MindFresh answers on-device and returns false for anything that is not about games. */
+    private fun tryMindFreshVoice(text: String): Boolean {
+        val reply = try {
+            com.jarvis.assistant.mindfresh.play.ui.MindFreshChatBridge.handle(applicationContext, text)
+        } catch (e: Exception) {
+            Log.e("JarvisService", "MindFresh voice command failed: ${e.javaClass.simpleName}")
+            null
+        } ?: return false
+        automationHandledTurn = true
+        hasExecutedCommandInCurrentTurn = true
+        lastHandledCommandText = text
+        lastCommandExecutionTime = System.currentTimeMillis()
+        lastRealInteractionTime = lastCommandExecutionTime
+        suppressAudioUntilTurnComplete = true
+        audioPlayer?.flush()
+        announce(reply)
+        speakAnnouncement(reply)
         return true
     }
 
@@ -5314,6 +5335,7 @@ class JarvisConversationService : Service() {
         }
 
         if (tryUdnVoice(text)) return true
+        if (tryMindFreshVoice(text)) return true
 
         val parsed = com.jarvis.assistant.automation.command.CommandParser.parse(
             input = text,

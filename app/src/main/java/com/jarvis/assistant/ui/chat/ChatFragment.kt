@@ -1366,6 +1366,15 @@ class ChatFragment : Fragment() {
                 try { com.jarvis.assistant.tools.ToolRuntime.get(appCtx).tunnels?.prepareLikely() } catch (_: Throwable) { }
             }
         }
+        if (text.isNotBlank()) {
+            // MindFresh decides on-device whether this is about games; anything else falls through untouched.
+            val gameReply = com.jarvis.assistant.mindfresh.play.ui.MindFreshChatBridge.handle(requireContext(), text)
+            if (gameReply != null) {
+                binding.etMessageInput.text?.clear()
+                JarvisApp.instance.chatRepository.addCompletedTurn(text, gameReply)
+                return
+            }
+        }
         if (text.isNotBlank() && com.jarvis.assistant.udn.UdnVoiceRouter.matches(requireContext().applicationContext, text)) {
             binding.etMessageInput.text?.clear()
             val appCtx = requireContext().applicationContext

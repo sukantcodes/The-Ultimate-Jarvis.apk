@@ -94,6 +94,7 @@
         android:networkSecurityConfig="@xml/network_security_config">
 
         <activity android:name=".mindfresh.ui.MindFreshActivity" android:exported="false" />
+        <activity android:name=".mindfresh.play.ui.MindFreshPlayActivity" android:exported="false" android:launchMode="singleTop" />
         <activity android:name=".ui.debug.ActionRouterActivity" android:exported="false" />
         <activity android:name=".gallery.GalleryActivity" android:exported="false" />
         <activity android:name=".ui.chat.DocumentSourcePickerActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" android:launchMode="singleTop" />

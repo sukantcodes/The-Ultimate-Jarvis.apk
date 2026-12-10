@@ -229,7 +229,7 @@ class HomeFragment : Fragment() {
         }
 
         binding.btnHomeMindFresh.setOnClickListener {
-            startActivity(Intent(requireContext(), com.jarvis.assistant.mindfresh.ui.MindFreshActivity::class.java))
+            startActivity(com.jarvis.assistant.mindfresh.play.ui.MindFreshPlayActivity.intentForLauncher(requireContext()))
         }
 
         binding.btnHomeKyraa.setOnClickListener {
