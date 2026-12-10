@@ -1,0 +1,6 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { sha256 } from "@/lib/security";
+const query = z.object({ ticket: z.string().regex(/^JAR-\d+$/), token: z.string().min(32).max(128) });
+export async function GET(request: Request) { const admin = createSupabaseAdminClient(); if (!admin) return NextResponse.json({ error: "unavailable" }, { status: 503 }); const url = new URL(request.url); const parsed = query.safeParse({ ticket: url.searchParams.get("ticket"), token: url.searchParams.get("token") }); if (!parsed.success) return NextResponse.json({ error: "invalid_request" }, { status: 400 }); const number = Number(parsed.data.ticket.replace("JAR-","")); const { data } = await admin.from("website_support_requests").select("ticket_number,status,category,subject,created_at,updated_at").eq("ticket_number", number).eq("tracking_token_hash", sha256(parsed.data.token)).maybeSingle(); if (!data) return NextResponse.json({ error: "not_found" }, { status: 404 }); return NextResponse.json({ ticket: `JAR-${data.ticket_number}`, status: data.status, category: data.category, subject: data.subject, createdAt: data.created_at, updatedAt: data.updated_at }); }
