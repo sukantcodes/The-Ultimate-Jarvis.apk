@@ -43,6 +43,16 @@ object ExplanationLanguage {
         return ENGLISH
     }
 
+    /**
+     * The language to force for one lesson, or null to keep the Study Board setting. Only applies while the setting is Auto: a Hindi,
+     * Hinglish or other non-English request is then taught in that language even if the model would have guessed English.
+     */
+    fun forLesson(preferred: String, text: String): String? {
+        if (preferred.isNotBlank() && !preferred.equals("auto", ignoreCase = true)) return null
+        val d = detect(text, "Auto")
+        return if (isEnglish(d)) null else d
+    }
+
     fun isEnglish(language: String): Boolean = language.equals(ENGLISH, ignoreCase = true)
 
     fun canonical(name: String): String =

@@ -108,18 +108,6 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     val ui = MutableStateFlow(Ui())
-
-    /** The active Live Coding session, if a coding request opened the interactive coding board. Survives rotation with the ViewModel. */
-    val liveCoding = MutableStateFlow<com.jarvis.assistant.study.coding.LiveCodingSession?>(null)
-    @Volatile var liveCodingFromChat: Boolean = false
-    fun closeLiveCoding() { liveCoding.value = null }
-
-    /** Reopens the most recent unfinished coding session (from memory or disk). Returns false when there is none. */
-    fun resumeLiveCoding(): Boolean {
-        val s = com.jarvis.assistant.study.coding.LiveCodingSessionDisk.latestOpen(getApplication()) ?: return false
-        liveCoding.value = s
-        return true
-    }
     val blocks = MutableStateFlow<List<BoardBlock>>(emptyList())
     /** Bumped whenever playback or the session changes, so the screen refreshes its controls. */
     val version = MutableStateFlow(0)
@@ -158,6 +146,17 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
     private var fromSavedSession = false
     private var userPinnedNewMode = false
     private var quizJob: Job? = null
+
+    /** Language forced for this lesson when the Study Board language is Auto and the student wrote Hindi, Hinglish or another language. */
+    private var lessonLanguage: String? = null
+    private var lessonIsCoding = false
+
+    private fun profileFor(text: String): StudyProfile {
+        val base = prefs.profile()
+        val forced = com.jarvis.assistant.study.coding.ExplanationLanguage.forLesson(base.language, text)
+            ?: lessonLanguage?.takeIf { base.language.equals("auto", true) }
+        return if (forced != null) base.copy(language = forced) else base
+    }
     private var awaitingQuizRevealAfterLesson = false
     private var pendingFollowUpDoubt: Pair<String, Int?>? = null
     private var currentBoardFullscreen = false
@@ -390,18 +389,6 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
     fun submit(text: String, explicitMode: String = "auto", explicitStepNumber: Int? = null) {
         val t = text.trim()
         if (t.isEmpty()) return
-        if (RESUME_CODING.containsMatchIn(t) && resumeLiveCoding()) return
-        if (explicitMode != "doubt" && explicitStepNumber == null &&
-            !(quizState.value.visible && quizState.value.currentQuestion != null)
-        ) {
-            val coding = com.jarvis.assistant.study.coding.LiveCodingRouter.route(t, lenient = true)
-            if (coding.activate && coding.session != null) {
-                stopSpeech()
-                if (playback.state == StudyPlayback.State.PLAYING) playback.pause()
-                liveCoding.value = coding.session
-                return
-            }
-        }
         val hasRealLesson = lesson?.steps?.isNotEmpty() == true
         val modeArg = when {
             explicitStepNumber != null && explicitMode == "auto" -> "doubt"
@@ -501,7 +488,11 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
         sessionId = UUID.randomUUID().toString(); createdAt = System.currentTimeMillis(); savedFlag = false
         lastQuestion = question; lastWasDoubt = false; lastAttachments = attachments; fromSavedSession = false
         StudyBoardController.recordEvent("Started lesson: ${question.take(70)}")
-        val profile = prefs.profile()
+        lessonLanguage = com.jarvis.assistant.study.coding.ExplanationLanguage.forLesson(prefs.language, question)
+        val codingLesson = com.jarvis.assistant.study.coding.CodingIntentDetector.detect(question, lenient = true).intent ==
+            com.jarvis.assistant.study.coding.CodingIntentDetector.Intent.LIVE_CODING
+        lessonIsCoding = codingLesson
+        val profile = profileFor(question)
         val asm = StudyAssembler(question, if (profile.level.equals("auto", true)) "" else profile.level)
         assembler = asm
         playback.setGenerationOpen(true)
@@ -517,6 +508,7 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
             val hasCanonicalDiagram = wantsDiagram && StudyDiagramAtlas.match(question) != null
             val thinking = when {
                 wantsDiagram && !hasCanonicalDiagram -> Thinking.DEFAULT
+                codingLesson -> Thinking.LOW
                 profile.depth == StudyProfile.Depth.ADVANCED -> Thinking.LOW
                 else -> Thinking.MINIMAL
             }
@@ -527,7 +519,7 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
             val staged = ArrayList<StagedBlock>()
             val ok = consume(
                 StudyAiEngine.Request(
-                    StudyPrompt.lessonSystem(profile),
+                    StudyPrompt.lessonSystem(profile, coding = codingLesson),
                     StudyPrompt.lessonUser(question, memCtx, hasCanonicalDiagram = hasCanonicalDiagram),
                     attachments,
                     thinking = thinking
@@ -549,7 +541,7 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
         val l = lesson ?: return
         awaitingQuizRevealAfterLesson = false
         stopSpeech()
-        val profile = prefs.profile()
+        val profile = profileFor(text)
         val selectedStep = forcedRelatedStep
             ?: selectedBlock.value.takeIf { it >= 0 }?.let { blocks.value.getOrNull(it)?.stepIndex }
         val ref = StudyDoubts.resolveStep(text, selectedStep, l.steps.size) ?: forcedRelatedStep
@@ -799,7 +791,9 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun generatePracticeQuiz(lesson: StudyLesson, autoRevealNow: Boolean) {
         quizJob?.cancel()
-        val profile = prefs.profile()
+        val profile = profileFor("")
+        val codingQuiz = lessonIsCoding || lesson.steps.any { it.kind == StepKind.CODE }
+        val avoidQuestions = prefs.recentQuizQuestions()
         quizJob = viewModelScope.launch(Dispatchers.IO) {
             withContext(Dispatchers.Main) {
                 if (autoRevealNow) {
@@ -809,7 +803,7 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
             }
             val parsed = try {
                 val sb = StringBuilder()
-                val (sys, usr) = StudyQuiz.generateSystemPrompt(profile) to StudyQuiz.generateUserPrompt(lesson)
+                val (sys, usr) = StudyQuiz.generateSystemPrompt(profile, codingQuiz, avoidQuestions) to StudyQuiz.generateUserPrompt(lesson)
                 StudyAiEngine.stream(
                     getApplication(),
                     StudyAiEngine.Request(sys, usr, thinking = Thinking.LOW)
@@ -827,6 +821,7 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
                     publishControllerSnapshot()
                     return@withContext
                 }
+                prefs.rememberQuizQuestions(parsed.map { it.question })
                 val showNow = autoRevealNow || (!isNarrating.value && !continuousActive && awaitingQuizRevealAfterLesson)
                 quizState.value = QuizState(
                     phase = QuizPhase.READY,
@@ -897,9 +892,9 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
         val curLesson = lesson ?: return
         quizState.value = state.copy(phase = QuizPhase.CHECKING, lastUserAnswer = ans)
         publishControllerSnapshot()
-        val profile = prefs.profile()
+        val profile = profileFor("")
         viewModelScope.launch(Dispatchers.IO) {
-            val eval = try {
+            val eval = StudyQuiz.evaluateCode(q, ans) ?: try {
                 val sb = StringBuilder()
                 StudyAiEngine.stream(
                     getApplication(),
@@ -1274,6 +1269,7 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
     private fun effectiveVoiceLanguage(): String =
         prefs.voiceLanguage.takeUnless { it.equals("auto", true) }
             ?.takeIf { it.isNotBlank() }
+            ?: lessonLanguage?.takeIf { prefs.language.equals("auto", true) }
             ?: prefs.language.takeIf { it.isNotBlank() }
             ?: "Auto"
 
@@ -1696,5 +1692,3 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
 private object StudyMathLike {
     fun isMath(s: String) = com.jarvis.assistant.study.StudyMath.looksLikeMath(s)
 }
-
-private val RESUME_CODING = Regex("""\b(resume|reopen|continue|open)\b.{0,25}\b(coding|code)\b.{0,15}\b(lesson|session|challenge)\b""", RegexOption.IGNORE_CASE)

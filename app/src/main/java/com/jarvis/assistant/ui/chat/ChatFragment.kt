@@ -1413,33 +1413,27 @@ class ChatFragment : Fragment() {
                 return
             }
         }
-        if (selectedDocument == null && text.isNotBlank() && tryLiveCoding(text)) return
+        if (selectedDocument == null && text.isNotBlank() && openCodingOnStudyBoard(text)) return
         sendViaProvider(text)
     }
 
     /**
-     * Coding requests open the interactive Live Coding Study Board. The original request stays in the chat history, and
-     * explicitly asking for a text-only answer (or any non-coding request) keeps the normal Chatbox behaviour.
+     * A coding request is taught on the Study Board whiteboard: code is written step by step, explained aloud in the student's
+     * language, then followed by lesson-specific questions. The original request stays in the chat history. Asking for a
+     * text-only answer (or any non-coding request) keeps the normal Chatbox behaviour.
      */
-    private fun tryLiveCoding(text: String): Boolean {
-        val resume = RESUME_CODING_ASK.containsMatchIn(text)
-        val decision = if (resume) null else com.jarvis.assistant.study.coding.LiveCodingRouter.route(text)
-        if (!resume && decision?.activate != true) return false
+    private fun openCodingOnStudyBoard(text: String): Boolean {
+        if (!com.jarvis.assistant.study.coding.CodingIntentDetector.isLiveCoding(text)) return false
         binding.etMessageInput.text?.clear()
-        val ctx = requireContext()
-        val reply = if (resume) "Reopening your coding session on the Study Board."
-        else "Opening the Live Coding Study Board: ${decision?.concept} in ${decision?.language}. Say \"text only\" in a request if you would rather get a written answer."
+        val reply = "Opening the Study Board to teach this step by step. Say \"text only\" in a request if you would rather get a written answer."
         viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
             JarvisApp.instance.chatRepository.addCompletedTurn(text, reply)
         }
-        val intent = android.content.Intent(ctx, com.jarvis.assistant.ui.studyboard.StudyBoardActivity::class.java)
-        if (resume) intent.putExtra(com.jarvis.assistant.ui.studyboard.StudyBoardActivity.EXTRA_RESUME_CODING, true)
-        else {
-            intent.putExtra(com.jarvis.assistant.ui.studyboard.StudyBoardActivity.EXTRA_QUESTION, text)
-            intent.putExtra(com.jarvis.assistant.ui.studyboard.StudyBoardActivity.EXTRA_MODE, "new")
-        }
-        intent.putExtra(com.jarvis.assistant.ui.studyboard.StudyBoardActivity.EXTRA_FROM_CHAT, true)
-        startActivity(intent)
+        startActivity(
+            android.content.Intent(requireContext(), com.jarvis.assistant.ui.studyboard.StudyBoardActivity::class.java)
+                .putExtra(com.jarvis.assistant.ui.studyboard.StudyBoardActivity.EXTRA_QUESTION, text)
+                .putExtra(com.jarvis.assistant.ui.studyboard.StudyBoardActivity.EXTRA_MODE, "new")
+        )
         return true
     }
 
@@ -1658,7 +1652,6 @@ class ChatFragment : Fragment() {
     }
 
     private val MAX_AUTO_RESUMES = 40
-    private val RESUME_CODING_ASK = Regex("""\b(resume|reopen|continue|open)\b.{0,25}\b(coding|code)\b.{0,15}\b(lesson|session|challenge)\b""", RegexOption.IGNORE_CASE)
     private val PUBLIC_LINK_ASK = Regex("(?i)(\\b(public|shareable|sharable)\\b.{0,40}\\b(link|url)\\b)|(\\b(port.?forward|tunnel|expose)\\b)|(\\b(link|url)\\b.{0,30}\\b(share|anyone|public)\\b)")
     private var wakePausedForMic = false
     private var lastPartialText = ""

@@ -120,6 +120,15 @@ class StudyPrefs(context: Context) {
         get() = p.getBoolean("overview_tip_shown", false)
         set(v) { p.edit().putBoolean("overview_tip_shown", v).apply() }
 
+    /** Recently asked checkup questions, so new quizzes never repeat them. */
+    fun recentQuizQuestions(): List<String> =
+        (p.getString("recent_quiz_questions", "") ?: "").split('\u001F').filter { it.isNotBlank() }
+
+    fun rememberQuizQuestions(questions: List<String>) {
+        val all = (recentQuizQuestions() + questions.map { it.replace('\u001F', ' ').take(160) }).takeLast(40)
+        p.edit().putString("recent_quiz_questions", all.joinToString("\u001F")).apply()
+    }
+
     fun profile(): StudyProfile = StudyProfile(
         level = level, language = language, depth = depth,
         userAge = runCatching { JarvisApp.instance.preferences.userAge }.getOrDefault("")

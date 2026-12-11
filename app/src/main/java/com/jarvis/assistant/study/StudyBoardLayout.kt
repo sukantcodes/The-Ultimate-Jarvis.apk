@@ -72,11 +72,37 @@ object StudyBoardLayout {
     private data class MeasuredLine(val items: List<RichToken>, val asc: Float, val desc: Float)
 
     private val CODE_KEYWORDS = setOf(
-        "def", "class", "return", "if", "elif", "else", "for", "while", "in", "import", "from", "as",
-        "fun", "val", "var", "when", "try", "catch", "finally", "public", "private", "static", "void",
-        "int", "float", "double", "boolean", "string", "char", "const", "let", "function", "async", "await",
-        "true", "false", "null", "None", "True", "False", "print", "println", "switch", "case", "break", "continue"
+        "def", "class", "return", "if", "elif", "else", "for", "while", "in", "import", "from", "as", "pass", "lambda", "with",
+        "not", "and", "or", "is", "try", "except", "finally", "raise", "del", "global", "nonlocal", "yield", "assert",
+        "fun", "val", "var", "when", "catch", "public", "private", "protected", "static", "final", "void", "override", "object",
+        "int", "long", "float", "double", "boolean", "bool", "string", "char", "const", "let", "function", "async", "await",
+        "true", "false", "null", "nullptr", "None", "True", "False", "switch", "case", "break", "continue", "do", "default",
+        "new", "this", "extends", "implements", "interface", "enum", "struct", "using", "namespace", "include", "package",
+        "throw", "throws", "typeof", "instanceof", "export", "unsigned", "auto"
     )
+
+    private val CODE_BUILTINS = setOf(
+        "print", "println", "printf", "cout", "cin", "len", "range", "input", "int", "str", "float", "list", "dict", "set", "tuple",
+        "sum", "min", "max", "abs", "sorted", "enumerate", "zip", "map", "filter", "open", "type", "isinstance", "console", "log",
+        "System", "Math", "String", "Integer", "Array", "Object", "scanf", "main", "self", "readLine", "listOf", "mutableListOf"
+    )
+
+    private val CODE_DEFINERS = setOf("def", "class", "fun", "function", "struct", "interface", "enum", "object")
+
+    private fun codeFileName(lang: String): String = when (lang) {
+        "python", "py" -> "main.py"
+        "java" -> "Main.java"
+        "javascript", "js" -> "script.js"
+        "typescript", "ts" -> "main.ts"
+        "kotlin", "kt" -> "Main.kt"
+        "c++", "cpp" -> "main.cpp"
+        "c" -> "main.c"
+        "html" -> "index.html"
+        "css" -> "style.css"
+        "sql" -> "query.sql"
+        "" -> "code"
+        else -> lang
+    }
 
     private val STEP_PALETTE = listOf(Ink.ACCENT, Ink.TEAL, Ink.VIOLET, Ink.RESULT)
 
@@ -232,23 +258,47 @@ object StudyBoardLayout {
         if (step.content.isNotEmpty()) {
             when {
                 step.kind == StepKind.CODE -> {
-                    val cs = size * 0.60f
+                    val cs = size * 0.62f
                     val pad = 14f
-                    val rawLines = step.content.split('\n')
-                    val wrappedLines = rawLines.flatMap { wrap(it, cs, Face.CODE, maxW - pad * 2f, m).ifEmpty { listOf("") } }
+                    val lang = step.language.trim().lowercase()
+                    val rawLines = step.content.trimEnd('\n').split('\n')
+                    val digits = rawLines.size.toString().length.coerceAtLeast(2)
+                    val charW = m.width("M", cs, Face.CODE).coerceAtLeast(1f)
+                    val gutterW = charW * digits + 14f
+                    val codeX = x0 + pad + gutterW
+                    val codeW = (maxW - pad * 2f - gutterW).coerceAtLeast(charW * 12f)
+                    val maxChars = Math.floor((codeW / charW).toDouble()).toInt().coerceAtLeast(10)
+                    val rows = ArrayList<Pair<Int?, String>>()
+                    rawLines.forEachIndexed { idx, raw ->
+                        wrapCode(raw.replace("\t", "    "), maxChars).forEachIndexed { k, part -> rows.add((if (k == 0) idx + 1 else null) to part) }
+                    }
+                    val lineH = cs * 1.48f
+                    val barH = cs * 2.0f
                     val boxTop = y
-                    val lineH = cs * 1.38f
-                    val boxH = wrappedLines.size * lineH + pad * 1.6f
+                    val boxH = barH + rows.size * lineH + pad * 1.1f
                     ops.add(
                         DrawOp.Rect(
                             x0, boxTop, maxW, boxH,
                             stroke = 1.6f, ink = Ink.TEAL, fill = true,
-                            rx = 14f, ry = 14f, fillInk = Ink.TEAL, shade = FillShade.LINEAR, fillAlpha = 0.08f
+                            rx = 14f, ry = 14f, fillInk = Ink.TEAL, shade = FillShade.LINEAR, fillAlpha = 0.10f
                         )
                     )
-                    var ly = boxTop + pad * 0.85f
-                    for (line in wrappedLines) {
-                        drawHighlightedCodeLine(line, x0 + pad, ly + cs, cs, m, ops)
+                    ops.add(
+                        DrawOp.Rect(
+                            x0, boxTop, maxW, barH,
+                            stroke = 0.8f, ink = Ink.TEAL, fill = true,
+                            rx = 14f, ry = 14f, fillInk = Ink.TEAL, shade = FillShade.FLAT, fillAlpha = 0.20f
+                        )
+                    )
+                    ops.add(DrawOp.Glyphs(codeFileName(lang), x0 + pad, boxTop + barH * 0.68f, cs * 0.86f, Face.BODY_BOLD, Ink.NOTE))
+                    var ly = boxTop + barH + pad * 0.55f
+                    for ((num, text) in rows) {
+                        val base = ly + cs
+                        if (num != null) {
+                            val label = num.toString()
+                            ops.add(DrawOp.Glyphs(label, x0 + pad + (digits - label.length) * charW, base, cs * 0.9f, Face.CODE, Ink.FAINT))
+                        }
+                        drawHighlightedCodeLine(text, codeX, base, cs, m, ops, lang)
                         ly += lineH
                     }
                     y = boxTop + boxH + 4f
@@ -600,26 +650,76 @@ object StudyBoardLayout {
         return lines
     }
 
-    private fun drawHighlightedCodeLine(line: String, startX: Float, baseY: Float, size: Float, m: TextMetrics, out: MutableList<DrawOp>) {
+    /** Wraps one code line at [maxChars] columns, keeping its indentation and indenting continuation lines. */
+    private fun wrapCode(line: String, maxChars: Int): List<String> {
+        if (line.length <= maxChars) return listOf(line)
+        val indent = line.takeWhile { it == ' ' }.length
+        val contIndent = (indent + 4).coerceAtMost(maxChars / 2)
+        val out = ArrayList<String>()
+        var rest = line
+        while (rest.length > maxChars) {
+            val lead = rest.takeWhile { it == ' ' }.length
+            var cut = rest.lastIndexOf(' ', maxChars - 1)
+            if (cut <= lead + 1 || cut <= contIndent + 1) cut = maxChars
+            out.add(rest.substring(0, cut).trimEnd())
+            rest = " ".repeat(contIndent) + rest.substring(cut).trimStart()
+        }
+        out.add(rest)
+        return out
+    }
+
+    /** Draws one code line with editor-style colours: keywords, definitions, calls, builtins, strings, numbers, decorators and comments. */
+    private fun drawHighlightedCodeLine(line: String, startX: Float, baseY: Float, size: Float, m: TextMetrics, out: MutableList<DrawOp>, lang: String = "") {
         if (line.isEmpty()) return
-        val commentIdx = line.indexOf('#').takeIf { it >= 0 } ?: line.indexOf("//").takeIf { it >= 0 }
-        val codePart = if (commentIdx != null) line.substring(0, commentIdx) else line
-        val commentPart = if (commentIdx != null) line.substring(commentIdx) else ""
+        val hashComments = lang.isEmpty() || lang == "python" || lang == "py" || lang == "bash" || lang == "sh" || lang == "ruby" || lang == "yaml"
+        val trimmed = line.trimStart()
         var x = startX
-        val tokenRegex = Regex("""("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b|\s+|.)""")
-        for (match in tokenRegex.findAll(codePart)) {
-            val tok = match.value
-            val ink = when {
-                tok.startsWith('"') || tok.startsWith('\'') -> Ink.RESULT
-                tok.isNotEmpty() && tok[0].isDigit() -> Ink.ORANGE
-                tok in CODE_KEYWORDS -> Ink.VIOLET
-                else -> Ink.INK
-            }
+        fun emit(tok: String, ink: Ink) {
+            if (tok.isEmpty()) return
             if (tok.isNotBlank()) out.add(DrawOp.Glyphs(tok, x, baseY, size, Face.CODE, ink))
             x += m.width(tok, size, Face.CODE)
         }
-        if (commentPart.isNotEmpty()) {
-            out.add(DrawOp.Glyphs(commentPart, x, baseY, size, Face.CODE, Ink.NOTE))
+        if (!hashComments && trimmed.startsWith("#") && (lang == "c" || lang == "c++" || lang == "cpp")) {
+            emit(line.substring(0, line.length - trimmed.length), Ink.INK)
+            emit(trimmed, Ink.VIOLET)
+            return
+        }
+        var i = 0
+        var prevWord = ""
+        val n = line.length
+        while (i < n) {
+            val c = line[i]
+            when {
+                c == ' ' -> { var j = i; while (j < n && line[j] == ' ') j++; emit(line.substring(i, j), Ink.INK); i = j }
+                (hashComments && c == '#') || line.startsWith("//", i) || (lang == "sql" && line.startsWith("--", i)) -> { emit(line.substring(i), Ink.NOTE); i = n }
+                c == '"' || c == '\'' || (c == '`' && !hashComments) -> {
+                    var j = i + 1
+                    while (j < n && line[j] != c) { if (line[j] == '\\' && j + 1 < n) j++; j++ }
+                    j = (j + 1).coerceAtMost(n)
+                    emit(line.substring(i, j), Ink.RESULT); i = j
+                }
+                c.isDigit() -> { var j = i + 1; while (j < n && (line[j].isLetterOrDigit() || line[j] == '.' || line[j] == '_')) j++; emit(line.substring(i, j), Ink.ORANGE); i = j }
+                c == '@' && i + 1 < n && line[i + 1].isLetter() -> { var j = i + 1; while (j < n && (line[j].isLetterOrDigit() || line[j] == '_' || line[j] == '.')) j++; emit(line.substring(i, j), Ink.ROSE); i = j }
+                c.isLetter() || c == '_' -> {
+                    var j = i + 1
+                    while (j < n && (line[j].isLetterOrDigit() || line[j] == '_')) j++
+                    val word = line.substring(i, j)
+                    val isCall = j < n && line[j] == '('
+                    val ink = when {
+                        prevWord in CODE_DEFINERS -> Ink.GOLD
+                        word in CODE_KEYWORDS -> Ink.VIOLET
+                        isCall && word in CODE_BUILTINS -> Ink.TEAL
+                        word in CODE_BUILTINS -> Ink.TEAL
+                        isCall -> Ink.ACCENT
+                        word.length > 1 && word[0].isUpperCase() -> Ink.ROSE
+                        else -> Ink.INK
+                    }
+                    emit(word, ink); prevWord = word; i = j
+                    continue
+                }
+                else -> { var j = i + 1; while (j < n && !line[j].isLetterOrDigit() && line[j] !in " _\"'#@`" && !line.startsWith("//", j)) j++; emit(line.substring(i, j), Ink.INK); i = j }
+            }
+            if (c != ' ') prevWord = ""
         }
     }
 

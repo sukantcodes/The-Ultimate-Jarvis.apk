@@ -80,39 +80,6 @@ import java.io.File
 class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandlesInsets {
 
     private val vm: StudyViewModel by viewModels()
-
-    // Live Coding overlay (shown when a coding request is detected)
-    private var codingPanel: com.jarvis.assistant.ui.studyboard.coding.LiveCodingPanel? = null
-    private var codingSessionId: String? = null
-    private val codingBack = object : androidx.activity.OnBackPressedCallback(false) {
-        override fun handleOnBackPressed() { codingPanel?.requestExit() }
-    }
-
-    private fun showLiveCoding(session: com.jarvis.assistant.study.coding.LiveCodingSession) {
-        if (codingPanel != null && codingSessionId == session.sessionId) return
-        hideLiveCoding()
-        val panel = com.jarvis.assistant.ui.studyboard.coding.LiveCodingPanel(this, object : com.jarvis.assistant.ui.studyboard.coding.LiveCodingPanel.Host {
-            override fun onExit(closeBoard: Boolean) {
-                vm.closeLiveCoding()
-                hideLiveCoding()
-                if (closeBoard) finish()
-            }
-        })
-        codingPanel = panel
-        codingSessionId = session.sessionId
-        addContentView(panel, android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
-        codingBack.isEnabled = true
-        panel.start(session, vm.liveCodingFromChat)
-    }
-
-    private fun hideLiveCoding() {
-        codingBack.isEnabled = false
-        codingSessionId = null
-        val panel = codingPanel ?: return
-        codingPanel = null
-        panel.shutdown()
-        (panel.parent as? android.view.ViewGroup)?.removeView(panel)
-    }
     private lateinit var board: StudyBoardView
     private lateinit var voice: StudyVoiceInput
     private lateinit var pal: StudyTheme.Palette
@@ -161,6 +128,14 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
     private lateinit var quizHintBtn: TextView
     private lateinit var quizHintText: TextView
     private lateinit var quizFeedbackText: TextView
+    private lateinit var quizSymbolRow: android.widget.HorizontalScrollView
+    private lateinit var quizLiveText: TextView
+    private var quizCodeQuestion: com.jarvis.assistant.study.StudyCheckQuestion? = null
+    private var quizConfiguredFor: com.jarvis.assistant.study.StudyCheckQuestion? = null
+    private var quizLiveMessage: String = ""
+    private var quizAutoIndenting = false
+    private val quizIssueDeduper = com.jarvis.assistant.study.coding.IssueDeduper()
+    private val quizLiveRunnable = Runnable { runLiveCodeCheck() }
     private lateinit var quizNextBtn: TextView
     private lateinit var quickDoubtStrip: HorizontalScrollView
     private lateinit var input: EditText
@@ -248,7 +223,6 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
         pal = StudyTheme.palette(this)
         voice = StudyVoiceInput(this)
         setContentView(buildUi())
-        onBackPressedDispatcher.addCallback(this, codingBack)
         board.bind(vm.playback, vm.blocks.value, vm.eraseLimit.value)
         observe()
         refresh()
@@ -274,13 +248,6 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
 
     /** "Explain this in Study Board" by voice: the question arrives in the intent, types into the prompt bar, and runs. */
     private fun runQuestionFrom(intent: Intent?) {
-        if (intent?.getBooleanExtra(EXTRA_RESUME_CODING, false) == true) {
-            intent.removeExtra(EXTRA_RESUME_CODING)
-            if (!vm.resumeLiveCoding()) toast("There is no earlier coding session to reopen.")
-            return
-        }
-        vm.liveCodingFromChat = intent?.getBooleanExtra(EXTRA_FROM_CHAT, false) == true
-        intent?.removeExtra(EXTRA_FROM_CHAT)
         val q = intent?.getStringExtra(EXTRA_QUESTION)?.trim().orEmpty()
         if (q.isEmpty()) return
         val mode = intent?.getStringExtra(EXTRA_MODE)?.trim().orEmpty().ifEmpty { "new" }
@@ -1146,7 +1113,7 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
                 val ans = quizAnswerInput.text?.toString()?.trim().orEmpty()
                 if (ans.isNotEmpty()) {
                     hideKeyboard()
-                    quizAnswerInput.setText("")
+                    if (quizCodeQuestion == null) quizAnswerInput.setText("")
                     vm.submitQuizAnswer(ans)
                 } else {
                     toast("Type or pick an answer first.")
@@ -1156,6 +1123,57 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
         answerRow.addView(quizAnswerInput, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
         answerRow.addView(quizCheckBtn, LinearLayout.LayoutParams(-2, dp(44)))
         quizBody.addView(answerRow)
+
+        // Code answers: quick symbols for phone typing, auto-indent, and live feedback while the student writes.
+        quizSymbolRow = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            visibility = View.GONE
+            val row = LinearLayout(this@StudyBoardActivity).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(4), 0, dp(2)) }
+            val keys = listOf(
+                Triple("Tab", "    ", 0), Triple(":", ":", 0), Triple("( )", "()", 1), Triple("[ ]", "[]", 1), Triple("{ }", "{}", 1),
+                Triple("\" \"", "\"\"", 1), Triple("' '", "''", 1), Triple("=", " = ", 0), Triple("==", " == ", 0), Triple("+", " + ", 0),
+                Triple("-", " - ", 0), Triple("*", " * ", 0), Triple("/", " / ", 0), Triple("%", " % ", 0), Triple(",", ", ", 0),
+                Triple("#", "# ", 0), Triple("<", " < ", 0), Triple(">", " > ", 0), Triple("_", "_", 0)
+            )
+            for ((label, insert, back) in keys) {
+                row.addView(
+                    StudyTheme.chip(this@StudyBoardActivity, label, pal, minHeightDp = 36) { insertCodeText(insert, back) }.apply { typeface = android.graphics.Typeface.MONOSPACE },
+                    LinearLayout.LayoutParams(-2, dp(36)).apply { marginEnd = dp(4) }
+                )
+            }
+            addView(row)
+        }
+        quizBody.addView(quizSymbolRow)
+        quizLiveText = StudyTheme.label(this, "", 12f, pal.warning).apply {
+            setPadding(0, dp(4), 0, 0)
+            visibility = View.GONE
+        }
+        quizBody.addView(quizLiveText)
+        quizAnswerInput.addTextChangedListener(object : android.text.TextWatcher {
+            private var newlineAt = -1
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                newlineAt = if (quizCodeQuestion != null && !quizAutoIndenting && before == 0 && count == 1 && s != null && s[start] == '\n') start else -1
+            }
+            override fun afterTextChanged(e: android.text.Editable?) {
+                val ed = e ?: return
+                if (quizCodeQuestion == null) return
+                if (newlineAt >= 0) {
+                    val nl = newlineAt; newlineAt = -1
+                    val text = ed.toString()
+                    val prev = text.substring(text.lastIndexOf('\n', nl - 1) + 1, nl)
+                    val indent = prev.takeWhile { it == ' ' }
+                    val more = if (prev.trimEnd().endsWith(":") || prev.trimEnd().endsWith("{")) "    " else ""
+                    if (indent.isNotEmpty() || more.isNotEmpty()) {
+                        quizAutoIndenting = true
+                        ed.insert(nl + 1, indent + more)
+                        quizAutoIndenting = false
+                    }
+                }
+                quizAnswerInput.removeCallbacks(quizLiveRunnable)
+                quizAnswerInput.postDelayed(quizLiveRunnable, 600)
+            }
+        })
 
         val actionRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1217,6 +1235,69 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
         return quizCard
     }
 
+    /** Switches the answer box between a normal text answer and a code editor, only when the question changes (never mid-typing). */
+    private fun configureCodeAnswer(q: com.jarvis.assistant.study.StudyCheckQuestion, state: StudyViewModel.QuizState) {
+        quizCodeQuestion = if (q.isCode) q else null
+        if (quizConfiguredFor !== q) {
+            quizConfiguredFor = q
+            quizIssueDeduper.reset()
+            quizLiveMessage = ""
+            quizAnswerInput.setText("")
+            if (q.isCode) {
+                quizAnswerInput.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                    InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                quizAnswerInput.typeface = android.graphics.Typeface.MONOSPACE
+                quizAnswerInput.hint = "Write your code here…"
+                quizAnswerInput.gravity = Gravity.TOP or Gravity.START
+                quizAnswerInput.minLines = 5
+                quizAnswerInput.maxLines = 12
+            } else {
+                quizAnswerInput.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                quizAnswerInput.typeface = JarvisFonts.regular
+                quizAnswerInput.hint = "Type your answer…"
+                quizAnswerInput.gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                quizAnswerInput.minLines = 1
+                quizAnswerInput.maxLines = 4
+            }
+        }
+        val editing = q.isCode && state.evaluation == null
+        quizSymbolRow.visibility = if (editing) View.VISIBLE else View.GONE
+        quizLiveText.visibility = if (editing && quizLiveMessage.isNotEmpty()) View.VISIBLE else View.GONE
+    }
+
+    private fun insertCodeText(text: String, caretBack: Int) {
+        val e = quizAnswerInput.text ?: return
+        val a = quizAnswerInput.selectionStart.coerceAtLeast(0)
+        val b = quizAnswerInput.selectionEnd.coerceAtLeast(a)
+        e.replace(a, b, text)
+        quizAnswerInput.setSelection((a + text.length - caretBack).coerceIn(0, e.length))
+    }
+
+    /** Live monitoring of the student's code answer: syntax and task-aware logic hints, each mistake announced once. */
+    private fun runLiveCodeCheck() {
+        val q = quizCodeQuestion ?: return
+        val code = quizAnswerInput.text?.toString().orEmpty()
+        if (code.isBlank()) {
+            quizLiveMessage = ""; quizLiveText.visibility = View.GONE
+            return
+        }
+        val challenge = com.jarvis.assistant.study.coding.CodingChallenge(
+            "Check", q.codeLang.ifBlank { "Python" }, "", q.question, q.codeFn, "", q.correctAnswer, emptyList(), emptyList()
+        )
+        val issues = com.jarvis.assistant.study.coding.LiveSyntaxAnalyzer.analyze(challenge.language, code, challenge)
+        quizIssueDeduper.fresh(issues)
+        val first = issues.firstOrNull()
+        if (first != null) {
+            quizLiveMessage = "Line ${first.line}: ${first.message}\nHint: ${first.hint}"
+            quizLiveText.setTextColor(if (first.severity == com.jarvis.assistant.study.coding.IssueSeverity.ERROR) pal.error else pal.warning)
+        } else {
+            quizLiveMessage = "No problems spotted so far. Press Check when you're ready."
+            quizLiveText.setTextColor(pal.success)
+        }
+        quizLiveText.text = quizLiveMessage
+        quizLiveText.visibility = View.VISIBLE
+    }
+
     private fun refreshQuiz(state: StudyViewModel.QuizState) {
         if (!::quizCard.isInitialized) return
         if (!state.visible || fullscreen) {
@@ -1224,6 +1305,8 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
             return
         }
         quizCard.visibility = View.VISIBLE
+        quizSymbolRow.visibility = View.GONE
+        quizLiveText.visibility = View.GONE
         if (state.phase == StudyViewModel.QuizPhase.LOADING) {
             quizHeaderTitle.text = "PREPARING CHECKUP…"
             quizProgressChip.visibility = View.GONE
@@ -1261,6 +1344,7 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
         quizHeaderTitle.text = "CHECK UNDERSTANDING · Q${state.currentIndex + 1}/$total"
         quizProgressChip.text = "Score ${state.score}/${state.answeredCount}"
         quizQuestionText.text = q.question
+        configureCodeAnswer(q, state)
         quizAnswerInput.visibility = View.VISIBLE
         quizCheckBtn.visibility = View.VISIBLE
         quizAnswerInput.isEnabled = state.evaluation == null && state.phase != StudyViewModel.QuizPhase.CHECKING
@@ -1812,7 +1896,6 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
                 launch { vm.blocks.collect { board.setBlocks(it); refresh() } }
                 launch { vm.version.collect { board.kick(); refresh() } }
                 launch { vm.ui.collect { refresh() } }
-                launch { vm.liveCoding.collect { s -> if (s != null) showLiveCoding(s) else hideLiveCoding() } }
                 launch { vm.eraseLimit.collect { board.setEraseLimit(it) } }
                 launch { vm.selectedBlock.collect { board.selectedBlock = it; refresh() } }
                 launch { vm.bookmarks.collect { board.bookmarkedBlocks = it; refresh() } }
@@ -2654,12 +2737,10 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
         if (listening) { voice.cancel(); listening = false }
         if (vm.playback.state == StudyPlayback.State.PLAYING) { vm.resumeAfterBackground = true; vm.playback.pause() }
         vm.stopSpeech()
-        hideLiveCoding() // the session is saved; the collector reopens it (restoring the student's code) on return
         super.onStop()
     }
 
     override fun onDestroy() {
-        hideLiveCoding()
         typingJob?.cancel()
         statusDotPulse?.cancel()
         statusHaloPulse?.cancel()
@@ -2676,9 +2757,5 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
         const val EXTRA_LEVEL = "study_level"
         const val EXTRA_DEPTH = "study_depth"
         const val EXTRA_STEP = "study_step"
-        /** The question came straight from Chatbox, so leaving Live Coding returns to the chat. */
-        const val EXTRA_FROM_CHAT = "study_from_chat"
-        /** Reopen the most recent unfinished Live Coding session. */
-        const val EXTRA_RESUME_CODING = "study_resume_coding"
     }
 }

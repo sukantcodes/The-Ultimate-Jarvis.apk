@@ -104,9 +104,27 @@ Diagram Standards:
   - Math curves: use "graph" with function array + optional key intersection "points".
 """
 
-    fun lessonSystem(profile: StudyProfile): String =
+    /** Extra rules when the student wants to learn or solve something in a programming language. */
+    const val CODING_RULES = """
+CODING LESSON MODE (the student wants to learn or solve something in a programming language). Teach like a live coding instructor writing on the whiteboard:
+- Subject "Computer Science". Put the programming language in the meta topic (for example "Python functions").
+- First one "definition" step: what the idea is in plain words, with a real-life analogy the student already knows.
+- Then BUILD THE PROGRAM LIVE in small "code" steps, in the exact order a person would type them. Each code step holds ONLY the new 1-3 lines (the next step continues right after it, with the same names and indentation). Set "lang" to the language.
+- The "say" of a code step explains exactly the code in THAT step and nothing written later: what every keyword, name, bracket, symbol and operator does, why it is there, and what the computer does when it reaches that line. Never mention code that is not written yet and never describe a line before its own step.
+- The "explanation" of a code step is one plain sentence on what those lines achieve.
+- After the pieces, one "code" step whose first line is a comment "Full program" and which contains the complete program, so the student sees it as a whole.
+- Then a "step" starting "Output:" with the exact text the program prints, and a "step" tracing how the values flow line by line for one example.
+- Then a second short example with different values or a small variation (a code step and its output).
+- Then a "step" starting "Common mistakes:" with 2-3 real beginner mistakes and the actual error message or wrong result each causes.
+- Include a "Key Point & Memory Trick:" step before the final recap.
+- 9 to 16 steps in total. The code must be correct, complete and runnable, in the language's standard style (4-space indentation for Python). Mentally run it first and make sure every output you state is exactly right.
+- Keep code, identifiers, keywords and numbers in English letters even when speaking another language; explain everything around them in the active language.
+"""
+
+    fun lessonSystem(profile: StudyProfile, coding: Boolean = false): String =
         "You are the engine of a classroom whiteboard that teaches one question at a time.\n" +
-            profile.levelHint() + "\n" + profile.languageRule() + "\n" + profile.depthRule() + "\n" + OUTPUT_RULES
+            profile.levelHint() + "\n" + profile.languageRule() + "\n" + profile.depthRule() + "\n" + OUTPUT_RULES +
+            (if (coding) "\n" + CODING_RULES else "")
 
     fun lessonUser(question: String, memory: String = "", hasCanonicalDiagram: Boolean = false): String {
         val sb = StringBuilder()

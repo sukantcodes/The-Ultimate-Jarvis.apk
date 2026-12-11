@@ -16,8 +16,16 @@ data class StudyCheckQuestion(
     val correctAnswer: String,
     val hint: String = "",
     val explanation: String = "",
-    val relatedStep: Int? = null
+    val relatedStep: Int? = null,
+    /** True when the student types code as the answer (graded by running it when the language is executable). */
+    val isCode: Boolean = false,
+    val codeLang: String = "",
+    val codeFn: String = "",
+    val codeTests: List<StudyCodeTest> = emptyList()
 )
+
+/** One test for a code answer; [args] and [expected] are source-code literals (for example "[1, 2]" and "3"). */
+data class StudyCodeTest(val args: List<String>, val expected: String, val kind: String = "normal")
 
 data class StudyCheckEvaluation(
     val isCorrect: Boolean,
@@ -29,7 +37,7 @@ data class StudyCheckEvaluation(
 
 object StudyQuiz {
 
-    fun generateSystemPrompt(profile: StudyProfile): String = buildString {
+    fun generateSystemPrompt(profile: StudyProfile, coding: Boolean = false, avoid: List<String> = emptyList()): String = buildString {
         appendLine("You are creating a quick, high-value post-lesson checkup right after teaching on a digital whiteboard.")
         appendLine(profile.levelHint())
         appendLine(profile.languageRule())
@@ -41,6 +49,19 @@ object StudyQuiz {
         appendLine("- Prefer 4 crisp multiple-choice options (`A) ...` to `D) ...`), or set `options:[]` for one short numeric/formula calculation check.")
         appendLine("- Write math symbols in plain Unicode or clean notation (e.g. x², √2, θ, °) — no raw LaTeX braces unless necessary.")
         appendLine("- `step` must be the 1-based step number on the board that relates most closely (or 1).")
+        appendLine("- Every question must use the specific names, values, code or formulas from THIS lesson. Never ask a generic textbook question that could follow any lesson on the subject.")
+        if (avoid.isNotEmpty()) {
+            appendLine("- Do NOT repeat or rephrase any of these earlier questions; ask about different things:")
+            avoid.takeLast(25).forEach { appendLine("  * " + it.replace('\n', ' ').take(110)) }
+        }
+        if (coding) {
+            appendLine("CODING LESSON: create exactly 3 questions.")
+            appendLine("  1) Predict the output: put a short snippet (use different values than the lesson, keep line breaks) in `question`, with 4 options.")
+            appendLine("  2) Spot the bug or explain why something behaves as it does, with 4 options.")
+            appendLine("  3) A coding task the student types as code: `options` is [], `answer` is a correct reference solution (with line breaks), and add " +
+                "\"code\":{\"lang\":\"python\",\"fn\":\"function_name\",\"tests\":[{\"args\":[\"2\",\"3\"],\"expected\":\"5\"}]} with 4 tests (normal, boundary and edge) whose args and expected are Python literals. " +
+                "For languages other than Python still add \"code\" with lang but leave tests empty. The task must practise exactly the concept just taught.")
+        }
     }
 
     fun generateUserPrompt(lesson: StudyLesson): String = buildString {
@@ -72,6 +93,14 @@ object StudyQuiz {
             val hint = item.get("hint")?.takeIf { it.isJsonPrimitive }?.asString?.trim().orEmpty()
             val expl = item.get("explanation")?.takeIf { it.isJsonPrimitive }?.asString?.trim().orEmpty()
             val step = item.get("step")?.takeIf { it.isJsonPrimitive }?.let { runCatching { it.asInt }.getOrNull() }?.takeIf { it > 0 }
+            val codeObj = item.get("code")?.takeIf { it.isJsonObject }?.asJsonObject
+            val codeTests = ArrayList<StudyCodeTest>()
+            codeObj?.getAsJsonArray("tests")?.forEach { t ->
+                val to = t.takeIf { x -> x.isJsonObject }?.asJsonObject ?: return@forEach
+                val args = to.getAsJsonArray("args")?.mapNotNull { a -> a.takeIf { x -> x.isJsonPrimitive }?.asString } ?: emptyList()
+                val exp = to.get("expected")?.takeIf { x -> x.isJsonPrimitive }?.asString?.trim().orEmpty()
+                if (exp.isNotEmpty()) codeTests.add(StudyCodeTest(args, exp, to.get("kind")?.takeIf { x -> x.isJsonPrimitive }?.asString ?: "normal"))
+            }
             out.add(
                 StudyCheckQuestion(
                     id = out.size + 1,
@@ -80,7 +109,11 @@ object StudyQuiz {
                     correctAnswer = StudyAssembler.cleanContent(ans),
                     hint = StudyAssembler.cleanExplanation(hint),
                     explanation = StudyAssembler.cleanExplanation(expl),
-                    relatedStep = step
+                    relatedStep = step,
+                    isCode = codeObj != null,
+                    codeLang = codeObj?.get("lang")?.takeIf { it.isJsonPrimitive }?.asString?.trim().orEmpty(),
+                    codeFn = codeObj?.get("fn")?.takeIf { it.isJsonPrimitive }?.asString?.trim().orEmpty(),
+                    codeTests = codeTests
                 )
             )
             if (out.size >= 4) break
@@ -93,6 +126,7 @@ object StudyQuiz {
      * Returns null when a free-form conceptual text answer needs AI evaluation.
      */
     fun evaluateLocal(q: StudyCheckQuestion, rawUserAnswer: String): StudyCheckEvaluation? {
+        if (q.isCode) return null
         val user = rawUserAnswer.trim()
         if (user.isEmpty()) return null
 
@@ -161,6 +195,43 @@ object StudyQuiz {
         return null
     }
 
+    /**
+     * Grades a typed code answer by running it against the question's tests in the secure sandbox (Python). Returns null when the
+     * question is not executable, so the caller falls back to AI judging. Any alternative correct solution passes.
+     */
+    fun evaluateCode(q: StudyCheckQuestion, answer: String): StudyCheckEvaluation? {
+        if (!q.isCode || q.codeFn.isBlank() || q.codeTests.isEmpty()) return null
+        val lang = q.codeLang.ifBlank { "Python" }
+        if (!com.jarvis.assistant.study.coding.CodeExecutionSandbox.isExecutable(lang)) return null
+        val challenge = com.jarvis.assistant.study.coding.CodingChallenge(
+            title = "Check", language = lang, concept = "", prompt = q.question, functionName = q.codeFn,
+            starterCode = "", referenceSolution = q.correctAnswer,
+            tests = q.codeTests.mapIndexed { i, t ->
+                com.jarvis.assistant.study.coding.CodingTestCase(
+                    "test ${i + 1}", t.args, t.expected,
+                    runCatching { com.jarvis.assistant.study.coding.CodingTestCase.Kind.valueOf(t.kind.uppercase()) }.getOrDefault(com.jarvis.assistant.study.coding.CodingTestCase.Kind.NORMAL)
+                )
+            },
+            hints = emptyList()
+        )
+        val report = com.jarvis.assistant.study.coding.CodeExecutionSandbox.grade(challenge, answer)
+        val eval = com.jarvis.assistant.study.coding.CodeQualityEvaluator.evaluate(challenge, answer, report)
+        if (report.allPassed) {
+            val extra = eval.feedback.filterNot { it.startsWith("All ") }.joinToString(" ")
+            return StudyCheckEvaluation(true, ("All ${report.outcomes.size} tests passed. " + extra).trim(), relatedStep = q.relatedStep)
+        }
+        val why = when {
+            report.error != null -> (if (report.errorLine > 0) "Line ${report.errorLine}: " else "") + report.error
+            else -> report.outcomes.firstOrNull { !it.passed }?.let { o ->
+                "${q.codeFn}(${o.test.args.joinToString(", ")}) should give ${o.test.expected} but " + (o.error ?: "gave ${o.actual}")
+            } ?: "A test failed."
+        }
+        val feedback = "Not quite. " + why + (if (report.limitHit) " Your code was stopped safely." else "")
+        val clarify = "My code for the task \"" + q.question.take(300) + "\" is:\n" + answer.take(1500) +
+            "\nIt fails because: " + why + "\nExplain on the board, line by line, what is wrong with my code, then show the corrected version."
+        return StudyCheckEvaluation(false, feedback, clarify, q.relatedStep)
+    }
+
     fun evaluateSystemPrompt(profile: StudyProfile): String = buildString {
         appendLine("You are checking a student's practice answer after teaching a lesson on the Study Board.")
         appendLine(profile.levelHint())
@@ -168,7 +239,7 @@ object StudyQuiz {
         appendLine("Reply with STRICT JSON only (no markdown, no code fences):")
         appendLine("""{"correct":true|false,"feedback":"1-2 clear encouraging sentences","clarify_prompt":"clear focused doubt prompt if wrong so the whiteboard explains the exact misconception step-by-step"}""")
         appendLine("RULES:")
-        appendLine("- Accept mathematically or conceptually equivalent answers even if phrased differently.")
+        appendLine("- Accept mathematically or conceptually equivalent answers even if phrased differently. For code answers accept ANY correct solution, not only the reference one; judge whether it would run and give the right results.")
         appendLine("- If wrong or incomplete, gently pinpoint the exact misconception in `feedback` and provide `clarify_prompt` summarizing what needs step-by-step clarification on the board.")
     }
 
