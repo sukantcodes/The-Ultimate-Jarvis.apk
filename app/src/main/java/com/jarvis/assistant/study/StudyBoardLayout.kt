@@ -4,6 +4,48 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** One laid-out piece of the board: a question, a step, a diagram or the final answer, with absolute positions. */
+/**
+ * One logical line of a code block. [speakStart]..[speakEnd] is the share (0..1) of the block's narration that explains this line;
+ * [weightBefore] and [weightIn] are the drawing weights of everything before the line and of the line itself, which lets the board
+ * reveal exactly up to the line being spoken. [top]..[bottom] are board coordinates (wrapped lines included).
+ */
+class CodeRow(
+    val line: Int,
+    val top: Float,
+    val bottom: Float,
+    val left: Float,
+    val right: Float,
+    val speakStart: Float,
+    val speakEnd: Float,
+    val weightBefore: Float,
+    val weightIn: Float
+)
+
+/** Maps narration progress to the code line being explained and to how much of the block must be on screen. Pure and deterministic. */
+object CodeLineSync {
+    /** Index of the row being spoken at narration fraction [s]. Blank lines (no narration) are never chosen. */
+    fun rowAt(rows: List<CodeRow>, s: Float): Int {
+        if (rows.isEmpty()) return -1
+        val f = s.coerceIn(0f, 1f)
+        for (i in rows.indices) {
+            val r = rows[i]
+            if (r.speakEnd > r.speakStart && f <= r.speakEnd) return i
+        }
+        val last = rows.indexOfLast { it.speakEnd > it.speakStart }
+        return if (last >= 0) last else rows.lastIndex
+    }
+
+    /** Share of the block's ops to draw so the board shows exactly the code up to the spoken position (never ahead of the speech). */
+    fun reveal(rows: List<CodeRow>, s: Float, totalWeight: Float): Float {
+        val i = rowAt(rows, s)
+        if (i < 0 || totalWeight <= 0f) return s.coerceIn(0f, 1f)
+        val r = rows[i]
+        val span = (r.speakEnd - r.speakStart).coerceAtLeast(1e-6f)
+        val local = ((s.coerceIn(0f, 1f) - r.speakStart) / span).coerceIn(0f, 1f)
+        return ((r.weightBefore + local * r.weightIn) / totalWeight).coerceIn(0f, 1f)
+    }
+}
+
 class BoardBlock(
     val stepIndex: Int,
     val kind: StepKind,
@@ -15,9 +57,18 @@ class BoardBlock(
     val bottom: Float,
     val isFinal: Boolean = false,
     val isQuestion: Boolean = false,
-    val plainText: String = ""
+    val plainText: String = "",
+    /** Per-line geometry and narration shares for code blocks; empty for every other block. */
+    val codeRows: List<CodeRow> = emptyList()
 ) {
     val height: Float get() = bottom - top
+
+    /** Total drawing weight [allOps] reveals over, the same sum the painter uses. */
+    fun totalWeight(showNotes: Boolean): Float {
+        var t = 0f
+        for (op in allOps(showNotes)) t += op.weight.coerceAtLeast(1f)
+        return t
+    }
     fun allOps(showNotes: Boolean): List<DrawOp> = if (showNotes) ops + noteOps else ops
 
     /** Clean copyable plain text for this block (uses structured text when present, otherwise reconstructs lines from glyphs). */
@@ -193,6 +244,7 @@ object StudyBoardLayout {
     ): BoardBlock {
         val ops = ArrayList<DrawOp>()
         val notes = ArrayList<DrawOp>()
+        var codeRowsOut: List<CodeRow> = emptyList()
         var y = startY
         val size = st.baseSize
 
@@ -261,46 +313,93 @@ object StudyBoardLayout {
                     val cs = size * 0.62f
                     val pad = 14f
                     val lang = step.language.trim().lowercase()
-                    val rawLines = step.content.trimEnd('\n').split('\n')
+                    val rawLines = step.content.trimEnd('\n').split('\n').map { it.replace("\t", "    ") }
                     val digits = rawLines.size.toString().length.coerceAtLeast(2)
                     val charW = m.width("M", cs, Face.CODE).coerceAtLeast(1f)
-                    val gutterW = charW * digits + 14f
+                    val gutterW = charW * digits + 18f
                     val codeX = x0 + pad + gutterW
-                    val codeW = (maxW - pad * 2f - gutterW).coerceAtLeast(charW * 12f)
+                    val codeW = (maxW - pad - gutterW - 10f).coerceAtLeast(charW * 12f)
                     val maxChars = Math.floor((codeW / charW).toDouble()).toInt().coerceAtLeast(10)
-                    val rows = ArrayList<Pair<Int?, String>>()
-                    rawLines.forEachIndexed { idx, raw ->
-                        wrapCode(raw.replace("\t", "    "), maxChars).forEachIndexed { k, part -> rows.add((if (k == 0) idx + 1 else null) to part) }
-                    }
-                    val lineH = cs * 1.48f
-                    val barH = cs * 2.0f
+                    val lineH = cs * 1.55f
+                    val barH = cs * 2.15f
+                    val statusH = cs * 1.75f
+                    val parts = rawLines.map { wrapCode(it, maxChars) }
+                    val totalRows = parts.sumOf { it.size }
                     val boxTop = y
-                    val boxH = barH + rows.size * lineH + pad * 1.1f
-                    ops.add(
-                        DrawOp.Rect(
-                            x0, boxTop, maxW, boxH,
-                            stroke = 1.6f, ink = Ink.TEAL, fill = true,
-                            rx = 14f, ry = 14f, fillInk = Ink.TEAL, shade = FillShade.LINEAR, fillAlpha = 0.10f
-                        )
-                    )
-                    ops.add(
-                        DrawOp.Rect(
-                            x0, boxTop, maxW, barH,
-                            stroke = 0.8f, ink = Ink.TEAL, fill = true,
-                            rx = 14f, ry = 14f, fillInk = Ink.TEAL, shade = FillShade.FLAT, fillAlpha = 0.20f
-                        )
-                    )
-                    ops.add(DrawOp.Glyphs(codeFileName(lang), x0 + pad, boxTop + barH * 0.68f, cs * 0.86f, Face.BODY_BOLD, Ink.NOTE))
-                    var ly = boxTop + barH + pad * 0.55f
-                    for ((num, text) in rows) {
-                        val base = ly + cs
-                        if (num != null) {
-                            val label = num.toString()
-                            ops.add(DrawOp.Glyphs(label, x0 + pad + (digits - label.length) * charW, base, cs * 0.9f, Face.CODE, Ink.FAINT))
-                        }
-                        drawHighlightedCodeLine(text, codeX, base, cs, m, ops, lang)
-                        ly += lineH
+                    val bodyTop = boxTop + barH
+                    val bodyH = totalRows * lineH + 14f
+                    val boxH = barH + bodyH + statusH
+                    val boxRight = x0 + maxW
+
+                    // Window: editor body, tab bar, active tab with the blue top line, status bar.
+                    ops.add(DrawOp.Rect(x0, boxTop, maxW, boxH, stroke = 1.2f, ink = Ink.CODE_BORDER, fill = true, rx = 9f, ry = 9f,
+                        fillInk = Ink.CODE_BG, shade = FillShade.FLAT, fillAlpha = 1f))
+                    ops.add(DrawOp.Rect(x0, boxTop, maxW, barH, stroke = 0.6f, ink = Ink.CODE_BORDER, fill = true, rx = 9f, ry = 9f,
+                        fillInk = Ink.CODE_BAR, shade = FillShade.FLAT, fillAlpha = 1f))
+                    val fileName = codeFileName(lang)
+                    val tabSize = cs * 0.86f
+                    val tabW = m.width(fileName, tabSize, Face.CODE) + charW * 5.4f
+                    ops.add(DrawOp.Rect(x0 + 6f, boxTop + 3f, tabW, barH - 3f, stroke = 0.4f, ink = Ink.CODE_BG, fill = true, rx = 3f, ry = 3f,
+                        fillInk = Ink.CODE_BG, shade = FillShade.FLAT, fillAlpha = 1f))
+                    ops.add(DrawOp.Line(x0 + 6f, boxTop + 3.5f, x0 + 6f + tabW, boxTop + 3.5f, 2.4f, Ink.CODE_ACCENT))
+                    ops.add(DrawOp.Glyphs(codeBadge(lang), x0 + 14f, boxTop + barH * 0.7f, tabSize * 0.82f, Face.BODY_BOLD, Ink.CODE_FUNC))
+                    ops.add(DrawOp.Glyphs(fileName, x0 + 14f + charW * 2.6f, boxTop + barH * 0.7f, tabSize, Face.CODE, Ink.CODE_TEXT))
+
+                    // Narration shares: one spoken sentence per line when the model gave them, otherwise the length of the code line.
+                    val speech = step.lineSpeech
+                    val useSpeech = speech.size == rawLines.size && speech.any { it.isNotBlank() }
+                    val shareW = rawLines.indices.map { i ->
+                        if (rawLines[i].isBlank()) 0f
+                        else if (useSpeech) speech[i].trim().length.toFloat().coerceAtLeast(1f)
+                        else rawLines[i].trim().length.toFloat().coerceAtLeast(1f)
                     }
+                    val shareTotal = shareW.sum().coerceAtLeast(1f)
+
+                    val rowsOut = ArrayList<CodeRow>()
+                    val depth = intArrayOf(0)
+                    var ly = bodyTop + 7f
+                    var cursor = 0f
+                    var weightSoFar = 0f
+                    for (op in ops) weightSoFar += op.weight.coerceAtLeast(1f)
+                    for (idx in rawLines.indices) {
+                        val before = ops.size
+                        val rowTop = ly
+                        val weightBefore = weightSoFar
+                        parts[idx].forEachIndexed { k, part ->
+                            val base = ly + cs * 1.05f
+                            if (k == 0 && rawLines[idx].isNotBlank()) {
+                                val label = (idx + 1).toString()
+                                ops.add(DrawOp.Glyphs(label, x0 + pad + (digits - label.length) * charW, base, cs * 0.92f, Face.CODE, Ink.CODE_GUTTER))
+                            }
+                            // indent guides (VS Code draws a faint vertical rule at every indentation level)
+                            val lead = part.takeWhile { it == ' ' }.length
+                            var lvl = 4
+                            while (lvl <= lead && part.isNotBlank()) {
+                                val gx = codeX + (lvl - 4) * charW + 1f
+                                ops.add(DrawOp.Line(gx, ly + 1f, gx, ly + lineH - 1f, 0.8f, Ink.CODE_GUIDE))
+                                lvl += 4
+                            }
+                            drawHighlightedCodeLine(part, codeX, base, cs, m, ops, lang, depth)
+                            ly += lineH
+                        }
+                        var added = 0f
+                        for (q in before until ops.size) added += ops[q].weight.coerceAtLeast(1f)
+                        weightSoFar += added
+                        val share = shareW[idx] / shareTotal
+                        rowsOut.add(CodeRow(idx + 1, rowTop, ly, x0 + 3f, boxRight - 3f, cursor, cursor + share, weightBefore, added))
+                        cursor += share
+                    }
+                    codeRowsOut = rowsOut
+
+                    // status bar
+                    val sbTop = bodyTop + bodyH
+                    ops.add(DrawOp.Rect(x0, sbTop, maxW, statusH, stroke = 0.4f, ink = Ink.CODE_ACCENT, fill = true, rx = 9f, ry = 9f,
+                        fillInk = Ink.CODE_ACCENT, shade = FillShade.FLAT, fillAlpha = 1f))
+                    val sbSize = cs * 0.8f
+                    val langName = if (lang.isEmpty()) "Plain Text" else step.language.trim().replaceFirstChar { it.uppercase() }
+                    ops.add(DrawOp.Glyphs("Ln ${rawLines.size}, Col 1", x0 + 12f, sbTop + statusH * 0.7f, sbSize, Face.CODE, Ink.CODE_STATUS_TEXT))
+                    val rightText = "Spaces: 4    UTF-8    $langName"
+                    ops.add(DrawOp.Glyphs(rightText, boxRight - 12f - m.width(rightText, sbSize, Face.CODE), sbTop + statusH * 0.7f, sbSize, Face.CODE, Ink.CODE_STATUS_TEXT))
                     y = boxTop + boxH + 4f
                 }
                 step.proseMode || hasNaturalProseWithInlineMath(step.content) -> {
@@ -393,7 +492,8 @@ object StudyBoardLayout {
             startY,
             y + st.blockGap,
             isFinal = isFinalBlock || step.isFinalHighlight,
-            plainText = plainSummary
+            plainText = plainSummary,
+            codeRows = codeRowsOut
         )
     }
 
@@ -668,8 +768,39 @@ object StudyBoardLayout {
         return out
     }
 
-    /** Draws one code line with editor-style colours: keywords, definitions, calls, builtins, strings, numbers, decorators and comments. */
-    private fun drawHighlightedCodeLine(line: String, startX: Float, baseY: Float, size: Float, m: TextMetrics, out: MutableList<DrawOp>, lang: String = "") {
+    private val CODE_CONTROL = setOf(
+        "if", "elif", "else", "for", "while", "return", "import", "from", "try", "except", "finally", "with", "break", "continue",
+        "yield", "raise", "switch", "case", "do", "throw", "catch", "await", "async", "in", "not", "and", "or", "is", "assert",
+        "default", "export", "package", "using", "include", "pass", "del"
+    )
+    private val CODE_TYPES_BUILTIN = setOf(
+        "int", "str", "float", "list", "dict", "set", "tuple", "bool", "bytes", "object", "String", "Integer", "Array", "Object",
+        "Math", "System", "Map", "List", "Set", "long", "double", "char", "boolean", "void", "string", "number", "any", "unsigned"
+    )
+
+    private fun codeBadge(lang: String): String = when (lang) {
+        "python", "py" -> "PY"
+        "java" -> "JV"
+        "javascript", "js" -> "JS"
+        "typescript", "ts" -> "TS"
+        "kotlin", "kt" -> "KT"
+        "c++", "cpp" -> "C+"
+        "c" -> "C"
+        "html" -> "<>"
+        "css" -> "#"
+        "sql" -> "DB"
+        else -> "{}"
+    }
+
+    /**
+     * Draws one code line in VS Code Dark+ colours: purple control keywords, blue declarations, yellow functions, teal types,
+     * light-blue variables, orange strings, green numbers/comments and bracket pairs coloured by nesting depth ([depth] carries it
+     * across lines).
+     */
+    private fun drawHighlightedCodeLine(
+        line: String, startX: Float, baseY: Float, size: Float, m: TextMetrics, out: MutableList<DrawOp>,
+        lang: String = "", depth: IntArray = IntArray(1)
+    ) {
         if (line.isEmpty()) return
         val hashComments = lang.isEmpty() || lang == "python" || lang == "py" || lang == "bash" || lang == "sh" || lang == "ruby" || lang == "yaml"
         val trimmed = line.trimStart()
@@ -680,48 +811,76 @@ object StudyBoardLayout {
             x += m.width(tok, size, Face.CODE)
         }
         if (!hashComments && trimmed.startsWith("#") && (lang == "c" || lang == "c++" || lang == "cpp")) {
-            emit(line.substring(0, line.length - trimmed.length), Ink.INK)
-            emit(trimmed, Ink.VIOLET)
+            emit(line.substring(0, line.length - trimmed.length), Ink.CODE_TEXT)
+            emit(trimmed, Ink.CODE_CONTROL)
             return
         }
         var i = 0
         var prevWord = ""
+        var prevChar = ' '
         val n = line.length
         while (i < n) {
             val c = line[i]
             when {
-                c == ' ' -> { var j = i; while (j < n && line[j] == ' ') j++; emit(line.substring(i, j), Ink.INK); i = j }
-                (hashComments && c == '#') || line.startsWith("//", i) || (lang == "sql" && line.startsWith("--", i)) -> { emit(line.substring(i), Ink.NOTE); i = n }
+                c == ' ' -> { var j = i; while (j < n && line[j] == ' ') j++; emit(line.substring(i, j), Ink.CODE_TEXT); i = j; continue }
+                (hashComments && c == '#') || line.startsWith("//", i) || (lang == "sql" && line.startsWith("--", i)) -> {
+                    emit(line.substring(i), Ink.CODE_COMMENT); i = n; continue
+                }
                 c == '"' || c == '\'' || (c == '`' && !hashComments) -> {
                     var j = i + 1
                     while (j < n && line[j] != c) { if (line[j] == '\\' && j + 1 < n) j++; j++ }
                     j = (j + 1).coerceAtMost(n)
-                    emit(line.substring(i, j), Ink.RESULT); i = j
+                    emit(line.substring(i, j), Ink.CODE_STRING); i = j; prevChar = c; prevWord = ""; continue
                 }
-                c.isDigit() -> { var j = i + 1; while (j < n && (line[j].isLetterOrDigit() || line[j] == '.' || line[j] == '_')) j++; emit(line.substring(i, j), Ink.ORANGE); i = j }
-                c == '@' && i + 1 < n && line[i + 1].isLetter() -> { var j = i + 1; while (j < n && (line[j].isLetterOrDigit() || line[j] == '_' || line[j] == '.')) j++; emit(line.substring(i, j), Ink.ROSE); i = j }
+                c.isDigit() -> {
+                    var j = i + 1
+                    while (j < n && (line[j].isLetterOrDigit() || line[j] == '.' || line[j] == '_')) j++
+                    emit(line.substring(i, j), Ink.CODE_NUMBER); i = j; prevChar = '0'; prevWord = ""; continue
+                }
+                c == '@' && i + 1 < n && line[i + 1].isLetter() -> {
+                    var j = i + 1
+                    while (j < n && (line[j].isLetterOrDigit() || line[j] == '_' || line[j] == '.')) j++
+                    emit(line.substring(i, j), Ink.CODE_FUNC); i = j; prevChar = 'a'; prevWord = ""; continue
+                }
                 c.isLetter() || c == '_' -> {
                     var j = i + 1
                     while (j < n && (line[j].isLetterOrDigit() || line[j] == '_')) j++
                     val word = line.substring(i, j)
                     val isCall = j < n && line[j] == '('
+                    val afterDot = prevChar == '.'
                     val ink = when {
-                        prevWord in CODE_DEFINERS -> Ink.GOLD
-                        word in CODE_KEYWORDS -> Ink.VIOLET
-                        isCall && word in CODE_BUILTINS -> Ink.TEAL
-                        word in CODE_BUILTINS -> Ink.TEAL
-                        isCall -> Ink.ACCENT
-                        word.length > 1 && word[0].isUpperCase() -> Ink.ROSE
-                        else -> Ink.INK
+                        prevWord in CODE_DEFINERS -> if (prevWord == "def" || prevWord == "fun" || prevWord == "function") Ink.CODE_FUNC else Ink.CODE_TYPE
+                        !afterDot && word in CODE_CONTROL -> Ink.CODE_CONTROL
+                        !afterDot && word in CODE_KEYWORDS -> Ink.CODE_KEYWORD
+                        !afterDot && word == "self" -> Ink.CODE_KEYWORD
+                        !afterDot && isCall && word in CODE_TYPES_BUILTIN -> Ink.CODE_TYPE
+                        !afterDot && word in CODE_TYPES_BUILTIN && !isCall -> Ink.CODE_TYPE
+                        isCall -> Ink.CODE_FUNC
+                        !afterDot && word in CODE_BUILTINS -> Ink.CODE_FUNC
+                        word.length > 1 && word[0].isUpperCase() && !afterDot -> Ink.CODE_TYPE
+                        else -> Ink.CODE_VAR
                     }
-                    emit(word, ink); prevWord = word; i = j
+                    emit(word, ink); prevWord = word; prevChar = 'a'; i = j
                     continue
                 }
-                else -> { var j = i + 1; while (j < n && !line[j].isLetterOrDigit() && line[j] !in " _\"'#@`" && !line.startsWith("//", j)) j++; emit(line.substring(i, j), Ink.INK); i = j }
+                else -> {
+                    if (c == '(' || c == '[' || c == '{') {
+                        emit(c.toString(), bracketInk(depth[0])); depth[0]++
+                    } else if (c == ')' || c == ']' || c == '}') {
+                        depth[0] = (depth[0] - 1).coerceAtLeast(0); emit(c.toString(), bracketInk(depth[0]))
+                    } else {
+                        var j = i + 1
+                        while (j < n && !line[j].isLetterOrDigit() && line[j] !in " _\"'#@`()[]{}" && !line.startsWith("//", j)) j++
+                        emit(line.substring(i, j), Ink.CODE_TEXT)
+                        i = j; prevChar = line[j - 1]; prevWord = ""; continue
+                    }
+                    prevChar = c; prevWord = ""; i++
+                }
             }
-            if (c != ' ') prevWord = ""
         }
     }
+
+    private fun bracketInk(depth: Int): Ink = when (depth % 3) { 0 -> Ink.CODE_BRACKET1; 1 -> Ink.CODE_BRACKET2; else -> Ink.CODE_BRACKET3 }
 
     /** Guarantees no mark overflows left of [minBoundX] or right of [maxBoundX]. */
     private fun clampToMargin(ops: List<DrawOp>, minBoundX: Float, maxBoundX: Float, metrics: TextMetrics): List<DrawOp> {

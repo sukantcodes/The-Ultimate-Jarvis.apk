@@ -82,7 +82,12 @@ data class StudyStep(
     /** True when this step is also the final answer, so the board highlights it instead of repeating it. */
     val isFinalHighlight: Boolean = false,
     /** What the teacher says aloud while writing this step, in the lesson language. Empty when the model gave none. */
-    val spoken: String = ""
+    val spoken: String = "",
+    /**
+     * For code steps: one spoken sentence per line of [content] (same order and count; "" for blank lines). The board highlights
+     * exactly the line whose sentence is being spoken, so the explanation can never point at a different line.
+     */
+    val lineSpeech: List<String> = emptyList()
 )
 
 data class StudyLesson(
@@ -118,7 +123,8 @@ sealed class StudyEvent {
         val diagram: com.google.gson.JsonObject?,
         val language: String,
         val proseHint: Boolean,
-        val spoken: String = ""
+        val spoken: String = "",
+        val lineSpeech: List<String> = emptyList()
     ) : StudyEvent()
     data class Final(val answer: String, val explanation: String, val confidence: String, val spoken: String = "") : StudyEvent()
     data class Declined(val reason: String) : StudyEvent()

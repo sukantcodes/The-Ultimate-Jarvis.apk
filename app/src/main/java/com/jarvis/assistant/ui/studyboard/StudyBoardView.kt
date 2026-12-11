@@ -16,6 +16,7 @@ import android.view.ViewOutlineProvider
 import android.view.animation.DecelerateInterpolator
 import androidx.core.graphics.ColorUtils
 import com.jarvis.assistant.study.BoardBlock
+import com.jarvis.assistant.study.CodeLineSync
 import com.jarvis.assistant.study.DrawOp
 import com.jarvis.assistant.study.Ink
 import com.jarvis.assistant.study.StepKind
@@ -361,7 +362,7 @@ class StudyBoardView(context: Context) : View(context) {
                 if (!b.isQuestion) {
                     when {
                         b.isFinal -> painter.drawBlockBackground(canvas, b, BOARD_WIDTH, MARGIN, StudyPalette.color(Ink.RESULT), 22 * alpha / 255)
-                        b.kind == StepKind.CODE -> painter.drawBlockBackground(canvas, b, BOARD_WIDTH, MARGIN, StudyPalette.color(Ink.TEAL), 12 * alpha / 255)
+                        b.kind == StepKind.CODE && b.codeRows.isEmpty() -> painter.drawBlockBackground(canvas, b, BOARD_WIDTH, MARGIN, StudyPalette.color(Ink.TEAL), 12 * alpha / 255)
                     }
                 }
                 val explainFrac = when {
@@ -370,9 +371,14 @@ class StudyBoardView(context: Context) : View(context) {
                     pb.progress in 0.01f..0.99f -> pb.progress
                     else -> 0.92f
                 }
+                // Code blocks are explained line by line: the exact line being spoken is highlighted (drawn after the ink below)
+                // and the code appears only up to the spoken position, so the board never points at a different line.
+                val codeSync = !b.isQuestion && b.codeRows.isNotEmpty()
                 if (i == activeSpotlightIdx) {
                     painter.drawActiveStepSpotlight(canvas, b, BOARD_WIDTH, MARGIN, accent, pulsePhase)
-                    if (fraction < 1f) {
+                    if (codeSync) {
+                        // handled below
+                    } else if (fraction < 1f) {
                         foundFocus = painter.drawWritingParagraphHighlight(
                             canvas, b, showNotes, BOARD_WIDTH, MARGIN, fraction, accent, pulsePhase
                         )
@@ -383,7 +389,20 @@ class StudyBoardView(context: Context) : View(context) {
                     }
                 }
                 val ops = b.allOps(showNotes)
-                painter.drawOps(canvas, ops, fraction, alpha)
+                val drawFraction = if (codeSync && fraction < 1f) CodeLineSync.reveal(b.codeRows, fraction, b.totalWeight(showNotes)) else fraction
+                painter.drawOps(canvas, ops, drawFraction, alpha)
+                if (codeSync && i == activeSpotlightIdx) {
+                    val speechFrac = when {
+                        fraction < 1f -> fraction
+                        narratingActive || alreadyPrintedReplay -> explainFrac
+                        else -> -1f
+                    }
+                    if (speechFrac >= 0f) {
+                        val row = b.codeRows[CodeLineSync.rowAt(b.codeRows, speechFrac)]
+                        painter.drawCodeLineBand(canvas, row, pulsePhase)
+                        foundFocus = StudyPainter.HighlightFocus(row.top, row.bottom, (row.top + row.bottom) / 2f)
+                    }
+                }
                 if (i == activeSpotlightIdx) {
                     if (fraction < 1f) {
                         if (showPen && painter.tipVisible && !tipDrawn) {
@@ -398,7 +417,7 @@ class StudyBoardView(context: Context) : View(context) {
                             }
                             tipDrawn = true
                         }
-                    } else if (narratingActive || alreadyPrintedReplay) {
+                    } else if ((narratingActive || alreadyPrintedReplay) && !codeSync) {
                         painter.drawLiveDiagramBeacon(canvas, b, showNotes, explainFrac, narratingTranscript, accent, pulsePhase)
                     }
                 }

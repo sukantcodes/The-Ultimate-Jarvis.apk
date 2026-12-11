@@ -13,7 +13,12 @@ import kotlin.math.min
 enum class Ink {
     INK, ACCENT, NOTE, RESULT, WARN, FAINT,
     GOLD, VIOLET, TEAL, ROSE, ORANGE, BROWN,
-    PAPER
+    PAPER,
+
+    // Code editor (VS Code Dark+ look). Fixed colours on purpose: the editor looks the same whatever the board theme.
+    CODE_BG, CODE_BAR, CODE_BORDER, CODE_GUTTER, CODE_TEXT, CODE_KEYWORD, CODE_CONTROL, CODE_FUNC, CODE_STRING,
+    CODE_NUMBER, CODE_COMMENT, CODE_TYPE, CODE_VAR, CODE_ACCENT, CODE_BRACKET1, CODE_BRACKET2, CODE_BRACKET3,
+    CODE_GUIDE, CODE_HIGHLIGHT, CODE_STATUS_TEXT
 }
 
 enum class Face { MATH_ITALIC, MATH_ROMAN, BODY, BODY_BOLD, CODE }

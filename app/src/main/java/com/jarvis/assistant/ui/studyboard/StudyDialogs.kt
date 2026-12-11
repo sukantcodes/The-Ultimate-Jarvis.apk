@@ -267,6 +267,12 @@ object StudyDialogs {
             }
         })
 
+        aiCard.addView(divider())
+        aiCard.addView(selectorRow("Web research for latest info", if (prefs.webResearch) "On" else "Off") { badge ->
+            prefs.webResearch = !prefs.webResearch
+            badge.text = if (prefs.webResearch) "On" else "Off"
+        })
+
         body.addView(aiCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(a, 14) })
 
         // ---- Card 2: Board & Memory ----

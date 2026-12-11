@@ -165,9 +165,12 @@ class StudyAssembler(
             diagramJson = if (diagram != null) e.diagram.toString() else "",
             language = e.language.take(20),
             proseMode = prose,
-            check = check,
-            spoken = cleanSpoken(e.spoken)
-        )
+            check = check
+        ).let { base ->
+            val lineSpeech = if (kind == StepKind.CODE) alignLineSpeech(content, e.lineSpeech) else emptyList()
+            val spoken = cleanSpoken(e.spoken).ifBlank { lineSpeech.filter { it.isNotBlank() }.joinToString(" ") }
+            base.copy(spoken = spoken, lineSpeech = lineSpeech)
+        }
         steps.add(step)
         return listOf(Update.StepAdded(step))
     }
@@ -312,6 +315,27 @@ class StudyAssembler(
          * The line a teacher says aloud. It may sound natural ("Now subtract five from both sides"), so it is not held to the
          * strict board filter, but markup, symbols and chatbot filler never reach the speaker.
          */
+        /**
+         * Pairs each line of a code step with the sentence that explains it. The model must give one sentence per line; when it gave one
+         * per non-blank line they are placed on those lines, and any other count is rejected (an empty list), because a wrong pairing
+         * would highlight the wrong line while speaking.
+         */
+        fun alignLineSpeech(code: String, raw: List<String>): List<String> {
+            if (raw.isEmpty()) return emptyList()
+            val lines = code.split('\n')
+            val cleaned = raw.map { cleanSpoken(it) }
+            if (cleaned.size == lines.size) {
+                return lines.indices.map { if (lines[it].isBlank()) "" else cleaned[it] }.takeIf { l -> lines.indices.none { lines[it].isNotBlank() && l[it].isBlank() } } ?: emptyList()
+            }
+            val nonBlank = lines.indices.filter { lines[it].isNotBlank() }
+            if (cleaned.size == nonBlank.size && cleaned.none { it.isBlank() }) {
+                val out = MutableList(lines.size) { "" }
+                nonBlank.forEachIndexed { k, idx -> out[idx] = cleaned[k] }
+                return out
+            }
+            return emptyList()
+        }
+
         fun cleanSpoken(raw: String): String {
             var s = raw.trim()
                 .replace("**", "")

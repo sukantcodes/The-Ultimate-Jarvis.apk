@@ -16,6 +16,7 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.ColorUtils
 import com.jarvis.assistant.R
 import com.jarvis.assistant.study.BoardBlock
+import com.jarvis.assistant.study.CodeRow
 import com.jarvis.assistant.study.DrawOp
 import com.jarvis.assistant.study.Face
 import com.jarvis.assistant.study.FillShade
@@ -84,6 +85,26 @@ object StudyPalette {
         Ink.ORANGE -> orangeColor
         Ink.BROWN -> brownColor
         Ink.PAPER -> PAPER
+        Ink.CODE_BG -> 0xFF1E1E1E.toInt()
+        Ink.CODE_BAR -> 0xFF252526.toInt()
+        Ink.CODE_BORDER -> 0xFF3C3C3C.toInt()
+        Ink.CODE_GUTTER -> 0xFF858585.toInt()
+        Ink.CODE_TEXT -> 0xFFD4D4D4.toInt()
+        Ink.CODE_KEYWORD -> 0xFF569CD6.toInt()
+        Ink.CODE_CONTROL -> 0xFFC586C0.toInt()
+        Ink.CODE_FUNC -> 0xFFDCDCAA.toInt()
+        Ink.CODE_STRING -> 0xFFCE9178.toInt()
+        Ink.CODE_NUMBER -> 0xFFB5CEA8.toInt()
+        Ink.CODE_COMMENT -> 0xFF6A9955.toInt()
+        Ink.CODE_TYPE -> 0xFF4EC9B0.toInt()
+        Ink.CODE_VAR -> 0xFF9CDCFE.toInt()
+        Ink.CODE_ACCENT -> 0xFF007ACC.toInt()
+        Ink.CODE_BRACKET1 -> 0xFFFFD700.toInt()
+        Ink.CODE_BRACKET2 -> 0xFFDA70D6.toInt()
+        Ink.CODE_BRACKET3 -> 0xFF179FFF.toInt()
+        Ink.CODE_GUIDE -> 0xFF404040.toInt()
+        Ink.CODE_HIGHLIGHT -> 0xFFFFC400.toInt()
+        Ink.CODE_STATUS_TEXT -> 0xFFFFFFFF.toInt()
     }
 }
 
@@ -576,9 +597,43 @@ class StudyPainter(private val fonts: StudyFonts) {
         panelPaint.pathEffect = null
         panelPaint.style = Paint.Style.FILL
         panelPaint.color = color
-        panelPaint.alpha = (110 * glow).toInt().coerceIn(80, 145)
+        panelPaint.alpha = (205 * glow).toInt().coerceIn(150, 235)
         rect.set(margin - 14f, block.top, margin - 10f, (block.bottom - 18f).coerceAtLeast(block.top + 12f))
         canvas.drawRoundRect(rect, 2f, 2f, panelPaint)
+    }
+
+    private val codePointer = Path()
+
+    /**
+     * The code line being explained, marked so it cannot be missed: a strong amber wash, a solid bar, an outline and a pointer in the
+     * gutter. Drawn on top of the code (translucent, the text stays readable) at the exact row the narration is on.
+     */
+    fun drawCodeLineBand(canvas: Canvas, row: CodeRow, pulsePhase: Float) {
+        val glow = 0.88f + 0.12f * sin(pulsePhase.toDouble()).toFloat()
+        val c = StudyPalette.color(Ink.CODE_HIGHLIGHT)
+        panelPaint.pathEffect = null
+        panelPaint.style = Paint.Style.FILL
+        panelPaint.color = c
+        panelPaint.alpha = (84 * glow).toInt().coerceIn(60, 100)
+        rect.set(row.left, row.top, row.right, row.bottom)
+        canvas.drawRoundRect(rect, 3f, 3f, panelPaint)
+        panelPaint.alpha = 255
+        rect.set(row.left, row.top, row.left + 6f, row.bottom)
+        canvas.drawRoundRect(rect, 2f, 2f, panelPaint)
+        panelPaint.style = Paint.Style.STROKE
+        panelPaint.strokeWidth = 1.8f
+        panelPaint.alpha = (230 * glow).toInt().coerceIn(150, 240)
+        rect.set(row.left, row.top, row.right, row.bottom)
+        canvas.drawRoundRect(rect, 3f, 3f, panelPaint)
+        panelPaint.style = Paint.Style.FILL
+        panelPaint.alpha = 255
+        val cy = (row.top + row.bottom) / 2f
+        codePointer.reset()
+        codePointer.moveTo(row.left - 16f, cy - 8f)
+        codePointer.lineTo(row.left - 16f, cy + 8f)
+        codePointer.lineTo(row.left - 3f, cy)
+        codePointer.close()
+        canvas.drawPath(codePointer, panelPaint)
     }
 
     /** Pulsing teacher spotlight pin + laser reticle pointing directly to the explained diagram part or paragraph rail. */
@@ -615,12 +670,12 @@ class StudyPainter(private val fonts: StudyFonts) {
         panelPaint.pathEffect = null
         panelPaint.style = Paint.Style.FILL
         panelPaint.color = accentColor
-        panelPaint.alpha = (18 * glow).toInt().coerceIn(12, 26)
+        panelPaint.alpha = (62 * glow).toInt().coerceIn(46, 80)
         rect.set(left, top, safeRight, safeBottom)
         canvas.drawRoundRect(rect, 10f, 10f, panelPaint)
 
-        panelPaint.alpha = (190 * glow).toInt().coerceIn(150, 220)
-        rect.set(left, top + 3f, left + 4.5f, (safeBottom - 3f).coerceAtLeast(top + 12f))
+        panelPaint.alpha = 255
+        rect.set(left, top + 3f, left + 6.5f, (safeBottom - 3f).coerceAtLeast(top + 12f))
         canvas.drawRoundRect(rect, 2.5f, 2.5f, panelPaint)
     }
 

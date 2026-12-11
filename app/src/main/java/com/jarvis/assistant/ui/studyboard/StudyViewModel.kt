@@ -513,6 +513,7 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
                 else -> Thinking.MINIMAL
             }
             val memCtx = memoryBlock()
+            val research = researchFor(question, withSources = true)
             val parallelArchitect = if (wantsDiagram && !hasCanonicalDiagram && attachments.isEmpty()) {
                 async(Dispatchers.IO) { runDiagramArchitect("", question, memCtx, "", profile) }
             } else null
@@ -520,7 +521,7 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
             val ok = consume(
                 StudyAiEngine.Request(
                     StudyPrompt.lessonSystem(profile, coding = codingLesson),
-                    StudyPrompt.lessonUser(question, memCtx, hasCanonicalDiagram = hasCanonicalDiagram),
+                    StudyPrompt.lessonUser(question, memCtx, hasCanonicalDiagram = hasCanonicalDiagram, research = research),
                     attachments,
                     thinking = thinking
                 ),
@@ -531,6 +532,18 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
             if (staged.isNotEmpty()) commitStagedBlocks(staged)
             finishLesson(asm, ok, startPlaybackFrom = if (staged.isNotEmpty()) startBlockIdx else -1)
         }
+    }
+
+    /**
+     * Researches the web for questions about recent or changing things and returns the notes to put in the prompt (empty when research is
+     * off, not needed, offline or found nothing, in which case the lesson is taught normally).
+     */
+    private suspend fun researchFor(question: String, withSources: Boolean): String {
+        if (!prefs.webResearch || !com.jarvis.assistant.study.ai.StudyResearch.needsResearch(question)) return ""
+        withContext(Dispatchers.Main) { ui.value = ui.value.copy(loadingDetail = "Researching the web for the latest information…") }
+        val notes = com.jarvis.assistant.study.ai.StudyResearch.research(getApplication(), question) ?: return ""
+        StudyBoardController.recordEvent("Researched ${notes.sources.size} web sources for: ${question.take(60)}")
+        return notes.promptBlock(withSources)
     }
 
     private fun askDoubt(
@@ -563,7 +576,7 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
             val hasCanonicalDiagram = wantsDiagram && StudyDiagramAtlas.match(text) != null
             val thinking = if (wantsDiagram && !hasCanonicalDiagram) Thinking.DEFAULT else Thinking.LOW
             val priorDoubts = doubts.toList()
-            val memCtx = memoryBlock(l.question)
+            val memCtx = memoryBlock(l.question) + researchFor(text, withSources = false).let { if (it.isBlank()) "" else "\n\n" + it }
             val digest = StudyPrompt.lessonDigest(l, priorDoubts)
             val parallelArchitect = if (wantsDiagram && !hasCanonicalDiagram) {
                 async(Dispatchers.IO) { runDiagramArchitect("", text, digest, "", profile) }
@@ -1277,6 +1290,10 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
         effectiveVoiceLanguage().trim().lowercase().ifEmpty { "english" }
 
     private fun speechFor(step: StudyStep, @Suppress("UNUSED_PARAMETER") asm: StudyAssembler): String {
+        // A code step is narrated line by line, exactly the sentences the board highlights in order.
+        if (step.kind == StepKind.CODE && step.lineSpeech.any { it.isNotBlank() }) {
+            return step.lineSpeech.map { cleanForSpeech(it) }.filter { it.isNotEmpty() }.joinToString(" ")
+        }
         val cleanedSpoken = step.spoken.trim()
         val expl = cleanForSpeech(step.explanation)
         if (cleanedSpoken.isNotBlank()) {

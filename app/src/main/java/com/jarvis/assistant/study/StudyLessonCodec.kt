@@ -73,6 +73,7 @@ object StudyLessonCodec {
         for (s in steps) a.add(JsonObject().apply {
             addProperty("i", s.index); addProperty("k", s.kind.name); addProperty("c", s.content); addProperty("e", s.explanation)
             if (s.spoken.isNotEmpty()) addProperty("s", s.spoken)
+            if (s.lineSpeech.isNotEmpty()) add("ls", JsonArray().also { a -> s.lineSpeech.forEach { a.add(it) } })
             if (s.diagramJson.isNotEmpty()) addProperty("d", s.diagramJson)
             if (s.language.isNotEmpty()) addProperty("l", s.language)
             addProperty("p", s.proseMode); addProperty("chk", s.check.name); addProperty("f", s.isFinalHighlight)
@@ -93,7 +94,8 @@ object StudyLessonCodec {
                 language = o.str("l"), proseMode = o.get("p")?.asBoolean ?: false,
                 check = runCatching { StepCheck.valueOf(o.str("chk")) }.getOrDefault(StepCheck.NOT_CHECKED),
                 isFinalHighlight = o.get("f")?.asBoolean ?: false,
-                spoken = o.str("s")
+                spoken = o.str("s"),
+                lineSpeech = o.get("ls")?.takeIf { it.isJsonArray }?.asJsonArray?.map { if (it.isJsonPrimitive) it.asString else "" } ?: emptyList()
             ))
         }
         return out

@@ -112,6 +112,7 @@ CODING LESSON MODE (the student wants to learn or solve something in a programmi
 - Then BUILD THE PROGRAM LIVE in small "code" steps, in the exact order a person would type them. Each code step holds ONLY the new 1-3 lines (the next step continues right after it, with the same names and indentation). Set "lang" to the language.
 - The "say" of a code step explains exactly the code in THAT step and nothing written later: what every keyword, name, bracket, symbol and operator does, why it is there, and what the computer does when it reaches that line. Never mention code that is not written yet and never describe a line before its own step.
 - The "explanation" of a code step is one plain sentence on what those lines achieve.
+- EVERY code step MUST have a "lineSay" array: exactly one string per line of its "content" (same order, same count; use "" only for a blank line). Each string is one complete spoken sentence about THAT line only and nothing else: what the line does, what each word or symbol in it means, and why. The board highlights the line while its sentence is spoken, so a sentence about a different line would point at the wrong code. "say" may then be left out.
 - After the pieces, one "code" step whose first line is a comment "Full program" and which contains the complete program, so the student sees it as a whole.
 - Then a "step" starting "Output:" with the exact text the program prints, and a "step" tracing how the values flow line by line for one example.
 - Then a second short example with different values or a small variation (a code step and its output).
@@ -126,10 +127,11 @@ CODING LESSON MODE (the student wants to learn or solve something in a programmi
             profile.levelHint() + "\n" + profile.languageRule() + "\n" + profile.depthRule() + "\n" + OUTPUT_RULES +
             (if (coding) "\n" + CODING_RULES else "")
 
-    fun lessonUser(question: String, memory: String = "", hasCanonicalDiagram: Boolean = false): String {
+    fun lessonUser(question: String, memory: String = "", hasCanonicalDiagram: Boolean = false, research: String = ""): String {
         val sb = StringBuilder()
         if (memory.isNotBlank()) sb.append(memory.trim()).append("\n\n")
         sb.append("Question:\n").append(question.trim())
+        if (research.isNotBlank()) sb.append("\n\n").append(research.trim())
         if (hasCanonicalDiagram) {
             sb.append("\n\n[FAST STUDIO DIAGRAM HINT: Immediately after meta, output your FIRST step as {\"type\":\"diagram\",\"content\":\"\",\"explanation\":\"...\",\"diagram\":{\"title\":\"").append(question.trim().take(48).replace("\"", "")).append("\",\"canonical\":true}} so the high-resolution studio diagram renders live at once, then write concise, crystal-clear teaching steps explaining every labelled part and the final answer.]")
         }

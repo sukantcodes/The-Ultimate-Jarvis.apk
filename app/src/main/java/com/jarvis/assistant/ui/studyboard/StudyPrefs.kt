@@ -17,6 +17,10 @@ class StudyPrefs(context: Context) {
     var depth: StudyProfile.Depth
         get() = runCatching { StudyProfile.Depth.valueOf(p.getString("depth", "AUTO") ?: "AUTO") }.getOrDefault(StudyProfile.Depth.AUTO)
         set(v) { p.edit().putString("depth", v.name).apply() }
+    /** When on, questions about recent or changing things (latest versions, news, prices) are researched on the web before teaching. */
+    var webResearch: Boolean
+        get() = p.getBoolean("web_research", true)
+        set(v) { p.edit().putBoolean("web_research", v).apply() }
     var voiceOn: Boolean
         get() = p.getBoolean("voice_on", true)
         set(v) { p.edit().putBoolean("voice_on", v).apply() }

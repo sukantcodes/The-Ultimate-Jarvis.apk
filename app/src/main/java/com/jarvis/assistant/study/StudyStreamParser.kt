@@ -140,7 +140,8 @@ class StudyStreamParser {
                             diagram = diagram,
                             language = text(o, "lang", "language"),
                             proseHint = mode == "text" || mode == "prose",
-                            spoken = text(o, "say", "spoken", "speech", "narration")
+                            spoken = text(o, "say", "spoken", "speech", "narration"),
+                            lineSpeech = strings(o, "lineSay", "line_say", "lineSpeech", "linesSay")
                         )
                     )
                 }
@@ -160,6 +161,15 @@ class StudyStreamParser {
             confidence = text(o, "confidence").lowercase(),
             spoken = text(o, "say", "spoken", "speech", "narration")
         )
+
+        /** Reads the first present key as a list of strings (empty when absent or not an array). */
+        private fun strings(o: JsonObject, vararg keys: String): List<String> {
+            for (k in keys) {
+                val v = o.get(k) ?: continue
+                if (v.isJsonArray) return v.asJsonArray.map { if (it.isJsonPrimitive) it.asString else "" }
+            }
+            return emptyList()
+        }
 
         /** Reads the first present key as text. Arrays of lines are joined with newlines; numbers are written as they are. */
         private fun text(o: JsonObject, vararg keys: String): String {
