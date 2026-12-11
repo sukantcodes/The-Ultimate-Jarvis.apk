@@ -295,7 +295,12 @@ class ChatFragment : Fragment() {
 
         binding.rvChatMessages.layoutManager = LinearLayoutManager(requireContext()).apply {
             stackFromEnd = true
+            // Build the next rows a little ahead of the scroll so fast flings never wait for a bind.
+            initialPrefetchItemCount = 6
         }
+        // Keep more already-bound rows alive off screen: scrolling back over them costs nothing.
+        binding.rvChatMessages.setItemViewCacheSize(12)
+        binding.rvChatMessages.recycledViewPool.setMaxRecycledViews(0, 12)
         binding.rvChatMessages.itemAnimator = ChatItemAnimator()
         binding.rvChatMessages.addOnScrollListener(object : androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
             override fun onScrollStateChanged(rv: androidx.recyclerview.widget.RecyclerView, newState: Int) {
