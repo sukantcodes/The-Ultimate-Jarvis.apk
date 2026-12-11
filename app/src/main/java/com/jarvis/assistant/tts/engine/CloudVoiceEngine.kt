@@ -67,6 +67,7 @@ class CloudVoiceEngine(private val context: Context) {
         }
 
         stop()
+        lastError = null
 
         playbackJob = engineScope.launch {
             try {
@@ -97,91 +98,121 @@ class CloudVoiceEngine(private val context: Context) {
         }
     }
 
+    /** Why the last cloud synthesis failed (HTTP code and reason), for on-screen diagnostics. Null after a success. */
+    @Volatile var lastError: String? = null
+        private set
+
+    private val modelPrefs by lazy { context.getSharedPreferences("tts_engine_settings", Context.MODE_PRIVATE) }
+
+    /**
+     * Gemini speech models are retired every few months (gemini-2.5-flash-preview-tts stopped working on 2026-11-17), so the
+     * model id is never hard-coded: it is chosen from the list Google returns for this key, cached for a day, and a
+     * known-current id is tried when the list cannot be read.
+     */
+    private fun geminiModelCandidates(apiKey: String): List<String> {
+        val saved = modelPrefs.getString("gemini_tts_model", "").orEmpty()
+        val savedAt = modelPrefs.getLong("gemini_tts_model_at", 0L)
+        val out = LinkedHashSet<String>()
+        if (saved.isNotBlank() && System.currentTimeMillis() - savedAt < 24L * 3600_000L) out.add(saved)
+        else {
+            try {
+                val req = Request.Builder().url("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200").header("x-goog-api-key", apiKey).build()
+                httpClient.newCall(req).execute().use { res ->
+                    if (res.isSuccessful) {
+                        val arr = gson.fromJson(res.body?.string().orEmpty(), JsonObject::class.java)?.getAsJsonArray("models")
+                        val entries = arr?.map { m ->
+                            val o = m.asJsonObject
+                            com.jarvis.assistant.study.voice.StudyVoiceCodec.ModelEntry(
+                                o.get("name")?.asString.orEmpty(),
+                                o.getAsJsonArray("supportedGenerationMethods")?.map { it.asString }.orEmpty()
+                            )
+                        }.orEmpty()
+                        com.jarvis.assistant.study.voice.StudyVoiceCodec.pickTtsModel(entries)?.let {
+                            out.add(it)
+                            modelPrefs.edit().putString("gemini_tts_model", it).putLong("gemini_tts_model_at", System.currentTimeMillis()).apply()
+                        }
+                    } else lastError = "Gemini models list ${res.code}"
+                }
+            } catch (e: Exception) {
+                lastError = "Gemini models list: ${e.javaClass.simpleName}"
+            }
+        }
+        out.add("gemini-3.8-flash-tts")
+        out.add("gemini-3.8-flash-lite-tts")
+        return out.toList()
+    }
+
     private fun fetchGeminiSpeech(text: String, profile: SpeakerProfile): ByteArray? {
         val app = (context.applicationContext as? JarvisApp)
         val apiKey = app?.preferences?.apiKey?.trim().orEmpty()
         if (apiKey.isBlank()) {
             Log.w(TAG, "Gemini API key is unconfigured")
+            lastError = "No Gemini API key"
             return null
         }
-
-        // Use live/current Gemini TTS model (never retired gemini-2.0-flash) and honor user voice selection
-        val modelId = "gemini-2.5-flash-preview-tts"
-        val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$modelId:generateContent?key=$apiKey"
         val voiceName = if (profile.cloudVoiceIdentifier.isNotBlank()) profile.cloudVoiceIdentifier else "Charon"
-
-        val requestJson = JsonObject().apply {
-            val contentsArray = com.google.gson.JsonArray().apply {
-                val turnObj = JsonObject().apply {
-                    val partsArray = com.google.gson.JsonArray().apply {
-                        val part = JsonObject().apply {
-                            addProperty("text", text)
-                        }
-                        add(part)
-                    }
-                    add("parts", partsArray)
-                }
-                add(turnObj)
+        for (model in geminiModelCandidates(apiKey)) {
+            val audio = try { geminiGenerateContent(apiKey, model, voiceName, text) } catch (e: IOException) {
+                lastError = "Gemini TTS network: ${e.javaClass.simpleName}"
+                return null
             }
-            add("contents", contentsArray)
-
-            val genConfig = JsonObject().apply {
-                val responseModalities = com.google.gson.JsonArray().apply {
-                    add("AUDIO")
-                }
-                add("responseModalities", responseModalities)
-                val speechConfig = JsonObject().apply {
-                    val voiceConfig = JsonObject().apply {
-                        val prebuiltVoiceConfig = JsonObject().apply {
-                            addProperty("voiceName", voiceName)
-                        }
-                        add("prebuiltVoiceConfig", prebuiltVoiceConfig)
-                    }
-                    add("voiceConfig", voiceConfig)
-                }
-                add("speechConfig", speechConfig)
-            }
-            add("generationConfig", genConfig)
-        }
-
-        val request = Request.Builder()
-            .url(endpoint)
-            .post(requestJson.toString().toRequestBody(JSON_MEDIA_TYPE))
-            .build()
-
-        val response = httpClient.newCall(request).execute()
-        if (!response.isSuccessful) {
-            Log.e(TAG, "Gemini TTS request failed: ${response.code} - ${response.body?.string()}")
-            return null
-        }
-
-        val responseBody = response.body?.string() ?: return null
-        val root = gson.fromJson(responseBody, JsonObject::class.java)
-        val candidates = root.getAsJsonArray("candidates")
-        if (candidates != null && candidates.size() > 0) {
-            val parts = candidates[0].asJsonObject
-                .getAsJsonObject("content")
-                ?.getAsJsonArray("parts")
-            if (parts != null) {
-                for (p in parts) {
-                    val inlineData = p.asJsonObject.getAsJsonObject("inlineData")
-                    if (inlineData != null) {
-                        val base64Data = inlineData.get("data")?.asString
-                        val mimeType = inlineData.get("mimeType")?.asString.orEmpty()
-                        if (!base64Data.isNullOrBlank()) {
-                            val raw = Base64.decode(base64Data, Base64.DEFAULT)
-                            return if (com.jarvis.assistant.study.voice.StudyVoiceCodec.isRawPcm(mimeType)) {
-                                com.jarvis.assistant.study.voice.StudyVoiceCodec.pcm16ToWav(
-                                    raw,
-                                    com.jarvis.assistant.study.voice.StudyVoiceCodec.sampleRate(mimeType)
-                                )
-                            } else raw
-                        }
-                    }
-                }
-            }
+            if (audio != null) { lastError = null; return audio }
+            modelPrefs.edit().remove("gemini_tts_model").remove("gemini_tts_model_at").apply()
         }
         return null
+    }
+
+    /** One Gemini speech request. The text is sent verbatim: speech models read every word they are given aloud. */
+    private fun geminiGenerateContent(apiKey: String, modelId: String, voiceName: String, text: String): ByteArray? {
+        val requestJson = JsonObject().apply {
+            add("contents", com.google.gson.JsonArray().apply {
+                add(JsonObject().apply {
+                    add("parts", com.google.gson.JsonArray().apply { add(JsonObject().apply { addProperty("text", text) }) })
+                })
+            })
+            add("generationConfig", JsonObject().apply {
+                add("responseModalities", com.google.gson.JsonArray().apply { add("AUDIO") })
+                add("speechConfig", JsonObject().apply {
+                    add("voiceConfig", JsonObject().apply {
+                        add("prebuiltVoiceConfig", JsonObject().apply { addProperty("voiceName", voiceName) })
+                    })
+                })
+            })
+        }
+        val request = Request.Builder()
+            .url("https://generativelanguage.googleapis.com/v1beta/models/$modelId:generateContent")
+            .header("x-goog-api-key", apiKey)
+            .post(requestJson.toString().toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+        httpClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                val body = response.body?.string().orEmpty()
+                Log.e(TAG, "Gemini TTS request failed ($modelId): ${response.code} - $body")
+                val reason = try {
+                    gson.fromJson(body, JsonObject::class.java)?.getAsJsonObject("error")?.get("message")?.asString
+                } catch (_: Exception) { null }
+                lastError = "Gemini TTS $modelId ${response.code}" + (reason?.let { ": ${it.take(80)}" } ?: "")
+                return null
+            }
+            val root = gson.fromJson(response.body?.string().orEmpty(), JsonObject::class.java)
+            val parts = root?.getAsJsonArray("candidates")?.firstOrNull()?.asJsonObject
+                ?.getAsJsonObject("content")?.getAsJsonArray("parts")
+            if (parts != null) {
+                for (p in parts) {
+                    val inlineData = p.asJsonObject.getAsJsonObject("inlineData") ?: continue
+                    val base64Data = inlineData.get("data")?.asString
+                    val mimeType = inlineData.get("mimeType")?.asString.orEmpty()
+                    if (base64Data.isNullOrBlank()) continue
+                    val raw = Base64.decode(base64Data, Base64.DEFAULT)
+                    val hasRiff = raw.size > 12 && raw[0] == 'R'.code.toByte() && raw[1] == 'I'.code.toByte()
+                    return if (!hasRiff && com.jarvis.assistant.study.voice.StudyVoiceCodec.isRawPcm(mimeType)) {
+                        com.jarvis.assistant.study.voice.StudyVoiceCodec.pcm16ToWav(raw, com.jarvis.assistant.study.voice.StudyVoiceCodec.sampleRate(mimeType))
+                    } else raw
+                }
+            }
+            lastError = "Gemini TTS $modelId returned no audio"
+            return null
+        }
     }
 
     internal fun fetchElevenLabsSpeech(text: String, profile: SpeakerProfile): ByteArray? {

@@ -59,7 +59,8 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
     private var lastRoastAtMove = -10
     private var resultRecorded = false
     var voiceProblem: VoiceProblem? = null; private set
-    private val speaker = PlaySpeaker(app) { p -> if (p != voiceProblem) { voiceProblem = p; revision.value = revision.value + 1 } }
+    var voiceDetail: String? = null; private set
+    private val speaker = PlaySpeaker(app) { p, why -> if (p != voiceProblem || why != voiceDetail) { voiceProblem = p; voiceDetail = why; revision.value = revision.value + 1 } }
 
     val language: MindFreshLanguage
         get() = MindFreshLanguage.fromSetting(runCatching { JarvisApp.instance.preferences.language }.getOrNull())
@@ -523,7 +524,7 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
         val base = statusLineBase()
         val note = when (voiceProblem) {
             VoiceProblem.NO_VOICE_CONFIGURED -> PlayText.voiceNone.get(language)
-            VoiceProblem.PLAYBACK_FAILED -> PlayText.voiceFailed.get(language)
+            VoiceProblem.PLAYBACK_FAILED -> PlayText.voiceFailed.get(language) + (voiceDetail?.let { " ($it)" } ?: "")
             null -> return base
         }
         return if (store.voiceCommentary) "$base\n$note" else base
