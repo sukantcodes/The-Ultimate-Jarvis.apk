@@ -1,7 +1,10 @@
 package com.jarvis.assistant.ui.chat
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Path
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -13,6 +16,8 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.accessibility.AccessibilityEvent
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
@@ -21,6 +26,7 @@ import androidx.core.widget.NestedScrollView
 import com.jarvis.assistant.provider.TurnActivity
 import com.jarvis.assistant.util.JarvisFonts
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
@@ -70,7 +76,12 @@ class InlineActivityView @JvmOverloads constructor(
         minWidth = dp(48)
         setPadding(dp(9), dp(4), dp(9), dp(4))
     }
-    private val progress = HonestProgressView(context).apply { visibility = GONE }
+    private val progress = ModeBeltView(context).apply { visibility = GONE }
+    private var style = WorkStyle.DEVELOP
+    private var boundTurnId = ""
+    private var lastElapsedSecond = -1L
+    private var lastRowFrame = 0L
+    private var lastDots = -1
 
     // ---- TO-DO checklist card -------------------------------------------------------------
     private val todoTitle = label("TO-DO", 10.5f, Typeface.BOLD).apply { letterSpacing = .13f }
@@ -180,12 +191,26 @@ class InlineActivityView @JvmOverloads constructor(
             val activity = current ?: return stopTicker()
             if (!isAttachedToWindow || !isShown) return stopTicker()
             val now = System.currentTimeMillis()
-            elapsed.text = formatElapsed(activity.elapsedMs(now))
+            val second = activity.elapsedMs(now) / 1_000L
+            if (second != lastElapsedSecond) {
+                lastElapsedSecond = second
+                elapsed.text = formatElapsed(activity.elapsedMs(now))
+            }
+            // The orb and the belt move every frame; the rows only need a gentler beat.
             headerOrb.frameTimeMs = now
-            rowViews.values.forEach { it.frame(now) }
-            todoViews.values.forEach { it.frame(now) }
+            if (progress.visibility == VISIBLE) progress.frameTimeMs = now
+            if (now - lastRowFrame >= 48L) {
+                lastRowFrame = now
+                rowViews.values.forEach { it.frame(now) }
+                todoViews.values.forEach { it.frame(now) }
+            }
+            val dots = ((now / 420L) % 4L).toInt()
+            if (dots != lastDots && activity.running) {
+                lastDots = dots
+                title.text = style.title(ChecklistPhase.RUNNING) + ".".repeat(dots)
+            }
             if (activity.running && GlassMotion.animationsOn(this@InlineActivityView)) {
-                postOnAnimationDelayed(this, 48L)
+                postOnAnimation(this)
             } else {
                 tickerRunning = false
             }
@@ -196,7 +221,7 @@ class InlineActivityView @JvmOverloads constructor(
         orientation = VERTICAL
         clipChildren = true
         clipToPadding = true
-        setPadding(dp(13), dp(12), dp(13), dp(12))
+        setPadding(dp(12), dp(10), dp(12), dp(10))
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
 
         val header = LinearLayout(context).apply {
@@ -215,8 +240,8 @@ class InlineActivityView @JvmOverloads constructor(
         }
 
         addView(header, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        addView(progress, LayoutParams(LayoutParams.MATCH_PARENT, dp(4)).apply { topMargin = dp(10) })
-        addView(todoCard, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(11) })
+        addView(progress, LayoutParams(LayoutParams.MATCH_PARENT, dp(4)).apply { topMargin = dp(8) })
+        addView(todoCard, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(9) })
         addView(divider, LayoutParams(LayoutParams.MATCH_PARENT, dp(1)).apply {
             topMargin = dp(11)
             bottomMargin = dp(2)
@@ -237,7 +262,16 @@ class InlineActivityView @JvmOverloads constructor(
     fun bind(activity: TurnActivity, accent: Int = 0) {
         val previous = current
         current = activity
-        currentAccent = if (accent != 0) accent else ChatThemeColors.accent(context)
+        val newTurn = activity.turnId != boundTurnId
+        if (newTurn) {
+            boundTurnId = activity.turnId
+            progress.reset()
+            lastElapsedSecond = -1L
+            lastDots = -1
+        }
+        style = WorkStyle.of(activity.mode)
+        val themeAccent = if (accent != 0) accent else ChatThemeColors.accent(context)
+        currentAccent = style.accent(context, themeAccent)
         val rows = ActivityChecklist.rows(activity)
         val info = ActivityChecklist.summary(activity)
 
@@ -249,6 +283,7 @@ class InlineActivityView @JvmOverloads constructor(
 
         refreshTheme()
         bindHeader(activity, info)
+        if (newTurn && activity.running) playEntrance()
         bindTodo(rows, info)
         bindRows(rows)
         bindCode(activity)
@@ -294,17 +329,12 @@ class InlineActivityView @JvmOverloads constructor(
     }
 
     private fun bindHeader(activity: TurnActivity, info: ChecklistSummary) {
-        title.text = when (info.phase) {
-            ChecklistPhase.RUNNING -> "Working"
-            ChecklistPhase.DONE -> "Work complete"
-            ChecklistPhase.FAILED -> "Work stopped"
-            ChecklistPhase.INTERRUPTED -> "Work paused"
-        }
+        title.text = style.title(info.phase)
         summary.text = info.text
         elapsed.text = formatElapsed(activity.elapsedMs(System.currentTimeMillis()))
 
         val color = phaseColor(info.phase)
-        headerOrb.bind(info.phase, color)
+        headerOrb.bind(style, info.phase, color)
         title.setTextColor(ChatThemeColors.textPrimary(context))
         summary.setTextColor(ChatThemeColors.textSecondary(context))
         elapsed.setTextColor(color)
@@ -316,13 +346,28 @@ class InlineActivityView @JvmOverloads constructor(
             ColorUtils.setAlphaComponent(color, 64)
         )
 
-        if (info.percent != null) {
+        // The belt shows a real percent when the engine reported one, the mode's own motion while the work runs,
+        // and nothing once the work has ended without a number.
+        val reported = info.percent
+        if (reported != null || info.phase == ChecklistPhase.RUNNING) {
             progress.visibility = VISIBLE
-            progress.bind(info.percent, color)
-            progress.contentDescription = "Reported progress ${info.percent} percent"
+            progress.bind(style, reported, color, info.phase == ChecklistPhase.RUNNING)
+            progress.contentDescription = if (reported != null) "Reported progress $reported percent" else "${style.verb} in progress"
         } else {
             progress.visibility = GONE
         }
+    }
+
+    /** A new turn's card rises into place instead of popping in. */
+    private fun playEntrance() {
+        if (!GlassMotion.animationsOn(this)) return
+        animate().cancel()
+        alpha = 0f
+        translationY = 10f * density
+        scaleX = .975f
+        scaleY = .975f
+        animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
+            .setDuration(340L).setInterpolator(DecelerateInterpolator(1.6f)).start()
     }
 
     /** The at-a-glance checklist. Same real rows as the timeline, drawn as true checkboxes. */
@@ -958,7 +1003,47 @@ private class ChecklistMarkView(context: Context) : View(context) {
     }
 }
 
-/** Header reactor: breathing orbit while working, settled glyph once the turn really ended. */
+/** What each ChatBox mode looks like while it works: its words, its colour and its own motion. */
+internal enum class WorkStyle(
+    val key: String,
+    val running: String,
+    val done: String,
+    val failed: String,
+    val paused: String,
+    val verb: String
+) {
+    ASK("ask", "Thinking", "Answer ready", "Answer stopped", "Answer paused", "answering"),
+    CODE("code", "Writing code", "Code ready", "Code stopped", "Code paused", "writing code"),
+    DEBUG("debug", "Debugging", "Debug complete", "Debug stopped", "Debug paused", "debugging"),
+    DEVELOP("develop", "Building", "Build complete", "Build stopped", "Build paused", "building");
+
+    fun title(phase: ChecklistPhase): String = when (phase) {
+        ChecklistPhase.RUNNING -> running
+        ChecklistPhase.DONE -> done
+        ChecklistPhase.FAILED -> failed
+        ChecklistPhase.INTERRUPTED -> paused
+    }
+
+    fun accent(context: Context, themeAccent: Int): Int = when (this) {
+        ASK -> ChatThemeColors.success(context)
+        DEBUG -> ChatThemeColors.warning(context)
+        CODE -> ChatThemeColors.secondary(context)
+        DEVELOP -> themeAccent
+    }
+
+    companion object {
+        fun of(key: String?): WorkStyle = values().firstOrNull { it.key == key } ?: DEVELOP
+    }
+}
+
+/**
+ * Header reactor. Every mode has its own motion while it works, then settles into the same honest end glyphs:
+ *  - Ask: a thinking ripple with three dots rising in a wave,
+ *  - Code: a `</>` glyph whose brackets breathe, with a blinking caret,
+ *  - Debug: a radar sweep that lights a blip when the beam passes it,
+ *  - Develop: blocks that stack up one by one and start again.
+ * None of these imply progress; they only show that the work is alive.
+ */
 private class WorkOrbView(context: Context) : View(context) {
     private val density = resources.displayMetrics.density
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -969,54 +1054,85 @@ private class WorkOrbView(context: Context) : View(context) {
     }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val arc = RectF()
+    private val block = RectF()
+    private val path = Path()
+    private var style = WorkStyle.DEVELOP
     private var phase = ChecklistPhase.RUNNING
     private var color = ChatThemeColors.accent(context)
+    /** 0..1 pop of the end glyph when the work settles. */
+    private var settle = 1f
+    private var settleAnim: ValueAnimator? = null
     var frameTimeMs: Long = 0L
         set(value) { field = value; if (phase == ChecklistPhase.RUNNING) invalidate() }
 
-    fun bind(newPhase: ChecklistPhase, phaseColor: Int) {
+    fun bind(newStyle: WorkStyle, newPhase: ChecklistPhase, phaseColor: Int) {
+        // The pop only plays when live work really ends in front of the reader, never when an old card scrolls by.
+        val justEnded = phase == ChecklistPhase.RUNNING && newPhase != ChecklistPhase.RUNNING && isShown
+        style = newStyle
         phase = newPhase
         color = phaseColor
-        invalidate()
+        if (justEnded) playSettle() else { settleAnim?.cancel(); settle = 1f; invalidate() }
     }
+
+    private fun playSettle() {
+        settleAnim?.cancel()
+        if (!GlassMotion.animationsOn(this)) {
+            settle = 1f
+            invalidate()
+            return
+        }
+        settleAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 520L
+            interpolator = OvershootInterpolator(2.2f)
+            addUpdateListener { settle = it.animatedValue as Float; invalidate() }
+            start()
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        settleAnim?.cancel()
+        settleAnim = null
+        settle = 1f
+        super.onDetachedFromWindow()
+    }
+
+    private fun a(value: Float): Int = (value.coerceIn(0f, 1f) * 255f).toInt()
 
     override fun onDraw(canvas: Canvas) {
         val cx = width / 2f
         val cy = height / 2f
         val r = min(width, height) * .32f
+        fill.style = Paint.Style.FILL
         fill.color = ColorUtils.setAlphaComponent(color, if (ChatThemeColors.isLight(context)) 26 else 38)
         canvas.drawCircle(cx, cy, r + 3.2f * density, fill)
         stroke.color = color
+        stroke.strokeWidth = 1.9f * density
 
-        when (phase) {
-            ChecklistPhase.RUNNING -> {
-                stroke.alpha = 62
-                canvas.drawCircle(cx, cy, r, stroke)
-                stroke.alpha = 255
-                arc.set(cx - r, cy - r, cx + r, cy + r)
-                canvas.drawArc(arc, ((frameTimeMs % 1_900L) / 1_900f) * 360f, 96f, false, stroke)
-                // Two counter-orbiting nodes: visible life, no implied progress.
-                val t = frameTimeMs / 520f
-                fill.color = color
-                fill.alpha = 235
-                canvas.drawCircle(cx + r * .62f * cos(t), cy + r * .62f * sin(t), 1.6f * density, fill)
-                canvas.drawCircle(cx - r * .62f * cos(t * .78f), cy - r * .62f * sin(t * .78f), 1.3f * density, fill)
+        if (phase == ChecklistPhase.RUNNING) {
+            when (style) {
+                WorkStyle.ASK -> drawAsk(canvas, cx, cy, r)
+                WorkStyle.CODE -> drawCode(canvas, cx, cy, r)
+                WorkStyle.DEBUG -> drawDebug(canvas, cx, cy, r)
+                WorkStyle.DEVELOP -> drawDevelop(canvas, cx, cy, r)
             }
+            return
+        }
+        // End glyphs pop in with a small overshoot, so finishing feels like an event.
+        val pop = if (settle < 1f) settle.coerceAtLeast(0.01f) else 1f
+        canvas.save()
+        canvas.scale(pop, pop, cx, cy)
+        stroke.alpha = 255
+        canvas.drawCircle(cx, cy, r, stroke)
+        when (phase) {
             ChecklistPhase.DONE -> {
-                stroke.alpha = 255
-                canvas.drawCircle(cx, cy, r, stroke)
                 canvas.drawLine(cx - r * .46f, cy, cx - r * .08f, cy + r * .37f, stroke)
                 canvas.drawLine(cx - r * .08f, cy + r * .37f, cx + r * .54f, cy - r * .41f, stroke)
             }
             ChecklistPhase.FAILED -> {
-                stroke.alpha = 255
-                canvas.drawCircle(cx, cy, r, stroke)
                 canvas.drawLine(cx - r * .40f, cy - r * .40f, cx + r * .40f, cy + r * .40f, stroke)
                 canvas.drawLine(cx + r * .40f, cy - r * .40f, cx - r * .40f, cy + r * .40f, stroke)
             }
-            ChecklistPhase.INTERRUPTED -> {
-                stroke.alpha = 255
-                canvas.drawCircle(cx, cy, r, stroke)
+            else -> {
                 fill.color = color
                 fill.alpha = 255
                 val barW = 1.9f * density
@@ -1031,31 +1147,268 @@ private class WorkOrbView(context: Context) : View(context) {
                 )
             }
         }
+        canvas.restore()
+        // One soft ring that leaves the orb when the work ends well.
+        if (phase == ChecklistPhase.DONE && settle < 1f) {
+            stroke.alpha = a(1f - settle)
+            canvas.drawCircle(cx, cy, r * (1f + settle * .9f), stroke)
+            stroke.alpha = 255
+        }
+    }
+
+    /** Ask: a ripple leaves the orb while three dots rise and fall in a wave. */
+    private fun drawAsk(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+        val t = frameTimeMs
+        stroke.alpha = 70
+        canvas.drawCircle(cx, cy, r, stroke)
+        val ripple = (t % 1_700L) / 1_700f
+        stroke.alpha = a((1f - ripple) * .55f)
+        canvas.drawCircle(cx, cy, r * (.7f + ripple * .95f), stroke)
+        stroke.alpha = 255
+        fill.color = color
+        for (i in 0..2) {
+            val wave = sin((t / 330.0) - i * 0.85).toFloat()
+            val up = wave * r * .30f
+            fill.alpha = a(.55f + .45f * (wave * .5f + .5f))
+            canvas.drawCircle(cx + (i - 1) * r * .55f, cy - up, (1.5f + .35f * wave) * density, fill)
+        }
+    }
+
+    /** Code: brackets that breathe apart and together, with a caret that blinks. */
+    private fun drawCode(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+        val t = frameTimeMs
+        stroke.alpha = 62
+        canvas.drawCircle(cx, cy, r, stroke)
+        stroke.alpha = 255
+        val breathe = (sin(t / 380.0).toFloat() * .5f + .5f)
+        val gap = r * (.46f + .10f * breathe)
+        val h = r * .46f
+        val w = r * .30f
+        stroke.strokeWidth = 1.7f * density
+        // <
+        canvas.drawLine(cx - gap + w, cy - h, cx - gap, cy, stroke)
+        canvas.drawLine(cx - gap, cy, cx - gap + w, cy + h, stroke)
+        // >
+        canvas.drawLine(cx + gap - w, cy - h, cx + gap, cy, stroke)
+        canvas.drawLine(cx + gap, cy, cx + gap - w, cy + h, stroke)
+        // caret between them
+        if ((t / 460L) % 2L == 0L) {
+            stroke.strokeWidth = 1.6f * density
+            canvas.drawLine(cx, cy - r * .30f, cx, cy + r * .30f, stroke)
+        }
+        stroke.strokeWidth = 1.9f * density
+    }
+
+    /** Debug: a radar beam sweeps the orb; the blips glow as the beam crosses them. */
+    private fun drawDebug(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+        val t = frameTimeMs
+        stroke.alpha = 70
+        canvas.drawCircle(cx, cy, r, stroke)
+        canvas.drawCircle(cx, cy, r * .52f, stroke)
+        val sweep = ((t % 1_700L) / 1_700f) * 360f
+        arc.set(cx - r, cy - r, cx + r, cy + r)
+        // trailing glow behind the beam
+        for (i in 0..5) {
+            fill.style = Paint.Style.FILL
+            fill.color = color
+            fill.alpha = a(.34f * (1f - i / 6f))
+            canvas.drawArc(arc, sweep - 8f * (i + 1), 8f, true, fill)
+        }
+        stroke.alpha = 255
+        val rad = Math.toRadians(sweep.toDouble())
+        canvas.drawLine(cx, cy, cx + r * cos(rad).toFloat(), cy + r * sin(rad).toFloat(), stroke)
+        // two bugs the beam finds
+        val blips = floatArrayOf(40f, 215f)
+        for ((i, angle) in blips.withIndex()) {
+            val since = ((sweep - angle) + 360f) % 360f
+            val lit = if (since < 120f) 1f - since / 120f else 0f
+            val br = Math.toRadians(angle.toDouble())
+            val dist = r * if (i == 0) .74f else .46f
+            fill.style = Paint.Style.FILL
+            fill.color = color
+            fill.alpha = a(.25f + .75f * lit)
+            canvas.drawCircle(cx + dist * cos(br).toFloat(), cy + dist * sin(br).toFloat(), (1.2f + 1.1f * lit) * density, fill)
+        }
+        fill.alpha = 255
+        canvas.drawCircle(cx, cy, 1.3f * density, fill)
+    }
+
+    /** Develop: blocks stack up one after another, hold for a beat, then start a fresh layer. */
+    private fun drawDevelop(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+        val t = frameTimeMs
+        stroke.alpha = 62
+        canvas.drawCircle(cx, cy, r, stroke)
+        val cycle = 2_400L
+        val p = (t % cycle) / cycle.toFloat()
+        val size = r * .58f
+        val gap = r * .10f
+        val baseY = cy + r * .52f
+        // three blocks: two on the bottom row, one on top
+        val cells = arrayOf(
+            floatArrayOf(cx - size / 2f - gap / 2f, baseY - size),
+            floatArrayOf(cx + size / 2f + gap / 2f, baseY - size),
+            floatArrayOf(cx, baseY - size * 2f - gap)
+        )
+        for (i in 0..2) {
+            val start = i * .22f
+            val local = ((p - start) / .2f).coerceIn(0f, 1f)
+            val fade = if (p > .88f) ((1f - p) / .12f).coerceIn(0f, 1f) else 1f
+            if (local <= 0f) continue
+            val drop = (1f - local) * r * .55f
+            val half = size / 2f * (.6f + .4f * local)
+            val centerY = cells[i][1] + size / 2f - drop
+            block.set(cells[i][0] - half, centerY - half, cells[i][0] + half, centerY + half)
+            fill.style = Paint.Style.FILL
+            fill.color = color
+            fill.alpha = a(local * fade * .9f)
+            canvas.drawRoundRect(block, 1.6f * density, 1.6f * density, fill)
+        }
+        // a spark that orbits the build
+        val ang = t / 520.0
+        fill.color = color
+        fill.alpha = 235
+        canvas.drawCircle(cx + r * .98f * cos(ang).toFloat(), cy + r * .98f * sin(ang).toFloat(), 1.3f * density, fill)
     }
 }
 
-/** A progress bar that is only ever shown when the engine reported a real 0..100 value. */
-private class HonestProgressView(context: Context) : View(context) {
+/**
+ * The slim bar under the header. With a reported percent it is a real, forward-only progress bar that glides to each
+ * new value. Without one it shows the mode's own indeterminate motion, which implies no progress at all.
+ */
+private class ModeBeltView(context: Context) : View(context) {
     private val density = resources.displayMetrics.density
     private val track = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bar = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
-    private var percent = 0
+    private var style = WorkStyle.DEVELOP
+    private var color = ChatThemeColors.accent(context)
+    private var running = true
+    private var reported = -1
+    private var shown = 0f
+    private var lastFrame = 0L
+    var frameTimeMs: Long = 0L
+        set(value) { field = value; invalidate() }
 
-    fun bind(reportedPercent: Int, color: Int) {
-        percent = reportedPercent.coerceIn(0, 100)
-        bar.color = color
+    /** Forgets the previous turn's progress; a bar never moves backwards inside one turn. */
+    fun reset() {
+        reported = -1
+        shown = 0f
+    }
+
+    fun bind(newStyle: WorkStyle, percent: Int?, color: Int, isRunning: Boolean) {
+        style = newStyle
+        this.color = color
+        running = isRunning
+        if (percent != null) reported = max(reported, percent.coerceIn(0, 100))
         track.color = ColorUtils.setAlphaComponent(color, if (ChatThemeColors.isLight(context)) 36 else 46)
+        bar.color = color
         invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
-        val radius = height / 2f
-        rect.set(0f, 0f, width.toFloat(), height.toFloat())
+        val h = height.toFloat()
+        val w = width.toFloat()
+        val radius = h / 2f
+        rect.set(0f, 0f, w, h)
         canvas.drawRoundRect(rect, radius, radius, track)
-        if (percent <= 0) return
-        val filled = (width * (percent / 100f)).coerceAtLeast(height.toFloat())
-        rect.set(0f, 0f, filled, height.toFloat())
-        canvas.drawRoundRect(rect, radius, radius, bar)
+        val now = System.currentTimeMillis()
+        if (reported >= 0) {
+            val dt = if (lastFrame == 0L) 16f else (now - lastFrame).coerceIn(1L, 64L).toFloat()
+            lastFrame = now
+            val target = reported.toFloat()
+            if (shown < target) shown = min(target, shown + max(.12f, (target - shown) * .0045f * dt))
+            val filled = (w * (shown / 100f)).coerceAtLeast(h)
+            rect.set(0f, 0f, filled, h)
+            canvas.drawRoundRect(rect, radius, radius, bar)
+            if (running) {
+                // a soft sheen travels along the filled part so a slow step still looks alive
+                val sheenW = min(filled, 46f * density)
+                val sx = ((frameTimeMs % 1_500L) / 1_500f) * (filled + sheenW) - sheenW
+                val save = canvas.save()
+                canvas.clipRect(0f, 0f, filled, h)
+                bar.alpha = 120
+                bar.color = Color.WHITE
+                rect.set(sx, 0f, sx + sheenW, h)
+                canvas.drawRoundRect(rect, radius, radius, bar)
+                bar.color = color
+                bar.alpha = 255
+                canvas.restoreToCount(save)
+            }
+            if (shown < target) postInvalidateOnAnimation()
+            return
+        }
+        lastFrame = 0L
+        if (!running) return
+        val t = frameTimeMs
+        when (style) {
+            // Ask: a wave of dots travels across the bar.
+            WorkStyle.ASK -> {
+                val n = 18
+                for (i in 0 until n) {
+                    val x = w * (i + .5f) / n
+                    val wave = sin(t / 260.0 - i * .55).toFloat() * .5f + .5f
+                    bar.alpha = (50 + 205 * wave).toInt()
+                    canvas.drawCircle(x, h / 2f, h * (.22f + .24f * wave), bar)
+                }
+            }
+            // Code: dashes are typed from the left, a caret blinks at the end, then the line is cleared.
+            WorkStyle.CODE -> {
+                val cycle = 2_600L
+                val p = (t % cycle) / cycle.toFloat()
+                val typed = (p / .8f).coerceIn(0f, 1f)
+                val end = w * typed
+                var x = 0f
+                var i = 0
+                bar.alpha = 235
+                while (x < end) {
+                    val len = (6 + (i * 7 % 5) * 3) * density
+                    rect.set(x, 0f, min(x + len, end), h)
+                    canvas.drawRoundRect(rect, radius, radius, bar)
+                    x += len + 4f * density
+                    i++
+                }
+                if ((t / 340L) % 2L == 0L) {
+                    rect.set(min(end + 2f * density, w - 2f * density), -h * .25f, min(end + 2f * density, w - 2f * density) + 2f * density, h * 1.25f)
+                    canvas.drawRoundRect(rect, density, density, bar)
+                }
+            }
+            // Debug: a scanning beam sweeps back and forth with a glowing tail.
+            WorkStyle.DEBUG -> {
+                val beamW = 54f * density
+                val cycle = 1_900L
+                val p = (t % cycle) / cycle.toFloat()
+                val pingPong = if (p < .5f) p * 2f else (1f - p) * 2f
+                val eased = pingPong * pingPong * (3f - 2f * pingPong)
+                val x = eased * (w - beamW)
+                val goingRight = p < .5f
+                val steps = 8
+                for (i in 0 until steps) {
+                    val seg = beamW / steps
+                    val order = if (goingRight) i else steps - 1 - i
+                    bar.alpha = (255 * (order + 1) / steps.toFloat()).toInt().coerceIn(20, 255)
+                    rect.set(x + i * seg, 0f, x + (i + 1) * seg + 1f, h)
+                    canvas.drawRect(rect, bar)
+                }
+            }
+            // Develop: building blocks slide along the belt.
+            WorkStyle.DEVELOP -> {
+                val blockW = 14f * density
+                val gap = 6f * density
+                val period = blockW + gap
+                val offset = ((t % 1_100L) / 1_100f) * period
+                var x = -period + offset
+                bar.alpha = 235
+                while (x < w) {
+                    val left = max(x, 0f)
+                    val right = min(x + blockW, w)
+                    if (right > left) {
+                        rect.set(left, 0f, right, h)
+                        canvas.drawRoundRect(rect, h * .3f, h * .3f, bar)
+                    }
+                    x += period
+                }
+            }
+        }
+        bar.alpha = 255
     }
 }

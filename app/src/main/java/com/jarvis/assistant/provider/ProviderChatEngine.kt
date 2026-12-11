@@ -468,7 +468,7 @@ class ProviderChatEngine(
         _state.value = EngineState.Streaming(id, provider.label)
         journal?.running(id)
         build.begin(id, provider.label, provider.modelId)
-        turnWork.begin(id)
+        turnWork.begin(id, (turnMode[id] ?: modeProvider?.invoke() ?: ChatWorkMode.DEFAULT).key)
         job = scope.launch {
             val partial = StringBuilder()
             // Code and output already produced for this job (kept across a resume and across a failure).

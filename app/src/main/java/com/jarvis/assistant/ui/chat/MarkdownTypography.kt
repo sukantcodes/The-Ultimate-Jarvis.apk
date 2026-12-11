@@ -15,20 +15,20 @@ object MarkdownTypography {
     enum class Block { PARAGRAPH, HEADING, LIST, TASK, QUOTE, CODE, TABLE, RULE }
 
     /** One clear breath between paragraphs. */
-    const val PARAGRAPH_GAP_DP = 7
+    const val PARAGRAPH_GAP_DP = 6
 
     /** Items of the same list belong together, so they sit close. */
-    const val TIGHT_GAP_DP = 3
+    const val TIGHT_GAP_DP = 2
 
     /** Extra leading added to every line of an answer so long replies stay easy to read. */
-    const val READING_LEADING_DP = 3
+    const val READING_LEADING_DP = 2
 
     /** Relative text size of a heading against body text. */
     fun headingScale(level: Int): Float = when (level.coerceIn(1, 4)) {
-        1 -> 1.42f
-        2 -> 1.26f
-        3 -> 1.13f
-        else -> 1.04f
+        1 -> 1.30f
+        2 -> 1.19f
+        3 -> 1.09f
+        else -> 1.03f
     }
 
     /** Bigger headings are tracked tighter, so large titles never look loose. In em, as TextPaint wants it. */
@@ -61,33 +61,33 @@ object MarkdownTypography {
         if (previous == null) return 0
         return when (kind) {
             Block.HEADING -> when (headingLevel.coerceIn(1, 4)) {
-                1 -> 18
-                2 -> 15
-                3 -> 12
-                else -> 10
+                1 -> 14
+                2 -> 12
+                3 -> 10
+                else -> 8
             }
             Block.LIST, Block.TASK ->
                 if (!blankLineBetween && (previous == Block.LIST || previous == Block.TASK)) TIGHT_GAP_DP
                 else PARAGRAPH_GAP_DP
-            Block.QUOTE -> if (!blankLineBetween && previous == Block.QUOTE) TIGHT_GAP_DP else 9
-            Block.CODE -> if (previous == Block.CODE) TIGHT_GAP_DP else 10
-            Block.TABLE -> 10
-            Block.RULE -> 12
+            Block.QUOTE -> if (!blankLineBetween && previous == Block.QUOTE) TIGHT_GAP_DP else 8
+            Block.CODE -> if (previous == Block.CODE) TIGHT_GAP_DP else 8
+            Block.TABLE -> 8
+            Block.RULE -> 10
             Block.PARAGRAPH -> PARAGRAPH_GAP_DP
         }
     }
 
     /** How far a nested list is pushed in. Nesting is capped at three so deep lists stay on screen. */
-    fun listIndentDp(level: Int): Int = 15 * level.coerceIn(0, 3)
+    fun listIndentDp(level: Int): Int = 13 * level.coerceIn(0, 3)
 
     /** Where the text of a bulleted item lines up, so wrapped lines hang under the first word, not under the bullet. */
-    fun listHangingDp(level: Int): Int = listIndentDp(level) + 17
+    fun listHangingDp(level: Int): Int = listIndentDp(level) + 15
 
     /** Numbers are wider than bullets, so numbered items hang a little further in. */
-    fun numberHangingDp(level: Int): Int = listIndentDp(level) + 24
+    fun numberHangingDp(level: Int): Int = listIndentDp(level) + 21
 
     /** Check boxes sit between the two. */
-    fun taskHangingDp(level: Int): Int = listIndentDp(level) + 22
+    fun taskHangingDp(level: Int): Int = listIndentDp(level) + 19
 
     /** Indent level of a list item from the spaces in front of it. Tabs count as four spaces. */
     fun nestingLevel(indent: String): Int = (indent.replace("\t", "    ").length / 2).coerceIn(0, 3)

@@ -31,7 +31,9 @@ data class TurnActivity(
     val interrupted: Boolean = false,
     val liveCode: String = "",
     val liveCodeLanguage: String = "",
-    val liveCodeTarget: String = ""
+    val liveCodeTarget: String = "",
+    /** The ChatBox mode this turn was asked in (ask, code, debug or develop); picks the work animation. */
+    val mode: String = "develop"
 ) {
     val running: Boolean get() = endedAt == 0L
     fun elapsedMs(now: Long): Long = ((if (endedAt > 0L) endedAt else now) - startedAt).coerceAtLeast(0L)
@@ -49,8 +51,8 @@ class WorkActivityStore(private val clock: () -> Long = System::currentTimeMilli
 
     fun get(turnId: String): TurnActivity? = _all.value[turnId]
 
-    fun begin(turnId: String) {
-        put(TurnActivity(turnId = turnId, startedAt = clock()))
+    fun begin(turnId: String, mode: String = "develop") {
+        put(TurnActivity(turnId = turnId, startedAt = clock(), mode = mode))
     }
 
     /** A tool step started (isWriting = true) or finished (false). A finish settles the matching running step. */
