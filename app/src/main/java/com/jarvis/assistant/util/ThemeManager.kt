@@ -101,6 +101,8 @@ object ThemeManager {
 
     fun getThemeBgColor(themeKey: String, customHex: String?): Int {
         return when (themeKey) {
+            "clean_dark" -> Color.parseColor("#131314")
+            "clean_light" -> Color.parseColor("#FAF9F5")
             "dark" -> Color.parseColor("#070914")
             "red" -> Color.parseColor("#0E0307")
             "sunset" -> Color.parseColor("#FFF0EA")
@@ -121,6 +123,8 @@ object ThemeManager {
         val isCustom = themeKey == "custom"
 
         val (themeRes, isLightStatusBar, bgColor) = when (themeKey) {
+            "clean_dark" -> Triple(R.style.Theme_JarvisAssistant_CleanDark, false, Color.parseColor("#131314"))
+            "clean_light" -> Triple(R.style.Theme_JarvisAssistant_CleanLight, true, Color.parseColor("#FAF9F5"))
             "dark" -> Triple(R.style.Theme_JarvisAssistant_Dark, false, Color.parseColor("#070914"))
             "red" -> Triple(R.style.Theme_JarvisAssistant_Red, false, Color.parseColor("#0E0307"))
             "sunset" -> Triple(R.style.Theme_JarvisAssistant_Sunset, true, Color.parseColor("#FFF0EA"))
@@ -253,6 +257,8 @@ object ThemeManager {
     fun getThemeAccentColor(): Int {
         val prefs = try { JarvisApp.instance.preferences } catch (_: Exception) { null }
         return when (prefs?.appTheme ?: "sunset") {
+            "clean_dark" -> Color.parseColor("#8AB4F8")
+            "clean_light" -> Color.parseColor("#C96442")
             "dark" -> Color.parseColor("#5B8CFF")
             "red" -> Color.parseColor("#FF4D5E")
             "sunset" -> Color.parseColor("#FF6A3D")
@@ -279,6 +285,8 @@ object ThemeManager {
     fun getThemeSecondaryColor(): Int {
         val prefs = try { JarvisApp.instance.preferences } catch (_: Exception) { null }
         return when (prefs?.appTheme ?: "sunset") {
+            "clean_dark" -> Color.parseColor("#C58AF9")
+            "clean_light" -> Color.parseColor("#6A9BCC")
             "dark" -> Color.parseColor("#A78BFA")
             "red" -> Color.parseColor("#FB7185")
             "sunset" -> Color.parseColor("#E879A8")
@@ -320,6 +328,8 @@ object ThemeManager {
      * A single renderer avoids small view-bound glow patches and duplicated gradients.
      */
     private fun themeGlowColors(themeKey: String): Pair<Int, Int> = when (themeKey) {
+        "clean_dark" -> Color.parseColor("#8AB4F8") to Color.parseColor("#C58AF9")
+        "clean_light" -> Color.parseColor("#C96442") to Color.parseColor("#6A9BCC")
         "dark" -> Color.parseColor("#5B8CFF") to Color.parseColor("#A78BFA")
         "red" -> Color.parseColor("#FF4D5E") to Color.parseColor("#FB7185")
         "sunset" -> Color.parseColor("#FF6A3D") to Color.parseColor("#E879A8")
@@ -330,6 +340,8 @@ object ThemeManager {
 
     private fun createThemeBackgroundDrawable(themeKey: String): Drawable {
         if (themeKey == "crystal") return com.jarvis.assistant.ui.glass.CrystalMirrorDrawable()
+        // Clean themes are deliberately flat: one solid canvas colour, no ambient glow.
+        if (themeKey == "clean_dark" || themeKey == "clean_light") return ColorDrawable(getThemeBgColor(themeKey, null))
         val base = getThemeBgColor(themeKey, null)
         val (first, second) = themeGlowColors(themeKey)
         return AmbientGlowDrawable(base, first, second, isLight(base))

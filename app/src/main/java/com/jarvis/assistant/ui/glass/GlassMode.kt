@@ -20,7 +20,12 @@ import com.jarvis.assistant.R
 object GlassMode {
 
     /** True while the liquid glass look is on (the default). */
-    fun enabled(): Boolean = try { JarvisApp.instance.preferences.liquidGlassEnabled } catch (_: Throwable) { true }
+    fun enabled(): Boolean = try {
+        val p = JarvisApp.instance.preferences
+        // The Clean themes (Gemini / ChatGPT / Claude style) are flat by design: no blur, shaders or liquid physics,
+        // which is also what keeps them light on the GPU.
+        p.liquidGlassEnabled && !p.appTheme.startsWith("clean_")
+    } catch (_: Throwable) { true }
 
     /** Opposite of [enabled]; reads better at the call sites that skip glass. */
     fun plain(): Boolean = !enabled()

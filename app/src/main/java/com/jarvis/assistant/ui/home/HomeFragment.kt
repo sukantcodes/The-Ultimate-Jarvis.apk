@@ -575,7 +575,7 @@ class HomeFragment : Fragment() {
                 binding.orbWebView.evaluateJavascript("window.JarvisOrb && window.JarvisOrb.setBackground('$safeFirst','$safeSecond');", null)
             } else {
                 val mapped = when (themeKey) {
-                    "dark" -> "dark"
+                    "dark", "clean_dark" -> "dark"
                     "red" -> "red"
                     "sunset" -> "sunset"
                     "crystal" -> "dark"

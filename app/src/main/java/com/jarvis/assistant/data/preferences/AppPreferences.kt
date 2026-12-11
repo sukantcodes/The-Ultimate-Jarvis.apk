@@ -79,6 +79,7 @@ class AppPreferences(context: Context) {
         private const val KEY_TASK_OVERLAY_FREE_POSITION = "key_task_overlay_free_position"
         private const val KEY_TASK_OVERLAY_X = "key_task_overlay_x"
         private const val KEY_TASK_OVERLAY_Y = "key_task_overlay_y"
+        private const val KEY_CLEAN_UI_MIGRATED = "clean_ui_migrated_v1"
         private const val KEY_APP_THEME = "key_app_theme"
         private const val KEY_CUSTOM_THEME_COLOR = "key_custom_theme_color"
         private const val KEY_CUSTOM_THEME_COLOR_2 = "key_custom_theme_color_2"
@@ -328,8 +329,18 @@ class AppPreferences(context: Context) {
 
     var appTheme: String
         get() {
-            val stored = prefs.getString(KEY_APP_THEME, "sunset") ?: "sunset"
+            // One-time move to the Clean look (Gemini / ChatGPT / Claude style). Deliberate custom, red and crystal
+            // choices are left alone; fresh installs start clean too.
+            if (!prefs.getBoolean(KEY_CLEAN_UI_MIGRATED, false)) {
+                val old = prefs.getString(KEY_APP_THEME, null)
+                val edit = prefs.edit().putBoolean(KEY_CLEAN_UI_MIGRATED, true)
+                if (old == null || old == "sunset" || old == "light" || old == "dark" || old == "pearl_white") edit.putString(KEY_APP_THEME, "clean_dark")
+                edit.apply()
+            }
+            val stored = prefs.getString(KEY_APP_THEME, "clean_dark") ?: "clean_dark"
             return when (stored) {
+                "clean_dark" -> "clean_dark"
+                "clean_light" -> "clean_light"
                 "light", "pearl_white" -> "light"
                 "dark", "midnight_onyx", "cyberpunk_neon", "emerald_obsidian" -> "dark"
                 "red" -> "red"

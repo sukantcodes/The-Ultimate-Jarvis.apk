@@ -142,6 +142,8 @@ class ThemeSelectionBottomSheet : BottomSheetDialogFragment() {
         setupOrbSelectionState()
         setupOrbLookControls()
 
+        binding.cardThemeCleanDark.setOnClickListener { selectTheme("clean_dark", "Clean Dark", it) }
+        binding.cardThemeCleanLight.setOnClickListener { selectTheme("clean_light", "Clean Light", it) }
         binding.cardThemeLight.setOnClickListener { selectTheme("light", "Light", it) }
         binding.cardThemeDark.setOnClickListener { selectTheme("dark", "Dark", it) }
         binding.cardThemeRed.setOnClickListener { selectTheme("red", "Red", it) }
@@ -344,6 +346,8 @@ class ThemeSelectionBottomSheet : BottomSheetDialogFragment() {
     }
 
     private fun selectTheme(themeKey: String, themeName: String, tapped: View? = null) {
+        val glassModeChanges = preferences.liquidGlassEnabled &&
+            preferences.appTheme.startsWith("clean_") != themeKey.startsWith("clean_")
         preferences.appTheme = themeKey
         updateCheckmarks(themeKey)
         val note = if (themeKey == "crystal") "Theme set to $themeName • change the scene in Settings › Transparent Background" else "Theme set to $themeName"
@@ -357,10 +361,13 @@ class ThemeSelectionBottomSheet : BottomSheetDialogFragment() {
         homeFrag?.setOrbTheme(themeKey, null)
 
         val act = activity
-        confirmAndClose(tapped) { act?.recreate() }
+        // Entering or leaving a Clean theme turns the glass effects off/on, so rebuild every screen from scratch.
+        confirmAndClose(tapped) { if (act != null && glassModeChanges) com.jarvis.assistant.ui.glass.GlassMode.restart(act) else act?.recreate() }
     }
 
     private fun updateCheckmarks(activeTheme: String) {
+        binding.ivCheckCleanDark.visibility = if (activeTheme == "clean_dark") View.VISIBLE else View.GONE
+        binding.ivCheckCleanLight.visibility = if (activeTheme == "clean_light") View.VISIBLE else View.GONE
         binding.ivCheckLight.visibility = if (activeTheme == "light") View.VISIBLE else View.GONE
         binding.ivCheckDark.visibility = if (activeTheme == "dark") View.VISIBLE else View.GONE
         binding.ivCheckRed.visibility = if (activeTheme == "red") View.VISIBLE else View.GONE

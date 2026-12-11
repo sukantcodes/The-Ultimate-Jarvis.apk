@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Clean themes: calm, flat, high-contrast surfaces in the style of Gemini / ChatGPT (dark) and Claude (light).
+  They only override tokens of the existing Dark / Light themes, so every screen picks them up automatically:
+  no glass blur, no neon glow, solid cards with a hairline border, one restrained accent colour.
+-->
+<resources>
+    <style name="Theme.JarvisAssistant.CleanDark" parent="Theme.JarvisAssistant.Dark">
+        <item name="android:statusBarColor">#131314</item>
+        <item name="android:navigationBarColor">#131314</item>
+        <item name="android:windowBackground">#131314</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+
+        <item name="colorPrimary">#A8C7FA</item>
+        <item name="colorOnPrimary">#062E6F</item>
+        <item name="colorPrimaryContainer">#1F3A5F</item>
+        <item name="colorOnPrimaryContainer">#D3E3FD</item>
+        <item name="colorSecondary">#C58AF9</item>
+        <item name="colorOnSecondary">#2B0F4A</item>
+        <item name="colorSecondaryContainer">#2B2D30</item>
+        <item name="colorOnSecondaryContainer">#E3E3E3</item>
+        <item name="colorTertiary">#81C995</item>
+        <item name="colorOnTertiary">#0B2E1A</item>
+        <item name="colorTertiaryContainer">#1E3A2B</item>
+        <item name="colorOnTertiaryContainer">#C4EED0</item>
+        <item name="colorSurface">#1E1F20</item>
+        <item name="colorOnSurface">#E3E3E3</item>
+        <item name="colorSurfaceVariant">#2B2D30</item>
+        <item name="colorOnSurfaceVariant">#C4C7C5</item>
+        <item name="colorOutline">#444746</item>
+        <item name="colorOutlineVariant">#2F3032</item>
+        <item name="colorControlActivated">#A8C7FA</item>
+        <item name="android:colorControlActivated">#A8C7FA</item>
+        <item name="android:colorControlHighlight">#1FFFFFFF</item>
+
+        <item name="themeBg">#131314</item>
+        <item name="themeSurface">#1E1F20</item>
+        <item name="themeCardBg">#1E1F20</item>
+        <item name="themeCardBorder">#2F3032</item>
+        <item name="themeCardGlassStart">#1E1F20</item>
+        <item name="themeCardGlassEnd">#1E1F20</item>
+        <item name="themeDockBg">#1E1F20</item>
+        <item name="themeDockGlassStart">#1E1F20</item>
+        <item name="themeDockGlassEnd">#1E1F20</item>
+        <item name="themeDockBorder">#2F3032</item>
+        <item name="themeGlassSpecular">#00FFFFFF</item>
+        <item name="themeChipBg">#282A2C</item>
+        <item name="themeInputBg">#1E1F20</item>
+        <item name="themeGlowBlob1">@drawable/bg_clean_none</item>
+        <item name="themeGlowBlob2">@drawable/bg_clean_none</item>
+        <item name="themeGlowBlob3">@drawable/bg_clean_none</item>
+
+        <item name="themeTextPrimary">#E3E3E3</item>
+        <item name="themeTextSecondary">#C4C7C5</item>
+        <item name="themeTextMuted">#8E918F</item>
+        <item name="themeAccent1">#8AB4F8</item>
+        <item name="themeAccent2">#C58AF9</item>
+        <item name="themeAccent3">#81C995</item>
+        <item name="themeAccent">#8AB4F8</item>
+        <item name="themeAccentLight">#1F3A5F</item>
+
+        <item name="themeSuccess">#81C995</item>
+        <item name="themeSuccessContainer">#1E3A2B</item>
+        <item name="themeWarning">#FDD663</item>
+        <item name="themeWarningContainer">#3E3418</item>
+        <item name="themeError">#F28B82</item>
+        <item name="themeErrorContainer">#3C1F1E</item>
+        <item name="themeInfo">#8AB4F8</item>
+        <item name="themeInfoContainer">#1F3350</item>
+        <item name="themeNeutral">#C4C7C5</item>
+        <item name="themeNeutralContainer">#2B2D30</item>
+    </style>
+
+    <style name="Theme.JarvisAssistant.CleanLight" parent="Theme.JarvisAssistant.Light">
+        <item name="android:statusBarColor">#FAF9F5</item>
+        <item name="android:navigationBarColor">#FAF9F5</item>
+        <item name="android:windowBackground">#FAF9F5</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+
+        <item name="colorPrimary">#C96442</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#F4E3DC</item>
+        <item name="colorOnPrimaryContainer">#5A2412</item>
+        <item name="colorSecondary">#6A9BCC</item>
+        <item name="colorOnSecondary">#FFFFFF</item>
+        <item name="colorSecondaryContainer">#EFEDE6</item>
+        <item name="colorOnSecondaryContainer">#141413</item>
+        <item name="colorTertiary">#788C5D</item>
+        <item name="colorOnTertiary">#FFFFFF</item>
+        <item name="colorTertiaryContainer">#E3EAD9</item>
+        <item name="colorOnTertiaryContainer">#2C3A1C</item>
+        <item name="colorSurface">#FFFFFF</item>
+        <item name="colorOnSurface">#141413</item>
+        <item name="colorSurfaceVariant">#F0EEE6</item>
+        <item name="colorOnSurfaceVariant">#5E5D59</item>
+        <item name="colorOutline">#D9D6CA</item>
+        <item name="colorOutlineVariant">#E8E6DC</item>
+        <item name="colorControlActivated">#C96442</item>
+        <item name="android:colorControlActivated">#C96442</item>
+        <item name="android:colorControlHighlight">#14000000</item>
+
+        <item name="themeBg">#FAF9F5</item>
+        <item name="themeSurface">#FFFFFF</item>
+        <item name="themeCardBg">#FFFFFF</item>
+        <item name="themeCardBorder">#E8E6DC</item>
+        <item name="themeCardGlassStart">#FFFFFF</item>
+        <item name="themeCardGlassEnd">#FFFFFF</item>
+        <item name="themeDockBg">#FFFFFF</item>
+        <item name="themeDockGlassStart">#FFFFFF</item>
+        <item name="themeDockGlassEnd">#FFFFFF</item>
+        <item name="themeDockBorder">#E8E6DC</item>
+        <item name="themeGlassSpecular">#00FFFFFF</item>
+        <item name="themeChipBg">#F0EEE6</item>
+        <item name="themeInputBg">#FFFFFF</item>
+        <item name="themeGlowBlob1">@drawable/bg_clean_none</item>
+        <item name="themeGlowBlob2">@drawable/bg_clean_none</item>
+        <item name="themeGlowBlob3">@drawable/bg_clean_none</item>
+
+        <item name="themeTextPrimary">#141413</item>
+        <item name="themeTextSecondary">#3D3D3A</item>
+        <item name="themeTextMuted">#73726C</item>
+        <item name="themeAccent1">#C96442</item>
+        <item name="themeAccent2">#6A9BCC</item>
+        <item name="themeAccent3">#788C5D</item>
+        <item name="themeAccent">#C96442</item>
+        <item name="themeAccentLight">#F4E3DC</item>
+
+        <item name="themeSuccess">#2E7D5B</item>
+        <item name="themeSuccessContainer">#E3F1EA</item>
+        <item name="themeWarning">#B7791F</item>
+        <item name="themeWarningContainer">#FBEFD5</item>
+        <item name="themeError">#B3261E</item>
+        <item name="themeErrorContainer">#F9DEDC</item>
+        <item name="themeInfo">#2F6FA8</item>
+        <item name="themeInfoContainer">#E1ECF6</item>
+        <item name="themeNeutral">#73726C</item>
+        <item name="themeNeutralContainer">#EFEDE6</item>
+    </style>
+</resources>

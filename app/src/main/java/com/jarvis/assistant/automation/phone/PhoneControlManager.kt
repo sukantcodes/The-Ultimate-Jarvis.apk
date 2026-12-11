@@ -1079,13 +1079,15 @@ class PhoneControlManager(
                 "mic mute", "microphone mute" -> { if (!enabled && !disabled) return "Say microphone mute on or off."; prefs.isMicMuted = enabled; "JARVIS microphone " + if (enabled) "muted." else "unmuted." }
                 "theme" -> {
                     val theme = when (value.replace(" ", "_")) {
+                        "clean_dark", "clean", "gemini", "chatgpt" -> "clean_dark"
+                        "clean_light", "claude" -> "clean_light"
                         "light", "pearl_white" -> "light"
                         "dark", "midnight_onyx", "cyberpunk_neon", "emerald_obsidian" -> "dark"
                         "red" -> "red"
                         "sunset", "rose_gold" -> "sunset"
                         "crystal", "crystal_mirror", "mirror" -> "crystal"
                         "custom" -> "custom"
-                        else -> return "Available JARVIS themes: light, dark, red, sunset, crystal mirror, or custom."
+                        else -> return "Available JARVIS themes: clean dark, clean light, light, dark, red, sunset, crystal mirror, or custom."
                     }
                     prefs.appTheme = theme
                     "JARVIS theme set to $theme."
