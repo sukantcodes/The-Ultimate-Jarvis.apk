@@ -12,6 +12,17 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.EditText
+import android.widget.HorizontalScrollView
+import android.Manifest
+import android.content.pm.PackageManager
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import com.jarvis.assistant.study.voice.StudyVoiceInput
+import com.jarvis.assistant.mindfresh.play.MindFreshLanguage
 import android.widget.CheckBox
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -64,6 +75,16 @@ class MindFreshPlayActivity : AppCompatActivity() {
     private var showMeButton: Button? = null
     private var nextButton: Button? = null
     private var promotionDialog: AlertDialog? = null
+    private var chatView: TextView? = null
+    private var chatScroll: ScrollView? = null
+    private var chatPanel: View? = null
+    private var chatInput: EditText? = null
+    private var micButton: Button? = null
+    private var voiceInput: StudyVoiceInput? = null
+    private var listeningNow = false
+    private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startListening() else Toast.makeText(this, t(PlayText.micDenied), Toast.LENGTH_LONG).show()
+    }
 
     private val lang get() = vm.language
     private fun t(text: L3) = text.get(lang)
@@ -99,11 +120,14 @@ class MindFreshPlayActivity : AppCompatActivity() {
 
     override fun onStop() {
         vm.onBackground()
+        runCatching { voiceInput?.cancel() }
+        listeningNow = false
         super.onStop()
     }
 
     override fun onDestroy() {
         promotionDialog?.dismiss()
+        runCatching { voiceInput?.cancel() }
         super.onDestroy()
     }
 
@@ -152,6 +176,12 @@ class MindFreshPlayActivity : AppCompatActivity() {
         bubbleView?.apply {
             text = vm.bubble
             visibility = if (vm.bubble.isBlank()) View.GONE else View.VISIBLE
+        }
+        chatPanel?.visibility = if (s == null || s.game.realtime) View.GONE else View.VISIBLE
+        chatView?.apply {
+            text = vm.chat.takeLast(6).joinToString("\n\n") { (if (it.fromUser) "› " else "JARVIS: ") + it.text }
+            (parent as? View)?.visibility = if (vm.chat.isEmpty()) View.GONE else View.VISIBLE
+            chatScroll?.post { chatScroll?.fullScroll(View.FOCUS_DOWN) }
         }
         val finished = s?.isFinished == true
         if (coaching) {
@@ -387,6 +417,7 @@ class MindFreshPlayActivity : AppCompatActivity() {
 
         val infoColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         infoColumn.addView(bubble, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8); bottomMargin = dp(8) })
+        infoColumn.addView(buildChatPanel(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
         infoColumn.addView(actions)
 
         val outer = LinearLayout(this).apply {
@@ -407,6 +438,93 @@ class MindFreshPlayActivity : AppCompatActivity() {
             outer.addView(infoColumn)
         }
         return outer
+    }
+
+    private fun buildChatPanel(): View {
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val transcript = label("", 13f, palette.text).apply { setPadding(dp(12), dp(8), dp(12), dp(8)) }
+        chatView = transcript
+        val scroll = ScrollView(this).apply {
+            addView(transcript)
+            background = surface(palette.card, palette.border, 12)
+            visibility = View.GONE
+        }
+        chatScroll = scroll
+        panel.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(120)).apply { bottomMargin = dp(6) })
+
+        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf(
+            PlayText.chipBest to "best move?", PlayText.chipSafe to "am i safe?", PlayText.chipWinning to "who is winning?",
+            PlayText.chipRules to "rules", PlayText.chipJoke to "tell me a joke"
+        ).forEach { (text, question) ->
+            chips.addView(button(t(text)) { vm.ask(question) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(dp(2), 0, dp(2), 0) })
+        }
+        panel.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(chips) })
+
+        val input = EditText(this).apply {
+            hint = t(PlayText.askHint)
+            setTextColor(palette.text); setHintTextColor(palette.textSecondary)
+            textSize = 14f
+            minHeight = dp(48)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            imeOptions = EditorInfo.IME_ACTION_SEND
+            maxLines = 3
+            background = surface(palette.card, palette.border, 12)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setOnEditorActionListener { _, action, _ -> if (action == EditorInfo.IME_ACTION_SEND) { submitChat(); true } else false }
+        }
+        chatInput = input
+        val mic = button("🎤") { toggleListening() }.apply { contentDescription = t(PlayText.mic) }
+        micButton = mic
+        val send = button(t(PlayText.send), primary = true) { submitChat() }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        row.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(mic, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(4) })
+        row.addView(send, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(4) })
+        panel.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+        chatPanel = panel
+        return panel
+    }
+
+    private fun submitChat() {
+        val text = chatInput?.text?.toString().orEmpty().trim()
+        if (text.isBlank()) return
+        chatInput?.setText("")
+        vm.ask(text)
+    }
+
+    private fun toggleListening() {
+        if (listeningNow) { runCatching { voiceInput?.stopAndUse() }; return }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startListening()
+        else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
+    private fun startListening() {
+        val input = voiceInput ?: StudyVoiceInput(this).also { voiceInput = it }
+        val tag = if (lang == MindFreshLanguage.ENGLISH) "en-IN" else "hi-IN"
+        listeningNow = true
+        micButton?.text = "■"
+        chatInput?.hint = t(PlayText.listening)
+        input.start(tag, object : StudyVoiceInput.Listener {
+            override fun onListening() {}
+            override fun onPartial(text: String) { runOnUiThread { chatInput?.setText(text) } }
+            override fun onFinal(text: String) {
+                runOnUiThread {
+                    listeningNow = false; micButton?.text = "🎤"; chatInput?.hint = t(PlayText.askHint)
+                    chatInput?.setText("")
+                    if (text.isNotBlank()) vm.ask(text)
+                }
+            }
+            override fun onError(message: String) {
+                runOnUiThread {
+                    listeningNow = false; micButton?.text = "🎤"; chatInput?.hint = t(PlayText.askHint)
+                    Toast.makeText(this@MindFreshPlayActivity, message, Toast.LENGTH_SHORT).show()
+                }
+            }
+            override fun onFallbackPrompt(intent: Intent) {
+                runOnUiThread { listeningNow = false; micButton?.text = "🎤"; chatInput?.hint = t(PlayText.askHint) }
+            }
+        })
     }
 
     private fun buildPad(): View {

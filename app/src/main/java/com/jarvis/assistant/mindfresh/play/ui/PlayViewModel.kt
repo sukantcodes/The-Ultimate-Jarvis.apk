@@ -34,6 +34,9 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
     var overlay = BoardOverlay(); private set
     var bubble: String = ""; private set
     var thinking = false; private set
+    /** The running conversation with JARVIS about this game. */
+    val chat = mutableListOf<ChatTurn>()
+    var asking = false; private set
     var pendingPromotion: List<Any>? = null; private set
     var drillSolved = false; private set
     var drillFinished = false; private set
@@ -65,7 +68,7 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun say(text: String, speak: Boolean = false) {
         bubble = text
-        if (speak && store.voiceCommentary && text.isNotBlank()) runCatching { speaker.speak(text, language) }
+        if (speak) speakLine(text)
     }
 
     // ---- navigation ---------------------------------------------------------------------------------------------
@@ -120,6 +123,7 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
         session = s; screen = PlayScreen.GAME
         selected = null; hint = null; reveal = emptySet(); locked = false; pendingPromotion = null
         lastJarvisLabel = null; lastJarvisAnalysis = null; pendingDirection = null; resultRecorded = false; lastRoastAtMove = -10
+        chat.clear(); asking = false
         buddy = MindFreshCompanion(language, s.players.filter { it.kind == PlayerKind.JARVIS }.map { it.id }.toSet(), s.setup.seed)
         if (announceStart) say(buddy!!.say(Chatter.START, userName), speak = true) else bubble = ""
         refreshOverlay()
@@ -233,8 +237,10 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
         afterChange()
     }
 
-    private fun speakLine(text: String) {
-        if (store.voiceCommentary && text.isNotBlank()) runCatching { speaker.speak(text, language) }
+    private fun speakLine(text: String, mood: Emotion? = null) {
+        if (!store.voiceCommentary || text.isBlank()) return
+        val (voiced, lineMood) = buddy?.voiceFor(text) ?: (text to Emotion.CALM)
+        runCatching { speaker.speak(voiced, language, mood ?: lineMood) }
     }
 
     /** On the first look at a finished game against JARVIS: remember the result and return a streak/comeback remark. */
@@ -354,6 +360,50 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
     private fun explainSelection(s: GameSession<*, *>, square: Int) {
         val text = highlightReasonTyped(s, square, language) ?: return
         say(text)
+    }
+
+
+    // ---- live chat with JARVIS: doubts, jokes, banter -------------------------------------------------------------
+
+    /**
+     * The person asks JARVIS something while playing. Board questions are answered by the rules engine (exact, offline);
+     * everything else goes to the live model, which is given the engine's facts so it cannot invent the position.
+     */
+    fun ask(question: String) {
+        val q = question.trim()
+        val s = session ?: return
+        if (q.isBlank() || asking) return
+        speaker.stop()
+        chat.add(ChatTurn(true, q))
+        val tutor = GameTutor(language)
+        val exact = runCatching { tutor.answer(s, q) { if (lastJarvisLabel != null) buddy?.explainLastMove(lastJarvisLabel, lastJarvisAnalysis) else null } }.getOrNull()
+        if (exact != null) { deliver(s, exact); return }
+        if (TutorText.isJoke(q.lowercase())) {
+            val c = buddy ?: MindFreshCompanion(language, emptySet(), s.setup.seed + chat.size).also { buddy = it }
+            val joke = c.say(Chatter.JOKE, userName)
+            val (voiced, mood) = c.voiceFor(joke)
+            deliver(s, TutorAnswer(joke, mood), voiced)
+            return
+        }
+        asking = true; thinking = false
+        say(L3("Thinking…", "सोच रहा हूँ…", "Soch raha hoon…").get(language)); bump()
+        val system = GameChatPrompt.system(language, userName, s.game.title)
+        val user = GameChatPrompt.user(tutor.facts(s), chat.dropLast(1), q, userName)
+        viewModelScope.launch {
+            val raw = GameChatClient.reply(getApplication<Application>(), system, user)
+            asking = false
+            if (session !== s) return@launch
+            val parsed = raw?.let { GameChatPrompt.parse(it) }
+            deliver(s, parsed ?: TutorAnswer(GameChatPrompt.offline(language), Emotion.SYMPATHETIC))
+        }
+    }
+
+    private fun deliver(s: GameSession<*, *>, answer: TutorAnswer, voiced: String = answer.text) {
+        chat.add(ChatTurn(false, answer.text, answer.emotion))
+        if (answer.move != null) { hint = BoardInput.hintOverlay(s, answer.move); refreshOverlay() }
+        bubble = answer.text
+        speakLine(voiced, answer.emotion)
+        bump()
     }
 
     fun toggleCoachAssist(on: Boolean) { store.coachAssist = on; bump() }

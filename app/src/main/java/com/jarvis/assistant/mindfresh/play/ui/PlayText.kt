@@ -6,6 +6,16 @@ import com.jarvis.assistant.mindfresh.play.L3
 object PlayText {
     private fun l(en: String, hi: String, hing: String) = L3(en, hi, hing)
 
+    val askHint = l("Ask JARVIS anything…", "JARVIS से कुछ भी पूछिए…", "JARVIS se kuch bhi pooch…")
+    val send = l("Send", "भेजें", "Bhej")
+    val mic = l("Speak", "बोलिए", "Bol")
+    val micDenied = l("Microphone permission is needed to talk to JARVIS.", "JARVIS से बात करने के लिए माइक की अनुमति चाहिए।", "JARVIS se baat karne ke liye mic ki permission chahiye.")
+    val listening = l("Listening…", "सुन रहा हूँ…", "Sun raha hoon…")
+    val chipBest = l("Best move?", "सबसे अच्छी चाल?", "Best move?")
+    val chipSafe = l("Am I safe?", "क्या मैं सुरक्षित हूँ?", "Am I safe?")
+    val chipWinning = l("Who's winning?", "कौन जीत रहा है?", "Kaun jeet raha?")
+    val chipRules = l("Rules", "नियम", "Rules")
+    val chipJoke = l("Joke", "चुटकुला", "Joke")
     val title = l("MindFresh", "माइंडफ्रेश", "MindFresh")
     val subtitle = l("Nine real games. JARVIS plays offline.", "नौ असली खेल। JARVIS ऑफ़लाइन खेलता है।", "Nau asli games. JARVIS offline khelta hai.")
     val resumeBadge = l("Saved game", "सेव किया खेल", "Saved game")
