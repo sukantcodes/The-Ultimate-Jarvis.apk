@@ -103,6 +103,7 @@ private class TouchGlowView(activity: Activity) : View(activity) {
     private var glowAlpha = 0f
     private var pressed = false
     private var animator: ValueAnimator? = null
+    private val predictor = com.jarvis.assistant.perf.TouchPredictor(activity)
 
     private fun resolveAccent(): Int {
         val value = TypedValue()
@@ -137,8 +138,14 @@ private class TouchGlowView(activity: Activity) : View(activity) {
 
     fun observe(event: MotionEvent) {
         if (!isEnabled) return
-        val x = event.rawX - screenOffsetX
-        val y = event.rawY - screenOffsetY
+        predictor.record(event)
+        var x = event.rawX - screenOffsetX
+        var y = event.rawY - screenOffsetY
+        // While the finger moves, the glow sits where it is about to be, so it never trails behind.
+        if (event.actionMasked == MotionEvent.ACTION_MOVE && predictor.predict()) {
+            x = predictor.x - screenOffsetX
+            y = predictor.y - screenOffsetY
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> begin(x, y)
             MotionEvent.ACTION_MOVE -> {

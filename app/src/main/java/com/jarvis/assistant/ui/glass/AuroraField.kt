@@ -120,7 +120,7 @@ object AuroraClock {
         override fun doFrame(frameTimeNanos: Long) {
             if (!running) return
             val now = SystemClock.uptimeMillis()
-            val gap = frameIntervalMs.coerceIn(16L, 200L)
+            val gap = frameIntervalMs.coerceIn(8L, 200L)
             if (now - last >= gap) {
                 val dt = if (last == 0L) 0.033f else (now - last) / 1000f
                 last = now

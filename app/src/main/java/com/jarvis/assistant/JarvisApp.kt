@@ -160,6 +160,7 @@ class JarvisApp : Application() {
                 com.jarvis.assistant.util.ThemeManager.applyTheme(activity)
                 com.jarvis.assistant.util.DisplayRefreshRateController.applyMaximumRefreshRate(activity)
                 com.jarvis.assistant.perf.JarvisPerformanceGovernor.attachWindow(activity)
+                com.jarvis.assistant.perf.TouchLatencyBoost.install(activity)
                 if (activity !is com.jarvis.assistant.util.JarvisOwnsTheme) {
                     com.jarvis.assistant.util.TouchGlowController.install(activity, preferences.touchGlowEnabled)
                 }

@@ -1,0 +1,11 @@
+# Baseline profile: tells Android to pre-compile the code that runs while scrolling, animating and drawing glass,
+# so the very first use is as smooth as the hundredth.
+HSPLcom/jarvis/assistant/ui/chat/**;->**(**)**
+HSPLcom/jarvis/assistant/ui/glass/**;->**(**)**
+HSPLcom/jarvis/assistant/ui/home/**;->**(**)**
+HSPLcom/jarvis/assistant/perf/**;->**(**)**
+HSPLcom/jarvis/assistant/util/TouchGlowController**;->**(**)**
+HSPLandroidx/recyclerview/widget/**;->**(**)**
+Lcom/jarvis/assistant/ui/chat/**;
+Lcom/jarvis/assistant/ui/glass/**;
+Lcom/jarvis/assistant/ui/home/**;

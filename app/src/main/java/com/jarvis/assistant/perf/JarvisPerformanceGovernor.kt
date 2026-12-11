@@ -19,8 +19,10 @@ enum class PerformanceTier(
     val orbTargetFps: Int,
     val webGlDprCap: Float
 ) {
-    ULTRA_FLUID("Ultra Fluid", 33L, 1.0f, 60, 2.0f),
-    BALANCED("Balanced", 50L, 1.25f, 45, 1.5f),
+    // Ultra Fluid now repaints the glass backdrop on every display refresh (up to 120 Hz) and lets the orb run at 90, so a 90/120 Hz panel is
+    // fed new motion on nearly every refresh. The governor steps down by itself the moment frames start to slip.
+    ULTRA_FLUID("Ultra Fluid", 8L, 1.0f, 90, 2.0f),
+    BALANCED("Balanced", 33L, 1.25f, 60, 1.5f),
     THERMAL_SAVER("Thermal / Battery Saver", 110L, 1.75f, 30, 1.0f)
 }
 
