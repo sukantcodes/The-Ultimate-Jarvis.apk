@@ -591,6 +591,7 @@ class AppearanceSettingsActivity : SettingsScreenActivity() {
         }
         binding.rowOverlayAvatars.setOnClickListener { open(OverlayAvatarActivity::class.java) }
         binding.rowCrystalBackground.setOnClickListener { open(CrystalBackgroundActivity::class.java) }
+        binding.rowLauncherIcon.setOnClickListener { open(LauncherIconActivity::class.java) }
         binding.rowRefreshRate.setOnClickListener { showRefreshRateDialog() }
         binding.rowAppFont.setOnClickListener { showAppFontDialog() }
         binding.tvAppFontSubtitle.text = com.jarvis.assistant.util.AppFont.current.displayName
@@ -635,6 +636,7 @@ class AppearanceSettingsActivity : SettingsScreenActivity() {
             else -> "Light Theme"
         }
         binding.tvCurrentCrystalBackground.text = com.jarvis.assistant.ui.glass.CrystalBackdrop.summary()
+        binding.tvCurrentLauncherIcon.text = if (com.jarvis.assistant.util.LauncherIcons.isDaily(this)) "Changes daily" else com.jarvis.assistant.util.LauncherIcons.current(this).title
         updateRefreshRateSubtitle()
     }
 

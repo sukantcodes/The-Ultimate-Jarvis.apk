@@ -26,7 +26,7 @@ object SettingsGlassKit {
         "ApiConnectionActivity", "CustomProviderEditorActivity", "FaceLockActivity", "HandsFreeActivity",
         "KeyManagerActivity", "MoreThemeColoursActivity", "PersonaActivity",
         "PrivacyShieldActivity", "ScreenUnlockActivity", "ToolSettingsActivity", "WorkRoutingActivity",
-        "CrystalBackgroundActivity", "VoiceEnrollmentActivity", "SoftwareUpdatesActivity"
+        "CrystalBackgroundActivity", "LauncherIconActivity", "VoiceEnrollmentActivity", "SoftwareUpdatesActivity"
     )
 
     fun isTarget(activity: Activity): Boolean =

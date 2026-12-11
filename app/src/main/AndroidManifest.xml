@@ -125,13 +125,92 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
             android:windowSoftInputMode="adjustResize">
 
+        </activity>
+
+        <!-- Home-screen icon looks: exactly one alias is enabled at a time (Settings > App Icon, or the daily change). -->
+        <activity-alias
+            android:name=".ui.home.IconClassic"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:label="@string/app_name"
+            android:targetActivity=".ui.home.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+        </activity-alias>
 
-            
-        </activity>
+        <activity-alias
+            android:name=".ui.home.IconGlass"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_glass"
+            android:roundIcon="@mipmap/ic_launcher_glass"
+            android:label="@string/app_name"
+            android:targetActivity=".ui.home.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ui.home.IconColour"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_colour"
+            android:roundIcon="@mipmap/ic_launcher_colour"
+            android:label="@string/app_name"
+            android:targetActivity=".ui.home.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ui.home.IconChrome"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_chrome"
+            android:roundIcon="@mipmap/ic_launcher_chrome"
+            android:label="@string/app_name"
+            android:targetActivity=".ui.home.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ui.home.IconInk"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_ink"
+            android:roundIcon="@mipmap/ic_launcher_ink"
+            android:label="@string/app_name"
+            android:targetActivity=".ui.home.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ui.home.IconSculpture"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_sculpture"
+            android:roundIcon="@mipmap/ic_launcher_sculpture"
+            android:label="@string/app_name"
+            android:targetActivity=".ui.home.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- Switch account / Log out screen. -->
         <activity
@@ -307,6 +386,10 @@
 
         <activity
             android:name=".ui.settings.CrystalBackgroundActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".ui.settings.LauncherIconActivity"
             android:exported="false" />
 
         <activity android:configChanges="keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize"

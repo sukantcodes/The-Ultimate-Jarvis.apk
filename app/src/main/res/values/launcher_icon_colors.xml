@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_bg_glass">#0A0F1F</color>
+    <color name="ic_launcher_bg_colour">#0A0F1F</color>
+    <color name="ic_launcher_bg_chrome">#EEF2F8</color>
+    <color name="ic_launcher_bg_ink">#FFFFFF</color>
+    <color name="ic_launcher_bg_sculpture">#E8ECF2</color>
+</resources>

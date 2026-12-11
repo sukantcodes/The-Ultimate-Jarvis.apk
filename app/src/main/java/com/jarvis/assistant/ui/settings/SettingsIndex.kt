@@ -77,6 +77,7 @@ object SettingsIndex {
         Entry("Face Lock Settings", "Guided face scan and profiles", "Security", FaceLockActivity::class.java, null, "face lock scan biometrics"),
         Entry("App Control & Hands-Free", "WhatsApp, YouTube, media and phone automation", "Permissions", HandsFreeActivity::class.java, null, "hands free whatsapp youtube media automation"),
         Entry("Transparent Background", "Daydream 4K scenes and blur", "Appearance", CrystalBackgroundActivity::class.java, null, "transparent crystal background wallpaper daydream blur"),
+        Entry("App Icon", "Home-screen icon, changes daily", "Appearance", LauncherIconActivity::class.java, null, "app icon launcher logo home screen change daily automatic glass chrome ink aurora sculpture"),
         Entry("More theme colours", "Pick any accent colour", "Appearance", MoreThemeColoursActivity::class.java, null, "theme colours colors accent palette"),
         Entry("Lifelong memory", "What Jarvis and Kyraa remember about you, for life", "Appearance", com.jarvis.assistant.ui.kyraa.LifeMemoryActivity::class.java, null, "memory memories remember forget kyraa jarvis diary"),
         Entry("Kyraa Mode", "Your sweet AI companion: her voice, mood and the Jarvis switch", "Appearance", com.jarvis.assistant.ui.kyraa.KyraaModeActivity::class.java, null, "kyraa mode girlfriend companion maya"),

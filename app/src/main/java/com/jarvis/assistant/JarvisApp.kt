@@ -93,6 +93,8 @@ class JarvisApp : Application() {
         // JARVIS Home: re-plan scheduled routines for this process (cheap; does nothing when there are none).
         runCatching { com.jarvis.assistant.home.automation.AutomationScheduler.rescheduleAll(this) }
         com.jarvis.assistant.owner.DeviceTelemetry.onAppOpen()
+        // Phone home-screen icon: catch up on the daily change if the phone missed it, and keep the nightly job scheduled.
+        runCatching { com.jarvis.assistant.util.LauncherIcons.rotateIfDue(this); com.jarvis.assistant.util.LauncherIcons.ensureScheduled(this) }
         chatRepository = ChatRepository(preferences)
 
         // Memory System

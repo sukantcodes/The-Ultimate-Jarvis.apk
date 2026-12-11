@@ -69,6 +69,8 @@
     <string name="set_apptheme_subtitle">Light Theme</string>
     <string name="set_crystalbg_title">Transparent Background</string>
     <string name="set_crystalbg_subtitle">Daydream 4K scenes • Blur</string>
+    <string name="set_launchericon_title">App Icon</string>
+    <string name="set_launchericon_subtitle">Home-screen icon • Change daily</string>
     <string name="set_overlayavatars_title">Overlay Avatars</string>
     <string name="set_overlayavatars_subtitle">Choose a floating avatar or turn the overlay off</string>
     <string name="set_appfont_title">App font</string>
