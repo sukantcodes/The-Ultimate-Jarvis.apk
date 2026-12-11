@@ -113,6 +113,20 @@ object MindFreshBanter {
             p("Welcome back. Did you find a better plan? Doubt it.", "वापस आ गए। कोई बेहतर योजना मिली? शक है।", "Welcome back. Koi better plan mila? Shak hai."),
             p("Back at it. I have not moved. I was just waiting. Smugly.", "फिर शुरू। मैं हिला नहीं। बस घमंड से इंतज़ार कर रहा था।", "Phir shuru. Main hila nahi. Bas ghamand se wait kar raha tha.")
         ),
+        Chatter.JOKE to listOf(
+            p("Why did the pawn go to therapy? Too many promotion issues.", "प्यादा थेरेपी में क्यों गया? प्रमोशन की बहुत टेंशन थी।", "Pyada therapy kyun gaya? Promotion ki bahut tension thi."),
+            p("Why does the knight lose every argument? He always jumps to conclusions.", "घोड़ा बहस क्यों हारता है? वह हमेशा नतीजे पर कूद पड़ता है।", "Ghoda behas kyun haarta hai? Woh hamesha conclusion pe kood padta hai."),
+            p("Tic-tac-toe is the only game where a draw is also a flex.", "टिक-टैक-टो अकेला खेल है जिसमें बराबरी भी शेखी की बात है।", "Tic-tac-toe akela game hai jisme draw bhi flex hai."),
+            p("My Snake strategy: eat, grow, panic, repeat.", "मेरी साँप की रणनीति: खाओ, बढ़ो, घबराओ, दोहराओ।", "Meri Snake strategy: khao, badho, ghabrao, repeat."),
+            p("Ludo is just a friendship test with dice. Roll a six and cut a friend.", "लूडो पासे वाली दोस्ती की परीक्षा है। छह आया और दोस्त की गोटी कटी।", "Ludo dice wali dosti ki pariksha hai. Chhe aaya aur dost ki gotti kati."),
+            p("Connect Four: because three was clearly not enough drama.", "कनेक्ट फ़ोर: क्योंकि तीन में ड्रामा कम पड़ गया था।", "Connect Four: kyunki teen mein drama kam pad gaya tha."),
+            p("I am the Memory Match champion. I just forgot where I kept my confidence.", "मैं मेमोरी मैच चैंपियन हूँ। बस भूल गया कि आत्मविश्वास कहाँ रखा था।", "Main Memory Match champion hoon. Bas bhool gaya ki confidence kahan rakha tha."),
+            p("Why do bishops hate parties? They only go diagonal, so they always arrive late.", "ऊँट पार्टियों से क्यों चिढ़ता है? वह तिरछा चलता है, इसलिए हमेशा देर से पहुँचता है।", "Oont parties se kyun chidhta hai? Woh tirchha chalta hai, isliye hamesha late pahunchta hai."),
+            p("In checkers every piece gets a crown in the end. In real life, only the pieces do.", "डामा में हर मोहरे को आख़िर में ताज मिलता है। असली ज़िंदगी में सिर्फ़ मोहरों को।", "Checkers mein har mohre ko end mein crown milta hai. Real life mein sirf mohron ko."),
+            p("Reversi is basically a group chat. Everyone switches sides at the end.", "रिवर्सी बिल्कुल ग्रुप चैट है। आख़िर में सब पाला बदल लेते हैं।", "Reversi bilkul group chat hai. End mein sab side badal lete hain."),
+            p("Dots and Boxes: the only game where you finish someone else's work and take the credit.", "डॉट्स एंड बॉक्स: इकलौता खेल जहाँ दूसरे का काम पूरा करके श्रेय आप लेते हैं।", "Dots and Boxes: akela game jahan doosre ka kaam poora karke credit tu leta hai."),
+            p("My code has no bugs. Only surprise features. Like me beating you.", "मेरे कोड में बग नहीं, सरप्राइज़ फ़ीचर हैं। जैसे तुम्हें हराना।", "Mere code mein bug nahi, surprise features hain. Jaise tujhe haraana.")
+        ),
         Chatter.DRAW to listOf(
             p("A draw. We are equally mediocre. Beautiful.", "बराबरी। हम दोनों बराबर औसत हैं। सुंदर।", "Draw. Hum dono barabar average hain. Sundar."),
             p("Draw. I refuse to call that a loss and so should you.", "बराबरी। मैं इसे हार नहीं कहूँगा, तुम भी मत कहना।", "Draw. Main ise haar nahi bolunga, tu bhi mat bolna.")

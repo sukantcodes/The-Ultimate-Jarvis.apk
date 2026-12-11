@@ -85,7 +85,7 @@ enum class Chatter {
     START, JARVIS_CAPTURE, HUMAN_CAPTURE, JARVIS_CHECK, HUMAN_CHECK, JARVIS_SCORE, HUMAN_SCORE,
     JARVIS_SPECIAL, HUMAN_SPECIAL, JARVIS_SMALLTALK, HUMAN_SMALLTALK, WIN_JARVIS, WIN_HUMAN, DRAW,
     HINT, PAUSE, RESUME, THINKING,
-    BLUNDER, MISSED_WIN, SLOW, STREAK_LOSS, COMEBACK
+    BLUNDER, MISSED_WIN, SLOW, STREAK_LOSS, COMEBACK, JOKE
 }
 
 object MindFreshLines {
@@ -202,6 +202,7 @@ class MindFreshCompanion(
     private val order = HashMap<Chatter, MutableList<Int>>()
     private val lastIndex = HashMap<Chatter, Int>()
     private var quietMoves = 0
+    private var talks = 0
 
     private fun pick(kind: Chatter, name: String): String {
         val pool = MindFreshLines.pools.getValue(kind)
@@ -219,8 +220,40 @@ class MindFreshCompanion(
         queue.remove(index)
         lastIndex[kind] = index
         remember(pool[index].en)
-        return pool[index].fill(language, name)
+        val line = pool[index]
+        val text = line.fill(language, name)
+        // Hinglish is voiced from the Devanagari text: a Hindi voice reads it naturally, a Latin-script one does not.
+        val speech = if (language == MindFreshLanguage.ENGLISH) text else line.fill(MindFreshLanguage.HINDI, name)
+        val made = Line(text, speech, Emotion.forChatter(kind))
+        lastLine = made
+        recentLines.addLast(made)
+        while (recentLines.size > 8) recentLines.removeFirst()
+        return text
     }
+
+    private val recentLines = ArrayDeque<Line>()
+
+    /**
+     * Turns text shown on screen into what should be voiced: any line this companion produced is swapped for its Devanagari
+     * speech version, and the mood of the last such line is returned so the voice can match it.
+     */
+    fun voiceFor(shown: String): Pair<String, Emotion> {
+        var out = shown
+        var mood = Emotion.PLAYFUL
+        var bestAt = -1
+        recentLines.forEach { l ->
+            val at = shown.indexOf(l.text)
+            if (l.text.isNotBlank() && at >= 0) {
+                out = out.replace(l.text, l.speech)
+                if (at > bestAt) { bestAt = at; mood = l.emotion }
+            }
+        }
+        return out to mood
+    }
+
+    /** Text, voiced text and mood of the most recent line this companion produced. */
+    var lastLine: Line? = null
+        private set
 
     fun blunder(missedWin: Boolean, humanName: String): String = pick(if (missedWin) Chatter.MISSED_WIN else Chatter.BLUNDER, humanName)
     fun slow(humanName: String): String = pick(Chatter.SLOW, humanName)
@@ -258,7 +291,7 @@ class MindFreshCompanion(
                 Moment.SPECIAL -> if (byJarvis) Chatter.JARVIS_SPECIAL else Chatter.HUMAN_SPECIAL
                 Moment.NORMAL -> {
                     quietMoves++
-                    if (quietMoves % smalltalkEvery == 0) (if (byJarvis) Chatter.JARVIS_SMALLTALK else Chatter.HUMAN_SMALLTALK) else null
+                    if (quietMoves % smalltalkEvery == 0) { talks++; if (talks % 4 == 0) Chatter.JOKE else if (byJarvis) Chatter.JARVIS_SMALLTALK else Chatter.HUMAN_SMALLTALK } else null
                 }
             }
             kind?.let { pick(it, humanName) }
