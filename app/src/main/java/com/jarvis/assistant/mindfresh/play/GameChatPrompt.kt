@@ -53,6 +53,15 @@ object GameChatPrompt {
         return TutorAnswer(text, emotion ?: fallback)
     }
 
+    /** Asks for one quick, in-character reaction to the move that was just played. */
+    fun commentary(facts: String, event: String, userName: String, cannedIdea: String?): String = buildString {
+        append("POSITION FACTS (from the game engine, trustworthy):\n").append(facts.trim()).append("\n\n")
+        append("WHAT JUST HAPPENED: ").append(event.trim()).append("\n")
+        append("React out loud to this right now, as $userName's friend playing across from them: one or two short, natural sentences, ")
+        append("with a joke, a tease or a real feeling. Do not describe the whole board and do not repeat the move in notation unless it is funny.")
+        if (!cannedIdea.isNullOrBlank()) append("\nA stock line you could riff on but must not copy: ").append(cannedIdea.trim())
+    }
+
     /** What to say when the live model cannot be reached and the built-in tutor has no answer. */
     fun offline(language: MindFreshLanguage): String = L3(
         "I can't think out loud right now (no internet), but I can still explain moves offline. Try: 'can e2 go to e5?', 'best move?', 'am I safe?', 'who is winning?', 'what is castling?' or 'rules'.",

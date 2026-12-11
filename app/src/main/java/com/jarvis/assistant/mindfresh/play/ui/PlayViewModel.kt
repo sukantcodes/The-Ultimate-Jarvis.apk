@@ -50,6 +50,8 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
     private var pendingDirection: SnakeDirection? = null
     private var buddy: MindFreshCompanion? = null
     private var lastJarvisLabel: String? = null
+    private var lastHumanLabel: String? = null
+    private var commentJob: Job? = null
     private var lastJarvisAnalysis: MoveAnalysis? = null
     private var lastSetup: GameSetup? = null
     private var slowJob: Job? = null
@@ -124,7 +126,7 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
         selected = null; hint = null; reveal = emptySet(); locked = false; pendingPromotion = null
         lastJarvisLabel = null; lastJarvisAnalysis = null; pendingDirection = null; resultRecorded = false; lastRoastAtMove = -10
         chat.clear(); asking = false
-        buddy = MindFreshCompanion(language, s.players.filter { it.kind == PlayerKind.JARVIS }.map { it.id }.toSet(), s.setup.seed)
+        buddy = MindFreshCompanion(language, s.players.filter { it.kind == PlayerKind.JARVIS }.map { it.id }.toSet(), s.setup.seed, smalltalkEvery = 1)
         if (announceStart) say(buddy!!.say(Chatter.START, userName), speak = true) else bubble = ""
         refreshOverlay()
         afterChange()
@@ -231,8 +233,10 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
         val finishNote = noteFinish(s, player.displayName)
         val spoken = listOfNotNull(line, finishNote).joinToString(" ")
         val shown = listOfNotNull(feedback?.message, line, finishNote).joinToString("\n")
+        lastHumanLabel = s.lastMoveLabel
         say(shown)
-        speakLine(spoken)
+        if (!facingJarvis && !s.isFinished && !s.game.realtime && spoken.isBlank()) liveComment(s, "", "${player.displayName} just played ${s.lastMoveLabel.orEmpty()}.")
+        else speakLine(spoken)
         holdMemoryMismatch(s)
         afterChange()
     }
@@ -300,8 +304,9 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
                 lastJarvisLabel = s.lastMoveLabel; lastJarvisAnalysis = s.lastAnalysis
                 val reaction = s.lastEvents.firstNotNullOfOrNull { buddy?.react(it, userName) }
                 val finishNote = noteFinish(s, userName)
-                val text = listOfNotNull(reaction, finishNote).joinToString(" ")
-                if (text.isNotBlank()) say(text, speak = true)
+                val canned = listOfNotNull(reaction, finishNote).joinToString(" ")
+                if (finishNote != null || s.isFinished || s.game.realtime) { if (canned.isNotBlank()) say(canned, speak = true) }
+                else liveComment(s, canned, "JARVIS just played ${s.lastMoveLabel.orEmpty()}" + (lastHumanLabel?.let { " in reply to $userName's $it" } ?: "") + ".")
                 hint = null
                 holdMemoryMismatch(s)
                 refreshOverlay(); saveIfNeeded(); bump()
@@ -373,7 +378,7 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
         val q = question.trim()
         val s = session ?: return
         if (q.isBlank() || asking) return
-        speaker.stop()
+        speaker.stop(); commentJob?.cancel()
         chat.add(ChatTurn(true, q))
         val tutor = GameTutor(language)
         val exact = runCatching { tutor.answer(s, q) { if (lastJarvisLabel != null) buddy?.explainLastMove(lastJarvisLabel, lastJarvisAnalysis) else null } }.getOrNull()
@@ -395,6 +400,30 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
             if (session !== s) return@launch
             val parsed = raw?.let { GameChatPrompt.parse(it) }
             deliver(s, parsed ?: TutorAnswer(GameChatPrompt.offline(language), Emotion.SYMPATHETIC))
+        }
+    }
+
+    /**
+     * Talks about the move that was just played, every move, like a friend across the table: the live model reacts to the
+     * real position when online, and a stock line is spoken if it is slow or unreachable. A newer move replaces this one.
+     */
+    private fun liveComment(s: GameSession<*, *>, canned: String, event: String) {
+        commentJob?.cancel()
+        val fallback = canned.ifBlank { buddy?.say(Chatter.JARVIS_SMALLTALK, userName).orEmpty() }
+        if (fallback.isNotBlank()) { bubble = fallback; bump() }
+        commentJob = viewModelScope.launch {
+            val facts = GameTutor(language).facts(s)
+            val raw = GameChatClient.reply(
+                getApplication<Application>(), GameChatPrompt.system(language, userName, s.game.title),
+                GameChatPrompt.commentary(facts, event, userName, fallback), maxTokens = 120, timeoutMs = 4_000L
+            )
+            if (session !== s || screen != PlayScreen.GAME) return@launch
+            val live = raw?.let { GameChatPrompt.parse(it) }
+            speaker.awaitIdle(6_000L)
+            if (session !== s) return@launch
+            if (live != null) { bubble = live.text; chat.add(ChatTurn(false, live.text, live.emotion)); speakLine(live.text, live.emotion) }
+            else if (fallback.isNotBlank()) speakLine(fallback)
+            bump()
         }
     }
 

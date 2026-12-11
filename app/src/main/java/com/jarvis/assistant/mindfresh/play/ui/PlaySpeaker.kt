@@ -4,6 +4,7 @@ import android.content.Context
 import com.jarvis.assistant.JarvisApp
 import com.jarvis.assistant.mindfresh.play.Emotion
 import com.jarvis.assistant.mindfresh.play.MindFreshLanguage
+import com.jarvis.assistant.voice.JarvisVoiceController
 import com.jarvis.assistant.tts.engine.JarvisVoiceDispatcher
 
 /**
@@ -19,12 +20,26 @@ class PlaySpeaker(context: Context) {
     private fun hasKey(): Boolean = runCatching { JarvisApp.instance.preferences.apiKey.trim().isNotEmpty() }.getOrDefault(false)
 
     fun speak(text: String, language: MindFreshLanguage, emotion: Emotion = Emotion.PLAYFUL) {
+        if (text.isBlank()) return
+        if (!hasKey()) {
+            // No Gemini key: still talk, with the phone's own voice, rather than leaving the game silent.
+            runCatching { JarvisVoiceController.speakSystemTts(app, text) }
+            return
+        }
         val d = dispatcher ?: return
-        if (text.isBlank() || !hasKey()) return
-        runCatching { d.speak(styled(text, emotion)) }
+        busyUntil = System.currentTimeMillis() + 20_000L
+        runCatching { d.speak(styled(text, emotion)) { busyUntil = 0L } }.onFailure { busyUntil = 0L }
     }
 
-    fun stop() { runCatching { dispatcher?.stop() } }
+    @Volatile private var busyUntil = 0L
+
+    /** Waits (up to [maxMs]) for the line being spoken to finish, so a new comment never cuts a roast in half. */
+    suspend fun awaitIdle(maxMs: Long) {
+        val end = System.currentTimeMillis() + maxMs
+        while (busyUntil > System.currentTimeMillis() && System.currentTimeMillis() < end) kotlinx.coroutines.delay(150)
+    }
+
+    fun stop() { busyUntil = 0L; runCatching { dispatcher?.stop() } }
 
     fun shutdown() = stop()
 

@@ -167,3 +167,17 @@ class VoiceMappingTest {
         assertEquals(shown, c.voiceFor(shown).first)
     }
 }
+
+class LiveCommentaryTest {
+    @Test fun commentaryPromptCarriesEventFactsAndStockIdea() {
+        val p = GameChatPrompt.commentary("FEN: x", "JARVIS just played Nf3.", "Asha", "Arre waah")
+        assertTrue(p.contains("FEN: x") && p.contains("JARVIS just played Nf3.") && p.contains("Asha") && p.contains("Arre waah"))
+        assertTrue(!GameChatPrompt.commentary("f", "e", "Asha", null).contains("stock line"))
+    }
+
+    @Test fun companionTalksOnEveryQuietMoveWhenAsked() {
+        val c = MindFreshCompanion(MindFreshLanguage.HINGLISH, setOf("jarvis"), 3L, smalltalkEvery = 1)
+        val moves = (1..6).map { c.react(MindFreshEvent.MovePlayed("chess", "jarvis", "JARVIS", "e4", Moment.NORMAL), "Asha") }
+        assertTrue(moves.all { !it.isNullOrBlank() })
+    }
+}
