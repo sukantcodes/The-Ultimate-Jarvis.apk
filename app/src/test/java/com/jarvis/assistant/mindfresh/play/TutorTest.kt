@@ -133,7 +133,8 @@ class GameChatPromptTest {
     }
 
     @Test fun unknownTagFallsBackAndEmptyIsNull() {
-        assertEquals(Emotion.PLAYFUL, GameChatPrompt.parse("[bogus] hi")!!.emotion)
+        assertNull(GameChatPrompt.parse("[bogus] hi"))
+        assertNull(GameChatPrompt.parse("no tag at all"))
         assertNull(GameChatPrompt.parse("   "))
         assertNull(GameChatPrompt.parse("[calm]"))
     }
@@ -179,5 +180,15 @@ class LiveCommentaryTest {
         val c = MindFreshCompanion(MindFreshLanguage.HINGLISH, setOf("jarvis"), 3L, smalltalkEvery = 1)
         val moves = (1..6).map { c.react(MindFreshEvent.MovePlayed("chess", "jarvis", "JARVIS", "e4", Moment.NORMAL), "Asha") }
         assertTrue(moves.all { !it.isNullOrBlank() })
+    }
+}
+
+class ReasoningLeakTest {
+    @Test fun leakedThinkingIsDroppedOrRejected() {
+        val leaked = "The user wants me to react as JARVIS. Let me analyze the position:\nBoard: O.X\n[teasing] Arre yaar, draw? Boring!"
+        val a = GameChatPrompt.parse(leaked)!!
+        assertEquals("Arre yaar, draw? Boring!", a.text)
+        assertNull(GameChatPrompt.parse("The user wants me to react as JARVIS playing Tic-Tac-Toe. Let me analyze the position: Board: O.X"))
+        assertNull(GameChatPrompt.parse("[calm] The user wants me to explain, let me think."))
     }
 }

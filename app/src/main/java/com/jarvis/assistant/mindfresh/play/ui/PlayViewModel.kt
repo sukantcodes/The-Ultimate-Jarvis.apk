@@ -58,7 +58,8 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
     private var lastSlowRoastAt = 0L
     private var lastRoastAtMove = -10
     private var resultRecorded = false
-    private val speaker = PlaySpeaker(app)
+    var voiceProblem: VoiceProblem? = null; private set
+    private val speaker = PlaySpeaker(app) { p -> if (p != voiceProblem) { voiceProblem = p; revision.value = revision.value + 1 } }
 
     val language: MindFreshLanguage
         get() = MindFreshLanguage.fromSetting(runCatching { JarvisApp.instance.preferences.language }.getOrNull())
@@ -519,6 +520,16 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
     // ---- derived display ----------------------------------------------------------------------------------------
 
     fun statusLine(): String {
+        val base = statusLineBase()
+        val note = when (voiceProblem) {
+            VoiceProblem.NO_VOICE_CONFIGURED -> PlayText.voiceNone.get(language)
+            VoiceProblem.PLAYBACK_FAILED -> PlayText.voiceFailed.get(language)
+            null -> return base
+        }
+        return if (store.voiceCommentary) "$base\n$note" else base
+    }
+
+    private fun statusLineBase(): String {
         val s = session ?: return ""
         val lang = language
         if (screen == PlayScreen.COACH) return drill?.let { PlayText.drillProgress.fill(lang, it.level, it.total) }.orEmpty()

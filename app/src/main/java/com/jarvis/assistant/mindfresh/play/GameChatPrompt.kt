@@ -22,6 +22,7 @@ object GameChatPrompt {
             append("Use ONLY the position facts you are given for anything about the board, pieces, legal moves or who is winning; ")
             append("if the facts do not settle it, say so honestly instead of guessing, and never invent moves or pieces. ")
             append("Keep it short, at most four sentences unless an explanation truly needs more. It will be spoken aloud, so no markdown, no lists, no emojis. ")
+            append("Never show your reasoning, analysis or notes; output only the final reply. ")
             append("Start your reply with exactly one mood tag in square brackets chosen from: ")
             append(Emotion.values().joinToString(", ") { it.tag }).append(". Example: [teasing] Arre yaar...")
         }
@@ -38,19 +39,24 @@ object GameChatPrompt {
         append("$userName says: ").append(question.trim())
     }
 
-    /** Splits the leading `[mood]` tag from the reply and strips markdown that a voice would read out loud. */
-    fun parse(raw: String, fallback: Emotion = Emotion.PLAYFUL): TutorAnswer? {
-        var text = raw.trim()
-        if (text.isBlank()) return null
-        var emotion: Emotion? = null
-        val m = Regex("^\\s*\\[([A-Za-z]+)]\\s*").find(text)
-        if (m != null) {
-            emotion = Emotion.fromTag(m.groupValues[1])
-            text = text.substring(m.range.last + 1)
-        }
+    /**
+     * Reads a model reply. A valid reply carries a mood tag in square brackets; anything before the last tag is the model
+     * thinking out loud (some models leak it) and is dropped, and a reply with no tag at all is rejected so reasoning is
+     * never shown or spoken. Markdown a voice would read aloud is stripped.
+     */
+    fun parse(raw: String): TutorAnswer? {
+        val tags = Regex("\\[([A-Za-z]+)]").findAll(raw).filter { Emotion.fromTag(it.groupValues[1]) != null }.toList()
+        val last = tags.lastOrNull() ?: return null
+        val emotion = Emotion.fromTag(last.groupValues[1])!!
+        var text = raw.substring(last.range.last + 1)
         text = text.replace(Regex("[*_`#]+"), "").replace(Regex("^\\s*[-•]\\s+", RegexOption.MULTILINE), "").replace(Regex("\\s+\\n"), "\n").trim()
-        if (text.isBlank()) return null
-        return TutorAnswer(text, emotion ?: fallback)
+        if (text.isBlank() || looksLikeReasoning(text)) return null
+        return TutorAnswer(text, emotion)
+    }
+
+    private fun looksLikeReasoning(text: String): Boolean {
+        val t = text.lowercase()
+        return listOf("the user wants", "the user is", "let me analy", "let me think", "i should respond", "as jarvis,", "position facts").any { t.contains(it) }
     }
 
     /** Asks for one quick, in-character reaction to the move that was just played. */
