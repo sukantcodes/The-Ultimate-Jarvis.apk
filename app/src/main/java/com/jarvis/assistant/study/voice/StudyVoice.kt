@@ -66,7 +66,11 @@ import java.util.concurrent.atomic.AtomicLong
  * - Suppresses standby wake detection ([StudyBoardController], [JarvisConversationService], [JarvisWakeWordService])
  *   for the entire narration duration so JARVIS never wakes up on its own speaker output.
  */
-class StudyVoice(context: Context) {
+class StudyVoice(
+    context: Context,
+    /** Keep narration from changing global wake-word state when this engine is reused outside Study Board. */
+    private val manageWakeWordDuringSpeech: Boolean = true
+) {
 
     interface Callback {
         fun onStarted(token: Long, cloud: Boolean) {}
@@ -563,6 +567,7 @@ class StudyVoice(context: Context) {
     // ----- wake-word suppression while Study Board teaches -----
 
     private fun pauseWakeWord() {
+        if (!manageWakeWordDuringSpeech) return
         main.removeCallbacks(resumeWake)
         StudyBoardController.setNarrating(true)
         if (wakePaused) return
@@ -572,6 +577,7 @@ class StudyVoice(context: Context) {
     }
 
     private fun scheduleWakeResume(delayMs: Long) {
+        if (!manageWakeWordDuringSpeech) return
         main.removeCallbacks(resumeWake)
         main.postDelayed(resumeWake, delayMs)
     }
@@ -582,6 +588,7 @@ class StudyVoice(context: Context) {
     }
 
     private fun resumeWakeWordImmediate() {
+        if (!manageWakeWordDuringSpeech) return
         wakePaused = false
         StudyBoardController.setNarrating(false)
         try { JarvisConversationService.onStudyBoardNarrationChanged(app, false) } catch (_: Throwable) {}
