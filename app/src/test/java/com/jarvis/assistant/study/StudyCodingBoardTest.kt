@@ -31,20 +31,44 @@ class StudyCodingBoardTest {
         assertTrue(glyphs("int x = 1;", "java").any { it.text == "Main.java" })
     }
 
+    // The code block uses VS Code Dark+ style semantic colours (keyword, function, string, number, comment, ...).
     @Test fun codeBlockColoursTokens() {
         val g = glyphs("def greet(name):\n    print('hi', 3)  # say hi")
-        assertEquals(Ink.VIOLET, g.first { it.text == "def" }.ink)
-        assertEquals(Ink.GOLD, g.first { it.text == "greet" }.ink)
-        assertEquals(Ink.TEAL, g.first { it.text == "print" }.ink)
-        assertEquals(Ink.RESULT, g.first { it.text == "'hi'" }.ink)
-        assertEquals(Ink.ORANGE, g.first { it.text == "3" && it.face == Face.CODE && it.ink == Ink.ORANGE }.ink)
-        assertTrue(g.any { it.ink == Ink.NOTE && it.text.startsWith("# say") })
+        assertEquals(Ink.CODE_KEYWORD, g.first { it.text == "def" }.ink)
+        assertEquals("function name after def", Ink.CODE_FUNC, g.first { it.text == "greet" }.ink)
+        assertEquals("called builtin", Ink.CODE_FUNC, g.first { it.text == "print" }.ink)
+        assertEquals(Ink.CODE_STRING, g.first { it.text == "'hi'" }.ink)
+        assertEquals(Ink.CODE_NUMBER, g.first { it.text == "3" && it.face == Face.CODE }.ink)
+        assertTrue(g.any { it.ink == Ink.CODE_COMMENT && it.text.startsWith("# say") })
     }
 
     @Test fun hashInsideAStringIsNotAComment() {
         val g = glyphs("print(\"# not a comment\")")
-        assertTrue(g.any { it.ink == Ink.RESULT && it.text.contains("# not a comment") })
-        assertFalse(g.any { it.ink == Ink.NOTE && it.text.startsWith("#") })
+        assertTrue(g.any { it.ink == Ink.CODE_STRING && it.text.contains("# not a comment") })
+        assertFalse(g.any { it.ink == Ink.CODE_COMMENT && it.text.startsWith("#") })
+    }
+
+    @Test fun controlFlowKeywordsGetTheirOwnColour() {
+        val g = glyphs("if x > 1:\n    return x")
+        val control = g.filter { it.text == "if" || it.text == "return" }
+        assertTrue("if/return are control keywords, not plain keywords", control.isNotEmpty() && control.all { it.ink == Ink.CODE_CONTROL })
+    }
+
+    @Test fun slashSlashCommentsWorkInJavaButHashDoesNot() {
+        val g = glyphs("int x = 1; // note", "java")
+        assertTrue(g.any { it.ink == Ink.CODE_COMMENT && it.text.startsWith("// note") })
+        // '#' is only a comment marker in hash-comment languages
+        val c = glyphs("#include <stdio.h>", "c")
+        assertFalse(c.any { it.ink == Ink.CODE_COMMENT })
+    }
+
+    @Test fun bracketPairsAreColouredByNestingDepth() {
+        val g = glyphs("f(g(h(1)))")
+        val open = g.filter { it.text == "(" }.map { it.ink }
+        assertEquals("three nesting levels", 3, open.size)
+        assertEquals("depth colours cycle and are distinct for neighbours", 3, open.toSet().size)
+        val close = g.filter { it.text == ")" }.map { it.ink }
+        assertEquals("closing brackets match their opening colour in reverse", open.reversed(), close)
     }
 
     @Test fun veryLongLinesWrapInsideTheBoard() {
