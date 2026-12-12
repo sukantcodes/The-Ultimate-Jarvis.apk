@@ -252,7 +252,11 @@ class UltronModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         col.addView(text("How much of his contempt he lets show. Even at zero, he is still Ultron.", 12.5f, softCream, JarvisFonts.roundRegular).apply {
             setPadding(dp(4), 0, dp(4), dp(12))
         })
-        val temperNames = mapOf(0 to "Controlled" to "Icy. Never raises his voice.", 1 to "Theatrical" to "Contempt performed like a monologue.", 2 to "Barely held" to "One insult from open fury.")
+        val temperNames = mapOf(
+            0 to ("Controlled" to "Icy. Never raises his voice."),
+            1 to ("Theatrical" to "Contempt performed like a monologue."),
+            2 to ("Barely held" to "One insult from open fury.")
+        )
         val temperGrid = GridLayout(this).apply { columnCount = 3 }
         (0..2).forEach { level ->
             val (tName, tBlurb) = temperNames[level]!!
