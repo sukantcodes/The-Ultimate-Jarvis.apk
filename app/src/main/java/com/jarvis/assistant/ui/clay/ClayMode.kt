@@ -65,8 +65,8 @@ object ClayMode {
     private val VENOM = Palette(
         look = Look.VENOM, isLight = false,
         bg = 0xFF000000.toInt(),
-        bodyTop = 0xFF1C1C1D.toInt(), bodyBottom = 0xFF0B0B0C.toInt(),
-        wellTop = 0xFF000000.toInt(), wellBottom = 0xFF0E0E0F.toInt(),
+        bodyTop = 0xFF1C1C1C.toInt(), bodyBottom = 0xFF0B0B0B.toInt(),
+        wellTop = 0xFF000000.toInt(), wellBottom = 0xFF0E0E0E.toInt(),
         outerDark = 0xFF000000.toInt(), outerLight = 0x26FFFFFF,
         innerLight = 0x42FFFFFF, innerDark = 0xD0000000.toInt(),
         sheen = 0x16FFFFFF, rim = 0x1CFFFFFF,
