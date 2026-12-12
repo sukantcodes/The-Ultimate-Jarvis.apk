@@ -83,7 +83,7 @@ class MindFreshPlayActivity : AppCompatActivity() {
     private var voiceInput: StudyVoiceInput? = null
     private var listeningNow = false
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) startListening() else Toast.makeText(this, t(PlayText.micDenied), Toast.LENGTH_LONG).show()
+        if (granted) { if (vm.startLive() != null || !vm.liveActive()) startListening() } else Toast.makeText(this, t(PlayText.micDenied), Toast.LENGTH_LONG).show()
     }
 
     private val lang get() = vm.language
@@ -116,6 +116,11 @@ class MindFreshPlayActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleIntent(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        vm.onForeground()
     }
 
     override fun onStop() {
@@ -178,6 +183,12 @@ class MindFreshPlayActivity : AppCompatActivity() {
             visibility = if (vm.bubble.isBlank()) View.GONE else View.VISIBLE
         }
         chatPanel?.visibility = if (s == null || s.game.realtime) View.GONE else View.VISIBLE
+        micButton?.text = when (vm.liveStatus) {
+            PlayViewModel.LiveStatus.CONNECTING -> "…"
+            PlayViewModel.LiveStatus.LIVE -> "■"
+            PlayViewModel.LiveStatus.OFF -> if (listeningNow) "■" else "🎤"
+        }
+        ensureLiveMic()
         chatView?.apply {
             text = vm.chat.takeLast(6).joinToString("\n\n") { (if (it.fromUser) "› " else "JARVIS: ") + it.text }
             (parent as? View)?.visibility = if (vm.chat.isEmpty()) View.GONE else View.VISIBLE
@@ -493,10 +504,29 @@ class MindFreshPlayActivity : AppCompatActivity() {
         vm.ask(text)
     }
 
+    /** The mic button: puts the real, live JARVIS on the line (or hangs up); falls back to one-shot dictation when live is unavailable. */
     private fun toggleListening() {
+        if (vm.liveActive()) { vm.stopLive(); return }
         if (listeningNow) { runCatching { voiceInput?.stopAndUse() }; return }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startListening()
-        else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            micPermission.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        val err = vm.startLive()
+        if (err != null) Toast.makeText(this, err, Toast.LENGTH_LONG).show()
+        if (!vm.liveActive()) startListening()
+    }
+
+    private var askedMicForLive = false
+
+    /** The first time a game with JARVIS opens, ask for the microphone so he can hear the person live. */
+    private fun ensureLiveMic() {
+        if (askedMicForLive || !vm.liveWanted || vm.screen != PlayScreen.GAME || vm.liveActive()) return
+        val s = vm.session ?: return
+        if (s.game.realtime || s.players.none { it.kind == com.jarvis.assistant.mindfresh.core.PlayerKind.JARVIS }) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) return
+        askedMicForLive = true
+        micPermission.launch(Manifest.permission.RECORD_AUDIO)
     }
 
     private fun startListening() {

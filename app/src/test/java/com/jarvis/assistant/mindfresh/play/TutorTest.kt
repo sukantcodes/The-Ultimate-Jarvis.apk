@@ -192,3 +192,25 @@ class ReasoningLeakTest {
         assertNull(GameChatPrompt.parse("[calm] The user wants me to explain, let me think."))
     }
 }
+
+class GameLivePromptTest {
+    @Test fun matchesForgivingly() {
+        val labels = listOf("e2-e4", "g1-f3", "e2-e3")
+        assertEquals("e2-e4", GameLivePrompt.matchLabel("e2 e4", labels))
+        assertEquals("g1-f3", GameLivePrompt.matchLabel("G1→F3", labels))
+        assertNull(GameLivePrompt.matchLabel("e2", labels))
+        assertNull(GameLivePrompt.matchLabel("a1-a2", labels))
+        assertNull(GameLivePrompt.matchLabel("  ", labels))
+        assertEquals("col 3", GameLivePrompt.matchLabel("col3", listOf("col 1", "col 3")))
+    }
+
+    @Test fun promptsAreComplete() {
+        val sys = GameLivePrompt.system(MindFreshLanguage.HINGLISH, "Sukant", "Chess", Difficulty.HARD, "RULES")
+        assertTrue(sys.contains("Sukant") && sys.contains("play_move") && sys.contains("explain") && sys.contains("Hinglish") && sys.contains("RULES"))
+        assertTrue(sys.lowercase().contains("angry") && sys.lowercase().contains("sad") && sys.lowercase().contains("excited") && sys.lowercase().contains("laugh"))
+        val turn = GameLivePrompt.humanMoved("Sukant", "e2-e4", "FACTS", "e7-e5", true, false, null)
+        assertTrue(turn.contains("YOUR turn") && turn.contains("e7-e5") && turn.contains("FACTS"))
+        assertTrue(GameLivePrompt.humanMoved("Sukant", "x", "F", null, false, true, null).contains("game is over"))
+        assertTrue(GameLivePrompt.yourTurn("F", "a", "You start.").contains("play_move"))
+    }
+}
