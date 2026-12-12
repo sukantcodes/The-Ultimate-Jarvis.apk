@@ -12,8 +12,9 @@ object WakePersona {
     fun applyFor(ctx: Context, heard: String): VoiceIntentGate.WakeTarget? {
         val target = VoiceIntentGate.wakeTarget(heard) ?: return null
         when (target) {
-            VoiceIntentGate.WakeTarget.KYRAA -> if (!KyraaMode.isActive(ctx)) KyraaMode.setActive(ctx, true)
-            VoiceIntentGate.WakeTarget.JARVIS -> if (KyraaMode.isActive(ctx)) KyraaMode.setActive(ctx, false)
+            VoiceIntentGate.WakeTarget.KYRAA -> if (!PersonaMode.isKyraa(ctx)) PersonaMode.setPersona(ctx, PersonaMode.Persona.KYRAA)
+            VoiceIntentGate.WakeTarget.JARVIS -> if (PersonaMode.current(ctx) != PersonaMode.Persona.JARVIS) PersonaMode.setPersona(ctx, PersonaMode.Persona.JARVIS)
+            VoiceIntentGate.WakeTarget.ULTRON -> if (!PersonaMode.isUltron(ctx)) PersonaMode.setPersona(ctx, PersonaMode.Persona.ULTRON)
         }
         return target
     }

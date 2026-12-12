@@ -73,7 +73,7 @@ object MemoryDistiller {
         val persona = seg.last().persona
         val existing = dao.allMemories().take(40).joinToString("\n") { "- " + it.text }
         val transcript = buildString {
-            val who = if (persona == "kyraa") "Kyraa" else "Jarvis"
+            val who = when (persona) { "kyraa" -> "Kyraa"; "ultron" -> "Ultron"; else -> "Jarvis" }
             val f = DateTimeFormatter.ofPattern("d MMM h:mm a", Locale.ENGLISH)
             seg.forEach {
                 val t = LocalDateTime.ofInstant(Instant.ofEpochMilli(it.at), zone).format(f)
@@ -136,7 +136,7 @@ Current date and time: $now.
 
 Return ONLY a JSON object:
 {
-  "summary": "3 to 6 sentences in English recapping this conversation: what they talked about, important details (names, places, times), what the user felt, and what the assistant promised or asked. Mention that it was with ${if (persona == "kyraa") "Kyraa" else "Jarvis"}.",
+  "summary": "3 to 6 sentences in English recapping this conversation: what they talked about, important details (names, places, times), what the user felt, and what the assistant promised or asked. Mention that it was with ${when (persona) { "kyraa" -> "Kyraa"; "ultron" -> "Ultron"; else -> "Jarvis" }}.",
   "mood": "the user's mood in a few words, e.g. stressed about exams, happy and excited, tired and low",
   "memories": [
     {"kind": "fact|person|like|dislike|feeling|routine|goal|plan|promise|voice|milestone", "text": "one clear sentence about the user, in third person", "importance": 1-5, "remind_at": "yyyy-MM-dd HH:mm or yyyy-MM-dd, or null"}

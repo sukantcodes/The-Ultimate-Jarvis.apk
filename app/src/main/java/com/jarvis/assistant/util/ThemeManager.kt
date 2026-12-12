@@ -106,6 +106,7 @@ object ThemeManager {
             "venom" -> Color.BLACK
             "dark" -> Color.parseColor("#070914")
             "red" -> Color.parseColor("#0E0307")
+            "ultron" -> Color.parseColor("#080604")
             "sunset" -> Color.parseColor("#FFF0EA")
             "crystal" -> Color.parseColor("#0A1220")
             "custom" -> {
@@ -120,10 +121,13 @@ object ThemeManager {
     /** Resolves the active `@style/Theme.JarvisAssistant.*` resource ID for activities, services, and overlays. */
     fun resolveThemeResId(themeKey: String? = null): Int {
         val prefs = try { JarvisApp.instance.preferences } catch (_: Exception) { null }
-        val key = themeKey ?: prefs?.appTheme ?: "sunset"
+        val key = themeKey ?: try {
+            com.jarvis.assistant.persona.PersonaMode.effectiveThemeKey(JarvisApp.instance)
+        } catch (_: Throwable) { prefs?.appTheme ?: "sunset" }
         return when (key) {
             "dark" -> R.style.Theme_JarvisAssistant_Dark
             "red" -> R.style.Theme_JarvisAssistant_Red
+            "ultron" -> R.style.Theme_JarvisAssistant_Ultron
             "sunset" -> R.style.Theme_JarvisAssistant_Sunset
             "crystal" -> R.style.Theme_JarvisAssistant_Crystal
             "custom" -> {
@@ -160,7 +164,9 @@ object ThemeManager {
     fun applyTheme(activity: Activity) {
         if (activity is JarvisOwnsTheme) return
         val prefs = try { JarvisApp.instance.preferences } catch (_: Exception) { null }
-        val themeKey = prefs?.appTheme ?: "sunset"
+        val themeKey = try {
+            com.jarvis.assistant.persona.PersonaMode.effectiveThemeKey(activity)
+        } catch (_: Throwable) { prefs?.appTheme ?: "sunset" }
         val isCustom = themeKey == "custom"
 
         val (themeRes, isLightStatusBar, bgColor) = when (themeKey) {
@@ -169,6 +175,7 @@ object ThemeManager {
             "venom" -> Triple(R.style.Theme_JarvisAssistant_Venom, false, Color.BLACK)
             "dark" -> Triple(R.style.Theme_JarvisAssistant_Dark, false, Color.parseColor("#070914"))
             "red" -> Triple(R.style.Theme_JarvisAssistant_Red, false, Color.parseColor("#0E0307"))
+            "ultron" -> Triple(R.style.Theme_JarvisAssistant_Ultron, false, Color.parseColor("#080604"))
             "sunset" -> Triple(R.style.Theme_JarvisAssistant_Sunset, true, Color.parseColor("#FFF0EA"))
             "crystal" -> Triple(R.style.Theme_JarvisAssistant_Crystal, false, Color.parseColor("#0A1220"))
             "custom" -> {
@@ -292,6 +299,7 @@ object ThemeManager {
         val key = themeKey ?: prefs?.appTheme ?: "sunset"
         // Pitch Venom Black has no colours at all: the orb is white and grey.
         if (key == "venom") return Triple(false, "#FFFFFF", "#8C8C8C")
+        if (key == "ultron") return Triple(false, "#FFB000", "#FF3D00")
         val (first, second) = themeGlowColors(key)
         fun hex(c: Int) = String.format("#%06X", 0xFFFFFF and c)
         return Triple(isLight(getThemeBgColor(key, null)), hex(first), hex(second))
@@ -300,12 +308,16 @@ object ThemeManager {
     /** Accent used by runtime-tinted UI elements, including custom themes. */
     fun getThemeAccentColor(): Int {
         val prefs = try { JarvisApp.instance.preferences } catch (_: Exception) { null }
-        return when (prefs?.appTheme ?: "sunset") {
+        val key = try {
+            if (prefs != null) com.jarvis.assistant.persona.PersonaMode.effectiveThemeKey(JarvisApp.instance) else (prefs?.appTheme ?: "sunset")
+        } catch (_: Throwable) { prefs?.appTheme ?: "sunset" }
+        return when (key) {
             "clean_dark" -> Color.parseColor("#8AB4F8")
             "clean_light" -> Color.parseColor("#C96442")
             "venom" -> Color.WHITE
             "dark" -> Color.parseColor("#5B8CFF")
             "red" -> Color.parseColor("#FF4D5E")
+            "ultron" -> Color.parseColor("#FFB000")
             "sunset" -> Color.parseColor("#FF6A3D")
             "crystal" -> Color.parseColor("#7FD4FF")
             "custom" -> {
@@ -329,12 +341,16 @@ object ThemeManager {
     /** Secondary accent color used for dual-tone highlights, gradients, and tri-color progress bars. */
     fun getThemeSecondaryColor(): Int {
         val prefs = try { JarvisApp.instance.preferences } catch (_: Exception) { null }
-        return when (prefs?.appTheme ?: "sunset") {
+        val key = try {
+            if (prefs != null) com.jarvis.assistant.persona.PersonaMode.effectiveThemeKey(JarvisApp.instance) else (prefs?.appTheme ?: "sunset")
+        } catch (_: Throwable) { prefs?.appTheme ?: "sunset" }
+        return when (key) {
             "clean_dark" -> Color.parseColor("#C58AF9")
             "clean_light" -> Color.parseColor("#6A9BCC")
             "venom" -> Color.parseColor("#BDBDBD")
             "dark" -> Color.parseColor("#A78BFA")
             "red" -> Color.parseColor("#FB7185")
+            "ultron" -> Color.parseColor("#FF3D00")
             "sunset" -> Color.parseColor("#E879A8")
             "crystal" -> Color.parseColor("#C4B5FD")
             "custom" -> {
@@ -379,6 +395,7 @@ object ThemeManager {
         "venom" -> Color.BLACK to Color.BLACK
         "dark" -> Color.parseColor("#5B8CFF") to Color.parseColor("#A78BFA")
         "red" -> Color.parseColor("#FF4D5E") to Color.parseColor("#FB7185")
+        "ultron" -> Color.parseColor("#FFB000") to Color.parseColor("#FF3D00")
         "sunset" -> Color.parseColor("#FF6A3D") to Color.parseColor("#E879A8")
         "crystal" -> Color.parseColor("#8FD9FF") to Color.parseColor("#C9B8FF")
         "custom" -> customColors()

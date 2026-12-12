@@ -66,8 +66,9 @@ object LifeReminders {
         val nm = NotificationManagerCompat.from(app)
         due.forEach { m ->
             val kyraa = m.persona == "kyraa"
-            val title = if (kyraa) "Kyraa 💖" else "Jarvis"
-            val body = if (kyraa) "Jaan, yaad hai? ${m.text}" else m.text
+            val ultron = m.persona == "ultron"
+            val title = if (ultron) "Ultron" else if (kyraa) "Kyraa 💖" else "Jarvis"
+            val body = if (ultron) "Remember, human: ${m.text}" else if (kyraa) "Jaan, yaad hai? ${m.text}" else m.text
             val open = PendingIntent.getActivity(
                 app, m.id.toInt(), Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE

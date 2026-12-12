@@ -1,6 +1,7 @@
 package com.jarvis.assistant.voice
 
 import android.content.Context
+import com.jarvis.assistant.persona.PersonaMode
 
 /**
  * Remembers which voice gender the user picked (male, female, or prefer not to say) and which voice to use for each.
@@ -12,22 +13,31 @@ class VoiceGenderStore(context: Context) {
     private val appContext = context.applicationContext
 
     /** While Kyraa Mode is on, the voice is always female, whatever the saved choice is. The saved choice is left untouched. */
-    private val kyraaOn: Boolean get() = com.jarvis.assistant.persona.KyraaMode.isActive(appContext)
+    private val kyraaOn: Boolean get() = PersonaMode.isKyraa(appContext)
+
+    /** While Ultron talks, the voice is always his deep male voice. */
+    private val ultronOn: Boolean get() = PersonaMode.isUltron(appContext)
 
     var gender: VoiceGender
-        get() = if (kyraaOn) VoiceGender.FEMALE else VoiceGender.fromKey(prefs.getString("gender", null))
+        get() = if (ultronOn) VoiceGender.MALE else if (kyraaOn) VoiceGender.FEMALE else VoiceGender.fromKey(prefs.getString("gender", null))
         set(value) {
             prefs.edit().putString("gender", value.key).apply()
         }
 
     var maleVoice: String
-        get() = validOrDefault(prefs.getString("male_voice", null), VoiceCatalog.male, VoiceCatalog.DEFAULT_MALE)
+        get() = if (ultronOn) {
+            PersonaMode.ultronVoice(appContext)
+        } else {
+            validOrDefault(prefs.getString("male_voice", null), VoiceCatalog.male, VoiceCatalog.DEFAULT_MALE)
+        }
         set(value) {
             prefs.edit().putString("male_voice", value).apply()
         }
 
     var femaleVoice: String
-        get() = if (kyraaOn) {
+        get() = if (ultronOn) {
+            PersonaMode.ultronVoice(appContext)
+        } else if (kyraaOn) {
             com.jarvis.assistant.persona.KyraaMode.voice(appContext)
         } else {
             validOrDefault(prefs.getString("female_voice", null), VoiceCatalog.female, VoiceCatalog.DEFAULT_FEMALE)
@@ -48,7 +58,7 @@ class VoiceGenderStore(context: Context) {
 
     /** Pitch for the phone's own voice (used by Groq mode and the battery alerts), which has no gender setting. */
     fun pitch(): Float = when (gender) {
-        VoiceGender.MALE -> 0.88f
+        VoiceGender.MALE -> if (ultronOn) 0.72f else 0.88f
         VoiceGender.FEMALE -> if (kyraaOn) 1.18f else 1.12f
         VoiceGender.UNSPECIFIED -> 1.0f
     }

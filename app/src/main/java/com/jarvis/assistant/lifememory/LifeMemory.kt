@@ -41,6 +41,8 @@ object LifeMemory {
 
     fun personaName(kyraa: Boolean) = if (kyraa) "kyraa" else "jarvis"
 
+    fun personaName(persona: com.jarvis.assistant.persona.PersonaMode.Persona): String = persona.key
+
     // ------------------------------------------------------------------------------------------------------------
     // writing
     // ------------------------------------------------------------------------------------------------------------
@@ -138,7 +140,7 @@ object LifeMemory {
         }
     }
 
-    private fun personaLabel(p: String) = if (p == "kyraa") "Kyraa" else "Jarvis"
+    private fun personaLabel(p: String) = when (p) { "kyraa" -> "Kyraa"; "ultron" -> "Ultron"; else -> "Jarvis" }
 
     private fun score(m: LifeMemoryEntity, now: Long): Long {
         val ageDays = ((now - m.createdAt) / 86_400_000L).coerceAtLeast(0)

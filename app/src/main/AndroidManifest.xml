@@ -114,6 +114,12 @@
             android:theme="@style/Theme.Kyraa" />
 
         <activity
+            android:name=".ui.ultron.UltronModeActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Ultron"
+            android:screenOrientation="unspecified" />
+
+        <activity
             android:name=".ui.kyraa.KyraaModeActivity"
             android:exported="false"
             android:theme="@style/Theme.Kyraa"

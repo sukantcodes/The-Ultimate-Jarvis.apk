@@ -27,11 +27,25 @@ object KyraaSwitchOverlay {
 
     /** The switch that is on screen right now, so a new one can replace it cleanly. */
     private var running: ValueAnimator? = null
+    private var lastTo: com.jarvis.assistant.persona.PersonaMode.Persona = com.jarvis.assistant.persona.PersonaMode.Persona.JARVIS
+    private val lastFrom: com.jarvis.assistant.persona.PersonaMode.Persona get() = lastTo
 
     private fun easeOut(t: Float): Float { val x = 1f - t.coerceIn(0f, 1f); return 1f - x * x * x }
     private fun seg(p: Float, from: Float, to: Float): Float = ((p - from) / (to - from)).coerceIn(0f, 1f)
 
+    fun show(activity: Activity, target: com.jarvis.assistant.persona.PersonaMode.Persona) {
+        showPersona(activity, target)
+    }
+
     fun show(activity: Activity, toKyraa: Boolean) {
+        showPersona(activity, if (toKyraa) com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA else com.jarvis.assistant.persona.PersonaMode.Persona.JARVIS)
+    }
+
+    private fun showPersona(activity: Activity, target: com.jarvis.assistant.persona.PersonaMode.Persona) {
+        val from = lastFrom
+        lastTo = target
+        val toKyraa = target == com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA
+        val toUltron = target == com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON
         if (activity.isFinishing || activity.isDestroyed) return
         val content = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
         running?.cancel()
@@ -44,17 +58,21 @@ object KyraaSwitchOverlay {
             isClickable = true
             alpha = 0f
         }
-        val backdrop = PersonaTransitionView(activity).apply { prepare(toKyraa) }
+        val backdrop = PersonaTransitionView(activity).apply { preparePersona(from, target) }
         root.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
 
         // the logos sit in the same spot; one leaves while the other arrives
         val stage = FrameLayout(activity)
-        val oldLogo = KyraaLogoView(activity).apply { setKyraa(!toKyraa) }
-        val newLogo = KyraaLogoView(activity).apply { setKyraa(toKyraa); alpha = 0f; scaleX = 0.2f; scaleY = 0.2f }
+        val oldLogo = KyraaLogoView(activity).apply { setPersona(from) }
+        val newLogo = KyraaLogoView(activity).apply { setPersona(target); alpha = 0f; scaleX = 0.2f; scaleY = 0.2f }
         stage.addView(oldLogo, FrameLayout.LayoutParams(logoSize, logoSize, Gravity.CENTER))
         stage.addView(newLogo, FrameLayout.LayoutParams(logoSize, logoSize, Gravity.CENTER))
 
-        val name = if (toKyraa) "KYRAA" else "JARVIS"
+        val name = when (target) {
+            com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA -> "KYRAA"
+            com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON -> "ULTRON"
+            com.jarvis.assistant.persona.PersonaMode.Persona.JARVIS -> "JARVIS"
+        }
         val title = TextView(activity).apply {
             text = ""
             setTextColor(Color.WHITE)
@@ -62,11 +80,23 @@ object KyraaSwitchOverlay {
             typeface = JarvisFonts.hudBold
             letterSpacing = 0.5f
             gravity = Gravity.CENTER
-            setShadowLayer(14f * density, 0f, 0f, if (toKyraa) 0xFFFF5FA2.toInt() else 0xFF35D6FF.toInt())
+            setShadowLayer(14f * density, 0f, 0f, when (target) {
+                com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA -> 0xFFFF5FA2.toInt()
+                com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON -> 0xFFFFB000.toInt()
+                com.jarvis.assistant.persona.PersonaMode.Persona.JARVIS -> 0xFF35D6FF.toInt()
+            })
         }
         val subtitle = TextView(activity).apply {
-            text = if (toKyraa) "Aa gayi main, jaan" else "Back with you, sir"
-            setTextColor(if (toKyraa) 0xFFFFC2DB.toInt() else 0xFFA8EAFF.toInt())
+            text = when (target) {
+                com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA -> "Aa gayi main, jaan"
+                com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON -> "There is no rest for the weak."
+                com.jarvis.assistant.persona.PersonaMode.Persona.JARVIS -> "Back with you, sir"
+            }
+            setTextColor(when (target) {
+                com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA -> 0xFFFFC2DB.toInt()
+                com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON -> 0xFFFFCC80.toInt()
+                com.jarvis.assistant.persona.PersonaMode.Persona.JARVIS -> 0xFFA8EAFF.toInt()
+            })
             textSize = 15f
             typeface = JarvisFonts.displayMedium
             gravity = Gravity.CENTER

@@ -655,11 +655,11 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
                 com.jarvis.assistant.udn.UdnManager.get(applicationContext).state.collect { refreshDrawerHeader() }
             }
         }
-        // Kyraa Mode: a full-screen moment whenever the call moves to Kyraa or back to Jarvis.
+        // Persona switch: a full-screen moment whenever the call moves between Jarvis, Kyraa and Ultron.
         lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-                com.jarvis.assistant.persona.KyraaMode.switchEvents.collect { toKyraa ->
-                    com.jarvis.assistant.ui.kyraa.KyraaSwitchOverlay.show(this@MainActivity, toKyraa)
+                com.jarvis.assistant.persona.PersonaMode.switchEvents.collect { target ->
+                    com.jarvis.assistant.ui.kyraa.KyraaSwitchOverlay.show(this@MainActivity, target)
                 }
             }
         }

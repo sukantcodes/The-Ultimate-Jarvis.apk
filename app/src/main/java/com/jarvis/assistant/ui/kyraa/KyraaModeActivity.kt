@@ -89,7 +89,7 @@ class KyraaModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { KyraaMode.active.collect { refresh() } }
                 launch { LifeMemoryDatabase.get(this@KyraaModeActivity).dao().memoriesFlow().collect { updateMemoryCard(it) } }
-                launch { KyraaMode.switchEvents.collect { toKyraa -> KyraaSwitchOverlay.show(this@KyraaModeActivity, toKyraa) } }
+                launch { com.jarvis.assistant.persona.PersonaMode.switchEvents.collect { p -> KyraaSwitchOverlay.show(this@KyraaModeActivity, p) } }
             }
         }
     }

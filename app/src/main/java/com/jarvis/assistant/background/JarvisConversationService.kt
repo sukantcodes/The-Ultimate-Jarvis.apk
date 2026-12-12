@@ -217,14 +217,24 @@ class JarvisConversationService : Service() {
             }
         }
 
-        /** Called from the Kyraa screen: moves a live call to Kyraa or back to Jarvis, or just records the choice when no call is running. */
-        fun requestPersonaSwitch(context: android.content.Context, toKyraa: Boolean) {
+        /** Called from the persona screens: moves a live call to [target], or just records the choice when no call is running. */
+        fun requestPersonaSwitch(context: android.content.Context, target: com.jarvis.assistant.persona.PersonaMode.Persona) {
             val service = activeInstance
             if (service != null && _isSessionOn.value) {
-                service.switchPersona(toKyraa, waitForSpeech = false)
+                service.switchPersona(target, waitForSpeech = false)
             } else {
-                com.jarvis.assistant.persona.KyraaMode.setActive(context, toKyraa)
+                com.jarvis.assistant.persona.PersonaMode.setPersona(context, target)
+                com.jarvis.assistant.persona.PersonaSync.applyThemeFor(context)
             }
+        }
+
+        /** Legacy Kyraa-screen switch, routed through the one persona store. */
+        fun requestPersonaSwitch(context: android.content.Context, toKyraa: Boolean) {
+            requestPersonaSwitch(
+                context,
+                if (toKyraa) com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA
+                else com.jarvis.assistant.persona.PersonaMode.Persona.JARVIS
+            )
         }
 
         fun restartSession() {
@@ -918,7 +928,9 @@ class JarvisConversationService : Service() {
                 isTorchOn = app.phoneControlManager.isTorchOn,
                 language = preferences.language,
                 isSilentExecutionMode = preferences.isSilentExecutionMode,
-                kyraaMood = if (kyraaOn) com.jarvis.assistant.persona.KyraaMode.mood(applicationContext) else null
+                kyraaMood = if (kyraaOn) com.jarvis.assistant.persona.KyraaMode.mood(applicationContext) else null,
+                ultronMood = if (ultronOn) com.jarvis.assistant.persona.PersonaMode.ultronMood(applicationContext) else null,
+                ultronTemperament = com.jarvis.assistant.persona.PersonaMode.ultronTemperament(applicationContext)
             )
             // Groq adds the voice and self-reference notes itself, because it shortens the prompt.
             val genderSection = if (com.jarvis.assistant.security.AiEngineStore(applicationContext).useGroq) {
@@ -936,7 +948,11 @@ class JarvisConversationService : Service() {
             val blueprintSection = "\n\n" + com.jarvis.assistant.selfaware.AppBlueprintProvider.getBlueprintSummary(applicationContext)
             basePrompt + learnedTaskProfile + policySection + genderSection + skillsSection +
                 blueprintSection + com.jarvis.assistant.activitylog.ActivityLog.get(applicationContext).promptSection() +
-                (if (kyraaOn) com.jarvis.assistant.persona.KyraaPrompt.closingReminder(com.jarvis.assistant.persona.KyraaMode.mood(applicationContext)) else "")
+                (if (kyraaOn) com.jarvis.assistant.persona.KyraaPrompt.closingReminder(com.jarvis.assistant.persona.KyraaMode.mood(applicationContext))
+                else if (ultronOn) com.jarvis.assistant.persona.UltronPrompt.closingReminder(
+                    com.jarvis.assistant.persona.PersonaMode.ultronMood(applicationContext),
+                    com.jarvis.assistant.persona.PersonaMode.ultronTemperament(applicationContext)
+                ) else "")
         }
     }
 
@@ -944,7 +960,10 @@ class JarvisConversationService : Service() {
     // Kyraa Mode: live switch between Jarvis and Kyraa
     // ---------------------------------------------------------------------
 
-    private val kyraaOn: Boolean get() = com.jarvis.assistant.persona.KyraaMode.isActive(applicationContext)
+    private val persona: com.jarvis.assistant.persona.PersonaMode.Persona
+        get() = com.jarvis.assistant.persona.PersonaMode.current(applicationContext)
+    private val kyraaOn: Boolean get() = persona == com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA
+    private val ultronOn: Boolean get() = persona == com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON
 
     @Volatile private var personaSwitchInFlight = false
     @Volatile private var pendingPersonaGreeting: String? = null
@@ -969,13 +988,12 @@ class JarvisConversationService : Service() {
     }
 
     /**
-     * Moves the live call to Kyraa ([toKyraa] true) or back to Jarvis. The voice session is restarted with the other
-     * personality, voice and prompt, and the new voice speaks first ("Mai aa gayi hun jaan, aap kaise ho?").
-     * With [waitForSpeech] the current sentence (Kyraa's goodbye) finishes before the switch.
+     * Moves the live call to [target]. The voice session is restarted with the other personality, voice and prompt,
+     * and the new voice speaks first. With [waitForSpeech] the current sentence (a goodbye) finishes before the switch.
      */
-    private fun switchPersona(toKyraa: Boolean, waitForSpeech: Boolean) {
+    private fun switchPersona(target: com.jarvis.assistant.persona.PersonaMode.Persona, waitForSpeech: Boolean) {
         if (personaSwitchInFlight) return
-        if (kyraaOn == toKyraa) return
+        if (persona == target) return
         personaSwitchInFlight = true
         serviceScope.launch(Dispatchers.Main) {
             try {
@@ -985,10 +1003,20 @@ class JarvisConversationService : Service() {
                     audioPlayer?.flush()
                     try { tts?.stop() } catch (_: Exception) {}
                 }
-                com.jarvis.assistant.persona.KyraaMode.setActive(applicationContext, toKyraa)
-                Log.i("JarvisService", "Persona switch: " + (if (toKyraa) "Jarvis -> Kyraa" else "Kyraa -> Jarvis"))
+                val wasKyraa = persona == com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA
+                com.jarvis.assistant.persona.PersonaMode.setPersona(applicationContext, target)
+                com.jarvis.assistant.persona.PersonaSync.applyThemeFor(applicationContext)
+                Log.i("JarvisService", "Persona switch: -> " + target.key)
                 if (_isSessionOn.value) {
-                    pendingPersonaGreeting = com.jarvis.assistant.persona.KyraaPrompt.greetingEvent(toKyraa)
+                    pendingPersonaGreeting = when (target) {
+                        com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON ->
+                            com.jarvis.assistant.persona.UltronPrompt.greetingEvent(toUltron = true)
+                        com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA ->
+                            com.jarvis.assistant.persona.KyraaPrompt.greetingEvent(true)
+                        com.jarvis.assistant.persona.PersonaMode.Persona.JARVIS ->
+                            if (wasKyraa) com.jarvis.assistant.persona.KyraaPrompt.greetingEvent(false)
+                            else com.jarvis.assistant.persona.UltronPrompt.greetingEvent(toUltron = false, fromKyraa = false)
+                    }
                     stopActiveConversation()
                     beginActiveConversation()
                 } else {
@@ -1019,15 +1047,24 @@ class JarvisConversationService : Service() {
         }
     }
 
-    /** True (and the switch is started) when what the user said is a request to talk to Kyraa. Works the instant the name is heard. */
+    /** True (and the switch is started) when what the user said names Kyraa or Ultron. Works the instant the name is heard. */
     private fun maybeSwitchToKyraaByVoice(spoken: String): Boolean {
-        if (personaSwitchInFlight || kyraaOn) return false
-        if (!com.jarvis.assistant.persona.KyraaMode.wantsKyraa(spoken)) return false
-        Log.i("JarvisService", "Heard a request for Kyraa: '" + spoken.take(80) + "'")
-        suppressAudioUntilTurnComplete = true
-        audioPlayer?.flush()
-        switchPersona(toKyraa = true, waitForSpeech = false)
-        return true
+        if (personaSwitchInFlight) return false
+        if (!kyraaOn && com.jarvis.assistant.persona.KyraaMode.wantsKyraa(spoken)) {
+            Log.i("JarvisService", "Heard a request for Kyraa: '" + spoken.take(80) + "'")
+            suppressAudioUntilTurnComplete = true
+            audioPlayer?.flush()
+            switchPersona(com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA, waitForSpeech = false)
+            return true
+        }
+        if (!ultronOn && com.jarvis.assistant.persona.PersonaMode.wantsUltron(spoken)) {
+            Log.i("JarvisService", "Heard a request for Ultron: '" + spoken.take(80) + "'")
+            suppressAudioUntilTurnComplete = true
+            audioPlayer?.flush()
+            switchPersona(com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON, waitForSpeech = false)
+            return true
+        }
+        return false
     }
 
     private fun beginActiveConversation(wakeTriggered: Boolean = false) {
@@ -1535,7 +1572,7 @@ class JarvisConversationService : Service() {
                             }
                             // Everything said is written to the lifelong journal at once, tagged with who was talking.
                             com.jarvis.assistant.lifememory.LifeMemory.recordTurn(
-                                applicationContext, com.jarvis.assistant.lifememory.LifeMemory.personaName(kyraaOn),
+                                applicationContext, com.jarvis.assistant.lifememory.LifeMemory.personaName(persona),
                                 userUtterance, currentTurnAssistantText.toString()
                             )
                             currentTurnWakeAuthorized = false
@@ -2920,7 +2957,7 @@ class JarvisConversationService : Service() {
                                 args.optString("kind", "fact").trim().lowercase(Locale.ROOT),
                                 text,
                                 args.optInt("importance", 3),
-                                com.jarvis.assistant.lifememory.LifeMemory.personaName(kyraaOn),
+                                com.jarvis.assistant.lifememory.LifeMemory.personaName(persona),
                                 com.jarvis.assistant.lifememory.MemoryDistiller.parseWhen(args.optString("remind_at", "").ifBlank { null })
                             )
                             result.put("success", id >= 0)
@@ -2946,29 +2983,39 @@ class JarvisConversationService : Service() {
                     "switch_persona" -> {
                         val target = args.optString("target", "").trim().lowercase(Locale.ROOT)
                         when {
+                            target.startsWith("u") || target.startsWith("altron") -> {
+                                if (ultronOn) {
+                                    result.put("success", true)
+                                    result.put("message", "Ultron is already on the call.")
+                                } else {
+                                    switchPersona(com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON, waitForSpeech = false)
+                                    result.put("success", true)
+                                    result.put("message", "Switching to Ultron now. Say nothing; Ultron will greet the user.")
+                                }
+                            }
                             target.startsWith("ky") || target.startsWith("ki") || target.startsWith("ka") -> {
                                 if (kyraaOn) {
                                     result.put("success", true)
                                     result.put("message", "Kyraa is already on the call.")
                                 } else {
-                                    switchPersona(toKyraa = true, waitForSpeech = false)
+                                    switchPersona(com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA, waitForSpeech = false)
                                     result.put("success", true)
                                     result.put("message", "Switching to Kyraa now. Say nothing; Kyraa will greet the user.")
                                 }
                             }
                             target.startsWith("j") -> {
-                                if (!kyraaOn) {
+                                if (persona == com.jarvis.assistant.persona.PersonaMode.Persona.JARVIS) {
                                     result.put("success", true)
                                     result.put("message", "Jarvis is already on the call.")
                                 } else {
-                                    switchPersona(toKyraa = false, waitForSpeech = true)
+                                    switchPersona(com.jarvis.assistant.persona.PersonaMode.Persona.JARVIS, waitForSpeech = true)
                                     result.put("success", true)
                                     result.put("message", "Switching back to Jarvis after your goodbye line. Say nothing more.")
                                 }
                             }
                             else -> {
                                 result.put("success", false)
-                                result.put("message", "Unknown target. Use 'kyraa' or 'jarvis'.")
+                                result.put("message", "Unknown target. Use 'kyraa', 'jarvis' or 'ultron'.")
                             }
                         }
                     }
@@ -4598,6 +4645,7 @@ class JarvisConversationService : Service() {
             val wakeConfidences = wordConfidences.subList(0, nameEnd + 1)
             val nameConfidence = wordConfidences.subList(nameStart, nameEnd + 1).minOrNull() ?: 0.0
             val kyraaCalled = grammar.isKyraaWord(words[nameStart])
+            val ultronCalled = grammar.isUltronWord(words[nameStart])
             val mediaPlaying = com.jarvis.assistant.audio.WakeMediaState.isOtherAudioPlaying(applicationContext)
             val verdict = com.jarvis.assistant.audio.WakeGuardPolicy.evaluate(
                 com.jarvis.assistant.audio.WakeGuardPolicy.Heard(
@@ -4610,7 +4658,7 @@ class JarvisConversationService : Service() {
                     totalUnknownCount = totalUnknownCount,
                     // In opt-in ambient mode a spoken request may follow the call, so "hey jarvis <request>" is allowed.
                     strictWakePhrase = strictWake || (ambientEnabled && addressed),
-                    kyraa = kyraaCalled
+                    kyraa = kyraaCalled || ultronCalled
                 ),
                 mediaPlaying = mediaPlaying
             )
@@ -4648,11 +4696,19 @@ class JarvisConversationService : Service() {
     private fun wakeTargetFromNames(words: List<String>): com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget? {
         val grammar = com.jarvis.assistant.audio.JarvisWakeWordGrammar
         val name = words.firstOrNull { it in grammar.nameWords } ?: return null
-        val target = if (grammar.isKyraaWord(name)) com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.KYRAA
-            else com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.JARVIS
-        val kyraaNow = com.jarvis.assistant.persona.KyraaMode.isActive(applicationContext)
-        if (target == com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.KYRAA && !kyraaNow) com.jarvis.assistant.persona.KyraaMode.setActive(applicationContext, true)
-        if (target == com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.JARVIS && kyraaNow) com.jarvis.assistant.persona.KyraaMode.setActive(applicationContext, false)
+        val target = when {
+            grammar.isUltronWord(name) -> com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.ULTRON
+            grammar.isKyraaWord(name) -> com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.KYRAA
+            else -> com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.JARVIS
+        }
+        when (target) {
+            com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.ULTRON ->
+                com.jarvis.assistant.persona.PersonaMode.setPersona(applicationContext, com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON)
+            com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.KYRAA ->
+                com.jarvis.assistant.persona.PersonaMode.setPersona(applicationContext, com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA)
+            com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.JARVIS ->
+                com.jarvis.assistant.persona.PersonaMode.setPersona(applicationContext, com.jarvis.assistant.persona.PersonaMode.Persona.JARVIS)
+        }
         return target
     }
 
@@ -4947,7 +5003,7 @@ class JarvisConversationService : Service() {
         listener: GeminiLiveWebSocket.Listener,
         custom: com.jarvis.assistant.provider.VoiceResolution.Ready? = null
     ): GeminiLiveWebSocket {
-        GeminiLiveWebSocket.temperatureOverride = if (kyraaOn) 0.95 else null
+        GeminiLiveWebSocket.temperatureOverride = if (kyraaOn) 0.95 else if (ultronOn) 0.55 else null
         if (custom != null) {
             val provider = custom.provider
             return if (custom.mode == com.jarvis.assistant.provider.VoiceMode.REALTIME_GEMINI_LIVE) {

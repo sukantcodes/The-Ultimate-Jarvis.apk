@@ -32,14 +32,20 @@ object JarvisWakeWordGrammar {
 
     fun isKyraaWord(word: String): Boolean = word in kyraaNames || word in kyraaSpacedTokens
 
+    val ultronNames: Set<String> = linkedSetOf("ultron", "altron", "ultran")
+
+    fun isUltronWord(word: String): Boolean = word in ultronNames
+
     val jarvisNames: Set<String> = linkedSetOf("jarvis", "jervis", "jarvish", "jarwis")
 
     val kyraaPhrases: Set<String> = standbyGreetings.flatMap { g -> (kyraaNames + kyraaSpacedNames).map { "$g $it" } }.toCollection(linkedSetOf())
 
-    val phrases: Set<String> = (jarvisPhrases + kyraaPhrases).toCollection(linkedSetOf())
+    val ultronPhrases: Set<String> = standbyGreetings.flatMap { g -> ultronNames.map { "$g $it" } }.toCollection(linkedSetOf())
+
+    val phrases: Set<String> = (jarvisPhrases + kyraaPhrases + ultronPhrases).toCollection(linkedSetOf())
 
     /** Every word that is a name being called (Jarvis or Kyraa), used to read the recognizer's confidence for the name. */
-    val nameWords: Set<String> = jarvisNames + kyraaNames + kyraaSpacedTokens
+    val nameWords: Set<String> = jarvisNames + kyraaNames + kyraaSpacedTokens + ultronNames
 
     /**
      * JSON grammar consumed by Vosk's Recognizer constructor.

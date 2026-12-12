@@ -236,6 +236,10 @@ class HomeFragment : Fragment() {
             startActivity(Intent(requireContext(), com.jarvis.assistant.ui.kyraa.KyraaModeActivity::class.java))
         }
 
+        binding.btnHomeUltron.setOnClickListener {
+            startActivity(Intent(requireContext(), com.jarvis.assistant.ui.ultron.UltronModeActivity::class.java))
+        }
+
         // Weather Card: tap refreshes (or asks for location), long-press opens the full Jarvis Weather screen.
         binding.cardWeather.setOnClickListener {
             if (!PermissionHelper.hasLocationPermission(requireContext())) {

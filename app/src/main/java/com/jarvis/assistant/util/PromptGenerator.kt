@@ -17,7 +17,9 @@ object PromptGenerator {
         isTorchOn: Boolean = false,
         language: String = GeminiConstants.DEFAULT_LANGUAGE,
         isSilentExecutionMode: Boolean = false,
-        kyraaMood: com.jarvis.assistant.persona.KyraaMode.Mood? = null
+        kyraaMood: com.jarvis.assistant.persona.KyraaMode.Mood? = null,
+        ultronMood: com.jarvis.assistant.persona.PersonaMode.UltronMood? = null,
+        ultronTemperament: Int = 1
     ): String {
         val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
         val currentDateTime = dateFormat.format(Date())
@@ -59,7 +61,10 @@ object PromptGenerator {
             ""
         }
 
-        val personalityInstruction = if (kyraaMood != null) com.jarvis.assistant.persona.KyraaPrompt.personality(kyraaMood, userName) else when (personality) {
+        val personalityInstruction = when {
+            ultronMood != null -> com.jarvis.assistant.persona.UltronPrompt.personality(ultronMood, ultronTemperament, userName)
+            kyraaMood != null -> com.jarvis.assistant.persona.KyraaPrompt.personality(kyraaMood, userName)
+            else -> when (personality) {
             GeminiConstants.PERSONALITY_GIRLFRIEND, GeminiConstants.PERSONALITY_COMPANION -> """
 [PERSONALITY: Girlfriend Mode]
 - You are the user's caring, loving, and sweet AI girlfriend ("Pari").
@@ -98,8 +103,11 @@ object PromptGenerator {
 - Be confident, polite, helpful, and instantaneous.
 """.trimIndent()
         }
+        }
 
-        val identityLine = if (kyraaMood != null) {
+        val identityLine = if (ultronMood != null) {
+            com.jarvis.assistant.persona.UltronPrompt.identityLine()
+        } else if (kyraaMood != null) {
             com.jarvis.assistant.persona.KyraaPrompt.identityLine()
         } else {
             "You are JARVIS, the legendary artificial intelligence voice assistant."

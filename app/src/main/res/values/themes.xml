@@ -332,6 +332,85 @@
         <item name="themeNeutralContainer">#273449</item>
     </style>
 
+    <!-- ULTRON: the app's own skin while Ultron talks. Molten amber and burnt orange on near-black iron. -->
+    <style name="Theme.JarvisAssistant.Ultron" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowAnimationStyle">@style/Jarvis.Activity.Transitions</item>
+        <item name="android:fontFamily">@font/jarvis_sans</item>
+        <item name="android:textViewStyle">@style/Widget.Jarvis.TextView</item>
+        <item name="textAppearanceHeadlineLarge">@style/TextAppearance.Jarvis.Display</item>
+        <item name="textAppearanceHeadlineMedium">@style/TextAppearance.Jarvis.Headline</item>
+        <item name="textAppearanceTitleLarge">@style/TextAppearance.Jarvis.Title</item>
+        <item name="textAppearanceBodyMedium">@style/TextAppearance.Jarvis.Body</item>
+        <item name="textAppearanceLabelMedium">@style/TextAppearance.Jarvis.Overline</item>
+        <item name="android:statusBarColor">#080604</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:navigationBarColor">#080604</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowBackground">#080604</item>
+        <item name="colorPrimary">#FFB000</item>
+        <item name="colorOnPrimary">#1A0D00</item>
+        <item name="colorSurface">#261A0A</item>
+        <item name="colorOnSurface">#FFF3E0</item>
+
+        <item name="themeBg">#080604</item>
+        <item name="themeSurface">#261A0A</item>
+        <item name="themeCardBg">#261A0A</item>
+        <item name="themeCardBorder">#59FFB000</item>
+        <item name="themeCardGlassStart">#4D2A1A00</item>
+        <item name="themeCardGlassEnd">#1A120800</item>
+        <item name="themeDockBg">#661A0D00</item>
+        <item name="themeDockGlassStart">#80300A00</item>
+        <item name="themeDockGlassEnd">#26120A00</item>
+        <item name="themeDockBorder">#66FFB000</item>
+        <item name="themeGlassSpecular">#FFD54F</item>
+        <item name="themeChipBg">#333D2A00</item>
+        <item name="themeInputBg">#261A0A</item>
+        <item name="themeGlowBlob1">@drawable/bg_liquid_glow_ultron_1</item>
+        <item name="themeGlowBlob2">@drawable/bg_liquid_glow_ultron_2</item>
+        <item name="themeGlowBlob3">@drawable/bg_liquid_glow_ultron_3</item>
+
+        <item name="themeTextPrimary">#FFF3E0</item>
+        <item name="themeTextSecondary">#FFCC80</item>
+        <item name="themeTextMuted">#A1887F</item>
+        <item name="themeAccent1">#FFB000</item>
+        <item name="themeAccent2">#FF3D00</item>
+        <item name="themeAccent3">#FF6D00</item>
+        <item name="themeAccent">#FFB000</item>
+        <item name="themeAccentLight">#2A1A00</item>
+        <item name="colorOnPrimary">#1A0D00</item>
+        <item name="colorPrimaryContainer">#3A2A00</item>
+        <item name="colorOnPrimaryContainer">#FFF3E0</item>
+        <item name="colorSecondary">#FF3D00</item>
+        <item name="colorOnSecondary">#FFFFFF</item>
+        <item name="colorSecondaryContainer">#3A1500</item>
+        <item name="colorOnSecondaryContainer">#FFF3E0</item>
+        <item name="colorTertiary">#FF6D00</item>
+        <item name="colorOnTertiary">#FFFFFF</item>
+        <item name="colorTertiaryContainer">#3A1F00</item>
+        <item name="colorOnTertiaryContainer">#FFF3E0</item>
+        <item name="colorSurfaceVariant">#2E2417</item>
+        <item name="colorOnSurfaceVariant">#FFCC80</item>
+        <item name="colorOutline">#59FFB000</item>
+        <item name="colorOutlineVariant">#FFB000</item>
+        <item name="colorError">#FF6B6B</item>
+        <item name="colorOnError">#FFFFFF</item>
+        <item name="colorErrorContainer">#3A0A0A</item>
+        <item name="colorOnErrorContainer">#FFF3E0</item>
+        <item name="colorControlActivated">#FFB000</item>
+        <item name="android:colorControlActivated">#FFB000</item>
+        <item name="android:colorControlHighlight">#33FFB000</item>
+        <item name="themeSuccess">#FFB000</item>
+        <item name="themeSuccessContainer">#3A2A00</item>
+        <item name="themeWarning">#FF3D00</item>
+        <item name="themeWarningContainer">#3A1500</item>
+        <item name="themeError">#FF6B6B</item>
+        <item name="themeErrorContainer">#3A0A0A</item>
+        <item name="themeInfo">#FFB000</item>
+        <item name="themeInfoContainer">#3A2A00</item>
+        <item name="themeNeutral">#D7CCC8</item>
+        <item name="themeNeutralContainer">#2E2417</item>
+    </style>
+
     <!-- 4. SUNSET THEME - LIQUID SUNSET GLASS EDITION -->
     <style name="Theme.JarvisAssistant.Sunset" parent="Theme.Material3.Light.NoActionBar">
         <item name="android:windowAnimationStyle">@style/Jarvis.Activity.Transitions</item>

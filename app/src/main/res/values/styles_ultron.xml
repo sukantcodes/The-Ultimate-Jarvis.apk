@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ultron's own screen theme. The whole app wears the Ultron theme while he talks; this screen owns its backdrop. -->
+<resources>
+    <style name="Theme.Ultron" parent="Theme.AppCompat.Dark.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:textColorPrimary">#FFF3E0</item>
+        <item name="colorAccent">#FFFFB000</item>
+    </style>
+</resources>

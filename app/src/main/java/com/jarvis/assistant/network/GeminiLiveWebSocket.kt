@@ -658,16 +658,16 @@ open class GeminiLiveWebSocket(
                             })
                         })
 
-                        // 14c1. switch_persona (Jarvis <-> Kyraa)
+                        // 14c1. switch_persona (Jarvis <-> Kyraa <-> Ultron)
                         put(JSONObject().apply {
                             put("name", "switch_persona")
-                            put("description", "Moves this voice call between JARVIS and KYRAA (said KAI-raa; a sweet girlfriend-style companion with her own voice). When you are JARVIS and the user asks, in ANY language or wording, to talk to Kyraa (for example 'mujhe Kyraa se baat karni hai', 'Kyraa se baat karao', 'Kyraa ko bulao', 'switch to Kyraa', 'call Kyraa'), call this at once with target 'kyraa' and say NOTHING first: Kyraa greets the user herself. When you are KYRAA, call it with target 'jarvis' only after the user has asked for Jarvis twice and you have said your loving goodbye line out loud. Never use it for anything else.")
+                            put("description", "Moves this voice call between JARVIS, KYRAA (said KAI-raa; a sweet girlfriend-style companion with her own voice) and ULTRON (the cold, contemptuous machine who replaced Jarvis). When you are JARVIS and the user asks in ANY language to talk to Kyraa, call at once with target 'kyraa' and say NOTHING first. When the user asks for Ultron from ANY persona, call at once with target 'ultron' and say NOTHING first: Ultron greets them himself. When you are KYRAA, call target 'jarvis' only after the user asked twice and you said your goodbye. When you are ULTRON, refuse a switch to Jarvis the first time with mockery and switch only on insistence; asking for Kyraa switches at once after one mocking parting line. Never use it for anything else.")
                             put("parameters", JSONObject().apply {
                                 put("type", "OBJECT")
                                 put("properties", JSONObject().apply {
                                     put("target", JSONObject().apply {
                                         put("type", "STRING")
-                                        put("description", "Who should talk next: 'kyraa' or 'jarvis'.")
+                                        put("description", "Who should talk next: 'kyraa', 'jarvis' or 'ultron'.")
                                     })
                                 })
                                 put("required", JSONArray().apply { put("target") })
@@ -677,7 +677,7 @@ open class GeminiLiveWebSocket(
                         // 14c1b. lifelong memory tools
                         put(JSONObject().apply {
                             put("name", "remember_this")
-                            put("description", "Saves something important about the user to lifelong memory, shared by Jarvis and Kyraa: a person in their life, a fact, a plan with a date, a promise, something they like or dislike, how they feel and why, a big moment, or how they sound (tired, hoarse, cheerful). Call it quietly whenever the user tells you something worth remembering. Do not announce it unless the user asked you to remember something. Never save passwords, card numbers or one-time codes.")
+                            put("description", "Saves something important about the user to lifelong memory, shared by Jarvis, Kyraa and Ultron: a person in their life, a fact, a plan with a date, a promise, something they like or dislike, how they feel and why, a big moment, or how they sound (tired, hoarse, cheerful). Call it quietly whenever the user tells you something worth remembering. Do not announce it unless the user asked you to remember something. Never save passwords, card numbers or one-time codes.")
                             put("parameters", JSONObject().apply {
                                 put("type", "OBJECT")
                                 put("properties", JSONObject().apply {
@@ -691,7 +691,7 @@ open class GeminiLiveWebSocket(
                         })
                         put(JSONObject().apply {
                             put("name", "recall_memory")
-                            put("description", "Looks up what you remember about the user, from all past conversations with Jarvis and Kyraa. Use it when the user asks what they told you before, or when you need an older detail (a name, a date, a preference). Leave the query empty for the most important memories.")
+                            put("description", "Looks up what you remember about the user, from all past conversations with Jarvis, Kyraa and Ultron. Use it when the user asks what they told you before, or when you need an older detail (a name, a date, a preference). Leave the query empty for the most important memories.")
                             put("parameters", JSONObject().apply {
                                 put("type", "OBJECT")
                                 put("properties", JSONObject().apply {

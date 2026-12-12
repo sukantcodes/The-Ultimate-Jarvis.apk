@@ -45,6 +45,7 @@ object AppNavigator {
         AppDestination("screen_unlock", "Screen unlock", "Settings", "Screen-lock credential and voice unlock.", P + "ui.settings.ScreenUnlockActivity"),
         AppDestination("phone_permission", "Phone permissions", "Settings", "Phone permission status and requests.", P + "ui.settings.PhonePermissionActivity"),
         AppDestination("kyraa_mode", "Kyraa mode", "Settings", "Kyraa mode: her voice, mood and the Jarvis switch.", P + "ui.kyraa.KyraaModeActivity"),
+        AppDestination("ultron_mode", "Ultron mode", "Settings", "Ultron mode: the cold machine persona, his voice, mood and the Jarvis switch.", P + "ui.ultron.UltronModeActivity"),
         AppDestination("overlay_avatar", "Task overlay avatar", "Settings", "The floating avatar shown while Jarvis works.", P + "ui.settings.OverlayAvatarActivity"),
         AppDestination("theme_colours", "More theme colours", "Settings", "Custom theme colours.", P + "ui.settings.MoreThemeColoursActivity"),
         AppDestination("clock_settings", "Clock settings", "Clock", "Entry point for the clock settings.", P + "ui.clock.ClockSettingsActivity"),

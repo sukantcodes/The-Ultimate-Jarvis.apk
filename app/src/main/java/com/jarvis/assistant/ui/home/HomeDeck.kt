@@ -113,6 +113,7 @@ object HomeDeck {
         styleTile(b.btnHomeNetwork, tones[2])
         styleTile(b.btnHomeStudyBoard, rotate(accent, 325f))
         styleTile(b.btnHomeKyraa, tones[3])
+        styleTile(b.btnHomeUltron, rotate(accent, 15f))
         styleTile(b.btnScreenShareQuick, tones[4])
         styleTile(b.btnSavedMemories, tones[1])
         styleTile(b.btnConversationLanguageQuick, tones[5])

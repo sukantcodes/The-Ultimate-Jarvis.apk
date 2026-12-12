@@ -345,6 +345,7 @@ class AppPreferences(context: Context) {
                 "light", "pearl_white" -> "light"
                 "dark", "midnight_onyx", "cyberpunk_neon", "emerald_obsidian" -> "dark"
                 "red" -> "red"
+                "ultron" -> "ultron"
                 "sunset", "rose_gold" -> "sunset"
                 "crystal", "crystal_mirror" -> "crystal"
                 "custom" -> "custom"

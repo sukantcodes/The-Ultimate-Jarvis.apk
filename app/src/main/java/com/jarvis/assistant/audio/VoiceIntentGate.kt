@@ -13,6 +13,7 @@ import java.util.Locale
 object VoiceIntentGate {
     private const val JARVIS_NAMES = "jarvis|jervis|jarvish|jarwis|जार्विस|जारविस|जारवीस"
     private const val KYRAA_NAMES = "kai[\\s-]?ra+h?|kay[\\s-]?ra+h?|kaa[\\s-]?i?ra+h?|kaera|kyraa|kyra|kira|kiara|keira|kyara|kaira|kiyara|क्यारा|कायरा|कियारा|किआरा|कैरा|काइरा|कीरा|काईरा|कै\\s?रा"
+    private const val ULTRON_NAMES = "ultron|ultra+on|altron|ultr+an|ult+r[ao]n|ul+[ie]tra+n|अल्ट्रोन|उल्ट्रोन|अलट्रॉन|उलट्रॉन"
 
     private val wakePrefix = Regex(
         "^(?:(?:hey|hi|hello|ok|okay|suno|sunno|sunao|sun|सुनो|सुन)\\s+)?(?:$JARVIS_NAMES)(?:[,.!?;:।]|\\s|$)",
@@ -37,6 +38,16 @@ object VoiceIntentGate {
         RegexOption.IGNORE_CASE
     )
 
+    private val ultronPrefix = Regex(
+        "^(?:hey|hi|hello|ok|okay|suno|sunno|sunao|sun|हे|हेलो|हैलो|सुनो|सुन)\\s+(?:$ULTRON_NAMES)(?:[,.!?;:।]|\\s|$)",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val standbyUltronPrefix = Regex(
+        "^(?:$STANDBY_GREETINGS)\\s+(?:$ULTRON_NAMES)(?:[,.!?;:।]|\\s|$)",
+        RegexOption.IGNORE_CASE
+    )
+
     private val standbyKyraaPrefix = Regex(
         "^(?:$STANDBY_GREETINGS)\\s+(?:$KYRAA_NAMES)(?:[,.!?;:।]|\\s|$)",
         RegexOption.IGNORE_CASE
@@ -45,17 +56,18 @@ object VoiceIntentGate {
     /** True only for "hey / hello / suno" followed by Jarvis or Kyraa at the start of the utterance. */
     fun hasStandbyWakePrefix(text: String): Boolean {
         val t = normalize(text)
-        return standbyJarvisPrefix.containsMatchIn(t) || standbyKyraaPrefix.containsMatchIn(t)
+        return standbyJarvisPrefix.containsMatchIn(t) || standbyKyraaPrefix.containsMatchIn(t) || standbyUltronPrefix.containsMatchIn(t)
     }
 
     /** Who is being called at the start of an utterance. */
-    enum class WakeTarget { JARVIS, KYRAA }
+    enum class WakeTarget { JARVIS, KYRAA, ULTRON }
 
     fun wakeTarget(text: String): WakeTarget? {
         val t = normalize(text)
         return when {
             wakePrefix.containsMatchIn(t) -> WakeTarget.JARVIS
             kyraaPrefix.containsMatchIn(t) -> WakeTarget.KYRAA
+            ultronPrefix.containsMatchIn(t) -> WakeTarget.ULTRON
             else -> null
         }
     }
@@ -70,7 +82,11 @@ object VoiceIntentGate {
 
     fun stripWakePrefix(text: String): String {
         val t = normalize(text)
-        val regex = if (wakePrefix.containsMatchIn(t)) wakePrefix else kyraaPrefix
+        val regex = when {
+            wakePrefix.containsMatchIn(t) -> wakePrefix
+            ultronPrefix.containsMatchIn(t) -> ultronPrefix
+            else -> kyraaPrefix
+        }
         return t.replaceFirst(regex, "").trim().trimStart(',', ':', ';', '-', ' ')
     }
 

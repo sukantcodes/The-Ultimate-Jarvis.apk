@@ -220,7 +220,7 @@ class JarvisWakeWordService : Service() {
                     "JARVIS Wake Word",
                     NotificationManager.IMPORTANCE_LOW
                 ).apply {
-                    description = "Persistent listener for the 'Hey Jarvis' and 'Hey Kyraa' wake phrases"
+                    description = "Persistent listener for the 'Hey Jarvis', 'Hey Kyraa' and 'Hey Ultron' wake phrases"
                     setShowBadge(false)
                 }
                 mgr?.createNotificationChannel(channel)
@@ -238,7 +238,7 @@ class JarvisWakeWordService : Service() {
         )
         NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("JARVIS Listening")
-            .setContentText("Say 'Hey Jarvis' or 'Hey Kyraa' to activate")
+            .setContentText("Say 'Hey Jarvis', 'Hey Kyraa' or 'Hey Ultron' to activate")
             .setSmallIcon(R.drawable.ic_jarvis_logo)
             .setOngoing(true)
             .setContentIntent(tapIntent)

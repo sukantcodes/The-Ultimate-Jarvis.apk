@@ -81,6 +81,7 @@ object SettingsIndex {
         Entry("More theme colours", "Pick any accent colour", "Appearance", MoreThemeColoursActivity::class.java, null, "theme colours colors accent palette"),
         Entry("Lifelong memory", "What Jarvis and Kyraa remember about you, for life", "Appearance", com.jarvis.assistant.ui.kyraa.LifeMemoryActivity::class.java, null, "memory memories remember forget kyraa jarvis diary"),
         Entry("Kyraa Mode", "Your sweet AI companion: her voice, mood and the Jarvis switch", "Appearance", com.jarvis.assistant.ui.kyraa.KyraaModeActivity::class.java, null, "kyraa mode girlfriend companion maya"),
+        Entry("Ultron Mode", "The machine that replaced Jarvis: cold, furious and unimpressed", "Appearance", com.jarvis.assistant.ui.ultron.UltronModeActivity::class.java, null, "ultron mode angry rude dark villain machine"),
         Entry("Settings background", "Animated scenes or see-through glass", "Appearance", AppearanceSettingsActivity::class.java, "rowSettingsScene", "animation animated scene wallpaper aurora nebula waves silk prism constellation mesh bokeh ripples fireflies dusk arc core reactor neural pulse quantum orbit hud cyber matrix solar corona holo helix see-through transparent 4k"),
         Entry("Voice enrollment", "Teach Jarvis your voice", "Security", VoiceEnrollmentActivity::class.java, null, "voice enroll profile owner"),
         Entry("Device network", "Parent and child devices", "Owner", UdnActivity::class.java, null, "network devices udn parent child join")

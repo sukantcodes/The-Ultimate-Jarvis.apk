@@ -53,7 +53,7 @@ object KyraaMode {
     fun removeListener(l: () -> Unit) { listeners.remove(l) }
 
     fun isActive(ctx: Context): Boolean {
-        val on = prefs(ctx).getBoolean(KEY_ACTIVE, false)
+        val on = PersonaMode.isKyraa(ctx)
         if (activeState.value != on) activeState.value = on
         return on
     }
@@ -61,7 +61,7 @@ object KyraaMode {
     /** Turns the mode on or off. [announce] plays the switch animation on screen. */
     fun setActive(ctx: Context, on: Boolean, announce: Boolean = true) {
         val was = isActive(ctx)
-        prefs(ctx).edit().putBoolean(KEY_ACTIVE, on).apply()
+        PersonaMode.setPersona(ctx, if (on) PersonaMode.Persona.KYRAA else PersonaMode.Persona.JARVIS, announce = false)
         activeState.value = on
         listeners.forEach { runCatching { it() } }
         if (announce && was != on) switchFlow.tryEmit(on)

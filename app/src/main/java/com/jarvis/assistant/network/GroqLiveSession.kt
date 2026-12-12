@@ -1,4 +1,5 @@
 package com.jarvis.assistant.network
+import com.jarvis.assistant.persona.PersonaMode
 
 import android.content.Context
 import android.os.Bundle
@@ -608,9 +609,13 @@ class GroqLiveSession(
             com.jarvis.assistant.skills.SkillStore.get(context).promptSection()
         } catch (_: Exception) { "" }
         val studyLive = com.jarvis.assistant.study.StudyBoardController.promptContextSection()
-        val kyraa = if (com.jarvis.assistant.persona.KyraaMode.isActive(context)) {
-            com.jarvis.assistant.persona.KyraaPrompt.compact(com.jarvis.assistant.persona.KyraaMode.mood(context))
-        } else ""
+        val kyraa = when (PersonaMode.current(context)) {
+            PersonaMode.Persona.KYRAA -> com.jarvis.assistant.persona.KyraaPrompt.compact(com.jarvis.assistant.persona.KyraaMode.mood(context))
+            PersonaMode.Persona.ULTRON -> com.jarvis.assistant.persona.UltronPrompt.compact(
+                PersonaMode.ultronMood(context), PersonaMode.ultronTemperament(context)
+            )
+            PersonaMode.Persona.JARVIS -> ""
+        }
         val lifeMemory = if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) "" else try {
             kotlinx.coroutines.runBlocking { com.jarvis.assistant.lifememory.LifeMemory.compactSection(context) }
         } catch (_: Throwable) { "" }

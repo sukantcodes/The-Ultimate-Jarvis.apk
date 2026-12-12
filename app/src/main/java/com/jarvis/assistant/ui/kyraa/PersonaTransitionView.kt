@@ -32,10 +32,12 @@ class PersonaTransitionView @JvmOverloads constructor(
 
     private val kyraaLook = Look(0xFF140819.toInt(), 0xFF4A1560.toInt(), 0xFF1C0A27.toInt(), 0xFFFF5FA2.toInt(), 0xFFFFB48A.toInt(), 0xFFB38CFF.toInt())
     private val jarvisLook = Look(0xFF040C18.toInt(), 0xFF0D3556.toInt(), 0xFF050E1B.toInt(), 0xFF35D6FF.toInt(), 0xFF7C9CFF.toInt(), 0xFF5CF2C8.toInt())
+    private val ultronLook = Look(0xFF080604.toInt(), 0xFF3A2000.toInt(), 0xFF0D0803.toInt(), 0xFFFFB000.toInt(), 0xFFFF3D00.toInt(), 0xFFFF6D00.toInt())
 
     private var from = jarvisLook
     private var to = kyraaLook
     private var toKyraa = true
+    private var toUltron = false
     private var progress = 0f
 
     private class Particle(val angle: Float, val speed: Float, val size: Float, val delay: Float, val sway: Float, val colorIndex: Int, val shape: Int, val spin: Float)
@@ -51,6 +53,7 @@ class PersonaTransitionView @JvmOverloads constructor(
     /** Sets which way the switch goes and prepares a fresh burst. */
     fun prepare(toKyraa: Boolean) {
         this.toKyraa = toKyraa
+        this.toUltron = false
         to = if (toKyraa) kyraaLook else jarvisLook
         from = if (toKyraa) jarvisLook else kyraaLook
         val rnd = Random(System.nanoTime())
@@ -64,6 +67,33 @@ class PersonaTransitionView @JvmOverloads constructor(
                 colorIndex = rnd.nextInt(3),
                 shape = rnd.nextInt(3),
                 spin = (rnd.nextFloat() - 0.5f) * 540f
+            )
+        }
+        progress = 0f
+        invalidate()
+    }
+
+    fun preparePersona(from: com.jarvis.assistant.persona.PersonaMode.Persona, toP: com.jarvis.assistant.persona.PersonaMode.Persona) {
+        toUltron = toP == com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON
+        toKyraa = toP == com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA
+        fun look(p: com.jarvis.assistant.persona.PersonaMode.Persona) = when (p) {
+            com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA -> kyraaLook
+            com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON -> ultronLook
+            com.jarvis.assistant.persona.PersonaMode.Persona.JARVIS -> jarvisLook
+        }
+        to = look(toP)
+        this.from = look(from)
+        val rnd = Random(System.nanoTime())
+        particles = List(if (toP == com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA) 46 else if (toP == com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON) 64 else 54) {
+            Particle(
+                angle = rnd.nextFloat() * 2f * PI.toFloat(),
+                speed = 0.35f + rnd.nextFloat() * 0.9f,
+                size = 0.6f + rnd.nextFloat() * (if (toUltron) 1.4f else 1.1f),
+                delay = rnd.nextFloat() * 0.22f,
+                sway = rnd.nextFloat() * 2f * PI.toFloat(),
+                colorIndex = rnd.nextInt(3),
+                shape = rnd.nextInt(3),
+                spin = (rnd.nextFloat() - 0.5f) * (if (toUltron) 900f else 540f)
             )
         }
         progress = 0f
@@ -141,6 +171,14 @@ class PersonaTransitionView @JvmOverloads constructor(
             dot.color = col
             if (toKyraa) {
                 if (pt.shape == 0) drawHeart(canvas, size) else drawPetal(canvas, size)
+            } else if (toUltron) {
+                if (pt.shape == 0) {
+                    val tri = Path().apply {
+                        moveTo(0f, -size * 0.9f); lineTo(size * 0.7f, size * 0.6f); lineTo(-size * 0.7f, size * 0.6f); close()
+                    }
+                    canvas.drawPath(tri, dot)
+                } else if (pt.shape == 1) canvas.drawRect(-size * 1.6f, -size * 0.14f, size * 1.6f, size * 0.14f, dot)
+                else canvas.drawRect(-size * 0.5f, -size * 0.5f, size * 0.5f, size * 0.5f, dot)
             } else {
                 if (pt.shape == 0) canvas.drawRect(-size * 0.5f, -size * 0.5f, size * 0.5f, size * 0.5f, dot)
                 else if (pt.shape == 1) canvas.drawRect(-size * 1.6f, -size * 0.14f, size * 1.6f, size * 0.14f, dot)

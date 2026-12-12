@@ -185,7 +185,7 @@ class LifeMemoryActivity : AppCompatActivity(), JarvisOwnsTheme {
             row.addView(text(LifeMemory.emojiFor(m.kind), 20f, plum, JarvisFonts.displayMedium).apply { setPadding(0, 0, dp(12), 0) })
             val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             copy.addView(text(m.text, 14f, plum, JarvisFonts.roundMedium))
-            val meta = (if (m.persona == "kyraa") "💖 Kyraa" else "🤖 Jarvis") + "  ·  " + fmt.format(Date(m.createdAt)) + (if (m.remindAt != null && !m.reminded) "  ·  ⏰ reminder set" else "")
+            val meta = (when (m.persona) { "kyraa" -> "💖 Kyraa"; "ultron" -> "⬢ Ultron"; else -> "🤖 Jarvis" }) + "  ·  " + fmt.format(Date(m.createdAt)) + (if (m.remindAt != null && !m.reminded) "  ·  ⏰ reminder set" else "")
             copy.addView(text(meta, 11f, plumSoft, JarvisFonts.roundRegular).apply { setPadding(0, dp(5), 0, 0) })
             row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
             val del = text("✕", 15f, pink, JarvisFonts.displayBold).apply {

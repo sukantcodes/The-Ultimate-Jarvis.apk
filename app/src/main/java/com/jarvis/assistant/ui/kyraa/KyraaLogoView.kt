@@ -31,10 +31,11 @@ class KyraaLogoView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : View(context, attrs, defStyleAttr) {
 
-    private class Palette(val letter: String, val a: Int, val b: Int, val c: Int, val deep: Int)
+    private class Palette(val letter: String, val a: Int, val b: Int, val c: Int, val deep: Int, val jagged: Boolean = false)
 
     private val kyraaPalette = Palette("K", 0xFFFF5FA2.toInt(), 0xFFFFB48A.toInt(), 0xFFB38CFF.toInt(), 0xFF2A0F33.toInt())
     private val jarvisPalette = Palette("J", 0xFF35D6FF.toInt(), 0xFF7C9CFF.toInt(), 0xFF5CF2C8.toInt(), 0xFF07162B.toInt())
+    private val ultronPalette = Palette("U", 0xFFFFB000.toInt(), 0xFFFF3D00.toInt(), 0xFFFF6D00.toInt(), 0xFF140A00.toInt(), jagged = true)
     private var palette = kyraaPalette
 
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -57,6 +58,17 @@ class KyraaLogoView @JvmOverloads constructor(
     /** Draws the Kyraa mark ([kyraa] true) or the Jarvis mark. */
     fun setKyraa(kyraa: Boolean) {
         palette = if (kyraa) kyraaPalette else jarvisPalette
+        rebuild()
+        invalidate()
+    }
+
+    /** Draws any of the three marks: JARVIS, KYRAA or ULTRON. */
+    fun setPersona(persona: com.jarvis.assistant.persona.PersonaMode.Persona) {
+        palette = when (persona) {
+            com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA -> kyraaPalette
+            com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON -> ultronPalette
+            com.jarvis.assistant.persona.PersonaMode.Persona.JARVIS -> jarvisPalette
+        }
         rebuild()
         invalidate()
     }
@@ -120,7 +132,21 @@ class KyraaLogoView @JvmOverloads constructor(
                 withAlpha(if (i % 2 == 0) palette.b else palette.c, 0.80f), Shader.TileMode.CLAMP)
             canvas.save()
             canvas.rotate(t * 360f)
-            canvas.drawPath(petal, petalPaint)
+            if (palette.jagged) {
+                // Ultron's crown: sharp iron shards instead of petals.
+                val shard = Path().apply {
+                    moveTo(0f, -r * 0.30f)
+                    lineTo(r * 0.16f, -r * 0.62f)
+                    lineTo(r * 0.05f, -r * 0.78f)
+                    lineTo(r * 0.20f, -r * 0.92f)
+                    lineTo(-r * 0.05f, -r * 0.88f)
+                    lineTo(-r * 0.18f, -r * 0.60f)
+                    close()
+                }
+                canvas.drawPath(shard, petalPaint)
+            } else {
+                canvas.drawPath(petal, petalPaint)
+            }
             canvas.restore()
         }
         canvas.restore()
@@ -160,6 +186,16 @@ class KyraaLogoView @JvmOverloads constructor(
             canvas.restore()
         }
 
+        // Ultron wears no heart. A reactor shard sits where Kyraa's heart floats.
+        if (palette.jagged) {
+            heartPaint.color = withAlpha(palette.b, 0.95f)
+            canvas.save()
+            canvas.translate(cx + r * 0.30f, cy - r * 0.50f)
+            canvas.rotate(45f)
+            val s2 = r * 0.09f
+            canvas.drawRect(-s2, -s2, s2, s2, heartPaint)
+            canvas.restore()
+        }
         // a little heart above the disc
         heartPaint.color = withAlpha(palette.b, 0.95f)
         canvas.save()

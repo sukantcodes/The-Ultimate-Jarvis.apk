@@ -15,6 +15,7 @@ import android.widget.LinearLayout
 import android.widget.TextClock
 import android.widget.TextView
 import com.jarvis.assistant.R
+import com.jarvis.assistant.persona.PersonaMode
 
 /** Marker for activities that draw [JarvisStatusStrip] themselves, so the generic inset padding skips the top edge. */
 interface JarvisStatusStripHost
@@ -48,7 +49,7 @@ class JarvisStatusStrip @JvmOverloads constructor(
         val accent = themeColor(R.attr.themeAccent, color)
 
         label.apply {
-            text = if (com.jarvis.assistant.persona.KyraaMode.isActive(context)) "● KYRAA ONLINE" else "● JARVIS ONLINE"; setTextColor(accent); maxLines = 1
+            text = when (PersonaMode.current(context)) { PersonaMode.Persona.KYRAA -> "● KYRAA ONLINE"; PersonaMode.Persona.ULTRON -> "● ULTRON ONLINE"; else -> "● JARVIS ONLINE" }; setTextColor(accent); maxLines = 1
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f); typeface = com.jarvis.assistant.util.JarvisFonts.hudBold; letterSpacing = 0.08f
         }
         clock.apply {
@@ -69,19 +70,23 @@ class JarvisStatusStrip @JvmOverloads constructor(
 
     private val nameUpdater: () -> Unit = {
         post {
-            label.text = if (com.jarvis.assistant.persona.KyraaMode.isActive(context)) "● KYRAA ONLINE" else "● JARVIS ONLINE"
+            label.text = when (PersonaMode.current(context)) {
+                PersonaMode.Persona.KYRAA -> "● KYRAA ONLINE"
+                PersonaMode.Persona.ULTRON -> "● ULTRON ONLINE"
+                else -> "● JARVIS ONLINE"
+            }
         }
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        com.jarvis.assistant.persona.KyraaMode.addListener(nameUpdater)
+        PersonaMode.addListener(nameUpdater)
         showBattery(context.registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED)))
         requestApplyInsets()
     }
 
     override fun onDetachedFromWindow() {
-        com.jarvis.assistant.persona.KyraaMode.removeListener(nameUpdater)
+        PersonaMode.removeListener(nameUpdater)
         try { context.unregisterReceiver(batteryReceiver) } catch (_: Throwable) { }
         super.onDetachedFromWindow()
     }
