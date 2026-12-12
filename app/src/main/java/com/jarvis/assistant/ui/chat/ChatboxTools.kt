@@ -7,7 +7,7 @@ import android.content.Intent
 import android.widget.EditText
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.jarvis.assistant.ui.clay.ClayAlertDialogBuilder as MaterialAlertDialogBuilder
 import com.jarvis.assistant.R
 import com.jarvis.assistant.tools.PermissionPreferences
 import com.jarvis.assistant.tools.ToolRuntime

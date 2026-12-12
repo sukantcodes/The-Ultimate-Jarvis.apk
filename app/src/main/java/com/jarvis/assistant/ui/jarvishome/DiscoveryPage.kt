@@ -5,7 +5,7 @@ import android.os.Build
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.jarvis.assistant.ui.clay.ClayAlertDialogBuilder as MaterialAlertDialogBuilder
 import com.jarvis.assistant.home.Capability
 import com.jarvis.assistant.home.CommandResult
 import com.jarvis.assistant.home.ConnectionType

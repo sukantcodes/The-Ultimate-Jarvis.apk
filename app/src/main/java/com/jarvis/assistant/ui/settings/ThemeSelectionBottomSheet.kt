@@ -7,7 +7,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
-import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.jarvis.assistant.ui.clay.ClayBottomSheetDialog as BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.jarvis.assistant.JarvisApp
 import com.jarvis.assistant.databinding.BottomSheetThemeSelectionBinding

@@ -1,7 +1,6 @@
 package com.jarvis.assistant.ui.settings
 
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
-
+import com.jarvis.assistant.ui.clay.ClayAlertDialogBuilder as MaterialAlertDialogBuilder
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle

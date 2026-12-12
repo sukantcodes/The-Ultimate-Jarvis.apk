@@ -12,7 +12,7 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.jarvis.assistant.ui.clay.ClayAlertDialogBuilder as MaterialAlertDialogBuilder
 import com.jarvis.assistant.home.Capability
 import com.jarvis.assistant.home.CommandResult
 import com.jarvis.assistant.home.ConnectionType

@@ -8,7 +8,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
-import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.jarvis.assistant.ui.clay.ClayBottomSheetDialog as BottomSheetDialog
 import com.jarvis.assistant.provider.TaskAnalysis
 import com.jarvis.assistant.provider.TaskTimeEstimator
 import java.lang.ref.WeakReference

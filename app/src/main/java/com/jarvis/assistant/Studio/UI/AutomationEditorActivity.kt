@@ -9,7 +9,7 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.jarvis.assistant.ui.clay.ClayAlertDialogBuilder as MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.jarvis.assistant.R
 import com.jarvis.assistant.databinding.ActivityAutomationEditorBinding

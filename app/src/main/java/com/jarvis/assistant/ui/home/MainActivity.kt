@@ -1,7 +1,6 @@
 package com.jarvis.assistant.ui.home
 
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
-
+import com.jarvis.assistant.ui.clay.ClayAlertDialogBuilder as MaterialAlertDialogBuilder
 import android.Manifest
 import android.content.Intent
 import android.content.res.ColorStateList

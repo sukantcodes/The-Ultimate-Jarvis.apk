@@ -26,7 +26,7 @@ import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import androidx.lifecycle.LifecycleCoroutineScope
 import com.google.android.material.bottomsheet.BottomSheetBehavior
-import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.jarvis.assistant.ui.clay.ClayBottomSheetDialog as BottomSheetDialog
 import com.jarvis.assistant.ui.glass.ViewSprings
 import com.jarvis.assistant.util.PollenReport
 import com.jarvis.assistant.util.Sky
