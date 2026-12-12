@@ -79,7 +79,7 @@ object AppSettingsCatalog {
             float("owner_voice_threshold", "Voice security", "Owner voice strictness", "Higher is stricter. Values at or below 0.70 are reset to 0.80 by the app.", 0.71, 0.99, { p.ownerVoiceThreshold }, { p.ownerVoiceThreshold = it }),
 
             // ---- Appearance ----
-            choice("app_theme", "Appearance", "Theme", "The app theme.", listOf("clean_dark", "clean_light", "light", "dark", "red", "sunset", "crystal", "custom"), { p.appTheme }, {
+            choice("app_theme", "Appearance", "Theme", "The app theme.", listOf("clean_dark", "clean_light", "venom", "light", "dark", "red", "sunset", "crystal", "custom"), { p.appTheme }, {
                 p.appTheme = it
                 ThemeManager.notifyThemeChanged()
             }),

@@ -120,7 +120,10 @@ object JarvisPerformanceGovernor {
         val jankPct = if (samples.isEmpty()) 0 else ((jankCount * 100.0) / samples.size).roundToInt().coerceIn(0, 100)
         val estFps = (1000.0 / avg.coerceAtLeast(8.0)).roundToInt().coerceIn(15, 120)
 
-        val recommended = computeRecommendedTier(
+        val recommended = if (com.jarvis.assistant.util.VenomMode.active() && thermal < 4) {
+            // Pitch Venom Black is flat and light, so it never steps down for jank; only a genuinely overheating phone does.
+            PerformanceTier.ULTRA_FLUID
+        } else computeRecommendedTier(
             jankPercent = jankPct,
             p90FrameMs = p90,
             isPowerSave = powerSave,

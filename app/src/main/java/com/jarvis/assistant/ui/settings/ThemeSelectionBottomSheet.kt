@@ -143,6 +143,7 @@ class ThemeSelectionBottomSheet : BottomSheetDialogFragment() {
         setupOrbLookControls()
 
         binding.cardThemeCleanDark.setOnClickListener { selectTheme("clean_dark", "Clean Dark", it) }
+        binding.cardThemeVenom.setOnClickListener { selectTheme("venom", "Pitch Venom Black", it) }
         binding.cardThemeCleanLight.setOnClickListener { selectTheme("clean_light", "Clean Light", it) }
         binding.cardThemeLight.setOnClickListener { selectTheme("light", "Light", it) }
         binding.cardThemeDark.setOnClickListener { selectTheme("dark", "Dark", it) }
@@ -346,8 +347,8 @@ class ThemeSelectionBottomSheet : BottomSheetDialogFragment() {
     }
 
     private fun selectTheme(themeKey: String, themeName: String, tapped: View? = null) {
-        val glassModeChanges = preferences.liquidGlassEnabled &&
-            preferences.appTheme.startsWith("clean_") != themeKey.startsWith("clean_")
+        fun flat(k: String) = k.startsWith("clean_") || k == "venom"
+        val glassModeChanges = preferences.liquidGlassEnabled && flat(preferences.appTheme) != flat(themeKey)
         preferences.appTheme = themeKey
         updateCheckmarks(themeKey)
         val note = if (themeKey == "crystal") "Theme set to $themeName • change the scene in Settings › Transparent Background" else "Theme set to $themeName"
@@ -367,6 +368,7 @@ class ThemeSelectionBottomSheet : BottomSheetDialogFragment() {
 
     private fun updateCheckmarks(activeTheme: String) {
         binding.ivCheckCleanDark.visibility = if (activeTheme == "clean_dark") View.VISIBLE else View.GONE
+        binding.ivCheckVenom.visibility = if (activeTheme == "venom") View.VISIBLE else View.GONE
         binding.ivCheckCleanLight.visibility = if (activeTheme == "clean_light") View.VISIBLE else View.GONE
         binding.ivCheckLight.visibility = if (activeTheme == "light") View.VISIBLE else View.GONE
         binding.ivCheckDark.visibility = if (activeTheme == "dark") View.VISIBLE else View.GONE

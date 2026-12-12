@@ -162,7 +162,7 @@ class JarvisApp : Application() {
                 com.jarvis.assistant.perf.JarvisPerformanceGovernor.attachWindow(activity)
                 com.jarvis.assistant.perf.TouchLatencyBoost.install(activity)
                 if (activity !is com.jarvis.assistant.util.JarvisOwnsTheme) {
-                    com.jarvis.assistant.util.TouchGlowController.install(activity, preferences.touchGlowEnabled)
+                    com.jarvis.assistant.util.TouchGlowController.install(activity, preferences.touchGlowEnabled && !com.jarvis.assistant.util.VenomMode.active())
                 }
                 if (com.jarvis.assistant.security.AppLockManager.get(this@JarvisApp)
                         .shouldRequireUnlock(activity::class.java.simpleName)

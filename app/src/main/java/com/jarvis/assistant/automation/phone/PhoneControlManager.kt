@@ -1081,6 +1081,7 @@ class PhoneControlManager(
                     val theme = when (value.replace(" ", "_")) {
                         "clean_dark", "clean", "gemini", "chatgpt" -> "clean_dark"
                         "clean_light", "claude" -> "clean_light"
+                        "venom", "pitch_venom_black", "pitch_black", "pure_black", "black", "amoled", "oled" -> "venom"
                         "light", "pearl_white" -> "light"
                         "dark", "midnight_onyx", "cyberpunk_neon", "emerald_obsidian" -> "dark"
                         "red" -> "red"

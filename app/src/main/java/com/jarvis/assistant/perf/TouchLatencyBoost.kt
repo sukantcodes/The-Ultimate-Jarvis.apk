@@ -22,20 +22,45 @@ object TouchLatencyBoost {
         if (installed.containsKey(activity)) return
         val window = activity.window ?: return
         val original = window.callback ?: return
+        val deadZonePx = TouchGain.DEAD_ZONE_DP * activity.resources.displayMetrics.density
+        // One-finger gesture state for the +100% touch response (Pitch Venom Black).
+        var gaining = false
+        var downX = 0f
+        var downY = 0f
         val proxy = Proxy.newProxyInstance(
             Window.Callback::class.java.classLoader,
             arrayOf(Window.Callback::class.java)
         ) { _, method, args ->
+            var callArgs = args
+            var boosted: MotionEvent? = null
             if (method.name == "dispatchTouchEvent") {
                 val event = args?.firstOrNull() as? MotionEvent
-                if (event != null && event.actionMasked == MotionEvent.ACTION_DOWN) {
-                    try { window.decorView.requestUnbufferedDispatch(event) } catch (_: Throwable) { }
+                if (event != null) {
+                    if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                        try { window.decorView.requestUnbufferedDispatch(event) } catch (_: Throwable) { }
+                        downX = event.x
+                        downY = event.y
+                        gaining = event.pointerCount == 1 && com.jarvis.assistant.util.VenomMode.active()
+                    } else if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                        gaining = false
+                    } else if (gaining && event.pointerCount == 1 &&
+                        (event.actionMasked == MotionEvent.ACTION_MOVE || event.actionMasked == MotionEvent.ACTION_UP)
+                    ) {
+                        val (rx, ry) = TouchGain.remap(event.x - downX, event.y - downY, deadZonePx)
+                        val copy = MotionEvent.obtain(event)
+                        copy.offsetLocation(downX + rx - event.x, downY + ry - event.y)
+                        boosted = copy
+                        callArgs = arrayOf<Any?>(copy)
+                    }
+                    if (event.actionMasked == MotionEvent.ACTION_UP) gaining = false
                 }
             }
             try {
-                method.invoke(original, *(args ?: emptyArray()))
+                method.invoke(original, *(callArgs ?: emptyArray()))
             } catch (error: InvocationTargetException) {
                 throw error.targetException
+            } finally {
+                boosted?.recycle()
             }
         } as Window.Callback
         window.callback = proxy

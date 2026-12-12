@@ -39,6 +39,8 @@ object DisplayRefreshRateController {
             }
             if (candidates.isEmpty()) return
 
+            // Pitch Venom Black always runs at the panel's top rate, whatever rate was picked in Settings.
+            val requestedHz = if (VenomMode.active()) null else requestedHz
             val target = if (requestedHz != null) {
                 candidates.minByOrNull { abs(it.refreshRate - requestedHz) }
                     ?.takeIf { abs(it.refreshRate - requestedHz) < 1.5f }

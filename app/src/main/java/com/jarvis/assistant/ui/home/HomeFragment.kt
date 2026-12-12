@@ -568,7 +568,10 @@ class HomeFragment : Fragment() {
                 )
                 return@runOnUiThread
             }
-            if (themeKey == "custom" && !customHex.isNullOrBlank()) {
+            if (themeKey == "venom") {
+                // Pitch Venom Black: a white and grey orb, no colour.
+                binding.orbWebView.evaluateJavascript("window.JarvisOrb && window.JarvisOrb.setAppTheme && window.JarvisOrb.setAppTheme(false,'#FFFFFF','#8C8C8C');", null)
+            } else if (themeKey == "custom" && !customHex.isNullOrBlank()) {
                 val second = preferences.customThemeColor2.takeIf { it.isNotBlank() } ?: customHex
                 val safeFirst = customHex.filter { it.isLetterOrDigit() || it == '#' }
                 val safeSecond = second.filter { it.isLetterOrDigit() || it == '#' }

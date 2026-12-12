@@ -341,6 +341,7 @@ class AppPreferences(context: Context) {
             return when (stored) {
                 "clean_dark" -> "clean_dark"
                 "clean_light" -> "clean_light"
+                "venom" -> "venom"
                 "light", "pearl_white" -> "light"
                 "dark", "midnight_onyx", "cyberpunk_neon", "emerald_obsidian" -> "dark"
                 "red" -> "red"

@@ -103,6 +103,7 @@ object ThemeManager {
         return when (themeKey) {
             "clean_dark" -> Color.parseColor("#131314")
             "clean_light" -> Color.parseColor("#FAF9F5")
+            "venom" -> Color.BLACK
             "dark" -> Color.parseColor("#070914")
             "red" -> Color.parseColor("#0E0307")
             "sunset" -> Color.parseColor("#FFF0EA")
@@ -125,6 +126,7 @@ object ThemeManager {
         val (themeRes, isLightStatusBar, bgColor) = when (themeKey) {
             "clean_dark" -> Triple(R.style.Theme_JarvisAssistant_CleanDark, false, Color.parseColor("#131314"))
             "clean_light" -> Triple(R.style.Theme_JarvisAssistant_CleanLight, true, Color.parseColor("#FAF9F5"))
+            "venom" -> Triple(R.style.Theme_JarvisAssistant_Venom, false, Color.BLACK)
             "dark" -> Triple(R.style.Theme_JarvisAssistant_Dark, false, Color.parseColor("#070914"))
             "red" -> Triple(R.style.Theme_JarvisAssistant_Red, false, Color.parseColor("#0E0307"))
             "sunset" -> Triple(R.style.Theme_JarvisAssistant_Sunset, true, Color.parseColor("#FFF0EA"))
@@ -248,6 +250,8 @@ object ThemeManager {
     fun getOrbThemeSpec(themeKey: String? = null): Triple<Boolean, String, String> {
         val prefs = try { JarvisApp.instance.preferences } catch (_: Exception) { null }
         val key = themeKey ?: prefs?.appTheme ?: "sunset"
+        // Pitch Venom Black has no colours at all: the orb is white and grey.
+        if (key == "venom") return Triple(false, "#FFFFFF", "#8C8C8C")
         val (first, second) = themeGlowColors(key)
         fun hex(c: Int) = String.format("#%06X", 0xFFFFFF and c)
         return Triple(isLight(getThemeBgColor(key, null)), hex(first), hex(second))
@@ -259,6 +263,7 @@ object ThemeManager {
         return when (prefs?.appTheme ?: "sunset") {
             "clean_dark" -> Color.parseColor("#8AB4F8")
             "clean_light" -> Color.parseColor("#C96442")
+            "venom" -> Color.WHITE
             "dark" -> Color.parseColor("#5B8CFF")
             "red" -> Color.parseColor("#FF4D5E")
             "sunset" -> Color.parseColor("#FF6A3D")
@@ -287,6 +292,7 @@ object ThemeManager {
         return when (prefs?.appTheme ?: "sunset") {
             "clean_dark" -> Color.parseColor("#C58AF9")
             "clean_light" -> Color.parseColor("#6A9BCC")
+            "venom" -> Color.parseColor("#BDBDBD")
             "dark" -> Color.parseColor("#A78BFA")
             "red" -> Color.parseColor("#FB7185")
             "sunset" -> Color.parseColor("#E879A8")
@@ -304,10 +310,10 @@ object ThemeManager {
     }
 
     /** High-contrast success green harmonized with the active theme. */
-    fun getThemeSuccessColor(): Int = Color.parseColor("#00E676")
+    fun getThemeSuccessColor(): Int = if (com.jarvis.assistant.util.VenomMode.active()) Color.parseColor("#E6E6E6") else Color.parseColor("#00E676")
 
     /** High-contrast warning amber harmonized with the active theme. */
-    fun getThemeWarningColor(): Int = Color.parseColor("#FFD700")
+    fun getThemeWarningColor(): Int = if (com.jarvis.assistant.util.VenomMode.active()) Color.parseColor("#BDBDBD") else Color.parseColor("#FFD700")
 
     /** Whether the currently active app theme uses a light background canvas. */
     fun isCurrentThemeLight(): Boolean {
@@ -330,6 +336,7 @@ object ThemeManager {
     private fun themeGlowColors(themeKey: String): Pair<Int, Int> = when (themeKey) {
         "clean_dark" -> Color.parseColor("#8AB4F8") to Color.parseColor("#C58AF9")
         "clean_light" -> Color.parseColor("#C96442") to Color.parseColor("#6A9BCC")
+        "venom" -> Color.BLACK to Color.BLACK
         "dark" -> Color.parseColor("#5B8CFF") to Color.parseColor("#A78BFA")
         "red" -> Color.parseColor("#FF4D5E") to Color.parseColor("#FB7185")
         "sunset" -> Color.parseColor("#FF6A3D") to Color.parseColor("#E879A8")
@@ -341,7 +348,7 @@ object ThemeManager {
     private fun createThemeBackgroundDrawable(themeKey: String): Drawable {
         if (themeKey == "crystal") return com.jarvis.assistant.ui.glass.CrystalMirrorDrawable()
         // Clean themes are deliberately flat: one solid canvas colour, no ambient glow.
-        if (themeKey == "clean_dark" || themeKey == "clean_light") return ColorDrawable(getThemeBgColor(themeKey, null))
+        if (themeKey == "clean_dark" || themeKey == "clean_light" || themeKey == "venom") return ColorDrawable(getThemeBgColor(themeKey, null))
         val base = getThemeBgColor(themeKey, null)
         val (first, second) = themeGlowColors(themeKey)
         return AmbientGlowDrawable(base, first, second, isLight(base))

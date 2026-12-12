@@ -629,6 +629,7 @@ class AppearanceSettingsActivity : SettingsScreenActivity() {
         repaintIcons(binding.root)
         binding.tvCurrentTheme.text = when (preferences.appTheme) {
             "clean_dark" -> "Clean Dark"
+            "venom" -> "Pitch Venom Black"
             "clean_light" -> "Clean Light"
             "dark" -> "Dark Theme"
             "red" -> "Red Theme"

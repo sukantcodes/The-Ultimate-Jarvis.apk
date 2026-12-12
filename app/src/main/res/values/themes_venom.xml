@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Pitch Venom Black: true #000000, strictly monochrome (white / greys), no glass, no glow, no accent colours.
+  Cards are solid black with a hairline grey border so layers stay readable on AMOLED. Everything is flat, which is also
+  what makes it the lightest theme for the GPU.
+-->
+<resources>
+    <style name="Theme.JarvisAssistant.Venom" parent="Theme.JarvisAssistant.Dark">
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+
+        <item name="colorPrimary">#FFFFFF</item>
+        <item name="colorOnPrimary">#000000</item>
+        <item name="colorPrimaryContainer">#1A1A1A</item>
+        <item name="colorOnPrimaryContainer">#FFFFFF</item>
+        <item name="colorSecondary">#BDBDBD</item>
+        <item name="colorOnSecondary">#000000</item>
+        <item name="colorSecondaryContainer">#141414</item>
+        <item name="colorOnSecondaryContainer">#FFFFFF</item>
+        <item name="colorTertiary">#8C8C8C</item>
+        <item name="colorOnTertiary">#000000</item>
+        <item name="colorTertiaryContainer">#141414</item>
+        <item name="colorOnTertiaryContainer">#FFFFFF</item>
+        <item name="colorSurface">#000000</item>
+        <item name="colorOnSurface">#FFFFFF</item>
+        <item name="colorSurfaceVariant">#0D0D0D</item>
+        <item name="colorOnSurfaceVariant">#B3B3B3</item>
+        <item name="colorOutline">#2E2E2E</item>
+        <item name="colorOutlineVariant">#1C1C1C</item>
+        <item name="colorControlActivated">#FFFFFF</item>
+        <item name="android:colorControlActivated">#FFFFFF</item>
+        <item name="android:colorControlHighlight">#26FFFFFF</item>
+
+        <item name="themeBg">#000000</item>
+        <item name="themeSurface">#000000</item>
+        <item name="themeCardBg">#000000</item>
+        <item name="themeCardBorder">#2A2A2A</item>
+        <item name="themeCardGlassStart">#000000</item>
+        <item name="themeCardGlassEnd">#000000</item>
+        <item name="themeDockBg">#000000</item>
+        <item name="themeDockGlassStart">#000000</item>
+        <item name="themeDockGlassEnd">#000000</item>
+        <item name="themeDockBorder">#2A2A2A</item>
+        <item name="themeGlassSpecular">#00FFFFFF</item>
+        <item name="themeChipBg">#121212</item>
+        <item name="themeInputBg">#0A0A0A</item>
+        <item name="themeGlowBlob1">@drawable/bg_clean_none</item>
+        <item name="themeGlowBlob2">@drawable/bg_clean_none</item>
+        <item name="themeGlowBlob3">@drawable/bg_clean_none</item>
+
+        <item name="themeTextPrimary">#FFFFFF</item>
+        <item name="themeTextSecondary">#B3B3B3</item>
+        <item name="themeTextMuted">#7A7A7A</item>
+        <item name="themeAccent1">#FFFFFF</item>
+        <item name="themeAccent2">#BDBDBD</item>
+        <item name="themeAccent3">#8C8C8C</item>
+        <item name="themeAccent">#FFFFFF</item>
+        <item name="themeAccentLight">#1A1A1A</item>
+
+        <item name="themeSuccess">#E6E6E6</item>
+        <item name="themeSuccessContainer">#141414</item>
+        <item name="themeWarning">#BDBDBD</item>
+        <item name="themeWarningContainer">#141414</item>
+        <item name="themeError">#FFFFFF</item>
+        <item name="themeErrorContainer">#1F1F1F</item>
+        <item name="themeInfo">#D9D9D9</item>
+        <item name="themeInfoContainer">#141414</item>
+        <item name="themeNeutral">#B3B3B3</item>
+        <item name="themeNeutralContainer">#141414</item>
+    </style>
+</resources>
