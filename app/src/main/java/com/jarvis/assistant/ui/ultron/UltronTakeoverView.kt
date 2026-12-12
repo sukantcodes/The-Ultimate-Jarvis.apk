@@ -92,7 +92,7 @@ class UltronTakeoverView @JvmOverloads constructor(
             val sy = -h * 0.15f + h * 1.3f * easeOut(scan)
             paint.shader = LinearGradient(0f, sy - h * 0.22f, 0f, sy,
                 intArrayOf(Color.TRANSPARENT, withAlpha(coldLight, 0.35f * (1f - seg(0.2f, 0.3f))), withAlpha(coldLight, 0.85f)),
-                Shader.TileMode.CLAMP)
+                floatArrayOf(0f, 0.7f, 1f), Shader.TileMode.CLAMP)
             canvas.drawRect(0f, sy - h * 0.22f, w, sy, paint)
             paint.shader = null
         }
