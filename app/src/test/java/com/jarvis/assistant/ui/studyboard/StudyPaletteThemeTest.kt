@@ -17,7 +17,7 @@ class StudyPaletteThemeTest {
 
     private val textInks = listOf(Ink.INK, Ink.NOTE, Ink.RESULT, Ink.WARN, Ink.GOLD, Ink.VIOLET, Ink.TEAL, Ink.ROSE, Ink.ORANGE, Ink.BROWN)
 
-    @After fun reset() = StudyPalette.setDark(false)
+    @After fun reset() { StudyPalette.setMono(false); StudyPalette.setDark(false) }
 
     @Test fun darkBoardIsDarkWithWhiteInk() {
         StudyPalette.setDark(true)
@@ -58,5 +58,17 @@ class StudyPaletteThemeTest {
             assertEquals(0xFF1E1E1E.toInt(), StudyPalette.color(Ink.CODE_BG))
             assertEquals(0xFF569CD6.toInt(), StudyPalette.color(Ink.CODE_KEYWORD))
         }
+    }
+
+    @Test fun venomBoardIsPitchBlackAndEveryInkIsGrey() {
+        StudyPalette.setMono(true)
+        assertTrue(StudyPalette.dark)
+        assertEquals(android.graphics.Color.BLACK, StudyPalette.PAPER)
+        for (ink in Ink.values()) {
+            val c = StudyPalette.color(ink)
+            assertTrue("$ink must be grey or white", android.graphics.Color.red(c) == android.graphics.Color.green(c) &&
+                android.graphics.Color.green(c) == android.graphics.Color.blue(c))
+        }
+        assertTrue(ColorUtils.calculateLuminance(StudyPalette.color(Ink.INK)) > 0.95)
     }
 }

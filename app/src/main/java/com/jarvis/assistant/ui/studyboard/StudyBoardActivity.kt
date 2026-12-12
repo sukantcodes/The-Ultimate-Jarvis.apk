@@ -221,6 +221,7 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
         appliedThemeKey = prefs?.appTheme.orEmpty()
         appliedCustomHex = prefs?.customThemeSignature.orEmpty()
         pal = StudyTheme.palette(this)
+        StudyPalette.setMono(com.jarvis.assistant.util.VenomMode.active())
         StudyPalette.setDark(wantsDarkBoard())
         voice = StudyVoiceInput(this)
         setContentView(buildUi())
@@ -1047,7 +1048,7 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
     }
 
     /** Dark board (light ink) when chosen, or when the app theme is dark and the board theme is Auto. */
-    private fun wantsDarkBoard(): Boolean = when (vm.prefs.boardTheme) {
+    private fun wantsDarkBoard(): Boolean = if (com.jarvis.assistant.util.VenomMode.active()) true else when (vm.prefs.boardTheme) {
         "dark" -> true
         "light" -> false
         else -> !pal.light

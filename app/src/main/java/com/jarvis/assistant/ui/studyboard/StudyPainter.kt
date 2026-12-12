@@ -46,6 +46,46 @@ object StudyPalette {
         if (dark != value) { dark = value; cachedRawAccent = 0 }
     }
 
+    /** Pitch Venom Black: pure black paper, white and grey ink only, grey code editor. Implies a dark board. */
+    @Volatile var mono: Boolean = false
+        private set
+
+    fun setMono(value: Boolean) {
+        if (mono != value) { mono = value; cachedRawAccent = 0 }
+        if (value) setDark(true)
+    }
+
+    private fun gray(v: Int): Int = Color.rgb(v, v, v)
+
+    private fun monoColor(ink: Ink): Int = when (ink) {
+        Ink.INK, Ink.ACCENT, Ink.WARN, Ink.CODE_KEYWORD, Ink.CODE_BRACKET1, Ink.CODE_HIGHLIGHT, Ink.CODE_STATUS_TEXT -> gray(255)
+        Ink.NOTE -> gray(179)
+        Ink.RESULT -> gray(230)
+        Ink.FAINT -> gray(92)
+        Ink.GOLD -> gray(217)
+        Ink.VIOLET -> gray(191)
+        Ink.TEAL -> gray(204)
+        Ink.ROSE -> gray(166)
+        Ink.ORANGE -> gray(242)
+        Ink.BROWN -> gray(153)
+        Ink.PAPER, Ink.CODE_BG -> Color.BLACK
+        Ink.CODE_BAR -> gray(13)
+        Ink.CODE_BORDER -> gray(51)
+        Ink.CODE_GUTTER -> gray(107)
+        Ink.CODE_TEXT -> gray(224)
+        Ink.CODE_CONTROL -> gray(207)
+        Ink.CODE_FUNC -> gray(189)
+        Ink.CODE_STRING -> gray(168)
+        Ink.CODE_NUMBER -> gray(214)
+        Ink.CODE_COMMENT -> gray(112)
+        Ink.CODE_TYPE -> gray(232)
+        Ink.CODE_VAR -> gray(196)
+        Ink.CODE_ACCENT -> gray(26)
+        Ink.CODE_BRACKET2 -> gray(176)
+        Ink.CODE_BRACKET3 -> gray(138)
+        Ink.CODE_GUIDE -> gray(43)
+    }
+
     private fun hsl(h: Float, s: Float, l: Float): Int = ColorUtils.HSLToColor(floatArrayOf(h, s, l))
 
     private val LIGHT_PAPER: Int = Color.rgb(255, 255, 255)
@@ -53,8 +93,8 @@ object StudyPalette {
     private val DARK_PAPER: Int = ColorUtils.HSLToColor(floatArrayOf(226f, 0.20f, 0.075f))
     private val DARK_GRID: Int = ColorUtils.HSLToColor(floatArrayOf(224f, 0.16f, 0.20f))
 
-    val PAPER: Int get() = if (dark) DARK_PAPER else LIGHT_PAPER
-    val PAPER_GRID: Int get() = if (dark) DARK_GRID else LIGHT_GRID
+    val PAPER: Int get() = if (mono) Color.BLACK else if (dark) DARK_PAPER else LIGHT_PAPER
+    val PAPER_GRID: Int get() = if (mono) Color.rgb(31, 31, 31) else if (dark) DARK_GRID else LIGHT_GRID
 
     /** One complete set of board inks. Light ink on dark paper keeps the same >= 4.5:1 legibility as dark ink on white. */
     private class Swatches(
@@ -96,7 +136,7 @@ object StudyPalette {
         return safe
     }
 
-    fun color(ink: Ink): Int = when (ink) {
+    fun color(ink: Ink): Int = if (mono) monoColor(ink) else when (ink) {
         Ink.INK -> sw.ink
         Ink.ACCENT -> resolvedAccent()
         Ink.NOTE -> sw.note

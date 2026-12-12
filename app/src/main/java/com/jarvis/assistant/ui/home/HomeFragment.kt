@@ -528,6 +528,11 @@ class HomeFragment : Fragment() {
     /** The soft halo behind the orb follows the theme colour instead of staying fixed blue. */
     private fun tintOrbHalo() {
         if (_binding == null) return
+        // Pitch Venom Black has no glow: the halo ring around the orb is hidden.
+        if (com.jarvis.assistant.util.VenomMode.active()) {
+            binding.orbHaloRing.visibility = View.GONE
+            return
+        }
         binding.orbHaloRing.backgroundTintList =
             android.content.res.ColorStateList.valueOf(com.jarvis.assistant.util.ThemeManager.getThemeAccentColor())
     }
