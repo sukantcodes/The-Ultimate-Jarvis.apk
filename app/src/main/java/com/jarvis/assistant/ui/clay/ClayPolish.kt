@@ -360,7 +360,7 @@ object ClayPolish {
         c.chipBackgroundColor = ColorStateList.valueOf(ColorUtils.blendARGB(palette.bodyTop, palette.bodyBottom, 0.5f))
         c.chipStrokeColor = ColorStateList.valueOf(palette.rim)
         c.chipStrokeWidth = c.resources.displayMetrics.density * 0.8f
-        c.chipElevation = c.resources.displayMetrics.density * 3f
+        c.elevation = c.resources.displayMetrics.density * 3f
     }
 
     private fun field(t: TextInputLayout) {
