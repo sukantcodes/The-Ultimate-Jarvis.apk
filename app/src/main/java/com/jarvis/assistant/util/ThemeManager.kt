@@ -117,6 +117,46 @@ object ThemeManager {
         }
     }
 
+    /** Resolves the active `@style/Theme.JarvisAssistant.*` resource ID for activities, services, and overlays. */
+    fun resolveThemeResId(themeKey: String? = null): Int {
+        val prefs = try { JarvisApp.instance.preferences } catch (_: Exception) { null }
+        val key = themeKey ?: prefs?.appTheme ?: "sunset"
+        return when (key) {
+            "dark" -> R.style.Theme_JarvisAssistant_Dark
+            "red" -> R.style.Theme_JarvisAssistant_Red
+            "sunset" -> R.style.Theme_JarvisAssistant_Sunset
+            "crystal" -> R.style.Theme_JarvisAssistant_Crystal
+            "custom" -> {
+                val (first, second) = customColors()
+                val light = customIsLight(first, second)
+                val accent = accentSource(first, second, light)
+                customStyleRes(accent, light)
+            }
+            else -> R.style.Theme_JarvisAssistant_Light
+        }
+    }
+
+    /** Wraps any non-Activity context (e.g. Service, VoiceInteractionSession, Overlay) with the active Jarvis theme & font. */
+    fun themedContext(context: Context): Context {
+        val wrapped = androidx.appcompat.view.ContextThemeWrapper(context, resolveThemeResId())
+        runCatching { wrapped.theme.applyStyle(AppFont.current.overlay, true) }
+        return wrapped
+    }
+
+    /** Safely resolves a color theme attribute from [context], falling back to [fallback] if absent. */
+    fun resolveAttrColor(context: Context, @androidx.annotation.AttrRes attrRes: Int, fallback: Int): Int {
+        val value = android.util.TypedValue()
+        if (!context.theme.resolveAttribute(attrRes, value, true)) return fallback
+        if (value.resourceId != 0) {
+            return try {
+                androidx.core.content.ContextCompat.getColor(context, value.resourceId)
+            } catch (_: Exception) {
+                if (value.data != 0) value.data else fallback
+            }
+        }
+        return if (value.data != 0) value.data else fallback
+    }
+
     fun applyTheme(activity: Activity) {
         if (activity is JarvisOwnsTheme) return
         val prefs = try { JarvisApp.instance.preferences } catch (_: Exception) { null }
