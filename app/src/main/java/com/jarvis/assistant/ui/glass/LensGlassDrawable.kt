@@ -38,7 +38,9 @@ class LensGlassDrawable(
     private val host: View,
     private val radiusPx: Float,
     private val soft: Boolean = false,
-    private val topOnly: Boolean = false
+    private val topOnly: Boolean = false,
+    /** True for the Chatbox: it keeps the classic glass and ignores the new optics. */
+    private val classic: Boolean = false
 ) : Drawable() {
 
     private val density = host.resources.displayMetrics.density
@@ -142,7 +144,7 @@ class LensGlassDrawable(
         val content = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
             setLocalMatrix(Matrix().apply { setScale(w / b.width.toFloat(), h / b.height.toFloat()) })
         }
-        val shader = RuntimeShader(GlassAgsl.SRC)
+        val shader = GlassOptics.compile(classic).shader
         shader.setInputShader("content", content)
         shader.setFloatUniform("size", w.toFloat(), h.toFloat())
         shader.setFloatUniform("radius", r)

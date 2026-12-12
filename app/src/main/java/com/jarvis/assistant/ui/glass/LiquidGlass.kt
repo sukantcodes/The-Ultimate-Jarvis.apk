@@ -38,7 +38,8 @@ object LiquidGlass {
         tint: Int = 0,
         soft: Boolean = false,
         topOnly: Boolean = false,
-        elevationDp: Float = if (soft) 0f else 4f
+        elevationDp: Float = if (soft) 0f else 4f,
+        classic: Boolean = false
     ) {
         val density = view.resources.displayMetrics.density
         if (GlassMode.plain()) {
@@ -51,7 +52,7 @@ object LiquidGlass {
             // Crystal Mirror shows a picture behind the glass; its pane keeps painting that picture (at real size).
             LiquidGlassDrawable(view, radiusDp * density, tint, soft, topOnly)
         } else {
-            LensGlassDrawable(view, radiusDp * density, soft, topOnly)
+            LensGlassDrawable(view, radiusDp * density, soft, topOnly, classic)
         }
         view.outlineProvider = ViewOutlineProvider.BACKGROUND
         view.clipToOutline = false

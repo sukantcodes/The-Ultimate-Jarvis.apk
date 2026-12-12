@@ -69,6 +69,9 @@ class LiquidGlassLayout @JvmOverloads constructor(
     /** True = transparent lens glass (magnifies and refracts what is behind it). The Chatbox surfaces turn this off. */
     private var lens = true
 
+    /** True for the Chatbox surfaces: they keep the classic glass and ignore the new optics. */
+    private var classic = false
+
     // capture: three rotating buffers. The render thread may still be reading the previous frame's capture while the next one is
     // being drawn; writing into the same bitmap (erase, then redraw) is what made the glass flash. Each capture goes to its own buffer.
     private val bmps = arrayOfNulls<Bitmap>(BUFFERS)
@@ -120,6 +123,7 @@ class LiquidGlassLayout @JvmOverloads constructor(
         sourceId = a.getResourceId(R.styleable.LiquidGlassLayout_lgSource, View.NO_ID)
         val locked = a.getBoolean(R.styleable.LiquidGlassLayout_lgLocked, false)
         lens = a.getBoolean(R.styleable.LiquidGlassLayout_lgLens, true)
+        classic = a.getBoolean(R.styleable.LiquidGlassLayout_lgClassic, false)
         val plainBg = a.getResourceId(R.styleable.LiquidGlassLayout_lgPlainBackground, 0)
         val plainElevation = a.getDimension(R.styleable.LiquidGlassLayout_lgPlainElevation, 0f)
         a.recycle()
@@ -419,7 +423,7 @@ class LiquidGlassLayout @JvmOverloads constructor(
         val content = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
             setLocalMatrix(Matrix().apply { setScale(w / b.width.toFloat(), h / b.height.toFloat()) })
         }
-        val shader = RuntimeShader(GlassAgsl.SRC)
+        val shader = GlassOptics.compile(classic).shader
         shader.setInputShader("content", content)
         val ds = if (distortion == 0f) -1f else distortion
         val norm = abs(ds)

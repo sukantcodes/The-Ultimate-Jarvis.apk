@@ -22,6 +22,7 @@
     <!-- Space-efficient liquid glass top bar: uniform 44dp touch targets with zero wasted vertical gaps -->
     <com.jarvis.assistant.ui.glass.LiquidGlassLayout
         android:id="@+id/layoutChatHeader"
+        app:lgClassic="true"
         android:layout_width="0dp"
         app:layout_constraintWidth_max="@dimen/chat_content_max_width"
         android:layout_height="wrap_content"
@@ -415,6 +416,7 @@
     <!-- Space-efficient permanent Crystal Liquid Glass composer matching the bottom dock refraction look -->
     <com.jarvis.assistant.ui.glass.LiquidGlassLayout
         android:id="@+id/cardInputContainer"
+        app:lgClassic="true"
         android:layout_width="0dp"
         app:layout_constraintWidth_max="@dimen/chat_content_max_width"
         android:layout_height="wrap_content"

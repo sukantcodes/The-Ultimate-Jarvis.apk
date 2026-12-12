@@ -1733,7 +1733,7 @@ class ChatFragment : Fragment() {
         val bar = binding.layoutVoiceListening
         val accent = activityAccent()
         if (com.jarvis.assistant.ui.glass.GlassMode.enabled()) {
-            com.jarvis.assistant.ui.glass.LiquidGlass.apply(bar, 20f, accent)
+            com.jarvis.assistant.ui.glass.LiquidGlass.apply(bar, 20f, accent, classic = true)
         } else {
             bar.background = ChatThemeColors.cardDrawable(
                 ctx,
