@@ -419,6 +419,7 @@ class LiquidGlassLayout @JvmOverloads constructor(
 
     private fun lensZoom(crystal: Boolean): Float = 1f
 
+    @RequiresApi(33)
     private fun buildGlassShader(b: Bitmap, w: Int, h: Int): Shader {
         val content = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
             setLocalMatrix(Matrix().apply { setScale(w / b.width.toFloat(), h / b.height.toFloat()) })

@@ -36,8 +36,11 @@ internal object GlassOptics {
 
     class Compiled(val shader: RuntimeShader, val modern: Boolean)
 
+    /** Set once the new shader has failed to compile on this device, so later panes go straight to the classic glass. */
+    @Volatile private var unsupported = false
+
     /** True when a pane that is not the Chatbox should wear the new glass. */
-    fun wanted(classic: Boolean): Boolean = !classic && GlassMode.enabled()
+    fun wanted(classic: Boolean): Boolean = !classic && !unsupported && GlassMode.enabled()
 
     @RequiresApi(33)
     fun compile(classic: Boolean): Compiled {
@@ -47,6 +50,7 @@ internal object GlassOptics {
                 applyOptics(s)
                 return Compiled(s, true)
             } catch (t: Throwable) {
+                unsupported = true
                 Log.w(TAG, "New glass shader unavailable, using the classic glass", t)
             }
         }
@@ -169,7 +173,7 @@ half4 main(float2 coord) {
     float2 lo = float2(0.0);
     float2 hi = size - 1.0;
     float3 I = float3(0.0, 0.0, -1.0);
-    float3 col;
+    float3 col = float3(0.0);
     if (edgeUsed >= 0.995 && lensMask < 0.01) {
         col = sampleBlur(base, lo, hi);
     } else if (dsp < 0.001 || (edgeUsed > 0.82 && lensMask < 0.5)) {
