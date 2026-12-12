@@ -221,6 +221,7 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
         appliedThemeKey = prefs?.appTheme.orEmpty()
         appliedCustomHex = prefs?.customThemeSignature.orEmpty()
         pal = StudyTheme.palette(this)
+        StudyPalette.setDark(wantsDarkBoard())
         voice = StudyVoiceInput(this)
         setContentView(buildUi())
         board.bind(vm.playback, vm.blocks.value, vm.eraseLimit.value)
@@ -423,7 +424,7 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
         )
         actions.addView(
             glassIconButton(R.drawable.ic_study_tune, "Teaching settings", 44) {
-                StudyDialogs.settings(this, vm.prefs, { vm.clearMemory() }) { vm.setVoice(vm.prefs.voiceOn) }
+                StudyDialogs.settings(this, vm.prefs, { vm.clearMemory() }) { onSettingsSaved() }
             },
             LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(5) }
         )
@@ -1035,9 +1036,27 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
     private fun paperAccentColor(): Int {
         val hsv = FloatArray(3)
         Color.colorToHSV(pal.accent, hsv)
-        if (hsv[1] > 0.12f) hsv[1] = hsv[1].coerceAtLeast(0.68f)
-        if (hsv[2] > 0.60f) hsv[2] = 0.60f
+        if (StudyPalette.dark) {
+            if (hsv[1] > 0.12f) hsv[1] = hsv[1].coerceIn(0.45f, 0.85f)
+            hsv[2] = hsv[2].coerceAtLeast(0.88f)
+        } else {
+            if (hsv[1] > 0.12f) hsv[1] = hsv[1].coerceAtLeast(0.68f)
+            if (hsv[2] > 0.60f) hsv[2] = 0.60f
+        }
         return Color.HSVToColor(hsv)
+    }
+
+    /** Dark board (light ink) when chosen, or when the app theme is dark and the board theme is Auto. */
+    private fun wantsDarkBoard(): Boolean = when (vm.prefs.boardTheme) {
+        "dark" -> true
+        "light" -> false
+        else -> !pal.light
+    }
+
+    /** After settings change: rebuild the screen if the board theme flipped, otherwise just refresh the voice. */
+    private fun onSettingsSaved() {
+        vm.setVoice(vm.prefs.voiceOn)
+        if (wantsDarkBoard() != StudyPalette.dark) recreate()
     }
 
     private fun buildQuizCard(): LinearLayout {
@@ -2701,7 +2720,7 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
                 StudyBoardController.UiTarget.CAMERA -> requestCamera()
                 StudyBoardController.UiTarget.IMAGE_PICKER -> launchImagePicker()
                 StudyBoardController.UiTarget.PDF_PICKER -> pickPdf.launch(arrayOf("application/pdf"))
-                StudyBoardController.UiTarget.TEACHING_SETTINGS -> StudyDialogs.settings(this, vm.prefs, { vm.clearMemory() }) { vm.setVoice(vm.prefs.voiceOn) }
+                StudyBoardController.UiTarget.TEACHING_SETTINGS -> StudyDialogs.settings(this, vm.prefs, { vm.clearMemory() }) { onSettingsSaved() }
                 StudyBoardController.UiTarget.EXPORT_SHEET -> showExportMenu(header)
                 StudyBoardController.UiTarget.EXPORT_PDF -> if (vm.hasContent) {
                     val base = (vm.lesson?.topic?.takeIf { it.isNotBlank() } ?: "study-notes")

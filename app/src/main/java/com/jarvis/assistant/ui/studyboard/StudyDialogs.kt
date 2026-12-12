@@ -268,6 +268,12 @@ object StudyDialogs {
         })
 
         aiCard.addView(divider())
+        fun themeLabel(v: String) = when (v) { "dark" -> "Dark"; "light" -> "Light"; else -> "Auto" }
+        aiCard.addView(selectorRow("Board theme (dark = light ink on a dark board)", themeLabel(prefs.boardTheme)) { badge ->
+            prefs.boardTheme = when (prefs.boardTheme) { "auto" -> "dark"; "dark" -> "light"; else -> "auto" }
+            badge.text = themeLabel(prefs.boardTheme)
+        })
+        aiCard.addView(divider())
         aiCard.addView(selectorRow("Web research for latest info", if (prefs.webResearch) "On" else "Off") { badge ->
             prefs.webResearch = !prefs.webResearch
             badge.text = if (prefs.webResearch) "On" else "Off"

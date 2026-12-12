@@ -162,16 +162,58 @@ class StudyBoardView(context: Context) : View(context) {
         refreshPaperAccent()
     }
 
+    private var cachedAccentMode = false
+
+    // Soft dot grid and accent glow: a quiet "studio" backdrop that works on both the dark and the light board.
+    private var gridPaint: Paint? = null
+    private val glowPaint = Paint()
+    private var glowAccent = 0
+    private var glowHeight = 0
+
+    private fun gridPaintReady(): Paint {
+        gridPaint?.let { return it }
+        val size = 40
+        val bmp = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+        val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = androidx.core.graphics.ColorUtils.setAlphaComponent(StudyPalette.color(Ink.FAINT), if (StudyPalette.dark) 96 else 120)
+        }
+        Canvas(bmp).drawCircle(size / 2f, size / 2f, 1.6f, dot)
+        val p = Paint().apply { shader = android.graphics.BitmapShader(bmp, android.graphics.Shader.TileMode.REPEAT, android.graphics.Shader.TileMode.REPEAT) }
+        gridPaint = p
+        return p
+    }
+
+    private fun drawBackdropGlow(canvas: Canvas, accent: Int) {
+        val h = (height * 0.55f).toInt()
+        if (h <= 0) return
+        if (glowAccent != accent || glowHeight != h) {
+            glowPaint.shader = android.graphics.LinearGradient(
+                0f, 0f, 0f, h.toFloat(),
+                androidx.core.graphics.ColorUtils.setAlphaComponent(accent, if (StudyPalette.dark) 52 else 24), Color.TRANSPARENT,
+                android.graphics.Shader.TileMode.CLAMP
+            )
+            glowAccent = accent
+            glowHeight = h
+        }
+        canvas.drawRect(0f, 0f, width.toFloat(), h.toFloat(), glowPaint)
+    }
+
     private fun refreshPaperAccent(): Int {
         val raw = runCatching { ThemeManager.getThemeAccentColor() }.getOrDefault(StudyPalette.color(Ink.ACCENT))
-        if (raw == cachedThemeAccent) return paperAccent
+        if (raw == cachedThemeAccent && cachedAccentMode == StudyPalette.dark) return paperAccent
         cachedThemeAccent = raw
+        cachedAccentMode = StudyPalette.dark
         val hsv = FloatArray(3)
         Color.colorToHSV(raw, hsv)
-        if (hsv[1] > 0.12f) hsv[1] = hsv[1].coerceAtLeast(0.68f)
-        if (hsv[2] > 0.62f) hsv[2] = 0.62f
+        if (StudyPalette.dark) {
+            if (hsv[1] > 0.12f) hsv[1] = hsv[1].coerceIn(0.45f, 0.85f)
+            hsv[2] = hsv[2].coerceAtLeast(0.88f)
+        } else {
+            if (hsv[1] > 0.12f) hsv[1] = hsv[1].coerceAtLeast(0.68f)
+            if (hsv[2] > 0.62f) hsv[2] = 0.62f
+        }
         val candidate = Color.HSVToColor(hsv)
-        paperAccent = if (ColorUtils.calculateContrast(candidate, StudyPalette.PAPER) >= 4.2) candidate else StudyPalette.color(Ink.ACCENT)
+        paperAccent = if (ColorUtils.calculateContrast(candidate, StudyPalette.PAPER) >= (if (StudyPalette.dark) 4.5 else 4.2)) candidate else StudyPalette.color(Ink.ACCENT)
         return paperAccent
     }
 
@@ -318,6 +360,7 @@ class StudyBoardView(context: Context) : View(context) {
         val s = scale()
         if (s <= 0f || width == 0 || height == 0) return
         val accent = refreshPaperAccent()
+        drawBackdropGlow(canvas, accent)
 
         canvas.save()
         canvas.translate(tx, ty)
@@ -325,6 +368,7 @@ class StudyBoardView(context: Context) : View(context) {
 
         val viewTop = (-ty / s).coerceAtLeast(0f)
         val viewBottom = ((height - ty) / s).coerceAtLeast(viewTop)
+        canvas.drawRect(0f, viewTop, BOARD_WIDTH, viewBottom, gridPaintReady())
 
         selectionHighlightRect?.let { selRect ->
             selectionPaint.color = ColorUtils.setAlphaComponent(accent, 42)

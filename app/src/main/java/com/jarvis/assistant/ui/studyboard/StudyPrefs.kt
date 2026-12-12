@@ -17,6 +17,11 @@ class StudyPrefs(context: Context) {
     var depth: StudyProfile.Depth
         get() = runCatching { StudyProfile.Depth.valueOf(p.getString("depth", "AUTO") ?: "AUTO") }.getOrDefault(StudyProfile.Depth.AUTO)
         set(v) { p.edit().putString("depth", v.name).apply() }
+    /** "auto" follows the app theme; "dark" is a dark board with light ink; "light" is the classic white board. */
+    var boardTheme: String
+        get() = p.getString("board_theme", "auto") ?: "auto"
+        set(v) { p.edit().putString("board_theme", v).apply() }
+
     /** When on, questions about recent or changing things (latest versions, news, prices) are researched on the web before teaching. */
     var webResearch: Boolean
         get() = p.getBoolean("web_research", true)

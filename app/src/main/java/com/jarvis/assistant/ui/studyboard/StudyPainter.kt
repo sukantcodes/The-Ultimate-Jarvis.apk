@@ -38,52 +38,77 @@ import java.util.WeakHashMap
  * The primary board accent harmonizes with the user's active JARVIS theme while maintaining >= 4.5:1 legibility on paper.
  */
 object StudyPalette {
-    val PAPER: Int = Color.rgb(255, 255, 255)
-    val PAPER_GRID: Int = Color.rgb(212, 218, 228)
+    /** True when the board is drawn as a dark board with light ink. Set once per screen by [setDark]. */
+    @Volatile var dark: Boolean = false
+        private set
 
-    private val inkColor = ColorUtils.HSLToColor(floatArrayOf(222f, 0.24f, 0.14f))
-    private val defaultAccent = ColorUtils.HSLToColor(floatArrayOf(214f, 0.88f, 0.40f))
-    private val noteColor = ColorUtils.HSLToColor(floatArrayOf(218f, 0.16f, 0.41f))
-    private val resultColor = ColorUtils.HSLToColor(floatArrayOf(156f, 0.85f, 0.29f))
-    private val warnColor = ColorUtils.HSLToColor(floatArrayOf(358f, 0.72f, 0.44f))
-    private val faintColor = ColorUtils.HSLToColor(floatArrayOf(218f, 0.20f, 0.72f))
-    private val goldColor = ColorUtils.HSLToColor(floatArrayOf(37f, 0.90f, 0.39f))
-    private val violetColor = ColorUtils.HSLToColor(floatArrayOf(266f, 0.68f, 0.44f))
-    private val tealColor = ColorUtils.HSLToColor(floatArrayOf(188f, 0.84f, 0.32f))
-    private val roseColor = ColorUtils.HSLToColor(floatArrayOf(336f, 0.74f, 0.45f))
-    private val orangeColor = ColorUtils.HSLToColor(floatArrayOf(24f, 0.88f, 0.42f))
-    private val brownColor = ColorUtils.HSLToColor(floatArrayOf(26f, 0.48f, 0.34f))
+    fun setDark(value: Boolean) {
+        if (dark != value) { dark = value; cachedRawAccent = 0 }
+    }
+
+    private fun hsl(h: Float, s: Float, l: Float): Int = ColorUtils.HSLToColor(floatArrayOf(h, s, l))
+
+    private val LIGHT_PAPER: Int = Color.rgb(255, 255, 255)
+    private val LIGHT_GRID: Int = Color.rgb(212, 218, 228)
+    private val DARK_PAPER: Int = ColorUtils.HSLToColor(floatArrayOf(226f, 0.20f, 0.075f))
+    private val DARK_GRID: Int = ColorUtils.HSLToColor(floatArrayOf(224f, 0.16f, 0.20f))
+
+    val PAPER: Int get() = if (dark) DARK_PAPER else LIGHT_PAPER
+    val PAPER_GRID: Int get() = if (dark) DARK_GRID else LIGHT_GRID
+
+    /** One complete set of board inks. Light ink on dark paper keeps the same >= 4.5:1 legibility as dark ink on white. */
+    private class Swatches(
+        val ink: Int, val accent: Int, val note: Int, val result: Int, val warn: Int, val faint: Int,
+        val gold: Int, val violet: Int, val teal: Int, val rose: Int, val orange: Int, val brown: Int
+    )
+
+    private val day = Swatches(
+        hsl(222f, 0.24f, 0.14f), hsl(214f, 0.88f, 0.40f), hsl(218f, 0.16f, 0.41f), hsl(156f, 0.85f, 0.29f),
+        hsl(358f, 0.72f, 0.44f), hsl(218f, 0.20f, 0.72f), hsl(37f, 0.90f, 0.39f), hsl(266f, 0.68f, 0.44f),
+        hsl(188f, 0.84f, 0.32f), hsl(336f, 0.74f, 0.45f), hsl(24f, 0.88f, 0.42f), hsl(26f, 0.48f, 0.34f)
+    )
+    private val night = Swatches(
+        hsl(220f, 0.22f, 0.95f), hsl(212f, 0.95f, 0.68f), hsl(218f, 0.14f, 0.76f), hsl(150f, 0.70f, 0.60f),
+        hsl(358f, 0.88f, 0.70f), hsl(218f, 0.10f, 0.40f), hsl(42f, 0.95f, 0.62f), hsl(268f, 0.85f, 0.78f),
+        hsl(184f, 0.72f, 0.58f), hsl(340f, 0.88f, 0.74f), hsl(24f, 0.95f, 0.64f), hsl(28f, 0.55f, 0.62f)
+    )
+    private val sw: Swatches get() = if (dark) night else day
 
     @Volatile private var cachedRawAccent = 0
-    @Volatile private var cachedResolvedAccent = defaultAccent
+    @Volatile private var cachedResolvedAccent = day.accent
 
     private fun resolvedAccent(): Int {
-        val raw = runCatching { ThemeManager.getThemeAccentColor() }.getOrDefault(defaultAccent)
+        val raw = runCatching { ThemeManager.getThemeAccentColor() }.getOrDefault(sw.accent)
         if (raw == cachedRawAccent) return cachedResolvedAccent
         val hsv = FloatArray(3)
         Color.colorToHSV(raw, hsv)
-        if (hsv[1] > 0.12f) hsv[1] = hsv[1].coerceAtLeast(0.70f)
-        if (hsv[2] > 0.58f) hsv[2] = 0.58f
+        if (dark) {
+            if (hsv[1] > 0.12f) hsv[1] = hsv[1].coerceIn(0.45f, 0.85f)
+            hsv[2] = hsv[2].coerceAtLeast(0.88f)
+        } else {
+            if (hsv[1] > 0.12f) hsv[1] = hsv[1].coerceAtLeast(0.70f)
+            if (hsv[2] > 0.58f) hsv[2] = 0.58f
+        }
         val candidate = Color.HSVToColor(hsv)
-        val safe = if (ColorUtils.calculateContrast(candidate, PAPER) >= 4.2) candidate else defaultAccent
+        val safe = if (ColorUtils.calculateContrast(candidate, PAPER) >= (if (dark) 4.5 else 4.2)) candidate else sw.accent
         cachedRawAccent = raw
         cachedResolvedAccent = safe
         return safe
     }
 
     fun color(ink: Ink): Int = when (ink) {
-        Ink.INK -> inkColor
+        Ink.INK -> sw.ink
         Ink.ACCENT -> resolvedAccent()
-        Ink.NOTE -> noteColor
-        Ink.RESULT -> resultColor
-        Ink.WARN -> warnColor
-        Ink.FAINT -> faintColor
-        Ink.GOLD -> goldColor
-        Ink.VIOLET -> violetColor
-        Ink.TEAL -> tealColor
-        Ink.ROSE -> roseColor
-        Ink.ORANGE -> orangeColor
-        Ink.BROWN -> brownColor
+        Ink.NOTE -> sw.note
+        Ink.RESULT -> sw.result
+        Ink.WARN -> sw.warn
+        Ink.FAINT -> sw.faint
+        Ink.GOLD -> sw.gold
+        Ink.VIOLET -> sw.violet
+        Ink.TEAL -> sw.teal
+        Ink.ROSE -> sw.rose
+        Ink.ORANGE -> sw.orange
+        Ink.BROWN -> sw.brown
         Ink.PAPER -> PAPER
         Ink.CODE_BG -> 0xFF1E1E1E.toInt()
         Ink.CODE_BAR -> 0xFF252526.toInt()
