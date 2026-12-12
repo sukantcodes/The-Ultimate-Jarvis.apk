@@ -27,7 +27,6 @@ import com.jarvis.assistant.background.JarvisConversationService
 import com.jarvis.assistant.lifememory.LifeMemoryDatabase
 import com.jarvis.assistant.lifememory.LifeMemoryEntity
 import com.jarvis.assistant.persona.PersonaMode
-import com.jarvis.assistant.ui.kyraa.KyraaSwitchOverlay
 import com.jarvis.assistant.ui.kyraa.LifeMemoryActivity
 import com.jarvis.assistant.util.JarvisFonts
 import com.jarvis.assistant.util.JarvisOwnsTheme
@@ -87,7 +86,7 @@ class UltronModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         refresh()
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch { PersonaMode.switchEvents.collect { p -> KyraaSwitchOverlay.show(this@UltronModeActivity, p) } }
+                launch { PersonaMode.switchEvents.collect { p -> PersonaSwitchAnimator.show(this@UltronModeActivity, p) } }
                 launch { LifeMemoryDatabase.get(this@UltronModeActivity).dao().memoriesFlow().collect { updateMemoryCard(it) } }
             }
         }

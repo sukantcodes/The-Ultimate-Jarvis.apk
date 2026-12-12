@@ -659,7 +659,7 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
         lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
                 com.jarvis.assistant.persona.PersonaMode.switchEvents.collect { target ->
-                    com.jarvis.assistant.ui.kyraa.KyraaSwitchOverlay.show(this@MainActivity, target)
+                    com.jarvis.assistant.ui.ultron.PersonaSwitchAnimator.show(this@MainActivity, target)
                 }
             }
         }

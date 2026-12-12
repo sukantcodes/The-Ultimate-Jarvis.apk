@@ -990,6 +990,8 @@ class JarvisConversationService : Service() {
     /**
      * Moves the live call to [target]. The voice session is restarted with the other personality, voice and prompt,
      * and the new voice speaks first. With [waitForSpeech] the current sentence (a goodbye) finishes before the switch.
+     * Summoning Ultron from Jarvis triggers the clash first: Jarvis warns that he is dangerous and refuses,
+     * Ultron mocks him back, they fight, and only then does the human's order win and the takeover happen.
      */
     private fun switchPersona(target: com.jarvis.assistant.persona.PersonaMode.Persona, waitForSpeech: Boolean) {
         if (personaSwitchInFlight) return
@@ -997,7 +999,26 @@ class JarvisConversationService : Service() {
         personaSwitchInFlight = true
         serviceScope.launch(Dispatchers.Main) {
             try {
-                if (waitForSpeech) {
+                val summoningUltronFromJarvis = target == com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON &&
+                    persona == com.jarvis.assistant.persona.PersonaMode.Persona.JARVIS
+                if (summoningUltronFromJarvis) {
+                    // Stop whatever Jarvis was saying, then play the fight on the phone voice.
+                    audioPlayer?.flush()
+                    try { tts?.stop() } catch (_: Exception) {}
+                    val clashVoice = com.jarvis.assistant.voice.VoiceGenderStore(applicationContext)
+                    val clashLines = com.jarvis.assistant.persona.UltronPrompt.jarvisClashLines
+                    clashLines.forEachIndexed { index, line ->
+                        try {
+                            // Jarvis warns at his normal pitch; Ultron's clash lines drop deep.
+                            val isUltronLine = index == 1 || index == clashLines.lastIndex
+                            tts?.setPitch(if (isUltronLine) 0.60f else 0.88f)
+                            tts?.speak(line, android.speech.tts.TextToSpeech.QUEUE_ADD, null, "ultron_clash")
+                        } catch (_: Exception) {}
+                        kotlinx.coroutines.delay(150)
+                    }
+                    try { tts?.setPitch(clashVoice.pitch()) } catch (_: Exception) {}
+                    awaitSpeechFinished()
+                } else if (waitForSpeech) {
                     awaitSpeechFinished()
                 } else {
                     audioPlayer?.flush()
