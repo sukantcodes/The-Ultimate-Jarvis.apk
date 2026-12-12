@@ -16,7 +16,7 @@ object PlayText {
     val chipWinning = l("Who's winning?", "कौन जीत रहा है?", "Kaun jeet raha?")
     val chipRules = l("Rules", "नियम", "Rules")
     val chipJoke = l("Joke", "चुटकुला", "Joke")
-    val voiceNone = l("🔇 No voice set up: add a Gemini API key (or an ElevenLabs voice) in JARVIS settings so I can talk.", "🔇 आवाज़ सेट नहीं है: JARVIS सेटिंग्स में Gemini API key (या ElevenLabs आवाज़) डालिए ताकि मैं बोल सकूँ।", "🔇 Voice set nahi hai: JARVIS settings mein Gemini API key (ya ElevenLabs voice) daal, tabhi main bol paunga.")
+    val voiceNone = l("🔇 JARVIS voice is unavailable: check internet and the Gemini key in JARVIS settings.", "🔇 JARVIS की आवाज़ उपलब्ध नहीं: इंटरनेट और JARVIS सेटिंग्स में Gemini key जाँचिए।", "🔇 JARVIS ki voice available nahi: internet aur JARVIS settings mein Gemini key check kar.")
     val voiceFailed = l("🔇 My voice service did not play. Check internet and that the voice key is valid.", "🔇 मेरी आवाज़ सेवा नहीं चली। इंटरनेट और voice key जाँचिए।", "🔇 Meri voice service nahi chali. Internet aur voice key check kar.")
     val title = l("MindFresh", "माइंडफ्रेश", "MindFresh")
     val subtitle = l("Nine real games. JARVIS plays offline.", "नौ असली खेल। JARVIS ऑफ़लाइन खेलता है।", "Nau asli games. JARVIS offline khelta hai.")
