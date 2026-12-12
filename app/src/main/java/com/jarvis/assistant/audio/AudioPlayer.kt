@@ -64,6 +64,23 @@ class AudioPlayer(
     /** Bumped by every flush so audio picked up before an interruption is never played after it. */
     private val flushGeneration = java.util.concurrent.atomic.AtomicInteger(0)
 
+    /** Wall-clock time (nanoTime) at which everything handed to the speaker so far will have finished sounding. */
+    @Volatile private var playEndNanos = 0L
+
+    /** Milliseconds of already-queued or already-written speech still to be heard; 0 when the speaker is silent. */
+    fun remainingMs(): Long {
+        val tail = (playEndNanos - System.nanoTime()) / 1_000_000L
+        val queuedBytes = audioQueue.sumOf { it.size }
+        val queuedMs = queuedBytes * 1000L / (SAMPLE_RATE * 2)
+        return maxOf(0L, tail) + queuedMs
+    }
+
+    private fun noteWritten(bytes: Int) {
+        val now = System.nanoTime()
+        val durationNanos = bytes.toLong() * 1_000_000_000L / (SAMPLE_RATE * 2)
+        playEndNanos = maxOf(playEndNanos, now) + durationNanos
+    }
+
     fun notifyTurnComplete() {
         isTurnComplete.set(true)
     }
@@ -172,6 +189,7 @@ class AudioPlayer(
     fun flush() {
         flushGeneration.incrementAndGet()
         audioQueue.clear()
+        playEndNanos = 0L
         isTurnComplete.set(true)
         synchronized(trackLock) {
             try {
@@ -230,6 +248,7 @@ class AudioPlayer(
                     try { t.play() } catch (_: Exception) {}
                 }
                 val written = t.write(chunk, 0, chunk.size)
+                if (written > 0) noteWritten(written)
                 if (written < 0) {
                     Log.w(TAG, "AudioTrack write failed ($written). Reinitializing AudioTrack...")
                     try { t.release() } catch (_: Exception) {}

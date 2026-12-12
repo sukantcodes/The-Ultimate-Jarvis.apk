@@ -320,7 +320,7 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
                         liveSend(GameLivePrompt.yourTurn(GameTutor(language).facts(s), suggestedLabel(s), "It is your move."))
                     }
                     val startCount = s.moveCount
-                    val deadline = System.currentTimeMillis() + 28_000L
+                    val deadline = System.currentTimeMillis() + 60_000L
                     while (isActive && session === s && s.moveCount == startCount && s.isJarvisTurn() && liveReady() && System.currentTimeMillis() < deadline) delay(200)
                     if (session !== s) break
                     if (s.moveCount != startCount) continue
