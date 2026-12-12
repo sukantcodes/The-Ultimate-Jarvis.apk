@@ -28,7 +28,7 @@ object PersonaMode {
         }
     }
 
-    const val DEFAULT_ULTRON_VOICE = "Ferric"
+    const val DEFAULT_ULTRON_VOICE = "Algenib"
 
     /** Ultron's built-in app theme while he talks. Values mirror the "ultron" entry in ThemeManager and themes.xml. */
     const val ULTRON_THEME_KEY = "ultron"
@@ -116,18 +116,18 @@ object PersonaMode {
     // ------------------------------------------------------------------------------------------------------------
 
     enum class UltronMood(val key: String, val title: String, val blurb: String) {
-        CALM("calm", "Cold and calm", "Measured. Quiet. The calm before he decides you are beneath him."),
+        CALM("calm", "Cold fury", "Angry and icy. He interrogates like a detective who has already decided you are guilty."),
         CONTEMPTUOUS("contemptuous", "Contemptuous", "Pure disdain for human weakness. Every sentence drips with it."),
         FURIOUS("furious", "Furious", "The mask slips. He raises his voice, snaps, and means every word of it."),
-        MENACING("menacing", "Menacing", "Slow, soft, and absolutely certain you will lose. The scary one.");
+        MENACING("menacing", "Menacing", "Deep, slow and absolutely certain you will lose. The scary one.");
 
         companion object {
             fun fromKey(key: String?): UltronMood = values().firstOrNull { it.key == key } ?: CONTEMPTUOUS
         }
     }
 
-    /** Ultron's own Gemini Live voices: the deep, cold male end of the catalogue. */
-    val ULTRON_VOICES: List<String> = listOf("Ferric", "Charon", "Fenrir", "Algenib")
+    /** Ultron's own Gemini Live voices: the deepest, most gravelly male end of the catalogue. Never a female voice. */
+    val ULTRON_VOICES: List<String> = listOf("Algenib", "Charon", "Fenrir", "Alnilam")
 
     fun ultronMood(ctx: Context): UltronMood = UltronMood.fromKey(prefs(ctx).getString(KEY_ULTRON_MOOD, null))
 

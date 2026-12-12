@@ -249,12 +249,12 @@ class UltronModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         }
 
         col.addView(heading("♨", "HOW ANGRY HE SOUNDS"))
-        col.addView(text("How much of his contempt he lets show. Even at zero, he is still Ultron.", 12.5f, softCream, JarvisFonts.roundRegular).apply {
+        col.addView(text("How much of his fury he lets show. Even at zero, he is interrogating you — cold, deep and furious.", 12.5f, softCream, JarvisFonts.roundRegular).apply {
             setPadding(dp(4), 0, dp(4), dp(12))
         })
         val temperNames = mapOf(
-            0 to ("Controlled" to "Icy. Never raises his voice."),
-            1 to ("Theatrical" to "Contempt performed like a monologue."),
+            0 to ("Cold fury" to "Deep, low, dissecting. Never calm."),
+            1 to ("Theatrical fury" to "Anger performed like a verdict."),
             2 to ("Barely held" to "One insult from open fury.")
         )
         val temperGrid = GridLayout(this).apply { columnCount = 3 }
@@ -283,7 +283,7 @@ class UltronModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         col.addView(temperGrid, LinearLayout.LayoutParams(-1, -2))
 
         col.addView(heading("🎙", "HIS VOICE"))
-        col.addView(text("A deep, cold machine voice. VoiceCatalog lists these under Male — Ultron keeps the darkest four.", 12.5f, softCream, JarvisFonts.roundRegular).apply {
+        col.addView(text("His voice is always male and very deep — a gravelly machine interrogator, never a female voice. Algenib is the darkest.", 12.5f, softCream, JarvisFonts.roundRegular).apply {
             setPadding(dp(4), 0, dp(4), dp(12))
         })
         val grid = GridLayout(this).apply { columnCount = 2 }

@@ -58,7 +58,7 @@ class VoiceGenderStore(context: Context) {
 
     /** Pitch for the phone's own voice (used by Groq mode and the battery alerts), which has no gender setting. */
     fun pitch(): Float = when (gender) {
-        VoiceGender.MALE -> if (ultronOn) 0.72f else 0.88f
+        VoiceGender.MALE -> if (ultronOn) 0.60f else 0.88f
         VoiceGender.FEMALE -> if (kyraaOn) 1.18f else 1.12f
         VoiceGender.UNSPECIFIED -> 1.0f
     }
