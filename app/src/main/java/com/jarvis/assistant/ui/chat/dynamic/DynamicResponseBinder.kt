@@ -52,7 +52,9 @@ import java.util.concurrent.Executors
  * back to selectable markdown text. Interactive state is keyed by response+block id and survives rebind.
  */
 object DynamicResponseBinder {
-    private val imgLoader = Executors.newFixedThreadPool(2) { r -> Thread(r, "dyn-img").apply { it.isDaemon = true } }
+    private val imgLoader = Executors.newFixedThreadPool(2) { r ->
+        Thread(r, "dyn-img").apply { isDaemon = true }
+    }
     private val md = object {
         fun render(src: String, ctx: Context, pal: AnswerPalette.Palette): CharSequence =
             try { MarkdownRenderer.render(src, ctx.resources.displayMetrics.density, pal) } catch (_: Throwable) { src }
@@ -556,11 +558,18 @@ object DynamicResponseBinder {
                 if (f != null && f.isFile) {
                     val mv = android.media.MediaPlayer()
                     var playing = false
-                    val btn = actionBtn(ctx, c, "▶ Play") {
+                    var prepared = false
+                    lateinit var btn: Button
+                    btn = actionBtn(ctx, c, "▶ Play") {
                         try {
                             if (playing) { mv.pause(); btn.text = "▶ Play"; playing = false }
                             else {
-                                if (!mv.isPrepared) { mv.setDataSource(f.absolutePath); mv.setOnCompletionListener { btn.text = "▶ Play"; playing = false }; mv.prepare() }
+                                if (!prepared) {
+                                    mv.setDataSource(f.absolutePath)
+                                    mv.setOnCompletionListener { btn.text = "▶ Play"; playing = false; prepared = false }
+                                    mv.prepare()
+                                    prepared = true
+                                }
                                 mv.start(); btn.text = "⏸ Pause"; playing = true
                             }
                         } catch (_: Throwable) { toast(ctx, "Couldn't play audio") }
@@ -832,7 +841,10 @@ object DynamicResponseBinder {
         val series = d.arrObjs("series")
         fun points(obj: JsonObject): List<Pair<String, Double>> {
             val arr = obj.getAsJsonArray("data")?.let { a ->
-                a.filter { it.isJsonObject }.map { o -> Triple(o.text("label","name","x") ?: "", o.num("value") ?: o.num("y") ?: 0.0, o.text("unit") ?: "") }
+                a.filter { el -> el.isJsonObject }.map { el ->
+                    val o = el.asJsonObject
+                    Triple(o.text("label", "name", "x") ?: "", o.num("value") ?: o.num("y") ?: 0.0, o.text("unit") ?: "")
+                }
             }.orEmpty()
             if (arr.isNotEmpty()) return arr.map { it.first to it.second }
             val pts = obj.arrObjs("points")
