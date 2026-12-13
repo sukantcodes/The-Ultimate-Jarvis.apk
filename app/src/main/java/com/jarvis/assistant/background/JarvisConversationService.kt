@@ -1629,7 +1629,7 @@ class JarvisConversationService : Service() {
                                 val isLive = liveWebSocket?.isSessionReady() == true
                                 if (!preferences.isSilentExecutionMode && !isLive) {
                                     Log.i("JarvisService", "Live session is down: speaking the confirmation in the cloud voice: '$summaryToSpeak'")
-                                    speakAnnouncement(summaryToSpeak)
+                                    speakAnnouncement(summaryToSpeak.orEmpty())
                                 }
                             }
 
