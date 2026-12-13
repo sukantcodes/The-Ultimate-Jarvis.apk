@@ -572,7 +572,16 @@ class ProviderChatEngine(
                             _activity.tryEmit("Preserved objective & summarized ${fitResult.summarizedTurnsCount} older turns to protect prompt instructions.")
                         }
                         inputEstimate = fitResult.estimatedInputTokens
-                        fitResult.messages
+                        // Per-turn structured-format reinforcement on the LAST user message only, so the
+                        // stored/displayed prompt stays clean while the model is told exactly which
+                        // jarvis-ui components this question needs. Skipped for tool-building turns in
+                        // Develop (files are the deliverable there); Ask/Code/Debug always get it.
+                        val turnNote = if (mode == ChatWorkMode.DEVELOP) "" else dynamicTurnDirective(mode, text)
+                        if (turnNote.isBlank()) fitResult.messages else fitResult.messages.mapIndexed { idx, m ->
+                            if (idx == fitResult.messages.lastIndex && m.role == ChatRole.USER)
+                                ChatMessage(m.role, m.text + turnNote, m.attachments)
+                            else m
+                        }
                     }
                 }
                 val workdir = workdirProvider?.invoke()

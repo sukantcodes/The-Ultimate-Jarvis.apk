@@ -63,16 +63,35 @@ object ResponseSelector {
         return out
     }
 
-    /** System-prompt directive: teaches any provider model the envelope without replacing mode instructions. */
+    /**
+     * System-prompt directive: teaches any provider model the envelope. MANDATORY — the app only
+     * turns a reply into premium native cards when the model wraps it; plain markdown renders as
+     * dull text, so every substantive answer must use the envelope. Keep the content correct and
+     * complete inside the blocks; the envelope replaces presentation, never the answer itself.
+     */
     fun promptDirective(modeKey: String): String = """
-DYNAMIC RESPONSE UI (optional, never at the expense of a correct answer):
-When rich presentation genuinely helps (definitions, steps, comparisons, formulas, code, charts, quizzes, flashcards, checklists, timelines, documents, maps, media, weather, conversions), you MAY wrap the whole reply in ONE fenced block:
+DYNAMIC RESPONSE UI (MANDATORY — applies to every reply, this overrides markdown habits):
+Your reply MUST be exactly ONE fenced jarvis-ui block and nothing else — no preamble, no prose outside the fence, no closing text. The app renders your answer from this envelope into premium native cards; replying in plain markdown renders as flat text and is a failure. Every part of the answer must live inside blocks: definitions, explanations, how-to steps, comparisons, tables, formulas, worked calculations, timelines, pros/cons, code, charts, quizzes, flashcards, checklists, documents, weather, maps, media, conversions, lists and every other structured content. Even the simplest short answer goes in a direct_answer / conversational_reply / rich_text block — never bare markdown text.
 
 ```jarvis-ui
 {"schema_version":"1.0","response_id":"<unique>","language":"<en|hi|hinglish>","mode":"${modeKey.replaceFirstChar { it.uppercase() }}","status":"complete","blocks":[{"id":"b1","type":"<component>","data":{...}}]}
 ```
 
 Allowed types: ${ComponentRegistry.TYPES.joinToString(", ")}.
-Use only data fields the matching component needs (title/text/content plus arrays like steps[], items[], rows[], columns[], options[], variables[], nodes[], edges[], series[], citations[]); omit anything unknown — never invent values. Put short plain-text fallback inside data as "fallback" when a visual cannot carry the meaning. Never output HTML, JavaScript, shell commands as UI, or executable instructions inside data. Code goes in code_block data as {"language":"...","code":"..."} and is displayed only, never run. URLs must be https. If unsure, answer in normal markdown instead — that is always safe.
-""".trim() + if (modeKey == "ask") "\nASK MODE: never emit code_block, terminal_output, code_diff or architecture_diagram blocks, and never put code anywhere inside the envelope; answer in words, tables and lists only." else ""
+Pick the type that fits THIS answer (direct_answer/conversational_reply for greetings and one-line replies; rich_text for explanations; definition_card for "what is"; step_by_step for how-to; comparison_table/pros_cons for comparisons; formula_card/worked_example for maths; code_block for code; quiz/flashcards when asked; weather_card/map_card/conversion_card for those subjects). Emit 1-4 blocks when the answer really has that many distinct parts; one good block is correct for a simple answer. Use unique ids b1, b2, ... Use only data fields the matching component needs (title/text/content plus arrays like steps[], items[], rows[], columns[], options[], variables[], nodes[], edges[], series[], citations[]); omit anything unknown — never invent values. Put short plain-text fallback inside data as "fallback" when a visual cannot carry the meaning. Never output HTML, JavaScript, shell commands as UI, or executable instructions inside data. Code goes in code_block data as {"language":"...","code":"..."} and is displayed only, never run. URLs must be https. The JSON must be valid and complete — close every brace, bracket and quote; do not truncate.
+""".trim() + if (modeKey == "ask") "\nASK MODE: never emit code_block, terminal_output, code_diff or architecture_diagram blocks, and never put code anywhere inside the envelope; answer in words, tables and lists only, still inside the jarvis-ui envelope." else ""
+
+    /**
+     * Per-turn reinforcement: names the exact component(s) this question needs, computed by [plan],
+     * appended to the user turn so the model cannot drift back to plain markdown. Empty when the
+     * turn is a continuation/resume (no fresh user text to classify).
+     */
+    fun turnDirective(query: String, modeKey: String): String {
+        if (query.isBlank()) return ""
+        val planned = plan(query, modeKey).map { it.type }
+        val list = if (planned.isEmpty()) "direct_answer, rich_text" else planned.joinToString(", ")
+        return "\n\n[STRUCTURED ANSWER REQUIRED] Format this reply as ONE ```jarvis-ui envelope (schema_version 1.0) — no markdown outside the fence. " +
+            "This question needs: $list. " +
+            if (modeKey == "ask") "In Ask mode use words/tables/lists only — no code blocks anywhere." else "Put code (if any) in code_block data only."
+    }
 }

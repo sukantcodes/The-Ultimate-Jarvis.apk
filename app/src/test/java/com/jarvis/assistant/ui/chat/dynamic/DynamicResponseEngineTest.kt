@@ -113,4 +113,24 @@ class DynamicResponseEngineTest {
         assertTrue(ResponseSelector.promptDirective("ask").contains("never emit code_block"))
         assertTrue(!ResponseSelector.promptDirective("code").contains("never emit code_block"))
     }
+
+    @Test fun directiveIsMandatoryNotOptional() {
+        val d = ResponseSelector.promptDirective("ask")
+        assertTrue(d.contains("MANDATORY"))
+        assertTrue(d.contains("MUST be exactly ONE fenced jarvis-ui block"))
+        assertTrue(!d.contains("optional"))
+        assertTrue(!d.contains("If unsure, answer in normal markdown"))
+        // Even a one-line reply must be structured.
+        assertTrue(d.contains("direct_answer"))
+    }
+
+    @Test fun turnDirectiveNamesPlannedComponents() {
+        assertTrue(ResponseSelector.turnDirective("What is entropy?", "ask").contains("definition_card"))
+        assertTrue(ResponseSelector.turnDirective("Compare Java and Python", "code").contains("comparison_table"))
+        assertTrue(ResponseSelector.turnDirective("Write a C program", "code").contains("code_block"))
+        // Ask turns never plan code components.
+        assertTrue(!ResponseSelector.turnDirective("Write a C program", "ask").contains("code_block"))
+        assertTrue(ResponseSelector.turnDirective("", "ask").isEmpty())
+        assertTrue(ResponseSelector.turnDirective("Summarise photosynthesis in detail please", "develop").contains("jarvis-ui"))
+    }
 }

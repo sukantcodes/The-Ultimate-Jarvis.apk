@@ -314,7 +314,8 @@ class JarvisChatAdapter(
                 .getOrDefault(res.displayMetrics.widthPixels)
             val effectiveW = minOf(res.displayMetrics.widthPixels, maxColPx)
             val userSidePx = (ChatOutputWindowSizer.userOppositeMarginDp(screenWidthDp) * d).toInt()
-            val assistantSidePx = (ChatOutputWindowSizer.assistantOppositeMarginDp(screenWidthDp) * d).toInt()
+            // Answers are borderless/full-width: no opposite margin, no pane padding.
+            // Only the user prompt keeps its boxed inset (layoutUserContainer marginStart).
             val userMaxPx = (effectiveW * metrics.userBubbleMaxWidthFraction).toInt().coerceAtLeast(180)
             binding.tvUserMessage.maxWidth = userMaxPx
             binding.tvUserAttachment.maxWidth = userMaxPx
@@ -324,25 +325,17 @@ class JarvisChatAdapter(
                     binding.layoutUserContainer.layoutParams = lp
                 }
             }
-            (binding.layoutAssistantGlass.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
-                if (lp.marginEnd != assistantSidePx) {
-                    lp.marginEnd = assistantSidePx
-                    binding.layoutAssistantGlass.layoutParams = lp
-                }
-            }
-            binding.layoutAssistantGlass.applyResponsivePadding()
+            binding.layoutAssistantGlass.setPadding(0, 0, 0, 0)
             binding.inlineActivity.applyWindowSizing(isImeOpen())
         }
 
         private val markdown = IncrementalMarkdown()
         private var boundTurn: ChatTurn? = null
         private var streamingNow = false
-        private var writingGlint: LiquidPane.GlintHandle? = null
         private val pendingActionReveals = ArrayList<Runnable>()
 
         private fun stopWritingGlint() {
-            writingGlint?.stop()
-            writingGlint = null
+            // Borderless answers have no pane glint to stop.
         }
 
         private fun cancelPendingActionReveals() {
@@ -442,7 +435,8 @@ class JarvisChatAdapter(
 
         fun applyMessageTheme() {
             val ctx = binding.root.context
-            binding.layoutAssistantGlass.refreshTheme()
+            binding.layoutAssistantGlass.background = null
+            binding.layoutAssistantGlass.setPadding(0, 0, 0, 0)
             binding.orbAssistant.refreshTheme()
             binding.thinkingIndicator.refreshColors()
             LiquidPane.ensure(binding.tvUserMessage, LiquidPane.Kind.USER, 20f)
@@ -485,11 +479,7 @@ class JarvisChatAdapter(
             renderAssistantContent(turn, isStreaming = false)
             settleActions(turn)
             syncGlass()
-            if (wasStreaming && GlassMotion.animationsOn(binding.root) &&
-                binding.layoutAssistantGlass.visibility == View.VISIBLE &&
-                binding.layoutAssistantGlass.isAttachedToWindow) {
-                LiquidPane.glint(binding.layoutAssistantGlass)
-            }
+            // Answers are borderless now — no pane glint; the finish cue is the content settle itself.
         }
 
         fun bindResponseUpdate(turn: ChatTurn) {
@@ -512,7 +502,6 @@ class JarvisChatAdapter(
             syncGlass()
             if (binding.layoutAssistantContainer.visibility == View.VISIBLE && GlassMotion.animationsOn(binding.root)) {
                 if (firstText) LiquidMotion.focusIn(binding.layoutAssistantContainer)
-                if (writingGlint == null) writingGlint = try { LiquidPane.glintLoop(binding.layoutAssistantGlass) } catch (_: Throwable) { null }
             }
         }
 

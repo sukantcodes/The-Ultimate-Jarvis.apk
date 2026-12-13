@@ -56,14 +56,12 @@ object ChatOutputWindowSizer {
         // Reclaim ~80dp immediately when keyboard hides the floating bottom dock.
         val outerPadBottom = if (imeVisible) 6 else 86
 
-        val panePadH = when {
-            w >= 840 -> 16
-            w >= 600 -> 14
-            w < 360 -> 10
-            else -> 12
-        }
-        val panePadTop = if (w >= 600) 10 else 8
-        val panePadBottom = if (w >= 600) 8 else 6
+        // Answers are borderless and full-width: the pane contributes no fixed inset.
+        // Cards paint their own surfaces/padding; remaining breathing room comes only
+        // from the RecyclerView outer padding and the card's internal padding.
+        val panePadH = 0
+        val panePadTop = 0
+        val panePadBottom = 0
 
         val userMaxFraction = when {
             w >= 840 -> 0.66f
@@ -171,15 +169,12 @@ object ChatOutputWindowSizer {
     }
 
     /**
-     * Clear horizontal breathing space on the opposite side of assistant output cards so JARVIS
-     * replies stay cleanly anchored on the left side opposite user bubbles.
+     * Answers use the ENTIRE blank chat width and create their own layout from their
+     * content — no reserved opposite-side margin. The user prompt keeps its boxed,
+     * right-anchored treatment via [userOppositeMarginDp]; assistant content must
+     * never be boxed into a pre-fixed pane.
      */
-    fun assistantOppositeMarginDp(screenWidthDp: Int): Int = when {
-        screenWidthDp >= 840 -> 96
-        screenWidthDp >= 600 -> 56
-        screenWidthDp < 360 -> 18
-        else -> 28
-    }
+    fun assistantOppositeMarginDp(screenWidthDp: Int): Int = 0
 
     /**
      * Computes compact line-number gutter width padding (dp) so 1-digit snippets don't waste horizontal space.

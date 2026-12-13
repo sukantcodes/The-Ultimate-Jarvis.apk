@@ -11,7 +11,10 @@ class ChatOutputWindowSizerTest {
     fun compactPhoneUsesTightOuterMarginsAndWiderUserBubbleAllowance() {
         val m = ChatOutputWindowSizer.compute(screenWidthDp = 320, screenHeightDp = 568, imeVisible = false)
         assertEquals(4, m.outerPadHDp)
-        assertEquals(10, m.assistantPanePadHDp)
+        // Answers are borderless/full-width: the pane contributes zero fixed padding.
+        assertEquals(0, m.assistantPanePadHDp)
+        assertEquals(0, m.assistantPanePadTopDp)
+        assertEquals(0, m.assistantPanePadBottomDp)
         assertTrue(m.userBubbleMaxWidthFraction >= 0.85f)
         assertTrue(m.compactWelcome)
     }
@@ -32,7 +35,8 @@ class ChatOutputWindowSizerTest {
     fun tabletUsesBalancedColumnPaddingAndReaderFriendlyUserWidth() {
         val m = ChatOutputWindowSizer.compute(screenWidthDp = 960, screenHeightDp = 1280, imeVisible = false)
         assertEquals(18, m.outerPadHDp)
-        assertEquals(16, m.assistantPanePadHDp)
+        // Borderless answers: zero pane padding at every width.
+        assertEquals(0, m.assistantPanePadHDp)
         assertTrue(m.userBubbleMaxWidthFraction <= 0.70f)
         assertTrue(m.stepsMaxHeightDp >= 400)
     }
@@ -63,13 +67,13 @@ class ChatOutputWindowSizerTest {
     }
 
     @Test
-    fun userAndAssistantSidesMaintainClearOppositeMargins() {
+    fun userPromptStaysBoxedWhileAssistantAnswersUseFullWidth() {
         listOf(320, 393, 600, 960).forEach { w ->
             val u = ChatOutputWindowSizer.userOppositeMarginDp(w)
             val a = ChatOutputWindowSizer.assistantOppositeMarginDp(w)
             assertTrue("Expected clear left gap for user bubble at $w dp: $u", u >= 40)
-            assertTrue("Expected clear right gap for assistant panel at $w dp: $a", a >= 18)
-            assertTrue("User bubble should have deeper opposite inset than assistant card ($u > $a)", u > a)
+            assertEquals("Assistant answers must use the entire blank width at $w dp", 0, a)
+            assertTrue("User bubble keeps its boxed inset ($u > $a)", u > a)
         }
     }
 }

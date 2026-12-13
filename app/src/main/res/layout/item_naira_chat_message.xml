@@ -5,8 +5,8 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:paddingTop="8dp"
-    android:paddingBottom="10dp">
+    android:paddingTop="10dp"
+    android:paddingBottom="14dp">
 
     <!-- Your message: clean right-side liquid-glass bubble with generous left breathing space -->
     <LinearLayout
@@ -91,13 +91,16 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- JARVIS reply: clean left-side glass card with opposite-side breathing space -->
-    <com.jarvis.assistant.ui.chat.liquid.LiquidPaneLayout
+    <!-- JARVIS reply: full-width, borderless — the answer creates its own layout from
+         its content instead of sitting inside a pre-fixed pane. Only a slim author
+         header stays above it; there is no reserved opposite margin and no pane
+         padding. Card blocks paint their own surfaces. -->
+    <LinearLayout
         android:id="@+id/layoutAssistantGlass"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:layout_marginEnd="28dp"
+        android:orientation="vertical"
         android:visibility="gone">
 
         <!-- Header row: Orb + Name on left | subtle Turn Timestamp in top-right corner -->
@@ -105,7 +108,7 @@
             android:id="@+id/layoutAssistantHeader"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="3dp"
+            android:layout_marginBottom="8dp"
             android:orientation="horizontal"
             android:gravity="center_vertical">
 
@@ -227,7 +230,7 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
-                android:layout_marginTop="2dp">
+                android:layout_marginTop="10dp">
 
                 <ImageView
                     android:id="@+id/btnAssistantCopy"
@@ -270,6 +273,6 @@
             </LinearLayout>
         </LinearLayout>
 
-    </com.jarvis.assistant.ui.chat.liquid.LiquidPaneLayout>
+    </LinearLayout>
 
 </LinearLayout>

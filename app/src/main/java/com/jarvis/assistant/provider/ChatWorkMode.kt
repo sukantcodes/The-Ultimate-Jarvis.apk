@@ -95,6 +95,10 @@ enum class ChatWorkMode(
 fun dynamicUiDirective(mode: ChatWorkMode): String =
     com.jarvis.assistant.ui.chat.dynamic.ResponseSelector.promptDirective(mode.key)
 
+/** Per-turn reinforcement naming the exact components this question needs; appended to the user turn itself. */
+fun dynamicTurnDirective(mode: ChatWorkMode, query: String): String =
+    com.jarvis.assistant.ui.chat.dynamic.ResponseSelector.turnDirective(query, mode.key)
+
 /**
  * Decides whether this message needs a live lookup in a mode that otherwise has no tools. Ordinary questions never match,
  * so Ask and Code stay as fast and simple as they were; only a request for fresh or remembered facts opens the lookup.

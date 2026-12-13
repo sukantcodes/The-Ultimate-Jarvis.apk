@@ -437,11 +437,15 @@ object LiquidPane {
 /**
  * A vertical LinearLayout that is a space-efficient Carbon liquid-glass panel:
  * every JARVIS answer lives inside it with responsive horizontal/vertical padding from [ChatOutputWindowSizer].
+ *
+ * NOTE: chat assistant answers no longer use this pane — they are borderless and
+ * full-width so each answer creates its own layout from its content (user prompts
+ * keep their boxed glass bubble). This layout is retained for compatibility and
+ * applies ZERO fixed padding: any content inside it sizes itself.
  */
 class LiquidPaneLayout @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : LinearLayout(context, attrs) {
     init {
         orientation = VERTICAL
-        background = LiquidPane.make(context, LiquidPane.Kind.ASSISTANT, 22f)
         applyResponsivePadding()
     }
 
@@ -457,7 +461,6 @@ class LiquidPaneLayout @JvmOverloads constructor(context: Context, attrs: Attrib
     }
 
     fun refreshTheme() {
-        LiquidPane.ensure(this, LiquidPane.Kind.ASSISTANT, 22f)
         applyResponsivePadding()
     }
 }
