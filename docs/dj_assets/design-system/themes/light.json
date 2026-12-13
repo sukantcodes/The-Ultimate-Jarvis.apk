@@ -1,0 +1,14 @@
+{
+  "name": "JARVIS Frost",
+  "mode": "light",
+  "tokens": {
+    "canvas": "#F4F7FA",
+    "surface": "#FFFFFF",
+    "surfaceElevated": "#FFFFFF",
+    "textPrimary": "#17202B",
+    "textSecondary": "#536273",
+    "accentCyan": "#087F99",
+    "accentViolet": "#6655C8",
+    "outline": "rgba(25,45,65,.16)"
+  }
+}

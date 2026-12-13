@@ -1,0 +1,8 @@
+{
+  "fastMs": 140,
+  "standardMs": 220,
+  "emphasisMs": 320,
+  "easing": "cubic-bezier(0.2,0.0,0,1)",
+  "distanceDp": 8,
+  "reducedMotion": "disable non-essential movement; retain state changes"
+}

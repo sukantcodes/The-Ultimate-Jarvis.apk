@@ -22,6 +22,7 @@ import com.jarvis.assistant.databinding.ItemNairaChatMessageBinding
 import com.jarvis.assistant.databinding.LayoutCodeArtifactCardBinding
 import com.jarvis.assistant.ui.chat.liquid.LiquidMotion
 import com.jarvis.assistant.ui.chat.liquid.LiquidPane
+import com.jarvis.assistant.ui.chat.dynamic.spokenText
 
 class JarvisChatAdapter(
     private val onEditUserMessage: ((String) -> Unit)? = null,
@@ -32,7 +33,9 @@ class JarvisChatAdapter(
     private val onEditImage: ((String) -> Unit)? = null,
     private val onRegenerateImage: ((ChatImageRef) -> Unit)? = null,
     private val onRegeneratePromptSpec: ((com.jarvis.assistant.provider.EngineeredPromptSpec) -> Unit)? = null,
-    private val onExecutePromptSpec: ((com.jarvis.assistant.provider.EngineeredPromptSpec, String) -> Unit)? = null
+    private val onExecutePromptSpec: ((com.jarvis.assistant.provider.EngineeredPromptSpec, String) -> Unit)? = null,
+    /** Dynamic-response retry hook: re-asks [ChatTurn] in place; returns false when it could not start. Null = unsupported. */
+    var onRetryDynamic: ((ChatTurn) -> Boolean)? = null
 ) : ListAdapter<ChatTurn, JarvisChatAdapter.MessageViewHolder>(DiffCallback) {
 
     private var speechEngine: TextToSpeech? = null
@@ -548,6 +551,7 @@ class JarvisChatAdapter(
 
             if (turn.jarvisResponse.isBlank() && !hasStructuredCards) {
                 binding.layoutAssistantContainer.visibility = View.GONE
+                binding.layoutDynamicResponse.visibility = View.GONE
                 binding.layoutAssistantImages.visibility = View.GONE
                 binding.layoutAssistantEmailActions.visibility = View.GONE
                 binding.layoutAssistantFileArtifacts.visibility = View.GONE
@@ -568,6 +572,30 @@ class JarvisChatAdapter(
             } catch (_: Throwable) { binding.layoutPromptEngineerCard.visibility = View.GONE }
 
             val (rawResponse, pictures) = ChatImageRefs.extract(withoutSpecs)
+            val palette = AnswerPalette.forKey(turn.id, context)
+            // Dynamic Response UI Engine: one validated extract drives the native cards and the markdown remainder.
+            val extracted = try { com.jarvis.assistant.ui.chat.dynamic.DynamicResponseParser.extract(rawResponse) }
+                catch (_: Throwable) { com.jarvis.assistant.ui.chat.dynamic.DynamicResponseParser.Extracted(null, rawResponse, false) }
+            val hasDynamic = extracted.response != null || extracted.partial
+            if (hasDynamic) {
+                try {
+                    com.jarvis.assistant.ui.chat.dynamic.DynamicResponseBinder.bind(
+                        binding.layoutDynamicResponse, extracted.response, isStreaming, palette
+                    ) { kind, payload ->
+                        when (kind) {
+                            "retry" -> if (onRetryDynamic?.invoke(turn) != true) Toast.makeText(context, "Couldn't retry that right now", Toast.LENGTH_SHORT).show()
+                            "poll_vote" -> Toast.makeText(context, "Vote recorded locally: " + payload.toString().take(80), Toast.LENGTH_SHORT).show()
+                            else -> Toast.makeText(context, payload.toString().take(80), Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                } catch (_: Throwable) { binding.layoutDynamicResponse.visibility = View.GONE }
+            } else {
+                binding.layoutDynamicResponse.visibility = View.GONE
+                binding.layoutDynamicResponse.removeAllViews()
+            }
+            val effectiveResponse = if (hasDynamic) extracted.remainder else rawResponse
+            // Readable words for copy/save/play when the answer itself is cards: never raw JSON or code.
+            val plainDynamicText = extracted.response?.spokenText()?.takeIf { it.isNotBlank() }
             try {
                 ImageCardBinder.bind(
                     binding.layoutAssistantImages, pictures,
@@ -583,17 +611,22 @@ class JarvisChatAdapter(
                 ArtifactCardBinder.bind(binding.layoutAssistantFileArtifacts, turn.id, fileArtifacts)
             } catch (_: Throwable) { binding.layoutAssistantFileArtifacts.visibility = View.GONE }
 
-            if (rawResponse.isBlank()) {
+            if (effectiveResponse.isBlank()) {
                 binding.tvAssistantMessage.visibility = View.GONE
                 binding.layoutAssistantArtifacts.visibility = View.GONE
-                binding.btnAssistantCopy.setOnClickListener { copyToClipboard(context, "Jarvis response", pictures.joinToString("\n") { it.caption }) }
-                binding.btnAssistantPlay.setOnClickListener { }
-                binding.btnAssistantSave.setOnClickListener { }
+                val fallbackText = plainDynamicText ?: pictures.joinToString("\n") { it.caption }
+                binding.btnAssistantCopy.setOnClickListener { copyToClipboard(context, "Jarvis response", fallbackText) }
+                binding.btnAssistantPlay.setOnClickListener {
+                    if (fallbackText.isNotBlank()) try { speak(context, turn.id, fallbackText) } catch (_: Exception) {
+                        Toast.makeText(context, "Couldn't read this aloud", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                binding.btnAssistantSave.setOnClickListener { if (fallbackText.isNotBlank()) onSaveAssistantMessage?.invoke(fallbackText) }
+                if (plainDynamicText != null) bindSpeakButton(turn)
                 return
             }
-            val palette = AnswerPalette.forKey(turn.id, context)
-            if (rawResponse.contains("```")) {
-                val parsed = CodeBlockParser.parse(rawResponse, isActivelyStreaming = isStreaming)
+            if (effectiveResponse.contains("```")) {
+                val parsed = CodeBlockParser.parse(effectiveResponse, isActivelyStreaming = isStreaming)
                 val textBuilder = StringBuilder()
                 val codeBlocks = ArrayList<ParsedContent.Code>()
 
@@ -654,20 +687,22 @@ class JarvisChatAdapter(
                 container.removeAllViews()
                 binding.tvAssistantMessage.visibility = View.VISIBLE
                 val rendered: CharSequence = try {
-                    markdown.render(rawResponse, context.resources.displayMetrics.density, palette, isStreaming)
+                    markdown.render(effectiveResponse, context.resources.displayMetrics.density, palette, isStreaming)
                 } catch (_: Throwable) {
                     rawResponse
                 }
                 setAnswerText(rendered, isStreaming)
             }
 
-            binding.btnAssistantCopy.setOnClickListener { copyToClipboard(context, "Jarvis response", rawResponse) }
+            val actionText = listOf(effectiveResponse, plainDynamicText.orEmpty()).filter { it.isNotBlank() }.joinToString("\n\n")
+            binding.btnAssistantCopy.setOnClickListener { copyToClipboard(context, "Jarvis response", actionText) }
             binding.btnAssistantPlay.setOnClickListener {
-                try { speak(context, turn.id, rawResponse) } catch (_: Exception) {
+                // Never hand a jarvis-ui envelope to TTS: speak the prose remainder plus the cards' readable words.
+                try { speak(context, turn.id, actionText) } catch (_: Exception) {
                     Toast.makeText(context, "Couldn't read this aloud", Toast.LENGTH_SHORT).show()
                 }
             }
-            binding.btnAssistantSave.setOnClickListener { onSaveAssistantMessage?.invoke(rawResponse) }
+            binding.btnAssistantSave.setOnClickListener { onSaveAssistantMessage?.invoke(actionText) }
             bindSpeakButton(turn)
         }
 

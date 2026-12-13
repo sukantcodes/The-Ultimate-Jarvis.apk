@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0",
+  "response_id": "sample-entropy-001",
+  "language": "en",
+  "mode": "Ask",
+  "status": "complete",
+  "blocks": [
+    {
+      "id": "b1",
+      "type": "definition_card",
+      "data": {
+        "term": "Entropy",
+        "definition": "A thermodynamic state function describing entropy change under specified conditions."
+      }
+    },
+    {
+      "id": "b2",
+      "type": "formula_card",
+      "data": {
+        "formula": "\u0394S = q_rev / T",
+        "condition": "For a reversible heat transfer at the stated temperature.",
+        "variables": [
+          {
+            "symbol": "\u0394S",
+            "meaning": "Entropy change",
+            "unit": "J K\u207b\u00b9"
+          },
+          {
+            "symbol": "q_rev",
+            "meaning": "Reversible heat transfer",
+            "unit": "J"
+          },
+          {
+            "symbol": "T",
+            "meaning": "Absolute temperature",
+            "unit": "K"
+          }
+        ]
+      }
+    }
+  ]
+}

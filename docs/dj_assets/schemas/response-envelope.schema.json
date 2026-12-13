@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jarvis.local/schemas/response.schema.json",
+  "title": "JARVIS Dynamic Response Envelope",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "response_id",
+    "language",
+    "blocks"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "response_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "language": {
+      "type": "string",
+      "minLength": 2
+    },
+    "mode": {
+      "enum": [
+        "Ask",
+        "Debug",
+        "Code",
+        "Develop"
+      ]
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "status": {
+      "enum": [
+        "streaming",
+        "complete",
+        "partial",
+        "failed",
+        "cancelled"
+      ]
+    },
+    "blocks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "data"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "rich_text",
+              "step_by_step",
+              "faq",
+              "definition_card",
+              "callout",
+              "pros_cons",
+              "comparison_table",
+              "timeline",
+              "formula_card",
+              "equation_reaction",
+              "flowchart",
+              "mind_map",
+              "flashcards",
+              "quiz",
+              "worked_example",
+              "labeled_diagram",
+              "code_block",
+              "terminal_output",
+              "code_diff",
+              "architecture_diagram",
+              "bar_chart",
+              "line_chart",
+              "pie_donut_chart",
+              "statistics_card",
+              "map_card",
+              "image_gallery",
+              "file_card",
+              "audio_card",
+              "video_card",
+              "checklist",
+              "document_card",
+              "direct_answer",
+              "conversational_reply",
+              "key_takeaway",
+              "clarification",
+              "uncertainty_note",
+              "citation_source",
+              "search_results",
+              "news_update",
+              "explanation_level",
+              "article_summary",
+              "document_summary",
+              "research_brief",
+              "fact_check",
+              "source_comparison",
+              "glossary",
+              "translation_view",
+              "transcript",
+              "study_guide",
+              "product_card",
+              "product_comparison",
+              "business_card",
+              "price_breakdown",
+              "recommendation_shortlist",
+              "reservation_summary",
+              "delivery_status",
+              "weather_card",
+              "sports_card",
+              "conversion_card",
+              "travel_itinerary",
+              "route_directions",
+              "place_map_detail",
+              "event_schedule",
+              "task_plan",
+              "agent_activity",
+              "approval_confirmation",
+              "reminder_calendar",
+              "message_draft",
+              "meeting_minutes",
+              "poll",
+              "budget_breakdown",
+              "image_analysis",
+              "image_generation_result",
+              "ocr_text",
+              "spreadsheet_preview",
+              "slide_preview",
+              "artifact_workspace",
+              "creative_moodboard",
+              "voice_session",
+              "multimodal_input",
+              "loading_state",
+              "tool_status",
+              "error_retry",
+              "offline_notice",
+              "permission_explanation",
+              "safety_boundary",
+              "privacy_control",
+              "empty_state",
+              "unsupported_fallback"
+            ]
+          },
+          "data": {
+            "type": "object"
+          },
+          "actions": {
+            "type": "array"
+          },
+          "citations": {
+            "type": "array"
+          },
+          "state_key": {
+            "type": "string"
+          },
+          "accessibility": {
+            "type": "object"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "citations": {
+      "type": "array"
+    },
+    "metadata": {
+      "type": "object"
+    }
+  }
+}

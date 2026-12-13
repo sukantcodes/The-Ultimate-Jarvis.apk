@@ -1,0 +1,1608 @@
+{
+  "schema_version": "1.0",
+  "count": 89,
+  "components": [
+    {
+      "number": 1,
+      "name": "Rich Text Response",
+      "type": "rich_text",
+      "category": "rich-text",
+      "group": "Text and Information",
+      "description": "Markdown typography, selectable text, links, streaming-safe rendering",
+      "assets": {
+        "preview": "components/rich-text/01-rich_text/preview.svg",
+        "schema": "components/rich-text/01-rich_text/schema.json",
+        "example": "components/rich-text/01-rich_text/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 2,
+      "name": "Step-by-Step Cards",
+      "type": "step_by_step",
+      "category": "educational",
+      "group": "Text and Information",
+      "description": "Ordered steps, optional media/formula, disclosure and progress",
+      "assets": {
+        "preview": "components/educational/02-step_by_step/preview.svg",
+        "schema": "components/educational/02-step_by_step/schema.json",
+        "example": "components/educational/02-step_by_step/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 3,
+      "name": "FAQ / Q&A Cards",
+      "type": "faq",
+      "category": "interactive",
+      "group": "Text and Information",
+      "description": "Expandable question-answer rows",
+      "assets": {
+        "preview": "components/interactive/03-faq/preview.svg",
+        "schema": "components/interactive/03-faq/schema.json",
+        "example": "components/interactive/03-faq/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 4,
+      "name": "Definition Cards",
+      "type": "definition_card",
+      "category": "educational",
+      "group": "Text and Information",
+      "description": "Term, definition, detail, example and related terms",
+      "assets": {
+        "preview": "components/educational/04-definition_card/preview.svg",
+        "schema": "components/educational/04-definition_card/schema.json",
+        "example": "components/educational/04-definition_card/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 5,
+      "name": "Callout / Highlight Cards",
+      "type": "callout",
+      "category": "rich-text",
+      "group": "Text and Information",
+      "description": "Information, Important, Warning, Tip, Success and Key Takeaway variants",
+      "assets": {
+        "preview": "components/rich-text/05-callout/preview.svg",
+        "schema": "components/rich-text/05-callout/schema.json",
+        "example": "components/rich-text/05-callout/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 6,
+      "name": "Pros & Cons Cards",
+      "type": "pros_cons",
+      "category": "rich-text",
+      "group": "Text and Information",
+      "description": "Balanced advantages and disadvantages; responsive stacking",
+      "assets": {
+        "preview": "components/rich-text/06-pros_cons/preview.svg",
+        "schema": "components/rich-text/06-pros_cons/schema.json",
+        "example": "components/rich-text/06-pros_cons/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 7,
+      "name": "Comparison Tables",
+      "type": "comparison_table",
+      "category": "rich-text",
+      "group": "Text and Information",
+      "description": "Dynamic accessible table, missing values and horizontal overflow handling",
+      "assets": {
+        "preview": "components/rich-text/07-comparison_table/preview.svg",
+        "schema": "components/rich-text/07-comparison_table/schema.json",
+        "example": "components/rich-text/07-comparison_table/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 8,
+      "name": "Timeline Cards",
+      "type": "timeline",
+      "category": "diagrams",
+      "group": "Text and Information",
+      "description": "Chronological or reverse timeline with connected milestones",
+      "assets": {
+        "preview": "components/diagrams/08-timeline/preview.svg",
+        "schema": "components/diagrams/08-timeline/schema.json",
+        "example": "components/diagrams/08-timeline/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 9,
+      "name": "Formula Cards",
+      "type": "formula_card",
+      "category": "mathematical",
+      "group": "Education and Study",
+      "description": "Formula, variables, units, assumptions and worked example",
+      "assets": {
+        "preview": "components/mathematical/09-formula_card/preview.svg",
+        "schema": "components/mathematical/09-formula_card/schema.json",
+        "example": "components/mathematical/09-formula_card/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 10,
+      "name": "Equation / Reaction Cards",
+      "type": "equation_reaction",
+      "category": "scientific",
+      "group": "Education and Study",
+      "description": "Math and chemical notation, charges, states and reaction arrows",
+      "assets": {
+        "preview": "components/scientific/10-equation_reaction/preview.svg",
+        "schema": "components/scientific/10-equation_reaction/schema.json",
+        "example": "components/scientific/10-equation_reaction/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 11,
+      "name": "Flowcharts",
+      "type": "flowchart",
+      "category": "diagrams",
+      "group": "Education and Study",
+      "description": "Validated nodes, branches and directional edges",
+      "assets": {
+        "preview": "components/diagrams/11-flowchart/preview.svg",
+        "schema": "components/diagrams/11-flowchart/schema.json",
+        "example": "components/diagrams/11-flowchart/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 12,
+      "name": "Mind Maps",
+      "type": "mind_map",
+      "category": "diagrams",
+      "group": "Education and Study",
+      "description": "Central topic, branches, expansion, zoom and text fallback",
+      "assets": {
+        "preview": "components/diagrams/12-mind_map/preview.svg",
+        "schema": "components/diagrams/12-mind_map/schema.json",
+        "example": "components/diagrams/12-mind_map/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 13,
+      "name": "Flashcards",
+      "type": "flashcards",
+      "category": "interactive",
+      "group": "Education and Study",
+      "description": "Front/back reveal, navigation and session progress",
+      "assets": {
+        "preview": "components/interactive/13-flashcards/preview.svg",
+        "schema": "components/interactive/13-flashcards/schema.json",
+        "example": "components/interactive/13-flashcards/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 14,
+      "name": "Quiz Cards",
+      "type": "quiz",
+      "category": "interactive",
+      "group": "Education and Study",
+      "description": "MCQ selection, submit, feedback and score",
+      "assets": {
+        "preview": "components/interactive/14-quiz/preview.svg",
+        "schema": "components/interactive/14-quiz/schema.json",
+        "example": "components/interactive/14-quiz/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 15,
+      "name": "Worked Example Cards",
+      "type": "worked_example",
+      "category": "mathematical",
+      "group": "Education and Study",
+      "description": "Given, required, formula, substitution, calculation and answer",
+      "assets": {
+        "preview": "components/mathematical/15-worked_example/preview.svg",
+        "schema": "components/mathematical/15-worked_example/schema.json",
+        "example": "components/mathematical/15-worked_example/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 16,
+      "name": "Labeled Diagram Cards",
+      "type": "labeled_diagram",
+      "category": "diagrams",
+      "group": "Education and Study",
+      "description": "Image, labels, arrows, annotations and accessible description",
+      "assets": {
+        "preview": "components/diagrams/16-labeled_diagram/preview.svg",
+        "schema": "components/diagrams/16-labeled_diagram/schema.json",
+        "example": "components/diagrams/16-labeled_diagram/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 17,
+      "name": "Code Blocks",
+      "type": "code_block",
+      "category": "programming",
+      "group": "Developer and Coding",
+      "description": "Syntax, language, line numbers, copy, scroll and disclosure",
+      "assets": {
+        "preview": "components/programming/17-code_block/preview.svg",
+        "schema": "components/programming/17-code_block/schema.json",
+        "example": "components/programming/17-code_block/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 18,
+      "name": "Terminal Output Cards",
+      "type": "terminal_output",
+      "category": "programming",
+      "group": "Developer and Coding",
+      "description": "Command, stdout, stderr and truthful execution metadata",
+      "assets": {
+        "preview": "components/programming/18-terminal_output/preview.svg",
+        "schema": "components/programming/18-terminal_output/schema.json",
+        "example": "components/programming/18-terminal_output/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 19,
+      "name": "Code Diff Cards",
+      "type": "code_diff",
+      "category": "programming",
+      "group": "Developer and Coding",
+      "description": "Unified/side-by-side diff with additions and deletions",
+      "assets": {
+        "preview": "components/programming/19-code_diff/preview.svg",
+        "schema": "components/programming/19-code_diff/schema.json",
+        "example": "components/programming/19-code_diff/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 20,
+      "name": "Architecture Diagrams",
+      "type": "architecture_diagram",
+      "category": "diagrams",
+      "group": "Developer and Coding",
+      "description": "Typed nodes, labeled edges, grouping and text fallback",
+      "assets": {
+        "preview": "components/diagrams/20-architecture_diagram/preview.svg",
+        "schema": "components/diagrams/20-architecture_diagram/schema.json",
+        "example": "components/diagrams/20-architecture_diagram/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 21,
+      "name": "Bar Charts",
+      "type": "bar_chart",
+      "category": "charts",
+      "group": "Data Visualization",
+      "description": "Vertical/horizontal multi-series data chart",
+      "assets": {
+        "preview": "components/charts/21-bar_chart/preview.svg",
+        "schema": "components/charts/21-bar_chart/schema.json",
+        "example": "components/charts/21-bar_chart/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 22,
+      "name": "Line Charts",
+      "type": "line_chart",
+      "category": "charts",
+      "group": "Data Visualization",
+      "description": "Multi-series ordered/time data with missing-value support",
+      "assets": {
+        "preview": "components/charts/22-line_chart/preview.svg",
+        "schema": "components/charts/22-line_chart/schema.json",
+        "example": "components/charts/22-line_chart/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 23,
+      "name": "Pie / Donut Charts",
+      "type": "pie_donut_chart",
+      "category": "charts",
+      "group": "Data Visualization",
+      "description": "Proportions, legend, center stat and total validation",
+      "assets": {
+        "preview": "components/charts/23-pie_donut_chart/preview.svg",
+        "schema": "components/charts/23-pie_donut_chart/schema.json",
+        "example": "components/charts/23-pie_donut_chart/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 24,
+      "name": "Statistics Cards",
+      "type": "statistics_card",
+      "category": "charts",
+      "group": "Data Visualization",
+      "description": "KPI value, units, timestamp and supported trends",
+      "assets": {
+        "preview": "components/charts/24-statistics_card/preview.svg",
+        "schema": "components/charts/24-statistics_card/schema.json",
+        "example": "components/charts/24-statistics_card/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 25,
+      "name": "Map Cards",
+      "type": "map_card",
+      "category": "location",
+      "group": "Data Visualization",
+      "description": "Grounded places, markers, routes and permission-aware location",
+      "assets": {
+        "preview": "components/location/25-map_card/preview.svg",
+        "schema": "components/location/25-map_card/schema.json",
+        "example": "components/location/25-map_card/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 26,
+      "name": "Image Gallery / Carousel",
+      "type": "image_gallery",
+      "category": "media",
+      "group": "Media, Files and Interactive",
+      "description": "Swipe, thumbnails, zoom, fullscreen and captions",
+      "assets": {
+        "preview": "components/media/26-image_gallery/preview.svg",
+        "schema": "components/media/26-image_gallery/schema.json",
+        "example": "components/media/26-image_gallery/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 27,
+      "name": "File Cards",
+      "type": "file_card",
+      "category": "documents",
+      "group": "Media, Files and Interactive",
+      "description": "File metadata, preview, open/download and failure states",
+      "assets": {
+        "preview": "components/documents/27-file_card/preview.svg",
+        "schema": "components/documents/27-file_card/schema.json",
+        "example": "components/documents/27-file_card/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 28,
+      "name": "Audio / Voice Cards",
+      "type": "audio_card",
+      "category": "media",
+      "group": "Media, Files and Interactive",
+      "description": "Playback, waveform, progress, speed and transcript",
+      "assets": {
+        "preview": "components/media/28-audio_card/preview.svg",
+        "schema": "components/media/28-audio_card/schema.json",
+        "example": "components/media/28-audio_card/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 29,
+      "name": "Video Cards",
+      "type": "video_card",
+      "category": "media",
+      "group": "Media, Files and Interactive",
+      "description": "Thumbnail, playback, captions, fullscreen and transcript",
+      "assets": {
+        "preview": "components/media/29-video_card/preview.svg",
+        "schema": "components/media/29-video_card/schema.json",
+        "example": "components/media/29-video_card/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 30,
+      "name": "Interactive Checklist Cards",
+      "type": "checklist",
+      "category": "interactive",
+      "group": "Media, Files and Interactive",
+      "description": "Checkboxes, progress and stable persisted state",
+      "assets": {
+        "preview": "components/interactive/30-checklist/preview.svg",
+        "schema": "components/interactive/30-checklist/schema.json",
+        "example": "components/interactive/30-checklist/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 31,
+      "name": "Writing / Document Cards",
+      "type": "document_card",
+      "category": "documents",
+      "group": "Media, Files and Interactive",
+      "description": "Editable preview, copy, save and export states",
+      "assets": {
+        "preview": "components/documents/31-document_card/preview.svg",
+        "schema": "components/documents/31-document_card/schema.json",
+        "example": "components/documents/31-document_card/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 32,
+      "name": "Direct Answer / Quick Answer",
+      "type": "direct_answer",
+      "category": "rich-text",
+      "group": "Everyday Conversation and General Knowledge",
+      "description": "Answer-first concise response with optional detail",
+      "assets": {
+        "preview": "components/rich-text/32-direct_answer/preview.svg",
+        "schema": "components/rich-text/32-direct_answer/schema.json",
+        "example": "components/rich-text/32-direct_answer/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 33,
+      "name": "Conversational Reply",
+      "type": "conversational_reply",
+      "category": "rich-text",
+      "group": "Everyday Conversation and General Knowledge",
+      "description": "Natural context-aware chat prose",
+      "assets": {
+        "preview": "components/rich-text/33-conversational_reply/preview.svg",
+        "schema": "components/rich-text/33-conversational_reply/schema.json",
+        "example": "components/rich-text/33-conversational_reply/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 34,
+      "name": "Key Takeaway / Summary Strip",
+      "type": "key_takeaway",
+      "category": "rich-text",
+      "group": "Everyday Conversation and General Knowledge",
+      "description": "Concise takeaway with optional support",
+      "assets": {
+        "preview": "components/rich-text/34-key_takeaway/preview.svg",
+        "schema": "components/rich-text/34-key_takeaway/schema.json",
+        "example": "components/rich-text/34-key_takeaway/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 35,
+      "name": "Clarification Card",
+      "type": "clarification",
+      "category": "interactive",
+      "group": "Everyday Conversation and General Knowledge",
+      "description": "One focused question, relevant choices and free text",
+      "assets": {
+        "preview": "components/interactive/35-clarification/preview.svg",
+        "schema": "components/interactive/35-clarification/schema.json",
+        "example": "components/interactive/35-clarification/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 36,
+      "name": "Uncertainty / Assumption Note",
+      "type": "uncertainty_note",
+      "category": "system",
+      "group": "Everyday Conversation and General Knowledge",
+      "description": "Separate confirmed facts, assumptions, estimates and unknowns",
+      "assets": {
+        "preview": "components/system/36-uncertainty_note/preview.svg",
+        "schema": "components/system/36-uncertainty_note/schema.json",
+        "example": "components/system/36-uncertainty_note/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 37,
+      "name": "Citation and Source Cards",
+      "type": "citation_source",
+      "category": "research",
+      "group": "Everyday Conversation and General Knowledge",
+      "description": "Publisher, date, relevance and claim-level source association",
+      "assets": {
+        "preview": "components/research/37-citation_source/preview.svg",
+        "schema": "components/research/37-citation_source/schema.json",
+        "example": "components/research/37-citation_source/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 38,
+      "name": "Search Result Cards",
+      "type": "search_results",
+      "category": "research",
+      "group": "Everyday Conversation and General Knowledge",
+      "description": "Grouped ranked result with source, snippet and verified actions",
+      "assets": {
+        "preview": "components/research/38-search_results/preview.svg",
+        "schema": "components/research/38-search_results/schema.json",
+        "example": "components/research/38-search_results/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 39,
+      "name": "News / Update Cards",
+      "type": "news_update",
+      "category": "research",
+      "group": "Everyday Conversation and General Knowledge",
+      "description": "Publication time, publisher, summary and source",
+      "assets": {
+        "preview": "components/research/39-news_update/preview.svg",
+        "schema": "components/research/39-news_update/schema.json",
+        "example": "components/research/39-news_update/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 40,
+      "name": "Explanation-Level Selector",
+      "type": "explanation_level",
+      "category": "interactive",
+      "group": "Everyday Conversation and General Knowledge",
+      "description": "Beginner, school, exam, university and professional levels",
+      "assets": {
+        "preview": "components/interactive/40-explanation_level/preview.svg",
+        "schema": "components/interactive/40-explanation_level/schema.json",
+        "example": "components/interactive/40-explanation_level/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 41,
+      "name": "Article / Webpage Summary",
+      "type": "article_summary",
+      "category": "research",
+      "group": "Research, Reading and Knowledge Work",
+      "description": "Source title, summary, key points and section expansion",
+      "assets": {
+        "preview": "components/research/41-article_summary/preview.svg",
+        "schema": "components/research/41-article_summary/schema.json",
+        "example": "components/research/41-article_summary/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 42,
+      "name": "Document Summary and Key Sections",
+      "type": "document_summary",
+      "category": "documents",
+      "group": "Research, Reading and Knowledge Work",
+      "description": "Filename, page count, key sections and page references",
+      "assets": {
+        "preview": "components/documents/42-document_summary/preview.svg",
+        "schema": "components/documents/42-document_summary/schema.json",
+        "example": "components/documents/42-document_summary/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 43,
+      "name": "Research Brief",
+      "type": "research_brief",
+      "category": "research",
+      "group": "Research, Reading and Knowledge Work",
+      "description": "Objective, findings, evidence, limitations and sources",
+      "assets": {
+        "preview": "components/research/43-research_brief/preview.svg",
+        "schema": "components/research/43-research_brief/schema.json",
+        "example": "components/research/43-research_brief/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 44,
+      "name": "Fact-Check / Claim Review",
+      "type": "fact_check",
+      "category": "research",
+      "group": "Research, Reading and Knowledge Work",
+      "description": "Claim, nuanced verdict, supporting and counter evidence",
+      "assets": {
+        "preview": "components/research/44-fact_check/preview.svg",
+        "schema": "components/research/44-fact_check/schema.json",
+        "example": "components/research/44-fact_check/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 45,
+      "name": "Source Comparison",
+      "type": "source_comparison",
+      "category": "research",
+      "group": "Research, Reading and Knowledge Work",
+      "description": "Agreement, disagreement, dates, quality and open questions",
+      "assets": {
+        "preview": "components/research/45-source_comparison/preview.svg",
+        "schema": "components/research/45-source_comparison/schema.json",
+        "example": "components/research/45-source_comparison/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 46,
+      "name": "Glossary / Vocabulary List",
+      "type": "glossary",
+      "category": "educational",
+      "group": "Research, Reading and Knowledge Work",
+      "description": "Terms, meanings, pronunciation/translation and examples",
+      "assets": {
+        "preview": "components/educational/46-glossary/preview.svg",
+        "schema": "components/educational/46-glossary/schema.json",
+        "example": "components/educational/46-glossary/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 47,
+      "name": "Translation / Localization View",
+      "type": "translation_view",
+      "category": "rich-text",
+      "group": "Research, Reading and Knowledge Work",
+      "description": "Original/translated alignment and transliteration distinction",
+      "assets": {
+        "preview": "components/rich-text/47-translation_view/preview.svg",
+        "schema": "components/rich-text/47-translation_view/schema.json",
+        "example": "components/rich-text/47-translation_view/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 48,
+      "name": "Transcript / Speaker-Labeled Transcript",
+      "type": "transcript",
+      "category": "media",
+      "group": "Research, Reading and Knowledge Work",
+      "description": "Reliable timestamps and speaker labels; uncertainty markers",
+      "assets": {
+        "preview": "components/media/48-transcript/preview.svg",
+        "schema": "components/media/48-transcript/schema.json",
+        "example": "components/media/48-transcript/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 49,
+      "name": "Notes / Outline / Study Guide",
+      "type": "study_guide",
+      "category": "educational",
+      "group": "Research, Reading and Knowledge Work",
+      "description": "Traceable notes, headings, terms and revision recap",
+      "assets": {
+        "preview": "components/educational/49-study_guide/preview.svg",
+        "schema": "components/educational/49-study_guide/schema.json",
+        "example": "components/educational/49-study_guide/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 50,
+      "name": "Product Cards",
+      "type": "product_card",
+      "category": "productivity",
+      "group": "Shopping, Services and Decision Support",
+      "description": "Verified image, price, merchant, specs and product page",
+      "assets": {
+        "preview": "components/productivity/50-product_card/preview.svg",
+        "schema": "components/productivity/50-product_card/schema.json",
+        "example": "components/productivity/50-product_card/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 51,
+      "name": "Product Comparison Matrix",
+      "type": "product_comparison",
+      "category": "productivity",
+      "group": "Shopping, Services and Decision Support",
+      "description": "Criteria matrix, missing data and trade-offs",
+      "assets": {
+        "preview": "components/productivity/51-product_comparison/preview.svg",
+        "schema": "components/productivity/51-product_comparison/schema.json",
+        "example": "components/productivity/51-product_comparison/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 52,
+      "name": "Service / Business Cards",
+      "type": "business_card",
+      "category": "location",
+      "group": "Shopping, Services and Decision Support",
+      "description": "Verified business details, status and contact link",
+      "assets": {
+        "preview": "components/location/52-business_card/preview.svg",
+        "schema": "components/location/52-business_card/schema.json",
+        "example": "components/location/52-business_card/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 53,
+      "name": "Price / Deal Breakdown",
+      "type": "price_breakdown",
+      "category": "productivity",
+      "group": "Shopping, Services and Decision Support",
+      "description": "Item, delivery, tax, recurring fees and confirmed/estimated total",
+      "assets": {
+        "preview": "components/productivity/53-price_breakdown/preview.svg",
+        "schema": "components/productivity/53-price_breakdown/schema.json",
+        "example": "components/productivity/53-price_breakdown/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 54,
+      "name": "Recommendation Shortlist",
+      "type": "recommendation_shortlist",
+      "category": "productivity",
+      "group": "Shopping, Services and Decision Support",
+      "description": "Small reasoned shortlist with trade-offs and sources",
+      "assets": {
+        "preview": "components/productivity/54-recommendation_shortlist/preview.svg",
+        "schema": "components/productivity/54-recommendation_shortlist/schema.json",
+        "example": "components/productivity/54-recommendation_shortlist/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 55,
+      "name": "Booking / Reservation Summary",
+      "type": "reservation_summary",
+      "category": "productivity",
+      "group": "Shopping, Services and Decision Support",
+      "description": "Provider, date/time, party size, fee and confirmed status",
+      "assets": {
+        "preview": "components/productivity/55-reservation_summary/preview.svg",
+        "schema": "components/productivity/55-reservation_summary/schema.json",
+        "example": "components/productivity/55-reservation_summary/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 56,
+      "name": "Order / Delivery Status",
+      "type": "delivery_status",
+      "category": "productivity",
+      "group": "Shopping, Services and Decision Support",
+      "description": "Privacy-conscious status, update and expected window",
+      "assets": {
+        "preview": "components/productivity/56-delivery_status/preview.svg",
+        "schema": "components/productivity/56-delivery_status/schema.json",
+        "example": "components/productivity/56-delivery_status/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 57,
+      "name": "Weather and Forecast Card",
+      "type": "weather_card",
+      "category": "location",
+      "group": "Live Information, Travel and Location",
+      "description": "Observed conditions, forecast window, units and update time",
+      "assets": {
+        "preview": "components/location/57-weather_card/preview.svg",
+        "schema": "components/location/57-weather_card/schema.json",
+        "example": "components/location/57-weather_card/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 58,
+      "name": "Sports Score / Schedule Card",
+      "type": "sports_card",
+      "category": "charts",
+      "group": "Live Information, Travel and Location",
+      "description": "Participants, competition, status, score and timezone",
+      "assets": {
+        "preview": "components/charts/58-sports_card/preview.svg",
+        "schema": "components/charts/58-sports_card/schema.json",
+        "example": "components/charts/58-sports_card/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 59,
+      "name": "Currency / Unit Conversion Card",
+      "type": "conversion_card",
+      "category": "mathematical",
+      "group": "Live Information, Travel and Location",
+      "description": "Input/output units, rate/formula, timestamp and rounding",
+      "assets": {
+        "preview": "components/mathematical/59-conversion_card/preview.svg",
+        "schema": "components/mathematical/59-conversion_card/schema.json",
+        "example": "components/mathematical/59-conversion_card/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 60,
+      "name": "Travel Itinerary",
+      "type": "travel_itinerary",
+      "category": "location",
+      "group": "Live Information, Travel and Location",
+      "description": "Days, visit order, routes, addresses and booking distinctions",
+      "assets": {
+        "preview": "components/location/60-travel_itinerary/preview.svg",
+        "schema": "components/location/60-travel_itinerary/schema.json",
+        "example": "components/location/60-travel_itinerary/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 61,
+      "name": "Route / Directions Card",
+      "type": "route_directions",
+      "category": "location",
+      "group": "Live Information, Travel and Location",
+      "description": "Origin/destination, mode, steps, distance and sourced ETA",
+      "assets": {
+        "preview": "components/location/61-route_directions/preview.svg",
+        "schema": "components/location/61-route_directions/schema.json",
+        "example": "components/location/61-route_directions/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 62,
+      "name": "Place / Map Detail Card",
+      "type": "place_map_detail",
+      "category": "location",
+      "group": "Live Information, Travel and Location",
+      "description": "Grounded map pins, names, addresses and permission-aware details",
+      "assets": {
+        "preview": "components/location/62-place_map_detail/preview.svg",
+        "schema": "components/location/62-place_map_detail/schema.json",
+        "example": "components/location/62-place_map_detail/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 63,
+      "name": "Event / Schedule Card",
+      "type": "event_schedule",
+      "category": "productivity",
+      "group": "Live Information, Travel and Location",
+      "description": "Date/time/timezone, venue, status and saved-vs-proposed state",
+      "assets": {
+        "preview": "components/productivity/63-event_schedule/preview.svg",
+        "schema": "components/productivity/63-event_schedule/schema.json",
+        "example": "components/productivity/63-event_schedule/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 64,
+      "name": "Task Plan / Project Board",
+      "type": "task_plan",
+      "category": "productivity",
+      "group": "Productivity, Planning and Communication",
+      "description": "Tasks, dependencies, known owners, priority and next action",
+      "assets": {
+        "preview": "components/productivity/64-task_plan/preview.svg",
+        "schema": "components/productivity/64-task_plan/schema.json",
+        "example": "components/productivity/64-task_plan/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 65,
+      "name": "Agent Activity / Work Status",
+      "type": "agent_activity",
+      "category": "system",
+      "group": "Productivity, Planning and Communication",
+      "description": "Real stages, active work, queued tasks and genuine blockers",
+      "assets": {
+        "preview": "components/system/65-agent_activity/preview.svg",
+        "schema": "components/system/65-agent_activity/schema.json",
+        "example": "components/system/65-agent_activity/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 66,
+      "name": "Approval / Confirmation Card",
+      "type": "approval_confirmation",
+      "category": "interactive",
+      "group": "Productivity, Planning and Communication",
+      "description": "Exact consequential action and explicit confirmation",
+      "assets": {
+        "preview": "components/interactive/66-approval_confirmation/preview.svg",
+        "schema": "components/interactive/66-approval_confirmation/schema.json",
+        "example": "components/interactive/66-approval_confirmation/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 67,
+      "name": "Reminder / Calendar Action Card",
+      "type": "reminder_calendar",
+      "category": "productivity",
+      "group": "Productivity, Planning and Communication",
+      "description": "Title, time, timezone, recurrence and saved/draft state",
+      "assets": {
+        "preview": "components/productivity/67-reminder_calendar/preview.svg",
+        "schema": "components/productivity/67-reminder_calendar/schema.json",
+        "example": "components/productivity/67-reminder_calendar/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 68,
+      "name": "Email / Message Draft Card",
+      "type": "message_draft",
+      "category": "documents",
+      "group": "Productivity, Planning and Communication",
+      "description": "Recipient, subject, editable body and truthful draft/send state",
+      "assets": {
+        "preview": "components/documents/68-message_draft/preview.svg",
+        "schema": "components/documents/68-message_draft/schema.json",
+        "example": "components/documents/68-message_draft/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 69,
+      "name": "Meeting Brief / Minutes",
+      "type": "meeting_minutes",
+      "category": "productivity",
+      "group": "Productivity, Planning and Communication",
+      "description": "Agenda, known attendees, decisions and action items",
+      "assets": {
+        "preview": "components/productivity/69-meeting_minutes/preview.svg",
+        "schema": "components/productivity/69-meeting_minutes/schema.json",
+        "example": "components/productivity/69-meeting_minutes/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 70,
+      "name": "Poll / Preference Collection",
+      "type": "poll",
+      "category": "interactive",
+      "group": "Productivity, Planning and Communication",
+      "description": "Neutral options, selection and actual response results",
+      "assets": {
+        "preview": "components/interactive/70-poll/preview.svg",
+        "schema": "components/interactive/70-poll/schema.json",
+        "example": "components/interactive/70-poll/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 71,
+      "name": "Budget / Expense Breakdown",
+      "type": "budget_breakdown",
+      "category": "charts",
+      "group": "Productivity, Planning and Communication",
+      "description": "Categories, totals, date range and estimate/confirmed labels",
+      "assets": {
+        "preview": "components/charts/71-budget_breakdown/preview.svg",
+        "schema": "components/charts/71-budget_breakdown/schema.json",
+        "example": "components/charts/71-budget_breakdown/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 72,
+      "name": "Image Analysis / Visual Findings",
+      "type": "image_analysis",
+      "category": "media",
+      "group": "Multimodal and Creative Work",
+      "description": "Image plus grounded observations and uncertainty",
+      "assets": {
+        "preview": "components/media/72-image_analysis/preview.svg",
+        "schema": "components/media/72-image_analysis/schema.json",
+        "example": "components/media/72-image_analysis/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 73,
+      "name": "Image Generation Result Card",
+      "type": "image_generation_result",
+      "category": "media",
+      "group": "Multimodal and Creative Work",
+      "description": "Generated image and returned status/actions",
+      "assets": {
+        "preview": "components/media/73-image_generation_result/preview.svg",
+        "schema": "components/media/73-image_generation_result/schema.json",
+        "example": "components/media/73-image_generation_result/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 74,
+      "name": "OCR / Extracted Text Card",
+      "type": "ocr_text",
+      "category": "documents",
+      "group": "Multimodal and Creative Work",
+      "description": "Extracted text, page/region, confidence and copy/edit",
+      "assets": {
+        "preview": "components/documents/74-ocr_text/preview.svg",
+        "schema": "components/documents/74-ocr_text/schema.json",
+        "example": "components/documents/74-ocr_text/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 75,
+      "name": "Spreadsheet / Data Table Preview",
+      "type": "spreadsheet_preview",
+      "category": "charts",
+      "group": "Multimodal and Creative Work",
+      "description": "Sheets, columns, data types, filter/sort and virtualization",
+      "assets": {
+        "preview": "components/charts/75-spreadsheet_preview/preview.svg",
+        "schema": "components/charts/75-spreadsheet_preview/schema.json",
+        "example": "components/charts/75-spreadsheet_preview/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 76,
+      "name": "Presentation / Slide Preview",
+      "type": "slide_preview",
+      "category": "documents",
+      "group": "Multimodal and Creative Work",
+      "description": "Slide thumbnails, count and actual file/export distinction",
+      "assets": {
+        "preview": "components/documents/76-slide_preview/preview.svg",
+        "schema": "components/documents/76-slide_preview/schema.json",
+        "example": "components/documents/76-slide_preview/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 77,
+      "name": "Generated Artifact / Workspace Card",
+      "type": "artifact_workspace",
+      "category": "documents",
+      "group": "Multimodal and Creative Work",
+      "description": "Artifact name, format, creation state and verified actions",
+      "assets": {
+        "preview": "components/documents/77-artifact_workspace/preview.svg",
+        "schema": "components/documents/77-artifact_workspace/schema.json",
+        "example": "components/documents/77-artifact_workspace/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 78,
+      "name": "Creative Concept / Moodboard",
+      "type": "creative_moodboard",
+      "category": "media",
+      "group": "Multimodal and Creative Work",
+      "description": "Concept, rationale, palette/references and editable next steps",
+      "assets": {
+        "preview": "components/media/78-creative_moodboard/preview.svg",
+        "schema": "components/media/78-creative_moodboard/schema.json",
+        "example": "components/media/78-creative_moodboard/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 79,
+      "name": "Voice Session / Live Transcription",
+      "type": "voice_session",
+      "category": "media",
+      "group": "Multimodal and Creative Work",
+      "description": "Real listening/speaking, transcript and connection state",
+      "assets": {
+        "preview": "components/media/79-voice_session/preview.svg",
+        "schema": "components/media/79-voice_session/schema.json",
+        "example": "components/media/79-voice_session/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 80,
+      "name": "Multi-Modal Input Summary",
+      "type": "multimodal_input",
+      "category": "media",
+      "group": "Multimodal and Creative Work",
+      "description": "Attachments and successfully processed inputs",
+      "assets": {
+        "preview": "components/media/80-multimodal_input/preview.svg",
+        "schema": "components/media/80-multimodal_input/schema.json",
+        "example": "components/media/80-multimodal_input/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 81,
+      "name": "Loading / Thinking State",
+      "type": "loading_state",
+      "category": "system",
+      "group": "Trust, Safety and System States",
+      "description": "Honest stage indicator; no fake progress or reasoning traces",
+      "assets": {
+        "preview": "components/system/81-loading_state/preview.svg",
+        "schema": "components/system/81-loading_state/schema.json",
+        "example": "components/system/81-loading_state/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 82,
+      "name": "Tool Execution / Connection State",
+      "type": "tool_status",
+      "category": "system",
+      "group": "Trust, Safety and System States",
+      "description": "Pending/success/failure/cancelled state with safe result",
+      "assets": {
+        "preview": "components/system/82-tool_status/preview.svg",
+        "schema": "components/system/82-tool_status/schema.json",
+        "example": "components/system/82-tool_status/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 83,
+      "name": "Error / Retry Card",
+      "type": "error_retry",
+      "category": "system",
+      "group": "Trust, Safety and System States",
+      "description": "Human-readable failure, saved state and real recovery action",
+      "assets": {
+        "preview": "components/system/83-error_retry/preview.svg",
+        "schema": "components/system/83-error_retry/schema.json",
+        "example": "components/system/83-error_retry/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 84,
+      "name": "Offline / Limited Capability Notice",
+      "type": "offline_notice",
+      "category": "system",
+      "group": "Trust, Safety and System States",
+      "description": "Local capabilities and sync availability",
+      "assets": {
+        "preview": "components/system/84-offline_notice/preview.svg",
+        "schema": "components/system/84-offline_notice/schema.json",
+        "example": "components/system/84-offline_notice/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 85,
+      "name": "Permission Request Explanation",
+      "type": "permission_explanation",
+      "category": "system",
+      "group": "Trust, Safety and System States",
+      "description": "Why permission is needed and fallback",
+      "assets": {
+        "preview": "components/system/85-permission_explanation/preview.svg",
+        "schema": "components/system/85-permission_explanation/schema.json",
+        "example": "components/system/85-permission_explanation/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 86,
+      "name": "Safety / Boundary Response",
+      "type": "safety_boundary",
+      "category": "system",
+      "group": "Trust, Safety and System States",
+      "description": "Respectful text-first refusal and safe alternative",
+      "assets": {
+        "preview": "components/system/86-safety_boundary/preview.svg",
+        "schema": "components/system/86-safety_boundary/schema.json",
+        "example": "components/system/86-safety_boundary/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 87,
+      "name": "Privacy / Data Control Card",
+      "type": "privacy_control",
+      "category": "system",
+      "group": "Trust, Safety and System States",
+      "description": "Data involved, destination, controls and exact action effect",
+      "assets": {
+        "preview": "components/system/87-privacy_control/preview.svg",
+        "schema": "components/system/87-privacy_control/schema.json",
+        "example": "components/system/87-privacy_control/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 88,
+      "name": "Empty / No-Result State",
+      "type": "empty_state",
+      "category": "system",
+      "group": "Trust, Safety and System States",
+      "description": "No match distinguished from failed search/offline",
+      "assets": {
+        "preview": "components/system/88-empty_state/preview.svg",
+        "schema": "components/system/88-empty_state/schema.json",
+        "example": "components/system/88-empty_state/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    },
+    {
+      "number": 89,
+      "name": "Unsupported Format / Fallback State",
+      "type": "unsupported_fallback",
+      "category": "system",
+      "group": "Trust, Safety and System States",
+      "description": "Preserve content with readable fallback and available actions",
+      "assets": {
+        "preview": "components/system/89-unsupported_fallback/preview.svg",
+        "schema": "components/system/89-unsupported_fallback/schema.json",
+        "example": "components/system/89-unsupported_fallback/example.json"
+      },
+      "runtime_class": "design-specimen-only",
+      "runtime_dependencies": [
+        "Android renderer/state/actions appropriate to this pattern"
+      ],
+      "status": "asset-template-generated; runtime-not-implemented"
+    }
+  ]
+}

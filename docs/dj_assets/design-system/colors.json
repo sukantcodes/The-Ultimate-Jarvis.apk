@@ -1,0 +1,17 @@
+{
+  "canvas": "#07090D",
+  "surface": "#10151D",
+  "surfaceElevated": "#171F2A",
+  "surfaceGlass": "rgba(20,28,39,0.78)",
+  "surfaceLight": "#F4F7FA",
+  "textPrimary": "#F2F6FC",
+  "textSecondary": "#A8B4C4",
+  "textMuted": "#718096",
+  "accentCyan": "#54D9F2",
+  "accentViolet": "#9B8CFF",
+  "success": "#59C99A",
+  "warning": "#F2B86B",
+  "danger": "#F17F8B",
+  "info": "#72BCEB",
+  "outline": "rgba(170,195,220,0.16)"
+}

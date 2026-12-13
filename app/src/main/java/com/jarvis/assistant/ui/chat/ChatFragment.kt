@@ -320,6 +320,13 @@ class ChatFragment : Fragment() {
             updateJumpButton()
         }
         binding.rvChatMessages.adapter = chatAdapter
+        // Dynamic error/retry cards re-ask the same question in place; anything else keeps its local-only behaviour.
+        chatAdapter.onRetryDynamic = { turn ->
+            when (val outcome = providerEngine.retryCompleted(turn.id)) {
+                true -> { setSendEnabled(false); true }
+                false -> false
+            }
+        }
         LiquidMotion.headerIn(binding.layoutChatHeader)
         setupInlineActivity()
         setupResponsiveLayout()

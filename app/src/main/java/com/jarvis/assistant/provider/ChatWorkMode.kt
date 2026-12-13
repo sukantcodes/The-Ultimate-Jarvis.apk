@@ -81,6 +81,10 @@ enum class ChatWorkMode(
     }
 }
 
+/** Dynamic Response UI guidance appended to every mode prompt; modes keep their own rules/animation untouched. */
+fun dynamicUiDirective(mode: ChatWorkMode): String =
+    com.jarvis.assistant.ui.chat.dynamic.ResponseSelector.promptDirective(mode.key)
+
 object ChatWorkModeStore {
     private const val PREFS = "jarvis_chat_work_mode"
     private const val KEY = "mode"
@@ -134,8 +138,18 @@ object AskModeGuard {
             val open = text.indexOf("```", i)
             if (open < 0) { out.append(text, i, text.length); break }
             out.append(text, i, open)
-            if (!noted) { out.append(NOTE); noted = true }
+            // A jarvis-ui envelope is data for the native renderer, not code to show or run: keep it verbatim.
+            var langStart = open + 3
+            while (langStart < text.length && (text[langStart] == ' ' || text[langStart] == '\t' || text[langStart] == '\r')) langStart++
+            val isEnvelope = text.regionMatches(langStart, "jarvis-ui", 0, 9)
             val close = text.indexOf("```", open + 3)
+            if (isEnvelope) {
+                if (close < 0) { out.append(text, open, text.length); break }
+                out.append(text, open, close + 3)
+                i = close + 3
+                continue
+            }
+            if (!noted) { out.append(NOTE); noted = true }
             if (close < 0) break            // still being written: hide it until it closes
             i = close + 3
         }

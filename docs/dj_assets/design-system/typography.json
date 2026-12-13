@@ -1,0 +1,40 @@
+{
+  "family": "Use app-bundled/system sans; do not bundle a font without license review",
+  "roles": {
+    "display": {
+      "sizeSp": 26,
+      "weight": 650,
+      "lineHeight": 32
+    },
+    "title": {
+      "sizeSp": 20,
+      "weight": 600,
+      "lineHeight": 26
+    },
+    "heading": {
+      "sizeSp": 17,
+      "weight": 600,
+      "lineHeight": 23
+    },
+    "body": {
+      "sizeSp": 15,
+      "weight": 400,
+      "lineHeight": 23
+    },
+    "bodyEmphasis": {
+      "sizeSp": 15,
+      "weight": 600,
+      "lineHeight": 23
+    },
+    "caption": {
+      "sizeSp": 12,
+      "weight": 500,
+      "lineHeight": 16
+    },
+    "code": {
+      "sizeSp": 13,
+      "weight": 400,
+      "lineHeight": 19
+    }
+  }
+}

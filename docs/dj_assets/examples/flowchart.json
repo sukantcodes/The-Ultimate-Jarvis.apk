@@ -1,0 +1,41 @@
+{
+  "schema_version": "1.0",
+  "response_id": "sample-flow-001",
+  "language": "en",
+  "blocks": [
+    {
+      "id": "b1",
+      "type": "flowchart",
+      "data": {
+        "nodes": [
+          {
+            "id": "start",
+            "kind": "start",
+            "label": "Start"
+          },
+          {
+            "id": "check",
+            "kind": "decision",
+            "label": "Input valid?"
+          },
+          {
+            "id": "done",
+            "kind": "end",
+            "label": "Continue"
+          }
+        ],
+        "edges": [
+          {
+            "from": "start",
+            "to": "check"
+          },
+          {
+            "from": "check",
+            "to": "done",
+            "label": "Yes"
+          }
+        ]
+      }
+    }
+  ]
+}

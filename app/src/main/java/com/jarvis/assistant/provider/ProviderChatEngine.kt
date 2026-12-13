@@ -404,6 +404,30 @@ class ProviderChatEngine(
         }
     }
 
+    /**
+     * Re-asks a completed turn in place (dynamic error/retry cards, regenerate). Unlike [retry], which only
+     * accepts failed turns, this resends the turn's own question for any finished turn; false when busy/unknown.
+     */
+    fun retryCompleted(turnId: String): Boolean {
+        synchronized(lock) {
+            if (isBusy) return false
+            val display = store.userText(turnId) ?: return false
+            val category = turnCategory[turnId] ?: WorkCategory.CHAT
+            val provider = when (val r = resolveEffectiveChat(category)) {
+                ChatResolution.NotActive, is ChatResolution.Blocked -> return false
+                is ChatResolution.Ready -> r.provider
+            }
+            val attachments = sentAttachments[turnId].orEmpty()
+            val attachmentRef = sentAttachmentRefs[turnId]
+            if (checkAttachments(provider, attachments) != null) return false
+            if (!store.resetForRetry(turnId)) return false
+            failedTurns.remove(turnId)
+            journal?.begin(turnId, sentText[turnId] ?: display)
+            launch(turnId, provider, sentText[turnId] ?: display, attachments, attachmentRef)
+            return true
+        }
+    }
+
     /** Asks a failed turn again in place. Uses whichever provider is active now. */
     fun retry(turnId: String): SendOutcome {
         synchronized(lock) {
@@ -486,9 +510,10 @@ class ProviderChatEngine(
                 ChatTokenLedger.recordEstimate(inputEstimate + TokenEstimator.estimate(output))
             }
             val mode = turnMode[id] ?: ChatWorkMode.DEFAULT
-            val modeText = "\n\n" + mode.instruction
+            val modeText = "\n\n" + mode.instruction + "\n\n" + dynamicUiDirective(mode)
             /** Ask mode never shows code, whatever the model writes. */
-            fun shown(raw: String) = if (mode == ChatWorkMode.ASK) AskModeGuard.strip(raw) else raw
+            fun shown(raw: String) = if (mode == ChatWorkMode.ASK)
+                com.jarvis.assistant.ui.chat.dynamic.DynamicResponseParser.filterCodeFamilyFromRaw(AskModeGuard.strip(raw)) else raw
             try {
                 val tokenMode = tokenModeProvider?.invoke() ?: TokenMode.HIGH
                 val effectivePromptText = sentText[id] ?: text

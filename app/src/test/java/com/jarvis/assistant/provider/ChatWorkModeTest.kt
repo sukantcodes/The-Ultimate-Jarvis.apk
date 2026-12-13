@@ -156,4 +156,21 @@ class ChatWorkModeTest {
         assertTrue(e.retry(id) is SendOutcome.Started); awaitEnd(e)
         assertTrue("the retry stays in the mode the question was asked in", systemText().contains("MODE: ASK"))
     }
+
+    @Test fun askGuardKeepsJarvisUiEnvelopeVerbatim() {
+        val raw = "Intro\n```jarvis-ui\n{\"schema_version\":\"1.0\",\"response_id\":\"e1\",\"language\":\"en\",\"blocks\":[{\"id\":\"b1\",\"type\":\"rich_text\",\"data\":{\"text\":\"hi\"}}]}\n```\nOutro"
+        val out = AskModeGuard.strip(raw)
+        assertTrue(out.contains("```jarvis-ui"))
+        assertTrue(out.contains("\"response_id\":\"e1\""))
+        assertTrue(out.contains("Outro"))
+        assertTrue(!out.contains(AskModeGuard.NOTE))
+    }
+
+    @Test fun askGuardStillStripsOrdinaryCodeWhenEnvelopePresent() {
+        val raw = "```jarvis-ui\n{\"schema_version\":\"1.0\",\"response_id\":\"e2\",\"language\":\"en\",\"blocks\":[{\"id\":\"b1\",\"type\":\"rich_text\",\"data\":{\"text\":\"hi\"}}]}\n```\n```python\nprint(1)\n```"
+        val out = AskModeGuard.strip(raw)
+        assertTrue(out.contains("```jarvis-ui"))
+        assertTrue(!out.contains("print(1)"))
+        assertTrue(out.contains(AskModeGuard.NOTE))
+    }
 }
