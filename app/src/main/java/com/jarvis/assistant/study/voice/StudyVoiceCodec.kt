@@ -137,8 +137,13 @@ object StudyVoiceCodec {
         val text: String,
         val startFrac: Float,
         val endFrac: Float,
-        val anchorWords: List<String>
+        val anchorWords: List<String>,
+        /** The highlight unit this segment speaks inside its block: a code line index, or a sentence number. */
+        val unit: Int = 0
     )
+
+    /** One thing spoken and highlighted on its own: [unit] is the code line index (code blocks) or the sentence number. */
+    data class SpeechUnit(val blockIndex: Int, val unit: Int, val text: String)
 
     data class ContinuousPlan(
         val script: String,
@@ -150,18 +155,23 @@ object StudyVoiceCodec {
      * Combines loaded block speeches into one continuous script with proportional timing fractions and anchor words,
      * allowing unbroken voice narration while advancing whiteboard blocks in smooth lockstep.
      */
-    fun buildContinuousPlan(entries: List<Pair<Int, String>>): ContinuousPlan {
-        val valid = entries.mapNotNull { (idx, raw) ->
-            val clean = ensureSentenceEnding(raw)
-            if (clean.isEmpty()) null else idx to clean
+    fun buildContinuousPlan(entries: List<Pair<Int, String>>): ContinuousPlan =
+        buildUnitPlan(entries.map { (idx, raw) -> SpeechUnit(idx, 0, raw) })
+
+    /** Like [buildContinuousPlan] but every [SpeechUnit] (a code line or a sentence) is its own audio segment, so the highlight follows real audio boundaries. */
+    fun buildUnitPlan(units: List<SpeechUnit>): ContinuousPlan {
+        val valid = units.mapNotNull { u ->
+            val clean = ensureSentenceEnding(u.text)
+            if (clean.isEmpty()) null else SpeechUnit(u.blockIndex, u.unit, clean)
         }
         if (valid.isEmpty()) return ContinuousPlan("", emptyList(), 0L)
 
-        val weights = valid.map { (_, t) -> t.length.coerceAtLeast(18).toFloat() }
+        val weights = valid.map { it.text.length.coerceAtLeast(18).toFloat() }
         val totalWeight = weights.sum().coerceAtLeast(1f)
         val segments = ArrayList<LessonSegment>(valid.size)
         var acc = 0f
-        valid.forEachIndexed { pos, (idx, text) ->
+        valid.forEachIndexed { pos, su ->
+            val text = su.text
             val startFrac = acc / totalWeight
             acc += weights[pos]
             val endFrac = if (pos == valid.lastIndex) 1f else acc / totalWeight
@@ -170,9 +180,9 @@ object StudyVoiceCodec {
                 .split(Regex("\\s+"))
                 .filter { it.length >= 3 }
                 .take(4)
-            segments.add(LessonSegment(idx, text, startFrac, endFrac, words))
+            segments.add(LessonSegment(su.blockIndex, text, startFrac, endFrac, words, su.unit))
         }
-        val script = valid.joinToString("\n") { it.second }
+        val script = valid.joinToString("\n") { it.text }
         val estMs = (script.length * 80L).coerceIn(2_000L, 240_000L)
         return ContinuousPlan(script, segments, estMs)
     }
@@ -182,6 +192,22 @@ object StudyVoiceCodec {
         if (segments.isEmpty()) return null
         val p = progressFrac.coerceIn(0f, 1f)
         return segments.firstOrNull { p < it.endFrac }?.blockIndex ?: segments.last().blockIndex
+    }
+
+    /** Where a plan progress lands: the block, the unit inside it, how far through that unit, and how far through the whole block. */
+    data class UnitState(val blockIndex: Int, val unit: Int, val unitFrac: Float, val blockFrac: Float)
+
+    fun unitStateForProgress(segments: List<LessonSegment>, progressFrac: Float): UnitState? {
+        if (segments.isEmpty()) return null
+        val p = progressFrac.coerceIn(0f, 1f)
+        val seg = segments.firstOrNull { p < it.endFrac } ?: segments.last()
+        val span = (seg.endFrac - seg.startFrac).coerceAtLeast(0.0001f)
+        val unitFrac = ((p - seg.startFrac) / span).coerceIn(0f, 1f)
+        val mine = segments.filter { it.blockIndex == seg.blockIndex }
+        val bStart = mine.first().startFrac
+        val bEnd = mine.last().endFrac
+        val blockFrac = ((p - bStart) / (bEnd - bStart).coerceAtLeast(0.0001f)).coerceIn(0f, 1f)
+        return UnitState(seg.blockIndex, seg.unit, unitFrac, blockFrac)
     }
 
     /** Returns `(blockIndex, localFraction 0f..1f)` for normalized plan progress [0f..1f]. */

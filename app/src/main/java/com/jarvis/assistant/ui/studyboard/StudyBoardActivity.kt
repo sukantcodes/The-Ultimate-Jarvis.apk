@@ -1924,7 +1924,7 @@ class StudyBoardActivity : AppCompatActivity(), StudyBoardView.Host, JarvisHandl
                 launch { vm.isNarrating.collect { narrating -> if (narrating) board.followPen = true; refresh() } }
                 launch { vm.activeVoiceName.collect { refresh() } }
                 launch { vm.narrationAmplitude.collect { updateVoiceWave(it) } }
-                launch { vm.spotlight.collect { s -> board.setNarrationSpotlight(s.active, s.blockIndex, s.blockProgress, s.transcript) } }
+                launch { vm.spotlight.collect { s -> board.setNarrationSpotlight(s.active, s.blockIndex, s.blockProgress, s.transcript, s.unit, s.unitTexts) } }
                 launch { vm.quizState.collect { refreshQuiz(it) } }
                 launch { vm.events.collect { handle(it) } }
                 launch { StudyBoardController.commands.collect { executeBoardCommand(it) } }
