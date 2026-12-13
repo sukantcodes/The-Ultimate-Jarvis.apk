@@ -28,7 +28,7 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.jarvis.assistant.ui.clay.ClayAlertDialogBuilder as MaterialAlertDialogBuilder
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.jarvis.assistant.R
 import com.jarvis.assistant.util.ThemeManager
 import kotlinx.coroutines.Dispatchers

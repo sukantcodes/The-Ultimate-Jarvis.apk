@@ -34,7 +34,7 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.jarvis.assistant.ui.clay.ClayBottomSheetDialog as BottomSheetDialog
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.jarvis.assistant.R
 import com.jarvis.assistant.auth.AuthManager
 import com.jarvis.assistant.background.JarvisConversationService

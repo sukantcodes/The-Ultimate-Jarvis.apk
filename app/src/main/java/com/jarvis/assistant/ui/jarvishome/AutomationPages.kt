@@ -4,7 +4,7 @@ import android.app.TimePickerDialog
 import android.text.format.DateUtils
 import android.view.ViewGroup
 import android.widget.LinearLayout
-import com.jarvis.assistant.ui.clay.ClayAlertDialogBuilder as MaterialAlertDialogBuilder
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.jarvis.assistant.home.Capability
 import com.jarvis.assistant.home.DeviceAction
 import com.jarvis.assistant.home.DeviceActionType

@@ -23,7 +23,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.graphics.ColorUtils
 import androidx.lifecycle.lifecycleScope
-import com.jarvis.assistant.ui.clay.ClayAlertDialogBuilder as MaterialAlertDialogBuilder
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.jarvis.assistant.R
 import com.jarvis.assistant.creation.skills.InstallStage
 import com.jarvis.assistant.creation.skills.InstalledUniversalSkill

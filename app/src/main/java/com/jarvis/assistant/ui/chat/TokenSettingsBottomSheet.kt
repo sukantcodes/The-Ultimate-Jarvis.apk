@@ -5,7 +5,7 @@ import android.content.res.ColorStateList
 import android.view.LayoutInflater
 import android.widget.Toast
 import androidx.core.graphics.ColorUtils
-import com.jarvis.assistant.ui.clay.ClayBottomSheetDialog as BottomSheetDialog
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.jarvis.assistant.R
 import com.jarvis.assistant.databinding.SheetTokenSettingsBinding
 import com.jarvis.assistant.provider.TokenMode

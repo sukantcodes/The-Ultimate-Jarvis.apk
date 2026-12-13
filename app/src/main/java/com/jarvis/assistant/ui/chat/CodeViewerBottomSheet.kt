@@ -11,7 +11,7 @@ import android.view.LayoutInflater
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.graphics.ColorUtils
-import com.jarvis.assistant.ui.clay.ClayBottomSheetDialog as BottomSheetDialog
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.jarvis.assistant.R
 import com.jarvis.assistant.databinding.SheetCodeViewerBinding
 import java.util.Locale

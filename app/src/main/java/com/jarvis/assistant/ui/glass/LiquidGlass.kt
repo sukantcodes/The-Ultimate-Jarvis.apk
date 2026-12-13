@@ -169,8 +169,6 @@ object LiquidGlass {
      * and a gentle dim so the text stays readable.
      */
     fun styleDialog(dialog: Dialog, radiusDp: Float = 30f) {
-        // The three flat themes draw dialogs as clay instead.
-        if (com.jarvis.assistant.ui.clay.ClayMode.active()) { com.jarvis.assistant.ui.clay.ClayPolish.styleDialog(dialog, radiusDp.coerceAtMost(30f)); return }
         if (GlassMode.plain()) return
         val window = dialog.window ?: return
         val decor = window.decorView

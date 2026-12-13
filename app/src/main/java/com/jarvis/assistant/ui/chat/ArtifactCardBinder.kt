@@ -118,7 +118,7 @@ object ArtifactCardBinder {
     ) {
         val density = ctx.resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
-        val dialog = com.jarvis.assistant.ui.clay.ClayBottomSheetDialog(ctx)
+        val dialog = com.google.android.material.bottomsheet.BottomSheetDialog(ctx)
         val list = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL

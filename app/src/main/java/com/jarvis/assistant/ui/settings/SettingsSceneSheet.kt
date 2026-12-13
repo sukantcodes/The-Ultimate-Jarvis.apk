@@ -23,7 +23,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.graphics.ColorUtils
 import com.google.android.material.bottomsheet.BottomSheetBehavior
-import com.jarvis.assistant.ui.clay.ClayBottomSheetDialog as BottomSheetDialog
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.jarvis.assistant.JarvisApp
 import com.jarvis.assistant.R
 import com.jarvis.assistant.ui.glass.AuroraClock

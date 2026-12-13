@@ -73,8 +73,6 @@ class JarvisApp : Application() {
         com.jarvis.assistant.lifememory.LifeReminders.reschedule(this)
         preferences = AppPreferences(this)
         com.jarvis.assistant.ui.glass.LiquidTouch.install(this)
-        // Claymorphism for Clean Dark, Clean White and Venom Black (does nothing while any other theme is selected).
-        com.jarvis.assistant.ui.clay.ClayPolish.install(this)
         com.jarvis.assistant.ui.glass.AppFonts.install(this)
         com.jarvis.assistant.util.ImmersiveStatusBar.install(this)
         // From the first moment, remember every settings change (made on a screen, by the app, or by Jarvis).
