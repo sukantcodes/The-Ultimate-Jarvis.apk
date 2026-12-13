@@ -24,6 +24,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.widget.NestedScrollView
 import com.jarvis.assistant.provider.TurnActivity
+import com.jarvis.assistant.util.HorizontalPanGuard
 import com.jarvis.assistant.util.JarvisFonts
 import kotlin.math.cos
 import kotlin.math.max
@@ -66,6 +67,8 @@ class InlineActivityView @JvmOverloads constructor(
     private var compactWindow = false
     private var codeExpanded = false
     private var codeKey = ""
+    private var collapsedOnDone = false
+    private var userToggledExpand = false
 
     private val headerOrb = WorkOrbView(context)
     private val title = label("Working", 14.5f, Typeface.BOLD)
@@ -239,6 +242,16 @@ class InlineActivityView @JvmOverloads constructor(
             addView(elapsed, LayoutParams(LayoutParams.WRAP_CONTENT, dp(28)))
         }
 
+        header.isClickable = true
+        header.isFocusable = true
+        header.setOnClickListener {
+            if (current?.running == false) {
+                userToggledExpand = true
+                collapsedOnDone = !collapsedOnDone
+                applyCollapseState()
+                header.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            }
+        }
         addView(header, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         addView(progress, LayoutParams(LayoutParams.MATCH_PARENT, dp(4)).apply { topMargin = dp(8) })
         addView(todoCard, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(9) })
@@ -249,6 +262,17 @@ class InlineActivityView @JvmOverloads constructor(
         addView(activityHeader, LayoutParams(LayoutParams.MATCH_PARENT, dp(30)))
         addView(scroller, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         addView(codePanel, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+
+        // Horizontal pans starting on task steps must never open the drawer.
+        val stepGuard = View.OnTouchListener { _, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { HorizontalPanGuard.claim(); parent?.requestDisallowInterceptTouchEvent(true) }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { HorizontalPanGuard.release(); parent?.requestDisallowInterceptTouchEvent(false) }
+            }
+            false
+        }
+        todoCard.setOnTouchListener(stepGuard)
+        setOnTouchListener(stepGuard)
 
         codeToggle.setOnClickListener {
             codeExpanded = !codeExpanded
@@ -268,6 +292,8 @@ class InlineActivityView @JvmOverloads constructor(
             progress.reset()
             lastElapsedSecond = -1L
             lastDots = -1
+            collapsedOnDone = false
+            userToggledExpand = false
         }
         style = WorkStyle.of(activity.mode)
         val themeAccent = if (accent != 0) accent else ChatThemeColors.accent(context)
@@ -293,7 +319,22 @@ class InlineActivityView @JvmOverloads constructor(
             announceCompletion(title.text)
             performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         }
+        if (!activity.running && info.phase == ChecklistPhase.DONE && activity.liveCode.isBlank() && !userToggledExpand) {
+            collapsedOnDone = true
+        } else if (activity.running) {
+            collapsedOnDone = false
+        }
+        applyCollapseState()
         if (activity.running) startTicker() else stopTicker()
+    }
+
+    private fun applyCollapseState() {
+        val hideDetails = collapsedOnDone && current?.running == false
+        val hasRows = rowViews.isNotEmpty()
+        todoCard.visibility = if (!hideDetails && hasRows) VISIBLE else GONE
+        divider.visibility = if (!hideDetails && hasRows) VISIBLE else GONE
+        activityHeader.visibility = if (!hideDetails && hasRows) VISIBLE else GONE
+        scroller.visibility = if (!hideDetails && hasRows) VISIBLE else GONE
     }
 
     /** Keeps both task scrolling and code legibility when the keyboard shrinks the chat window. */
@@ -384,12 +425,13 @@ class InlineActivityView @JvmOverloads constructor(
         todoCount.text = "${info.done}/${info.total} DONE"
         todoTitle.setTextColor(ChatThemeColors.textMuted(context))
         todoCount.setTextColor(color)
+        // Zero-box ethereal task list: whisper-subtle translucent tint, zero hard stroke border
         todoCard.background = ChatThemeColors.cardDrawable(
             context,
-            ColorUtils.setAlphaComponent(ChatThemeColors.chipBg(context), if (ChatThemeColors.isLight(context)) 120 else 76),
-            ColorUtils.setAlphaComponent(color, 46),
-            13f,
-            1f
+            ColorUtils.setAlphaComponent(color, if (ChatThemeColors.isLight(context)) 10 else 14),
+            Color.TRANSPARENT,
+            12f,
+            0f
         )
 
         val ids = rows.map { it.id }
@@ -500,15 +542,9 @@ class InlineActivityView @JvmOverloads constructor(
     }
 
     private fun refreshTheme() {
-        val fill = ColorUtils.setAlphaComponent(ChatThemeColors.chipBg(context), if (ChatThemeColors.isLight(context)) 86 else 54)
-        background = ChatThemeColors.cardDrawable(
-            context,
-            fill,
-            ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), if (ChatThemeColors.isLight(context)) 45 else 62),
-            17f,
-            1f
-        )
-        divider.setBackgroundColor(ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 58))
+        // Ethereal zero-box container: no heavy outer card frame, just clean breathing space + whisper filament divider
+        background = null
+        divider.setBackgroundColor(ColorUtils.setAlphaComponent(currentAccent, if (ChatThemeColors.isLight(context)) 44 else 52))
         rowViews.values.forEach { it.refreshTheme(currentAccent) }
         todoViews.values.forEach { it.refreshTheme(currentAccent) }
     }
@@ -573,19 +609,42 @@ private class BoundedNestedScrollView(context: Context) : NestedScrollView(conte
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST))
     }
 
+    private var stepsDownX = 0f
+    private var stepsDownY = 0f
+    private var stepsDecidedHorizontal = false
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 lastY = event.y
-                parent?.requestDisallowInterceptTouchEvent(canScrollVertically(-1) || canScrollVertically(1))
+                stepsDownX = event.x; stepsDownY = event.y; stepsDecidedHorizontal = false
+                // Steps surface: never let a horizontal drag reach the drawer.
+                HorizontalPanGuard.claim()
+                parent?.requestDisallowInterceptTouchEvent(true)
             }
             MotionEvent.ACTION_MOVE -> {
+                val dx = kotlin.math.abs(event.x - stepsDownX)
+                val dy = kotlin.math.abs(event.y - stepsDownY)
+                if (!stepsDecidedHorizontal && dx > 24f && dy > dx) {
+                    // Clearly vertical: hand back to normal nested scrolling.
+                    stepsDecidedHorizontal = true
+                    HorizontalPanGuard.release()
+                    parent?.requestDisallowInterceptTouchEvent(canScrollVertically(-1) || canScrollVertically(1))
+                } else if (!stepsDecidedHorizontal) {
+                    HorizontalPanGuard.claim()
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                }
                 val fingerMovedUp = event.y < lastY
                 val ownsDirection = canScrollVertically(if (fingerMovedUp) 1 else -1)
-                parent?.requestDisallowInterceptTouchEvent(ownsDirection)
+                if (!stepsDecidedHorizontal) parent?.requestDisallowInterceptTouchEvent(true)
+                else parent?.requestDisallowInterceptTouchEvent(ownsDirection)
                 lastY = event.y
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> parent?.requestDisallowInterceptTouchEvent(false)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                HorizontalPanGuard.release()
+                parent?.requestDisallowInterceptTouchEvent(false)
+                stepsDecidedHorizontal = false
+            }
         }
         return super.onTouchEvent(event)
     }

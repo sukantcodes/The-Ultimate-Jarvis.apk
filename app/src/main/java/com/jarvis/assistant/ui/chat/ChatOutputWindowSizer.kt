@@ -25,7 +25,8 @@ object ChatOutputWindowSizer {
         val liveStreamHeightDp: Int,
         val stepDetailMaxHeightDp: Int,
         val promptSpecMaxHeightDp: Int,
-        val compactWelcome: Boolean
+        val compactWelcome: Boolean,
+        val dockClearanceDp: Int = 0
     )
 
     fun resolve(context: Context, imeVisible: Boolean = false): WindowMetrics {
@@ -53,8 +54,10 @@ object ChatOutputWindowSizer {
             else -> 6
         }
         val outerPadTop = if (w >= 600) 8 else 4
-        // Reclaim ~80dp immediately when keyboard hides the floating bottom dock.
-        val outerPadBottom = if (imeVisible) 6 else 86
+        // In ChatBox the bottom dock auto-tucks (swipe-up reveals it), so the composer
+        // never reserves dock space — no dead gap. IME-open keeps the same tight clearance.
+        val outerPadBottom = 6
+        val dockClearanceDp = if (imeVisible) 0 else 86
 
         // Answers are borderless and full-width: the pane contributes no fixed inset.
         // Cards paint their own surfaces/padding; remaining breathing room comes only
@@ -113,7 +116,8 @@ object ChatOutputWindowSizer {
             liveStreamHeightDp = liveStream,
             stepDetailMaxHeightDp = stepDetail,
             promptSpecMaxHeightDp = promptSpec,
-            compactWelcome = h < 640 || imeVisible
+            compactWelcome = h < 640 || imeVisible,
+            dockClearanceDp = dockClearanceDp
         )
     }
 

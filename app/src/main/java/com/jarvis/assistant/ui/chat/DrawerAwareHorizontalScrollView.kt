@@ -66,7 +66,7 @@ class DrawerAwareHorizontalScrollView @JvmOverloads constructor(
                 if (canPanSideways()) lockDrawer(true)
             }
             MotionEvent.ACTION_MOVE -> {
-                if (decided) return
+                if (decided) { lockDrawer(true); return }
                 val dx = abs(ev.x - downX)
                 val dy = abs(ev.y - downY)
                 when {

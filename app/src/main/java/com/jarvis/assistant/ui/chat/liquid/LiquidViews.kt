@@ -1,7 +1,9 @@
 package com.jarvis.assistant.ui.chat.liquid
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Rect
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
@@ -18,6 +20,7 @@ import androidx.core.graphics.ColorUtils
 import com.jarvis.assistant.ui.chat.ChatThemeColors
 import com.jarvis.assistant.ui.chat.GlassMotion
 import com.jarvis.assistant.ui.glass.GlassMode
+import com.jarvis.assistant.util.VenomMode
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -266,27 +269,55 @@ class LiquidWelcomeLayout @JvmOverloads constructor(context: Context, attrs: Att
 }
 
 /**
- * Slow drifting light behind the conversation: three large soft blobs of the theme colours that wander on their own
- * paths, so the glass above has something living to catch. Yields automatically during scroll and transition windows.
+ * Zero-lag Volumetric Coloured Foggy Lighting behind the conversation:
+ * - Pre-bakes 4 soft 96x96 ARGB_8888 radial plume sprites once on theme change (zero per-frame blur or shaders).
+ * - Draws exclusively with hardware-bilinear `drawBitmap` (zero allocations in `onDraw`, Adreno 60-120fps safe).
+ * - Smoothly ignites into a richer volumetric coloured fog bloom while JARVIS is answering ([setAnswering]),
+ *   and drifts at a calm 0.6x default cadence when idle. Adapts automatically to all 9 Main Themes,
+ *   all Custom 2-colour blends, Light/Dark modes, and Venom monochrome.
  */
 class LiquidAuroraView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
 
-    private class Blob(val fx: Float, val fy: Float, val px: Float, val py: Float, val cx: Float, val cy: Float, val strength: Float) {
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private class Plume(
+        val fx: Float,
+        val fy: Float,
+        val px: Float,
+        val py: Float,
+        val cx: Float,
+        val cy: Float,
+        val scale: Float,
+        val strength: Float
+    ) {
+        var bitmap: Bitmap? = null
     }
 
+    /** Adjustable motion cadence (default 0.6x buttery smooth; can scale with model speed). */
+    var speedMultiplier: Float = 0.6f
+        set(value) {
+            field = value.coerceIn(0.25f, 2.5f)
+        }
+
     private var tones = LiquidPalette.resolve(context)
-    private val blobs = arrayOf(
-        Blob(0.050f, 0.037f, 0.0f, 1.3f, 0.22f, 0.20f, 1.00f),
-        Blob(0.041f, 0.056f, 2.1f, 0.4f, 0.80f, 0.28f, 0.85f),
-        Blob(0.063f, 0.044f, 4.0f, 2.6f, 0.50f, 0.52f, 0.70f)
+    private var venomActive = try { VenomMode.active() } catch (_: Throwable) { false }
+
+    private val plumes = arrayOf(
+        Plume(0.052f, 0.039f, 0.0f, 1.2f, 0.22f, 0.24f, 1.00f, 1.00f),
+        Plume(0.043f, 0.058f, 2.1f, 0.5f, 0.80f, 0.28f, 0.94f, 0.88f),
+        Plume(0.061f, 0.045f, 4.0f, 2.5f, 0.52f, 0.58f, 0.86f, 0.78f),
+        Plume(0.048f, 0.051f, 1.4f, 3.8f, 0.36f, 0.82f, 0.82f, 0.72f)
     )
-    private var radius = 0f
+
+    private val drawPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val srcRect = Rect(0, 0, SPRITE_SIZE, SPRITE_SIZE)
+    private val dstRect = RectF()
+
+    private var baseRadius = 0f
     private var time = 0f
     private var last = 0L
     private var running = false
-    private var skip = false
     private var still = false
+    private var answering = false
+    private var answeringMix = 0f
 
     private val frame = object : Runnable {
         override fun run() {
@@ -296,12 +327,18 @@ class LiquidAuroraView @JvmOverloads constructor(context: Context, attrs: Attrib
                 return
             }
             val now = SystemClock.uptimeMillis()
-            val dt = ((now - last) / 1000f).coerceIn(0f, 0.1f)
+            val dt = ((now - last) / 1000f).coerceIn(0f, 0.08f)
             last = now
+            val target = if (answering) 1f else 0f
+            val ramp = (dt * (if (answering) 3.2f else 2.2f)).coerceIn(0f, 1f)
+            answeringMix += (target - answeringMix) * ramp
+
             if (!com.jarvis.assistant.ui.glass.AuroraClock.paused && !com.jarvis.assistant.ui.glass.AuroraClock.quiet) {
-                time += dt
-                skip = !skip
-                if (!skip) invalidate()
+                val activeBoost = 1f + 0.55f * answeringMix
+                time += dt * speedMultiplier * activeBoost
+                invalidate()
+            } else if (kotlin.math.abs(target - answeringMix) > 0.005f) {
+                invalidate()
             }
             postOnAnimation(this)
         }
@@ -309,6 +346,14 @@ class LiquidAuroraView @JvmOverloads constructor(context: Context, attrs: Attrib
 
     init {
         if (GlassMode.plain()) visibility = GONE
+    }
+
+    /** Smoothly ignites or calms the volumetric coloured foggy lighting while JARVIS is answering. */
+    fun setAnswering(active: Boolean) {
+        if (answering == active) return
+        answering = active
+        if (active && visibility == VISIBLE) start()
+        invalidate()
     }
 
     fun refreshTheme() {
@@ -319,12 +364,12 @@ class LiquidAuroraView @JvmOverloads constructor(context: Context, attrs: Attrib
         }
         if (visibility != VISIBLE) visibility = VISIBLE
         val next = LiquidPalette.resolve(context)
-        if (next != tones) {
+        val nextVenom = try { VenomMode.active() } catch (_: Throwable) { false }
+        if (next != tones || nextVenom != venomActive || plumes[0].bitmap == null) {
             tones = next
-            if (width > 0 && height > 0) {
-                rebuildBlobs(width, height)
-                invalidate()
-            }
+            venomActive = nextVenom
+            rebuildPlumes()
+            invalidate()
         }
     }
 
@@ -361,32 +406,68 @@ class LiquidAuroraView @JvmOverloads constructor(context: Context, attrs: Attrib
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w <= 0 || h <= 0) return
-        rebuildBlobs(w, h)
+        baseRadius = max(w, h) * 0.44f
+        if (plumes[0].bitmap == null) rebuildPlumes()
     }
 
-    private fun rebuildBlobs(w: Int, h: Int) {
-        radius = max(w, h) * 0.46f
+    private fun rebuildPlumes() {
         val t = tones
-        val base = (if (t.light) 0.20f else 0.26f) * (0.35f + 0.65f * t.strength)
-        val colors = intArrayOf(t.accent, t.secondary, ColorUtils.blendARGB(t.accent, t.secondary, 0.5f))
-        blobs.forEachIndexed { i, b ->
-            val c = ColorUtils.setAlphaComponent(colors[i], (255 * base * b.strength).toInt().coerceIn(0, 255))
-            b.paint.shader = RadialGradient(0f, 0f, radius, c, ColorUtils.setAlphaComponent(c, 0), Shader.TileMode.CLAMP)
+        val c1 = if (venomActive) 0xFFFFFFFF.toInt() else t.accent
+        val c2 = if (venomActive) 0xFFBDBDBD.toInt() else t.secondary
+        val c3 = ColorUtils.blendARGB(c1, c2, 0.50f)
+        val c4 = ColorUtils.blendARGB(c2, c1, 0.25f)
+        val palette = intArrayOf(c1, c2, c3, c4)
+
+        val spritePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val half = SPRITE_SIZE * 0.5f
+        for (i in plumes.indices) {
+            val prev = plumes[i].bitmap
+            val bmp = if (prev != null && !prev.isRecycled) {
+                prev.eraseColor(0)
+                prev
+            } else {
+                Bitmap.createBitmap(SPRITE_SIZE, SPRITE_SIZE, Bitmap.Config.ARGB_8888)
+            }
+            val color = palette[i]
+            val cCore = ColorUtils.setAlphaComponent(color, 210)
+            val cMid = ColorUtils.setAlphaComponent(color, 92)
+            val cEdge = ColorUtils.setAlphaComponent(color, 0)
+            spritePaint.shader = RadialGradient(
+                half, half, half,
+                intArrayOf(cCore, cMid, cEdge),
+                floatArrayOf(0f, 0.48f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            val c = Canvas(bmp)
+            c.drawCircle(half, half, half, spritePaint)
+            plumes[i].bitmap = bmp
         }
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (radius <= 0f) return
+        if (baseRadius <= 0f) return
         val w = width.toFloat()
         val h = height.toFloat()
-        for (b in blobs) {
-            // Wander around a home position; the vertical range keeps every blob in the upper 70% of the screen.
-            val x = w * (b.cx + 0.26f * sin(time * b.fx * 6.2832f + b.px))
-            val y = h * (b.cy + 0.15f * sin(time * b.fy * 6.2832f + b.py))
-            canvas.save()
-            canvas.translate(x, y)
-            canvas.drawCircle(0f, 0f, radius, b.paint)
-            canvas.restore()
+        val t = tones
+        val baseAlpha = (if (t.light) 0.16f else 0.22f) * (0.40f + 0.60f * t.strength)
+        val answeringGain = if (t.light) 0.14f else 0.22f
+        val effectiveBase = (baseAlpha + answeringGain * answeringMix).coerceIn(0f, 0.52f)
+        val radiusScale = 1f + 0.14f * answeringMix
+
+        for (p in plumes) {
+            val bmp = p.bitmap ?: continue
+            val driftX = 0.22f * sin(time * p.fx * 6.2832f + p.px)
+            val driftY = 0.14f * sin(time * p.fy * 6.2832f + p.py)
+            val x = w * (p.cx + driftX)
+            val y = h * (p.cy + driftY)
+            val r = baseRadius * p.scale * radiusScale
+            dstRect.set(x - r, y - r, x + r, y + r)
+            drawPaint.alpha = (255f * effectiveBase * p.strength).toInt().coerceIn(0, 255)
+            canvas.drawBitmap(bmp, srcRect, dstRect, drawPaint)
         }
+    }
+
+    private companion object {
+        const val SPRITE_SIZE = 96
     }
 }

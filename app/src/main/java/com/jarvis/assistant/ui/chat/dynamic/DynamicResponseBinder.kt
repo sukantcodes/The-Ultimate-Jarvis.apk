@@ -20,7 +20,6 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.MediaController
@@ -652,7 +651,7 @@ object DynamicResponseBinder {
                     setTextIsSelectable(true); includeFontPadding = false
                 }
                 val panel = FrameLayout(ctx).apply { background = c.panelBg(); clipToOutline = true }
-                val sv = HorizontalScrollView(ctx); sv.addView(tv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                val sv = DrawerAwareHorizontalScrollView(ctx); sv.addView(tv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 panel.addView(sv)
                 col.addView(panel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = c.dp(6) })
                 d.text("caption","note")?.let { col.addView(caption(ctx, c, it)) }
@@ -776,7 +775,7 @@ object DynamicResponseBinder {
             // --- media ---
             "image_gallery", "image_generation_result", "creative_moodboard", "image_analysis" -> shellWith().also { col ->
                 val imgs = d.arrObjs("images").ifEmpty { d.arrObjs("items") }
-                val hsv = HorizontalScrollView(ctx); val inner = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+                val hsv = DrawerAwareHorizontalScrollView(ctx); val inner = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
                 if (imgs.isNotEmpty()) imgs.forEach { im ->
                     val iv = ImageView(ctx).apply { layoutParams = LinearLayout.LayoutParams(c.dp(180), c.dp(180)); scaleType = ImageView.ScaleType.CENTER_CROP; setPadding(0,0,c.dp(8),0) }
                     loadImage(ctx, iv, src(im)); inner.addView(iv)
@@ -1023,7 +1022,7 @@ object DynamicResponseBinder {
             hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
         }
         val panel = FrameLayout(ctx).apply { background = c.panelBg(); clipToOutline = true }
-        val sv = HorizontalScrollView(ctx); sv.addView(tv)
+        val sv = DrawerAwareHorizontalScrollView(ctx); sv.addView(tv)
         panel.addView(sv); col.addView(panel)
         copyRow(ctx, c, col, out); return col
     }
@@ -1069,43 +1068,86 @@ object DynamicResponseBinder {
     }
 
     private fun tableView(ctx: Context, c: Chrome, pal: AnswerPalette.Palette, d: JsonObject): View {
-        val headers = d.getAsJsonArray("columns")?.strings().orEmpty().ifEmpty { d.getAsJsonArray("headers")?.strings().orEmpty() }
-        val rows = d.arrObjs("rows")
-        val hsv = HorizontalScrollView(ctx)
+        fun optArr(vararg keys: String): List<String> {
+            for (k in keys) {
+                val arr = d.getAsJsonArray(k) ?: continue
+                val vals = arr.mapNotNull { el -> when { el.isJsonPrimitive -> el.asText().takeIf { it.isNotBlank() }; el.isJsonObject -> el.asJsonObject.text("label","title","name","text","header")?.takeIf { it.isNotBlank() }; else -> null } }
+                if (vals.isNotEmpty()) return vals
+            }
+            return emptyList()
+        }
+        var headers = optArr("columns", "headers", "header", "fields", "column_names")
+        val rowObjs = d.arrObjs("rows").ifEmpty { d.arrObjs("data").ifEmpty { d.arrObjs("records") } }
+        val rowArrs: List<List<String>> = listOf("rows", "data", "records", "values").firstNotNullOfOrNull { k ->
+            val a = d.getAsJsonArray(k) ?: return@firstNotNullOfOrNull null
+            if (a.any { it.isJsonArray }) a.filter { it.isJsonArray }.map { row -> row.asJsonArray.map { it.asText() } }.takeIf { it.isNotEmpty() } else null
+        } ?: emptyList()
+        val items = itemsOf(d)
+        if (headers.isEmpty()) {
+            val firstObj = rowObjs.firstOrNull() ?: items.firstOrNull()
+            if (firstObj != null) {
+                headers = firstObj.entrySet().map { it.key }.filter { it !in setOf("cells") }
+            }
+        }
+        if (headers.isEmpty() && rowArrs.isNotEmpty()) headers = (0 until (rowArrs.maxOfOrNull { it.size } ?: 0)).map { "Column ${it + 1}" }
+        val allRows: List<List<String>> = when {
+            rowArrs.isNotEmpty() -> rowArrs
+            rowObjs.isNotEmpty() -> rowObjs.map { r ->
+                val cells = r.getAsJsonArray("cells")?.map { it.asText() }.orEmpty()
+                if (cells.isNotEmpty()) cells else {
+                    val keys = if (headers.isNotEmpty()) headers.map { h -> headersKeyMatch(r, h) } else r.entrySet().map { it.key }
+                    keys.map { k -> r.get(k)?.asText()?.takeIf { it.isNotBlank() } ?: "—" }
+                }
+            }
+            items.isNotEmpty() -> items.map { r ->
+                val cells = r.getAsJsonArray("cells")?.map { it.asText() }.orEmpty()
+                if (cells.isNotEmpty()) cells else listOf(itemTitle(r), itemBody(r)).filter { it.isNotBlank() }
+            }
+            else -> emptyList()
+        }
+        val colCount = maxOf(headers.size, allRows.maxOfOrNull { it.size } ?: 0)
+        val gridPanel = FrameLayout(ctx).apply { background = c.panelBg(); clipToOutline = true }
+        val hsv = DrawerAwareHorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = true }
         val grid = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        fun cell(text: String, header: Boolean, first: Boolean): TextView = c.contained(
-            if (header) 12f else 14f,
-            if (header) c.accent else if (first) c.accent2 else c.primary,
-            if (header) c.f.hudBold else if (first) c.f.sansSemi else c.f.sans,
+        fun cell(text: String, header: Boolean, firstCol: Boolean, zebra: Boolean): TextView = c.contained(
+            if (header) 11.5f else 14f,
+            if (header) c.accent else if (firstCol) c.accent2 else c.primary,
+            if (header) c.f.hudBold else if (firstCol) c.f.sansSemi else c.f.sans,
             selectable = true
         ).apply {
             setText(text.ifBlank { "—" })
-            if (header) letterSpacing = 0.06f
-            setPadding(c.dp(12), c.dp(10), c.dp(14), c.dp(10)); minWidth = c.dp(104); setLineSpacing(0f, 1.2f)
-            if (header) background = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE; setColor(ColorUtils.setAlphaComponent(c.accent, 34)) }
+            if (header) letterSpacing = 0.07f
+            setPadding(c.dp(13), c.dp(10), c.dp(16), c.dp(10)); minWidth = c.dp(112); setLineSpacing(0f, 1.22f)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setColor(ColorUtils.setAlphaComponent(if (header) c.accent else c.muted, if (header) 40 else if (zebra) 22 else 8))
+            }
         }
+        fun dividerRow(color: Int) = View(ctx).apply { background = ColorUtils.setAlphaComponent(color, 90) }
         if (headers.isNotEmpty()) {
             val hr = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-            headers.forEachIndexed { i, h -> hr.addView(cell(h, true, i == 0)) }
+            (0 until colCount).forEach { i -> hr.addView(cell(headers.getOrElse(i) { "Column ${i + 1}" }, true, i == 0, false)) }
             grid.addView(hr)
+            grid.addView(dividerRow(c.accent), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, c.dp(1)))
         }
-        if (rows.isNotEmpty()) {
-            rows.forEach { r ->
-                val cells = r.getAsJsonArray("cells")?.strings().orEmpty()
-                val values = if (cells.isNotEmpty()) cells else {
-                    val keys = if (headers.isNotEmpty()) headers.map { it.lowercase(Locale.ROOT).replace(' ', '_') } else r.entrySet().map { it.key }
-                    keys.map { k -> r.get(k)?.asText() ?: "—" }
-                }
-                val rr = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-                values.forEachIndexed { i, v -> rr.addView(cell(v, false, i == 0)) }
-                grid.addView(rr)
-            }
-        } else {
-            // Fallback: key/value rows from items[]
-            itemsOf(d).forEach { r -> grid.addView(row(ctx, c, itemTitle(r), itemBody(r))) }
-            if (grid.childCount == 0) d.text("content","text")?.let { mdText(ctx, c, pal, it)?.let { t -> grid.addView(t) } }
+        allRows.forEachIndexed { ri, values ->
+            val rr = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+            (0 until colCount).forEach { i -> rr.addView(cell(values.getOrElse(i) { "—" }, false, i == 0, zebra = ri % 2 == 1)) }
+            grid.addView(rr)
+            grid.addView(dividerRow(c.muted), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, c.dp(1)))
         }
-        hsv.addView(grid); return hsv
+        if (grid.childCount == 0) {
+            d.text("content", "text", "body")?.let { mdText(ctx, c, pal, it)?.let { t -> grid.addView(t) } }
+        }
+        hsv.addView(grid); gridPanel.addView(hsv)
+        return gridPanel
+    }
+
+    private fun headersKeyMatch(row: JsonObject, header: String): String {
+        if (row.has(header)) return header
+        val norm = Regex("[^a-z0-9]").replace(header.lowercase(Locale.ROOT), "_").trim('_')
+        if (row.has(norm)) return norm
+        return row.entrySet().firstOrNull { it.key.equals(header, ignoreCase = true) }?.key ?: norm
     }
 
     private fun chartView(ctx: Context, c: Chrome, pal: AnswerPalette.Palette, d: JsonObject, type: String): View {
@@ -1165,7 +1207,7 @@ object DynamicResponseBinder {
     }
 
     private fun pointsSpark(ctx: Context, c: Chrome, col: LinearLayout, pts: List<Pair<String, Double>>, maxV: Double) {
-        val hsv = HorizontalScrollView(ctx); val inner = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
+        val hsv = DrawerAwareHorizontalScrollView(ctx); val inner = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
         pts.forEach { (label, v) ->
             val cellCol = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(c.dp(6),0,c.dp(6),0) }
             val bar = View(ctx).apply { background = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE; cornerRadius = c.dp(4).toFloat(); setColor(c.accent2) } }
@@ -1212,12 +1254,12 @@ object DynamicResponseBinder {
         var idx = 0; var score = 0; var answered = false
         val scoreTv = labelCaps(ctx, c, "", c.secondary)
         val qTv = c.contained(17f, c.primary, c.f.displaySemi, selectable = true).apply { setPadding(0,c.dp(6),0,c.dp(6)); setLineSpacing(0f, 1.25f) }
-        val rg = RadioGroup(ctx)
+        val checkBtn = actionBtn(ctx, c, "Check answer").apply { isEnabled = false }
+        val rg = RadioGroup(ctx).apply { setOnCheckedChangeListener { _, checkedId -> checkBtn.isEnabled = checkedId != -1 } }
         val fb = c.contained(14.5f, c.primary, c.f.sans).apply { setPadding(0,c.dp(6),0,c.dp(6)); setLineSpacing(0f, 1.25f) }
-        val checkBtn = actionBtn(ctx, c, "Check answer")
         val nextBtn = actionBtn(ctx, c, "Next question →")
         fun load() {
-            answered = false; fb.setText(""); rg.removeAllViews(); nextBtn.visibility = View.GONE; checkBtn.visibility = View.VISIBLE
+            answered = false; fb.setText(""); rg.removeAllViews(); nextBtn.visibility = View.GONE; checkBtn.visibility = View.VISIBLE; checkBtn.isEnabled = false
             val q = qs[idx]
             scoreTv.setText("Question ${idx+1} of ${qs.size} · Score $score")
             qTv.setText(q.text("question","title","prompt") ?: itemBody(q))
@@ -1230,14 +1272,33 @@ object DynamicResponseBinder {
             val selId = rg.checkedRadioButtonId
             if (selId == -1) { toast(ctx, "Select an answer first"); return@setOnClickListener }
             val sel = rg.findViewById<RadioButton>(selId)?.text?.toString() ?: ""
-            val correct = q.text("correct","answer","correct_answer") ?: ""
-            val correctIdx = q.num("correct_index")?.toInt()
-            val opts = q.getAsJsonArray("options")?.strings().orEmpty()
-            val isRight = if (correctIdx != null && opts.isNotEmpty() && correctIdx in opts.indices) opts[correctIdx] == sel else sel.equals(correct, ignoreCase = true)
+            val opts = q.getAsJsonArray("options")?.strings().orEmpty().ifEmpty { stringsOf(q, "options", "choices") }
+            val correctText = q.text("correct","answer","correct_answer","correct_option") ?: ""
+            fun resolveIdx(raw: String): Int? {
+                val t = raw.trim().uppercase(Locale.ROOT)
+                if (t.length == 1 && t[0] in 'A'..'Z') return t[0] - 'A'
+                val n = t.toIntOrNull() ?: return null
+                // 0-based when it lands inside the list, otherwise treat as 1-based display number.
+                return if (n in opts.indices) n else if ((n - 1) in opts.indices) n - 1 else null
+            }
+            val correctIdx = q.num("correct_index","answer_index","correct_option_index")?.toInt()
+                ?: q.text("correct_index","answer_index")?.let { resolveIdx(it) }
+                ?: resolveIdx(correctText)
+            val correctAnswer = when {
+                correctIdx != null && correctIdx in opts.indices -> opts[correctIdx]
+                correctText.isNotBlank() && opts.any { it.equals(correctText, ignoreCase = true) } -> correctText
+                correctText.isNotBlank() -> correctText
+                else -> opts.getOrNull(0) ?: ""
+            }
+            val isRight = when {
+                correctIdx != null && correctIdx in opts.indices -> sel.equals(opts[correctIdx], ignoreCase = true)
+                correctAnswer.isNotBlank() -> sel.equals(correctAnswer, ignoreCase = true)
+                else -> false
+            }
             answered = true
             if (isRight) score++
             val expl = q.text("explanation","feedback") ?: ""
-            fb.setText((if (isRight) "✓ Correct!" else "✗ Not quite. Correct answer: ${if (correctIdx != null && opts.isNotEmpty()) opts.getOrNull(correctIdx) ?: correct else correct}") + if (expl.isNotBlank()) "\n$expl" else "")
+            fb.setText((if (isRight) "✓ Correct!" else "✗ Not quite. Correct answer: $correctAnswer") + if (expl.isNotBlank()) "\n$expl" else "")
             fb.setTextColor(if (isRight) c.success else c.error)
             scoreTv.setText("Question ${idx+1} of ${qs.size} · Score $score")
             checkBtn.visibility = View.GONE; nextBtn.visibility = View.VISIBLE

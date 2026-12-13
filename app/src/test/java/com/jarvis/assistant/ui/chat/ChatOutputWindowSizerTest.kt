@@ -23,7 +23,8 @@ class ChatOutputWindowSizerTest {
     fun standardPhoneReclaimsBottomSpaceWhenKeyboardOpens() {
         val closed = ChatOutputWindowSizer.compute(screenWidthDp = 393, screenHeightDp = 852, imeVisible = false)
         val open = ChatOutputWindowSizer.compute(screenWidthDp = 393, screenHeightDp = 852, imeVisible = true)
-        assertEquals(86, closed.outerPadBottomDp)
+        assertEquals(6, closed.outerPadBottomDp) // dock tucks in ChatBox: no dead gap
+        assertEquals(86, closed.dockClearanceDp)
         assertEquals(6, open.outerPadBottomDp)
         assertTrue(open.stepsDefaultHeightDp < closed.stepsDefaultHeightDp)
         assertTrue(open.liveStreamHeightDp < closed.liveStreamHeightDp)

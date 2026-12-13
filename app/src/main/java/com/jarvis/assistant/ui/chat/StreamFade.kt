@@ -15,25 +15,38 @@ import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import kotlin.math.PI
 import kotlin.math.ceil
-import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Gemini 4 Carbon Streaming Output Choreography:
+ * Buttery Liquid-Ink Streaming Choreography (0.6x Default Cadence, Zero Layout Reflow):
  * - Tracks settled word frontier so inline Markdown closures (**bold**, lists, code extraction)
  *   never misalign or dim settled words.
- * - Newly streamed word clusters materialize swiftly through a luminous theme harmonic into crisp ink.
- * - Features a custom concave 4-point Gemini Carbon Star Caret that breathes and micro-rotates gently at
- *   the tip of live output, dissolving cleanly via [finish].
+ * - Newly streamed word slices melt smoothly from soft luminance through a subtle dual-tone theme
+ *   harmonic into crisp reading ink using quintic Carbon deceleration.
+ * - Features a luminous breathing editorial pill caret with a soft theme halo at the tip of live output,
+ *   dissolving cleanly via [finish].
  */
 object StreamFade {
 
     private const val KEY = 0x4A4C5346 // "JLSF"
-    private const val MAX_SPANS = 56
-    private const val FADE_MS = 270L
-    private const val MAX_CHUNK_WORDS = 160
+    private const val MAX_SPANS = 64
+    private const val BASE_FADE_MS = 340L
+    private const val MAX_CHUNK_WORDS = 180
+
+    /**
+     * Smooth reveal cadence multiplier (default 0.6x buttery flow).
+     * Can be adjusted dynamically inside the app to match model token speed.
+     */
+    @Volatile
+    var speedMultiplier: Float = 0.6f
+
+    private fun effectiveFadeMs(): Long {
+        val scale = speedMultiplier.coerceIn(0.35f, 2.2f)
+        // Lower speedMultiplier -> gentler, slightly longer liquid-ink bloom
+        return (BASE_FADE_MS / scale).toLong().coerceIn(180L, 560L)
+    }
 
     private class Range(
         val wordStart: Int,
@@ -44,7 +57,7 @@ object StreamFade {
         val dur: Long
     )
 
-    /** A new word cluster blossoms cleanly through a theme harmonic into crisp reading ink. */
+    /** A new word cluster melts smoothly through a dual-tone theme harmonic into crisp reading ink. */
     private class FadeSpan(
         val range: Range,
         val accent: Int,
@@ -53,28 +66,29 @@ object StreamFade {
         var alpha = 0f
         override fun updateDrawState(tp: TextPaint) {
             if (alpha >= 1f) return
-            val glowWeight = ((1f - alpha) * 0.22f).coerceIn(0f, 1f)
-            val ink = ColorUtils.blendARGB(tp.color, accent, glowWeight)
-            val easedAlpha = (0.30f + 0.70f * alpha).coerceIn(0f, 1f)
+            val inv = 1f - alpha
+            val harmonic = ColorUtils.blendARGB(accent, secondary, (alpha * 0.65f).coerceIn(0f, 1f))
+            val glowWeight = (inv * 0.28f).coerceIn(0f, 1f)
+            val ink = ColorUtils.blendARGB(tp.color, harmonic, glowWeight)
+            val easedAlpha = (0.08f + 0.92f * alpha).coerceIn(0f, 1f)
             tp.color = ColorUtils.setAlphaComponent(ink, (Color.alpha(tp.color) * easedAlpha).toInt().coerceIn(0, 255))
         }
     }
 
     /**
-     * Clean editorial pill caret that breathes gently at the tip of live output without spinning symbols.
+     * Luminous editorial pill caret with a soft ambient glow halo that breathes gently at the tip of live output.
      */
     private class CaretSpan(
         private val accent: Int,
         private val secondary: Int,
         private val density: Float,
         private val paint: Paint,
-        private val starPath: Path
+        @Suppress("unused") private val starPath: Path
     ) : ReplacementSpan() {
         var pulse = 1f
-        var rotDeg = 0f
 
         override fun getSize(p: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int =
-            (9f * density).toInt()
+            (10f * density).toInt()
 
         override fun draw(
             canvas: Canvas,
@@ -89,17 +103,32 @@ object StreamFade {
         ) {
             val fm = p.fontMetrics
             val barTop = y + fm.ascent * 0.78f
-            val barBottom = y + fm.descent * 0.35f
-            val barW = 2.6f * density
-            val cx = x + 4.5f * density
-            val a = (0.36f + 0.60f * pulse).coerceIn(0f, 1f)
+            val barBottom = (y + fm.descent * 0.35f).coerceAtLeast(barTop + 10.5f * density)
+            val barW = 2.5f * density
+            val cx = x + 4.8f * density
+            val liveColor = ColorUtils.blendARGB(accent, secondary, 0.35f * pulse)
+            val a = (0.40f + 0.58f * pulse).coerceIn(0f, 1f)
+
             paint.style = Paint.Style.FILL
-            paint.color = ColorUtils.setAlphaComponent(accent, (255 * a).toInt())
+            // Soft outer halo (zero blur cost)
+            val haloPad = 2.2f * density
+            paint.color = ColorUtils.setAlphaComponent(liveColor, (52 * a).toInt().coerceIn(0, 255))
+            canvas.drawRoundRect(
+                cx - barW / 2f - haloPad,
+                barTop - haloPad * 0.6f,
+                cx + barW / 2f + haloPad,
+                barBottom + haloPad * 0.6f,
+                (barW + haloPad * 2f) / 2f,
+                (barW + haloPad * 2f) / 2f,
+                paint
+            )
+            // Crisp liquid-ink pill core
+            paint.color = ColorUtils.setAlphaComponent(liveColor, (255 * a).toInt().coerceIn(0, 255))
             canvas.drawRoundRect(
                 cx - barW / 2f,
                 barTop,
                 cx + barW / 2f,
-                barBottom.coerceAtLeast(barTop + 10f * density),
+                barBottom,
                 barW / 2f,
                 barW / 2f,
                 paint
@@ -171,8 +200,8 @@ object StreamFade {
             if (t < 1f) anyFading = true
         }
         st.caret?.let { c ->
-            c.pulse = 0.5f + 0.5f * sin(2.0 * PI * ((now % 1100L) / 1100.0)).toFloat()
-            c.rotDeg = ((now % 3600L) / 3600f) * 90f
+            val period = (1250L / speedMultiplier.coerceIn(0.4f, 2.0f)).toLong().coerceIn(700L, 2200L)
+            c.pulse = 0.5f + 0.5f * sin(2.0 * PI * ((now % period) / period.toDouble())).toFloat()
         }
         return anyFading
     }
@@ -202,7 +231,7 @@ object StreamFade {
         val now = SystemClock.uptimeMillis()
         val len = rendered.length
         if (st.lastChunkAt != 0L) {
-            st.interval = st.interval * 0.6f + (now - st.lastChunkAt).coerceIn(32L, 420L).toFloat() * 0.4f
+            st.interval = st.interval * 0.65f + (now - st.lastChunkAt).coerceIn(28L, 420L).toFloat() * 0.35f
         }
         st.lastChunkAt = now
 
@@ -224,10 +253,11 @@ object StreamFade {
         }
         val prevWords = st.settledWords.coerceAtMost(totalWords)
         val newWordCount = totalWords - prevWords
+        val fadeMs = effectiveFadeMs()
         if (prevWords > 0 && newWordCount in 1..MAX_CHUNK_WORDS) {
             val group = max(1, ceil(newWordCount / MAX_SPANS.toDouble()).toInt())
             val groups = ceil(newWordCount / group.toDouble()).toInt()
-            val spread = (st.interval * 0.85f).coerceIn(70f, 300f)
+            val spread = (st.interval * 0.90f).coerceIn(65f, 340f)
             val per = spread / groups
             for (g in 0 until groups) {
                 val wStart = prevWords + g * group
@@ -235,7 +265,7 @@ object StreamFade {
                 val startChar = allTokens[wStart][0]
                 val endChar = allTokens[wEnd][1]
                 if (endChar > startChar) {
-                    remapped.add(Range(wStart, wEnd, startChar, endChar, now + (g * per).toLong(), FADE_MS))
+                    remapped.add(Range(wStart, wEnd, startChar, endChar, now + (g * per).toLong(), fadeMs))
                 }
             }
         }
@@ -251,14 +281,14 @@ object StreamFade {
         }
 
         val caret = CaretSpan(accent, secondary, tv.resources.displayMetrics.density, st.caretPaint, st.caretStarPath)
-        out.append('\u200B')
+        out.append('​')
         out.setSpan(caret, len, len + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         st.caret = caret
         st.settledWords = totalWords
 
         update(st, now)
         st.settleTask?.let { tv.removeCallbacks(it) }
-        tv.postDelayed(settleRunnable(st), 1500L)
+        tv.postDelayed(settleRunnable(st), 1800L)
         if (!st.active) {
             st.active = true
             tv.postOnAnimation(st.tick)

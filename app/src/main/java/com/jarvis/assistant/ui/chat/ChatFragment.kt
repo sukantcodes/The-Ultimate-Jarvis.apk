@@ -96,6 +96,7 @@ class ChatFragment : Fragment() {
     private var currentStatusTone = ChatStatusTone.READY
     private var composerBarColor: Int = 0
     private var imeCurrentlyVisible = false
+    private var chatDockTucked = true
 
     private val speakingListener: (Boolean) -> Unit = { speaking ->
         activity?.runOnUiThread { updateSpeakerButtonVisual(speaking) }
@@ -361,6 +362,10 @@ class ChatFragment : Fragment() {
                 }
             )
         }
+        // Tapping into the composer tucks the dock away (keyboard will follow).
+        binding.etMessageInput.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus) (activity as? MainActivity)?.hideDockForComposerInput()
+        }
         binding.etMessageInput.setOnEditorActionListener { _, actionId, event ->
             val enterPressed = event?.keyCode == android.view.KeyEvent.KEYCODE_ENTER && event?.action == android.view.KeyEvent.ACTION_DOWN
             if (actionId == EditorInfo.IME_ACTION_SEND || enterPressed) { sendMessage(); true } else false
@@ -509,7 +514,19 @@ class ChatFragment : Fragment() {
         b.btnSendMessage.alpha = if (enabled) 1f else 0.42f
     }
 
+    /**
+     * MainActivity owns the dock views; this only mirrors state so the composer
+     * clearance can stay tight (no dead gap) while tucked and grow while shown.
+     * Animated via applyResponsiveSizing's margin change (no layout jumps: the
+     * RecyclerView is constrained above the composer, so it simply gains height).
+     */
+    fun setChatDockTucked(tucked: Boolean) {
+        chatDockTucked = tucked
+        applyResponsiveSizing(imeCurrentlyVisible)
+    }
+
     private fun setStopButtonVisible(visible: Boolean) {
+        _binding?.liquidAurora?.setAnswering(visible)
         val btn = _binding?.btnStopChat ?: return
         val wasVisible = btn.visibility == View.VISIBLE
         if (visible == wasVisible) return
@@ -569,10 +586,32 @@ class ChatFragment : Fragment() {
         val metrics = ChatOutputWindowSizer.resolve(ctx, imeVisible)
 
         val composerLp = b.cardInputContainer.layoutParams as? ViewGroup.MarginLayoutParams
-        val targetBottomPx = (metrics.outerPadBottomDp * d).toInt()
+        // Dock tucked (default in ChatBox): tight 6dp clearance, no dead gap.
+        // Dock revealed via swipe-up: reserve its footprint so it never covers the composer.
+        val dockExtraDp = if (chatDockTucked || imeVisible) 0 else 86
+        val targetBottomPx = ((metrics.outerPadBottomDp + dockExtraDp) * d).toInt()
         if (composerLp != null && composerLp.bottomMargin != targetBottomPx) {
-            composerLp.bottomMargin = targetBottomPx
-            b.cardInputContainer.layoutParams = composerLp
+            val from = composerLp.bottomMargin
+            if (GlassMotion.animationsOn(b.cardInputContainer)) {
+                val captured = b.cardInputContainer
+                captured.animate().cancel()
+                val start = System.currentTimeMillis()
+                val target = targetBottomPx
+                captured.post(object : Runnable {
+                    override fun run() {
+                        if (_binding?.cardInputContainer !== captured) return
+                        val t = ((System.currentTimeMillis() - start) / 260f).coerceIn(0f, 1f)
+                        val eased = 1f - (1f - t) * (1f - t)
+                        val lp = captured.layoutParams as? ViewGroup.MarginLayoutParams ?: return
+                        lp.bottomMargin = (from + (target - from) * eased).toInt()
+                        captured.layoutParams = lp
+                        if (t < 1f) captured.post(this)
+                    }
+                })
+            } else {
+                composerLp.bottomMargin = targetBottomPx
+                b.cardInputContainer.layoutParams = composerLp
+            }
         }
 
         val orbSizePx = ((if (metrics.compactWelcome) 72 else 96) * d).toInt()

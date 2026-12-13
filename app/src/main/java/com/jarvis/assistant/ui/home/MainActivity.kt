@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.view.MotionEvent
+import android.view.animation.DecelerateInterpolator
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -56,6 +57,11 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
     private var activeSnackbar: Snackbar? = null
     private var swipeStartX = 0f
     private var swipeStartY = 0f
+    // ChatBox bottom-dock choreography: dock tucks away in chat, swipe-up above the
+    // bottom edge reveals it again. Never GONE-snapped (except IME, where it parks).
+    private var dockTucked = false
+    private var imeDockParked = false
+    private var dockRevealCandidate = false
     // One consent request per active Jarvis session; Android still requires its system prompt.
     private var autoScreenCaptureRequestedForSession = false
     private var accessCheckInProgress = false
@@ -220,13 +226,22 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
             binding.rootMainLayout.setPadding(bars.left, 0, bars.right, bars.bottom)
             // Only pad fragmentContainer for IME above bars.bottom so the dock is not pushed up with the keyboard.
             binding.fragmentContainer.setPadding(0, 0, 0, (ime.bottom - bars.bottom).coerceAtLeast(0))
-            // Hide the bottom dock behind the keyboard to avoid overlap.
+            // Keyboard open: park the dock behind it (instant, no anim). Keyboard closed:
+            // restore instantly if visible-state calls for it; the tuck animation owns chat.
             if (imeVisible) {
+                imeDockParked = true
+                binding.bottomDock.animate().cancel(); binding.micDock.animate().cancel()
                 binding.bottomDock.visibility = View.GONE
                 binding.micDock.visibility = View.GONE
             } else {
-                binding.bottomDock.visibility = View.VISIBLE
-                binding.micDock.visibility = View.VISIBLE
+                imeDockParked = false
+                if (!dockTucked) {
+                    binding.bottomDock.visibility = View.VISIBLE
+                    binding.micDock.visibility = View.VISIBLE
+                    binding.bottomDock.translationY = 0f; binding.bottomDock.alpha = 1f
+                    binding.micDock.translationY = 0f; binding.micDock.alpha = 1f
+                    binding.bottomDock.isEnabled = true; binding.micDock.isEnabled = true
+                }
             }
             // Add bars.left for display-cutout offset on the navigation drawer.
             binding.navDrawer.setPadding(bars.left, bars.top, 0, bars.bottom)
@@ -389,12 +404,14 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
      */
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (!::binding.isInitialized) return super.dispatchTouchEvent(event)
+        detectDockSwipe(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 swipeStartX = event.rawX
                 swipeStartY = event.rawY
             }
             MotionEvent.ACTION_UP -> {
+                if (com.jarvis.assistant.util.HorizontalPanGuard.isHeld()) return super.dispatchTouchEvent(event)
                 val dx = event.rawX - swipeStartX
                 val dy = event.rawY - swipeStartY
                 val threshold = (resources.displayMetrics.density * 56f)
@@ -604,10 +621,91 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
     }
 
     fun openNavigationDrawer() {
+        if (com.jarvis.assistant.util.HorizontalPanGuard.isHeld()) return
         if (!binding.drawerLayout.isDrawerOpen(GravityCompat.START)) {
             binding.drawerLayout.openDrawer(GravityCompat.START)
         }
     }
+
+    /**
+     * ChatBox dock choreography. Tucked = translated below its resting spot + faded,
+     * kept VISIBLE so layout (micDock lens, composer constraints) never jumps.
+     * Reduced-motion (GlassMotion.animationsOn == false) snaps instantly.
+     */
+    fun setDockTucked(tucked: Boolean, animate: Boolean = true) {
+        if (!::binding.isInitialized) return
+        val dock = binding.bottomDock
+        val mic = binding.micDock
+        dockTucked = tucked
+        val density = resources.displayMetrics.density
+        val hiddenY = 92f * density
+        val reduced = !com.jarvis.assistant.ui.chat.GlassMotion.animationsOn(dock)
+        if (tucked) {
+            if (imeDockParked) return
+            dock.visibility = View.VISIBLE; mic.visibility = View.VISIBLE
+            dock.isEnabled = false; mic.isEnabled = false
+            if (!animate || reduced) {
+                dock.animate().cancel(); mic.animate().cancel()
+                dock.translationY = hiddenY; dock.alpha = 0f
+                mic.translationY = hiddenY; mic.alpha = 0f
+            } else {
+                val interp = DecelerateInterpolator(1.6f)
+                dock.animate().translationY(hiddenY).alpha(0f).setDuration(260L).setInterpolator(interp).start()
+                mic.animate().translationY(hiddenY).alpha(0f).setDuration(260L).setInterpolator(interp).start()
+            }
+        } else {
+            dock.isEnabled = true; mic.isEnabled = true
+            if (imeDockParked) return
+            dock.visibility = View.VISIBLE; mic.visibility = View.VISIBLE
+            if (!animate || reduced) {
+                dock.animate().cancel(); mic.animate().cancel()
+                dock.translationY = 0f; dock.alpha = 1f
+                mic.translationY = 0f; mic.alpha = 1f
+            } else {
+                val interp = DecelerateInterpolator(1.6f)
+                dock.animate().translationY(0f).alpha(1f).setDuration(260L).setInterpolator(interp).start()
+                mic.animate().translationY(0f).alpha(1f).setDuration(260L).setInterpolator(interp).start()
+            }
+        }
+    }
+
+    fun hideDockForComposerInput() {
+        if (currentTab == TAB_CHAT && !dockTucked) setDockTucked(tucked = true)
+    }
+
+    private fun detectDockSwipe(event: MotionEvent) {
+        if (currentTab != TAB_CHAT || imeDockParked || !::binding.isInitialized) return
+        val density = resources.displayMetrics.density
+        val screenH = resources.displayMetrics.heightPixels.toFloat()
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                val fromBottom = screenH - event.rawY
+                dockRevealCandidate = dockTucked && fromBottom in (24f * density)..(100f * density)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (dockRevealCandidate && dockTucked) {
+                    val dy = event.rawY - (dockSwipeDownY.takeIf { it > 0f } ?: event.rawY.also { dockSwipeDownY = it })
+                    if (dy < -36f * density) {
+                        setDockTucked(tucked = false)
+                        chatFragment.setChatDockTucked(false)
+                        dockRevealCandidate = false; dockSwipeDownY = 0f
+                    }
+                }
+                if (!dockTucked) {
+                    val dyDown = event.rawY - (dockSwipeDownY.takeIf { it > 0f } ?: event.rawY.also { dockSwipeDownY = it })
+                    if (dyDown > 36f * density && (screenH - event.rawY) > 100f * density) {
+                        setDockTucked(tucked = true)
+                        chatFragment.setChatDockTucked(true)
+                        dockSwipeDownY = 0f
+                    }
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                dockRevealCandidate = false; dockSwipeDownY = 0f
+            }
+        }
+    }
+    private var dockSwipeDownY = 0f
 
     /**
      * Size the drawer against the actual display rather than relying on a fixed
@@ -834,8 +932,17 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
             }
         }
 
+        // Leaving ChatBox always restores the dock cleanly; entering ChatBox tucks it.
+        if (tab == TAB_CHAT) {
+            setDockTucked(tucked = true, animate = previousTab != tab)
+            chatFragment.setChatDockTucked(true)
+        } else {
+            setDockTucked(tucked = false, animate = false)
+            if (previousTab == TAB_CHAT) chatFragment.setChatDockTucked(false)
+        }
         updateDockUI(tab)
     }
+
 
     private fun updateDockUI(tab: Int) {
         val tvAccent = android.util.TypedValue()
