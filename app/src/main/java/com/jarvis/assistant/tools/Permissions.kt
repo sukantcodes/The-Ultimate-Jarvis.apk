@@ -106,6 +106,9 @@ class PermissionPolicy(private val store: SettingsStore) {
         /** Gmail OAuth tools: internet-gated; reply authorization is enforced by Mode A / Mode B in Skill Hub. */
         const val GMAIL_GROUP = "gmail"
 
+        /** Phone controls the person asks for by name (volume, flashlight, alarms, opening apps). Calls, messages and orders still ask. */
+        const val PHONE_GROUP = "phone"
+
         /** Tool group for AI image generation & editing. */
         const val IMAGE_GROUP = "image"
 
@@ -118,6 +121,7 @@ class PermissionPolicy(private val store: SettingsStore) {
         private val TRUSTED_WRITE_GROUPS = setOf(
             APP_CONTROL_GROUP,
             MAPS_GROUP,
+            PHONE_GROUP,
             GMAIL_GROUP,
             "lifetime_skills",
             IMAGE_GROUP,

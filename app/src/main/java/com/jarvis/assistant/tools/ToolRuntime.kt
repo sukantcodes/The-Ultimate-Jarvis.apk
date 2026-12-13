@@ -170,6 +170,8 @@ object ToolRuntime {
             )
         ).forEach(registry::register)
         com.jarvis.assistant.study.StudyToolBridge.all(app).forEach(registry::register)
+        // Phone actions that voice already had (calls, WhatsApp, volume, alarms, smart home, shopping): now also for typed chat.
+        try { com.jarvis.assistant.tools.phone.PhoneActionTools.all(app).forEach(registry::register) } catch (_: Throwable) { }
 
         val memory = com.jarvis.assistant.tools.memory.MemoryStore(File(app.filesDir, "memory/memories.json"))
         memory.enabled = app.getSharedPreferences("tool_permissions", Context.MODE_PRIVATE).getBoolean("memory_enabled", true)

@@ -59,7 +59,9 @@ class BoardBlock(
     val isQuestion: Boolean = false,
     val plainText: String = "",
     /** Per-line geometry and narration shares for code blocks; empty for every other block. */
-    val codeRows: List<CodeRow> = emptyList()
+    val codeRows: List<CodeRow> = emptyList(),
+    /** The sentence narrated for each raw code line (same indexing as [codeRows]); empty when the code is narrated as one piece. */
+    val lineSay: List<String> = emptyList()
 ) {
     val height: Float get() = bottom - top
 
@@ -245,6 +247,7 @@ object StudyBoardLayout {
         val ops = ArrayList<DrawOp>()
         val notes = ArrayList<DrawOp>()
         var codeRowsOut: List<CodeRow> = emptyList()
+        var lineSayOut: List<String> = emptyList()
         var y = startY
         val size = st.baseSize
 
@@ -390,6 +393,7 @@ object StudyBoardLayout {
                         cursor += share
                     }
                     codeRowsOut = rowsOut
+                    lineSayOut = if (useSpeech) speech else emptyList()
 
                     // status bar
                     val sbTop = bodyTop + bodyH
@@ -493,7 +497,8 @@ object StudyBoardLayout {
             y + st.blockGap,
             isFinal = isFinalBlock || step.isFinalHighlight,
             plainText = plainSummary,
-            codeRows = codeRowsOut
+            codeRows = codeRowsOut,
+            lineSay = lineSayOut
         )
     }
 

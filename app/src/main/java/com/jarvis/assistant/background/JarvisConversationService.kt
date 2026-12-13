@@ -608,6 +608,17 @@ class JarvisConversationService : Service() {
     @Volatile private var lastAmbientTranscriptHash = 0
     @Volatile private var lastAmbientTranscriptAt = 0L
     private var tts: TextToSpeech? = null
+
+    /** Plays the spoken Jarvis / Ultron / Kyraa clash on its own speech engine, so no other audio can cut a line off. */
+    private val clashDirector by lazy {
+        com.jarvis.assistant.persona.ClashDirector(applicationContext, serviceScope).also { it.onFinished = { onClashFinished() } }
+    }
+
+    /** A clash is completely over: the model's reply to the user's "stop" stays muted, and the orb goes back to listening. */
+    private fun onClashFinished() {
+        suppressAudioUntilTurnComplete = true
+        if (_isSessionOn.value) serviceScope.launch(Dispatchers.Main) { setConversationState(ConversationState.LISTENING) }
+    }
     private var batteryAnnouncer: com.jarvis.assistant.util.SpeechAnnouncer? = null
     private var batteryWatcher: com.jarvis.assistant.power.BatteryWatcher? = null
     private var wakeLock: PowerManager.WakeLock? = null
@@ -629,7 +640,7 @@ class JarvisConversationService : Service() {
         super.onCreate()
         activeInstance = this
         com.jarvis.assistant.network.GeminiLiveWebSocket.extraDeclarations = {
-            org.json.JSONArray(com.jarvis.assistant.tools.ToolSchemas.toGemini(com.jarvis.assistant.tools.ToolRuntime.get(applicationContext).registry.specs()).toString())
+            org.json.JSONArray(com.jarvis.assistant.tools.ToolSchemas.toGemini(com.jarvis.assistant.tools.ToolRuntime.get(applicationContext).registry.specs().filter { it.group != com.jarvis.assistant.tools.PermissionPolicy.PHONE_GROUP }).toString())
         }
         createChannel()
         initTts()
@@ -967,6 +978,8 @@ class JarvisConversationService : Service() {
 
     @Volatile private var personaSwitchInFlight = false
     @Volatile private var pendingPersonaGreeting: String? = null
+    @Volatile private var greetingNotBeforeMs = 0L
+    private val ULTRON_ARRIVAL_DELAY_MS = 3_000L
 
     /** Waits until the assistant has finished the sentence it is saying (up to 12 seconds), so a goodbye line is never cut off. */
     private suspend fun awaitSpeechFinished() {
@@ -996,28 +1009,19 @@ class JarvisConversationService : Service() {
     private fun switchPersona(target: com.jarvis.assistant.persona.PersonaMode.Persona, waitForSpeech: Boolean) {
         if (personaSwitchInFlight) return
         if (persona == target) return
+        if (clashDirector.isActive) return
         personaSwitchInFlight = true
         serviceScope.launch(Dispatchers.Main) {
             try {
                 val summoningUltronFromJarvis = target == com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON &&
                     persona == com.jarvis.assistant.persona.PersonaMode.Persona.JARVIS
                 if (summoningUltronFromJarvis) {
-                    // Stop whatever Jarvis was saying, then play the fight on the phone voice.
+                    // Jarvis warns and calls him, Ultron refuses, they shout at each other on three separate voices.
+                    // This returns only after the very last line has finished playing, so nobody is cut off.
                     audioPlayer?.flush()
                     try { tts?.stop() } catch (_: Exception) {}
-                    val clashVoice = com.jarvis.assistant.voice.VoiceGenderStore(applicationContext)
-                    val clashLines = com.jarvis.assistant.persona.UltronPrompt.jarvisClashLines
-                    clashLines.forEachIndexed { index, line ->
-                        try {
-                            // Jarvis warns at his normal pitch; Ultron's clash lines drop deep.
-                            val isUltronLine = index == 1 || index == clashLines.lastIndex
-                            tts?.setPitch(if (isUltronLine) 0.60f else 0.88f)
-                            tts?.speak(line, android.speech.tts.TextToSpeech.QUEUE_ADD, null, "ultron_clash")
-                        } catch (_: Exception) {}
-                        kotlinx.coroutines.delay(150)
-                    }
-                    try { tts?.setPitch(clashVoice.pitch()) } catch (_: Exception) {}
-                    awaitSpeechFinished()
+                    suppressAudioUntilTurnComplete = true
+                    clashDirector.runSummonClash(currentTurnUserText.toString(), preferences.language)
                 } else if (waitForSpeech) {
                     awaitSpeechFinished()
                 } else {
@@ -1027,6 +1031,8 @@ class JarvisConversationService : Service() {
                 val wasKyraa = persona == com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA
                 com.jarvis.assistant.persona.PersonaMode.setPersona(applicationContext, target)
                 com.jarvis.assistant.persona.PersonaSync.applyThemeFor(applicationContext)
+                // The takeover animation has just started: Ultron speaks as it lands, not before it begins.
+                greetingNotBeforeMs = if (summoningUltronFromJarvis) System.currentTimeMillis() + ULTRON_ARRIVAL_DELAY_MS else 0L
                 Log.i("JarvisService", "Persona switch: -> " + target.key)
                 if (_isSessionOn.value) {
                     pendingPersonaGreeting = when (target) {
@@ -1039,6 +1045,8 @@ class JarvisConversationService : Service() {
                             else com.jarvis.assistant.persona.UltronPrompt.greetingEvent(toUltron = false, fromKyraa = false)
                     }
                     stopActiveConversation()
+                    // The old session is gone; the new voice's first words must be audible.
+                    suppressAudioUntilTurnComplete = false
                     beginActiveConversation()
                 } else {
                     pendingPersonaGreeting = null
@@ -1053,6 +1061,9 @@ class JarvisConversationService : Service() {
     private fun dispatchPendingPersonaGreeting() {
         if (pendingPersonaGreeting == null) return
         serviceScope.launch(Dispatchers.Main) {
+            val wait = greetingNotBeforeMs - System.currentTimeMillis()
+            if (wait > 0) kotlinx.coroutines.delay(wait)
+            greetingNotBeforeMs = 0L
             var tries = 0
             while (tries < 8) {
                 val greeting = pendingPersonaGreeting ?: return@launch
@@ -1071,6 +1082,17 @@ class JarvisConversationService : Service() {
     /** True (and the switch is started) when what the user said names Kyraa or Ultron. Works the instant the name is heard. */
     private fun maybeSwitchToKyraaByVoice(spoken: String): Boolean {
         if (personaSwitchInFlight) return false
+        if (clashDirector.isActive) {
+            clashDirector.onUserText(spoken)
+            return true
+        }
+        if (com.jarvis.assistant.persona.ClashText.wantsFight(spoken)) {
+            Log.i("JarvisService", "Heard a request for a clash: '" + spoken.take(80) + "'")
+            suppressAudioUntilTurnComplete = true
+            audioPlayer?.flush()
+            clashDirector.startFight(spoken, preferences.language)
+            return true
+        }
         if (!kyraaOn && com.jarvis.assistant.persona.KyraaMode.wantsKyraa(spoken)) {
             Log.i("JarvisService", "Heard a request for Kyraa: '" + spoken.take(80) + "'")
             suppressAudioUntilTurnComplete = true
@@ -1294,7 +1316,7 @@ class JarvisConversationService : Service() {
                             // Jarvis's own announcements (build questions, progress, the explanation) are spoken by the
                             // live voice even while a build is running; only the model's ordinary chatter is held back.
                             val announcing = System.currentTimeMillis() < announcementAudioUntil
-                            if (!announcing && suppressAudioUntilTurnComplete) {
+                            if (!announcing && (suppressAudioUntilTurnComplete || clashDirector.isActive)) {
                                 val nowMs = System.currentTimeMillis()
                                 if (nowMs - lastSuppressedAudioLogAt > 3_000L) {
                                     lastSuppressedAudioLogAt = nowMs
@@ -1421,6 +1443,11 @@ class JarvisConversationService : Service() {
                             lastResponseTimedOut = false
                             updateNotification()
                             val userText = currentTurnUserText.toString().lowercase(Locale.ROOT)
+                            if (clashDirector.isActive) {
+                                // A clash is running: "stop" belongs to the clash (Ultron may refuse it), not to the assistant.
+                                clashDirector.onUserText(userText)
+                                return
+                            }
                             if (isStopCommand(userText)) {
                                 Log.i("JarvisService", "Detected explicit stop/cancel in user speech: '$userText'. Stopping speech and active tasks immediately.")
                                 audioPlayer?.flush()
@@ -1882,6 +1909,7 @@ class JarvisConversationService : Service() {
 
                 // Assistant is speaking / AudioTrack or voice engine or Study Board is actively rendering sound:
                 val isSpeakerActive = (audioPlayer?.isPlaying() == true) || (tts?.isSpeaking == true) ||
+                        clashDirector.isSpeaking || (System.currentTimeMillis() - clashDirector.lastSpeechEndMs < 450L) ||
                         (_conversationState.value == ConversationState.SPEAKING) ||
                         com.jarvis.assistant.voice.JarvisVoiceController.isSpeaking() ||
                         com.jarvis.assistant.study.StudyBoardController.isAudioSuppressionActive()
@@ -3004,6 +3032,10 @@ class JarvisConversationService : Service() {
                     "switch_persona" -> {
                         val target = args.optString("target", "").trim().lowercase(Locale.ROOT)
                         when {
+                            clashDirector.isActive -> {
+                                result.put("success", true)
+                                result.put("message", "A clash between Jarvis, Ultron and Kyraa is running. Say nothing.")
+                            }
                             target.startsWith("u") || target.startsWith("altron") -> {
                                 if (ultronOn) {
                                     result.put("success", true)
@@ -4385,7 +4417,7 @@ class JarvisConversationService : Service() {
                     autonomousLoopJob?.isActive == true || autonomousWaitingForUser ||
                     activeToolJobs.any { it.isActive } || isExecutingTool ||
                     macroJob?.isActive == true || pendingToolCalls.isNotEmpty() ||
-                    audioPlayer?.isPlaying() == true || tts?.isSpeaking == true ||
+                    audioPlayer?.isPlaying() == true || tts?.isSpeaking == true || clashDirector.isActive ||
                     _conversationState.value == ConversationState.SPEAKING
                 if (busy) continue
                 val reference = if (sleepSettings.countFromWake) activationTime else lastRealInteractionTime
@@ -4891,6 +4923,7 @@ class JarvisConversationService : Service() {
     }
 
     override fun onDestroy() {
+        clashDirector.cancel()
         onDeviceVad.close()
         com.jarvis.assistant.studio.AutomationEvents.handler = null
         batteryWatcher?.stop()

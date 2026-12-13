@@ -14,6 +14,7 @@ import com.jarvis.assistant.study.BoardBlock
 import com.jarvis.assistant.study.BoardStyle
 import com.jarvis.assistant.study.DiagramSpec
 import com.jarvis.assistant.study.ExtractedQuestion
+import com.jarvis.assistant.study.SpeechUnits
 import com.jarvis.assistant.study.StepKind
 import com.jarvis.assistant.study.StudyAssembler
 import com.jarvis.assistant.study.StudyBoardController
@@ -104,7 +105,11 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
         val active: Boolean = false,
         val blockIndex: Int = -1,
         val blockProgress: Float = 0f,
-        val transcript: String = ""
+        val transcript: String = "",
+        /** The sentence (or code line) being spoken right now inside [blockIndex]; -1 when unknown. */
+        val unit: Int = -1,
+        /** Every sentence of [blockIndex] in spoken order, so the board can find the printed paragraph each one belongs to. */
+        val unitTexts: List<String> = emptyList()
     )
 
     val ui = MutableStateFlow(Ui())
@@ -141,6 +146,7 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
     private var voiceFailureShown = false
     private var continuousActive = false
     private var continuousPlan: StudyVoiceCodec.ContinuousPlan? = null
+    private var singlePlan: StudyVoiceCodec.ContinuousPlan? = null
     private var continuousEndBlock = -1
     private var singleNarratingBlock = -1
     private var fromSavedSession = false
@@ -1289,6 +1295,38 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
     private fun languageKey(): String =
         effectiveVoiceLanguage().trim().lowercase().ifEmpty { "english" }
 
+    /**
+     * What is spoken, cut into the pieces that are highlighted one at a time: one per code line (the line index) for code
+     * narrated line by line, otherwise one per sentence. Each piece becomes its own audio segment.
+     */
+    private fun unitsFor(idx: Int): List<StudyVoiceCodec.SpeechUnit> {
+        val text = speeches.getOrNull(idx).orEmpty().trim()
+        if (text.isEmpty()) return emptyList()
+        val b = blocks.value.getOrNull(idx)
+        if (b != null && b.codeRows.isNotEmpty() && b.lineSay.isNotEmpty()) {
+            val lines = b.lineSay.indices.mapNotNull { i ->
+                val t = cleanForSpeech(b.lineSay[i])
+                if (t.isEmpty() || b.codeRows.getOrNull(i) == null) null else StudyVoiceCodec.SpeechUnit(idx, i, t)
+            }
+            if (lines.isNotEmpty()) return lines
+        }
+        return SpeechUnits.split(text).mapIndexed { i, t -> StudyVoiceCodec.SpeechUnit(idx, i, t) }
+    }
+
+    /** The block progress that places the pen and the highlight exactly on the unit being spoken. */
+    private fun focusFor(block: Int, st: StudyVoiceCodec.UnitState): Float {
+        val b = blocks.value.getOrNull(block)
+        val row = if (b != null && b.lineSay.isNotEmpty()) b.codeRows.getOrNull(st.unit) else null
+        if (row != null && row.speakEnd > row.speakStart) {
+            // strictly inside the line's own share, so the board can never pick the neighbouring line at a boundary
+            return row.speakStart + (0.08f + 0.84f * st.unitFrac) * (row.speakEnd - row.speakStart)
+        }
+        return st.blockFrac
+    }
+
+    private fun unitTextsOf(plan: StudyVoiceCodec.ContinuousPlan, block: Int): List<String> =
+        plan.segments.filter { it.blockIndex == block }.map { it.text }
+
     private fun speechFor(step: StudyStep, @Suppress("UNUSED_PARAMETER") asm: StudyAssembler): String {
         // A code step is narrated line by line, exactly the sentences the board highlights in order.
         if (step.kind == StepKind.CODE && step.lineSpeech.any { it.isNotBlank() }) {
@@ -1370,38 +1408,45 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
                 if (!continuousActive) {
                     val idx = singleNarratingBlock
                     if (idx in blocks.value.indices) {
-                        playback.syncContinuousProgress(idx, progressFrac)
+                        val sp = singlePlan
+                        val st = sp?.let { StudyVoiceCodec.unitStateForProgress(it.segments, progressFrac) }
+                        val frac = if (st != null && st.blockIndex == idx) focusFor(idx, st) else progressFrac.coerceIn(0f, 1f)
+                        playback.syncContinuousProgress(idx, frac)
                         spotlight.value = Spotlight(
                             active = true,
                             blockIndex = idx,
-                            blockProgress = progressFrac.coerceIn(0f, 1f),
-                            transcript = spokenTranscript
+                            blockProgress = frac,
+                            transcript = spokenTranscript,
+                            unit = if (st != null && st.blockIndex == idx) st.unit else -1,
+                            unitTexts = if (sp != null) unitTextsOf(sp, idx) else emptyList()
                         )
                     }
                     return
                 }
                 val plan = continuousPlan ?: return
-                val segState = StudyVoiceCodec.segmentStateForProgress(plan.segments, progressFrac) ?: return
-                val targetBlock = segState.first
+                val st = StudyVoiceCodec.unitStateForProgress(plan.segments, progressFrac) ?: return
+                val targetBlock = st.blockIndex
                 if (targetBlock > playback.current && targetBlock <= continuousEndBlock) {
                     playback.advanceContinuous(targetBlock)
                     bump()
                 }
                 val curBlock = playback.current
-                val curSeg = plan.segments.firstOrNull { it.blockIndex == curBlock }
-                    ?: plan.segments.lastOrNull { it.blockIndex <= curBlock }
-                val localFrac = if (curSeg != null) {
-                    val span = (curSeg.endFrac - curSeg.startFrac).coerceAtLeast(0.005f)
-                    ((progressFrac - curSeg.startFrac) / span).coerceIn(0f, 1f)
-                } else {
-                    segState.second
+                val exact = curBlock == st.blockIndex
+                val localFrac = if (exact) focusFor(curBlock, st) else {
+                    val mine = plan.segments.filter { it.blockIndex == curBlock }
+                    if (mine.isEmpty()) st.blockFrac else {
+                        val bs = mine.first().startFrac; val be = mine.last().endFrac
+                        ((progressFrac - bs) / (be - bs).coerceAtLeast(0.005f)).coerceIn(0f, 1f)
+                    }
                 }
                 playback.syncContinuousProgress(curBlock, localFrac)
                 spotlight.value = Spotlight(
                     active = true,
                     blockIndex = curBlock,
                     blockProgress = localFrac,
-                    transcript = spokenTranscript
+                    transcript = spokenTranscript,
+                    unit = if (exact) st.unit else -1,
+                    unitTexts = if (exact) unitTextsOf(plan, curBlock) else emptyList()
                 )
             }
             override fun onFinished(token: Long, ok: Boolean, reason: String) {
@@ -1452,11 +1497,7 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
     private fun startContinuousRange(startBlockIdx: Int, endBlockIdx: Int, keepPrinted: Boolean = false) {
         val list = blocks.value
         if (startBlockIdx !in list.indices || endBlockIdx < startBlockIdx) return
-        val speakPairs = (startBlockIdx..endBlockIdx).mapNotNull { idx ->
-            val s = speeches.getOrNull(idx).orEmpty().trim()
-            if (s.isEmpty()) null else idx to s
-        }
-        val plan = StudyVoiceCodec.buildContinuousPlan(speakPairs)
+        val plan = StudyVoiceCodec.buildUnitPlan((startBlockIdx..endBlockIdx).flatMap { unitsFor(it) })
         if (!prefs.voiceOn || plan.script.isBlank()) {
             continuousActive = false
             continuousPlan = null
@@ -1476,9 +1517,9 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
         singleNarratingBlock = -1
 
         // Align block write-on durations dynamically to each step's share of spoken explanation
-        for (seg in plan.segments) {
-            val segMs = (plan.estimatedDurationMs * (seg.endFrac - seg.startFrac)).toLong().coerceAtLeast(1_100L)
-            playback.setBlockDuration(seg.blockIndex, segMs)
+        for ((blockIdx, segs) in plan.segments.groupBy { it.blockIndex }) {
+            val share = segs.sumOf { (it.endFrac - it.startFrac).toDouble() }
+            playback.setBlockDuration(blockIdx, (plan.estimatedDurationMs * share).toLong().coerceAtLeast(1_100L))
         }
 
         playback.startContinuousFrom(startBlockIdx, keepPrinted = keepPrinted)
@@ -1535,7 +1576,10 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
             spotlight.value = Spotlight(active = true, blockIndex = index, blockProgress = 0.02f, transcript = "")
         }
         playback.startGate = available
-        val token = engine.speak(text, localeFor(text), effectiveVoiceLanguage())
+        val unitPlan = StudyVoiceCodec.buildUnitPlan(unitsFor(index))
+        singlePlan = unitPlan
+        val token = if (unitPlan.script.isNotBlank()) engine.speakContinuous(unitPlan, effectiveVoiceLanguage())
+        else engine.speak(text, localeFor(text), effectiveVoiceLanguage())
         narrationToken = token
         main.postDelayed({ if (narrationToken == token) { playback.startGate = false } }, 7_500L)
         main.postDelayed({

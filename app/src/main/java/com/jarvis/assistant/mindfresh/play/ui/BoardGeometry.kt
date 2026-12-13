@@ -115,3 +115,63 @@ object DotsGeometry {
         return Math.sqrt(((px - cx) * (px - cx) + (py - cy) * (py - cy)).toDouble()).toFloat()
     }
 }
+
+/** Pure motion maths for board animations (no Android types, so it is unit tested on the JVM). */
+object Motion {
+    /** Smooth start and stop. */
+    fun ease(t: Float): Float { val x = t.coerceIn(0f, 1f); return x * x * (3f - 2f * x) }
+
+    /** Height of a hop at fraction [t] (0 at both ends, 1 in the middle). */
+    fun lift(t: Float): Float = kotlin.math.sin(Math.PI * t.coerceIn(0f, 1f)).toFloat()
+
+    fun squarePoint(index: Int): BoardPoint = BoardPoint(index / 8 + 0.5f, index % 8 + 0.5f)
+
+    /** The point at fraction [t] along [points], moving at constant speed from the first to the last. */
+    fun along(points: List<BoardPoint>, t: Float): BoardPoint {
+        if (points.isEmpty()) return BoardPoint(0f, 0f)
+        if (points.size == 1) return points[0]
+        val x = t.coerceIn(0f, 1f)
+        val lengths = (1 until points.size).map { i -> dist(points[i - 1], points[i]) }
+        val total = lengths.sum()
+        if (total <= 0f) return points.last()
+        var walk = x * total
+        for (i in lengths.indices) {
+            if (walk <= lengths[i] || i == lengths.lastIndex) {
+                val f = if (lengths[i] <= 0f) 1f else (walk / lengths[i]).coerceIn(0f, 1f)
+                val a = points[i]; val b = points[i + 1]
+                return BoardPoint(a.row + (b.row - a.row) * f, a.col + (b.col - a.col) * f)
+            }
+            walk -= lengths[i]
+        }
+        return points.last()
+    }
+
+    private fun dist(a: BoardPoint, b: BoardPoint): Float {
+        val dr = a.row - b.row; val dc = a.col - b.col
+        return kotlin.math.sqrt(dr * dr + dc * dc)
+    }
+
+    /** The squares a chess or draughts piece glides over: the squares of its move, or just from-to. */
+    fun squarePath(squares: List<Int>): List<BoardPoint> = squares.map { squarePoint(it) }
+
+    /** Where a Ludo token passes when it goes from progress [from] to [to]: one stop per square, or a straight flight to or from the yard. */
+    fun ludoPath(playerCount: Int, playerIndex: Int, token: Int, from: Int, to: Int): List<BoardPoint> {
+        fun at(p: Int) = LudoGeometry.tokenPoint(playerCount, playerIndex, token, p)
+        return when {
+            to < 0 -> listOf(at(from), at(to))
+            from < 0 -> listOf(at(from), at(0))
+            to > from -> (from..to).map { at(it) }
+            else -> listOf(at(from), at(to))
+        }
+    }
+
+    /** Number of squares a Ludo hop crosses, used to scale its duration. */
+    fun ludoSteps(from: Int, to: Int): Int = if (to < 0 || from < 0 || to <= from) 1 else to - from
+
+    /** The face shown while a die tumbles: changing every 70 ms, and settling on [finalValue] when [elapsedMs] passes [tumbleMs]. */
+    fun dieFace(elapsedMs: Long, finalValue: Int, tumbleMs: Long): Int {
+        if (elapsedMs >= tumbleMs) return finalValue
+        val face = (((elapsedMs / 70L) * 37L + finalValue * 11L) % 6L).toInt() + 1
+        return if (face == finalValue) face % 6 + 1 else face
+    }
+}

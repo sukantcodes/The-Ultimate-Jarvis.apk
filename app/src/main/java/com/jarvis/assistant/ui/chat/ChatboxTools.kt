@@ -215,8 +215,17 @@ object ChatboxTools {
                 ).setPositiveButton("OK", null).show()
             }
         )
-        val groups = linkedMapOf("Workspace tools (3)" to workspace, "Agent & Permissions (2)" to settings, "Writing & AI prompts (30)" to writing, "Text formatting (15)" to formatting, "Composer & drafts (12)" to composer, "Conversation tools (11)" to conversation)
-        AlertDialog.Builder(context).setTitle("JARVIS Chatbox · 73 tools").setItems(groups.keys.toTypedArray()) { _, index ->
+        // Slash commands (/plan, /review, /fix ...) were only usable if you knew to type them; now they are listed here and
+        // one tap puts the command at the start of the composer, keeping whatever was already written.
+        val commands = com.jarvis.assistant.agent.SlashCommands.ALL.map { c ->
+            Action("/${c.name} · ${c.help}") {
+                val rest = text().trim().let { t -> if (t.startsWith("/")) t.substringAfter(' ', "") else t }
+                set("/${c.name} " + rest)
+                toast("/${c.name} added")
+            }
+        }
+        val groups = linkedMapOf("Slash commands (${commands.size})" to commands, "Workspace tools (3)" to workspace, "Agent & Permissions (2)" to settings, "Writing & AI prompts (30)" to writing, "Text formatting (15)" to formatting, "Composer & drafts (12)" to composer, "Conversation tools (11)" to conversation)
+        AlertDialog.Builder(context).setTitle("JARVIS Chatbox · ${73 + commands.size} tools").setItems(groups.keys.toTypedArray()) { _, index ->
             val title = groups.keys.elementAt(index); val actions = groups.values.elementAt(index)
             AlertDialog.Builder(context).setTitle(title).setItems(actions.map { it.title }.toTypedArray()) { _, i ->
                 runCatching { actions[i].run() }.onFailure { toast("Tool failed: ${it.message ?: "unknown error"}") }

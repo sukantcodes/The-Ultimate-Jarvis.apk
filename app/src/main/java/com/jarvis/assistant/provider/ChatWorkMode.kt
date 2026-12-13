@@ -20,7 +20,12 @@ enum class ChatWorkMode(
     val usesTools: Boolean,
     /** Tools the model may use in this mode, or null for all of them. Ignored when [usesTools] is false. */
     val allowedTools: Set<String>?,
-    val instruction: String
+    val instruction: String,
+    /**
+     * Read-only lookups a mode that normally uses no tools may still make, but only on a turn that clearly needs them (see
+     * [LookupIntent]). Nothing here can create, change or run anything.
+     */
+    val lookupTools: Set<String> = emptySet()
 ) {
     ASK(
         key = "ask",
@@ -34,7 +39,10 @@ enum class ChatWorkMode(
             "Use ## and ### headings for longer answers, **bold** for key terms, ==highlighted== text for the single most important fact, {red:text}, {green:text}, {blue:text}, {orange:text} or {purple:text} to colour a few key words " +
             "(for example warnings in red and good news in green), and {big:text} or {small:text} to change the size of a word or short phrase. Use these sparingly so the answer stays clean. " +
             "You only answer questions. Do NOT write any code, code blocks, scripts or commands, and do not create or change files. " +
-            "If the user asks you to write or fix code, say in one short line that Ask mode only answers questions and suggest Code, Debug or Develop mode. You have no tools in this mode."
+            "If the user asks you to write or fix code, say in one short line that Ask mode only answers questions and suggest Code, Debug or Develop mode. You have no tools in this mode, " +
+            "except that when a question needs fresh or personal facts (news, prices, weather, today's information, something saved in memory) a read-only web and memory lookup is offered; " +
+            "use it only to fetch the facts, then answer in this mode's style.",
+        lookupTools = setOf("web_search", "web_fetch", "web_citations", "memory_search", "memory_list", "chatbox_read")
     ),
     DEBUG(
         key = "debug",
@@ -62,7 +70,9 @@ enum class ChatWorkMode(
         allowedTools = emptySet(),
         instruction = "MODE: CODE. Write the code directly in your reply, in fenced code blocks with the language name, complete and ready to run, with one or two lines on how to run it. " +
             "You have no tools in this mode: never create files or folders, never run commands, never say you saved anything. The user copies the code from the chat. " +
-            "Keep each block self-contained, with no placeholders or TODOs."
+            "Keep each block self-contained, with no placeholders or TODOs. " +
+            "The only exception to having no tools is reading the web for documentation when the user asks you to look something up.",
+        lookupTools = setOf("web_search", "web_fetch", "web_citations", "memory_search")
     ),
     DEVELOP(
         key = "develop",
@@ -84,6 +94,34 @@ enum class ChatWorkMode(
 /** Dynamic Response UI guidance appended to every mode prompt; modes keep their own rules/animation untouched. */
 fun dynamicUiDirective(mode: ChatWorkMode): String =
     com.jarvis.assistant.ui.chat.dynamic.ResponseSelector.promptDirective(mode.key)
+
+/**
+ * Decides whether this message needs a live lookup in a mode that otherwise has no tools. Ordinary questions never match,
+ * so Ask and Code stay as fast and simple as they were; only a request for fresh or remembered facts opens the lookup.
+ */
+object LookupIntent {
+    const val NOTE = "\n\n[LOOKUP ONLY] In this turn you may use only the read-only lookup tools you were offered (web search/fetch, memory). " +
+        "You still have no file, folder, terminal or app tools. Look up what is needed, then answer in the style the mode asks for."
+
+    private val ASK_HINTS = listOf(
+        "search the web", "search online", "search for", "google ", "look up", "lookup", "latest", "news", "today", "right now",
+        "current price", "price of", "weather", "score", "stock price", "exchange rate", "http://", "https://", "www.",
+        "my memory", "remember", "did i tell", "what did i", "previous chat", "earlier chat",
+        "khabar", "aaj ka", "abhi ", "mausam", "daam", "kitne ka", "dhundh", "khoj"
+    )
+    private val CODE_HINTS = listOf(
+        "search the web", "search online", "google ", "look up", "lookup", "documentation", "latest version", "http://", "https://", "www.", "stack overflow"
+    )
+    private val OTHER_SCRIPT_HINTS = listOf("आज", "ताज़ा", "ताजा", "खबर", "समाचार", "कीमत", "मौसम", "खोज", "इंटरनेट", "ऑनलाइन", "सर्च", "याद")
+
+    fun matches(mode: ChatWorkMode, text: String): Boolean {
+        if (mode.usesTools || mode.lookupTools.isEmpty()) return false
+        val lower = text.lowercase()
+        val hints = if (mode == ChatWorkMode.CODE) CODE_HINTS else ASK_HINTS
+        if (hints.any { lower.contains(it) }) return true
+        return mode == ChatWorkMode.ASK && OTHER_SCRIPT_HINTS.any { text.contains(it) }
+    }
+}
 
 object ChatWorkModeStore {
     private const val PREFS = "jarvis_chat_work_mode"

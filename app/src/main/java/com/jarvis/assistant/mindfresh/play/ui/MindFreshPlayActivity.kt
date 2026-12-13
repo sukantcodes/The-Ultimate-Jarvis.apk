@@ -75,8 +75,6 @@ class MindFreshPlayActivity : AppCompatActivity() {
     private var showMeButton: Button? = null
     private var nextButton: Button? = null
     private var promotionDialog: AlertDialog? = null
-    private var chatView: TextView? = null
-    private var chatScroll: ScrollView? = null
     private var chatPanel: View? = null
     private var chatInput: EditText? = null
     private var micButton: Button? = null
@@ -189,11 +187,6 @@ class MindFreshPlayActivity : AppCompatActivity() {
             PlayViewModel.LiveStatus.OFF -> if (listeningNow) "■" else "🎤"
         }
         ensureLiveMic()
-        chatView?.apply {
-            text = vm.chat.takeLast(6).joinToString("\n\n") { (if (it.fromUser) "› " else "JARVIS: ") + it.text }
-            (parent as? View)?.visibility = if (vm.chat.isEmpty()) View.GONE else View.VISIBLE
-            chatScroll?.post { chatScroll?.fullScroll(View.FOCUS_DOWN) }
-        }
         val finished = s?.isFinished == true
         if (coaching) {
             showMeButton?.visibility = if (vm.drill != null && !vm.drillSolved) View.VISIBLE else View.GONE
@@ -391,6 +384,13 @@ class MindFreshPlayActivity : AppCompatActivity() {
             onSwipe = { vm.steer(it) }
         }
         board = boardView
+        // What JARVIS (or the person) is saying floats over the bottom of the board as a caption, so talking never changes the
+        // size of the board or pushes the controls around.
+        bubble.apply { maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END; visibility = View.GONE }
+        val boardHolder = FrameLayout(this).apply {
+            addView(boardView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(bubble, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply { setMargins(dp(8), 0, dp(8), dp(8)) })
+        }
 
         val actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         if (coaching) {
@@ -427,7 +427,6 @@ class MindFreshPlayActivity : AppCompatActivity() {
         heading.addView(status); heading.addView(score)
 
         val infoColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        infoColumn.addView(bubble, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8); bottomMargin = dp(8) })
         infoColumn.addView(buildChatPanel(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
         infoColumn.addView(actions)
 
@@ -436,7 +435,7 @@ class MindFreshPlayActivity : AppCompatActivity() {
             setPadding(dp(12), dp(8), dp(12), dp(8))
         }
         if (landscape) {
-            outer.addView(boardView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.1f))
+            outer.addView(boardHolder, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.1f))
             val side = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
             side.addView(top)
             side.addView(heading)
@@ -445,7 +444,7 @@ class MindFreshPlayActivity : AppCompatActivity() {
         } else {
             outer.addView(top)
             outer.addView(heading)
-            outer.addView(boardView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            outer.addView(boardHolder, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
             outer.addView(infoColumn)
         }
         return outer
@@ -453,16 +452,6 @@ class MindFreshPlayActivity : AppCompatActivity() {
 
     private fun buildChatPanel(): View {
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val transcript = label("", 13f, palette.text).apply { setPadding(dp(12), dp(8), dp(12), dp(8)) }
-        chatView = transcript
-        val scroll = ScrollView(this).apply {
-            addView(transcript)
-            background = surface(palette.card, palette.border, 12)
-            visibility = View.GONE
-        }
-        chatScroll = scroll
-        panel.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(120)).apply { bottomMargin = dp(6) })
-
         val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf(
             PlayText.chipBest to "best move?", PlayText.chipSafe to "am i safe?", PlayText.chipWinning to "who is winning?",
