@@ -36,6 +36,7 @@ import androidx.core.graphics.ColorUtils
 import com.google.gson.JsonObject
 import com.jarvis.assistant.R
 import com.jarvis.assistant.ui.chat.AnswerPalette
+import com.jarvis.assistant.ui.chat.DrawerAwareHorizontalScrollView
 import com.jarvis.assistant.ui.chat.ChatThemeColors
 import com.jarvis.assistant.ui.chat.CodeSyntaxHighlighter
 import com.jarvis.assistant.ui.chat.MarkdownRenderer
@@ -1123,7 +1124,7 @@ object DynamicResponseBinder {
                 setColor(ColorUtils.setAlphaComponent(if (header) c.accent else c.muted, if (header) 40 else if (zebra) 22 else 8))
             }
         }
-        fun dividerRow(color: Int) = View(ctx).apply { background = ColorUtils.setAlphaComponent(color, 90) }
+        fun dividerRow(color: Int) = View(ctx).apply { setBackgroundColor(ColorUtils.setAlphaComponent(color, 90)) }
         if (headers.isNotEmpty()) {
             val hr = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
             (0 until colCount).forEach { i -> hr.addView(cell(headers.getOrElse(i) { "Column ${i + 1}" }, true, i == 0, false)) }
@@ -1281,7 +1282,7 @@ object DynamicResponseBinder {
                 // 0-based when it lands inside the list, otherwise treat as 1-based display number.
                 return if (n in opts.indices) n else if ((n - 1) in opts.indices) n - 1 else null
             }
-            val correctIdx = q.num("correct_index","answer_index","correct_option_index")?.toInt()
+            val correctIdx = (q.num("correct_index") ?: q.num("answer_index") ?: q.num("correct_option_index"))?.toInt()
                 ?: q.text("correct_index","answer_index")?.let { resolveIdx(it) }
                 ?: resolveIdx(correctText)
             val correctAnswer = when {

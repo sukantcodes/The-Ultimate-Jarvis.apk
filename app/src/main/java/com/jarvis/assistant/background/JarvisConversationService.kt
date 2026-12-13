@@ -1622,8 +1622,9 @@ class JarvisConversationService : Service() {
                             isCurrentTurnOwnerVoiceVerified = true
                             pendingToolCalls.clear()
 
-                            if (!lastCompletedTaskSummary.isNullOrBlank()) {
-                                val summaryToSpeak = lastCompletedTaskSummary
+                            val summaryCapture = lastCompletedTaskSummary
+                            if (!summaryCapture.isNullOrBlank()) {
+                                val summaryToSpeak: String = summaryCapture
                                 lastCompletedTaskSummary = null
                                 val isLive = liveWebSocket?.isSessionReady() == true
                                 if (!preferences.isSilentExecutionMode && !isLive) {
