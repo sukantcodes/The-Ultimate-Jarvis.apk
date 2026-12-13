@@ -14,7 +14,6 @@ import com.jarvis.assistant.study.BoardBlock
 import com.jarvis.assistant.study.BoardStyle
 import com.jarvis.assistant.study.DiagramSpec
 import com.jarvis.assistant.study.ExtractedQuestion
-import com.jarvis.assistant.study.SpeechUnits
 import com.jarvis.assistant.study.StepKind
 import com.jarvis.assistant.study.StudyAssembler
 import com.jarvis.assistant.study.StudyBoardController
@@ -106,10 +105,8 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
         val blockIndex: Int = -1,
         val blockProgress: Float = 0f,
         val transcript: String = "",
-        /** The sentence (or code line) being spoken right now inside [blockIndex]; -1 when unknown. */
-        val unit: Int = -1,
-        /** Every sentence of [blockIndex] in spoken order, so the board can find the printed paragraph each one belongs to. */
-        val unitTexts: List<String> = emptyList()
+        /** For a code block narrated line by line: the code line being spoken right now. -1 for every other block. */
+        val unit: Int = -1
     )
 
     val ui = MutableStateFlow(Ui())
@@ -1297,7 +1294,7 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * What is spoken, cut into the pieces that are highlighted one at a time: one per code line (the line index) for code
-     * narrated line by line, otherwise one per sentence. Each piece becomes its own audio segment.
+     * narrated line by line, otherwise the whole block as one piece (the board highlights that whole block while it is spoken).
      */
     private fun unitsFor(idx: Int): List<StudyVoiceCodec.SpeechUnit> {
         val text = speeches.getOrNull(idx).orEmpty().trim()
@@ -1310,7 +1307,7 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (lines.isNotEmpty()) return lines
         }
-        return SpeechUnits.split(text).mapIndexed { i, t -> StudyVoiceCodec.SpeechUnit(idx, i, t) }
+        return listOf(StudyVoiceCodec.SpeechUnit(idx, 0, text))
     }
 
     /** The block progress that places the pen and the highlight exactly on the unit being spoken. */
@@ -1323,9 +1320,6 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
         }
         return st.blockFrac
     }
-
-    private fun unitTextsOf(plan: StudyVoiceCodec.ContinuousPlan, block: Int): List<String> =
-        plan.segments.filter { it.blockIndex == block }.map { it.text }
 
     private fun speechFor(step: StudyStep, @Suppress("UNUSED_PARAMETER") asm: StudyAssembler): String {
         // A code step is narrated line by line, exactly the sentences the board highlights in order.
@@ -1417,8 +1411,7 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
                             blockIndex = idx,
                             blockProgress = frac,
                             transcript = spokenTranscript,
-                            unit = if (st != null && st.blockIndex == idx) st.unit else -1,
-                            unitTexts = if (sp != null) unitTextsOf(sp, idx) else emptyList()
+                            unit = if (st != null && st.blockIndex == idx) st.unit else -1
                         )
                     }
                     return
@@ -1445,8 +1438,7 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
                     blockIndex = curBlock,
                     blockProgress = localFrac,
                     transcript = spokenTranscript,
-                    unit = if (exact) st.unit else -1,
-                    unitTexts = if (exact) unitTextsOf(plan, curBlock) else emptyList()
+                    unit = if (exact) st.unit else -1
                 )
             }
             override fun onFinished(token: Long, ok: Boolean, reason: String) {
