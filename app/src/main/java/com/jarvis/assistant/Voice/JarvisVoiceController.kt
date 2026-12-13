@@ -97,47 +97,8 @@ object JarvisVoiceController {
 
     /** Pre-warms the TTS engine immediately so there is zero delay when speaking. */
     fun prewarm(context: Context) {
-        if (ttsEngine != null) return
-        val appContext = context.applicationContext
-        mainHandler.post {
-            try {
-                ttsEngine = TextToSpeech(appContext) { status ->
-                    if (status == TextToSpeech.SUCCESS) {
-                        val engine = ttsEngine
-                        if (engine != null) {
-                            val langResult = engine.setLanguage(Locale.getDefault())
-                            if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-                                engine.setLanguage(Locale.US)
-                            }
-                            engine.setPitch(0.96f) // Signature refined assistant pitch
-                            engine.setSpeechRate(1.05f) // Snappy responsive cadence
-                            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                                override fun onStart(utteranceId: String?) {
-                                    notifySpeakingState(true)
-                                }
-                                override fun onDone(utteranceId: String?) {
-                                    notifySpeakingState(false)
-                                }
-                                override fun onError(utteranceId: String?) {
-                                    notifySpeakingState(false)
-                                }
-                            })
-                            isTtsReady = true
-                            Log.i(TAG, "Instant TTS pre-warmed and ready.")
-                            val queued = pendingSpeech
-                            pendingSpeech = null
-                            if (!queued.isNullOrBlank()) {
-                                speakViaTts(queued)
-                            }
-                        }
-                    } else {
-                        Log.w(TAG, "TextToSpeech init returned code $status")
-                    }
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to initialize TTS", e)
-            }
-        }
+        // The phone's own text-to-speech is never started. All speech is Jarvis's real voice (Gemini live or cloud).
+        Log.i(TAG, "Device TTS is disabled; nothing to pre-warm")
     }
 
     /** Checks whether the authentic Jarvis live voice (Gemini Live) is configured and usable. */

@@ -23,8 +23,6 @@ import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.jarvis.assistant.JarvisApp
@@ -206,7 +204,6 @@ class JarvisConversationService : Service() {
             activeInstance?.let { service ->
                 Log.i("JarvisService", "Chatbox stop requested; flushing speech and cancelling active work")
                 service.audioPlayer?.flush()
-                try { service.tts?.stop() } catch (_: Exception) {}
                 service.cancelAllActiveTools()
                 service.pendingToolCalls.clear()
                 service.textChatTurnActive = false
@@ -607,11 +604,37 @@ class JarvisConversationService : Service() {
     private val ambientContextStore = com.jarvis.assistant.memory.AmbientConversationContextStore()
     @Volatile private var lastAmbientTranscriptHash = 0
     @Volatile private var lastAmbientTranscriptAt = 0L
-    private var tts: TextToSpeech? = null
 
-    /** Plays the spoken Jarvis / Ultron / Kyraa clash on its own speech engine, so no other audio can cut a line off. */
+    /**
+     * Stages the spoken Jarvis / Ultron / Kyraa clash. Each character is their own live voice session in their own real
+     * voice and writes their lines on the spot; there is no device text-to-speech and no stored line.
+     */
     private val clashDirector by lazy {
-        com.jarvis.assistant.persona.ClashDirector(applicationContext, serviceScope).also { it.onFinished = { onClashFinished() } }
+        com.jarvis.assistant.persona.ClashDirector(
+            scope = serviceScope,
+            voiceFor = { who ->
+                when (who) {
+                    com.jarvis.assistant.persona.ClashWho.JARVIS ->
+                        com.jarvis.assistant.voice.VoiceGenderStore(applicationContext).voiceFor(preferences.voice)
+                    com.jarvis.assistant.persona.ClashWho.ULTRON -> com.jarvis.assistant.persona.PersonaMode.ultronVoice(applicationContext)
+                    com.jarvis.assistant.persona.ClashWho.KYRAA -> com.jarvis.assistant.persona.KyraaMode.voice(applicationContext)
+                }
+            },
+            openSession = { voice, prompt, listener -> openClashSession(voice, prompt, listener) }
+        ).also { it.onFinished = { onClashFinished() } }
+    }
+
+    /** One character's live voice session for the clash; null when there is no Gemini key to open one with. */
+    private fun openClashSession(voice: String, prompt: String, listener: GeminiLiveWebSocket.Listener): GeminiLiveWebSocket? {
+        val key = preferences.apiKey.trim()
+        if (key.isBlank()) return null
+        return GeminiLiveWebSocket(
+            apiKey = key,
+            model = preferences.aiModel,
+            voiceName = voice,
+            systemPrompt = prompt,
+            listener = listener
+        )
     }
 
     /** A clash is completely over: the model's reply to the user's "stop" stays muted, and the orb goes back to listening. */
@@ -643,7 +666,6 @@ class JarvisConversationService : Service() {
             org.json.JSONArray(com.jarvis.assistant.tools.ToolSchemas.toGemini(com.jarvis.assistant.tools.ToolRuntime.get(applicationContext).registry.specs().filter { it.group != com.jarvis.assistant.tools.PermissionPolicy.PHONE_GROUP }).toString())
         }
         createChannel()
-        initTts()
         val announcer = com.jarvis.assistant.util.SpeechAnnouncer(applicationContext)
         batteryAnnouncer = announcer
         batteryWatcher = com.jarvis.assistant.power.BatteryWatcher(applicationContext, announcer).also { it.start() }
@@ -713,87 +735,6 @@ class JarvisConversationService : Service() {
                 }
             }
         }
-    }
-
-    private fun initTts() {
-        startDefaultTts("Using the Android text-to-speech engine")
-    }
-
-    private fun startDefaultTts(reason: String) {
-        Log.w("JarvisService", "$reason; falling back to Android's configured TTS engine.")
-        try {
-            try { tts?.shutdown() } catch (_: Exception) {}
-            tts = TextToSpeech(applicationContext) { status ->
-                configureTtsEngine(status, "Android default TTS")
-            }
-        } catch (error: Exception) {
-            Log.e("JarvisService", "Failed to initialize Android default TTS: ${error.message}", error)
-        }
-    }
-
-    private fun configureTtsEngine(status: Int, engineLabel: String): Boolean {
-        if (status != TextToSpeech.SUCCESS) {
-            Log.e("JarvisService", "$engineLabel initialization failed (status=$status)")
-            return false
-        }
-        return try {
-            val selectedLanguage = preferences.language.lowercase(Locale.ROOT)
-            val requestedLocale = when {
-                selectedLanguage.contains("hindi") || selectedLanguage.contains("हिन्दी") -> Locale("hi", "IN")
-                selectedLanguage.contains("bengali") || selectedLanguage.contains("বাংলা") -> Locale("bn", "IN")
-                selectedLanguage.contains("english") -> Locale.US
-                selectedLanguage.contains("spanish") -> Locale("es", "ES")
-                selectedLanguage.contains("french") -> Locale.FRENCH
-                selectedLanguage.contains("german") -> Locale.GERMAN
-                selectedLanguage.contains("italian") -> Locale.ITALIAN
-                selectedLanguage.contains("portuguese") -> Locale("pt", "PT")
-                selectedLanguage.contains("dutch") -> Locale("nl", "NL")
-                else -> Locale.getDefault()
-            }
-            val languageResult = tts?.setLanguage(requestedLocale) ?: TextToSpeech.LANG_NOT_SUPPORTED
-            val usableLanguage = languageResult != TextToSpeech.LANG_MISSING_DATA &&
-                languageResult != TextToSpeech.LANG_NOT_SUPPORTED
-            if (!usableLanguage) {
-                Log.w("JarvisService", "$engineLabel does not support $requestedLocale.")
-                val fallbackResult = tts?.setLanguage(Locale.US) ?: TextToSpeech.LANG_NOT_SUPPORTED
-                if (fallbackResult == TextToSpeech.LANG_MISSING_DATA ||
-                    fallbackResult == TextToSpeech.LANG_NOT_SUPPORTED
-                ) {
-                    Log.e("JarvisService", "Android default TTS has no available voice for $requestedLocale or US English.")
-                    return false
-                }
-            }
-            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) {
-                    Log.d("JarvisService", "$engineLabel onStart: $utteranceId")
-                }
-
-                override fun onDone(utteranceId: String?) {
-                    Log.d("JarvisService", "$engineLabel onDone: $utteranceId")
-                    handleTtsDone(utteranceId)
-                }
-
-                @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) {
-                    Log.e("JarvisService", "$engineLabel onError: $utteranceId")
-                    handleTtsDone(utteranceId)
-                }
-
-                override fun onError(utteranceId: String?, errorCode: Int) {
-                    Log.e("JarvisService", "$engineLabel onError: $utteranceId code: $errorCode")
-                    handleTtsDone(utteranceId)
-                }
-            })
-            Log.i("JarvisService", "$engineLabel initialized successfully.")
-            true
-        } catch (error: Exception) {
-            Log.e("JarvisService", "Failed to configure $engineLabel: ${error.message}", error)
-            false
-        }
-    }
-
-    private fun handleTtsDone(utteranceId: String?) {
-        // Robotic system announcements disabled; all speech is handled via natural Gemini Live neural audio.
     }
 
     /** Puts the service in the foreground with the microphone type. Returns false when Android refused. */
@@ -979,7 +920,7 @@ class JarvisConversationService : Service() {
     @Volatile private var personaSwitchInFlight = false
     @Volatile private var pendingPersonaGreeting: String? = null
     @Volatile private var greetingNotBeforeMs = 0L
-    private val ULTRON_ARRIVAL_DELAY_MS = 3_000L
+    private val ULTRON_ARRIVAL_DELAY_MS = 4_200L
 
     /** Waits until the assistant has finished the sentence it is saying (up to 12 seconds), so a goodbye line is never cut off. */
     private suspend fun awaitSpeechFinished() {
@@ -1013,26 +954,28 @@ class JarvisConversationService : Service() {
         personaSwitchInFlight = true
         serviceScope.launch(Dispatchers.Main) {
             try {
-                val summoningUltronFromJarvis = target == com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON &&
-                    persona == com.jarvis.assistant.persona.PersonaMode.Persona.JARVIS
-                if (summoningUltronFromJarvis) {
-                    // Jarvis warns and calls him, Ultron refuses, they shout at each other on three separate voices.
-                    // This returns only after the very last line has finished playing, so nobody is cut off.
+                val summoningUltron = target == com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON &&
+                    persona != com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON
+                if (summoningUltron && (persona == com.jarvis.assistant.persona.PersonaMode.Persona.JARVIS ||
+                        persona == com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA)) {
+                    // Whoever he is called by (Jarvis or Kyraa) warns, calls him, Ultron refuses, and they shout at each other
+                    // in their real voices with lines written on the spot. This returns only after the very last line has
+                    // finished playing, so nobody is cut off.
                     audioPlayer?.flush()
-                    try { tts?.stop() } catch (_: Exception) {}
                     suppressAudioUntilTurnComplete = true
-                    clashDirector.runSummonClash(currentTurnUserText.toString(), preferences.language)
+                    val caller = if (persona == com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA)
+                        com.jarvis.assistant.persona.ClashWho.KYRAA else com.jarvis.assistant.persona.ClashWho.JARVIS
+                    clashDirector.runSummonClash(currentTurnUserText.toString(), caller)
                 } else if (waitForSpeech) {
                     awaitSpeechFinished()
                 } else {
                     audioPlayer?.flush()
-                    try { tts?.stop() } catch (_: Exception) {}
                 }
                 val wasKyraa = persona == com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA
                 com.jarvis.assistant.persona.PersonaMode.setPersona(applicationContext, target)
                 com.jarvis.assistant.persona.PersonaSync.applyThemeFor(applicationContext)
                 // The takeover animation has just started: Ultron speaks as it lands, not before it begins.
-                greetingNotBeforeMs = if (summoningUltronFromJarvis) System.currentTimeMillis() + ULTRON_ARRIVAL_DELAY_MS else 0L
+                greetingNotBeforeMs = if (summoningUltron) System.currentTimeMillis() + ULTRON_ARRIVAL_DELAY_MS else 0L
                 Log.i("JarvisService", "Persona switch: -> " + target.key)
                 if (_isSessionOn.value) {
                     pendingPersonaGreeting = when (target) {
@@ -1090,7 +1033,7 @@ class JarvisConversationService : Service() {
             Log.i("JarvisService", "Heard a request for a clash: '" + spoken.take(80) + "'")
             suppressAudioUntilTurnComplete = true
             audioPlayer?.flush()
-            clashDirector.startFight(spoken, preferences.language)
+            clashDirector.startFight(spoken)
             return true
         }
         if (!kyraaOn && com.jarvis.assistant.persona.KyraaMode.wantsKyraa(spoken)) {
@@ -1451,7 +1394,6 @@ class JarvisConversationService : Service() {
                             if (isStopCommand(userText)) {
                                 Log.i("JarvisService", "Detected explicit stop/cancel in user speech: '$userText'. Stopping speech and active tasks immediately.")
                                 audioPlayer?.flush()
-                                try { tts?.stop() } catch (_: Exception) {}
                                 cancelAllActiveTools()
                                 pendingToolCalls.clear()
                                 suppressAudioUntilTurnComplete = true
@@ -1685,8 +1627,8 @@ class JarvisConversationService : Service() {
                                 lastCompletedTaskSummary = null
                                 val isLive = liveWebSocket?.isSessionReady() == true
                                 if (!preferences.isSilentExecutionMode && !isLive) {
-                                    Log.i("JarvisService", "Offline fallback: Speaking confirmation via TTS: '$summaryToSpeak'")
-                                    tts?.speak(summaryToSpeak, TextToSpeech.QUEUE_FLUSH, null, "task_done")
+                                    Log.i("JarvisService", "Live session is down: speaking the confirmation in the cloud voice: '$summaryToSpeak'")
+                                    speakAnnouncement(summaryToSpeak)
                                 }
                             }
 
@@ -1722,7 +1664,7 @@ class JarvisConversationService : Service() {
                                                 Log.i("JarvisService", "Auto-resume cancelled because the task/session changed or the user spoke")
                                                 return@launch
                                             }
-                                            val playbackActive = audioPlayer?.isPlaying() == true || tts?.isSpeaking == true ||
+                                            val playbackActive = audioPlayer?.isPlaying() == true ||
                                                 _conversationState.value == ConversationState.SPEAKING
                                             if (playbackActive) {
                                                 quietSince = 0L
@@ -1908,8 +1850,9 @@ class JarvisConversationService : Service() {
                 }
 
                 // Assistant is speaking / AudioTrack or voice engine or Study Board is actively rendering sound:
-                val isSpeakerActive = (audioPlayer?.isPlaying() == true) || (tts?.isSpeaking == true) ||
+                val isSpeakerActive = (audioPlayer?.isPlaying() == true) ||
                         clashDirector.isSpeaking || (System.currentTimeMillis() - clashDirector.lastSpeechEndMs < 450L) ||
+                        com.jarvis.assistant.ui.ultron.TakeoverSfx.isPlaying() ||
                         (_conversationState.value == ConversationState.SPEAKING) ||
                         com.jarvis.assistant.voice.JarvisVoiceController.isSpeaking() ||
                         com.jarvis.assistant.study.StudyBoardController.isAudioSuppressionActive()
@@ -1966,7 +1909,6 @@ class JarvisConversationService : Service() {
                         if (_conversationState.value == ConversationState.SPEAKING) {
                             Log.i("JarvisService", "User speech detected during playback; stopping speech output")
                             audioPlayer?.flush()
-                            try { tts?.stop() } catch (_: Exception) {}
                             setConversationState(ConversationState.LISTENING)
                         }
                         if (!hasSpeechInCurrentUtterance) {
@@ -3551,7 +3493,7 @@ class JarvisConversationService : Service() {
                                     if (!alreadySpoke && liveWebSocket?.isSessionReady() != true) {
                                         // Offline fallback: speak via TTS only when Gemini Live is offline
                                         lastCompletedTaskSummary = null
-                                        tts?.speak(summary, TextToSpeech.QUEUE_FLUSH, null, "task_done")
+                                        speakAnnouncement(summary)
                                     }
                                 }
                             }
@@ -4417,7 +4359,7 @@ class JarvisConversationService : Service() {
                     autonomousLoopJob?.isActive == true || autonomousWaitingForUser ||
                     activeToolJobs.any { it.isActive } || isExecutingTool ||
                     macroJob?.isActive == true || pendingToolCalls.isNotEmpty() ||
-                    audioPlayer?.isPlaying() == true || tts?.isSpeaking == true || clashDirector.isActive ||
+                    audioPlayer?.isPlaying() == true || clashDirector.isActive ||
                     _conversationState.value == ConversationState.SPEAKING
                 if (busy) continue
                 val reference = if (sleepSettings.countFromWake) activationTime else lastRealInteractionTime
@@ -4485,7 +4427,7 @@ class JarvisConversationService : Service() {
             delay(450L)
             val deadline = System.currentTimeMillis() + 8_000L
             while (isActive && _isSessionOn.value &&
-                (audioPlayer?.isPlaying() == true || tts?.isSpeaking == true) &&
+                (audioPlayer?.isPlaying() == true) &&
                 System.currentTimeMillis() < deadline
             ) {
                 delay(120L)
@@ -4936,11 +4878,6 @@ class JarvisConversationService : Service() {
         taskProgressOverlay = null
         stopActiveConversation()
         exitStandbyListening()
-        try {
-            tts?.stop()
-            tts?.shutdown()
-        } catch (_: Exception) {}
-        tts = null
         releaseWakeEngine()
         ambientContextStore.clear()
         releaseWakeLock()
@@ -5009,7 +4946,7 @@ class JarvisConversationService : Service() {
             delay(300L)
             val deadline = System.currentTimeMillis() + 120_000L
             while (isActive && _isSessionOn.value &&
-                (audioPlayer?.isPlaying() == true || tts?.isSpeaking == true) &&
+                (audioPlayer?.isPlaying() == true) &&
                 System.currentTimeMillis() < deadline) {
                 delay(150L)
             }
@@ -5137,7 +5074,6 @@ class JarvisConversationService : Service() {
 
     fun flushLiveAudio() {
         audioPlayer?.flush()
-        try { tts?.stop() } catch (_: Exception) {}
         suppressAudioUntilTurnComplete = true
     }
 

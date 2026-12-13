@@ -1,15 +1,8 @@
 package com.jarvis.assistant.persona
 
-import android.content.Context
-import android.media.AudioAttributes
-import android.media.AudioManager
-import android.os.Bundle
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
-import android.speech.tts.Voice
 import android.util.Log
-import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
+import com.jarvis.assistant.audio.AudioPlayer
+import com.jarvis.assistant.network.GeminiLiveWebSocket
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
 import kotlinx.coroutines.CompletableDeferred
@@ -19,22 +12,28 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
 
 /**
- * Plays the spoken fight between Jarvis, Ultron and Kyraa, three distinct voices, one after another.
+ * Stages the spoken fight between Jarvis, Ultron and Kyraa with their REAL voices and lines that are invented at that
+ * moment. There is no device text-to-speech here and no stored line anywhere.
  *
- * Why it is built this way:
- *  - It owns its own text-to-speech engine, separate from the assistant's live voice, so nothing else in the app can
- *    stop, flush or talk over a line. Each line is awaited until the engine reports it finished, so no voice is ever
- *    cut off, including the last line before the persona switch.
- *  - The microphone is closed while a line plays (the service checks [isSpeaking]) and open in the short gap after
- *    every line. That gap is where "stop" is heard.
- *  - Two kinds of clash: [runSummonClash] (the user asked Jarvis for Ultron: Jarvis warns, Ultron refuses, they
- *    fight, Ultron finally comes) and [startFight] (the user asked for a jhagda: Jarvis calls Ultron, Ultron is rude,
- *    Kyraa breaks in, all three fight until the user stops them).
- *  - Ultron refuses the first stop (and sometimes the second); the stop that counts is picked at random: 2nd or 3rd.
+ * How it works: every character is its own live voice session (the same kind of session, and the same voice, as when
+ * you talk to them). The director cues one character at a time with a short direction plus the fight so far
+ * ([ClashDirections]); that character writes and performs the line in the human's language, so the fight reacts to
+ * what was actually just said and never has to repeat. Their audio plays on a private player that nothing else flushes,
+ * and each line is waited out to its last syllable before the next character is cued, so nobody is ever cut off.
+ *
+ * The microphone is closed while a voice is sounding ([isSpeaking]) and open in between; that is where "stop" is heard.
+ * Ultron refuses the first stop (and sometimes the second); the stop that counts is chosen at random: 2nd or 3rd.
  */
-class ClashDirector(private val context: Context, private val scope: CoroutineScope) {
+class ClashDirector(
+    private val scope: CoroutineScope,
+    /** The real voice name of each character (the same one used when they talk normally). */
+    private val voiceFor: (ClashWho) -> String,
+    /** Builds a live session for a voice and a character prompt; null when no live voice is available. */
+    private val openSession: (voice: String, prompt: String, listener: GeminiLiveWebSocket.Listener) -> GeminiLiveWebSocket?
+) {
 
     @Volatile var isActive = false
         private set
@@ -43,30 +42,29 @@ class ClashDirector(private val context: Context, private val scope: CoroutineSc
     @Volatile var lastSpeechEndMs = 0L
         private set
 
-    /** Called once when a clash is completely over (all audio finished, engine released). */
+    /** Called once when a clash is completely over (all audio finished, sessions closed). */
     var onFinished: (() -> Unit)? = null
 
-    private var engine: TextToSpeech? = null
-    private val done = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
-    private val seq = AtomicInteger()
+    private val performers = HashMap<ClashWho, Performer>()
+    private val history = ArrayList<Said>()
+    private val recentSpoken = ArrayDeque<String>()
+    private var player: AudioPlayer? = null
+    private var humanSample = ""
     private val stopRequests = AtomicInteger()
     private var handledStops = 0
     private var stopsNeeded = 2
     @Volatile private var lastStopAt = 0L
-    private val recentSpoken = ArrayDeque<String>()
-    private val voiceCache = HashMap<String, Voice?>()
+    private var failuresInARow = 0
     private var job: Job? = null
-    private var lang = ClashLang.HINGLISH
-    private lateinit var planner: FightPlanner
-    private var focusHeld = false
+    private val flow = ClashFlow()
 
     // ---------------------------------------------------------------------------------------------------------
     // Entry points
     // ---------------------------------------------------------------------------------------------------------
 
-    /** The user asked for a clash. Runs until the user stops it. Returns at once; the fight plays in the background. */
-    fun startFight(spokenSample: String, preferredLanguage: String) {
-        if (!begin(spokenSample, preferredLanguage)) return
+    /** The human asked for a clash. Runs until they stop it. Returns at once. */
+    fun startFight(spokenSample: String) {
+        if (!begin(spokenSample)) return
         job = scope.launch(Dispatchers.Main) {
             try { runFight() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
                 Log.w(TAG, "Fight ended on an error: ${e.message}")
@@ -75,23 +73,24 @@ class ClashDirector(private val context: Context, private val scope: CoroutineSc
     }
 
     /**
-     * The user asked Jarvis for Ultron. Suspends until the whole clash has been spoken, to its last syllable, so the
-     * caller can start the takeover animation right after.
+     * The human asked [caller] (Jarvis or Kyraa) to call Ultron. Suspends until the whole clash has been spoken, to its
+     * last syllable. Returns false when no clash could be staged (no live voice), so the caller just carries on.
      */
-    suspend fun runSummonClash(spokenSample: String, preferredLanguage: String) {
-        if (!begin(spokenSample, preferredLanguage)) return
-        try {
-            runSummon()
+    suspend fun runSummonClash(spokenSample: String, caller: ClashWho): Boolean {
+        if (!begin(spokenSample)) return false
+        return try {
+            runSummon(caller)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Summon clash ended on an error: ${e.message}")
+            false
         } finally {
             finish()
         }
     }
 
-    /** Feed every piece of what the user said while a clash runs. A "stop" is counted once per utterance. */
+    /** Feed what the human says while a clash runs. A "stop" is counted once per utterance. */
     fun onUserText(raw: String) {
         if (!isActive) return
         val now = System.currentTimeMillis()
@@ -100,8 +99,7 @@ class ClashDirector(private val context: Context, private val scope: CoroutineSc
         val recent = synchronized(recentSpoken) { recentSpoken.toList() }
         if (ClashText.looksLikeEcho(raw, recent)) return
         lastStopAt = now
-        val n = stopRequests.incrementAndGet()
-        Log.i(TAG, "User asked the clash to stop ($n of $stopsNeeded needed)")
+        Log.i(TAG, "The human asked the clash to stop (${stopRequests.incrementAndGet()} of $stopsNeeded needed)")
     }
 
     /** Hard stop for service shutdown. Normal endings never use this, so no line is ever cut. */
@@ -112,190 +110,221 @@ class ClashDirector(private val context: Context, private val scope: CoroutineSc
     }
 
     // ---------------------------------------------------------------------------------------------------------
-    // Scripts
+    // The scenes
     // ---------------------------------------------------------------------------------------------------------
 
     @Synchronized
-    private fun begin(sample: String, pref: String): Boolean {
+    private fun begin(sample: String): Boolean {
         if (isActive) return false
         isActive = true
-        lang = ClashText.detectLang(sample, pref)
-        planner = FightPlanner(ClashBanks.forLang(lang))
+        humanSample = sample
+        history.clear()
+        synchronized(recentSpoken) { recentSpoken.clear() }
         stopRequests.set(0)
         handledStops = 0
         stopsNeeded = Random.nextInt(2, 4) // the 2nd or the 3rd stop is the one Ultron obeys
         lastStopAt = 0L
-        synchronized(recentSpoken) { recentSpoken.clear() }
-        requestFocus()
-        Log.i(TAG, "Clash begins in $lang, stop obeyed on request #$stopsNeeded")
+        failuresInARow = 0
+        player = AudioPlayer(onPlaybackStateChanged = { }, onPlaybackAmplitude = { }).also { it.start() }
+        Log.i(TAG, "Clash begins, the stop is obeyed on request #$stopsNeeded")
+        return true
+    }
+
+    private suspend fun runSummon(caller: ClashWho): Boolean {
+        open(caller)
+        open(ClashWho.ULTRON)
+        if (!awaitReady(caller) || !awaitReady(ClashWho.ULTRON)) {
+            Log.w(TAG, "No live voice for the clash; skipping it")
+            return false
+        }
+        for (b in ClashDirections.summonOpening(caller)) perform(b)
+        if (aborted()) return true
+        var last = caller
+        var accepted = false
+        repeat(Random.nextInt(4, 7)) {
+            if (accepted || aborted()) return@repeat
+            val speaker = if (last == ClashWho.ULTRON) caller else ClashWho.ULTRON
+            perform(ClashDirections.duo(speaker, last))
+            last = speaker
+            accepted = handleStops(caller, false)
+        }
+        if (!aborted()) perform(ClashDirections.summonFinale(caller))
         return true
     }
 
     private suspend fun runFight() {
-        var prev = ClashWho.ULTRON
+        open(ClashWho.JARVIS)
+        open(ClashWho.ULTRON)
+        if (!awaitReady(ClashWho.JARVIS) || !awaitReady(ClashWho.ULTRON)) {
+            Log.w(TAG, "No live voice for the clash; skipping it")
+            return
+        }
+        for (b in ClashDirections.fightOpening()) perform(b)
+        var last = ClashWho.JARVIS
+        var ended = false
+        var duoTurns = Random.nextInt(4, 7)
+        while (!ended && !aborted() && duoTurns-- > 0) {
+            if (duoTurns == 2) open(ClashWho.KYRAA) // connect her in the background while the two are at it
+            val speaker = if (last == ClashWho.ULTRON) ClashWho.JARVIS else ClashWho.ULTRON
+            perform(ClashDirections.duo(speaker, last))
+            last = speaker
+            ended = handleStops(ClashWho.JARVIS, false)
+        }
+        if (!performers.containsKey(ClashWho.KYRAA)) open(ClashWho.KYRAA)
         var kyraaIn = false
-        for (l in planner.freeOpening()) {
-            if (step(l, false)) return wrap(false)
-            prev = l.who
-        }
-        repeat(Random.nextInt(4, 7)) {
-            val l = planner.nextDuo(prev)
-            if (step(l, false)) return wrap(false)
-            prev = l.who
-        }
-        for (l in planner.kyraaBreaksIn()) {
+        if (!ended && !aborted() && awaitReady(ClashWho.KYRAA)) {
             kyraaIn = true
-            if (step(l, true)) return wrap(true)
-            prev = l.who
+            for (b in ClashDirections.kyraaBreaksIn()) { perform(b); last = b.who }
+            ended = handleStops(ClashWho.JARVIS, true)
         }
-        while (isActive) {
-            val l = planner.nextTrio(prev)
-            if (step(l, kyraaIn)) return wrap(kyraaIn)
-            prev = l.who
+        while (!ended && !aborted()) {
+            val alive = performers.filterValues { !it.dead }.keys
+            if (alive.size < 2) break
+            val speaker = flow.nextTrio(last, alive)
+            perform(ClashDirections.trio(speaker, last))
+            last = speaker
+            ended = handleStops(ClashWho.JARVIS, kyraaIn)
         }
+        if (ended) for (b in ClashDirections.wrapUp(ClashWho.JARVIS, kyraaIn)) perform(b)
     }
 
-    private suspend fun runSummon() {
-        var prev = ClashWho.JARVIS
-        for (l in planner.summonOpening()) {
-            if (step(l, false)) return arrive()
-            prev = l.who
-        }
-        repeat(Random.nextInt(4, 7)) {
-            val l = planner.nextDuo(prev)
-            if (step(l, false)) return arrive()
-            prev = l.who
-        }
-        arrive()
-    }
-
-    private suspend fun arrive() {
-        say(planner.summonArrive())
-        delay(TAIL_MS)
-    }
-
-    private suspend fun wrap(includeKyraa: Boolean) {
-        for (l in planner.wrapUp(includeKyraa)) {
-            say(l)
-            delay(Random.nextLong(350, 600))
-        }
-        delay(TAIL_MS)
-    }
-
-    /** Speaks one line, leaves a listening gap, then deals with any "stop". True when they finally give in. */
-    private suspend fun step(line: ClashLine, includeKyraa: Boolean): Boolean {
-        say(line)
-        delay(Random.nextLong(GAP_MIN_MS, GAP_MAX_MS))
+    /** True once the human's stop has been obeyed. A stop that is not yet the one that counts is refused out loud. */
+    private suspend fun handleStops(caller: ClashWho, kyraaIn: Boolean): Boolean {
         val seen = stopRequests.get()
         if (seen <= handledStops) return false
         handledStops = seen
         if (seen >= stopsNeeded) return true
-        for (l in planner.rejectStop(seen - 1, includeKyraa)) {
-            say(l)
-            delay(Random.nextLong(350, 600))
-        }
+        for (b in ClashDirections.rejectStop(seen - 1, caller, kyraaIn)) perform(b)
         return false
     }
 
+    private fun aborted(): Boolean = failuresInARow >= MAX_FAILURES
+
     // ---------------------------------------------------------------------------------------------------------
-    // Speech
+    // One line
     // ---------------------------------------------------------------------------------------------------------
 
-    private suspend fun ensureEngine(): TextToSpeech? {
-        engine?.let { return it }
-        val ready = CompletableDeferred<Boolean>()
-        val created = TextToSpeech(context.applicationContext) { status -> ready.complete(status == TextToSpeech.SUCCESS) }
-        val ok = withTimeoutOrNull(ENGINE_INIT_TIMEOUT_MS) { ready.await() } ?: false
-        if (!ok) {
-            try { created.shutdown() } catch (_: Exception) {}
-            return null
-        }
-        created.setAudioAttributes(
-            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
-        )
-        created.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) {}
-            override fun onDone(utteranceId: String?) { complete(utteranceId) }
-            @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) { complete(utteranceId) }
-            override fun onError(utteranceId: String?, errorCode: Int) { complete(utteranceId) }
-            override fun onStop(utteranceId: String?, interrupted: Boolean) { complete(utteranceId) }
-        })
-        engine = created
-        return created
-    }
-
-    private fun complete(id: String?) {
-        if (id != null) done[id]?.complete(Unit)
-    }
-
-    private suspend fun say(line: ClashLine) {
-        val tts = ensureEngine()
-        if (tts == null) {
-            delay(1200) // no speech engine: keep the pace instead of spinning
+    /** Cues one character, lets them invent and perform the line, and waits for the last syllable. */
+    private suspend fun perform(beat: Beat) {
+        val actor = performers[beat.who]
+        if (actor == null || actor.dead) return
+        val cue = ClashDirections.cue(beat.who, beat.direction, history)
+        val line = actor.perform(cue)
+        drain()
+        if (line.isNullOrBlank()) {
+            failuresInARow++
             return
         }
-        applyVoice(tts, line)
-        val id = "clash_${seq.incrementAndGet()}"
-        val finished = CompletableDeferred<Unit>()
-        done[id] = finished
-        val params = Bundle().apply {
-            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, if (line.shout) 1.0f else 0.85f)
-        }
-        isSpeaking = true
-        try {
-            val rc = tts.speak(line.text, TextToSpeech.QUEUE_FLUSH, params, id)
-            if (rc == TextToSpeech.ERROR) {
-                delay(1200)
-                return
-            }
-            // Waits for the engine's own "finished" signal. The timeout only protects against an engine that never answers.
-            val maxMs = 5_000L + line.text.length * 150L
-            if (withTimeoutOrNull(maxMs) { finished.await() } == null) {
-                try { tts.stop() } catch (_: Exception) {}
-            }
-        } finally {
-            done.remove(id)
-            isSpeaking = false
-            lastSpeechEndMs = System.currentTimeMillis()
-        }
+        failuresInARow = 0
+        history.add(Said(beat.who, line))
         synchronized(recentSpoken) {
-            recentSpoken.addLast(line.text)
+            recentSpoken.addLast(line)
             while (recentSpoken.size > 5) recentSpoken.removeFirst()
         }
+        delay(Random.nextLong(GAP_MIN_MS, GAP_MAX_MS)) // a short window where the human can be heard
     }
 
-    private fun applyVoice(tts: TextToSpeech, line: ClashLine) {
-        val wanted = Locale.forLanguageTag(lang.tag)
-        var r = tts.setLanguage(wanted)
-        if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) r = tts.setLanguage(Locale("en", "IN"))
-        if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) tts.setLanguage(Locale.US)
-
-        val female = line.who == ClashWho.KYRAA
-        val key = "${tts.language?.toLanguageTag()}_$female"
-        val voice = if (voiceCache.containsKey(key)) voiceCache[key] else pickVoice(tts, female).also { voiceCache[key] = it }
-        if (voice != null) try { tts.setVoice(voice) } catch (_: Exception) {}
-
-        // A real female voice already sits high, so Kyraa's pitch is lowered when one was found.
-        val kyraaScale = if (female && voice != null) 0.85f else 1.0f
-        val (pitch, rate) = when (line.who) {
-            ClashWho.JARVIS -> if (line.shout) 1.00f to 1.18f else 0.88f to 1.00f
-            ClashWho.ULTRON -> if (line.shout) 0.62f to 1.05f else 0.45f to 0.85f
-            ClashWho.KYRAA -> (if (line.shout) 1.50f else 1.30f) * kyraaScale to (if (line.shout) 1.22f else 1.05f)
+    /** Waits until everything handed to the speaker has actually been heard. */
+    private suspend fun drain() {
+        val pl = player
+        if (pl != null) {
+            var waited = 0L
+            while (pl.isPlaying() && waited < MAX_DRAIN_MS) { delay(30); waited += 30 }
+            val tail = pl.remainingMs()
+            if (tail > 0) delay(tail + 120)
         }
-        tts.setPitch(pitch)
-        tts.setSpeechRate(rate)
+        isSpeaking = false
+        lastSpeechEndMs = System.currentTimeMillis()
     }
 
-    /** Best effort: engines rarely say a voice's gender, so look for the usual hints in its name. */
-    private fun pickVoice(tts: TextToSpeech, female: Boolean): Voice? {
-        val voices = try { tts.voices } catch (_: Exception) { null } ?: return null
-        val lng = tts.language?.language ?: return null
-        val pool = voices.filter { it.locale.language == lng && !it.features.contains("notInstalled") }
-            .let { all -> all.filter { !it.isNetworkConnectionRequired }.ifEmpty { all } }
-        val fRegex = Regex("female|(^|[-_#])f(d|e)?([-_#]|$)", RegexOption.IGNORE_CASE)
-        val mRegex = Regex("(?<!fe)male|(^|[-_#])m(d)?([-_#]|$)", RegexOption.IGNORE_CASE)
-        return pool.firstOrNull { if (female) fRegex.containsMatchIn(it.name) else (mRegex.containsMatchIn(it.name) && !fRegex.containsMatchIn(it.name)) }
+    // ---------------------------------------------------------------------------------------------------------
+    // Actors
+    // ---------------------------------------------------------------------------------------------------------
+
+    private fun open(who: ClashWho) {
+        if (performers.containsKey(who)) return
+        val actor = Performer(who)
+        performers[who] = actor
+        actor.open(ClashDirections.personaPrompt(who, humanSample))
+    }
+
+    private suspend fun awaitReady(who: ClashWho): Boolean {
+        val actor = performers[who] ?: return false
+        return withTimeoutOrNull(CONNECT_TIMEOUT_MS) { actor.ready.await() } == true && !actor.dead
+    }
+
+    /** One character: a live voice session that performs whatever it is cued with. */
+    private inner class Performer(val who: ClashWho) {
+        val ready = CompletableDeferred<Boolean>()
+        @Volatile var dead = false
+        @Volatile private var turn: CompletableDeferred<String>? = null
+        private val spoken = StringBuilder()
+        private var socket: GeminiLiveWebSocket? = null
+
+        fun open(prompt: String) {
+            val listener = object : GeminiLiveWebSocket.Listener {
+                override fun onConnectionStateChanged(status: String) {
+                    if (status == "LIVE") ready.complete(true)
+                    else if (status.startsWith("ERROR")) fail()
+                }
+                override fun onAudioDataReceived(pcmData: ByteArray) {
+                    if (turn == null) return
+                    isSpeaking = true
+                    player?.enqueueAudio(pcmData)
+                }
+                override fun onAssistantTextReceived(textChunk: String) {
+                    synchronized(spoken) { spoken.append(textChunk) }
+                }
+                override fun onUserTextReceived(textChunk: String) {}
+                override fun onInterrupted() {}
+                override fun onTurnCompleted() {
+                    player?.notifyTurnComplete()
+                    turn?.complete(synchronized(spoken) { spoken.toString() })
+                }
+                override fun onError(message: String, isFatal: Boolean, errorCode: String?) {
+                    Log.w(TAG, "$who session error: $message")
+                    if (isFatal) fail()
+                }
+                override fun onToolCall(callId: String, name: String, args: JSONObject) {
+                    socket?.sendToolResponse(callId, name, JSONObject())
+                }
+            }
+            val s = try { openSession(voiceFor(who), prompt, listener) } catch (e: Exception) { null }
+            if (s == null) {
+                fail()
+                return
+            }
+            s.performerMode = true
+            socket = s
+            s.connect(scope)
+        }
+
+        private fun fail() {
+            dead = true
+            ready.complete(false)
+            turn?.complete("")
+        }
+
+        /** Sends the cue and returns what was said, or null if the voice did not answer. */
+        suspend fun perform(cue: String): String? {
+            val s = socket ?: return null
+            if (!s.isSessionReady()) return null
+            synchronized(spoken) { spoken.setLength(0) }
+            val d = CompletableDeferred<String>()
+            turn = d
+            if (!s.sendClientContent(cue)) {
+                turn = null
+                return null
+            }
+            val text = withTimeoutOrNull(TURN_TIMEOUT_MS) { d.await() }
+            turn = null
+            return text?.trim()
+        }
+
+        fun close() {
+            try { socket?.disconnect() } catch (_: Exception) {}
+            socket = null
+        }
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -304,46 +333,30 @@ class ClashDirector(private val context: Context, private val scope: CoroutineSc
 
     @Synchronized
     private fun finish() {
-        if (!isActive && engine == null) return
+        if (!isActive && performers.isEmpty()) return
         val wasActive = isActive
         isActive = false
         isSpeaking = false
         lastSpeechEndMs = System.currentTimeMillis()
-        done.values.forEach { it.complete(Unit) }
-        done.clear()
-        try { engine?.stop() } catch (_: Exception) {}
-        try { engine?.shutdown() } catch (_: Exception) {}
-        engine = null
-        voiceCache.clear()
-        abandonFocus()
+        performers.values.forEach { it.close() }
+        performers.clear()
+        try { player?.flush() } catch (_: Exception) {}
+        try { player?.release() } catch (_: Exception) {}
+        player = null
         if (wasActive) {
             Log.i(TAG, "Clash over")
             try { onFinished?.invoke() } catch (_: Exception) {}
         }
     }
 
-    @Suppress("DEPRECATION")
-    private fun requestFocus() {
-        try {
-            val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
-            focusHeld = am.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) ==
-                AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        } catch (_: Exception) {}
-    }
-
-    @Suppress("DEPRECATION")
-    private fun abandonFocus() {
-        if (!focusHeld) return
-        try { (context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.abandonAudioFocus(null) } catch (_: Exception) {}
-        focusHeld = false
-    }
-
     private companion object {
         const val TAG = "ClashDirector"
         const val STOP_DEDUPE_MS = 2_500L
-        const val GAP_MIN_MS = 650L
-        const val GAP_MAX_MS = 1_000L
-        const val TAIL_MS = 300L
-        const val ENGINE_INIT_TIMEOUT_MS = 6_000L
+        const val GAP_MIN_MS = 250L
+        const val GAP_MAX_MS = 550L
+        const val CONNECT_TIMEOUT_MS = 9_000L
+        const val TURN_TIMEOUT_MS = 22_000L
+        const val MAX_DRAIN_MS = 40_000L
+        const val MAX_FAILURES = 3
     }
 }

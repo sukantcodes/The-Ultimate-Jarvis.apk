@@ -76,6 +76,12 @@ open class GeminiLiveWebSocket(
     private var reconnectJob: Job? = null
     var promptProvider: (() -> String)? = null
 
+    /**
+     * Set before [connect] for a "performer": a session that only plays a character (no phone tools, no assistant
+     * rules, no memory) and speaks whatever it is cued with, in the voice it was created with. Used for the clash.
+     */
+    @Volatile var performerMode = false
+
     open fun isSessionReady(): Boolean = isConnected.get() && isSetupComplete.get()
 
     open fun connect(scope: CoroutineScope) {
@@ -252,7 +258,7 @@ open class GeminiLiveWebSocket(
     }
 
     private fun buildSetupJson(): JSONObject {
-        val effectivePrompt = systemPrompt + com.jarvis.assistant.agent.AgentPrompt.VOICE_RULES + runCatching {
+        val effectivePrompt = if (performerMode) systemPrompt else systemPrompt + com.jarvis.assistant.agent.AgentPrompt.VOICE_RULES + runCatching {
             com.jarvis.assistant.agent.AgentPrompt.projectMemory(java.io.File(com.jarvis.assistant.JarvisApp.instance.filesDir, "workspace"))
         }.getOrDefault("")
         val setup = JSONObject().apply {
@@ -270,7 +276,7 @@ open class GeminiLiveWebSocket(
                             })
                         })
                     })
-                    put("temperature", temperatureOverride ?: 0.6)
+                    put("temperature", if (performerMode) 1.0 else (temperatureOverride ?: 0.6))
                     // Gemini 2.5 Flash native audio has thinking enabled by default (budget=2048).
                     if (activeModel.contains("2.5")) {
                         put("thinkingConfig", JSONObject().apply {
@@ -1120,13 +1126,14 @@ open class GeminiLiveWebSocket(
                 }))
             })
         }
+        if (performerMode) setup.getJSONObject("setup").remove("tools")
         return setup
     }
 
     private fun sendSetupMessage(ws: WebSocket) {
         val setup = buildSetupJson()
         try {
-            val extra = extraDeclarations?.invoke()
+            val extra = if (performerMode) null else extraDeclarations?.invoke()
             if (extra != null) {
                 val decls = setup.getJSONObject("setup").getJSONArray("tools").getJSONObject(0).getJSONArray("functionDeclarations")
                 val have = HashSet<String>().also { h -> for (i in 0 until decls.length()) h.add(decls.getJSONObject(i).optString("name")) }

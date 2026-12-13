@@ -1,92 +1,30 @@
 package com.jarvis.assistant.util
 
 import android.content.Context
-import android.media.AudioAttributes
-import android.os.Handler
-import android.os.Looper
-import android.speech.tts.TextToSpeech
-import android.util.Log
-import java.util.Locale
-import java.util.concurrent.atomic.AtomicInteger
+import com.jarvis.assistant.JarvisApp
+import com.jarvis.assistant.background.JarvisConversationService
+import com.jarvis.assistant.tts.engine.JarvisVoiceDispatcher
+import com.jarvis.assistant.tts.model.SpeakerProfile
+import com.jarvis.assistant.tts.model.VoiceEngineType
 
 /**
- * Speaks short system announcements (battery, charging and so on) with the phone's own voice.
- * It works in standby, without internet and without using any API quota.
+ * Speaks short system announcements (battery, charging, notifications, finished tasks) in Jarvis's real voice: the live
+ * session when it is running, otherwise the Gemini cloud voice. The phone's own text-to-speech is never used.
+ * With no Gemini key and no live session an announcement is simply not spoken.
  */
 class SpeechAnnouncer(context: Context) {
     private val appContext = context.applicationContext
-    private val mainHandler = Handler(Looper.getMainLooper())
-    private val counter = AtomicInteger(0)
-    private val pending = ArrayDeque<String>()
-    private var engine: TextToSpeech? = null
-    private var ready = false
-
-    init {
-        mainHandler.post {
-            try {
-                engine = TextToSpeech(appContext) { status ->
-                    mainHandler.post { onEngineReady(status == TextToSpeech.SUCCESS) }
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "Could not start text-to-speech: ${e.message}")
-            }
-        }
-    }
-
-    private fun onEngineReady(success: Boolean) {
-        val tts = engine
-        if (!success || tts == null) {
-            Log.w(TAG, "Text-to-speech is not available on this phone")
-            return
-        }
-        try {
-            tts.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build()
-            )
-            val result = tts.setLanguage(Locale("en", "IN"))
-            if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-                tts.setLanguage(Locale.US)
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Text-to-speech setup failed: ${e.message}")
-        }
-        ready = true
-        while (pending.isNotEmpty()) speakNow(pending.removeFirst())
-    }
 
     fun say(text: String) {
         if (text.isBlank()) return
-        mainHandler.post {
-            if (ready) speakNow(text) else pending.addLast(text)
-        }
-    }
-
-    private fun speakNow(text: String) {
-        try {
-            engine?.setPitch(com.jarvis.assistant.voice.VoiceGenderStore(appContext).pitch())
-            engine?.speak(text, TextToSpeech.QUEUE_ADD, null, "announce_" + counter.incrementAndGet())
-        } catch (e: Exception) {
-            Log.w(TAG, "Could not speak: ${e.message}")
-        }
+        if (JarvisConversationService.announceMessage(text)) return
+        val key = (appContext as? JarvisApp)?.preferences?.apiKey?.trim().orEmpty()
+        if (key.isBlank()) return
+        val dispatcher = JarvisVoiceDispatcher.getInstance(appContext)
+        dispatcher.cloudEngine.speak(dispatcher.sanitizeForSpeech(text), SpeakerProfile.defaultFor(VoiceEngineType.CLOUD_GEMINI))
     }
 
     fun shutdown() {
-        mainHandler.post {
-            try {
-                engine?.stop()
-                engine?.shutdown()
-            } catch (_: Exception) {
-            }
-            engine = null
-            ready = false
-            pending.clear()
-        }
-    }
-
-    companion object {
-        private const val TAG = "SpeechAnnouncer"
+        // Nothing to release: there is no speech engine on this phone to shut down.
     }
 }
