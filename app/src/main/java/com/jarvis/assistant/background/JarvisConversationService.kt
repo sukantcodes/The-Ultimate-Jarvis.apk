@@ -640,7 +640,7 @@ class JarvisConversationService : Service() {
         super.onCreate()
         activeInstance = this
         com.jarvis.assistant.network.GeminiLiveWebSocket.extraDeclarations = {
-            org.json.JSONArray(com.jarvis.assistant.tools.ToolSchemas.toGemini(com.jarvis.assistant.tools.ToolRuntime.get(applicationContext).registry.specs()).toString())
+            org.json.JSONArray(com.jarvis.assistant.tools.ToolSchemas.toGemini(com.jarvis.assistant.tools.ToolRuntime.get(applicationContext).registry.specs().filter { it.group != com.jarvis.assistant.tools.PermissionPolicy.PHONE_GROUP }).toString())
         }
         createChannel()
         initTts()

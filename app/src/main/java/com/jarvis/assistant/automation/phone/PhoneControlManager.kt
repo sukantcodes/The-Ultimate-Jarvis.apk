@@ -1104,8 +1104,17 @@ class PhoneControlManager(
                     val number = value.removeSuffix("%").toFloatOrNull() ?: return "Give a numeric value for $key."
                     when (key) {
                         "orb speed" -> prefs.orbSpeed = number.coerceIn(0.25f, 3f)
-                        "orb glow" -> prefs.orbGlow = (number / if (value.endsWith("%")) 50f else 1f).coerceIn(0f, 2f)
-                        "orb size" -> prefs.orbScale = (number / if (value.endsWith("%")) 100f else 1f).coerceIn(0.6f, 1.4f)
+                        "orb glow" -> {
+                            val glow = (number / if (value.endsWith("%")) 50f else 1f).coerceIn(0f, 2f)
+                            prefs.orbGlow = glow
+                            // The orb on Home reads the glow saved per orb style, so the spoken change is saved there as well.
+                            prefs.setOrbGlow(prefs.orbAnimation, glow)
+                        }
+                        "orb size" -> {
+                            val size = (number / if (value.endsWith("%")) 100f else 1f).coerceIn(0.6f, 1.4f)
+                            prefs.orbScale = size
+                            prefs.setOrbSize(prefs.orbAnimation, size)
+                        }
                         else -> prefs.liquidGlassStrength = number.toInt().coerceIn(0, 100)
                     }
                     "JARVIS $key updated."

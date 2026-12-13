@@ -568,8 +568,12 @@ class ProviderChatEngine(
                 var previousLabel: String? = null
                 val rawBackend = toolBackend?.invoke()
                 val toolProfile = rawBackend?.let { ToolProfileSelector.select(mode, text, it.specs(), provider.model) }
+                // Ask and Code have no tools, except a read-only web/memory lookup on a turn that clearly needs one.
+                val lookupOnly = rawBackend != null && LookupIntent.matches(mode, text)
                 val profiledBackend = if (rawBackend != null && mode.usesTools) {
                     toolProfile?.allowedToolNames?.let { FilteredToolBackend(rawBackend, it) } ?: rawBackend
+                } else if (lookupOnly) {
+                    rawBackend?.let { FilteredToolBackend(it, mode.lookupTools) }
                 } else null
                 val backend = profiledBackend?.takeIf { provider.model.support(Capability.TOOLS) != Support.NO }
                 val turnLedger = ExecutionLedger()
@@ -583,6 +587,7 @@ class ProviderChatEngine(
                 val touchedFiles = LinkedHashSet<String>()
                 com.jarvis.assistant.gmail.EmailActionCoordinator.drainStagedForCurrentTurn()
                 com.jarvis.assistant.gmail.EmailActionCoordinator.activeUserInstructionText = text
+                com.jarvis.assistant.tools.phone.PhoneActionTools.lastUserText = text
                 var toolsRan = 0
 
                 while (true) {
@@ -642,7 +647,7 @@ class ProviderChatEngine(
                                     com.jarvis.assistant.agent.AgentPrompt.projectMemory(java.io.File(com.jarvis.assistant.JarvisApp.instance.filesDir, "workspace"))
                                 }.getOrDefault("")
                                 val fullToolSystem = sys0 + TOOL_PROMPT + projectRules + com.jarvis.assistant.agent.SlashCommands.directiveFor(sentText[id] ?: text) +
-                                    com.jarvis.assistant.agent.ModelProfile.directive(com.jarvis.assistant.agent.ModelProfile.classify(active.modelId)) + modeText + taskProfile.directive + craft
+                                    com.jarvis.assistant.agent.ModelProfile.directive(com.jarvis.assistant.agent.ModelProfile.classify(active.modelId)) + modeText + taskProfile.directive + craft + (if (lookupOnly) LookupIntent.NOTE else "")
                                 val res: ToolChatResult? = coroutineScope {
                                     val runTask = async {
                                         loop.run(

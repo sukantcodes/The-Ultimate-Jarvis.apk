@@ -32,6 +32,18 @@ object ToolProfileSelector {
         "agent"
     )
 
+    /**
+     * Words that mean the person wants the phone itself to do something (English and Hinglish). The tools stay out of the way
+     * of coding tasks and come in only when one of these shows up.
+     */
+    private val PHONE_HINTS = listOf(
+        "open ", "launch ", "call ", "dial ", "whatsapp", "volume", "brightness", "flashlight", "torch", "alarm", "timer",
+        "wake me", "youtube", "pause", "resume", "next song", "previous song", "mute", "wifi", "wi-fi", "bluetooth", "battery",
+        "settings", "lights", "light on", "light off", "fan on", "fan off", "plug", "scene", "amazon", "rapido", "cab", "ride",
+        "blinkit", "grocer", "send a message", "send message", "text message", "screen", "phone",
+        "kholo", "karo", "band kar", "chalu", "lagao", "badhao", "awaaz", "roshni", "gaana", "bhejo", "bajao"
+    )
+
     fun select(
         mode: ChatWorkMode,
         prompt: String,
@@ -49,7 +61,14 @@ object ToolProfileSelector {
         val lower = prompt.lowercase(Locale.ROOT)
         val domains = PromptContextManager.detectScopedDomains(prompt)
         val enabledCategories = coreCreationCategories.toMutableSet()
-        val extraToolNames = mutableSetOf("open_url", "find_images", "deliver_file", "edit_document", "review_document", "read_document")
+        // Memory is always on offer: "remember this" must work in any wording or language, not only when a keyword matches.
+        val extraToolNames = mutableSetOf(
+            "open_url", "find_images", "deliver_file", "edit_document", "review_document", "read_document",
+            "memory_save", "memory_search", "memory_list"
+        )
+        // A request written in another script (Hindi, Bengali, Tamil, Arabic...) can not be matched against the English
+        // keywords below, so nothing is hidden: the model sees every tool and decides for itself.
+        val broad = prompt.any { it.isLetter() && it.code > 0x24F }
 
         val isCodeOrBuildTask = listOf(
             "code", "build", "website", "3d", "three", "webgl", "react", "vite", "node", "npm",
@@ -74,6 +93,7 @@ object ToolProfileSelector {
         val mentionsHistory = listOf("chat history", "previous chat", "earlier conversation", "remember", "memory", "forgot").any { lower.contains(it) }
         val mentionsStudy = ScopedDomain.STUDY_BOARD in domains
         val mentionsSelfImprove = ScopedDomain.SELF_IMPROVE in domains
+        val mentionsPhone = PHONE_HINTS.any { lower.contains(it) }
 
         if (mentionsTerminal) enabledCategories += "terminal"
         if (mentionsHistory) enabledCategories += "memory"
@@ -83,12 +103,14 @@ object ToolProfileSelector {
         if (mentionsPresentation) enabledCategories += "presentation"
         if (mentionsGitHub) enabledCategories += setOf("github", "github_skills")
         if (mentionsTunnel) enabledCategories += "tunnel"
+        if (mentionsPhone || broad) enabledCategories += "phone"
 
         val selected = LinkedHashSet<String>()
         for (spec in specs) {
             val cat = spec.group.lowercase(Locale.ROOT)
             val name = spec.name.lowercase(Locale.ROOT)
             val include = when {
+                broad -> true
                 name in extraToolNames -> true
                 cat in enabledCategories -> true
                 mentionsGmail && ("gmail" in name || "gmail" in cat) -> true
