@@ -46,7 +46,7 @@ class DynamicResponseEngineTest {
     @Test fun filtersDangerousActions() {
         val r = DynamicResponseParser.parseEnvelope("""{"schema_version":"1.0","response_id":"x","language":"en","blocks":[{"id":"b1","type":"rich_text","data":{"text":"a"},"actions":[{"kind":"run_shell","label":"x"},{"kind":"copy","label":"Copy"}]}]}""")
         assertEquals(1, r!!.blocks[0].actions.size)
-        assertEquals("copy", r.blocks[0].actions[0].str("kind"))
+        assertEquals("copy", r.blocks[0].actions[0].get("kind").asString)
     }
 
     @Test fun selectorPlans() {
