@@ -76,8 +76,8 @@ object DynamicResponseBinder {
     // editorial reading text, mono (JetBrains Mono) for code/data, round
     // (Sora) for friendly conversational copy, hud (Orbitron) for labels.
     // ------------------------------------------------------------------
-    private class Fonts(ctx: Context) {
-        private fun f(res: Int, fb: Typeface?): Typeface = try { ResourcesCompat.getFont(ctx, res) ?: fb } catch (_: Throwable) { fb }
+    private class Fonts(private val ctx: Context) {
+        private fun f(res: Int, fb: Typeface?): Typeface = try { ResourcesCompat.getFont(ctx, res) ?: fb ?: Typeface.DEFAULT } catch (_: Throwable) { fb ?: Typeface.DEFAULT }
         private val d = Typeface.DEFAULT
         val display = f(R.font.jarvis_display, d)
         val displayMed = f(R.font.jarvis_display_medium, d)
