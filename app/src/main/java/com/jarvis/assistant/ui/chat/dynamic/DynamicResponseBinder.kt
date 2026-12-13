@@ -132,10 +132,10 @@ object DynamicResponseBinder {
         return col
     }
     private fun bodyText(ctx: Context, c: Chrome, body: String, selectable: Boolean = true): TextView =
-        TextView(ctx).apply { setText(body); textSize = 14.5f; setTextColor(c.primary); setLineSpacing(0f, 1.18f); isTextSelectable = selectable; includeFontPadding = false }
+        TextView(ctx).apply { setText(body); textSize = 14.5f; setTextColor(c.primary); setLineSpacing(0f, 1.18f); setTextIsSelectable(selectable); includeFontPadding = false }
     private fun mdText(ctx: Context, c: Chrome, pal: AnswerPalette.Palette, src: String?): TextView? {
         if (src.isNullOrBlank()) return null
-        return TextView(ctx).apply { setText(md.render(src, ctx, pal)); textSize = 14.5f; setTextColor(c.primary); setLineSpacing(0f, 1.15f); isTextSelectable = true; includeFontPadding = false }
+        return TextView(ctx).apply { setText(md.render(src, ctx, pal)); textSize = 14.5f; setTextColor(c.primary); setLineSpacing(0f, 1.15f); setTextIsSelectable(true); includeFontPadding = false }
     }
     private fun caption(ctx: Context, c: Chrome, t: String?): TextView? = if (t.isNullOrBlank()) null else TextView(ctx).apply {
         setText(t); textSize = 12f; setTextColor(c.secondary); setPadding(0, c.dp(4), 0, 0); includeFontPadding = false
@@ -143,7 +143,7 @@ object DynamicResponseBinder {
     private fun row(ctx: Context, c: Chrome, label: String, value: String): View {
         val r = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, c.dp(3), 0, c.dp(3)) }
         val l = TextView(ctx).apply { setText(label); textSize = 13f; setTextColor(c.secondary) }
-        val v = TextView(ctx).apply { setText(value); textSize = 13.5f; setTextColor(c.primary); gravity = Gravity.END; isTextSelectable = true }
+        val v = TextView(ctx).apply { setText(value); textSize = 13.5f; setTextColor(c.primary); gravity = Gravity.END; setTextIsSelectable(true )}
         r.addView(l, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)); r.addView(v, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         return r
     }
@@ -412,7 +412,7 @@ object DynamicResponseBinder {
                     setText(try { CodeSyntaxHighlighter.highlight(code, lang.ifBlank { "text" }) } catch (_: Throwable) { code })
                     typeface = Typeface.MONOSPACE; textSize = 13f; setTextColor(c.primary); setPadding(c.dp(10), c.dp(10), c.dp(10), c.dp(10))
                     background = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE; cornerRadius = c.dp(12).toFloat(); setColor(0xFF0A0C14.toInt()) }
-                    isTextSelectable = true
+                    setTextIsSelectable(true)
                 }
                 val sv = HorizontalScrollView(ctx); sv.addView(tv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)); col.addView(sv)
                 d.text("caption","note")?.let { col.addView(caption(ctx, c, it)) }
@@ -482,7 +482,7 @@ object DynamicResponseBinder {
                 itemsOf(d).forEach { r ->
                     val t = itemTitle(r); val bd = itemBody(r).ifBlank { r.text("snippet","summary","date") ?: "" }
                     val block = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(0,c.dp(6),0,c.dp(6)) }
-                    block.addView(TextView(ctx).apply { setText(t); typeface = Typeface.DEFAULT_BOLD; setTextColor(c.accent); textSize = 14.5f; isTextSelectable = true })
+                    block.addView(TextView(ctx).apply { setText(t); typeface = Typeface.DEFAULT_BOLD; setTextColor(c.accent); textSize = 14.5f; setTextIsSelectable(true )})
                     if (bd.isNotBlank()) block.addView(caption(ctx, c, bd))
                     r.text("url","href","link")?.let { u -> block.addView(actionBtn(ctx, c, "Open source") { if (!openUrl(ctx, u)) toast(ctx, "Couldn't open link") }) }
                     col.addView(block)
@@ -719,7 +719,7 @@ object DynamicResponseBinder {
                 stringsOf(d,"items","points").forEach { col.addView(bullet(ctx, c, pal, it)) }
                 b.fallbackText?.let { col.addView(bodyText(ctx, c, it)) }
             }
-        }.also { addActions(it as LinearLayout); citationsInto(it); if (b.accessibilityLabel.isNotBlank()) it.contentDescription = b.accessibilityLabel }
+        }.also { addActions(it as LinearLayout); citationsInto(it); b.accessibilityLabel?.takeIf { it.isNotBlank() }?.let { it2 -> it.contentDescription = it2 } }
     }
 
     // ---------- sub-renderers ----------
@@ -758,14 +758,14 @@ object DynamicResponseBinder {
     private fun codeLike(ctx: Context, c: Chrome, pal: AnswerPalette.Palette, d: JsonObject, label: String): LinearLayout {
         val col = shell(ctx, c, "⌨", d.text("title") ?: label)
         val out = d.text("output","text","content","code") ?: ""
-        val tv = TextView(ctx).apply { setText(out); typeface = Typeface.MONOSPACE; textSize = 13f; setTextColor(c.primary); setPadding(c.dp(10),c.dp(10),c.dp(10),c.dp(10)); background = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE; cornerRadius = c.dp(12).toFloat(); setColor(0xFF0A0C14.toInt()) }; isTextSelectable = true }
+        val tv = TextView(ctx).apply { setText(out); typeface = Typeface.MONOSPACE; textSize = 13f; setTextColor(c.primary); setPadding(c.dp(10),c.dp(10),c.dp(10),c.dp(10)); background = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE; cornerRadius = c.dp(12).toFloat(); setColor(0xFF0A0C14.toInt()) }; setTextIsSelectable(true )}
         val sv = HorizontalScrollView(ctx); sv.addView(tv); col.addView(sv)
         copyRow(ctx, c, col, out); return col
     }
 
     private fun diffText(ctx: Context, c: Chrome, src: String, color: Int): TextView = TextView(ctx).apply {
         setText(src); typeface = Typeface.MONOSPACE; textSize = 13f; setTextColor(color)
-        setPadding(c.dp(10), c.dp(8), c.dp(10), c.dp(8)); isTextSelectable = true
+        setPadding(c.dp(10), c.dp(8), c.dp(10), c.dp(8)); setTextIsSelectable(true)
         background = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE; cornerRadius = c.dp(10).toFloat(); setColor(ColorUtils.setAlphaComponent(color, 28)) }
     }
 
