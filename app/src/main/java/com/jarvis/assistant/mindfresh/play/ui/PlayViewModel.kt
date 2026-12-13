@@ -459,8 +459,8 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
             .put("position", GameTutor(language).facts(s))
         when {
             s.isFinished -> out.put("game_over", true).put("note", "The game is over. React to how it ended.")
-            keeps -> out.put("note", "You keep the turn. Say something short, then call play_move again.")
-            else -> out.put("note", "Now it is ${userName}'s turn. React to your own move out loud and wait.")
+            keeps -> out.put("note", "You keep the turn. Do not say anything. Call play_move again right now.")
+            else -> out.put("note", "Your move is on the board. Say nothing more and stay silent until ${userName} moves.")
         }
         return out
     }
@@ -468,6 +468,7 @@ class PlayViewModel(app: Application) : AndroidViewModel(app) {
     /** Tells the live JARVIS what the person just played (and that it is his turn, when it is). */
     private fun liveAfterHumanMove(s: GameSession<*, *>, name: String, verdict: Verdict?) {
         val yourTurn = s.isJarvisTurn()
+        if (!yourTurn && !s.isFinished) return // the person keeps the turn: JARVIS stays quiet, he talks once per move
         if (yourTurn) livePromptedAt = s.moveCount
         val note = when (verdict) {
             Verdict.MISSED_WIN -> "Engine note: they just missed a winning move. Roast them for it."

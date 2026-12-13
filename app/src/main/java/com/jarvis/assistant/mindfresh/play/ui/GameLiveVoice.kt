@@ -53,6 +53,9 @@ class GameLiveVoice(context: Context, private val host: Host) {
     private var wakePaused = false
     private var savedDeclarations: (() -> JSONArray?)? = null
     private var savedTemperature: Double? = null
+    private var savedNoInterruption = false
+    /** After his move is played JARVIS has had his one line: anything he still says before that turn ends is dropped. */
+    @Volatile private var dropUntilTurnEnd = false
 
     // Turn-taking: JARVIS is never cut off by the game's own messages, and a move is only played once he has finished talking.
     private val outbox = ArrayDeque<Pair<String, Long>>()
@@ -65,7 +68,7 @@ class GameLiveVoice(context: Context, private val host: Host) {
                 val waited = System.currentTimeMillis() - outbox.first().second
                 if (isIdle() || waited > MAX_QUEUE_WAIT_MS) {
                     val (text, _) = outbox.removeFirst()
-                    if (ready) { generating = true; lastActivityAt = System.currentTimeMillis(); socket?.sendClientContent(text) }
+                    if (ready) { dropUntilTurnEnd = false; generating = true; lastActivityAt = System.currentTimeMillis(); socket?.sendClientContent(text) }
                 }
             }
             if (outbox.isNotEmpty()) main.postDelayed(this, 150)
@@ -96,29 +99,36 @@ class GameLiveVoice(context: Context, private val host: Host) {
 
         savedDeclarations = GeminiLiveWebSocket.extraDeclarations
         savedTemperature = GeminiLiveWebSocket.temperatureOverride
+        savedNoInterruption = GeminiLiveWebSocket.noInterruption
+        GeminiLiveWebSocket.noInterruption = true
         GeminiLiveWebSocket.extraDeclarations = { declarations() }
         GeminiLiveWebSocket.temperatureOverride = 0.95
         pauseWake()
 
-        val pl = AudioPlayer(
-            onPlaybackStateChanged = { playing -> if (playing) recorder?.isMuted?.set(true) else main.post { updateMic() } },
-            onPlaybackAmplitude = { }
-        ).apply { start() }
-        player = pl
+        try {
+            val pl = AudioPlayer(
+                onPlaybackStateChanged = { playing -> if (playing) recorder?.isMuted?.set(true) else main.post { updateMic() } },
+                onPlaybackAmplitude = { }
+            ).apply { start() }
+            player = pl
 
-        val rec = AudioRecorder { chunk, _, _ -> if (chunk.isNotEmpty() && ready) socket?.sendAudioChunk(chunk) }
-        recorder = rec
-        if (!rec.start(sc)) { stop(); return "The microphone could not be opened." }
+            val rec = AudioRecorder { chunk, _, _ -> if (chunk.isNotEmpty() && ready) socket?.sendAudioChunk(chunk) }
+            recorder = rec
+            if (!rec.start(sc)) { stop(); return "The microphone could not be opened." }
 
-        val ws = GeminiLiveWebSocket(
-            apiKey = prefs.apiKey.trim(),
-            model = prefs.aiModel,
-            voiceName = VoiceGenderStore(app).voiceFor(prefs.voice),
-            systemPrompt = systemPrompt,
-            listener = listener
-        )
-        socket = ws
-        ws.connect(sc)
+            val ws = GeminiLiveWebSocket(
+                apiKey = prefs.apiKey.trim(),
+                model = prefs.aiModel,
+                voiceName = VoiceGenderStore(app).voiceFor(prefs.voice),
+                systemPrompt = systemPrompt,
+                listener = listener
+            )
+            socket = ws
+            ws.connect(sc)
+        } catch (e: Exception) {
+            stop()
+            return "Live voice could not start (${e.javaClass.simpleName})."
+        }
         return null
     }
 
@@ -156,6 +166,8 @@ class GameLiveVoice(context: Context, private val host: Host) {
         active = false
         ready = false
         generating = false
+        dropUntilTurnEnd = false
+        GeminiLiveWebSocket.noInterruption = savedNoInterruption
         outbox.clear()
         main.removeCallbacks(drainTick); main.removeCallbacks(unmuteTick)
         runCatching { socket?.disconnect() }
@@ -177,12 +189,13 @@ class GameLiveVoice(context: Context, private val host: Host) {
             ready = nowReady
             main.post { if (active) host.onReady(nowReady, status) }
         }
-        override fun onAudioDataReceived(pcmData: ByteArray) { generating = true; lastActivityAt = System.currentTimeMillis(); player?.enqueueAudio(pcmData) }
-        override fun onAssistantTextReceived(textChunk: String) { generating = true; lastActivityAt = System.currentTimeMillis(); main.post { if (active) host.onAssistantText(textChunk) } }
-        override fun onUserTextReceived(textChunk: String) { main.post { if (active) host.onUserText(textChunk) } }
-        override fun onInterrupted() { generating = false; lastActivityAt = System.currentTimeMillis(); player?.flush() }
+        override fun onAudioDataReceived(pcmData: ByteArray) { generating = true; lastActivityAt = System.currentTimeMillis(); if (!dropUntilTurnEnd) player?.enqueueAudio(pcmData) }
+        override fun onAssistantTextReceived(textChunk: String) { generating = true; lastActivityAt = System.currentTimeMillis(); if (!dropUntilTurnEnd) main.post { if (active) host.onAssistantText(textChunk) } }
+        override fun onUserTextReceived(textChunk: String) { dropUntilTurnEnd = false; main.post { if (active) host.onUserText(textChunk) } }
+        // A model "interrupted" signal never wipes speech that is already queued: he finishes the sentence he started.
+        override fun onInterrupted() { generating = false; lastActivityAt = System.currentTimeMillis(); dropUntilTurnEnd = false }
         override fun onTurnCompleted() {
-            generating = false; lastActivityAt = System.currentTimeMillis()
+            generating = false; lastActivityAt = System.currentTimeMillis(); dropUntilTurnEnd = false
             player?.notifyTurnComplete()
             main.post { if (active) host.onTurnDone() }
         }
@@ -217,6 +230,10 @@ class GameLiveVoice(context: Context, private val host: Host) {
             JSONObject().put("error", "Tool failed: ${e.javaClass.simpleName}")
         }
         lastActivityAt = System.currentTimeMillis()
+        if (name == "play_move" && result.optBoolean("ok", false)) {
+            dropUntilTurnEnd = true
+            main.postDelayed({ dropUntilTurnEnd = false }, DROP_SAFETY_MS) // never swallow a later turn if the end signal is lost
+        }
         socket?.sendToolResponse(callId, name, result)
     }
 
@@ -258,5 +275,6 @@ class GameLiveVoice(context: Context, private val host: Host) {
         private const val MAX_MOVE_WAIT_MS = 25_000L
         private const val MOVE_BEAT_MS = 350L
         private const val MIC_TAIL_MS = 450L
+        private const val DROP_SAFETY_MS = 9_000L
     }
 }

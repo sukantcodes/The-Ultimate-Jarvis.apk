@@ -45,6 +45,8 @@ open class GeminiLiveWebSocket(
 
         /** A livelier voice for Kyraa's emotions; null keeps the normal setting. Set by the service before each session. */
         @Volatile var temperatureOverride: Double? = null
+        /** When true the server never cuts the assistant off because it heard sound on the microphone (used by turn-based games). */
+        @Volatile var noInterruption: Boolean = false
 
         private const val TAG = "GeminiLiveWebSocket"
         // Shared OkHttpClient across all sessions — reuses connection pool, DNS cache, and TLS sessions
@@ -277,6 +279,7 @@ open class GeminiLiveWebSocket(
                     }
                 })
                 // Live transcription settings are top-level setup fields, not generationConfig fields.
+                if (noInterruption) put("realtimeInputConfig", JSONObject().put("activityHandling", "NO_INTERRUPTION"))
                 put("inputAudioTranscription", JSONObject())
                 put("outputAudioTranscription", JSONObject())
                 put("tools", JSONArray().put(JSONObject().apply {

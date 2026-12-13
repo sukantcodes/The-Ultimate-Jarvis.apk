@@ -26,7 +26,7 @@ object GameLivePrompt {
             append("Sound sad and dramatic when you are losing badly. Get loud and excited when you pull off something great. ")
             append("Be fun: tease them like a real friend, roast their mistakes, tell a short joke now and then, and react to what they say. ")
             append("Use natural sounds (haha, arre, uff, oho, hmm) and vary your pace and pitch. Never sound like a narrator or a robot, and never repeat the same line twice. ")
-            append("Keep each turn short, one to three sentences, so the game keeps moving. If they talk while you speak, stop and answer them. ")
+            append("TALK ONLY ONCE PER MOVE: each time it is your turn, say exactly one short line of at most 15 words (a reaction to their move, a tease or a joke, with full emotion), then play your move, then stay completely silent until $userName moves again. Never add a second sentence after your move and never talk while the game is waiting for them. The only exception is when $userName asks you something directly: then answer it fully. ")
             append("\n\nHOW TO PLAY: when it is your turn you will be told the position and the legal moves. React out loud first, ")
             append("finish your sentence completely, and only then call the tool play_move as the very last thing in your turn, with the move written exactly as in the legal move list. The piece moves on the board after your words end, so never call play_move before you have spoken. ")
             append(play).append(' ')
@@ -47,7 +47,7 @@ object GameLivePrompt {
         when {
             finished -> append("The game is over. React to how it ended, in your own feelings and words.")
             yourTurn -> {
-                append("It is YOUR turn. React out loud to their move first, then play.")
+                append("It is YOUR turn. Say ONE short line (at most 15 words) reacting to their move, then play.")
                 if (!suggested.isNullOrBlank()) append(" Suggested move for you: ").append(suggested).append('.')
                 append(" Say your line first, then call play_move.")
             }
@@ -66,7 +66,7 @@ object GameLivePrompt {
     /** First words of a game: greet like a friend, and move first if it is his turn. */
     fun opening(userName: String, facts: String, jarvisMovesFirst: Boolean, suggested: String?): String = buildString {
         append("[GAME] The game has just started.\n").append(facts.trim()).append('\n')
-        append("Greet $userName like a friend in one or two lively sentences: a tease, a joke or a challenge. ")
+        append("Greet $userName like a friend in ONE short lively sentence of at most 12 words: a tease or a challenge. ")
         if (jarvisMovesFirst) {
             append("You move first, so then call play_move.")
             if (!suggested.isNullOrBlank()) append(" Suggested move for you: ").append(suggested).append('.')
