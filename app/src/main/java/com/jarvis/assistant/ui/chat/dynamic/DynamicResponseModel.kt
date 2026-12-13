@@ -79,7 +79,7 @@ object DynamicResponseParser {
         return Extracted(null, raw, false)
     }
 
-    private fun looksLikeEnvelope(t: String) = Regex("\"(blocks|response_id|schema_version)\"\s*:").containsMatchIn(t)
+    private fun looksLikeEnvelope(t: String) = Regex("\"(blocks|response_id|schema_version)\"\\s*:").containsMatchIn(t)
 
     fun parseEnvelope(jsonText: String): DynamicResponse? = try {
         val el = JsonParser.parseString(jsonText)

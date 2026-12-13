@@ -68,7 +68,7 @@ object DynamicResponseBinder {
         val chrome = Chrome(ctx, palette)
         if (streaming) {
             val live = TextView(ctx).apply {
-                text = "● Live response…"; textSize = 11f; setTextColor(chrome.accent); setPadding(0, dp(ctx,4), 0, dp(ctx,6))
+                setText("● Live response…"); textSize = 11f; setTextColor(chrome.accent); setPadding(0, dp(ctx,4), 0, dp(ctx,6))
             }
             container.addView(live)
         }
@@ -124,42 +124,42 @@ object DynamicResponseBinder {
         val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; background = c.cardBg(); setPadding(c.dp(14), c.dp(12), c.dp(14), c.dp(12)) }
         if (!title.isNullOrBlank()) {
             val head = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            val ic = TextView(ctx).apply { text = icon; textSize = 15f; setTextColor(c.accent); setPadding(0,0,c.dp(8),0) }
-            val tt = TextView(ctx).apply { text = title; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(c.primary); includeFontPadding = false }
+            val ic = TextView(ctx).apply { setText(icon); textSize = 15f; setTextColor(c.accent); setPadding(0,0,c.dp(8),0) }
+            val tt = TextView(ctx).apply { setText(title); textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(c.primary); includeFontPadding = false }
             head.addView(ic); head.addView(tt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             col.addView(head, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = c.dp(6) })
         }
         return col
     }
-    private fun bodyText(ctx: Context, c: Chrome, text: String, selectable: Boolean = true): TextView =
-        TextView(ctx).apply { this.text = text; textSize = 14.5f; setTextColor(c.primary); setLineSpacing(0f, 1.18f); isTextSelectable = selectable; includeFontPadding = false }
+    private fun bodyText(ctx: Context, c: Chrome, body: String, selectable: Boolean = true): TextView =
+        TextView(ctx).apply { setText(body); textSize = 14.5f; setTextColor(c.primary); setLineSpacing(0f, 1.18f); isTextSelectable = selectable; includeFontPadding = false }
     private fun mdText(ctx: Context, c: Chrome, pal: AnswerPalette.Palette, src: String?): TextView? {
         if (src.isNullOrBlank()) return null
-        return TextView(ctx).apply { text = md.render(src, ctx, pal); textSize = 14.5f; setTextColor(c.primary); setLineSpacing(0f, 1.15f); isTextSelectable = true; includeFontPadding = false }
+        return TextView(ctx).apply { setText(md.render(src, ctx, pal)); textSize = 14.5f; setTextColor(c.primary); setLineSpacing(0f, 1.15f); isTextSelectable = true; includeFontPadding = false }
     }
     private fun caption(ctx: Context, c: Chrome, t: String?): TextView? = if (t.isNullOrBlank()) null else TextView(ctx).apply {
-        text = t; textSize = 12f; setTextColor(c.secondary); setPadding(0, c.dp(4), 0, 0); includeFontPadding = false
+        setText(t); textSize = 12f; setTextColor(c.secondary); setPadding(0, c.dp(4), 0, 0); includeFontPadding = false
     }
     private fun row(ctx: Context, c: Chrome, label: String, value: String): View {
         val r = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, c.dp(3), 0, c.dp(3)) }
-        val l = TextView(ctx).apply { text = label; textSize = 13f; setTextColor(c.secondary) }
-        val v = TextView(ctx).apply { text = value; textSize = 13.5f; setTextColor(c.primary); gravity = Gravity.END; isTextSelectable = true }
+        val l = TextView(ctx).apply { setText(label); textSize = 13f; setTextColor(c.secondary) }
+        val v = TextView(ctx).apply { setText(value); textSize = 13.5f; setTextColor(c.primary); gravity = Gravity.END; isTextSelectable = true }
         r.addView(l, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)); r.addView(v, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         return r
     }
     private fun bullet(ctx: Context, c: Chrome, pal: AnswerPalette.Palette, text: String, glyph: String = "•"): View {
         val r = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, c.dp(2), 0, c.dp(2)) }
-        val g = TextView(ctx).apply { this.text = glyph; setTextColor(c.accent); textSize = 14f; setPadding(0,0,c.dp(7),0) }
+        val g = TextView(ctx).apply { setText(glyph); setTextColor(c.accent); textSize = 14f; setPadding(0,0,c.dp(7),0) }
         val t = mdText(ctx, c, pal, text) ?: bodyText(ctx, c, text)
         r.addView(g); r.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)); return r
     }
     private fun copyBtn(ctx: Context, c: Chrome, label: String, text: String): Button = Button(ctx).apply {
-        this.text = label; textSize = 12f; isAllCaps = false; minHeight = dp(ctx, 40)
+        setText(label); textSize = 12f; isAllCaps = false; minHeight = dp(ctx, 40)
         setTextColor(c.accent); background = c.chipBg(c.accent)
         setOnClickListener { copy(ctx, text) }
     }
-    private fun actionBtn(ctx: Context, c: Chrome, label: String, color: Int = c.accent, fn: () -> Unit): Button = Button(ctx).apply {
-        text = label; textSize = 13f; isAllCaps = false; minHeight = dp(ctx, 44); setTextColor(color); background = c.chipBg(color)
+    private fun actionBtn(ctx: Context, c: Chrome, label: String, color: Int = c.accent, fn: () -> Unit = {}): Button = Button(ctx).apply {
+        setText(label); textSize = 13f; isAllCaps = false; minHeight = dp(ctx, 44); setTextColor(color); background = c.chipBg(color)
         setOnClickListener { fn() }
     }
     private fun copy(ctx: Context, text: String) {
@@ -277,11 +277,11 @@ object DynamicResponseBinder {
                 steps.forEachIndexed { i, s ->
                     val head = "${i+1}. ${itemTitle(s).ifBlank { itemBody(s).take(60) }}"
                     val rowV = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(0, c.dp(4), 0, c.dp(4)) }
-                    val num = TextView(ctx).apply { text = head; textSize = 14.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(c.primary) }
+                    val num = TextView(ctx).apply { setText(head); textSize = 14.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(c.primary) }
                     rowV.addView(num)
                     val body = itemBody(s).ifBlank { s.text("detail","note") ?: "" }
                     if (body.isNotBlank() && body != head) mdText(ctx, c, pal, body)?.let { rowV.addView(it) }
-                    s.text("formula","equation")?.let { rowV.addView(TextView(ctx).apply { text = it; textSize = 15f; typeface = Typeface.MONOSPACE; setTextColor(c.accent2); setPadding(0,c.dp(4),0,c.dp(4)) }) }
+                    s.text("formula","equation")?.let { rowV.addView(TextView(ctx).apply { setText(it); textSize = 15f; typeface = Typeface.MONOSPACE; setTextColor(c.accent2); setPadding(0,c.dp(4),0,c.dp(4)) }) }
                     col.addView(rowV)
                 }
                 d.text("progress")?.let { col.addView(caption(ctx, c, it)) }
@@ -295,9 +295,9 @@ object DynamicResponseBinder {
             "pros_cons" -> shellWith().also { col ->
                 val pros = d.getAsJsonArray("pros")?.strings().orEmpty().ifEmpty { stringsOf(d,"advantages","pros_list") }
                 val cons = d.getAsJsonArray("cons")?.strings().orEmpty().ifEmpty { stringsOf(d,"disadvantages","cons_list") }
-                col.addView(TextView(ctx).apply { text = "✓ Advantages"; typeface = Typeface.DEFAULT_BOLD; setTextColor(c.success); textSize = 14f })
+                col.addView(TextView(ctx).apply { setText("✓ Advantages"); typeface = Typeface.DEFAULT_BOLD; setTextColor(c.success); textSize = 14f })
                 pros.forEach { col.addView(bullet(ctx, c, pal, it, "✓")) }
-                col.addView(TextView(ctx).apply { text = "✗ Disadvantages"; typeface = Typeface.DEFAULT_BOLD; setTextColor(c.error); textSize = 14f; setPadding(0,c.dp(8),0,0) })
+                col.addView(TextView(ctx).apply { setText("✗ Disadvantages"); typeface = Typeface.DEFAULT_BOLD; setTextColor(c.error); textSize = 14f; setPadding(0,c.dp(8),0,0) })
                 cons.forEach { col.addView(bullet(ctx, c, pal, it, "✗")) }
             }
             "comparison_table", "product_comparison" -> shellWith().also { col -> col.addView(tableView(ctx, c, pal, d)) }
@@ -305,17 +305,17 @@ object DynamicResponseBinder {
                 itemsOf(d).forEach { e ->
                     val whenTxt = e.text("date","time","when","year") ?: ""
                     val r = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, c.dp(4), 0, c.dp(4)) }
-                    val dot = TextView(ctx).apply { text = "●"; setTextColor(c.accent); setPadding(0,0,c.dp(8),0) }
+                    val dot = TextView(ctx).apply { setText("●"); setTextColor(c.accent); setPadding(0,0,c.dp(8),0) }
                     val txt = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-                    if (whenTxt.isNotBlank()) txt.addView(TextView(ctx).apply { text = whenTxt; textSize = 12f; setTextColor(c.accent2); typeface = Typeface.DEFAULT_BOLD })
-                    txt.addView(TextView(ctx).apply { text = itemTitle(e); textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(c.primary) })
+                    if (whenTxt.isNotBlank()) txt.addView(TextView(ctx).apply { setText(whenTxt); textSize = 12f; setTextColor(c.accent2); typeface = Typeface.DEFAULT_BOLD })
+                    txt.addView(TextView(ctx).apply { setText(itemTitle(e)); textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(c.primary) })
                     val bd = itemBody(e); if (bd.isNotBlank()) mdText(ctx, c, pal, bd)?.let { txt.addView(it) }
                     r.addView(dot); r.addView(txt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)); col.addView(r)
                 }
             }
             "formula_card", "equation_reaction" -> shellWith().also { col ->
                 val f = d.text("formula","equation","reaction","expression") ?: ""
-                if (f.isNotBlank()) col.addView(TextView(ctx).apply { text = f; textSize = 17f; typeface = Typeface.MONOSPACE; setTextColor(c.accent); gravity = Gravity.CENTER; setPadding(0,c.dp(8),0,c.dp(8)) })
+                if (f.isNotBlank()) col.addView(TextView(ctx).apply { setText(f); textSize = 17f; typeface = Typeface.MONOSPACE; setTextColor(c.accent); gravity = Gravity.CENTER; setPadding(0,c.dp(8),0,c.dp(8)) })
                 d.arrObjs("variables").forEach { v -> col.addView(row(ctx, c, v.text("symbol","name") ?: "", listOfNotNull(v.text("meaning","description"), v.text("unit")).joinToString(" — "))) }
                 d.text("condition","note","assumption")?.let { col.addView(caption(ctx, c, it)) }
                 d.text("example")?.let { col.addView(caption(ctx, c, "Example: $it")) }
@@ -325,7 +325,7 @@ object DynamicResponseBinder {
             "worked_example" -> shellWith().also { col ->
                 listOf("given" to "Given", "required" to "Required", "formula" to "Formula", "substitution" to "Substitution", "calculation" to "Calculation", "units" to "Units", "answer" to "Final answer", "result" to "Final answer").forEach { (k, label) ->
                     d.text(k)?.let { v ->
-                        col.addView(TextView(ctx).apply { text = label.uppercase(Locale.ROOT); textSize = 11f; typeface = Typeface.DEFAULT_BOLD; setTextColor(c.accent2); setPadding(0,c.dp(8),0,c.dp(2)) })
+                        col.addView(TextView(ctx).apply { setText(label.uppercase(Locale.ROOT)); textSize = 11f; typeface = Typeface.DEFAULT_BOLD; setTextColor(c.accent2); setPadding(0,c.dp(8),0,c.dp(2)) })
                         col.addView(bodyText(ctx, c, v))
                     }
                 }
@@ -336,7 +336,7 @@ object DynamicResponseBinder {
                 val from = d.text("from","input","value") ?: ""; val to = d.text("to","output","result") ?: ""
                 listOfNotNull(d.text("from_label"), d.text("from_unit")).forEach { }
                 if (from.isNotBlank() || to.isNotBlank()) {
-                    col.addView(TextView(ctx).apply { text = listOf(from, to).filter { it.isNotBlank() }.joinToString("  →  "); textSize = 16f; typeface = Typeface.DEFAULT_BOLD; setTextColor(c.primary); gravity = Gravity.CENTER; setPadding(0,c.dp(6),0,c.dp(6)) })
+                    col.addView(TextView(ctx).apply { setText(listOf(from, to).filter { it.isNotBlank() }.joinToString("  →  ")); textSize = 16f; typeface = Typeface.DEFAULT_BOLD; setTextColor(c.primary); gravity = Gravity.CENTER; setPadding(0,c.dp(6),0,c.dp(6)) })
                 }
                 d.text("rate","formula","note")?.let { col.addView(caption(ctx, c, it)) }
                 addBody(col); copyRow(ctx, c, col, listOf(from,to).joinToString(" -> "))
@@ -351,8 +351,8 @@ object DynamicResponseBinder {
                 stringsOf(d,"points","outline").forEach { col.addView(bullet(ctx, c, pal, it)) }
             }
             "translation_view" -> shellWith().also { col ->
-                d.text("source_text","source","original")?.let { col.addView(TextView(ctx).apply { text = it; setTextColor(c.secondary); textSize = 14f }) }
-                d.text("translated_text","translation","target","result")?.let { col.addView(TextView(ctx).apply { text = it; typeface = Typeface.DEFAULT_BOLD; textSize = 15.5f; setTextColor(c.primary); setPadding(0,c.dp(6),0,c.dp(6)) }) }
+                d.text("source_text","source","original")?.let { col.addView(TextView(ctx).apply { setText(it); setTextColor(c.secondary); textSize = 14f }) }
+                d.text("translated_text","translation","target","result")?.let { col.addView(TextView(ctx).apply { setText(it); typeface = Typeface.DEFAULT_BOLD; textSize = 15.5f; setTextColor(c.primary); setPadding(0,c.dp(6),0,c.dp(6)) }) }
                 d.text("source_language","from")?.let { col.addView(caption(ctx, c, "From: $it")) }
                 d.text("target_language","to")?.let { col.addView(caption(ctx, c, "To: $it")) }
                 copyRow(ctx, c, col, d.text("translated_text","translation") ?: "")
@@ -362,7 +362,7 @@ object DynamicResponseBinder {
                 val opts = stringsOf(d,"options","choices")
                 if (opts.isNotEmpty()) {
                     val rg = RadioGroup(ctx)
-                    opts.forEach { o -> rg.addView(RadioButton(ctx).apply { text = o; setTextColor(c.primary); minHeight = dp(ctx,48) }) }
+                    opts.forEach { o -> rg.addView(RadioButton(ctx).apply { setText(o); setTextColor(c.primary); minHeight = dp(ctx,48) }) }
                     col.addView(rg)
                     col.addView(actionBtn(ctx, c, "Select") {
                         val sel = rg.checkedRadioButtonId.takeIf { it != -1 }?.let { rg.findViewById<RadioButton>(it)?.text?.toString() }
@@ -381,7 +381,7 @@ object DynamicResponseBinder {
                 addBody(col)
                 val levels = stringsOf(d,"levels","options").ifEmpty { listOf("Simple","Detailed","Expert") }
                 val rg = RadioGroup(ctx).apply { orientation = RadioGroup.HORIZONTAL }
-                levels.forEach { l -> rg.addView(RadioButton(ctx).apply { text = l; setTextColor(c.primary); minHeight = dp(ctx,48) }) }
+                levels.forEach { l -> rg.addView(RadioButton(ctx).apply { setText(l); setTextColor(c.primary); minHeight = dp(ctx,48) }) }
                 col.addView(rg)
                 col.addView(actionBtn(ctx, c, "Use this level") {
                     val sel = rg.checkedRadioButtonId.takeIf { it != -1 }?.let { rg.findViewById<RadioButton>(it)?.text?.toString() }
@@ -391,7 +391,7 @@ object DynamicResponseBinder {
             "poll" -> shellWith().also { col ->
                 addBody(col)
                 val opts = stringsOf(d,"options","choices")
-                val rg = RadioGroup(ctx); opts.forEach { o -> rg.addView(RadioButton(ctx).apply { text = o; setTextColor(c.primary); minHeight = dp(ctx,48) }) }
+                val rg = RadioGroup(ctx); opts.forEach { o -> rg.addView(RadioButton(ctx).apply { setText(o); setTextColor(c.primary); minHeight = dp(ctx,48) }) }
                 col.addView(rg)
                 col.addView(actionBtn(ctx, c, "Vote") {
                     val sel = rg.checkedRadioButtonId.takeIf { it != -1 }?.let { rg.findViewById<RadioButton>(it)?.text?.toString() }
@@ -409,7 +409,7 @@ object DynamicResponseBinder {
             "code_block" -> shellWith().also { col ->
                 val lang = d.text("language","lang") ?: ""; val code = d.text("code","content","text") ?: ""
                 val tv = TextView(ctx).apply {
-                    text = try { CodeSyntaxHighlighter.highlight(code, lang.ifBlank { "text" }) } catch (_: Throwable) { code }
+                    setText(try { CodeSyntaxHighlighter.highlight(code, lang.ifBlank { "text" }) } catch (_: Throwable) { code })
                     typeface = Typeface.MONOSPACE; textSize = 13f; setTextColor(c.primary); setPadding(c.dp(10), c.dp(10), c.dp(10), c.dp(10))
                     background = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE; cornerRadius = c.dp(12).toFloat(); setColor(0xFF0A0C14.toInt()) }
                     isTextSelectable = true
@@ -430,7 +430,7 @@ object DynamicResponseBinder {
             "flowchart", "architecture_diagram" -> shellWith().also { col -> col.addView(flowchartView(ctx, c, pal, d, b.type == "architecture_diagram")) }
             "mind_map" -> shellWith().also { col ->
                 val center = d.text("center","central","topic","root") ?: title ?: "Mind map"
-                col.addView(TextView(ctx).apply { text = center; typeface = Typeface.DEFAULT_BOLD; textSize = 16f; setTextColor(c.accent); gravity = Gravity.CENTER; setPadding(0,c.dp(6),0,c.dp(6)) })
+                col.addView(TextView(ctx).apply { setText(center); typeface = Typeface.DEFAULT_BOLD; textSize = 16f; setTextColor(c.accent); gravity = Gravity.CENTER; setPadding(0,c.dp(6),0,c.dp(6)) })
                 fun branch(o: JsonObject, depth: Int) {
                     val label = itemTitle(o).ifBlank { itemBody(o) }
                     if (label.isNotBlank()) col.addView(bullet(ctx, c, pal, label, "  ".repeat(depth) + "•"))
@@ -456,7 +456,7 @@ object DynamicResponseBinder {
                     val value = s.text("value","amount") ?: s.num("value")?.toString() ?: ""
                     val delta = s.text("change","delta","trend") ?: ""
                     col.addView(row(ctx, c, label, listOf(value, delta).filter { it.isNotBlank() }.joinToString("  ")))
-                } else { d.text("value","text")?.let { col.addView(TextView(ctx).apply { text = it; textSize = 20f; typeface = Typeface.DEFAULT_BOLD; setTextColor(c.accent) }) }; addBody(col) }
+                } else { d.text("value","text")?.let { col.addView(TextView(ctx).apply { setText(it); textSize = 20f; typeface = Typeface.DEFAULT_BOLD; setTextColor(c.accent) }) }; addBody(col) }
             }
             "spreadsheet_preview" -> shellWith().also { col -> col.addView(tableView(ctx, c, pal, d)) }
             // --- interactive learning ---
@@ -467,7 +467,7 @@ object DynamicResponseBinder {
                 var done = 0
                 items.forEach { item ->
                     val label = itemTitle(item).ifBlank { itemBody(item) }
-                    val cb = CheckBox(ctx).apply { text = label; setTextColor(c.primary); textSize = 14f; minHeight = dp(ctx,48); isChecked = item.bool("done") ?: item.bool("checked") ?: false }
+                    val cb = CheckBox(ctx).apply { setText(label); setTextColor(c.primary); textSize = 14f; minHeight = dp(ctx,48); isChecked = item.bool("done") ?: item.bool("checked") ?: false }
                     cb.setOnCheckedChangeListener { _, checked -> done += if (checked) 1 else -1; onAction?.invoke("toggle_check", JsonObject().apply { addProperty("block_id", b.id); addProperty("label", label); addProperty("checked", checked) }) }
                     col.addView(cb)
                 }
@@ -482,7 +482,7 @@ object DynamicResponseBinder {
                 itemsOf(d).forEach { r ->
                     val t = itemTitle(r); val bd = itemBody(r).ifBlank { r.text("snippet","summary","date") ?: "" }
                     val block = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(0,c.dp(6),0,c.dp(6)) }
-                    block.addView(TextView(ctx).apply { text = t; typeface = Typeface.DEFAULT_BOLD; setTextColor(c.accent); textSize = 14.5f; isTextSelectable = true })
+                    block.addView(TextView(ctx).apply { setText(t); typeface = Typeface.DEFAULT_BOLD; setTextColor(c.accent); textSize = 14.5f; isTextSelectable = true })
                     if (bd.isNotBlank()) block.addView(caption(ctx, c, bd))
                     r.text("url","href","link")?.let { u -> block.addView(actionBtn(ctx, c, "Open source") { if (!openUrl(ctx, u)) toast(ctx, "Couldn't open link") }) }
                     col.addView(block)
@@ -496,22 +496,22 @@ object DynamicResponseBinder {
                 copyRow(ctx, c, col, d.text("content","text","summary") ?: "")
             }
             "fact_check" -> shellWith().also { col ->
-                d.text("claim")?.let { col.addView(TextView(ctx).apply { text = "“$it”"; typeface = Typeface.DEFAULT_BOLD; setTextColor(c.primary); textSize = 15f }) }
-                d.text("verdict","rating")?.let { v -> col.addView(TextView(ctx).apply { text = v.uppercase(Locale.ROOT); setTextColor(if (v.contains("true", true)) c.success else c.warning); typeface = Typeface.DEFAULT_BOLD; setPadding(0,c.dp(6),0,c.dp(4)) }) }
+                d.text("claim")?.let { col.addView(TextView(ctx).apply { setText("“$it”"); typeface = Typeface.DEFAULT_BOLD; setTextColor(c.primary); textSize = 15f }) }
+                d.text("verdict","rating")?.let { v -> col.addView(TextView(ctx).apply { setText(v.uppercase(Locale.ROOT)); setTextColor(if (v.contains("true", true)) c.success else c.warning); typeface = Typeface.DEFAULT_BOLD; setPadding(0,c.dp(6),0,c.dp(4)) }) }
                 addBody(col); citationsInto(col)
             }
             "source_comparison" -> shellWith().also { col -> col.addView(tableView(ctx, c, pal, d)) }
             "document_card", "file_card" -> shellWith().also { col ->
                 val path = d.text("path","file","location") ?: src(d)
                 val name = d.text("name","file_name") ?: path?.substringAfterLast('/') ?: "File"
-                col.addView(TextView(ctx).apply { text = "▣  $name"; typeface = Typeface.DEFAULT_BOLD; setTextColor(c.primary); textSize = 14.5f })
+                col.addView(TextView(ctx).apply { setText("▣  $name"); typeface = Typeface.DEFAULT_BOLD; setTextColor(c.primary); textSize = 14.5f })
                 listOfNotNull(d.text("mime","type"), d.text("size") ?: d.num("size_bytes")?.toString()) .forEach { col.addView(caption(ctx, c, it)) }
                 if (d.text("content","text") != null) addBody(col)
                 col.addView(actionBtn(ctx, c, "Open") { if (!openFile(ctx, path)) toast(ctx, "File not on this device") })
                 d.text("url","href")?.let { u -> col.addView(actionBtn(ctx, c, "Open link") { if (!openUrl(ctx, u)) toast(ctx, "Couldn't open link") }) }
             }
             "slide_preview" -> shellWith().also { col ->
-                col.addView(TextView(ctx).apply { text = d.text("slide_title","title") ?: "Slide"; typeface = Typeface.DEFAULT_BOLD; textSize = 16f; setTextColor(c.primary); gravity = Gravity.CENTER; setPadding(0,c.dp(20),0,c.dp(8)) })
+                col.addView(TextView(ctx).apply { setText(d.text("slide_title","title") ?: "Slide"); typeface = Typeface.DEFAULT_BOLD; textSize = 16f; setTextColor(c.primary); gravity = Gravity.CENTER; setPadding(0,c.dp(20),0,c.dp(8)) })
                 addBody(col)
                 stringsOf(d,"bullets","points").forEach { col.addView(bullet(ctx, c, pal, it)) }
                 val path = src(d); col.addView(actionBtn(ctx, c, "Open presentation") { if (!openFile(ctx, path)) toast(ctx, "File not on this device") })
@@ -527,7 +527,7 @@ object DynamicResponseBinder {
                 if (lines.isNotEmpty()) lines.forEach { seg ->
                     val who = seg.text("speaker","name","timestamp") ?: ""
                     val txt = seg.text("text","content") ?: itemBody(seg)
-                    if (who.isNotBlank()) col.addView(TextView(ctx).apply { text = who; textSize = 12f; setTextColor(c.accent2); typeface = Typeface.DEFAULT_BOLD })
+                    if (who.isNotBlank()) col.addView(TextView(ctx).apply { setText(who); textSize = 12f; setTextColor(c.accent2); typeface = Typeface.DEFAULT_BOLD })
                     if (txt.isNotBlank()) col.addView(bodyText(ctx, c, txt))
                 } else addBody(col)
                 val draft = d.text("draft","message","body","text","content") ?: ""
@@ -552,7 +552,7 @@ object DynamicResponseBinder {
                 val p = src(d); col.addView(actionBtn(ctx, c, "Open image") { if (!openFile(ctx, p)) openUrl(ctx, p) })
             }
             "audio_card", "voice_session" -> shellWith().also { col ->
-                col.addView(TextView(ctx).apply { text = d.text("title") ?: "Audio"; typeface = Typeface.DEFAULT_BOLD; setTextColor(c.primary) })
+                col.addView(TextView(ctx).apply { setText(d.text("title") ?: "Audio"); typeface = Typeface.DEFAULT_BOLD; setTextColor(c.primary) })
                 addBody(col)
                 val p = src(d); val f = p?.let { File(it) }
                 if (f != null && f.isFile) {
@@ -562,15 +562,15 @@ object DynamicResponseBinder {
                     lateinit var btn: Button
                     btn = actionBtn(ctx, c, "▶ Play") {
                         try {
-                            if (playing) { mv.pause(); btn.text = "▶ Play"; playing = false }
+                            if (playing) { mv.pause(); btn.setText("▶ Play"); playing = false }
                             else {
                                 if (!prepared) {
                                     mv.setDataSource(f.absolutePath)
-                                    mv.setOnCompletionListener { btn.text = "▶ Play"; playing = false; prepared = false }
+                                    mv.setOnCompletionListener { btn.setText("▶ Play"); playing = false; prepared = false }
                                     mv.prepare()
                                     prepared = true
                                 }
-                                mv.start(); btn.text = "⏸ Pause"; playing = true
+                                mv.start(); btn.setText("⏸ Pause"); playing = true
                             }
                         } catch (_: Throwable) { toast(ctx, "Couldn't play audio") }
                     }
@@ -600,7 +600,7 @@ object DynamicResponseBinder {
             // --- location / commerce / productivity ---
             "map_card", "place_map_detail" -> shellWith().also { col ->
                 val place = d.text("name","place","title","query") ?: "Location"
-                col.addView(TextView(ctx).apply { text = "⌖  $place"; typeface = Typeface.DEFAULT_BOLD; setTextColor(c.primary); textSize = 15f })
+                col.addView(TextView(ctx).apply { setText("⌖  $place"); typeface = Typeface.DEFAULT_BOLD; setTextColor(c.primary); textSize = 15f })
                 d.text("address","formatted_address")?.let { col.addView(caption(ctx, c, it)) }
                 d.text("rating")?.let { col.addView(row(ctx, c, "Rating", it)) }
                 d.text("phone")?.let { col.addView(row(ctx, c, "Phone", it)) }
@@ -623,7 +623,7 @@ object DynamicResponseBinder {
             }
             "travel_itinerary" -> shellWith().also { col ->
                 itemsOf(d).forEach { day ->
-                    col.addView(TextView(ctx).apply { text = itemTitle(day).ifBlank { day.text("day","date") ?: "" }; typeface = Typeface.DEFAULT_BOLD; setTextColor(c.accent); setPadding(0,c.dp(8),0,c.dp(2)) })
+                    col.addView(TextView(ctx).apply { setText(itemTitle(day).ifBlank { day.text("day","date") ?: "" }); typeface = Typeface.DEFAULT_BOLD; setTextColor(c.accent); setPadding(0,c.dp(8),0,c.dp(2)) })
                     val acts = day.getAsJsonArray("activities")?.strings().orEmpty()
                     acts.forEach { col.addView(bullet(ctx, c, pal, it)) }
                     val bd = itemBody(day); if (bd.isNotBlank()) mdText(ctx, c, pal, bd)?.let { col.addView(it) }
@@ -631,16 +631,16 @@ object DynamicResponseBinder {
                 addBody(col)
             }
             "business_card" -> shellWith().also { col ->
-                col.addView(TextView(ctx).apply { text = d.text("name","title") ?: "Business"; typeface = Typeface.DEFAULT_BOLD; textSize = 16f; setTextColor(c.primary) })
+                col.addView(TextView(ctx).apply { setText(d.text("name","title") ?: "Business"); typeface = Typeface.DEFAULT_BOLD; textSize = 16f; setTextColor(c.primary) })
                 listOf("category" to "Type", "address" to "Address", "phone" to "Phone", "hours" to "Hours", "rating" to "Rating", "price" to "Price").forEach { (k, l) -> d.text(k)?.let { col.addView(row(ctx, c, l, it)) } }
                 addBody(col)
                 d.text("name","title")?.let { n -> col.addView(actionBtn(ctx, c, "Open in Maps") { openUrl(ctx, "https://www.google.com/maps/search/?api=1&query=" + Uri.encode(n)) }) }
             }
             "weather_card" -> shellWith().also { col ->
-                col.addView(TextView(ctx).apply { text = listOfNotNull(d.text("city","location","place"), d.text("condition","summary")).joinToString(" · "); typeface = Typeface.DEFAULT_BOLD; setTextColor(c.primary); textSize = 15f })
+                col.addView(TextView(ctx).apply { setText(listOfNotNull(d.text("city","location","place"), d.text("condition","summary")).joinToString(" · ")); typeface = Typeface.DEFAULT_BOLD; setTextColor(c.primary); textSize = 15f })
                 val cur = d.obj("current")
                 val temp = cur?.text("temp","temperature") ?: d.text("temperature","temp")
-                if (temp != null) col.addView(TextView(ctx).apply { text = temp; textSize = 26f; typeface = Typeface.DEFAULT_BOLD; setTextColor(c.accent); setPadding(0,c.dp(6),0,c.dp(2)) })
+                if (temp != null) col.addView(TextView(ctx).apply { setText(temp); textSize = 26f; typeface = Typeface.DEFAULT_BOLD; setTextColor(c.accent); setPadding(0,c.dp(6),0,c.dp(2)) })
                 listOfNotNull(
                     cur?.text("humidity")?.let { "Humidity: $it" }, cur?.text("wind")?.let { "Wind: $it" },
                     d.text("humidity")?.let { "Humidity: $it" }, d.text("wind")?.let { "Wind: $it" }
@@ -650,16 +650,16 @@ object DynamicResponseBinder {
             }
             "sports_card" -> shellWith().also { col ->
                 listOfNotNull(d.text("title"), listOfNotNull(d.text("team1","home"), d.text("team2","away")).joinToString(" vs ").takeIf { it.isNotBlank() && it != " vs " }, d.text("score"));
-                col.addView(TextView(ctx).apply { text = d.text("title") ?: listOfNotNull(d.text("team1","home"), d.text("team2","away")).joinToString(" vs "); typeface = Typeface.DEFAULT_BOLD; setTextColor(c.primary) })
-                d.text("score","result")?.let { col.addView(TextView(ctx).apply { text = it; textSize = 18f; typeface = Typeface.DEFAULT_BOLD; setTextColor(c.accent); gravity = Gravity.CENTER; setPadding(0,c.dp(6),0,c.dp(6)) }) }
+                col.addView(TextView(ctx).apply { setText(d.text("title") ?: listOfNotNull(d.text("team1","home"), d.text("team2","away")).joinToString(" vs ")); typeface = Typeface.DEFAULT_BOLD; setTextColor(c.primary) })
+                d.text("score","result")?.let { col.addView(TextView(ctx).apply { setText(it); textSize = 18f; typeface = Typeface.DEFAULT_BOLD; setTextColor(c.accent); gravity = Gravity.CENTER; setPadding(0,c.dp(6),0,c.dp(6)) }) }
                 d.text("status","time","venue")?.let { col.addView(caption(ctx, c, it)) }
                 addBody(col)
             }
             "product_card" -> shellWith().also { col ->
                 val iv = ImageView(ctx).apply { layoutParams = LinearLayout.LayoutParams(c.dp(140), c.dp(140)); scaleType = ImageView.ScaleType.CENTER_CROP }
                 loadImage(ctx, iv, src(d)); col.addView(iv)
-                col.addView(TextView(ctx).apply { text = d.text("name","title") ?: "Product"; typeface = Typeface.DEFAULT_BOLD; setTextColor(c.primary); textSize = 15f })
-                d.text("price")?.let { col.addView(TextView(ctx).apply { text = it; setTextColor(c.success); typeface = Typeface.DEFAULT_BOLD }) }
+                col.addView(TextView(ctx).apply { setText(d.text("name","title") ?: "Product"); typeface = Typeface.DEFAULT_BOLD; setTextColor(c.primary); textSize = 15f })
+                d.text("price")?.let { col.addView(TextView(ctx).apply { setText(it); setTextColor(c.success); typeface = Typeface.DEFAULT_BOLD }) }
                 d.text("rating")?.let { col.addView(caption(ctx, c, "★ $it")) }
                 addBody(col)
                 d.text("url","href")?.let { u -> col.addView(actionBtn(ctx, c, "View product") { if (!openUrl(ctx, u)) toast(ctx, "Couldn't open link") }) }
@@ -681,7 +681,7 @@ object DynamicResponseBinder {
                 })
             }
             "delivery_status" -> shellWith().also { col ->
-                d.text("status")?.let { col.addView(TextView(ctx).apply { text = it; typeface = Typeface.DEFAULT_BOLD; setTextColor(c.accent); textSize = 16f }) }
+                d.text("status")?.let { col.addView(TextView(ctx).apply { setText(it); typeface = Typeface.DEFAULT_BOLD; setTextColor(c.accent); textSize = 16f }) }
                 listOf("order_id" to "Order", "eta" to "ETA", "carrier" to "Carrier", "tracking" to "Tracking").forEach { (k, l) -> d.text(k)?.let { col.addView(row(ctx, c, l, it)) } }
                 itemsOf(d).forEach { e -> col.addView(bullet(ctx, c, pal, listOfNotNull(e.text("status","label"), e.text("time","date")).joinToString(" · "))) }
                 addBody(col)
@@ -707,10 +707,10 @@ object DynamicResponseBinder {
                 addBody(col)
             }
             "tool_status" -> shellWith().also { col ->
-                if (d.text("status") != null) col.addView(TextView(ctx).apply { text = d.str("status")!!; typeface = Typeface.DEFAULT_BOLD; setTextColor(c.accent2) })
+                d.str("status")?.let { st -> col.addView(TextView(ctx).apply { setText(st); typeface = Typeface.DEFAULT_BOLD; setTextColor(c.accent2) }) }
                 addBody(col)
                 val prog = d.num("progress")?.toInt()
-                if (prog != null) col.addView(ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progress = prog.coerceIn(0,100) })
+                if (prog != null) col.addView(ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; setProgress(prog.coerceIn(0, 100)) })
                 else col.addView(ProgressBar(ctx).apply { isIndeterminate = true })
             }
             else -> shellWith().also { col ->
@@ -738,13 +738,13 @@ object DynamicResponseBinder {
         val bodyTv = mdText(ctx, c, pal, body) ?: bodyText(ctx, c, body)
         bodyTv.visibility = View.GONE
         val headBtn = TextView(ctx).apply {
-            text = "▸ $head"; textSize = 14.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(c.primary)
+            setText("▸ $head"); textSize = 14.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(c.primary)
             setPadding(0, c.dp(8), 0, c.dp(8)); minHeight = dp(ctx, 44); gravity = Gravity.CENTER_VERTICAL
             isClickable = true; isFocusable = true
             setOnClickListener {
                 val open = bodyTv.visibility != View.VISIBLE
                 bodyTv.visibility = if (open) View.VISIBLE else View.GONE
-                text = (if (open) "▾ " else "▸ ") + head
+                setText((if (open) "▾ " else "▸ ") + head)
             }
         }
         col.addView(headBtn); col.addView(bodyTv); return col
@@ -758,13 +758,13 @@ object DynamicResponseBinder {
     private fun codeLike(ctx: Context, c: Chrome, pal: AnswerPalette.Palette, d: JsonObject, label: String): LinearLayout {
         val col = shell(ctx, c, "⌨", d.text("title") ?: label)
         val out = d.text("output","text","content","code") ?: ""
-        val tv = TextView(ctx).apply { text = out; typeface = Typeface.MONOSPACE; textSize = 13f; setTextColor(c.primary); setPadding(c.dp(10),c.dp(10),c.dp(10),c.dp(10)); background = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE; cornerRadius = c.dp(12).toFloat(); setColor(0xFF0A0C14.toInt()) }; isTextSelectable = true }
+        val tv = TextView(ctx).apply { setText(out); typeface = Typeface.MONOSPACE; textSize = 13f; setTextColor(c.primary); setPadding(c.dp(10),c.dp(10),c.dp(10),c.dp(10)); background = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE; cornerRadius = c.dp(12).toFloat(); setColor(0xFF0A0C14.toInt()) }; isTextSelectable = true }
         val sv = HorizontalScrollView(ctx); sv.addView(tv); col.addView(sv)
         copyRow(ctx, c, col, out); return col
     }
 
     private fun diffText(ctx: Context, c: Chrome, src: String, color: Int): TextView = TextView(ctx).apply {
-        text = src; typeface = Typeface.MONOSPACE; textSize = 13f; setTextColor(color)
+        setText(src); typeface = Typeface.MONOSPACE; textSize = 13f; setTextColor(color)
         setPadding(c.dp(10), c.dp(8), c.dp(10), c.dp(8)); isTextSelectable = true
         background = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE; cornerRadius = c.dp(10).toFloat(); setColor(ColorUtils.setAlphaComponent(color, 28)) }
     }
@@ -783,7 +783,7 @@ object DynamicResponseBinder {
             val label = itemTitle(n).ifBlank { itemBody(n) }
             val chipColor = when (kind) { "start","end" -> c.success; "decision" -> c.warning; else -> c.accent }
             val chip = TextView(ctx).apply {
-                text = label; textSize = 13.5f; setTextColor(c.primary); gravity = Gravity.CENTER
+                setText(label); textSize = 13.5f; setTextColor(c.primary); gravity = Gravity.CENTER
                 setPadding(c.dp(14), c.dp(8), c.dp(14), c.dp(8)); background = c.chipBg(chipColor)
             }
             val wrap = FrameLayout(ctx); wrap.addView(chip, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
@@ -791,7 +791,7 @@ object DynamicResponseBinder {
             if (i < nodes.lastIndex) {
                 val edge = edges[n.text("id") ?: ""]
                 val arrowLabel = edge?.text("label") ?: ""
-                col.addView(TextView(ctx).apply { text = "↓" + if (arrowLabel.isNotBlank()) " $arrowLabel" else ""; gravity = Gravity.CENTER; setTextColor(c.secondary); setPadding(0,c.dp(2),0,c.dp(2)) })
+                col.addView(TextView(ctx).apply { setText("↓" + if (arrowLabel.isNotBlank()) " $arrowLabel" else ""); gravity = Gravity.CENTER; setTextColor(c.secondary); setPadding(0,c.dp(2),0,c.dp(2)) })
             }
         }
         d.text("caption","note")?.let { col.addView(caption(ctx, c, it)) }
@@ -806,7 +806,7 @@ object DynamicResponseBinder {
         val hsv = HorizontalScrollView(ctx)
         val grid = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         fun cell(text: String, header: Boolean, first: Boolean): TextView = TextView(ctx).apply {
-            this.text = text.ifBlank { "—" }; textSize = if (header) 13f else 13.5f
+            setText(text.ifBlank { "—" }); textSize = if (header) 13f else 13.5f
             if (header || first) typeface = Typeface.DEFAULT_BOLD
             setTextColor(if (header) c.primary else if (first) c.accent else c.primary)
             setPadding(c.dp(10), c.dp(8), c.dp(14), c.dp(8)); minWidth = c.dp(96); includeFontPadding = false
@@ -875,7 +875,7 @@ object DynamicResponseBinder {
                 }
             }
             "line_chart" -> {
-                col.addView(TextView(ctx).apply { text = allPoints.joinToString("  →  ") { "${it.first}: ${it.second}" }; setTextColor(c.primary); textSize = 13.5f; setPadding(0,c.dp(4),0,c.dp(4)) })
+                col.addView(TextView(ctx).apply { setText(allPoints.joinToString("  →  ") { "${it.first}: ${it.second}" }); setTextColor(c.primary); textSize = 13.5f; setPadding(0,c.dp(4),0,c.dp(4)) })
                 pointsSpark(ctx, c, col, allPoints, maxV)
             }
             else -> { // bar
@@ -898,7 +898,7 @@ object DynamicResponseBinder {
             val cellCol = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(c.dp(6),0,c.dp(6),0) }
             val bar = View(ctx).apply { background = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE; cornerRadius = c.dp(4).toFloat(); setColor(c.accent2) } }
             cellCol.addView(bar, LinearLayout.LayoutParams(c.dp(14), (c.dp(90) * (v/maxV)).toInt().coerceAtLeast(c.dp(4))))
-            cellCol.addView(TextView(ctx).apply { text = label.take(8); textSize = 10f; setTextColor(c.secondary) })
+            cellCol.addView(TextView(ctx).apply { setText(label.take(8)); textSize = 10f; setTextColor(c.secondary) })
             inner.addView(cellCol)
         }
         hsv.addView(inner); col.addView(hsv)
@@ -917,8 +917,8 @@ object DynamicResponseBinder {
         }
         fun show() {
             val item = cards[idx]
-            progress.text = "Card ${idx+1} of ${cards.size}"
-            cardTv.text = if (flipped) (item.text("back","answer") ?: itemBody(item)) else (item.text("front","question","term") ?: itemTitle(item))
+            progress.setText("Card ${idx+1} of ${cards.size}")
+            cardTv.setText(if (flipped) (item.text("back","answer") ?: itemBody(item)) else (item.text("front","question","term") ?: itemTitle(item)))
             cardTv.contentDescription = if (flipped) "Back of card" else "Front of card. Tap to flip."
         }
         cardTv.setOnClickListener { flipped = !flipped; show() }
@@ -943,12 +943,12 @@ object DynamicResponseBinder {
         val checkBtn = actionBtn(ctx, c, "Check answer")
         val nextBtn = actionBtn(ctx, c, "Next question →")
         fun load() {
-            answered = false; fb.text = ""; rg.removeAllViews(); nextBtn.visibility = View.GONE; checkBtn.visibility = View.VISIBLE
+            answered = false; fb.setText(""); rg.removeAllViews(); nextBtn.visibility = View.GONE; checkBtn.visibility = View.VISIBLE
             val q = qs[idx]
-            scoreTv.text = "Question ${idx+1} of ${qs.size} · Score $score"
-            qTv.text = q.text("question","title","prompt") ?: itemBody(q)
+            scoreTv.setText("Question ${idx+1} of ${qs.size} · Score $score")
+            qTv.setText(q.text("question","title","prompt") ?: itemBody(q))
             val opts = q.getAsJsonArray("options")?.strings().orEmpty().ifEmpty { stringsOf(q,"options","choices") }
-            opts.forEach { o -> rg.addView(RadioButton(ctx).apply { text = o; setTextColor(c.primary); minHeight = dp(ctx,48) }) }
+            opts.forEach { o -> rg.addView(RadioButton(ctx).apply { setText(o); setTextColor(c.primary); minHeight = dp(ctx,48) }) }
         }
         checkBtn.setOnClickListener {
             if (answered) return@setOnClickListener
@@ -963,11 +963,11 @@ object DynamicResponseBinder {
             answered = true
             if (isRight) score++
             val expl = q.text("explanation","feedback") ?: ""
-            fb.text = (if (isRight) "✓ Correct!" else "✗ Not quite. Correct answer: ${if (correctIdx != null && opts.isNotEmpty()) opts.getOrNull(correctIdx) ?: correct else correct}") + if (expl.isNotBlank()) "\n$expl" else ""
+            fb.setText((if (isRight) "✓ Correct!" else "✗ Not quite. Correct answer: ${if (correctIdx != null && opts.isNotEmpty()) opts.getOrNull(correctIdx) ?: correct else correct}") + if (expl.isNotBlank()) "\n$expl" else "")
             fb.setTextColor(if (isRight) c.success else c.error)
-            scoreTv.text = "Question ${idx+1} of ${qs.size} · Score $score"
+            scoreTv.setText("Question ${idx+1} of ${qs.size} · Score $score")
             checkBtn.visibility = View.GONE; nextBtn.visibility = View.VISIBLE
-            if (idx == qs.lastIndex) nextBtn.text = "Finished — Score: $score/${qs.size}"
+            if (idx == qs.lastIndex) nextBtn.setText("Finished — Score: $score/${qs.size}")
         }
         nextBtn.setOnClickListener {
             if (idx < qs.lastIndex) { idx++; load() } else toast(ctx, "Quiz complete: $score/${qs.size}")
@@ -979,11 +979,11 @@ object DynamicResponseBinder {
 
     private fun sourceStrip(ctx: Context, c: Chrome, cites: List<JsonObject>): View {
         val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(0, c.dp(6), 0, c.dp(2)) }
-        col.addView(TextView(ctx).apply { text = "SOURCES"; textSize = 11f; typeface = Typeface.DEFAULT_BOLD; setTextColor(c.secondary); letterSpacing = 0.08f })
+        col.addView(TextView(ctx).apply { setText("SOURCES"); textSize = 11f; typeface = Typeface.DEFAULT_BOLD; setTextColor(c.secondary); letterSpacing = 0.08f })
         cites.take(8).forEach { s ->
             val title = s.text("title","name") ?: s.text("url","href") ?: "Source"
             val rowBtn = TextView(ctx).apply {
-                text = "↗ $title"; textSize = 13f; setTextColor(c.accent); setPadding(0, c.dp(6), 0, c.dp(6)); minHeight = dp(ctx,44)
+                setText("↗ $title"); textSize = 13f; setTextColor(c.accent); setPadding(0, c.dp(6), 0, c.dp(6)); minHeight = dp(ctx,44)
                 isClickable = true; isFocusable = true
                 setOnClickListener { val u = s.text("url","href"); if (!openUrl(ctx, u)) toast(ctx, "Couldn't open source") }
             }
