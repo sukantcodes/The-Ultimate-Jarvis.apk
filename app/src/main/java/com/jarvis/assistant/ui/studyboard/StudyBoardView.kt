@@ -17,7 +17,6 @@ import android.view.animation.DecelerateInterpolator
 import androidx.core.graphics.ColorUtils
 import com.jarvis.assistant.study.BoardBlock
 import com.jarvis.assistant.study.CodeLineSync
-import com.jarvis.assistant.study.SpokenAlign
 import com.jarvis.assistant.study.DrawOp
 import com.jarvis.assistant.study.Ink
 import com.jarvis.assistant.study.StepKind
@@ -125,29 +124,13 @@ class StudyBoardView(context: Context) : View(context) {
     private var narratingBlockIndex = -1
     private var narratingFraction = 0f
     private var narratingTranscript = ""
-    private var narratingUnit = -1
-    private var narratingUnitTexts: List<String> = emptyList()
-    private val alignCache = java.util.WeakHashMap<BoardBlock, Pair<List<String>, IntArray>>()
     private var lastLiveFocusTop: Float? = null
     private var lastLiveFocusBottom: Float? = null
     private var lastLiveFocusY: Float? = null
 
-    /** The printed paragraph the sentence being spoken belongs to, or null when the narration gives no sentence to go by. */
-    private fun spokenParagraph(b: BoardBlock): Int? {
-        if (narratingUnit < 0 || narratingUnitTexts.isEmpty()) return null
-        val key = narratingUnitTexts + showNotes.toString()
-        val cached = alignCache[b]
-        val assigned = if (cached != null && cached.first == key) cached.second else {
-            val a = SpokenAlign.assign(painter.paragraphTexts(b, showNotes), narratingUnitTexts)
-            alignCache[b] = key to a
-            a
-        }
-        return assigned.getOrNull(narratingUnit)
-    }
-
-    fun setNarrationSpotlight(active: Boolean, blockIndex: Int, progressFrac: Float, transcript: String, unit: Int = -1, unitTexts: List<String> = emptyList()) {
+    fun setNarrationSpotlight(active: Boolean, blockIndex: Int, progressFrac: Float, transcript: String) {
         val clamped = progressFrac.coerceIn(0f, 1f)
-        val changed = narratingActive != active || narratingUnit != unit ||
+        val changed = narratingActive != active ||
             narratingBlockIndex != blockIndex ||
             abs(narratingFraction - clamped) >= 0.01f ||
             narratingTranscript != transcript
@@ -158,8 +141,6 @@ class StudyBoardView(context: Context) : View(context) {
         narratingBlockIndex = blockIndex
         narratingFraction = clamped
         narratingTranscript = transcript
-        narratingUnit = unit
-        narratingUnitTexts = unitTexts
         if (!active) {
             lastLiveFocusTop = null
             lastLiveFocusBottom = null
@@ -436,20 +417,23 @@ class StudyBoardView(context: Context) : View(context) {
                 }
                 // Code blocks are explained line by line: the exact line being spoken is highlighted (drawn after the ink below)
                 // and the code appears only up to the spoken position, so the board never points at a different line.
-                val codeSync = !b.isQuestion && b.codeRows.isNotEmpty()
+                val codeSync = !b.isQuestion && b.codeRows.isNotEmpty() && b.lineSay.isNotEmpty()
+                // Narrated step: the whole block being explained is highlighted as one steady box (code narrated line by line
+                // highlights its exact line instead), so the highlight is always on the text that is being explained.
+                val wholeBlockFocus = narratingActive && narratingBlockIndex == i && !codeSync && !b.isQuestion
                 if (i == activeSpotlightIdx) {
                     painter.drawActiveStepSpotlight(canvas, b, BOARD_WIDTH, MARGIN, accent, pulsePhase)
                     if (codeSync) {
                         // handled below
+                    } else if (wholeBlockFocus) {
+                        foundFocus = painter.drawWholeBlockFocus(canvas, b, showNotes, BOARD_WIDTH, MARGIN, accent, pulsePhase)
                     } else if (fraction < 1f) {
                         foundFocus = painter.drawWritingParagraphHighlight(
-                            canvas, b, showNotes, BOARD_WIDTH, MARGIN, fraction, accent, pulsePhase,
-                            if (narratingActive && narratingBlockIndex == i) spokenParagraph(b) else null
+                            canvas, b, showNotes, BOARD_WIDTH, MARGIN, fraction, accent, pulsePhase
                         )
                     } else if (narratingActive || alreadyPrintedReplay) {
                         foundFocus = painter.drawLiveParagraphFocus(
-                            canvas, b, showNotes, BOARD_WIDTH, MARGIN, explainFrac, narratingTranscript, accent, pulsePhase,
-                            if (narratingActive && narratingBlockIndex == i) spokenParagraph(b) else null
+                            canvas, b, showNotes, BOARD_WIDTH, MARGIN, explainFrac, narratingTranscript, accent, pulsePhase
                         )
                     }
                 }
@@ -482,9 +466,8 @@ class StudyBoardView(context: Context) : View(context) {
                             }
                             tipDrawn = true
                         }
-                    } else if ((narratingActive || alreadyPrintedReplay) && !codeSync) {
-                        painter.drawLiveDiagramBeacon(canvas, b, showNotes, explainFrac, narratingTranscript, accent, pulsePhase,
-                            if (narratingActive && narratingBlockIndex == i) spokenParagraph(b) else null)
+                    } else if ((narratingActive || alreadyPrintedReplay) && !codeSync && !wholeBlockFocus) {
+                        painter.drawLiveDiagramBeacon(canvas, b, showNotes, explainFrac, narratingTranscript, accent, pulsePhase)
                     }
                 }
                 if (i == selectedBlock) painter.drawSelection(canvas, b, BOARD_WIDTH, MARGIN, accent)

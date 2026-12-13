@@ -756,8 +756,7 @@ class StudyPainter(private val fonts: StudyFonts) {
         margin: Float,
         fraction: Float,
         accentColor: Int,
-        pulsePhase: Float,
-        forcedParagraph: Int? = null
+        pulsePhase: Float
     ): HighlightFocus? {
         val cached = cachedParagraphs(block, showNotes)
         val paragraphs = cached.paragraphs
@@ -770,8 +769,7 @@ class StudyPainter(private val fonts: StudyFonts) {
         }
 
         val f = fraction.coerceIn(0f, 1f)
-        val activePara = forcedParagraph?.let { paragraphs.getOrNull(it) }
-            ?: cached.fracStops.firstOrNull { f <= it.first }?.second ?: paragraphs.last()
+        val activePara = cached.fracStops.firstOrNull { f <= it.first }?.second ?: paragraphs.last()
 
         val left = if (activePara.isDiagramLabel) (activePara.minX - 10f) else (margin - 14f)
         val right = if (activePara.isDiagramLabel) (activePara.maxX + 10f) else (boardWidth - margin + 14f)
@@ -792,15 +790,14 @@ class StudyPainter(private val fonts: StudyFonts) {
         explainFrac: Float,
         spokenTranscript: String,
         accentColor: Int,
-        pulsePhase: Float,
-        forcedParagraph: Int? = null
+        pulsePhase: Float
     ): HighlightFocus? {
         val paragraphs = cachedParagraphs(block, showNotes).paragraphs
         if (paragraphs.isNotEmpty()) {
             val f = explainFrac.coerceIn(0f, 1f)
             val fallbackIdx = (f * paragraphs.size).toInt().coerceIn(0, paragraphs.lastIndex)
-            val matchedIdx = if (forcedParagraph != null) null else matchParagraphFromTranscript(paragraphs, spokenTranscript, fallbackIdx, block.kind == StepKind.DIAGRAM)
-            val para = paragraphs[forcedParagraph?.coerceIn(0, paragraphs.lastIndex) ?: matchedIdx ?: fallbackIdx]
+            val matchedIdx = matchParagraphFromTranscript(paragraphs, spokenTranscript, fallbackIdx, block.kind == StepKind.DIAGRAM)
+            val para = paragraphs[matchedIdx ?: fallbackIdx]
             val left = if (para.isDiagramLabel) (para.minX - 10f) else (margin - 14f)
             val right = if (para.isDiagramLabel) (para.maxX + 10f) else (boardWidth - margin + 14f)
             drawWholeParagraphHighlightBox(canvas, left, para.topY, right, para.bottomY, accentColor, pulsePhase)
@@ -816,6 +813,26 @@ class StudyPainter(private val fonts: StudyFonts) {
         return HighlightFocus(hTop, hBot, shapePoint.second)
     }
 
+    /**
+     * Highlights the whole block being explained: the text (or definition, or diagram) of that step and nothing else, as one
+     * steady box. Used while a step is narrated, because the narration speaks about the step as a whole.
+     */
+    fun drawWholeBlockFocus(
+        canvas: Canvas,
+        block: BoardBlock,
+        showNotes: Boolean,
+        boardWidth: Float,
+        margin: Float,
+        accentColor: Int,
+        pulsePhase: Float
+    ): HighlightFocus {
+        val paragraphs = if (block.kind == StepKind.DIAGRAM) emptyList() else cachedParagraphs(block, showNotes).paragraphs
+        val top = if (paragraphs.isEmpty()) block.top else paragraphs.minOf { it.topY }
+        val bottom = if (paragraphs.isEmpty()) block.bottom else paragraphs.maxOf { it.bottomY }
+        drawWholeParagraphHighlightBox(canvas, margin - 14f, top, boardWidth - margin + 14f, bottom, accentColor, pulsePhase)
+        return HighlightFocus(top, bottom, (top + bottom) / 2f)
+    }
+
     /** Draws pulsing pointer marker over an already-printed diagram block while explaining. */
     fun drawLiveDiagramBeacon(
         canvas: Canvas,
@@ -824,26 +841,21 @@ class StudyPainter(private val fonts: StudyFonts) {
         explainFrac: Float,
         spokenTranscript: String,
         accentColor: Int,
-        pulsePhase: Float,
-        forcedParagraph: Int? = null
+        pulsePhase: Float
     ) {
         if (block.kind != StepKind.DIAGRAM) return
         val paragraphs = cachedParagraphs(block, showNotes).paragraphs
         if (paragraphs.isNotEmpty()) {
             val f = explainFrac.coerceIn(0f, 1f)
             val fallbackIdx = (f * paragraphs.size).toInt().coerceIn(0, paragraphs.lastIndex)
-            val matchedIdx = if (forcedParagraph != null) null else matchParagraphFromTranscript(paragraphs, spokenTranscript, fallbackIdx, isDiagram = true)
-            val para = paragraphs[forcedParagraph?.coerceIn(0, paragraphs.lastIndex) ?: matchedIdx ?: fallbackIdx]
+            val matchedIdx = matchParagraphFromTranscript(paragraphs, spokenTranscript, fallbackIdx, isDiagram = true)
+            val para = paragraphs[matchedIdx ?: fallbackIdx]
             drawTeacherPin(canvas, para.maxX + 8f, para.centerY, accentColor, pulsePhase)
             return
         }
         val shapePoint = findShapeFocusPoint(block.allOps(showNotes), explainFrac.coerceIn(0f, 1f)) ?: return
         drawTeacherPin(canvas, shapePoint.first, shapePoint.second, accentColor, pulsePhase)
     }
-
-    /** The printed paragraphs of [block] in reading order, as text, so spoken sentences can be matched to them. */
-    fun paragraphTexts(block: BoardBlock, showNotes: Boolean): List<String> =
-        cachedParagraphs(block, showNotes).paragraphs.map { it.text }
 
     private fun extractVisualParagraphs(
         block: BoardBlock,
