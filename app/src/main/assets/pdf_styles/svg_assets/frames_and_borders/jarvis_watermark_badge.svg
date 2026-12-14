@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 26" width="180" height="26">
+  <rect x="1" y="1" width="178" height="24" rx="12" fill="none" stroke="#94A3B8" stroke-opacity="0.45" stroke-width="1"/>
+  <circle cx="15" cy="13" r="4" fill="#0284C7" fill-opacity="0.55"/>
+  <text x="27" y="16.5" font-family="monospace" font-size="9.5" letter-spacing="1.2" fill="#475569" fill-opacity="0.65">CREATED BY JARVIS</text>
+</svg>

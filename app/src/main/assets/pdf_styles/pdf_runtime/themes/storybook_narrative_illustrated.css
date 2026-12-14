@@ -1,0 +1,30 @@
+/* ==========================================================================
+   JARVIS Architectural Style Theme: Visual Storytelling & Narrative Spread (`storybook_narrative_illustrated`)
+   Cluster: Editorial & Publishing | Print-Friendly: True
+   ========================================================================== */
+
+:root {
+  --bg: #FCFBF8;
+  --surface: #F3EFE7;
+  --text-primary: #1C1917;
+  --text-secondary: #57534E;
+  --accent: #9F1239;
+  --accent-soft: #F3EFE7;
+  --border: #E5DFD5;
+  --code-bg: #0F172A;
+  --code-text: #E2E8F0;
+  --body-size: 10.3pt;
+  --page-margin: 18mm;
+  --font-body: 'Inter', 'Source Sans 3', 'Noto Sans', sans-serif;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 18mm;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text-primary);
+}
+h2 { border-bottom: 1.5pt solid #9F1239; }

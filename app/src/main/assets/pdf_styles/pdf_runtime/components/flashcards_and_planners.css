@@ -1,0 +1,5 @@
+/* Printable Cut-Out Flashcards & 7mm Writable Planner Grids */
+.writable-line { border-bottom: 0.75pt solid #CBD5E1; height: 8mm; width: 100%; }
+.checkbox-row { display:flex; align-items:center; gap:7pt; margin:4pt 0; }
+.checkbox-box { width:11pt; height:11pt; border:1pt solid #475569; border-radius:2px; flex-shrink:0; }
+.habit-grid th, .habit-grid td { width:6mm; height:6mm; padding:1pt; text-align:center; border:0.6pt solid #CBD5E1; font-size:7.5pt; }

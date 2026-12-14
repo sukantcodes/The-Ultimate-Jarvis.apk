@@ -1,0 +1,5 @@
+/* Strict Print Pagination & Orphan/Widow Safeguards */
+.keep-together { break-inside: avoid !important; page-break-inside: avoid !important; }
+.break-before { break-before: page !important; page-break-before: always !important; }
+.break-after { break-after: page !important; page-break-after: always !important; }
+h1, h2, h3, h4, .section-title { break-after: avoid !important; page-break-after: avoid !important; }

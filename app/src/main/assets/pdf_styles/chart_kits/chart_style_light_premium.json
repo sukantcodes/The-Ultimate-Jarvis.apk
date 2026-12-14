@@ -1,0 +1,24 @@
+{
+  "style_id": "light_premium",
+  "style_name": "Light Premium (Apple / Porcelain Keynote)",
+  "chartjs": {
+    "color": "#1D1D1F",
+    "borderColor": "#D2D2D7",
+    "backgroundColor": [
+      "#0066CC",
+      "#0D9488",
+      "#64748B",
+      "#D97706",
+      "#6366F1"
+    ]
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#FBFBFD",
+    "axes.facecolor": "#FBFBFD",
+    "axes.edgecolor": "#D2D2D7",
+    "axes.labelcolor": "#1D1D1F",
+    "xtick.color": "#1D1D1F",
+    "ytick.color": "#1D1D1F"
+  }
+}

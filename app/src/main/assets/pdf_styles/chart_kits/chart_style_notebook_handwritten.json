@@ -1,0 +1,24 @@
+{
+  "style_id": "notebook_handwritten",
+  "style_name": "Notebook & Handwritten-Inspired Study",
+  "chartjs": {
+    "color": "#1E293B",
+    "borderColor": "#CBD5E1",
+    "backgroundColor": [
+      "#2563EB",
+      "#0D9488",
+      "#64748B",
+      "#D97706",
+      "#6366F1"
+    ]
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#FFFDF7",
+    "axes.facecolor": "#FFFDF7",
+    "axes.edgecolor": "#CBD5E1",
+    "axes.labelcolor": "#1E293B",
+    "xtick.color": "#1E293B",
+    "ytick.color": "#1E293B"
+  }
+}

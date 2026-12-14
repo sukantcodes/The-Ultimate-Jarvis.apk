@@ -1,0 +1,455 @@
+{
+  "schema_version": "1.0.0",
+  "total_subjects": 18,
+  "subjects": [
+    {
+      "subject_id": "chemistry",
+      "name": "Chemistry (Physical, Organic & Inorganic)",
+      "recommended_structure": [
+        "Concept / Law Statement & Scope",
+        "Balanced Chemical Equations & Reaction Conditions (catalysts, temperature, pressure)",
+        "Reaction Mechanism / Electron-Push Steps (for Organic)",
+        "Molecular Structure / Orbital / Energy Profile Diagrams",
+        "Formula & Constants Callout Box (R, ΔH, ΔG, K_p, K_c)",
+        "Worked Numerical Examples with SI Units",
+        "Exceptions, Trends & Common Exam Traps",
+        "Practice & Board-Aligned Questions"
+      ],
+      "recommended_styles": [
+        "textbook_editorial",
+        "jarvis_hud_study",
+        "academic_formal",
+        "dense_cheat_sheet"
+      ],
+      "typography": "Clean sans-serif body with KaTeX/mhchem chemical notation (`\\ce{2H2 + O2 -> 2H2O}`), distinct subscripts/superscripts, and monospace state symbols (s, l, g, aq).",
+      "diagram_requirements": "2D skeletal molecular structures, Lewis dot structures, hybridization/MO diagrams, enthalpy/activation-energy reaction coordinate graphs, and lab apparatus schematics.",
+      "table_requirements": "Periodic trends tables, thermodynamic standard values (ΔH°, ΔS°, ΔG°), functional group summary tables, and reagent-to-product comparison matrices.",
+      "content_hierarchy": "Chapter -> Core Concept -> Balanced Reaction / Formula -> Mechanism / Reasoning -> Worked Example -> Exceptions.",
+      "page_layout": "Single-column main flow with highlighted amber Formula Boxes, mint Worked Example cards, and crisp centered reaction blocks.",
+      "prompt_file": "prompts/subjects/chemistry.md"
+    },
+    {
+      "subject_id": "physics",
+      "name": "Physics (Classical, Modern & Applied)",
+      "recommended_structure": [
+        "Physical Principle / Law Statement",
+        "Vector & Mathematical Formulation with Variable Definitions",
+        "Step-by-Step Mathematical Derivation",
+        "Free-Body / Ray / Circuit / Field Diagram",
+        "Graphical Relationships (v-t, P-V, I-V, E-r curves)",
+        "SI Units, Dimensions & Limiting/Special Cases",
+        "Worked Numerical Problems (Given -> Formula -> Substitution -> Answer + Units)",
+        "Conceptual & Numerical Practice Set"
+      ],
+      "recommended_styles": [
+        "textbook_editorial",
+        "jarvis_hud_study",
+        "technical_blueprint",
+        "academic_formal",
+        "dense_cheat_sheet"
+      ],
+      "typography": "Crisp sans or scholarly serif with LaTeX/KaTeX vector arrows (`\\vec{F}`), Greek symbols, dimensional brackets (`[MLT^{-2}]`), and upright SI units.",
+      "diagram_requirements": "Accurate vector Free-Body Diagrams (FBDs), ray optics diagrams with arrows, circuit schematics, wave superposition plots, and coordinate graphs with labeled axes.",
+      "table_requirements": "Physical constants table, SI units & dimensional formulas matrix, analogous quantities tables (linear vs rotational), and experimental observation tables.",
+      "content_hierarchy": "Law -> Mathematical Statement -> Diagram -> Derivation -> Special Cases -> Numericals.",
+      "page_layout": "Clean single-column derivations (never break an equation step mid-line) with right-aligned equation numbers `(1)`, `(2)` and boxed final results.",
+      "prompt_file": "prompts/subjects/physics.md"
+    },
+    {
+      "subject_id": "mathematics",
+      "name": "Mathematics (Pure, Applied & Discrete)",
+      "recommended_structure": [
+        "Formal Definition & Domain/Range Conditions",
+        "Theorem / Lemma / Identity Statement (Boxed)",
+        "Rigorous Step-by-Step Proof (ending with Q.E.D. / ■)",
+        "Geometric / Graphical Interpretation",
+        "Standard Formula & Identity Quick-Reference Box",
+        "Graded Worked Examples (Basic -> Intermediate -> Challenging)",
+        "Common Pitfalls & Edge Cases (division by zero, domain restrictions)",
+        "Practice Exercise Set with Answers"
+      ],
+      "recommended_styles": [
+        "academic_formal",
+        "textbook_editorial",
+        "jarvis_hud_study",
+        "dense_cheat_sheet"
+      ],
+      "typography": "LaTeX-grade math typesetting (STIX Two / KaTeX) with crisp aligned multi-line equations (`\\begin{aligned}`), set notation (`\\mathbb{R}, \\forall, \\exists`), and distinct theorem environments.",
+      "diagram_requirements": "Coordinate-plane function plots, geometric constructions with angle/length labels, Venn diagrams, vectors, and 3D projection sketches.",
+      "table_requirements": "Trigonometric values, derivative/integral tables, truth tables (discrete math), and statistical distribution tables.",
+      "content_hierarchy": "Definition -> Theorem -> Proof -> Visual Intuition -> Worked Solutions -> Graded Exercises.",
+      "page_layout": "Generous vertical spacing around display equations; left-accented Theorem/Proof blocks; zero awkward mid-equation page splits.",
+      "prompt_file": "prompts/subjects/mathematics.md"
+    },
+    {
+      "subject_id": "biology",
+      "name": "Biology & Life Sciences",
+      "recommended_structure": [
+        "Overview & Biological Significance",
+        "Key Terminology & Taxonomic Classification",
+        "Labelled Anatomical / Cellular / Molecular Diagram",
+        "Step-by-Step Physiological / Biochemical Process Flow",
+        "Comparative Differentiation Tables (e.g., Mitosis vs Meiosis, C3 vs C4)",
+        "Real-World / Clinical / Ecological Relevance",
+        "Memory Mnemonics & Diagram-Based Questions"
+      ],
+      "recommended_styles": [
+        "biophilic_botanical",
+        "textbook_editorial",
+        "diagram_first",
+        "flat_illustration"
+      ],
+      "typography": "Clean legible sans-serif body with italicized binomial nomenclature (*Homo sapiens*), bold key biological terms, and clean numbered stage lists.",
+      "diagram_requirements": "High-clarity labelled anatomical, cellular, ecological cycle, and pathway flowcharts with clear pointer lines and zero overlapping labels.",
+      "table_requirements": "Taxonomic classification hierarchies, structural-vs-functional comparison tables, hormone/enzyme source-action-deficiency matrices.",
+      "content_hierarchy": "System/Organism -> Structure (Diagram) -> Mechanism/Process -> Comparisons -> Applied Questions.",
+      "page_layout": "Diagram-forward layout pairing large crisp illustrations with concise numbered step walkthroughs and side-by-side comparison tables.",
+      "prompt_file": "prompts/subjects/biology.md"
+    },
+    {
+      "subject_id": "computer_science",
+      "name": "Computer Science (Theory, Systems & Architecture)",
+      "recommended_structure": [
+        "Concept Definition & Problem Motivation",
+        "Formal Model / Architecture / Data Structure Diagram",
+        "Algorithm Pseudocode & Step-by-Step Dry-Run Trace",
+        "Time & Space Complexity Analysis (Big-O, Ω, Θ)",
+        "Implementation Example (Clean Syntax-Highlighted Code)",
+        "Trade-Offs & Comparative Matrix (e.g., BFS vs DFS, SQL vs NoSQL)",
+        "Edge Cases, Failure Modes & Practice Problems"
+      ],
+      "recommended_styles": [
+        "code_developer_docs",
+        "technical_blueprint",
+        "jarvis_hud_study",
+        "diagram_first"
+      ],
+      "typography": "Modern geometric sans headings, clean sans body, JetBrains Mono for pseudocode/complexity/memory addresses, and KaTeX for recurrences (`T(n) = 2T(n/2) + O(n)`).",
+      "diagram_requirements": "State machines, trees/graphs/linked structures, memory stack/heap layouts, CPU pipelines, network layer stacks, and UML/system architecture flowcharts.",
+      "table_requirements": "Algorithm complexity comparison tables (Best/Avg/Worst Time & Space), truth tables, Karnaugh maps, protocol header fields.",
+      "content_hierarchy": "Concept -> Visual Model -> Algorithm -> Trace -> Complexity -> Code -> Trade-Offs.",
+      "page_layout": "Structured technical blocks combining crisp vector diagrams, dark/tinted code containers, and compact complexity summary badges.",
+      "prompt_file": "prompts/subjects/computer_science.md"
+    },
+    {
+      "subject_id": "programming",
+      "name": "Programming & Software Engineering",
+      "recommended_structure": [
+        "Learning Objective & Prerequisites",
+        "Core Concept / API Overview",
+        "Annotated Syntax-Highlighted Code Example",
+        "Exact Console / Runtime Output Block",
+        "Line-by-Line Walkthrough & Mental Model",
+        "Best Practices, Anti-Patterns & Common Pitfalls",
+        "Hands-On Coding Exercises & Mini-Challenges"
+      ],
+      "recommended_styles": [
+        "code_developer_docs",
+        "dark_premium",
+        "minimalist_clean",
+        "jarvis_hud_study"
+      ],
+      "typography": "Inter body copy paired with JetBrains Mono / Fira Code (ligatures optional, crisp distinction between `0/O` and `1/l/I`), inline code pills for identifiers.",
+      "diagram_requirements": "Execution flowcharts, data-flow pipelines, component trees, request-response sequence diagrams, and git branching diagrams.",
+      "table_requirements": "Method/API signature tables, parameter types & defaults, keyboard/CLI flag references, error code lookup tables.",
+      "content_hierarchy": "Goal -> Syntax -> Runnable Code -> Output -> Explanation -> Pitfalls -> Exercises.",
+      "page_layout": "Code-centric single-column flow with clear language badges on every code block, distinct output panels, and warning admonitions.",
+      "prompt_file": "prompts/subjects/programming.md"
+    },
+    {
+      "subject_id": "history",
+      "name": "History & Civics Chronicles",
+      "recommended_structure": [
+        "Era Overview & Historical Context",
+        "Chronological Timeline of Key Events & Dates",
+        "Causes, Turning Points & Key Figures",
+        "Primary Source Quotations & Archival Context",
+        "Geographic / Territorial Map Context",
+        "Short-Term & Long-Term Consequences",
+        "Historiographical Perspectives & Analytical Questions"
+      ],
+      "recommended_styles": [
+        "timeline_chronological",
+        "vintage_publication",
+        "modern_editorial",
+        "textbook_editorial"
+      ],
+      "typography": "Warm authoritative serif headings paired with clean serif or humanist sans body, bold monospaced/tabular dates, and italic primary-source blockquotes.",
+      "diagram_requirements": "Vertical/horizontal era timelines, cause-and-effect causal chains, historical empire/trade route maps, and lineage/alliance charts.",
+      "table_requirements": "Event-Date-Leader-Outcome matrices, dynasty/era comparison tables, treaty provisions summaries.",
+      "content_hierarchy": "Era -> Context -> Timeline -> Causes & Actors -> Primary Sources -> Impact.",
+      "page_layout": "Chronological spine or classic editorial flow with shaded primary-source quotation boxes and dated margin markers.",
+      "prompt_file": "prompts/subjects/history.md"
+    },
+    {
+      "subject_id": "geography",
+      "name": "Geography & Earth Sciences",
+      "recommended_structure": [
+        "Spatial Location & Regional Overview",
+        "Physical Features, Climate & Natural Systems",
+        "Thematic Map Plate / Spatial Cross-Section Diagram",
+        "Human Geography, Resources & Socio-Economic Data",
+        "Comparative Regional Data Tables & Climate Charts",
+        "Environmental Challenges & Sustainability",
+        "Map-Skill & Analytical Questions"
+      ],
+      "recommended_styles": [
+        "cartographic_atlas",
+        "textbook_editorial",
+        "modern_infographic",
+        "biophilic_botanical"
+      ],
+      "typography": "Editorial serif titles, crisp sans body copy, monospaced coordinates/elevations, and clean legend typography.",
+      "diagram_requirements": "Thematic maps with scale/north arrow, geological cross-sections, atmospheric/hydrological cycles, climographs (temperature line + rainfall bars).",
+      "table_requirements": "Regional demographic/economic comparison tables, soil/biome/climate classification matrices, mineral/crop distribution tables.",
+      "content_hierarchy": "Region/Phenomenon -> Spatial Map -> Physical Process -> Human Impact -> Comparative Data.",
+      "page_layout": "Map-and-data paired spreads with double-neatline visual frames and compact regional factboxes.",
+      "prompt_file": "prompts/subjects/geography.md"
+    },
+    {
+      "subject_id": "economics",
+      "name": "Economics & Public Policy",
+      "recommended_structure": [
+        "Economic Principle / Formal Definition",
+        "Assumptions & Ceteris Paribus Conditions",
+        "Supply-Demand / Curve / Equilibrium Graph",
+        "Mathematical Formula, Elasticity & Numerical Illustration",
+        "Real-World Case Study & Empirical Data Table",
+        "Policy Implications, Limitations & Critiques",
+        "Analytical & Graphical Practice Questions"
+      ],
+      "recommended_styles": [
+        "data_centric_dashboard",
+        "corporate_professional",
+        "academic_formal",
+        "textbook_editorial"
+      ],
+      "typography": "IBM Plex Sans / Source Serif 4 with tabular numerals, clean currency/percentage formatting, and KaTeX for elasticity/macro equations.",
+      "diagram_requirements": "Precision economic graphs (Supply/Demand shifts, Indifference curves, Phillips curve, AD-AS, Circular Flow of Income) with labeled equilibria (E1, E2) and shaded deadweight/surplus areas.",
+      "table_requirements": "Cost/revenue schedules (TC, MC, AC, MR), macroeconomic indicator tables (GDP, CPI, Inflation), comparative economic system matrices.",
+      "content_hierarchy": "Definition -> Assumptions -> Graphical Model -> Quantitative Example -> Empirical Case -> Policy Impact.",
+      "page_layout": "Clean analytical flow pairing economic curve diagrams beside schedule tables and structured case-study callouts.",
+      "prompt_file": "prompts/subjects/economics.md"
+    },
+    {
+      "subject_id": "business",
+      "name": "Business, Strategy & Finance",
+      "recommended_structure": [
+        "Executive Summary & Key Decision Headline",
+        "KPI Scorecard & Headline Metrics",
+        "Market / Problem Context & Strategic Framework (SWOT, Porter's 5, TAM/SAM/SOM)",
+        "Financial Projections, Unit Economics & Cost Tables",
+        "Implementation Roadmap, Ownership & Milestones",
+        "Risk Register & Mitigation Plan",
+        "Clear Next Steps / Call to Action"
+      ],
+      "recommended_styles": [
+        "corporate_professional",
+        "data_centric_dashboard",
+        "light_premium",
+        "executive_pitch_landscape"
+      ],
+      "typography": "Executive sans-serif (Plus Jakarta Sans / IBM Plex Sans) with declarative action headings and right-aligned tabular financial numerals.",
+      "diagram_requirements": "Revenue/margin trend charts, waterfall charts, 2x2 strategic matrices, organizational charts, and milestone Gantt roadmaps.",
+      "table_requirements": "P&L / budget tables, competitive feature matrices, pricing tiers, risk-impact registers, and RACI ownership matrices.",
+      "content_hierarchy": "Conclusion First (Pyramid Principle) -> KPIs -> Analysis -> Financials -> Roadmap -> Risks.",
+      "page_layout": "Scannable executive bands: top KPI strip, left-bordered Executive Takeaway boxes, and generous chart-to-table balance.",
+      "prompt_file": "prompts/subjects/business.md"
+    },
+    {
+      "subject_id": "literature",
+      "name": "Literature, Language Arts & Humanities",
+      "recommended_structure": [
+        "Work Metadata (Author, Era, Genre, Context)",
+        "Plot / Chapter Summary & Structural Arc",
+        "Character Map & Relationship Dynamics",
+        "Major Themes, Motifs & Literary Devices",
+        "Close Reading of Key Quotations (Verbatim + Commentary)",
+        "Critical Perspectives & Contextual Significance",
+        "Essay Prompts & Textual Analysis Questions"
+      ],
+      "recommended_styles": [
+        "elegant_serif_editorial",
+        "modern_editorial",
+        "vintage_publication",
+        "cornell_study_notes"
+      ],
+      "typography": "Refined book serif (Lora / Newsreader / EB Garamond) with generous 1.6 line-height, italicized literary titles, and indented verbatim quotation blocks with line/page citations.",
+      "diagram_requirements": "Character relationship webs, narrative plot-arc diagrams (Freytag's pyramid), and thematic motif maps.",
+      "table_requirements": "Character trait & evolution tables, literary device -> quote -> effect matrices, chapter-by-chapter index.",
+      "content_hierarchy": "Context -> Narrative Arc -> Characters -> Themes -> Verbatim Quotes & Analysis -> Critical Synthesis.",
+      "page_layout": "Classic literary measure with graceful whitespace, styled pull-quotes, and clean thematic subsections.",
+      "prompt_file": "prompts/subjects/literature.md"
+    },
+    {
+      "subject_id": "general_knowledge",
+      "name": "General Knowledge, Current Affairs & Reference",
+      "recommended_structure": [
+        "Topic At-a-Glance Factbox",
+        "Categorized Structured Breakdown",
+        "Key Dates, Milestones & Timeline",
+        "Comparative Quick-Reference Tables",
+        "Visual Infographic / Stat Highlights",
+        "Rapid-Fire Recall & Quiz Section"
+      ],
+      "recommended_styles": [
+        "modern_infographic",
+        "bento_grid",
+        "dual_column_reference_manual",
+        "jarvis_hud_study"
+      ],
+      "typography": "Crisp modern sans-serif with bold lead-in fact labels, high-contrast stat callouts, and compact scannable bullets.",
+      "diagram_requirements": "Stat callout cards, timelines, world/regional highlight maps, and categorical icon grids.",
+      "table_requirements": "Categorized lists (Capitals, Awards, Treaties, Inventions, Organizations) with clean sortable-style columns.",
+      "content_hierarchy": "Headline Facts -> Categorized Modules -> Comparative Tables -> Quick Recall.",
+      "page_layout": "Modular bento or 2-column reference blocks designed for rapid scanning and memory retention.",
+      "prompt_file": "prompts/subjects/general_knowledge.md"
+    },
+    {
+      "subject_id": "law_civics",
+      "name": "Law, Governance & Public Policy (Informational)",
+      "recommended_structure": [
+        "Mandatory Informational Disclaimer Banner (Non-Legal-Advice)",
+        "Scope, Jurisdiction & Defined Terms",
+        "Structured Clauses / Articles / Statutory Framework",
+        "Key Case Precedents or Policy Provisions",
+        "Rights, Obligations & Procedural Overview",
+        "Summary Compliance / Reference Table"
+      ],
+      "recommended_styles": [
+        "legal_classic",
+        "corporate_professional",
+        "minimal_monochrome"
+      ],
+      "typography": "Formal serif body (11pt, numbered decimal clauses), uppercase article headings, and clear defined-term capitalization.",
+      "diagram_requirements": "Procedural decision trees, institutional hierarchy charts, and legislative workflow diagrams.",
+      "table_requirements": "Clause-to-obligation schedules, comparative statutory tables, jurisdiction-specific timelines.",
+      "content_hierarchy": "Disclaimer -> Definitions -> Numbered Articles/Clauses -> Precedents/Tables -> References.",
+      "page_layout": "Formal single-column legal hierarchy with generous 25mm+ margins and clear clause indentation.",
+      "prompt_file": "prompts/subjects/law_civics.md"
+    },
+    {
+      "subject_id": "medicine_healthcare",
+      "name": "Medicine & Healthcare Education (Informational)",
+      "recommended_structure": [
+        "Mandatory Medical Informational Disclaimer (Non-Diagnostic)",
+        "Plain-Language Overview & Key Facts Box",
+        "Anatomy / Pathophysiology Visual Diagram",
+        "Symptoms, Risk Factors & Evidence-Based Prevention",
+        "Care Pathways / General Management Overview",
+        "Red-Flag Warning Box ('When to Seek Immediate Medical Care')",
+        "Trusted Medical References & Glossary"
+      ],
+      "recommended_styles": [
+        "medical_clinical_clean",
+        "accessible_dyslexia_friendly",
+        "flat_illustration",
+        "textbook_editorial"
+      ],
+      "typography": "High-legibility sans-serif (11pt+, 1.6 line-height) meeting WCAG AAA clarity, avoiding dense jargon without immediate plain-language glosses.",
+      "diagram_requirements": "Clean anatomical diagrams, symptom-to-action visual guides, and biological mechanism schematics.",
+      "table_requirements": "Condition comparison tables, screening/prevention checklists, risk-factor summaries.",
+      "content_hierarchy": "Disclaimer -> Key Facts -> Visual Explanation -> Practical Guidance -> Red-Flag Callout -> References.",
+      "page_layout": "Calm clinical teal/white single-column flow with unmistakably styled red-flag warning boxes.",
+      "prompt_file": "prompts/subjects/medicine_healthcare.md"
+    },
+    {
+      "subject_id": "engineering_architecture",
+      "name": "Engineering & Applied Architecture",
+      "recommended_structure": [
+        "Engineering Specification Title Block (Doc ID, Rev, Standards)",
+        "Design Objectives, Constraints & Operating Envelope",
+        "Technical Schematic / System Topology / CAD Diagram",
+        "Governing Equations, Load/Stress/Signal Calculations",
+        "Bill of Materials (BOM) & Component Tolerance Tables",
+        "Testing Protocol, Safety Margins & Failure Analysis",
+        "Standards References & Sign-Off Block"
+      ],
+      "recommended_styles": [
+        "technical_blueprint",
+        "isometric_illustration",
+        "diagram_first",
+        "safety_industrial_manual"
+      ],
+      "typography": "IBM Plex Sans + IBM Plex Mono for part numbers, tolerances (`±0.05 mm`), and SI engineering units.",
+      "diagram_requirements": "Orthogonal schematics, isometric assemblies, circuit/control block diagrams, stress-strain or Bode plots.",
+      "table_requirements": "BOM tables, mechanical/electrical spec sheets, tolerance matrices, test-result logs.",
+      "content_hierarchy": "Title Block -> Constraints -> Schematics -> Calculations -> BOM/Specs -> Verification.",
+      "page_layout": "Drafting-inspired precision framing with crisp multi-column spec grids and full-width schematic plates.",
+      "prompt_file": "prompts/subjects/engineering_architecture.md"
+    },
+    {
+      "subject_id": "data_science_statistics",
+      "name": "Data Science, AI & Statistics",
+      "recommended_structure": [
+        "Executive Summary & Analytical Question",
+        "Dataset Overview, Sampling & Methodology",
+        "Exploratory Visuals & Distribution Plots",
+        "Statistical Tests, Mathematical Formulation & Model Architecture",
+        "Quantitative Results, Metrics Table & Confusion/Error Analysis",
+        "Limitations, Bias Audit & Reproducibility Notes",
+        "Actionable Recommendations"
+      ],
+      "recommended_styles": [
+        "data_centric_dashboard",
+        "scientific_journal",
+        "code_developer_docs",
+        "gradient_modern"
+      ],
+      "typography": "IBM Plex Sans + JetBrains Mono for code/metrics + KaTeX for probability/loss functions.",
+      "diagram_requirements": "Histograms, box plots, ROC/PR curves, correlation heatmaps, neural architecture diagrams, and feature-importance bars.",
+      "table_requirements": "Model benchmark comparison tables (Accuracy, F1, Latency, Params), summary statistics (mean, SD, CI, p-value).",
+      "content_hierarchy": "Question -> Data & Method -> Visual EDA -> Model/Math -> Benchmarks -> Caveats -> Decisions.",
+      "page_layout": "Data-first analytical layout pairing clean Matplotlib/SVG plots with right-aligned benchmark tables.",
+      "prompt_file": "prompts/subjects/data_science_statistics.md"
+    },
+    {
+      "subject_id": "languages_linguistics",
+      "name": "Languages, Grammar & Linguistics",
+      "recommended_structure": [
+        "Learning Focus & Communicative Goal",
+        "Core Grammar Rule / Syntactic Pattern Box",
+        "Vocabulary & Pronunciation / Script Table (with IPA / Transliteration)",
+        "Contextual Dialogues & Annotated Example Sentences",
+        "Common Learner Mistakes & Contrastive Notes",
+        "Practice Drills & Self-Check Key"
+      ],
+      "recommended_styles": [
+        "textbook_editorial",
+        "flashcard_grid_printable",
+        "minimalist_clean",
+        "notebook_handwritten"
+      ],
+      "typography": "Full Unicode Noto font stack supporting Latin, Devanagari, Kannada, Tamil, Arabic, CJK, Cyrillic, and IPA phonetic symbols cleanly.",
+      "diagram_requirements": "Syntax parse trees, verb-conjugation flowcharts, tense timelines, and pronunciation articulation diagrams.",
+      "table_requirements": "Conjugation/declension paradigms, bilingual vocabulary glossaries (Word | Script | Pronunciation | Meaning | Example).",
+      "content_hierarchy": "Rule -> Script/Vocab Table -> Annotated Examples -> Pitfalls -> Practice Drills.",
+      "page_layout": "Spacious multi-script tables with generous line-height (1.6+) so diacritics and Indic/CJK glyphs never clip.",
+      "prompt_file": "prompts/subjects/languages_linguistics.md"
+    },
+    {
+      "subject_id": "arts_design",
+      "name": "Arts, Visual Design & Creative Media",
+      "recommended_structure": [
+        "Curatorial / Creative Concept Statement",
+        "Visual Plates & Hero Showcase Spreads",
+        "Design Principles, Palette Swatches & Typographic Specimens",
+        "Process Breakdown (Sketches -> Iterations -> Final)",
+        "Critique Notes, Medium Metadata & Credits"
+      ],
+      "recommended_styles": [
+        "high_end_portfolio",
+        "luxury_editorial",
+        "japanese_minimalism",
+        "brutalist_typography",
+        "geometric_bauhaus"
+      ],
+      "typography": "Expressive display headings paired with understated gallery-caption sans or monospaced metadata.",
+      "diagram_requirements": "Color palette swatch bars with hex/RGB codes, grid-overlay breakdowns, and typographic scale specimens.",
+      "table_requirements": "Minimalist artwork/project metadata strips (Title, Medium, Dimensions, Year).",
+      "content_hierarchy": "Statement -> Visual Plate -> Craft Breakdown -> Metadata.",
+      "page_layout": "Gallery-grade negative space where visual plates lead and prose supports quietly.",
+      "prompt_file": "prompts/subjects/arts_design.md"
+    }
+  ]
+}

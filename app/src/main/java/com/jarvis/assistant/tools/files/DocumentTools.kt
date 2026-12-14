@@ -98,6 +98,7 @@ object DocumentTools {
         override fun isDestructive(args: JsonObject, ctx: ToolContext) = runCatching { ctx.workspace.resolve(args.str("path") ?: "").exists() }.getOrDefault(false)
         override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult = guardSuspend {
             val rel = args.str("path") ?: throw IllegalArgumentException("path is required")
+            if (rel.endsWith(".pdf", ignoreCase = true)) return@guardSuspend ToolResult.Error("PDFs are made with create_styled_pdf (designed, validated, varied styles). Call create_styled_pdf with request set to what the user asked for.")
             val f = ctx.workspace.resolve(rel)
             if (f.exists() && args.bool("overwrite") != true) return@guardSuspend ToolResult.Error("$rel already exists. Pass overwrite=true to replace it.")
             val content = args.str("content") ?: ""

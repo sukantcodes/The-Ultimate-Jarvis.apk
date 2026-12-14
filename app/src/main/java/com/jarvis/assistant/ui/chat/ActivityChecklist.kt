@@ -56,6 +56,8 @@ object ActivityChecklist {
         "delete_path" to "Deleting",
         "move_path" to "Moving",
         "create_document" to "Creating",
+        "create_styled_pdf" to "Creating",
+        "restyle_pdf" to "Restyling",
         "todo_write" to "Updating plan"
     )
 

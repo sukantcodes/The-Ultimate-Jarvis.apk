@@ -1,0 +1,1274 @@
+{
+  "schema_version": "1.0.0",
+  "description": "Lightweight master routing index (~15KB). JARVIS loads ONLY this file at request routing time, then lazily reads the single selected prompt file(s) from prompts/styles/, prompts/subjects/, and prompts/questions/.",
+  "counts": {
+    "document_families": 7,
+    "document_types": 131,
+    "visual_styles": 60,
+    "subjects": 18,
+    "question_types": 26
+  },
+  "styles_index": [
+    {
+      "id": "minimalist_clean",
+      "name": "Minimalist Clean",
+      "cluster": "Modern & Clean",
+      "categories": [
+        "educational",
+        "professional_business",
+        "personal_organizational",
+        "technical"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/minimalist_clean.md"
+    },
+    {
+      "id": "modern_editorial",
+      "name": "Modern Editorial",
+      "cluster": "Editorial & Publishing",
+      "categories": [
+        "creative_editorial",
+        "professional_business",
+        "educational"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/modern_editorial.md"
+    },
+    {
+      "id": "luxury_editorial",
+      "name": "Luxury Editorial",
+      "cluster": "Editorial & Publishing",
+      "categories": [
+        "creative_editorial",
+        "professional_business",
+        "personal_organizational"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/luxury_editorial.md"
+    },
+    {
+      "id": "swiss_international",
+      "name": "Swiss International Typographic Style",
+      "cluster": "Grid & Constructivist",
+      "categories": [
+        "technical",
+        "professional_business",
+        "academic_research",
+        "creative_editorial"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/swiss_international.md"
+    },
+    {
+      "id": "corporate_professional",
+      "name": "Corporate Professional",
+      "cluster": "Business & Executive",
+      "categories": [
+        "professional_business",
+        "specialized",
+        "technical"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/corporate_professional.md"
+    },
+    {
+      "id": "academic_formal",
+      "name": "Academic Formal (LaTeX / Scholarly)",
+      "cluster": "Academic & Scientific",
+      "categories": [
+        "academic_research",
+        "educational",
+        "specialized"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/academic_formal.md"
+    },
+    {
+      "id": "scientific_journal",
+      "name": "Scientific Journal (Two-Column IEEE / Nature)",
+      "cluster": "Academic & Scientific",
+      "categories": [
+        "academic_research",
+        "specialized",
+        "technical"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/scientific_journal.md"
+    },
+    {
+      "id": "textbook_editorial",
+      "name": "Textbook Design (NCERT / Modern Pedagogical)",
+      "cluster": "Educational & Pedagogical",
+      "categories": [
+        "educational",
+        "specialized"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/textbook_editorial.md"
+    },
+    {
+      "id": "jarvis_hud_study",
+      "name": "JARVIS Futuristic HUD Study System",
+      "cluster": "Educational & Tech-Forward",
+      "categories": [
+        "educational",
+        "technical"
+      ],
+      "print_friendly": true,
+      "dark_mode": true,
+      "prompt_path": "prompts/styles/jarvis_hud_study.md"
+    },
+    {
+      "id": "magazine_spread",
+      "name": "Magazine Design & Spread Layout",
+      "cluster": "Editorial & Publishing",
+      "categories": [
+        "creative_editorial",
+        "professional_business"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/magazine_spread.md"
+    },
+    {
+      "id": "newspaper_broadsheet",
+      "name": "Newspaper Broadsheet & Chronicle",
+      "cluster": "Editorial & Publishing",
+      "categories": [
+        "creative_editorial",
+        "educational",
+        "specialized"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/newspaper_broadsheet.md"
+    },
+    {
+      "id": "minimal_monochrome",
+      "name": "Minimal Monochrome (Grayscale Precision)",
+      "cluster": "Modern & Clean",
+      "categories": [
+        "educational",
+        "academic_research",
+        "specialized",
+        "personal_organizational"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/minimal_monochrome.md"
+    },
+    {
+      "id": "high_contrast_bw",
+      "name": "Stark Black & White (High-Contrast Ink)",
+      "cluster": "Grid & Constructivist",
+      "categories": [
+        "educational",
+        "specialized",
+        "creative_editorial"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/high_contrast_bw.md"
+    },
+    {
+      "id": "dark_premium",
+      "name": "Dark Premium (Obsidian Digital)",
+      "cluster": "Digital & Screen-First",
+      "categories": [
+        "technical",
+        "professional_business",
+        "creative_editorial",
+        "educational"
+      ],
+      "print_friendly": false,
+      "dark_mode": true,
+      "prompt_path": "prompts/styles/dark_premium.md"
+    },
+    {
+      "id": "light_premium",
+      "name": "Light Premium (Apple / Porcelain Keynote)",
+      "cluster": "Modern & Clean",
+      "categories": [
+        "professional_business",
+        "creative_editorial",
+        "technical",
+        "personal_organizational"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/light_premium.md"
+    },
+    {
+      "id": "glassmorphism_digital",
+      "name": "Glassmorphism (Translucent Layered UI)",
+      "cluster": "Digital & Screen-First",
+      "categories": [
+        "creative_editorial",
+        "professional_business",
+        "technical"
+      ],
+      "print_friendly": false,
+      "dark_mode": true,
+      "prompt_path": "prompts/styles/glassmorphism_digital.md"
+    },
+    {
+      "id": "neumorphism_soft",
+      "name": "Neumorphism (Soft Tactile Relief)",
+      "cluster": "Digital & Screen-First",
+      "categories": [
+        "personal_organizational",
+        "creative_editorial",
+        "professional_business"
+      ],
+      "print_friendly": false,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/neumorphism_soft.md"
+    },
+    {
+      "id": "bento_grid",
+      "name": "Bento-Grid Modular Layout",
+      "cluster": "Data & Modular",
+      "categories": [
+        "educational",
+        "professional_business",
+        "technical",
+        "personal_organizational"
+      ],
+      "print_friendly": true,
+      "dark_mode": true,
+      "prompt_path": "prompts/styles/bento_grid.md"
+    },
+    {
+      "id": "modern_infographic",
+      "name": "Modern Infographic",
+      "cluster": "Visual & Explanatory",
+      "categories": [
+        "creative_editorial",
+        "educational",
+        "specialized",
+        "professional_business"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/modern_infographic.md"
+    },
+    {
+      "id": "flat_illustration",
+      "name": "Flat Vector Illustration Editorial",
+      "cluster": "Visual & Explanatory",
+      "categories": [
+        "educational",
+        "specialized",
+        "creative_editorial",
+        "professional_business"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/flat_illustration.md"
+    },
+    {
+      "id": "isometric_illustration",
+      "name": "Isometric Systems & Spatial",
+      "cluster": "Visual & Explanatory",
+      "categories": [
+        "technical",
+        "professional_business",
+        "educational"
+      ],
+      "print_friendly": true,
+      "dark_mode": true,
+      "prompt_path": "prompts/styles/isometric_illustration.md"
+    },
+    {
+      "id": "technical_blueprint",
+      "name": "Technical Blueprint & CAD Schematic",
+      "cluster": "Technical & Engineering",
+      "categories": [
+        "technical",
+        "academic_research",
+        "educational"
+      ],
+      "print_friendly": true,
+      "dark_mode": true,
+      "prompt_path": "prompts/styles/technical_blueprint.md"
+    },
+    {
+      "id": "vintage_publication",
+      "name": "Vintage Heritage Publication",
+      "cluster": "Heritage & Expressive",
+      "categories": [
+        "creative_editorial",
+        "specialized",
+        "educational",
+        "personal_organizational"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/vintage_publication.md"
+    },
+    {
+      "id": "retro_editorial",
+      "name": "Retro Mid-Century Editorial",
+      "cluster": "Heritage & Expressive",
+      "categories": [
+        "creative_editorial",
+        "personal_organizational"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/retro_editorial.md"
+    },
+    {
+      "id": "brutalist_typography",
+      "name": "Brutalist Typography (Neo-Brutalist Print)",
+      "cluster": "Grid & Constructivist",
+      "categories": [
+        "creative_editorial",
+        "technical"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/brutalist_typography.md"
+    },
+    {
+      "id": "geometric_bauhaus",
+      "name": "Geometric Modernist (Bauhaus)",
+      "cluster": "Grid & Constructivist",
+      "categories": [
+        "creative_editorial",
+        "educational",
+        "professional_business"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/geometric_bauhaus.md"
+    },
+    {
+      "id": "scandinavian_minimalism",
+      "name": "Scandinavian Minimalism (Nordic Calm)",
+      "cluster": "Modern & Clean",
+      "categories": [
+        "personal_organizational",
+        "creative_editorial",
+        "specialized",
+        "educational"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/scandinavian_minimalism.md"
+    },
+    {
+      "id": "japanese_minimalism",
+      "name": "Japanese-Inspired Minimalism (Ma & Zen Grid)",
+      "cluster": "Modern & Clean",
+      "categories": [
+        "creative_editorial",
+        "personal_organizational",
+        "professional_business"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/japanese_minimalism.md"
+    },
+    {
+      "id": "elegant_serif_editorial",
+      "name": "Elegant Serif Literary Editorial",
+      "cluster": "Editorial & Publishing",
+      "categories": [
+        "creative_editorial",
+        "educational",
+        "academic_research",
+        "personal_organizational"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/elegant_serif_editorial.md"
+    },
+    {
+      "id": "bold_typography",
+      "name": "Bold Typographic Impact",
+      "cluster": "Grid & Constructivist",
+      "categories": [
+        "professional_business",
+        "creative_editorial",
+        "personal_organizational"
+      ],
+      "print_friendly": true,
+      "dark_mode": true,
+      "prompt_path": "prompts/styles/bold_typography.md"
+    },
+    {
+      "id": "color_block_editorial",
+      "name": "Colour-Block Structured Layout",
+      "cluster": "Visual & Explanatory",
+      "categories": [
+        "professional_business",
+        "educational",
+        "creative_editorial",
+        "specialized"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/color_block_editorial.md"
+    },
+    {
+      "id": "gradient_modern",
+      "name": "Modern Gradient-Accent Digital",
+      "cluster": "Digital & Screen-First",
+      "categories": [
+        "technical",
+        "professional_business",
+        "creative_editorial"
+      ],
+      "print_friendly": true,
+      "dark_mode": true,
+      "prompt_path": "prompts/styles/gradient_modern.md"
+    },
+    {
+      "id": "data_centric_dashboard",
+      "name": "Data-Centric Executive Dashboard",
+      "cluster": "Data & Modular",
+      "categories": [
+        "professional_business",
+        "specialized",
+        "academic_research"
+      ],
+      "print_friendly": true,
+      "dark_mode": true,
+      "prompt_path": "prompts/styles/data_centric_dashboard.md"
+    },
+    {
+      "id": "diagram_first",
+      "name": "Diagram-First Visual Architecture",
+      "cluster": "Technical & Engineering",
+      "categories": [
+        "technical",
+        "educational",
+        "specialized"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/diagram_first.md"
+    },
+    {
+      "id": "image_rich_visual",
+      "name": "Image-Rich Visual Showcase",
+      "cluster": "Editorial & Publishing",
+      "categories": [
+        "creative_editorial",
+        "personal_organizational"
+      ],
+      "print_friendly": true,
+      "dark_mode": true,
+      "prompt_path": "prompts/styles/image_rich_visual.md"
+    },
+    {
+      "id": "notebook_handwritten",
+      "name": "Notebook & Handwritten-Inspired Study",
+      "cluster": "Educational & Pedagogical",
+      "categories": [
+        "educational",
+        "personal_organizational"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/notebook_handwritten.md"
+    },
+    {
+      "id": "childrens_illustrated",
+      "name": "Children's Illustrated Learning",
+      "cluster": "Educational & Pedagogical",
+      "categories": [
+        "educational",
+        "creative_editorial"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/childrens_illustrated.md"
+    },
+    {
+      "id": "premium_catalogue",
+      "name": "Premium Product Catalogue",
+      "cluster": "Business & Executive",
+      "categories": [
+        "professional_business",
+        "creative_editorial"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/premium_catalogue.md"
+    },
+    {
+      "id": "high_end_portfolio",
+      "name": "High-End Creative Portfolio",
+      "cluster": "Editorial & Publishing",
+      "categories": [
+        "creative_editorial",
+        "personal_organizational",
+        "professional_business"
+      ],
+      "print_friendly": true,
+      "dark_mode": true,
+      "prompt_path": "prompts/styles/high_end_portfolio.md"
+    },
+    {
+      "id": "timeline_chronological",
+      "name": "Timeline & Chronological Narrative",
+      "cluster": "Visual & Explanatory",
+      "categories": [
+        "educational",
+        "specialized",
+        "professional_business",
+        "creative_editorial"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/timeline_chronological.md"
+    },
+    {
+      "id": "legal_classic",
+      "name": "Legal & Formal Governance Classic",
+      "cluster": "Specialized & Institutional",
+      "categories": [
+        "specialized",
+        "professional_business"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/legal_classic.md"
+    },
+    {
+      "id": "medical_clinical_clean",
+      "name": "Healthcare & Clinical Information Clean",
+      "cluster": "Specialized & Institutional",
+      "categories": [
+        "specialized",
+        "educational"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/medical_clinical_clean.md"
+    },
+    {
+      "id": "code_developer_docs",
+      "name": "Developer & API Documentation (Stripe / MDN Grade)",
+      "cluster": "Technical & Engineering",
+      "categories": [
+        "technical",
+        "educational"
+      ],
+      "print_friendly": true,
+      "dark_mode": true,
+      "prompt_path": "prompts/styles/code_developer_docs.md"
+    },
+    {
+      "id": "exam_paper_official",
+      "name": "Official Examination Paper & Question Bank",
+      "cluster": "Educational & Pedagogical",
+      "categories": [
+        "educational"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/exam_paper_official.md"
+    },
+    {
+      "id": "cornell_study_notes",
+      "name": "Cornell Active-Recall Study Notes",
+      "cluster": "Educational & Pedagogical",
+      "categories": [
+        "educational"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/cornell_study_notes.md"
+    },
+    {
+      "id": "dense_cheat_sheet",
+      "name": "Ultra-Compact Formula & Cheat Sheet",
+      "cluster": "Educational & Pedagogical",
+      "categories": [
+        "educational",
+        "technical"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/dense_cheat_sheet.md"
+    },
+    {
+      "id": "scientific_poster_grid",
+      "name": "Scientific Conference Poster (Multi-Column)",
+      "cluster": "Academic & Scientific",
+      "categories": [
+        "academic_research",
+        "specialized"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/scientific_poster_grid.md"
+    },
+    {
+      "id": "safety_industrial_manual",
+      "name": "Safety & Industrial Operations Manual",
+      "cluster": "Specialized & Institutional",
+      "categories": [
+        "specialized",
+        "technical",
+        "professional_business"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/safety_industrial_manual.md"
+    },
+    {
+      "id": "culinary_editorial",
+      "name": "Culinary & Recipe Book Editorial",
+      "cluster": "Creative & Lifestyle",
+      "categories": [
+        "specialized",
+        "creative_editorial"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/culinary_editorial.md"
+    },
+    {
+      "id": "executive_pitch_landscape",
+      "name": "Executive Pitch & Landscape Deck PDF",
+      "cluster": "Business & Executive",
+      "categories": [
+        "professional_business",
+        "creative_editorial"
+      ],
+      "print_friendly": true,
+      "dark_mode": true,
+      "prompt_path": "prompts/styles/executive_pitch_landscape.md"
+    },
+    {
+      "id": "ats_career_modern",
+      "name": "ATS-Optimized Modern Career (Resume / CV)",
+      "cluster": "Personal & Career",
+      "categories": [
+        "personal_organizational"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/ats_career_modern.md"
+    },
+    {
+      "id": "cartographic_atlas",
+      "name": "Cartographic & Geographic Atlas",
+      "cluster": "Specialized & Institutional",
+      "categories": [
+        "specialized",
+        "educational",
+        "creative_editorial"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/cartographic_atlas.md"
+    },
+    {
+      "id": "planner_productivity",
+      "name": "Structured Planner & Printable Tracker",
+      "cluster": "Personal & Career",
+      "categories": [
+        "personal_organizational",
+        "educational"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/planner_productivity.md"
+    },
+    {
+      "id": "certificate_ceremonial",
+      "name": "Ceremonial Certificate & Formal Invitation",
+      "cluster": "Personal & Career",
+      "categories": [
+        "personal_organizational"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/certificate_ceremonial.md"
+    },
+    {
+      "id": "financial_ledger_corporate",
+      "name": "Financial Statement & Invoice Ledger",
+      "cluster": "Business & Executive",
+      "categories": [
+        "professional_business",
+        "specialized"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/financial_ledger_corporate.md"
+    },
+    {
+      "id": "accessible_dyslexia_friendly",
+      "name": "High-Accessibility Inclusive Reading",
+      "cluster": "Educational & Pedagogical",
+      "categories": [
+        "educational",
+        "specialized",
+        "personal_organizational"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/accessible_dyslexia_friendly.md"
+    },
+    {
+      "id": "biophilic_botanical",
+      "name": "Biophilic & Natural Sciences Editorial",
+      "cluster": "Visual & Explanatory",
+      "categories": [
+        "educational",
+        "specialized",
+        "professional_business",
+        "creative_editorial"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/biophilic_botanical.md"
+    },
+    {
+      "id": "storybook_narrative_illustrated",
+      "name": "Visual Storytelling & Narrative Spread",
+      "cluster": "Editorial & Publishing",
+      "categories": [
+        "creative_editorial",
+        "professional_business"
+      ],
+      "print_friendly": true,
+      "dark_mode": true,
+      "prompt_path": "prompts/styles/storybook_narrative_illustrated.md"
+    },
+    {
+      "id": "dual_column_reference_manual",
+      "name": "Structured Reference Book & Encyclopedia",
+      "cluster": "Academic & Scientific",
+      "categories": [
+        "educational",
+        "technical",
+        "specialized",
+        "academic_research"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/dual_column_reference_manual.md"
+    },
+    {
+      "id": "flashcard_grid_printable",
+      "name": "Printable Cut-Out Flashcard System",
+      "cluster": "Educational & Pedagogical",
+      "categories": [
+        "educational"
+      ],
+      "print_friendly": true,
+      "dark_mode": false,
+      "prompt_path": "prompts/styles/flashcard_grid_printable.md"
+    }
+  ],
+  "subjects_index": [
+    {
+      "id": "chemistry",
+      "name": "Chemistry (Physical, Organic & Inorganic)",
+      "recommended_styles": [
+        "textbook_editorial",
+        "jarvis_hud_study",
+        "academic_formal",
+        "dense_cheat_sheet"
+      ],
+      "prompt_path": "prompts/subjects/chemistry.md"
+    },
+    {
+      "id": "physics",
+      "name": "Physics (Classical, Modern & Applied)",
+      "recommended_styles": [
+        "textbook_editorial",
+        "jarvis_hud_study",
+        "technical_blueprint",
+        "academic_formal",
+        "dense_cheat_sheet"
+      ],
+      "prompt_path": "prompts/subjects/physics.md"
+    },
+    {
+      "id": "mathematics",
+      "name": "Mathematics (Pure, Applied & Discrete)",
+      "recommended_styles": [
+        "academic_formal",
+        "textbook_editorial",
+        "jarvis_hud_study",
+        "dense_cheat_sheet"
+      ],
+      "prompt_path": "prompts/subjects/mathematics.md"
+    },
+    {
+      "id": "biology",
+      "name": "Biology & Life Sciences",
+      "recommended_styles": [
+        "biophilic_botanical",
+        "textbook_editorial",
+        "diagram_first",
+        "flat_illustration"
+      ],
+      "prompt_path": "prompts/subjects/biology.md"
+    },
+    {
+      "id": "computer_science",
+      "name": "Computer Science (Theory, Systems & Architecture)",
+      "recommended_styles": [
+        "code_developer_docs",
+        "technical_blueprint",
+        "jarvis_hud_study",
+        "diagram_first"
+      ],
+      "prompt_path": "prompts/subjects/computer_science.md"
+    },
+    {
+      "id": "programming",
+      "name": "Programming & Software Engineering",
+      "recommended_styles": [
+        "code_developer_docs",
+        "dark_premium",
+        "minimalist_clean",
+        "jarvis_hud_study"
+      ],
+      "prompt_path": "prompts/subjects/programming.md"
+    },
+    {
+      "id": "history",
+      "name": "History & Civics Chronicles",
+      "recommended_styles": [
+        "timeline_chronological",
+        "vintage_publication",
+        "modern_editorial",
+        "textbook_editorial"
+      ],
+      "prompt_path": "prompts/subjects/history.md"
+    },
+    {
+      "id": "geography",
+      "name": "Geography & Earth Sciences",
+      "recommended_styles": [
+        "cartographic_atlas",
+        "textbook_editorial",
+        "modern_infographic",
+        "biophilic_botanical"
+      ],
+      "prompt_path": "prompts/subjects/geography.md"
+    },
+    {
+      "id": "economics",
+      "name": "Economics & Public Policy",
+      "recommended_styles": [
+        "data_centric_dashboard",
+        "corporate_professional",
+        "academic_formal",
+        "textbook_editorial"
+      ],
+      "prompt_path": "prompts/subjects/economics.md"
+    },
+    {
+      "id": "business",
+      "name": "Business, Strategy & Finance",
+      "recommended_styles": [
+        "corporate_professional",
+        "data_centric_dashboard",
+        "light_premium",
+        "executive_pitch_landscape"
+      ],
+      "prompt_path": "prompts/subjects/business.md"
+    },
+    {
+      "id": "literature",
+      "name": "Literature, Language Arts & Humanities",
+      "recommended_styles": [
+        "elegant_serif_editorial",
+        "modern_editorial",
+        "vintage_publication",
+        "cornell_study_notes"
+      ],
+      "prompt_path": "prompts/subjects/literature.md"
+    },
+    {
+      "id": "general_knowledge",
+      "name": "General Knowledge, Current Affairs & Reference",
+      "recommended_styles": [
+        "modern_infographic",
+        "bento_grid",
+        "dual_column_reference_manual",
+        "jarvis_hud_study"
+      ],
+      "prompt_path": "prompts/subjects/general_knowledge.md"
+    },
+    {
+      "id": "law_civics",
+      "name": "Law, Governance & Public Policy (Informational)",
+      "recommended_styles": [
+        "legal_classic",
+        "corporate_professional",
+        "minimal_monochrome"
+      ],
+      "prompt_path": "prompts/subjects/law_civics.md"
+    },
+    {
+      "id": "medicine_healthcare",
+      "name": "Medicine & Healthcare Education (Informational)",
+      "recommended_styles": [
+        "medical_clinical_clean",
+        "accessible_dyslexia_friendly",
+        "flat_illustration",
+        "textbook_editorial"
+      ],
+      "prompt_path": "prompts/subjects/medicine_healthcare.md"
+    },
+    {
+      "id": "engineering_architecture",
+      "name": "Engineering & Applied Architecture",
+      "recommended_styles": [
+        "technical_blueprint",
+        "isometric_illustration",
+        "diagram_first",
+        "safety_industrial_manual"
+      ],
+      "prompt_path": "prompts/subjects/engineering_architecture.md"
+    },
+    {
+      "id": "data_science_statistics",
+      "name": "Data Science, AI & Statistics",
+      "recommended_styles": [
+        "data_centric_dashboard",
+        "scientific_journal",
+        "code_developer_docs",
+        "gradient_modern"
+      ],
+      "prompt_path": "prompts/subjects/data_science_statistics.md"
+    },
+    {
+      "id": "languages_linguistics",
+      "name": "Languages, Grammar & Linguistics",
+      "recommended_styles": [
+        "textbook_editorial",
+        "flashcard_grid_printable",
+        "minimalist_clean",
+        "notebook_handwritten"
+      ],
+      "prompt_path": "prompts/subjects/languages_linguistics.md"
+    },
+    {
+      "id": "arts_design",
+      "name": "Arts, Visual Design & Creative Media",
+      "recommended_styles": [
+        "high_end_portfolio",
+        "luxury_editorial",
+        "japanese_minimalism",
+        "brutalist_typography",
+        "geometric_bauhaus"
+      ],
+      "prompt_path": "prompts/subjects/arts_design.md"
+    }
+  ],
+  "question_types_index": [
+    {
+      "id": "what_is",
+      "name": "What-Is Conceptual Question",
+      "signals": [
+        "what is",
+        "what are",
+        "define and explain"
+      ],
+      "prompt_path": "prompts/questions/what_is.md"
+    },
+    {
+      "id": "definition",
+      "name": "Strict Definition & Terminology Question",
+      "signals": [
+        "define",
+        "state the definition",
+        "glossary of"
+      ],
+      "prompt_path": "prompts/questions/definition.md"
+    },
+    {
+      "id": "explain",
+      "name": "Explain / Elaborate Question",
+      "signals": [
+        "explain",
+        "describe in detail",
+        "elaborate on",
+        "discuss"
+      ],
+      "prompt_path": "prompts/questions/explain.md"
+    },
+    {
+      "id": "why",
+      "name": "Why / Reasoning & Justification Question",
+      "signals": [
+        "why does",
+        "give reason",
+        "account for",
+        "justify why"
+      ],
+      "prompt_path": "prompts/questions/why.md"
+    },
+    {
+      "id": "how",
+      "name": "How / Process & Procedural Question",
+      "signals": [
+        "how does",
+        "how to",
+        "describe the process",
+        "working of"
+      ],
+      "prompt_path": "prompts/questions/how.md"
+    },
+    {
+      "id": "compare_contrast",
+      "name": "Compare-and-Contrast Question",
+      "signals": [
+        "compare and contrast",
+        "similarities and differences",
+        "compare"
+      ],
+      "prompt_path": "prompts/questions/compare_contrast.md"
+    },
+    {
+      "id": "differentiate",
+      "name": "Differentiate-Between / Distinguish Question",
+      "signals": [
+        "differentiate between",
+        "distinguish between",
+        "differences between",
+        "vs"
+      ],
+      "prompt_path": "prompts/questions/differentiate.md"
+    },
+    {
+      "id": "state_list",
+      "name": "State-and-List / Enumerative Question",
+      "signals": [
+        "state",
+        "list",
+        "enumerate",
+        "mention any",
+        "name the"
+      ],
+      "prompt_path": "prompts/questions/state_list.md"
+    },
+    {
+      "id": "derivation",
+      "name": "Mathematical / Physical Derivation Question",
+      "signals": [
+        "derive",
+        "obtain an expression",
+        "prove that",
+        "show that"
+      ],
+      "prompt_path": "prompts/questions/derivation.md"
+    },
+    {
+      "id": "numerical_problem",
+      "name": "Physics / Chemistry / Applied Numerical Problem",
+      "signals": [
+        "calculate",
+        "find the value",
+        "compute",
+        "numerical",
+        "how many grams",
+        "velocity of"
+      ],
+      "prompt_path": "prompts/questions/numerical_problem.md"
+    },
+    {
+      "id": "mathematical_problem",
+      "name": "Pure Mathematical Problem / Proof",
+      "signals": [
+        "solve for",
+        "evaluate",
+        "integrate",
+        "differentiate",
+        "prove",
+        "find the roots"
+      ],
+      "prompt_path": "prompts/questions/mathematical_problem.md"
+    },
+    {
+      "id": "programming_question",
+      "name": "Programming / Coding Problem",
+      "signals": [
+        "write a program",
+        "implement",
+        "code to",
+        "write a function",
+        "algorithm for"
+      ],
+      "prompt_path": "prompts/questions/programming_question.md"
+    },
+    {
+      "id": "code_explanation",
+      "name": "Code Walkthrough & Explanation Question",
+      "signals": [
+        "explain this code",
+        "trace the output",
+        "what does this code do",
+        "walk through"
+      ],
+      "prompt_path": "prompts/questions/code_explanation.md"
+    },
+    {
+      "id": "short_answer",
+      "name": "Short-Answer Examination Question (1-2 Marks)",
+      "signals": [
+        "1 mark",
+        "2 marks",
+        "short answer",
+        "very short answer",
+        "briefly"
+      ],
+      "prompt_path": "prompts/questions/short_answer.md"
+    },
+    {
+      "id": "long_answer",
+      "name": "Long-Answer Descriptive Question (6-8 Marks)",
+      "signals": [
+        "long answer",
+        "detailed answer",
+        "explain thoroughly",
+        "6 marks",
+        "8 marks"
+      ],
+      "prompt_path": "prompts/questions/long_answer.md"
+    },
+    {
+      "id": "five_mark_exam",
+      "name": "Five-Mark Examination Answer (Board / University Standard)",
+      "signals": [
+        "5 mark",
+        "five mark",
+        "5-mark",
+        "five-mark"
+      ],
+      "prompt_path": "prompts/questions/five_mark_exam.md"
+    },
+    {
+      "id": "ten_mark_exam",
+      "name": "Ten-Mark Examination Answer (University / Mains Standard)",
+      "signals": [
+        "10 mark",
+        "ten mark",
+        "10-mark",
+        "ten-mark",
+        "15 mark"
+      ],
+      "prompt_path": "prompts/questions/ten_mark_exam.md"
+    },
+    {
+      "id": "mcq_collection",
+      "name": "Multiple-Choice Questions (MCQs) & Question Bank",
+      "signals": [
+        "mcq",
+        "multiple choice",
+        "objective questions",
+        "100 mcqs",
+        "quiz"
+      ],
+      "prompt_path": "prompts/questions/mcq_collection.md"
+    },
+    {
+      "id": "assertion_reason",
+      "name": "Assertion-and-Reason Examination Questions",
+      "signals": [
+        "assertion and reason",
+        "assertion-reason",
+        "a and r"
+      ],
+      "prompt_path": "prompts/questions/assertion_reason.md"
+    },
+    {
+      "id": "case_based",
+      "name": "Case-Based / Passage-Based Questions",
+      "signals": [
+        "case study question",
+        "case-based",
+        "passage based",
+        "read the following passage"
+      ],
+      "prompt_path": "prompts/questions/case_based.md"
+    },
+    {
+      "id": "diagram_based",
+      "name": "Diagram-Based Identification & Analysis Questions",
+      "signals": [
+        "diagram based",
+        "identify parts",
+        "label the diagram",
+        "observe the figure"
+      ],
+      "prompt_path": "prompts/questions/diagram_based.md"
+    },
+    {
+      "id": "essay",
+      "name": "Structured Academic / Argumentative Essay",
+      "signals": [
+        "write an essay",
+        "essay on",
+        "argumentative essay",
+        "reflective essay"
+      ],
+      "prompt_path": "prompts/questions/essay.md"
+    },
+    {
+      "id": "research_question",
+      "name": "Research Inquiry & Analytical Investigation",
+      "signals": [
+        "research report on",
+        "investigate",
+        "literature analysis",
+        "empirical study"
+      ],
+      "prompt_path": "prompts/questions/research_question.md"
+    },
+    {
+      "id": "project_question",
+      "name": "Academic / Engineering Project Specification & Report",
+      "signals": [
+        "project report",
+        "capstone project",
+        "mini project",
+        "build a project"
+      ],
+      "prompt_path": "prompts/questions/project_question.md"
+    },
+    {
+      "id": "multi_chapter_questions",
+      "name": "Multi-Chapter Question Compilation",
+      "signals": [
+        "questions from chapters",
+        "chapter 1 to",
+        "unit 1 and unit 2",
+        "all chapters"
+      ],
+      "prompt_path": "prompts/questions/multi_chapter_questions.md"
+    },
+    {
+      "id": "multi_topic_document",
+      "name": "Multi-Topic Integrated Compendium",
+      "signals": [
+        "multiple topics",
+        "combined guide",
+        "cover both",
+        "complete handbook covering"
+      ],
+      "prompt_path": "prompts/questions/multi_topic_document.md"
+    }
+  ]
+}

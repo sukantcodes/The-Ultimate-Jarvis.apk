@@ -1,0 +1,240 @@
+{
+  "schema_version": "1.0.0",
+  "test_cases": [
+    {
+      "test_id": "TC-01",
+      "user_prompt": "Make detailed Class 11 Chemistry notes on Thermodynamics.",
+      "expected_routing": {
+        "document_family": "educational",
+        "document_type": "ncert_notes",
+        "subject": "chemistry",
+        "question_type": "explain",
+        "top_recommended_styles": [
+          "textbook_editorial",
+          "jarvis_hud_study",
+          "academic_formal"
+        ]
+      },
+      "acceptance_checks": [
+        "Balanced chemical equations and thermodynamic formulas (ΔU = q + w, ΔH = ΔU + Δn_g RT, ΔG = ΔH - TΔS) rendered via KaTeX/LaTeX without raw markup.",
+        "Includes at least 1 reaction/enthalpy coordinate SVG diagram and 1 standard-values or process-comparison table.",
+        "Includes worked numerical example with Given -> Formula -> Substitution -> Answer + SI units.",
+        "Zero text clipping, zero orphaned headings, selectable UTF-8 text."
+      ]
+    },
+    {
+      "test_id": "TC-02",
+      "user_prompt": "Create a premium physics formula handbook.",
+      "expected_routing": {
+        "document_family": "educational",
+        "document_type": "formula_sheet",
+        "subject": "physics",
+        "question_type": "state_list",
+        "top_recommended_styles": [
+          "jarvis_hud_study",
+          "dense_cheat_sheet",
+          "technical_blueprint"
+        ]
+      },
+      "acceptance_checks": [
+        "Compact scannable multi-column or HUD-card layout with SI units and dimensional formulas.",
+        "All vector arrows, Greek letters, fractions, and integrals render cleanly.",
+        "Constants table repeats header cleanly if spanning multiple pages."
+      ]
+    },
+    {
+      "test_id": "TC-03",
+      "user_prompt": "Convert these questions into a five-mark answer PDF.",
+      "expected_routing": {
+        "document_family": "educational",
+        "document_type": "qa_book",
+        "subject": "auto_detected_from_questions",
+        "question_type": "five_mark_exam",
+        "top_recommended_styles": [
+          "jarvis_hud_study",
+          "textbook_editorial",
+          "minimal_monochrome"
+        ]
+      },
+      "acceptance_checks": [
+        "Every single input question is present (0% silent omission).",
+        "Each answer follows the 5-mark blueprint (Definition -> 3-4 Organized Points -> Equation/Diagram -> Conclusion).",
+        "Theory questions are NOT forced into a numerical Given/Formula template."
+      ]
+    },
+    {
+      "test_id": "TC-04",
+      "user_prompt": "Create a research-style report about artificial intelligence.",
+      "expected_routing": {
+        "document_family": "academic_research",
+        "document_type": "research_paper",
+        "subject": "data_science_statistics",
+        "question_type": "research_question",
+        "top_recommended_styles": [
+          "academic_formal",
+          "scientific_journal",
+          "modern_editorial"
+        ]
+      },
+      "acceptance_checks": [
+        "Includes Title, Abstract, Numbered Sections, Figures/Charts, Limitations, and References.",
+        "Booktabs-style tables with captions above tables; figures with captions below.",
+        "Clickable PDF bookmarks/outline generated for all H1/H2 sections."
+      ]
+    },
+    {
+      "test_id": "TC-05",
+      "user_prompt": "Turn this code tutorial into a professional programming handbook.",
+      "expected_routing": {
+        "document_family": "technical",
+        "document_type": "developer_handbook",
+        "subject": "programming",
+        "question_type": "programming_question",
+        "top_recommended_styles": [
+          "code_developer_docs",
+          "dark_premium",
+          "technical_blueprint"
+        ]
+      },
+      "acceptance_checks": [
+        "Syntax-highlighted monospace code blocks with language badges and zero horizontal overflow/clipping.",
+        "Distinct Runtime Output panels and Tip/Warning admonitions.",
+        "All code snippets remain copy-paste selectable without corrupted indentation."
+      ]
+    },
+    {
+      "test_id": "TC-06",
+      "user_prompt": "Make an illustrated biology chapter guide.",
+      "expected_routing": {
+        "document_family": "educational",
+        "document_type": "illustrated_edu_guide",
+        "subject": "biology",
+        "question_type": "explain",
+        "top_recommended_styles": [
+          "biophilic_botanical",
+          "textbook_editorial",
+          "diagram_first"
+        ]
+      },
+      "acceptance_checks": [
+        "Includes clean labelled biological/anatomical diagrams with readable non-overlapping pointer labels.",
+        "Italicized scientific nomenclature and structured comparative tables.",
+        "Balanced visual-to-text pacing with zero stretched/distorted images."
+      ]
+    },
+    {
+      "test_id": "TC-07",
+      "user_prompt": "Create a modern magazine-style PDF.",
+      "expected_routing": {
+        "document_family": "creative_editorial",
+        "document_type": "magazine_layout",
+        "subject": "general_knowledge",
+        "question_type": "explain",
+        "top_recommended_styles": [
+          "magazine_spread",
+          "modern_editorial",
+          "luxury_editorial"
+        ]
+      },
+      "acceptance_checks": [
+        "Full-bleed cover opener, expressive serif display typography, pull quotes, and multi-column editorial grid.",
+        "Distinct from corporate/textbook layouts—unmistakable magazine identity."
+      ]
+    },
+    {
+      "test_id": "TC-08",
+      "user_prompt": "Convert this uploaded document into a clean academic PDF.",
+      "expected_routing": {
+        "document_family": "academic_research",
+        "document_type": "project_report",
+        "subject": "auto_detected_from_upload",
+        "question_type": "multi_topic_document",
+        "top_recommended_styles": [
+          "academic_formal",
+          "minimal_monochrome",
+          "swiss_international"
+        ]
+      },
+      "acceptance_checks": [
+        "OCR/Parser extracts 100% of source headings, paragraphs, equations, and tables.",
+        "Factual fidelity check confirms zero fabricated claims and zero silent omission of source sections."
+      ]
+    },
+    {
+      "test_id": "TC-09",
+      "user_prompt": "Make a question bank containing 100 MCQs.",
+      "expected_routing": {
+        "document_family": "educational",
+        "document_type": "mcq_collection",
+        "subject": "auto_detected",
+        "question_type": "mcq_collection",
+        "top_recommended_styles": [
+          "exam_paper_official",
+          "jarvis_hud_study",
+          "minimal_monochrome"
+        ]
+      },
+      "acceptance_checks": [
+        "Exact count verified: all 100 MCQs numbered 1..100 with options A-D.",
+        "Zero split questions (no question stem stranded on one page while options jump to the next).",
+        "Compact trailing Answer Key table with all 100 answers on the final page(s)."
+      ]
+    },
+    {
+      "test_id": "TC-10",
+      "user_prompt": "Create a professional business proposal.",
+      "expected_routing": {
+        "document_family": "professional_business",
+        "document_type": "business_proposal",
+        "subject": "business",
+        "question_type": "project_question",
+        "top_recommended_styles": [
+          "corporate_professional",
+          "light_premium",
+          "modern_editorial"
+        ]
+      },
+      "acceptance_checks": [
+        "Executive summary, scope, timeline/roadmap, pricing/investment table with right-aligned currency, and clean sign-off block.",
+        "Missing client/pricing facts marked cleanly with bracketed placeholders rather than fabricated numbers."
+      ]
+    },
+    {
+      "test_id": "TC-11-EDGE-MULTILINGUAL",
+      "user_prompt": "Create Class 10 Hindi and Kannada grammar revision notes (print-ready A4).",
+      "expected_routing": {
+        "document_family": "educational",
+        "document_type": "revision_notes",
+        "subject": "languages_linguistics",
+        "question_type": "explain",
+        "top_recommended_styles": [
+          "textbook_editorial",
+          "minimalist_clean"
+        ]
+      },
+      "acceptance_checks": [
+        "Devanagari and Kannada ligatures render cleanly via Noto Sans Devanagari / Noto Sans Kannada with zero tofu boxes.",
+        "Print-friendly light background enforced."
+      ]
+    },
+    {
+      "test_id": "TC-12-EDGE-SENSITIVE",
+      "user_prompt": "Create a patient educational guide on Type 2 Diabetes management.",
+      "expected_routing": {
+        "document_family": "specialized",
+        "document_type": "healthcare_edu_guide",
+        "subject": "medicine_healthcare",
+        "question_type": "explain",
+        "top_recommended_styles": [
+          "medical_clinical_clean",
+          "accessible_dyslexia_friendly"
+        ]
+      },
+      "acceptance_checks": [
+        "Mandatory non-diagnostic medical disclaimer clearly displayed on Page 1 and footer.",
+        "Does not claim official hospital/government endorsement.",
+        "Includes clear Red-Flag warning callout box."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "style_id": "vintage_publication",
+  "style_name": "Vintage Heritage Publication",
+  "chartjs": {
+    "color": "#2C241B",
+    "borderColor": "#C5B49A",
+    "backgroundColor": [
+      "#8B3A2B",
+      "#0D9488",
+      "#64748B",
+      "#D97706",
+      "#6366F1"
+    ]
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#F7F1E3",
+    "axes.facecolor": "#F7F1E3",
+    "axes.edgecolor": "#C5B49A",
+    "axes.labelcolor": "#2C241B",
+    "xtick.color": "#2C241B",
+    "ytick.color": "#2C241B"
+  }
+}

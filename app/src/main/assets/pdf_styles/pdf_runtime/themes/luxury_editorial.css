@@ -1,0 +1,32 @@
+/* ==========================================================================
+   JARVIS Architectural Style Theme: Luxury Editorial (`luxury_editorial`)
+   Cluster: Editorial & Publishing | Print-Friendly: True
+   ========================================================================== */
+
+:root {
+  --bg: #FAF8F5;
+  --surface: #F2EDE4;
+  --text-primary: #1A1816;
+  --text-secondary: #6B655E;
+  --accent: #9A7B4F;
+  --accent-soft: #F2EDE4;
+  --border: #DDD4C6;
+  --code-bg: #0F172A;
+  --code-text: #E2E8F0;
+  --body-size: 10.3pt;
+  --page-margin: 25mm;
+  --font-body: var(--font-serif);
+}
+
+@page {
+  size: A4 portrait;
+  margin: 25mm;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text-primary);
+}
+
+h1, h2, h3 { font-family: var(--font-serif); font-weight: 500; }
+h2 { border-bottom: 0.5pt solid #9A7B4F; letter-spacing: 0.08em; text-transform: uppercase; font-size: 12pt; }

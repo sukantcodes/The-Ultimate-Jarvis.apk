@@ -1,0 +1,2454 @@
+{
+  "schema_version": "1.0.0",
+  "total_styles": 60,
+  "styles": [
+    {
+      "style_id": "minimalist_clean",
+      "name": "Minimalist Clean",
+      "cluster": "Modern & Clean",
+      "visual_identity": "Radical clarity built on generous negative space (35-45% open page), hairline rules, crisp sans-serif hierarchy, and a single muted accent.",
+      "best_use_cases": [
+        "Executive summaries",
+        "Resumes",
+        "Modern study notes",
+        "Minimalist guides",
+        "Proposals"
+      ],
+      "typography": {
+        "heading_font": "Inter / Plus Jakarta Sans (SemiBold 600)",
+        "body_font": "Inter / Source Sans 3 (Regular 400, 10.5pt, 1.55 line-height)",
+        "mono_font": "JetBrains Mono (9.5pt)",
+        "scale_ratio": "1.25 Major Third"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#F8FAFC",
+        "primary_text": "#0F172A",
+        "secondary_text": "#475569",
+        "accent": "#2563EB",
+        "border": "#E2E8F0"
+      },
+      "page_composition": "Single-column 68-character optimal measure with wide 22mm-25mm margins and strict 8pt vertical baseline grid.",
+      "header_footer": "Hairline 0.5pt top/bottom rules; muted 8.5pt uppercase tracking-wide running title left, page X of Y right.",
+      "image_treatment": "Clean rectangular crops with 4px subtle radius, generous 16pt vertical breathing room, understated italic captions below.",
+      "diagram_treatment": "Ultra-clean monochrome vector linework with single accent highlights and generous label padding.",
+      "table_treatment": "Borderless horizontal-rule tables (booktabs style); subtle tinted header row, generous 8pt cell padding, right-aligned numerals.",
+      "suitable_categories": [
+        "educational",
+        "professional_business",
+        "personal_organizational",
+        "technical"
+      ],
+      "limitations": "Can feel sparse for highly decorative, youth-oriented, or dense multi-column reference material.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "modern_editorial",
+      "name": "Modern Editorial",
+      "cluster": "Editorial & Publishing",
+      "visual_identity": "Contemporary magazine-grade journalism pairing expressive serif display headlines with crisp humanist sans-serif body text, pull quotes, and asymmetric 12-column grids.",
+      "best_use_cases": [
+        "Feature articles",
+        "Annual reports",
+        "Thought-leadership whitepapers",
+        "Travel guides",
+        "E-books"
+      ],
+      "typography": {
+        "heading_font": "Playfair Display / Newsreader (Bold 700, tight -0.02em tracking)",
+        "body_font": "Source Sans 3 / Inter (Regular 400, 10.5pt, 1.55 line-height)",
+        "mono_font": "IBM Plex Mono (9pt)",
+        "scale_ratio": "1.333 Perfect Fourth"
+      },
+      "color_system": {
+        "background": "#FCFBF9",
+        "surface": "#F3F0EA",
+        "primary_text": "#18181B",
+        "secondary_text": "#52525B",
+        "accent": "#B91C1C",
+        "border": "#D6D3CD"
+      },
+      "page_composition": "Asymmetric 2-column or 1/3-margin-sidebar + 2/3-body editorial grid with drop caps and oversized pull quotes.",
+      "header_footer": "Kicker category tag + issue/section name in small caps top; folio page number centered or outer-corner bottom.",
+      "image_treatment": "Full-bleed hero headers, edge-anchored editorial photography with crisp caption strips and photo credits.",
+      "diagram_treatment": "Editorial ink-and-paper charts with direct data labeling, muted warm neutrals, and single crimson callout series.",
+      "table_treatment": "Clean editorial rules with bold serif headers, light warm-stone alternating rows, and footnote sourcing.",
+      "suitable_categories": [
+        "creative_editorial",
+        "professional_business",
+        "educational"
+      ],
+      "limitations": "Not ideal for dense code documentation or strict academic submission formats.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "luxury_editorial",
+      "name": "Luxury Editorial",
+      "cluster": "Editorial & Publishing",
+      "visual_identity": "High-fashion atelier restraint: extreme whitespace (45-55%), high-contrast Didone serifs, champagne-gold hairlines, ivory stock tone, and museum-grade pacing.",
+      "best_use_cases": [
+        "Lookbooks",
+        "Luxury brand profiles",
+        "Coffee-table books",
+        "High-end portfolios",
+        "Formal invitations"
+      ],
+      "typography": {
+        "heading_font": "Cormorant Garamond / Bodoni Moda (Regular/SemiBold, wide uppercase tracking for kickers)",
+        "body_font": "Lora / Cormorant (Regular 400, 10.5pt, 1.65 line-height)",
+        "mono_font": "Space Mono (8.5pt)",
+        "scale_ratio": "1.414 Augmented Fourth"
+      },
+      "color_system": {
+        "background": "#FAF8F5",
+        "surface": "#F2EDE4",
+        "primary_text": "#1A1816",
+        "secondary_text": "#6B655E",
+        "accent": "#9A7B4F",
+        "border": "#DDD4C6"
+      },
+      "page_composition": "Gallery-style wide margins (28mm-32mm), centered or golden-ratio asymmetrical spreads, one focal element per page.",
+      "header_footer": "Whisper-quiet 7.5pt spaced small-caps header; minimal Roman or thin serif folio at bottom center.",
+      "image_treatment": "Museum-framed full-bleed or generously matted photography with fine 0.5pt champagne borders and poetic captions.",
+      "diagram_treatment": "Minimalist fine-line vector diagrams in charcoal and warm gold; never cluttered.",
+      "table_treatment": "Ultra-minimal open tables with gold hairline headers and generous vertical row height (12pt+ padding).",
+      "suitable_categories": [
+        "creative_editorial",
+        "professional_business",
+        "personal_organizational"
+      ],
+      "limitations": "Low information density; unsuitable for dense revision sheets, question banks, or technical manuals.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "swiss_international",
+      "name": "Swiss International Typographic Style",
+      "cluster": "Grid & Constructivist",
+      "visual_identity": "Objective modernist precision rooted in strict mathematical modular grids, flush-left ragged-right neo-grotesque typography, stark contrast, and bold signal-red structural anchors.",
+      "best_use_cases": [
+        "Design systems",
+        "Architecture specs",
+        "Corporate strategy",
+        "Technical manuals",
+        "Modernist reports"
+      ],
+      "typography": {
+        "heading_font": "Helvetica Neue / Inter / Archivo (Bold 700-800, tight leading 1.05)",
+        "body_font": "Inter / IBM Plex Sans (Regular 400, 10pt, 1.45 line-height, strictly left-aligned)",
+        "mono_font": "IBM Plex Mono (9pt)",
+        "scale_ratio": "1.333 Perfect Fourth"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#F4F4F5",
+        "primary_text": "#09090B",
+        "secondary_text": "#3F3F46",
+        "accent": "#E11D48",
+        "border": "#18181B"
+      },
+      "page_composition": "Visible or strictly implied 4-column / 6-column mathematical grid with heavy 1.5pt-2pt horizontal divider bars and numbered section indices (01, 02, 03).",
+      "header_footer": "Grid-aligned top metadata bar separated by a 1.5pt solid black rule; crisp tabular-numeral page indices bottom.",
+      "image_treatment": "Sharp 0px corners snapped strictly to column boundaries; objective documentary photography.",
+      "diagram_treatment": "Strict orthogonal vector grids, stark black strokes, red focal nodes, tabular labels.",
+      "table_treatment": "Heavy 2pt top rule, crisp 0.5pt row dividers, zero rounded corners, strict left-text / right-number alignment.",
+      "suitable_categories": [
+        "technical",
+        "professional_business",
+        "academic_research",
+        "creative_editorial"
+      ],
+      "limitations": "Strict, clinical aesthetic may feel too austere for children's guides or warm personal journals.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "corporate_professional",
+      "name": "Corporate Professional",
+      "cluster": "Business & Executive",
+      "visual_identity": "Boardroom-ready authority combining deep navy anchors, slate neutrals, structured executive callouts, KPI highlight strips, and scannable hierarchy.",
+      "best_use_cases": [
+        "Business proposals",
+        "Annual reports",
+        "Client deliverables",
+        "SOP manuals",
+        "Policy documents"
+      ],
+      "typography": {
+        "heading_font": "Plus Jakarta Sans / IBM Plex Sans (Bold 700)",
+        "body_font": "IBM Plex Sans / Inter (Regular 400, 10.5pt, 1.5 line-height)",
+        "mono_font": "IBM Plex Mono (9pt)",
+        "scale_ratio": "1.25 Major Third"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#F1F5F9",
+        "primary_text": "#0F172A",
+        "secondary_text": "#475569",
+        "accent": "#1E3A8A",
+        "secondary_accent": "#0D9488",
+        "border": "#CBD5E1"
+      },
+      "page_composition": "Clean single-column primary flow with structured 2- or 3-column KPI/summary bands and left-bordered executive takeaway boxes.",
+      "header_footer": "Top navy accent bar (3pt) with document title + confidentiality/version tag; bottom rule with company/author left and page number right.",
+      "image_treatment": "Crisp 4px-radius framing, subtle drop-free hairline borders, numbered Figure captions with source citations.",
+      "diagram_treatment": "Clean corporate vector charts (bar, line, waterfall, process chevrons) using navy, teal, and slate palettes.",
+      "table_treatment": "Solid navy header with white bold text, zebra-striped light slate rows, bold summary/total row at bottom.",
+      "suitable_categories": [
+        "professional_business",
+        "specialized",
+        "technical"
+      ],
+      "limitations": "Conventional tone lacks expressive flair for creative lookbooks or indie zines.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "academic_formal",
+      "name": "Academic Formal (LaTeX / Scholarly)",
+      "cluster": "Academic & Scientific",
+      "visual_identity": "Classic scholarly authority modeled on LaTeX/Booktabs typesetting: balanced serif prose, numbered theorem/lemma blocks, rigorous equations, footnotes, and formal citations.",
+      "best_use_cases": [
+        "Theses",
+        "Dissertations",
+        "Research proposals",
+        "Literature reviews",
+        "University lecture notes"
+      ],
+      "typography": {
+        "heading_font": "Computer Modern / Source Serif 4 / Libertinus Serif (Bold 700)",
+        "body_font": "Source Serif 4 / Crimson Pro (Regular 400, 10.5pt-11pt, 1.45 line-height, justified with hyphenation)",
+        "mono_font": "Latin Modern Mono / JetBrains Mono (9pt)",
+        "scale_ratio": "1.2 Minor Third"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#F8F9FA",
+        "primary_text": "#111111",
+        "secondary_text": "#4B5563",
+        "accent": "#1E3A5F",
+        "border": "#9CA3AF"
+      },
+      "page_composition": "Traditional single-column academic measure (25mm margins), numbered decimal sections (1, 1.1, 1.1.1), dedicated Abstract, Equations, and References.",
+      "header_footer": "Italicized chapter/section running head with thin rule; centered serif page number at bottom.",
+      "image_treatment": "Centered figures with formal numbered captions ('Figure 1: ...') and explicit in-text cross-references.",
+      "diagram_treatment": "Publication-grade vector plots (TikZ / Matplotlib style) with labeled axes, units, legends, and error bars.",
+      "table_treatment": "Strict booktabs format (top rule 1.2pt, mid rule 0.6pt, bottom rule 1.2pt, zero vertical lines), caption positioned ABOVE table.",
+      "suitable_categories": [
+        "academic_research",
+        "educational",
+        "specialized"
+      ],
+      "limitations": "Formal visual restraint is unsuitable for marketing collateral or visual storytelling.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "scientific_journal",
+      "name": "Scientific Journal (Two-Column IEEE / Nature)",
+      "cluster": "Academic & Scientific",
+      "visual_identity": "High-density peer-reviewed publication layout featuring balanced two-column body flow, full-width title/abstract header, dense data figures, and numbered citation brackets.",
+      "best_use_cases": [
+        "Research papers",
+        "Conference papers",
+        "Experimental reports",
+        "Technical academic papers",
+        "Scientific briefs"
+      ],
+      "typography": {
+        "heading_font": "Source Sans 3 / Helvetica Neue (Bold 700, compact uppercase/small-caps section titles)",
+        "body_font": "STIX Two Text / Source Serif 4 (Regular 400, 9.5pt-10pt, 1.35 line-height, justified)",
+        "mono_font": "DejaVu Sans Mono (8.5pt)",
+        "scale_ratio": "1.18"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#F3F4F6",
+        "primary_text": "#000000",
+        "secondary_text": "#374151",
+        "accent": "#0F4C81",
+        "border": "#D1D5DB"
+      },
+      "page_composition": "Full-width banner for Title, Authors, Affiliations, and Abstract; 2-column balanced flow (6mm gutter) for body; full-width span for wide tables/figures.",
+      "header_footer": "Journal/conference title and DOI/date header; running author surname + page number footer.",
+      "image_treatment": "High-DPI (300+) multi-panel figures (a, b, c) spanning 1 or 2 columns with dense explanatory captions.",
+      "diagram_treatment": "Colorblind-safe scientific palettes (Viridis/Okabe-Ito), crisp vector curves, gridlines, and mathematical axis labels.",
+      "table_treatment": "Compact booktabs tables spanning 1 or 2 columns, 8.5pt-9pt tabular figures, superscript significance markers.",
+      "suitable_categories": [
+        "academic_research",
+        "specialized",
+        "technical"
+      ],
+      "limitations": "Two-column flow requires careful orphan/widow control and is harder to scan on narrow mobile screens without zooming.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "textbook_editorial",
+      "name": "Textbook Design (NCERT / Modern Pedagogical)",
+      "cluster": "Educational & Pedagogical",
+      "visual_identity": "Structured instructional design built for deep learning: chapter opener banners, learning-objectives box, color-coded definition/example/activity callouts, and margin glossary notes.",
+      "best_use_cases": [
+        "NCERT-style notes",
+        "School textbooks",
+        "College study notes",
+        "Illustrated educational guides",
+        "Lab manuals"
+      ],
+      "typography": {
+        "heading_font": "Nunito Sans / Plus Jakarta Sans (ExtraBold 800 for chapter titles, Bold 700 for sections)",
+        "body_font": "Source Sans 3 / Noto Sans (Regular 400, 10.5pt, 1.5 line-height)",
+        "mono_font": "Fira Code (9.5pt)",
+        "scale_ratio": "1.25 Major Third"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#F0F9FF",
+        "primary_text": "#1E293B",
+        "secondary_text": "#475569",
+        "accent": "#0284C7",
+        "callout_formula": "#FEF3C7",
+        "callout_example": "#ECFDF5",
+        "callout_tip": "#F3E8FF",
+        "border": "#BAE6FD"
+      },
+      "page_composition": "Main instructional column (72%) + optional side-margin callout track (24%) for 'Did You Know?', key terms, and quick formulas; clear 'Check Your Progress' end blocks.",
+      "header_footer": "Subject badge + Chapter number/name top; colored page-number pill in outer bottom corner.",
+      "image_treatment": "Clean pedagogical illustrations with numbered callout arrows and 'Fig X.Y' captions.",
+      "diagram_treatment": "High-clarity labeled educational diagrams (cycles, circuits, apparatus, geometry) with bold pointer lines.",
+      "table_treatment": "Rounded-header pedagogical comparison tables with tinted first column and clear row dividers.",
+      "suitable_categories": [
+        "educational",
+        "specialized"
+      ],
+      "limitations": "Too structured and colorful for formal corporate finance or austere legal documents.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "jarvis_hud_study",
+      "name": "JARVIS Futuristic HUD Study System",
+      "cluster": "Educational & Tech-Forward",
+      "visual_identity": "Precision telemetry-inspired study & exam-revision aesthetic: crisp light-surface HUD framing, cyan/indigo tactical accents, rapid-scan 1-mark grids, color-coded 2-5 mark answer cards, and subtle 'Created By Jarvis' page watermark.",
+      "best_use_cases": [
+        "Last-minute exam revision",
+        "1st PUC / Board exam prep",
+        "Formula handbooks",
+        "5-mark answer banks",
+        "CS & Physics study guides"
+      ],
+      "typography": {
+        "heading_font": "Space Grotesk / Outfit (Bold 700, crisp geometric numerals)",
+        "body_font": "Inter (Regular 400, 10pt, 1.45 line-height)",
+        "mono_font": "JetBrains Mono (9pt for formulas, tags, and code)",
+        "scale_ratio": "1.22"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#F8FAFC",
+        "primary_text": "#0F172A",
+        "secondary_text": "#334155",
+        "accent": "#0284C7",
+        "secondary_accent": "#6366F1",
+        "badge_1mark": "#E0F2FE",
+        "badge_3mark": "#FEF3C7",
+        "badge_5mark": "#EDE9FE",
+        "border": "#CBD5E1"
+      },
+      "page_composition": "High-efficiency compact grid (12mm-15mm margins) optimized for minimal page count without sacrificing readability; corner-bracketed HUD header modules and mark-weight badges.",
+      "header_footer": "Tactical HUD top bar with Subject, Chapter, Exam Weightage, and Blueprint tag; bottom bar with subtle 'Created By Jarvis' watermark and page telemetry (P.01 / 06).",
+      "image_treatment": "Framed crisp technical/scientific diagrams inside light HUD cards with labeled figure tags.",
+      "diagram_treatment": "Clean high-contrast vector schematics with cyan/indigo highlights and crisp annotations.",
+      "table_treatment": "Rapid-scan dense tables for 1-mark Q&A and formulas with sticky/repeating navy-slate headers and compact 5pt-6pt padding.",
+      "suitable_categories": [
+        "educational",
+        "technical"
+      ],
+      "limitations": "Tech-forward HUD aesthetic is tailored for study/tech; not suitable for traditional legal or vintage literary prints.",
+      "print_friendly": true,
+      "supports_dark_mode": true
+    },
+    {
+      "style_id": "magazine_spread",
+      "name": "Magazine Design & Spread Layout",
+      "cluster": "Editorial & Publishing",
+      "visual_identity": "Dynamic multi-column publication energy with oversized display headlines, deck standfirsts, vibrant section tabs, boxed sidebars, and image-text interplay.",
+      "best_use_cases": [
+        "Magazines",
+        "Travel guides",
+        "Product showcases",
+        "Lifestyle ebooks",
+        "Company culture books"
+      ],
+      "typography": {
+        "heading_font": "Fraunces / DM Serif Display (Black 900 / Bold 700)",
+        "body_font": "DM Sans / Source Sans 3 (Regular 400, 9.5pt-10pt, 1.45 line-height)",
+        "mono_font": "Space Mono (8.5pt)",
+        "scale_ratio": "1.414"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#FFF7ED",
+        "primary_text": "#1C1917",
+        "secondary_text": "#57534E",
+        "accent": "#EA580C",
+        "border": "#E7E5E4"
+      },
+      "page_composition": "3-column magazine grid with spanned lead intro, floating fact-sidebars, pull quotes crossing column gutters, and full-bleed cover opener.",
+      "header_footer": "Bold section tab in outer top margin; magazine masthead + page number at bottom outer corner.",
+      "image_treatment": "Full-bleed spreads, overlapping caption boxes, photo strips, and cut-out hero imagery.",
+      "diagram_treatment": "Illustrated editorial infographics with bold callout numbers and warm accent fills.",
+      "table_treatment": "Styled comparison sidebars with accent top bars and bold row labels.",
+      "suitable_categories": [
+        "creative_editorial",
+        "professional_business"
+      ],
+      "limitations": "Complex 3-column flow is unsuitable for long mathematical proofs or wide code blocks.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "newspaper_broadsheet",
+      "name": "Newspaper Broadsheet & Chronicle",
+      "cluster": "Editorial & Publishing",
+      "visual_identity": "Classic journalistic urgency: masthead nameplate, dateline rule, 3-to-4 narrow justified columns separated by vertical hairlines, stark black ink on warm newsprint tint.",
+      "best_use_cases": [
+        "Newsletters",
+        "Historical chronicles",
+        "Campus/community papers",
+        "Event dailies",
+        "Digest summaries"
+      ],
+      "typography": {
+        "heading_font": "Playfair Display / Libre Baskerville (Bold 700, condensed headlines)",
+        "body_font": "PT Serif / Georgia (Regular 400, 9pt-9.5pt, 1.35 line-height, justified)",
+        "mono_font": "Courier Prime (8.5pt)",
+        "scale_ratio": "1.333"
+      },
+      "color_system": {
+        "background": "#F9F6F0",
+        "surface": "#EFECE4",
+        "primary_text": "#111111",
+        "secondary_text": "#44403C",
+        "accent": "#7F1D1D",
+        "border": "#292524"
+      },
+      "page_composition": "Double-rule masthead + dateline bar; 3- or 4-column modular news grid with 0.5pt vertical column rules and boxed 'In Brief' briefs.",
+      "header_footer": "Edition name, date, and section title between double horizontal rules; folio bottom outer corner.",
+      "image_treatment": "High-contrast grayscale or muted duotone documentary photos with crisp 0.5pt black frames and bold lead-in captions.",
+      "diagram_treatment": "Crisp monochrome or single-accent journalistic charts (Economist/NYT print style).",
+      "table_treatment": "Ultra-compact tabular data grids with double top rules and minimal horizontal dividers.",
+      "suitable_categories": [
+        "creative_editorial",
+        "educational",
+        "specialized"
+      ],
+      "limitations": "Narrow columns break wide formulas, long URLs, and multi-line code blocks.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "minimal_monochrome",
+      "name": "Minimal Monochrome (Grayscale Precision)",
+      "cluster": "Modern & Clean",
+      "visual_identity": "Zero-hue typographic mastery relying exclusively on tonal value (pure black through 5 calibrated grays), weight contrast, and crisp geometric rules.",
+      "best_use_cases": [
+        "Exam papers",
+        "Legal/policy briefs",
+        "Laser-print study packs",
+        "Monochrome portfolios",
+        "Academic handouts"
+      ],
+      "typography": {
+        "heading_font": "IBM Plex Sans (Bold 700)",
+        "body_font": "IBM Plex Sans (Regular 400, 10pt, 1.5 line-height)",
+        "mono_font": "IBM Plex Mono (9pt)",
+        "scale_ratio": "1.25"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#F4F4F5",
+        "primary_text": "#000000",
+        "secondary_text": "#52525B",
+        "accent": "#18181B",
+        "border": "#A1A1AA"
+      },
+      "page_composition": "Strict single-column or 2-column grid relying on black solid bars, 10% gray callout boxes, and typographic weight hierarchy.",
+      "header_footer": "Clean 1pt black top rule; crisp grayscale running header and right-aligned page counter.",
+      "image_treatment": "Grayscale-optimized high-contrast imagery with 0.75pt sharp borders.",
+      "diagram_treatment": "Black-and-white vector graphics using line patterns (solid, dashed, dotted) and hatching instead of color to distinguish series.",
+      "table_treatment": "Black header with white text or thick 1.5pt rules with light gray zebra striping; 100% laser-printer safe.",
+      "suitable_categories": [
+        "educational",
+        "academic_research",
+        "specialized",
+        "personal_organizational"
+      ],
+      "limitations": "Cannot rely on color-coding to separate multi-category datasets.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "high_contrast_bw",
+      "name": "Stark Black & White (High-Contrast Ink)",
+      "cluster": "Grid & Constructivist",
+      "visual_identity": "Uncompromising pure #000000 on #FFFFFF with zero gray halftones—relying on inverted black title blocks, bold line weights, and crisp print fidelity for photocopiers and e-ink.",
+      "best_use_cases": [
+        "Previous-year question papers",
+        "Photocopy-ready worksheets",
+        "E-ink study books",
+        "Official forms",
+        "Zines"
+      ],
+      "typography": {
+        "heading_font": "Source Serif 4 / Space Grotesk (Bold 700-800)",
+        "body_font": "Source Serif 4 / Inter (Regular 400, 10.5pt, 1.45 line-height)",
+        "mono_font": "JetBrains Mono (9pt)",
+        "scale_ratio": "1.25"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#FFFFFF",
+        "primary_text": "#000000",
+        "secondary_text": "#000000",
+        "accent": "#000000",
+        "border": "#000000"
+      },
+      "page_composition": "High-contrast framed boxes (1pt-1.5pt solid black borders), inverted black-fill/white-text section headers, zero background tints.",
+      "header_footer": "Solid 1pt rule top and bottom; crisp black metadata and page numbers.",
+      "image_treatment": "Pure line art, high-contrast vector illustrations, or thresholded engravings.",
+      "diagram_treatment": "Pure black vector strokes with distinct dash patterns, arrowheads, and clear white-backed labels.",
+      "table_treatment": "Full crisp 0.75pt black gridlines with inverted black header row or bold double-underline header.",
+      "suitable_categories": [
+        "educational",
+        "specialized",
+        "creative_editorial"
+      ],
+      "limitations": "Harsh for long screen reading if over-boxed; photography requires careful contrast conversion.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "dark_premium",
+      "name": "Dark Premium (Obsidian Digital)",
+      "cluster": "Digital & Screen-First",
+      "visual_identity": "Sleek obsidian-slate digital canvas engineered for tablets and screens: layered dark surfaces, crisp ice-white typography, subtle hairline borders, and electric luminous accents.",
+      "best_use_cases": [
+        "Tech pitch decks",
+        "Developer handbooks",
+        "AI/software product showcases",
+        "Night-mode digital study guides",
+        "Design portfolios"
+      ],
+      "typography": {
+        "heading_font": "Space Grotesk / Plus Jakarta Sans (Bold 700)",
+        "body_font": "Inter (Regular 400, 10.5pt, 1.55 line-height, #E2E8F0 text for zero halation)",
+        "mono_font": "JetBrains Mono (9.5pt with vibrant syntax highlighting)",
+        "scale_ratio": "1.333"
+      },
+      "color_system": {
+        "background": "#0B0F19",
+        "surface": "#131A2A",
+        "primary_text": "#F1F5F9",
+        "secondary_text": "#94A3B8",
+        "accent": "#38BDF8",
+        "secondary_accent": "#818CF8",
+        "border": "#1E293B"
+      },
+      "page_composition": "Modular dark cards on deep obsidian canvas with subtle 1px luminous border highlights and generous padding.",
+      "header_footer": "Minimal glowing-dot section indicator top-left; muted slate folio bottom-right.",
+      "image_treatment": "Dark-framed product screenshots and glowing diagrams seamlessly integrated onto #131A2A cards.",
+      "diagram_treatment": "Luminous cyan, indigo, and emerald vector strokes on dark card surfaces.",
+      "table_treatment": "Deep navy-slate header (#1E293B), subtle hairline dividers (#263348), high-contrast tabular numerals.",
+      "suitable_categories": [
+        "technical",
+        "professional_business",
+        "creative_editorial",
+        "educational"
+      ],
+      "limitations": "NOT ink-friendly for physical printing; warn user or offer auto-print-light fallback if print intent is detected.",
+      "print_friendly": false,
+      "supports_dark_mode": true
+    },
+    {
+      "style_id": "light_premium",
+      "name": "Light Premium (Apple / Porcelain Keynote)",
+      "cluster": "Modern & Clean",
+      "visual_identity": "Refined hardware-grade clarity: pure porcelain surfaces, soft diffused elevation cards, ultra-crisp grotesque typography, subtle cool-silver dividers, and disciplined sapphire accents.",
+      "best_use_cases": [
+        "Product launches",
+        "Executive briefs",
+        "SaaS proposals",
+        "Premium portfolios",
+        "Annual reports"
+      ],
+      "typography": {
+        "heading_font": "Inter / Plus Jakarta Sans (SemiBold 600-700, tight -0.025em display tracking)",
+        "body_font": "Inter (Regular 400, 10.5pt, 1.55 line-height)",
+        "mono_font": "SF Mono / JetBrains Mono (9pt)",
+        "scale_ratio": "1.333"
+      },
+      "color_system": {
+        "background": "#FBFBFD",
+        "surface": "#F5F5F7",
+        "primary_text": "#1D1D1F",
+        "secondary_text": "#6E6E73",
+        "accent": "#0066CC",
+        "border": "#D2D2D7"
+      },
+      "page_composition": "Generous breathing room, rounded 12px soft-gray feature tiles, clear visual rhythm alternating hero statements and clean spec grids.",
+      "header_footer": "Whisper-light 8.5pt gray header; clean right-aligned numeric folio.",
+      "image_treatment": "Crisp studio product imagery on soft #F5F5F7 pedestals with generous padding and minimal captions.",
+      "diagram_treatment": "Sleek minimalist vector graphics with soft pill badges and clear directional flow.",
+      "table_treatment": "Clean porcelain tables with hairline horizontal rules, bold dark-graphite headers, and generous cell spacing.",
+      "suitable_categories": [
+        "professional_business",
+        "creative_editorial",
+        "technical",
+        "personal_organizational"
+      ],
+      "limitations": "High whitespace means longer page counts for very dense academic content.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "glassmorphism_digital",
+      "name": "Glassmorphism (Translucent Layered UI)",
+      "cluster": "Digital & Screen-First",
+      "visual_identity": "Screen-first frosted translucent cards layered over soft ambient mesh backdrops, crisp specular 1px borders, and high-contrast foreground typography.",
+      "best_use_cases": [
+        "Digital pitch decks",
+        "Modern tech portfolios",
+        "Interactive-style digital brochures",
+        "App/AI documentation"
+      ],
+      "typography": {
+        "heading_font": "Plus Jakarta Sans (Bold 700)",
+        "body_font": "Inter (Regular 400, 10.5pt, 1.5 line-height)",
+        "mono_font": "JetBrains Mono (9pt)",
+        "scale_ratio": "1.25"
+      },
+      "color_system": {
+        "background": "#EEF2FF",
+        "surface": "rgba(255, 255, 255, 0.78)",
+        "primary_text": "#0F172A",
+        "secondary_text": "#334155",
+        "accent": "#4F46E5",
+        "secondary_accent": "#06B6D4",
+        "border": "rgba(255, 255, 255, 0.85)"
+      },
+      "page_composition": "Soft pastel ambient gradient canvas with frosted white translucent cards (14px radius, crisp light rim border) keeping text contrast >= 7:1.",
+      "header_footer": "Floating frosted pill header bar; subtle bottom page indicator.",
+      "image_treatment": "Rounded 10px framed visuals nested inside glass containers with soft elevation.",
+      "diagram_treatment": "Clean indigo/cyan vector diagrams on solid-backed frosted panels to guarantee sharp legibility.",
+      "table_treatment": "Frosted translucent card wrapper containing crisp solid-text rows with faint indigo horizontal dividers.",
+      "suitable_categories": [
+        "creative_editorial",
+        "professional_business",
+        "technical"
+      ],
+      "limitations": "Screen-optimized; heavy transparency can print inconsistently on older PDF printers (provide flattened raster/solid fallback for print).",
+      "print_friendly": false,
+      "supports_dark_mode": true
+    },
+    {
+      "style_id": "neumorphism_soft",
+      "name": "Neumorphism (Soft Tactile Relief)",
+      "cluster": "Digital & Screen-First",
+      "visual_identity": "Monochromatic soft-clay tactile surfaces where cards, KPI tiles, and callout wells appear gently extruded or inset from a unified cool-alabaster canvas.",
+      "best_use_cases": [
+        "UX/UI portfolios",
+        "Wellness & habit planners",
+        "Modern digital dashboards",
+        "Product spec cards"
+      ],
+      "typography": {
+        "heading_font": "Outfit / Plus Jakarta Sans (SemiBold 600)",
+        "body_font": "Inter (Regular 400, 10pt, 1.55 line-height)",
+        "mono_font": "JetBrains Mono (9pt)",
+        "scale_ratio": "1.25"
+      },
+      "color_system": {
+        "background": "#ECF0F3",
+        "surface": "#ECF0F3",
+        "primary_text": "#1E293B",
+        "secondary_text": "#475569",
+        "accent": "#2563EB",
+        "border": "#D1D9E6"
+      },
+      "page_composition": "Unified #ECF0F3 ground with dual-shadow extruded cards (light top-left, soft slate bottom-right) and inset wells for key metrics or checkboxes.",
+      "header_footer": "Soft embossed pill header badge; minimal centered page counter.",
+      "image_treatment": "Inset-framed visuals with 12px rounded corners nestled cleanly into tactile borders.",
+      "diagram_treatment": "Soft-contrast crisp vector diagrams with clear high-contrast labels.",
+      "table_treatment": "Extruded container card with crisp hairline row separators and bold slate headers.",
+      "suitable_categories": [
+        "personal_organizational",
+        "creative_editorial",
+        "professional_business"
+      ],
+      "limitations": "Subtle relief shadows lose fidelity on black-and-white printers; maintain strict text contrast.",
+      "print_friendly": false,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "bento_grid",
+      "name": "Bento-Grid Modular Layout",
+      "cluster": "Data & Modular",
+      "visual_identity": "Japanese-lunchbox-inspired modular compartment grid: tightly aligned rounded tiles of varying spans (1x1, 2x1, 1x2) organizing summaries, KPIs, diagrams, and notes into instantly scannable blocks.",
+      "best_use_cases": [
+        "One-pagers",
+        "Formula sheets",
+        "Product feature summaries",
+        "Executive dashboards",
+        "Personal planners",
+        "Revision cheat sheets"
+      ],
+      "typography": {
+        "heading_font": "Plus Jakarta Sans / Space Grotesk (Bold 700)",
+        "body_font": "Inter (Regular 400, 9.5pt-10pt, 1.45 line-height)",
+        "mono_font": "JetBrains Mono (9pt)",
+        "scale_ratio": "1.25"
+      },
+      "color_system": {
+        "background": "#F4F5F7",
+        "surface": "#FFFFFF",
+        "primary_text": "#111827",
+        "secondary_text": "#4B5563",
+        "accent": "#2563EB",
+        "accent_2": "#10B981",
+        "accent_3": "#F59E0B",
+        "border": "#E5E7EB"
+      },
+      "page_composition": "12-column CSS Grid bento boxes with uniform 10pt-12pt gutters, 12px border-radius, and deliberate focal hierarchy (1 hero tile + supporting metric/visual tiles per band).",
+      "header_footer": "Compact top bento banner with document title + metadata pills; minimal footer strip.",
+      "image_treatment": "Edge-to-edge tile-filling visuals or icon-anchored media tiles.",
+      "diagram_treatment": "Self-contained mini-charts and schematic diagrams fitted cleanly inside dedicated 2-column bento tiles.",
+      "table_treatment": "Compact borderless tables nested inside full-width bento cards with rounded pill badges for status/tags.",
+      "suitable_categories": [
+        "educational",
+        "professional_business",
+        "technical",
+        "personal_organizational"
+      ],
+      "limitations": "Less suited for uninterrupted multi-page narrative essays or novels.",
+      "print_friendly": true,
+      "supports_dark_mode": true
+    },
+    {
+      "style_id": "modern_infographic",
+      "name": "Modern Infographic",
+      "cluster": "Visual & Explanatory",
+      "visual_identity": "Visual-first information storytelling combining oversized stat callouts, numbered step ribbons, icon-anchored blocks, and high-clarity charts to turn complex topics into scannable visual narratives.",
+      "best_use_cases": [
+        "General knowledge digests",
+        "Healthcare educational guides",
+        "Market research highlights",
+        "Infographic collections",
+        "Process explainers"
+      ],
+      "typography": {
+        "heading_font": "Outfit / Montserrat (ExtraBold 800)",
+        "body_font": "Inter / Open Sans (Regular 400, 10pt, 1.45 line-height)",
+        "mono_font": "Space Mono (9pt)",
+        "scale_ratio": "1.333"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#F8FAFC",
+        "primary_text": "#0F172A",
+        "secondary_text": "#475569",
+        "accent": "#0EA5E9",
+        "accent_2": "#F97316",
+        "accent_3": "#10B981",
+        "border": "#E2E8F0"
+      },
+      "page_composition": "Alternating full-width visual bands: hero stat banner -> numbered icon-step flow -> split comparison panel -> chart block.",
+      "header_footer": "Bold colored top ribbon with topic badge; clean source-attribution footer with page indicator.",
+      "image_treatment": "Flat vector icons, custom spot illustrations, and framed callout graphics.",
+      "diagram_treatment": "Primary storytelling vehicle: donut charts, progress bars, icon arrays, process timelines, and comparison scales.",
+      "table_treatment": "Visual scorecard tables using checkmarks, progress bars, and color-coded status pills.",
+      "suitable_categories": [
+        "creative_editorial",
+        "educational",
+        "specialized",
+        "professional_business"
+      ],
+      "limitations": "High visual overhead; not appropriate for formal legal contracts or academic journal submissions.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "flat_illustration",
+      "name": "Flat Vector Illustration Editorial",
+      "cluster": "Visual & Explanatory",
+      "visual_identity": "Friendly, approachable modern editorial pairing crisp 2D flat vector spot illustrations, warm pastel blocks, and rounded geometric typography.",
+      "best_use_cases": [
+        "Onboarding handbooks",
+        "Educational explainers",
+        "Healthcare patient guides",
+        "Financial literacy guides",
+        "E-books"
+      ],
+      "typography": {
+        "heading_font": "Plus Jakarta Sans / Nunito (Bold 700-800)",
+        "body_font": "Nunito Sans / Inter (Regular 400, 10.5pt, 1.55 line-height)",
+        "mono_font": "Fira Code (9pt)",
+        "scale_ratio": "1.25"
+      },
+      "color_system": {
+        "background": "#FFFEFA",
+        "surface": "#FEF3C7",
+        "primary_text": "#1E293B",
+        "secondary_text": "#475569",
+        "accent": "#2563EB",
+        "accent_2": "#F59E0B",
+        "accent_3": "#10B981",
+        "border": "#E2E8F0"
+      },
+      "page_composition": "Split 2-column narrative-plus-illustration bands with rounded 10px pastel callout panels and generous whitespace.",
+      "header_footer": "Playful yet structured color-dot section header; clean rounded page badge footer.",
+      "image_treatment": "Clean flat 2D vector scenes with zero drop shadows, unified limited 4-color palette.",
+      "diagram_treatment": "Simplified friendly vector diagrams with rounded connectors and clear plain-language labels.",
+      "table_treatment": "Soft rounded header row with pastel tint, spacious cell padding, friendly visual indicators.",
+      "suitable_categories": [
+        "educational",
+        "specialized",
+        "creative_editorial",
+        "professional_business"
+      ],
+      "limitations": "Too informal for serious legal, financial audit, or doctoral dissertation contexts.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "isometric_illustration",
+      "name": "Isometric Systems & Spatial",
+      "cluster": "Visual & Explanatory",
+      "visual_identity": "30-degree axonometric spatial clarity built for explaining layered systems, cloud architectures, supply chains, and physical-to-digital processes.",
+      "best_use_cases": [
+        "Cloud architecture docs",
+        "System design specs",
+        "Engineering explainers",
+        "Logistics/operations guides",
+        "Tech whitepapers"
+      ],
+      "typography": {
+        "heading_font": "Space Grotesk (Bold 700)",
+        "body_font": "IBM Plex Sans (Regular 400, 10pt, 1.5 line-height)",
+        "mono_font": "JetBrains Mono (9pt)",
+        "scale_ratio": "1.25"
+      },
+      "color_system": {
+        "background": "#F8FAFC",
+        "surface": "#FFFFFF",
+        "primary_text": "#0F172A",
+        "secondary_text": "#475569",
+        "accent": "#4F46E5",
+        "accent_2": "#06B6D4",
+        "border": "#CBD5E1"
+      },
+      "page_composition": "Large hero isometric system diagram zones paired with structured numbered component breakdowns below or alongside.",
+      "header_footer": "Technical coordinate-style header with system module ID; crisp footer with revision and page index.",
+      "image_treatment": "Clean 30-degree isometric SVG/vector blocks with consistent top/left/right shading planes.",
+      "diagram_treatment": "Layered isometric stacks (e.g., Client -> API -> Services -> DB) with directional flow arrows and numbered callout pins.",
+      "table_treatment": "Structured technical spec tables keyed directly to diagram pin numbers (01, 02, 03).",
+      "suitable_categories": [
+        "technical",
+        "professional_business",
+        "educational"
+      ],
+      "limitations": "Requires genuine spatial/layered subject matter; forced isometric art hurts pure literary text.",
+      "print_friendly": true,
+      "supports_dark_mode": true
+    },
+    {
+      "style_id": "technical_blueprint",
+      "name": "Technical Blueprint & CAD Schematic",
+      "cluster": "Technical & Engineering",
+      "visual_identity": "Precision engineering drafting aesthetic: subtle coordinate gridlines, crisp monospaced spec labels, orthogonal dimension lines, title-block metadata frames, and Prussian-blue drafting ink.",
+      "best_use_cases": [
+        "Architecture documents",
+        "Engineering reports",
+        "Hardware datasheets",
+        "System design specs",
+        "API & technical manuals"
+      ],
+      "typography": {
+        "heading_font": "IBM Plex Sans / Space Grotesk (Bold 700, uppercase tracked section headers)",
+        "body_font": "IBM Plex Sans (Regular 400, 10pt, 1.45 line-height)",
+        "mono_font": "IBM Plex Mono / JetBrains Mono (9pt for specs, endpoints, and dimensions)",
+        "scale_ratio": "1.25"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#F0F6FC",
+        "primary_text": "#0C2340",
+        "secondary_text": "#3B5978",
+        "accent": "#0052CC",
+        "grid_line": "#E1EDF8",
+        "border": "#93B4D8"
+      },
+      "page_composition": "Drafting-sheet perimeter frame (optional subtle border), structured engineering title block (Doc ID, Rev, Date, Scale), modular schematic + spec columns.",
+      "header_footer": "CAD-style boxed metadata header strip (DOC-ID | REV | SECTION); bottom engineering sheet counter (SHEET 01 OF 12).",
+      "image_treatment": "Framed orthogonal schematics and annotated hardware/system diagrams on subtle 4mm blueprint dot/grid backgrounds.",
+      "diagram_treatment": "High-precision vector block diagrams, UML, sequence diagrams, and circuit schematics with exact stroke weights.",
+      "table_treatment": "Dense engineering spec tables with monospaced numeric columns, explicit units in headers, and crisp grid borders.",
+      "suitable_categories": [
+        "technical",
+        "academic_research",
+        "educational"
+      ],
+      "limitations": "Rigid drafting aesthetic feels overly mechanical for literary, lifestyle, or artistic publications.",
+      "print_friendly": true,
+      "supports_dark_mode": true
+    },
+    {
+      "style_id": "vintage_publication",
+      "name": "Vintage Heritage Publication",
+      "cluster": "Heritage & Expressive",
+      "visual_identity": "Timeless bookcraft evocative of 19th/early-20th century press editions: warm parchment paper tone, classic old-style serifs, ornamental hairline dividers, sepia ink, and framed engravings.",
+      "best_use_cases": [
+        "Historical documents",
+        "Literary editions",
+        "Cookbooks",
+        "Heritage brand stories",
+        "Certificates",
+        "Timelines"
+      ],
+      "typography": {
+        "heading_font": "EB Garamond / Libre Baskerville (Regular/Bold with small caps and flourishes)",
+        "body_font": "EB Garamond / Crimson Pro (Regular 400, 11pt, 1.55 line-height)",
+        "mono_font": "Courier Prime (9.5pt)",
+        "scale_ratio": "1.333"
+      },
+      "color_system": {
+        "background": "#F7F1E3",
+        "surface": "#EFE6D2",
+        "primary_text": "#2C241B",
+        "secondary_text": "#635443",
+        "accent": "#8B3A2B",
+        "border": "#C5B49A"
+      },
+      "page_composition": "Classical Van de Graaf / generous outer-and-bottom margins, centered chapter numerals, engraved-style double rules, and illuminated drop caps.",
+      "header_footer": "Centered small-caps running title flanked by subtle rules; classic centered bottom folio.",
+      "image_treatment": "Sepia-toned or etched-style illustrations set inside fine double-rule hairline frames with italic serif captions.",
+      "diagram_treatment": "Classic hand-engraved style maps, historical timelines, and botanical/anatomical line drawings.",
+      "table_treatment": "Traditional book-style tables with double top rules, sepia headers, and classic serif numerals.",
+      "suitable_categories": [
+        "creative_editorial",
+        "specialized",
+        "educational",
+        "personal_organizational"
+      ],
+      "limitations": "Warm parchment background uses extra ink when printed on white paper; not suitable for modern SaaS or code docs.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "retro_editorial",
+      "name": "Retro Mid-Century Editorial",
+      "cluster": "Heritage & Expressive",
+      "visual_identity": "1960s-70s print editorial verve: chunky slab/display typography, mustard-terracotta-teal mid-century color blocking, geometric halftone accents, and punchy asymmetrical spreads.",
+      "best_use_cases": [
+        "Creative zines",
+        "Culture & music features",
+        "Retro cookbooks",
+        "Event programmes",
+        "Playful guides"
+      ],
+      "typography": {
+        "heading_font": "Fraunces / Syne / Archivo Black (Heavy 800-900)",
+        "body_font": "Work Sans / DM Sans (Regular 400, 10pt, 1.5 line-height)",
+        "mono_font": "Space Mono (9pt)",
+        "scale_ratio": "1.414"
+      },
+      "color_system": {
+        "background": "#FBF5E9",
+        "surface": "#F3E5CA",
+        "primary_text": "#1F1D1A",
+        "secondary_text": "#574F45",
+        "accent": "#D9532F",
+        "accent_2": "#1F6F78",
+        "accent_3": "#E09F3E",
+        "border": "#1F1D1A"
+      },
+      "page_composition": "Bold 2pt black framed content blocks, chunky color-band section openers, offset hard-shadow callout boxes.",
+      "header_footer": "Thick 2pt top rule with retro issue badge; bold boxed page number bottom-right.",
+      "image_treatment": "Warm vintage-graded photography or bold 2-color risograph-style illustrations in thick black frames.",
+      "diagram_treatment": "Mid-century geometric charts using terracotta, teal, and ochre fills with crisp black outlines.",
+      "table_treatment": "Chunky bordered tables with warm ochre headers and bold sans-serif data.",
+      "suitable_categories": [
+        "creative_editorial",
+        "personal_organizational"
+      ],
+      "limitations": "Strong stylistic personality clashes with formal academic, medical, or corporate finance documents.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "brutalist_typography",
+      "name": "Brutalist Typography (Neo-Brutalist Print)",
+      "cluster": "Grid & Constructivist",
+      "visual_identity": "Raw, unapologetic typographic force: monumental condensed display headlines, exposed thick black structural grids, raw monospaced metadata, and acid-highlight accents.",
+      "best_use_cases": [
+        "Design portfolios",
+        "Manifestos",
+        "Creative agency decks",
+        "Art zines",
+        "Experimental tech lookbooks"
+      ],
+      "typography": {
+        "heading_font": "Archivo Black / Syne / Space Grotesk (800-900, massive scale, tight leading 0.95)",
+        "body_font": "Space Grotesk / IBM Plex Sans (Regular 400, 10pt, 1.45 line-height)",
+        "mono_font": "JetBrains Mono (9pt uppercase metadata)",
+        "scale_ratio": "1.5"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#F4F4F0",
+        "primary_text": "#000000",
+        "secondary_text": "#27272A",
+        "accent": "#D9F99D",
+        "accent_2": "#FF3B30",
+        "border": "#000000"
+      },
+      "page_composition": "Exposed 1.5pt-2pt black grid boxes, stark asymmetrical splits, zero border-radius, hard 3px black offset callouts.",
+      "header_footer": "Raw full-width bordered metadata bar (FILE // DATE // INDEX); oversized monospaced page counter.",
+      "image_treatment": "Unfiltered stark-cropped photography with 0px corners and thick black frame strokes.",
+      "diagram_treatment": "Stark black-ink schematic diagrams with neon-lime or signal-red highlight fills.",
+      "table_treatment": "Heavy exposed 1.5pt black grid borders, bold uppercase headers, raw monospaced values.",
+      "suitable_categories": [
+        "creative_editorial",
+        "technical"
+      ],
+      "limitations": "Visually aggressive; unsuitable for conservative business, medical, or traditional school contexts.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "geometric_bauhaus",
+      "name": "Geometric Modernist (Bauhaus)",
+      "cluster": "Grid & Constructivist",
+      "visual_identity": "Form-follows-function clarity combining primary geometric shapes (circles, triangles, bars) as structural dividers, geometric sans typography, and calibrated primary color accents.",
+      "best_use_cases": [
+        "Design handbooks",
+        "Educational STEM guides",
+        "Modern proposals",
+        "Creative reports",
+        "Event programmes"
+      ],
+      "typography": {
+        "heading_font": "Outfit / Futura-style Jost (Bold 700)",
+        "body_font": "Plus Jakarta Sans / Inter (Regular 400, 10pt, 1.5 line-height)",
+        "mono_font": "Space Mono (9pt)",
+        "scale_ratio": "1.333"
+      },
+      "color_system": {
+        "background": "#FAF9F6",
+        "surface": "#F0EEE6",
+        "primary_text": "#141413",
+        "secondary_text": "#4A4945",
+        "accent": "#1D4ED8",
+        "accent_2": "#DC2626",
+        "accent_3": "#EAB308",
+        "border": "#141413"
+      },
+      "page_composition": "Constructed geometric cover and section openers using primary shape motifs; crisp 2-column or modular asymmetric body layout.",
+      "header_footer": "Geometric shape marker + bold uppercase section title; clean tabular page number.",
+      "image_treatment": "Geometric circular or crisp square crops aligned to module widths.",
+      "diagram_treatment": "Clean primary-color geometric charts, Venn diagrams, and structured process blocks.",
+      "table_treatment": "Crisp 1pt black borders with blue or yellow header accent bars and balanced geometric padding.",
+      "suitable_categories": [
+        "creative_editorial",
+        "educational",
+        "professional_business"
+      ],
+      "limitations": "Primary color motifs must be restrained on dense text pages to avoid visual noise.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "scandinavian_minimalism",
+      "name": "Scandinavian Minimalism (Nordic Calm)",
+      "cluster": "Modern & Clean",
+      "visual_identity": "Warm functional tranquility: muted birch/sage/fjord tones, soft organic whitespace, humanist sans-serif clarity, and calm, fatigue-free reading rhythm.",
+      "best_use_cases": [
+        "Personal planners",
+        "Wellness & healthcare guides",
+        "Journals",
+        "Cookbooks",
+        "Sustainable brand reports"
+      ],
+      "typography": {
+        "heading_font": "Plus Jakarta Sans / DM Sans (Medium 500-600)",
+        "body_font": "Inter / Source Sans 3 (Regular 400, 10.5pt, 1.6 line-height)",
+        "mono_font": "IBM Plex Mono (9pt)",
+        "scale_ratio": "1.25"
+      },
+      "color_system": {
+        "background": "#FAF9F7",
+        "surface": "#F1EFEA",
+        "primary_text": "#232624",
+        "secondary_text": "#5B635E",
+        "accent": "#4A6B5D",
+        "secondary_accent": "#C28B6B",
+        "border": "#DFDCD5"
+      },
+      "page_composition": "Airy single-column layout with 24mm margins, soft 8px rounded sage-tinted callouts, and gentle 0.5pt warm-gray dividers.",
+      "header_footer": "Soft muted 8.5pt running header; quiet centered page number with ample bottom clearance.",
+      "image_treatment": "Natural-light, desaturated warm photography with gentle 6px radius and calm captions.",
+      "diagram_treatment": "Soft muted sage, terracotta, and slate charts with zero harsh black lines.",
+      "table_treatment": "Airy open tables with warm stone header tint and generous 9pt vertical cell padding.",
+      "suitable_categories": [
+        "personal_organizational",
+        "creative_editorial",
+        "specialized",
+        "educational"
+      ],
+      "limitations": "Low-urgency calm palette is too soft for urgent safety manuals or high-energy sales decks.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "japanese_minimalism",
+      "name": "Japanese-Inspired Minimalism (Ma & Zen Grid)",
+      "cluster": "Modern & Clean",
+      "visual_identity": "Rooted in 'Ma' (purposeful negative space): razor-sharp asymmetry, delicate 0.5pt sumi-ink rules, vertical accent markers, serene off-white washi surface, and restrained vermilion seal accents.",
+      "best_use_cases": [
+        "Design monographs",
+        "Minimalist publications",
+        "Art portfolios",
+        "Travel guides",
+        "Mindful journals",
+        "Architecture books"
+      ],
+      "typography": {
+        "heading_font": "Noto Serif / Shippori Mincho / Source Serif 4 (Regular/Medium, generous letter-spacing)",
+        "body_font": "Noto Sans / Inter (Regular 400, 10pt, 1.65 line-height)",
+        "mono_font": "IBM Plex Mono (8.5pt)",
+        "scale_ratio": "1.25"
+      },
+      "color_system": {
+        "background": "#FAFAF8",
+        "surface": "#F3F2EE",
+        "primary_text": "#1C1C1A",
+        "secondary_text": "#666660",
+        "accent": "#C83E2B",
+        "border": "#D8D6CE"
+      },
+      "page_composition": "Deliberate asymmetric balance (e.g., 35% quiet open margin on left, 65% content column on right), subtle vermilion square seal marker at section starts.",
+      "header_footer": "Ultra-minimal hair-thin index top outer corner; small quiet folio at bottom.",
+      "image_treatment": "Generously isolated photography with sharp 0px corners and whisper-quiet captions.",
+      "diagram_treatment": "Minimal fine-line sumi-ink diagrams with single vermilion focal dot or stroke.",
+      "table_treatment": "Sparse horizontal hairline tables with extraordinary whitespace and crisp alignment.",
+      "suitable_categories": [
+        "creative_editorial",
+        "personal_organizational",
+        "professional_business"
+      ],
+      "limitations": "High whitespace ratio makes it unsuitable for dense 100-MCQ question banks or compact cheat sheets.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "elegant_serif_editorial",
+      "name": "Elegant Serif Literary Editorial",
+      "cluster": "Editorial & Publishing",
+      "visual_identity": "Classic literary book typography: fluid serif prose, refined italic subheads, small-caps chapter openings, subtle section ornaments, and effortless long-form reading comfort.",
+      "best_use_cases": [
+        "Digital books",
+        "E-books",
+        "Essays",
+        "Literature guides",
+        "Biographies",
+        "Cover letters",
+        "Academic humanities"
+      ],
+      "typography": {
+        "heading_font": "Newsreader / Cormorant Garamond / Lora (SemiBold 600)",
+        "body_font": "Lora / Source Serif 4 (Regular 400, 11pt, 1.6 line-height, first-line paragraph indents optional)",
+        "mono_font": "Courier Prime (9pt)",
+        "scale_ratio": "1.25"
+      },
+      "color_system": {
+        "background": "#FFFEFC",
+        "surface": "#F7F5F0",
+        "primary_text": "#1F1D1A",
+        "secondary_text": "#5E584F",
+        "accent": "#7C2D12",
+        "border": "#E5E0D5"
+      },
+      "page_composition": "Classic single-column book measure (65-70 chars/line), generous 26mm margins, indented block quotations with italic styling.",
+      "header_footer": "Book title verso (left/even), chapter title recto (right/odd) in italic 8.5pt; centered serif folio bottom.",
+      "image_treatment": "Centered plate-style figures with classic italic captions below.",
+      "diagram_treatment": "Understated muted-ink diagrams and literary character/relationship maps.",
+      "table_treatment": "Refined booktabs tables in serif type with subtle warm borders.",
+      "suitable_categories": [
+        "creative_editorial",
+        "educational",
+        "academic_research",
+        "personal_organizational"
+      ],
+      "limitations": "Not optimized for code-heavy engineering manuals or multi-widget dashboards.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "bold_typography",
+      "name": "Bold Typographic Impact",
+      "cluster": "Grid & Constructivist",
+      "visual_identity": "Typography-as-illustration: gigantic scale contrast between monumental display statements and crisp compact body copy, eliminating decorative clutter in favor of kinetic word hierarchy.",
+      "best_use_cases": [
+        "Pitch decks",
+        "Brand strategy docs",
+        "Event programmes",
+        "Manifestos",
+        "Executive keynotes"
+      ],
+      "typography": {
+        "heading_font": "Plus Jakarta Sans / Syne / Montserrat (Black 900, 28pt-44pt display openers)",
+        "body_font": "Inter (Regular 400, 10pt, 1.5 line-height)",
+        "mono_font": "Space Mono (9pt)",
+        "scale_ratio": "1.5"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#F4F4F5",
+        "primary_text": "#09090B",
+        "secondary_text": "#52525B",
+        "accent": "#4F46E5",
+        "border": "#E4E4E7"
+      },
+      "page_composition": "Oversized typographic statement openers occupying top 35% of section-start pages, followed by tight 2-column scannable prose.",
+      "header_footer": "Bold uppercase section slug top-left; heavy bold page number bottom-right.",
+      "image_treatment": "Minimal supporting imagery; typography carries primary visual weight.",
+      "diagram_treatment": "Oversized numeric stat callouts (48pt+) paired with minimal high-contrast bar/line charts.",
+      "table_treatment": "Bold oversized column headers with clean thin horizontal dividers and strong visual contrast.",
+      "suitable_categories": [
+        "professional_business",
+        "creative_editorial",
+        "personal_organizational"
+      ],
+      "limitations": "Oversized display headers consume vertical space quickly on short 1-page documents.",
+      "print_friendly": true,
+      "supports_dark_mode": true
+    },
+    {
+      "style_id": "color_block_editorial",
+      "name": "Colour-Block Structured Layout",
+      "cluster": "Visual & Explanatory",
+      "visual_identity": "Architectural color-zoning where distinct full-bleed or framed chromatic panels separate chapters, topics, or comparison columns for instant cognitive navigation.",
+      "best_use_cases": [
+        "Product catalogues",
+        "Brochures",
+        "Multi-subject study packets",
+        "Company profiles",
+        "Training manuals"
+      ],
+      "typography": {
+        "heading_font": "Outfit / Plus Jakarta Sans (Bold 700-800)",
+        "body_font": "Inter (Regular 400, 10pt, 1.5 line-height)",
+        "mono_font": "JetBrains Mono (9pt)",
+        "scale_ratio": "1.333"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#F8FAFC",
+        "primary_text": "#0F172A",
+        "secondary_text": "#334155",
+        "accent": "#1E40AF",
+        "accent_2": "#0F766E",
+        "accent_3": "#B45309",
+        "border": "#E2E8F0"
+      },
+      "page_composition": "Full-bleed color-coded chapter divider bands, side-by-side tinted comparison panels, and color-tabbed page edges.",
+      "header_footer": "Color-matched edge bleed tab indicating active section/chapter; crisp footer bar.",
+      "image_treatment": "Cleanly cropped imagery set directly against solid color blocks with high-contrast captions.",
+      "diagram_treatment": "Color-coded diagrams mapped strictly to the chapter's assigned zone hue.",
+      "table_treatment": "Solid zone-colored headers with white text and crisp white/tinted alternating rows.",
+      "suitable_categories": [
+        "professional_business",
+        "educational",
+        "creative_editorial",
+        "specialized"
+      ],
+      "limitations": "Full-bleed dark/saturated blocks consume heavy inkjet ink; offer edge-strip print mode.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "gradient_modern",
+      "name": "Modern Gradient-Accent Digital",
+      "cluster": "Digital & Screen-First",
+      "visual_identity": "Contemporary SaaS and AI-era polish: crisp white reading surfaces punctuated by refined multi-stop gradient cover headers, subtle gradient accent bars, and luminous badge pills.",
+      "best_use_cases": [
+        "AI/Tech reports",
+        "SaaS proposals",
+        "Digital ebooks",
+        "Startup pitch decks",
+        "Modern developer guides"
+      ],
+      "typography": {
+        "heading_font": "Plus Jakarta Sans / Inter (Bold 700-800)",
+        "body_font": "Inter (Regular 400, 10.5pt, 1.55 line-height)",
+        "mono_font": "JetBrains Mono (9pt)",
+        "scale_ratio": "1.333"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#F8FAFC",
+        "primary_text": "#0F172A",
+        "secondary_text": "#475569",
+        "accent": "linear-gradient(135deg, #2563EB 0%, #7C3AED 100%)",
+        "accent_solid": "#4F46E5",
+        "border": "#E2E8F0"
+      },
+      "page_composition": "Hero gradient banner on cover and chapter openers; ultra-clean white body pages with 3pt gradient top rules and soft tinted callout cards.",
+      "header_footer": "2pt gradient hairline under running header; clean modern page pill bottom-right.",
+      "image_treatment": "Rounded 10px framed screenshots and visuals with subtle ambient shadow.",
+      "diagram_treatment": "Modern sleek charts using harmonious blue-to-violet palettes with clear data labels.",
+      "table_treatment": "Clean white tables with subtle indigo-tinted header row and crisp horizontal dividers.",
+      "suitable_categories": [
+        "technical",
+        "professional_business",
+        "creative_editorial"
+      ],
+      "limitations": "Keep gradients strictly to covers, accent bars, and badges—never behind dense body text.",
+      "print_friendly": true,
+      "supports_dark_mode": true
+    },
+    {
+      "style_id": "data_centric_dashboard",
+      "name": "Data-Centric Executive Dashboard",
+      "cluster": "Data & Modular",
+      "visual_identity": "Analytical intelligence layout engineered for dense quantitative storytelling: top KPI scorecards with delta indicators, multi-chart analytical grids, sparklines, and compact insight callouts.",
+      "best_use_cases": [
+        "Financial reports",
+        "Statistical reports",
+        "Data analysis reports",
+        "Market research",
+        "Quarterly business reviews"
+      ],
+      "typography": {
+        "heading_font": "IBM Plex Sans (Bold 700)",
+        "body_font": "IBM Plex Sans (Regular 400, 9.5pt-10pt, 1.45 line-height)",
+        "mono_font": "IBM Plex Mono (9pt with tabular-nums)",
+        "scale_ratio": "1.22"
+      },
+      "color_system": {
+        "background": "#F8FAFC",
+        "surface": "#FFFFFF",
+        "primary_text": "#0F172A",
+        "secondary_text": "#475569",
+        "accent": "#0F4C81",
+        "positive": "#059669",
+        "negative": "#DC2626",
+        "neutral_data": "#64748B",
+        "border": "#E2E8F0"
+      },
+      "page_composition": "Top 4-card KPI strip -> 2-column chart + executive commentary grid -> full-width breakdown data table with totals and variance columns.",
+      "header_footer": "Report period, data freshness timestamp, and section label top; page X of Y + source note bottom.",
+      "image_treatment": "Zero decorative stock photos; every visual slot serves quantitative data.",
+      "diagram_treatment": "High-precision vector charts (combo bar-line, scatter, heatmap, cohort matrix) with direct labels and zero chartjunk.",
+      "table_treatment": "Financial/analytical tables with right-aligned tabular numerals, green/red delta badges, bold subtotal rows, and repeating headers.",
+      "suitable_categories": [
+        "professional_business",
+        "specialized",
+        "academic_research"
+      ],
+      "limitations": "Overly analytical for narrative stories, creative portfolios, or humanities essays.",
+      "print_friendly": true,
+      "supports_dark_mode": true
+    },
+    {
+      "style_id": "diagram_first",
+      "name": "Diagram-First Visual Architecture",
+      "cluster": "Technical & Engineering",
+      "visual_identity": "Visual-explanation architecture where 50-65% of each page is dedicated to a crisp, high-resolution diagram, flowchart, or schematic, anchored by tight numbered annotations below or beside it.",
+      "best_use_cases": [
+        "System design docs",
+        "Flowchart guides",
+        "Biology & Physics visual guides",
+        "Troubleshooting playbooks",
+        "Concept maps"
+      ],
+      "typography": {
+        "heading_font": "Space Grotesk / Plus Jakarta Sans (Bold 700)",
+        "body_font": "Inter (Regular 400, 10pt, 1.45 line-height)",
+        "mono_font": "JetBrains Mono (9pt)",
+        "scale_ratio": "1.25"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#F8FAFC",
+        "primary_text": "#0F172A",
+        "secondary_text": "#475569",
+        "accent": "#0284C7",
+        "accent_2": "#7C3AED",
+        "border": "#CBD5E1"
+      },
+      "page_composition": "Top hero diagram canvas (full width, clean white/tinted frame) paired with a 2-column numbered legend/walkthrough directly beneath.",
+      "header_footer": "Diagram ID + Module Title header; clean page index and legend key footer.",
+      "image_treatment": "Vector SVG diagrams prioritized over raster; crisp pin markers (1, 2, 3) linking visual nodes to prose.",
+      "diagram_treatment": "First-class hero element: flowcharts, state machines, ER diagrams, anatomical/circuit drawings with generous whitespace.",
+      "table_treatment": "Compact node-reference and state-transition tables directly beneath diagrams.",
+      "suitable_categories": [
+        "technical",
+        "educational",
+        "specialized"
+      ],
+      "limitations": "Requires real diagrammable concepts; fails if forced onto pure prose topics.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "image_rich_visual",
+      "name": "Image-Rich Visual Showcase",
+      "cluster": "Editorial & Publishing",
+      "visual_identity": "Photography-led layout where full-bleed frames, curated 2- and 3-image gallery grids, and generous white mattes let visual media tell the primary story.",
+      "best_use_cases": [
+        "Photography books",
+        "Travel guides",
+        "Art portfolios",
+        "Cookbooks",
+        "Coffee-table books",
+        "Product showcases"
+      ],
+      "typography": {
+        "heading_font": "Newsreader / Plus Jakarta Sans (Medium/Bold)",
+        "body_font": "Inter / Source Sans 3 (Regular 400, 10pt, 1.55 line-height)",
+        "mono_font": "IBM Plex Mono (8.5pt for EXIF/credits)",
+        "scale_ratio": "1.333"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#F5F5F4",
+        "primary_text": "#1C1917",
+        "secondary_text": "#57534E",
+        "accent": "#292524",
+        "border": "#E7E5E4"
+      },
+      "page_composition": "Gallery-paced grid alternating full-bleed hero plates, 60/40 image-to-caption splits, and symmetric 2x2 photo grids.",
+      "header_footer": "Minimal understated folio in outer bottom margin; suppressed on full-bleed plate pages.",
+      "image_treatment": "Native aspect ratio strictly preserved, high-DPI rendering, subtle caption bars with location/subject metadata.",
+      "diagram_treatment": "Clean minimal inset maps or route diagrams harmonized with photography tones.",
+      "table_treatment": "Minimalist specification strips tucked cleanly into caption columns.",
+      "suitable_categories": [
+        "creative_editorial",
+        "personal_organizational"
+      ],
+      "limitations": "Requires high-resolution source imagery; looks empty if images are unavailable.",
+      "print_friendly": true,
+      "supports_dark_mode": true
+    },
+    {
+      "style_id": "notebook_handwritten",
+      "name": "Notebook & Handwritten-Inspired Study",
+      "cluster": "Educational & Pedagogical",
+      "visual_identity": "Warm, approachable personal-study aesthetic modeled on a clean dot-grid or ruled notebook: subtle paper grain/lines, highlighter-pen callouts, sticky-note sidebars, and crisp readable script headers.",
+      "best_use_cases": [
+        "Personal study notes",
+        "Revision journals",
+        "Flashcard collections",
+        "Habit trackers",
+        "Guided workbooks"
+      ],
+      "typography": {
+        "heading_font": "Caveat / Patrick Hand / Kalam (Bold 700 for friendly handwritten section headers)",
+        "body_font": "Nunito / Inter (Regular 400, 10.5pt, 1.6 line-height — NEVER hard-to-read cursive for body text)",
+        "mono_font": "JetBrains Mono (9.5pt)",
+        "scale_ratio": "1.25"
+      },
+      "color_system": {
+        "background": "#FFFDF7",
+        "surface": "#FEF9C3",
+        "primary_text": "#1E293B",
+        "secondary_text": "#475569",
+        "accent": "#2563EB",
+        "highlight_yellow": "#FEF08A",
+        "highlight_mint": "#BBF7D0",
+        "highlight_pink": "#FBCFE8",
+        "border": "#CBD5E1"
+      },
+      "page_composition": "Subtle 5mm dot-grid or faint ruled margin line (left red/blue vertical rule optional), soft marker-highlighted key terms, corner-taped sticky note callouts.",
+      "header_footer": "Notebook date/topic header line at top; handwritten-style page number circle bottom-right.",
+      "image_treatment": "Slightly framed Polaroid-style or sketch-bordered illustrations with handwritten-style captions.",
+      "diagram_treatment": "Clean sketch-inspired (Excalidraw/rough-style) vector diagrams with bold readable labels.",
+      "table_treatment": "Clean notebook-ruled tables with highlighter-tinted headers and spacious rows.",
+      "suitable_categories": [
+        "educational",
+        "personal_organizational"
+      ],
+      "limitations": "Informal aesthetic; unsuitable for corporate proposals, academic journals, or legal documents.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "childrens_illustrated",
+      "name": "Children's Illustrated Learning",
+      "cluster": "Educational & Pedagogical",
+      "visual_identity": "Joyful, high-legibility early-learning design: large open-counter rounded typography, generous line spacing, bright cheerful color badges, friendly activity boxes, and rich visual storytelling.",
+      "best_use_cases": [
+        "Primary school worksheets",
+        "Illustrated educational guides",
+        "Kids' science explainers",
+        "Storybooks",
+        "Activity workbooks"
+      ],
+      "typography": {
+        "heading_font": "Fredoka / Nunito (Bold 700-800)",
+        "body_font": "Nunito / Lexend (Regular 400, 12pt-13pt, 1.65 line-height for developing readers)",
+        "mono_font": "Comic Neue / JetBrains Mono (11pt)",
+        "scale_ratio": "1.3"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#FFFBEB",
+        "primary_text": "#1E293B",
+        "secondary_text": "#475569",
+        "accent": "#F97316",
+        "accent_2": "#0EA5E9",
+        "accent_3": "#22C55E",
+        "accent_4": "#A855F7",
+        "border": "#FDE68A"
+      },
+      "page_composition": "Spacious low-density pages (<= 150 words/page), large rounded 16px activity cards, clear numbered step bubbles, and generous writing/drawing spaces.",
+      "header_footer": "Friendly colored banner with star/topic icon; large playful page number bubble at bottom.",
+      "image_treatment": "Warm, vibrant, friendly illustrations with clean outlines and generous whitespace.",
+      "diagram_treatment": "Simple, oversized, color-coded visual diagrams with large 11pt+ labels and clear arrows.",
+      "table_treatment": "Simple 2-3 column matching/sorting tables with bright headers and wide rows.",
+      "suitable_categories": [
+        "educational",
+        "creative_editorial"
+      ],
+      "limitations": "Juvenile tone is inappropriate for adult professional, academic, or technical documents.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "premium_catalogue",
+      "name": "Premium Product Catalogue",
+      "cluster": "Business & Executive",
+      "visual_identity": "Commercial showroom precision: structured multi-product specification grids, crisp SKU/price tags, hero product spotlights, feature icon strips, and effortless comparison flow.",
+      "best_use_cases": [
+        "Product catalogues",
+        "Hardware brochures",
+        "E-commerce lookbooks",
+        "Commercial quotations",
+        "Spec books"
+      ],
+      "typography": {
+        "heading_font": "Plus Jakarta Sans / Outfit (Bold 700)",
+        "body_font": "Inter (Regular 400, 9.5pt, 1.45 line-height)",
+        "mono_font": "IBM Plex Mono (8.5pt for SKUs, dimensions, prices)",
+        "scale_ratio": "1.25"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#F8FAFC",
+        "primary_text": "#111827",
+        "secondary_text": "#4B5563",
+        "accent": "#0F172A",
+        "highlight": "#D97706",
+        "border": "#E5E7EB"
+      },
+      "page_composition": "Category divider spreads -> 2x2 or 3x2 product card grids with uniform image aspect boxes, SKU header, 3-bullet spec list, and price badge.",
+      "header_footer": "Category name + collection year top; brand contact/order reference + page number bottom.",
+      "image_treatment": "Uniform aspect-ratio studio product frames on light #F8FAFC pedestals with zero distortion.",
+      "diagram_treatment": "Dimensioned product line-drawings and feature comparison matrices.",
+      "table_treatment": "SKU comparison matrices with clear checkmarks, bold pricing column, and unit specifications.",
+      "suitable_categories": [
+        "professional_business",
+        "creative_editorial"
+      ],
+      "limitations": "Grid-heavy structure is not built for long-form prose or academic analysis.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "high_end_portfolio",
+      "name": "High-End Creative Portfolio",
+      "cluster": "Editorial & Publishing",
+      "visual_identity": "Curated gallery-grade showcase balancing bold project index numbers, case-study narratives (Challenge -> Process -> Outcome), large visual plates, and refined typographic poise.",
+      "best_use_cases": [
+        "Design portfolios",
+        "Art portfolios",
+        "Architecture folios",
+        "Agency credentials",
+        "Personal brand showcases"
+      ],
+      "typography": {
+        "heading_font": "Syne / Plus Jakarta Sans / Cormorant Garamond (SemiBold-Bold)",
+        "body_font": "Inter (Regular 400, 10pt, 1.55 line-height)",
+        "mono_font": "IBM Plex Mono (8.5pt for roles, year, tools)",
+        "scale_ratio": "1.333"
+      },
+      "color_system": {
+        "background": "#FAFAFA",
+        "surface": "#F0F0F0",
+        "primary_text": "#111111",
+        "secondary_text": "#555555",
+        "accent": "#111111",
+        "border": "#DCDCDC"
+      },
+      "page_composition": "Project index page -> per-project 2-page rhythm: Left metadata + narrative brief, Right full-bleed or curated multi-frame visual showcase.",
+      "header_footer": "Portfolio owner name left, project index (01 / 08) right; minimal bottom folio.",
+      "image_treatment": "Uncluttered museum-grade framing with crisp edges and exact aspect ratio preservation.",
+      "diagram_treatment": "Clean process timelines, wireframe flows, and outcome metric callouts.",
+      "table_treatment": "Minimalist metadata key-value lists (Client, Role, Year, Stack) separated by hairline rules.",
+      "suitable_categories": [
+        "creative_editorial",
+        "personal_organizational",
+        "professional_business"
+      ],
+      "limitations": "Showcase pacing is too spacious for dense reference documents.",
+      "print_friendly": true,
+      "supports_dark_mode": true
+    },
+    {
+      "style_id": "timeline_chronological",
+      "name": "Timeline & Chronological Narrative",
+      "cluster": "Visual & Explanatory",
+      "visual_identity": "Temporal-spine layout where a continuous vertical or horizontal milestone axis anchors dated events, era headers, primary-source callouts, and cause-and-effect progressions.",
+      "best_use_cases": [
+        "History study guides",
+        "Project roadmaps",
+        "Company milestones",
+        "Timelines",
+        "Biographies",
+        "Evolution explainers"
+      ],
+      "typography": {
+        "heading_font": "Space Grotesk / Source Serif 4 (Bold 700)",
+        "body_font": "Inter (Regular 400, 10pt, 1.5 line-height)",
+        "mono_font": "IBM Plex Mono (9.5pt bold for dates/years)",
+        "scale_ratio": "1.25"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#F8FAFC",
+        "primary_text": "#0F172A",
+        "secondary_text": "#475569",
+        "accent": "#B45309",
+        "spine_color": "#CBD5E1",
+        "border": "#E2E8F0"
+      },
+      "page_composition": "Continuous vertical spine (left-aligned 20/80 date-to-event split OR centered alternating milestone cards) grouped into bold Era/Phase bands.",
+      "header_footer": "Active Era/Date-Range indicator in running header; continuous page index bottom.",
+      "image_treatment": "Compact dated thumbnail plates anchored beside milestone nodes.",
+      "diagram_treatment": "Primary layout IS the timeline: node markers, phase brackets, parallel tracks, and Gantt-style duration bars.",
+      "table_treatment": "Chronological summary matrices comparing dates, actors, causes, and impacts.",
+      "suitable_categories": [
+        "educational",
+        "specialized",
+        "professional_business",
+        "creative_editorial"
+      ],
+      "limitations": "Only effective when content has genuine chronological or sequential progression.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "legal_classic",
+      "name": "Legal & Formal Governance Classic",
+      "cluster": "Specialized & Institutional",
+      "visual_identity": "Authoritative, unambiguous legal-document structure: numbered clauses (1.1, 1.1.1), generous binding margins, classic legible serif typography, signature blocks, and explicit informational disclaimers.",
+      "best_use_cases": [
+        "Legal-style drafts",
+        "Policy documents",
+        "Compliance documentation",
+        "Terms & governance frameworks",
+        "Formal memos"
+      ],
+      "typography": {
+        "heading_font": "Source Serif 4 / Georgia (Bold 700, ALL CAPS for Articles)",
+        "body_font": "Source Serif 4 / Times-equivalent (Regular 400, 11pt, 1.45 line-height, justified)",
+        "mono_font": "Courier Prime (9.5pt for clause/ref IDs)",
+        "scale_ratio": "1.18"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#F9FAFB",
+        "primary_text": "#111827",
+        "secondary_text": "#374151",
+        "accent": "#1F2937",
+        "border": "#9CA3AF"
+      },
+      "page_composition": "Strict single-column legal hierarchy with 25mm-30mm margins, hanging indents on numbered sub-clauses, defined-terms glossary, and clean blank signature blocks.",
+      "header_footer": "Document title + Version/Draft Status top; 'Page X of Y' + Informational Disclaimer notice bottom.",
+      "image_treatment": "Minimal; limited to formal organizational seals/logos when explicitly provided by user.",
+      "diagram_treatment": "Strict compliance flowcharts or governance org charts in sober monochrome.",
+      "table_treatment": "Formal bordered schedules and obligation matrices with clear clause references.",
+      "suitable_categories": [
+        "specialized",
+        "professional_business"
+      ],
+      "limitations": "Mandatory informational-use disclaimer required; never claim official legal certification.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "medical_clinical_clean",
+      "name": "Healthcare & Clinical Information Clean",
+      "cluster": "Specialized & Institutional",
+      "visual_identity": "Calm, high-accessibility medical communication design: reassuring clinical teal/white palette, WCAG AAA text clarity, plain-language warning callouts, clear anatomical diagrams, and non-diagnostic disclaimer.",
+      "best_use_cases": [
+        "Medical informational documents",
+        "Healthcare educational guides",
+        "Biology/anatomy primers",
+        "Patient care checklists"
+      ],
+      "typography": {
+        "heading_font": "Plus Jakarta Sans / Source Sans 3 (Bold 700)",
+        "body_font": "Source Sans 3 / Lexend (Regular 400, 11pt, 1.6 line-height for effortless patient accessibility)",
+        "mono_font": "IBM Plex Mono (9.5pt for dosages/metrics)",
+        "scale_ratio": "1.25"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#F0FDFA",
+        "primary_text": "#0F172A",
+        "secondary_text": "#334155",
+        "accent": "#0F766E",
+        "alert_amber": "#FEF3C7",
+        "alert_red": "#FEE2E2",
+        "border": "#CCFBF1"
+      },
+      "page_composition": "High-legibility single-column layout with clear 'Key Facts' top box, symptom/process tables, and distinct red-bordered 'When to Seek Medical Help' callout.",
+      "header_footer": "Topic title + 'Informational Guide Only' badge top; clear medical disclaimer & page number bottom.",
+      "image_treatment": "Clean, accurate educational diagrams with high-contrast labels and white backgrounds.",
+      "diagram_treatment": "Anatomical/physiological process flows with colorblind-safe teal/coral distinctions.",
+      "table_treatment": "Generously padded clinical comparison tables with bold row headers and high-contrast borders.",
+      "suitable_categories": [
+        "specialized",
+        "educational"
+      ],
+      "limitations": "Must ALWAYS carry a clear non-diagnostic informational disclaimer; never fabricate clinical dosages.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "code_developer_docs",
+      "name": "Developer & API Documentation (Stripe / MDN Grade)",
+      "cluster": "Technical & Engineering",
+      "visual_identity": "Developer-first precision: crisp syntax-highlighted code blocks with language badges, HTTP method pills (GET/POST/PUT/DELETE), parameter schema tables, and callout admonitions (Note/Warning/Tip).",
+      "best_use_cases": [
+        "Software documentation",
+        "API documentation",
+        "Programming tutorials",
+        "Developer handbooks",
+        "Code-heavy documentation"
+      ],
+      "typography": {
+        "heading_font": "Inter / Plus Jakarta Sans (Bold 700)",
+        "body_font": "Inter (Regular 400, 10pt, 1.55 line-height)",
+        "mono_font": "JetBrains Mono / Fira Code (9pt, 1.45 line-height with subtle line numbers)",
+        "scale_ratio": "1.25"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#F8FAFC",
+        "code_bg": "#0F172A",
+        "code_text": "#E2E8F0",
+        "primary_text": "#0F172A",
+        "secondary_text": "#475569",
+        "accent": "#4F46E5",
+        "method_get": "#059669",
+        "method_post": "#2563EB",
+        "method_delete": "#DC2626",
+        "border": "#E2E8F0"
+      },
+      "page_composition": "Structured technical hierarchy: Endpoint/Concept Header -> Summary -> Parameters Table -> Syntax-Highlighted Code Block -> Output/Response Block -> Edge-Case Admonitions.",
+      "header_footer": "Package/API Name + Version (v1.x) top; section slug and page number bottom.",
+      "image_treatment": "Crisp terminal/UI screenshots with 1px slate borders and captions.",
+      "diagram_treatment": "Clean Mermaid/SVG sequence diagrams, request-response lifecycles, and architecture graphs.",
+      "table_treatment": "Parameter/schema tables with monospaced Name/Type columns, Required badges, and wrapped descriptions.",
+      "suitable_categories": [
+        "technical",
+        "educational"
+      ],
+      "limitations": "Code-block contrast styling is purpose-built for software/CS; not suited for humanities or fine arts.",
+      "print_friendly": true,
+      "supports_dark_mode": true
+    },
+    {
+      "style_id": "exam_paper_official",
+      "name": "Official Examination Paper & Question Bank",
+      "cluster": "Educational & Pedagogical",
+      "visual_identity": "Authentic board/university examination formatting: structured top instruction block (Time, Max Marks, General Instructions), numbered section headers (Part A-E), right-aligned mark indicators ([2], [5]), and clean spacing.",
+      "best_use_cases": [
+        "Previous-year question papers",
+        "Unsolved practice papers",
+        "Solved papers",
+        "Question banks",
+        "MCQ collections"
+      ],
+      "typography": {
+        "heading_font": "Source Serif 4 / Times-equivalent (Bold 700, centered Part/Section titles)",
+        "body_font": "Source Serif 4 (Regular 400, 10.5pt, 1.4 line-height)",
+        "mono_font": "Latin Modern Mono (9.5pt)",
+        "scale_ratio": "1.2"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#FFFFFF",
+        "primary_text": "#000000",
+        "secondary_text": "#27272A",
+        "accent": "#000000",
+        "border": "#000000"
+      },
+      "page_composition": "Formal boxed exam header (Subject Code, Time Allowed, Max Marks) -> General Instructions -> Numbered Questions with right-gutter mark weights -> Optional trailing Answer Key starting on a clean page break.",
+      "header_footer": "Subject code & Set label top; 'P.T.O.' / Page number centered bottom.",
+      "image_treatment": "Crisp black-and-white line diagrams embedded directly beside relevant questions.",
+      "diagram_treatment": "Pure black vector circuits, geometry figures, and graphs with clear print legibility.",
+      "table_treatment": "Clean bordered match-the-following, data-interpretation, and OMR/answer-key grids.",
+      "suitable_categories": [
+        "educational"
+      ],
+      "limitations": "Intentionally austere exam format; never add decorative flair unless explicitly requested.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "cornell_study_notes",
+      "name": "Cornell Active-Recall Study Notes",
+      "cluster": "Educational & Pedagogical",
+      "visual_identity": "Classic Cornell Note-Taking architecture engineered for active recall: 28% left Cue/Question column, 72% right structured Notes column, and a dedicated bottom Summary synthesis box on every page/topic.",
+      "best_use_cases": [
+        "College study notes",
+        "University lecture notes",
+        "Revision notes",
+        "Chapter summaries",
+        "Self-study guides"
+      ],
+      "typography": {
+        "heading_font": "Plus Jakarta Sans (Bold 700)",
+        "body_font": "Inter / Source Sans 3 (Regular 400, 10pt, 1.5 line-height)",
+        "mono_font": "JetBrains Mono (9pt)",
+        "scale_ratio": "1.22"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#F8FAFC",
+        "primary_text": "#0F172A",
+        "secondary_text": "#475569",
+        "accent": "#1D4ED8",
+        "cue_bg": "#EFF6FF",
+        "summary_bg": "#F0FDF4",
+        "border": "#CBD5E1"
+      },
+      "page_composition": "Top metadata strip (Topic, Subject, Date) -> 28/72 split table/grid (Left: Cue Questions, Keywords, Formulas; Right: Detailed Notes, Steps, Examples) -> Bottom full-width 3-sentence Summary box.",
+      "header_footer": "Topic & Lecture/Chapter number top; page index bottom.",
+      "image_treatment": "Compact annotated diagrams placed cleanly inside the 72% main notes column.",
+      "diagram_treatment": "Focused inline concept diagrams aligned with corresponding left-column cue questions.",
+      "table_treatment": "Compact reference tables nested cleanly inside the right notes column.",
+      "suitable_categories": [
+        "educational"
+      ],
+      "limitations": "28/72 split restricts very wide tables or long multi-line code blocks.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "dense_cheat_sheet",
+      "name": "Ultra-Compact Formula & Cheat Sheet",
+      "cluster": "Educational & Pedagogical",
+      "visual_identity": "Maximum-signal multi-column reference sheet (2- or 3-column) engineered to pack an entire syllabus or language reference onto 1-4 scannable pages without losing typographic crispness.",
+      "best_use_cases": [
+        "Formula sheets",
+        "Last-minute revision sheets",
+        "Syntax quick-references",
+        "Constants tables",
+        "Keyboard shortcut guides"
+      ],
+      "typography": {
+        "heading_font": "Space Grotesk / Inter (Bold 700, compact pill/bar headers)",
+        "body_font": "Inter (Regular 400, 8.5pt-9pt — never below 8pt — 1.32 line-height)",
+        "mono_font": "JetBrains Mono (8pt-8.5pt)",
+        "scale_ratio": "1.15"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#F8FAFC",
+        "primary_text": "#0F172A",
+        "secondary_text": "#334155",
+        "accent": "#0369A1",
+        "accent_2": "#7C3AED",
+        "border": "#CBD5E1"
+      },
+      "page_composition": "Tight 8mm-10mm margins, 2-column (portrait) or 3-column (landscape) boxed topic modules with color-coded header bars and zero wasted vertical air.",
+      "header_footer": "Single ultra-slim top title bar (18pt height); tiny page number bottom-right.",
+      "image_treatment": "Micro-diagrams only (e.g., unit circle, small circuit symbol, logic gates).",
+      "diagram_treatment": "High-density crisp vector mini-schematics with razor-sharp 8pt labels.",
+      "table_treatment": "Ultra-compact 2-to-4 column reference tables with 3pt-4pt cell padding and tabular numerals.",
+      "suitable_categories": [
+        "educational",
+        "technical"
+      ],
+      "limitations": "Strictly for quick reference and review—never use for long narrative reading.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "scientific_poster_grid",
+      "name": "Scientific Conference Poster (Multi-Column)",
+      "cluster": "Academic & Scientific",
+      "visual_identity": "Large-format (A0/A1/A3 Landscape) academic poster architecture: commanding top banner with title/authors/institution, 3- or 4-column visual research blocks, oversized data figures, and scannable key-finding callouts.",
+      "best_use_cases": [
+        "Scientific posters",
+        "Symposium presentations",
+        "Project showcase boards",
+        "Visual research summaries"
+      ],
+      "typography": {
+        "heading_font": "Plus Jakarta Sans / IBM Plex Sans (ExtraBold 800)",
+        "body_font": "IBM Plex Sans (Regular 400, scaled proportionally to sheet size: 11pt on A3, 24pt+ on A0)",
+        "mono_font": "IBM Plex Mono",
+        "scale_ratio": "1.333"
+      },
+      "color_system": {
+        "background": "#F1F5F9",
+        "surface": "#FFFFFF",
+        "primary_text": "#0F172A",
+        "secondary_text": "#334155",
+        "accent": "#1E3A8A",
+        "accent_2": "#0D9488",
+        "border": "#CBD5E1"
+      },
+      "page_composition": "Full-width top dark-navy title banner -> 3-column flow (Col 1: Intro & Methods; Col 2: Hero Results & Figures; Col 3: Discussion, Conclusions & References).",
+      "header_footer": "Top banner serves as header; slim bottom strip for acknowledgments, contact, and QR placeholder.",
+      "image_treatment": "High-resolution hero charts and experimental visuals occupying 40-50% of total poster area.",
+      "diagram_treatment": "Publication-quality vector charts with extra-large readable axis labels.",
+      "table_treatment": "Concise summary tables with highlighted key results.",
+      "suitable_categories": [
+        "academic_research",
+        "specialized"
+      ],
+      "limitations": "Single-page large-format layout; not for multi-page documents.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "safety_industrial_manual",
+      "name": "Safety & Industrial Operations Manual",
+      "cluster": "Specialized & Institutional",
+      "visual_identity": "ANSI/ISO-inspired operational clarity: high-visibility hazard-coded callouts (DANGER red, WARNING amber, CAUTION yellow, NOTICE blue), numbered step-by-step checklists, and unmistakable iconography.",
+      "best_use_cases": [
+        "Safety manuals",
+        "Laboratory protocols",
+        "Installation guides",
+        "Troubleshooting manuals",
+        "SOP manuals",
+        "Training manuals"
+      ],
+      "typography": {
+        "heading_font": "IBM Plex Sans / Archivo (ExtraBold 800, uppercase step headers)",
+        "body_font": "IBM Plex Sans (Regular 400, 10.5pt, 1.5 line-height)",
+        "mono_font": "IBM Plex Mono (9.5pt for codes/specs)",
+        "scale_ratio": "1.25"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#F8FAFC",
+        "primary_text": "#111827",
+        "secondary_text": "#374151",
+        "accent": "#1E40AF",
+        "danger": "#DC2626",
+        "warning": "#D97706",
+        "safe": "#15803D",
+        "border": "#9CA3AF"
+      },
+      "page_composition": "Strict sequential numbered steps with checkbox verification column, high-visibility hazard callout banners preceding critical steps, and emergency quick-reference back page.",
+      "header_footer": "Manual ID, Safety Category & Revision Date top; Emergency/Page X of Y footer.",
+      "image_treatment": "Clear step-by-step instructional illustrations with bold callout arrows and safety gear icons.",
+      "diagram_treatment": "Unambiguous procedural flowcharts, schematic lockouts, and warning pictograms.",
+      "table_treatment": "Hazard-matrix tables (Hazard | Severity | Control Measure | PPE) with color-coded severity badges.",
+      "suitable_categories": [
+        "specialized",
+        "technical",
+        "professional_business"
+      ],
+      "limitations": "Operational/industrial aesthetic is strictly functional; always include informational/non-certified safety disclaimer.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "culinary_editorial",
+      "name": "Culinary & Recipe Book Editorial",
+      "cluster": "Creative & Lifestyle",
+      "visual_identity": "Appetizing, kitchen-functional editorial design: warm cream surfaces, tactile serif dish titles, clean 2-column Ingredients-left / Numbered-Method-right split, and quick prep/cook/servings metadata strips.",
+      "best_use_cases": [
+        "Recipes and cookbooks",
+        "Nutrition & diet guides",
+        "Food travel guides",
+        "Event menus"
+      ],
+      "typography": {
+        "heading_font": "Playfair Display / Fraunces (Bold 700)",
+        "body_font": "Source Sans 3 / Lato (Regular 400, 10.5pt, 1.55 line-height)",
+        "mono_font": "Space Mono (9pt for times/temperatures)",
+        "scale_ratio": "1.333"
+      },
+      "color_system": {
+        "background": "#FFFDF9",
+        "surface": "#F7F1E8",
+        "primary_text": "#292524",
+        "secondary_text": "#57534E",
+        "accent": "#9A3412",
+        "accent_2": "#3F6212",
+        "border": "#E7DFD3"
+      },
+      "page_composition": "Hero dish title + metadata ribbon (Prep | Cook | Serves | Difficulty) -> 35% shaded Ingredients panel left + 65% bold-numbered Method steps right -> Chef's Notes box below.",
+      "header_footer": "Course/Chapter category top; subtle page folio bottom.",
+      "image_treatment": "Warm, appetizing hero photography with soft natural framing.",
+      "diagram_treatment": "Visual flavor-pairing wheels, temperature conversion charts, and step icons.",
+      "table_treatment": "Clean measurement conversion and nutrition-per-serving tables.",
+      "suitable_categories": [
+        "specialized",
+        "creative_editorial"
+      ],
+      "limitations": "Purpose-built for culinary/lifestyle content.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "executive_pitch_landscape",
+      "name": "Executive Pitch & Landscape Deck PDF",
+      "cluster": "Business & Executive",
+      "visual_identity": "16:9 widescreen presentation-grade PDF layout: one clear declarative insight per page, high visual-to-text ratio, crisp 3-column feature/metric cards, and decisive visual hierarchy.",
+      "best_use_cases": [
+        "Pitch decks exported as PDF",
+        "Company presentations",
+        "Board briefings",
+        "Visual storytelling decks",
+        "Product launches"
+      ],
+      "typography": {
+        "heading_font": "Plus Jakarta Sans / Space Grotesk (Bold 700, 22pt-28pt action titles)",
+        "body_font": "Inter (Regular 400, 12pt-14pt, 1.45 line-height — large enough for screen projection)",
+        "mono_font": "JetBrains Mono (11pt)",
+        "scale_ratio": "1.333"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#F1F5F9",
+        "primary_text": "#0F172A",
+        "secondary_text": "#475569",
+        "accent": "#2563EB",
+        "dark_bookend": "#0B1120",
+        "border": "#E2E8F0"
+      },
+      "page_composition": "Landscape 16:9 (297mm x 167mm or A4 Landscape), dark hero cover & closing bookends, crisp 2- or 3-zone content slides capped at <= 80 words/page.",
+      "header_footer": "Kicker category tag above action title; subtle slide number and brand slug in bottom corners.",
+      "image_treatment": "Full-bleed half-slide hero imagery or clean framed mockups.",
+      "diagram_treatment": "Large high-impact executive charts (growth curves, market TAM circles, comparison matrices).",
+      "table_treatment": "Simplified high-contrast comparison tables (<= 5 columns, <= 5 rows) with highlighted winning column.",
+      "suitable_categories": [
+        "professional_business",
+        "creative_editorial"
+      ],
+      "limitations": "Strictly low-density landscape format; unsuitable for dense long-form text.",
+      "print_friendly": true,
+      "supports_dark_mode": true
+    },
+    {
+      "style_id": "ats_career_modern",
+      "name": "ATS-Optimized Modern Career (Resume / CV)",
+      "cluster": "Personal & Career",
+      "visual_identity": "Recruiter-and-ATS-verified single-column precision: clean left-anchored hierarchy, right-aligned dates, crisp hairline section dividers, high-signal action bullets, and zero parsing-breaking graphics.",
+      "best_use_cases": [
+        "Resumes",
+        "Academic CVs",
+        "Cover letters",
+        "Personal profiles",
+        "Executive bio sheets"
+      ],
+      "typography": {
+        "heading_font": "Inter / Source Sans 3 / Garamond (Bold 700, uppercase tracked section headers)",
+        "body_font": "Inter / Source Sans 3 (Regular 400, 10pt, 1.4 line-height)",
+        "mono_font": "IBM Plex Mono (9pt for links/handles)",
+        "scale_ratio": "1.2"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#FFFFFF",
+        "primary_text": "#111827",
+        "secondary_text": "#4B5563",
+        "accent": "#1E3A8A",
+        "border": "#D1D5DB"
+      },
+      "page_composition": "Clean single-column ATS-safe flow (14mm-18mm margins), bold Name + inline contact strip top, reverse-chronological entries with flex-aligned right dates.",
+      "header_footer": "Suppressed on 1-page resumes; minimal 'Name — Page 2 of 2' on multi-page CVs.",
+      "image_treatment": "No decorative headshots by default (ATS best practice) unless explicitly requested.",
+      "diagram_treatment": "None (never use skill-bar graphics that break ATS parsers).",
+      "table_treatment": "Zero layout tables for core text (use clean CSS flex/flow for 100% copy-paste text extraction).",
+      "suitable_categories": [
+        "personal_organizational"
+      ],
+      "limitations": "Purpose-built for career/bio documents; intentionally avoids heavy visual decoration.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "cartographic_atlas",
+      "name": "Cartographic & Geographic Atlas",
+      "cluster": "Specialized & Institutional",
+      "visual_identity": "Geographic and spatial publication craft: crisp map-plate frames with neatlines, compass/scale legends, topographic muted earth-and-ocean palettes, and side-by-side regional data factboxes.",
+      "best_use_cases": [
+        "Maps and atlases",
+        "Geography study guides",
+        "Travel itineraries",
+        "Regional demographic reports",
+        "Historical map studies"
+      ],
+      "typography": {
+        "heading_font": "Source Serif 4 / Cinzel (Bold 700)",
+        "body_font": "Source Sans 3 (Regular 400, 10pt, 1.5 line-height)",
+        "mono_font": "IBM Plex Mono (8.5pt for coordinates & elevations)",
+        "scale_ratio": "1.25"
+      },
+      "color_system": {
+        "background": "#FAF9F5",
+        "surface": "#EEF4F7",
+        "primary_text": "#1B2A38",
+        "secondary_text": "#4B6073",
+        "accent": "#1B6B93",
+        "terrain_accent": "#5F7A61",
+        "border": "#94A3B8"
+      },
+      "page_composition": "Double-neatline framed map plates occupying 55-65% of page, paired with structured Legend, Regional Facts panel, and comparative tables.",
+      "header_footer": "Atlas Region / Plate Number top; scale/source attribution and page index bottom.",
+      "image_treatment": "High-resolution framed vector/raster maps with clean neatline borders and source credits.",
+      "diagram_treatment": "Thematic choropleths, elevation profiles, climate graphs, and spatial flow arrows.",
+      "table_treatment": "Compact regional statistics tables with units, rankings, and clear geographic grouping.",
+      "suitable_categories": [
+        "specialized",
+        "educational",
+        "creative_editorial"
+      ],
+      "limitations": "Tailored for spatial/geographic subjects.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "planner_productivity",
+      "name": "Structured Planner & Printable Tracker",
+      "cluster": "Personal & Career",
+      "visual_identity": "Functional pen-and-paper usability: calibrated writing lines (7mm-8mm spacing), crisp checkboxes, time-blocking grids, habit matrices, and subtle low-ink tones that invite handwritten annotation.",
+      "best_use_cases": [
+        "Personal planners",
+        "Study planners",
+        "Project planners",
+        "Calendars",
+        "Habit trackers",
+        "Checklists",
+        "Goal workbooks"
+      ],
+      "typography": {
+        "heading_font": "Plus Jakarta Sans / Outfit (SemiBold 600)",
+        "body_font": "Inter (Regular 400, 9.5pt, 1.45 line-height)",
+        "mono_font": "IBM Plex Mono (8.5pt for time slots)",
+        "scale_ratio": "1.2"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#F8FAFC",
+        "primary_text": "#1E293B",
+        "secondary_text": "#64748B",
+        "accent": "#0F766E",
+        "rule_line": "#CBD5E1",
+        "border": "#CBD5E1"
+      },
+      "page_composition": "Structured grid zones (Top Priorities | Hourly Schedule | Checklist | Notes/Reflection) with generous 7mm+ blank writing height per line.",
+      "header_footer": "Date / Week / Month blank fill-in strip top; subtle motivational/section footer bottom.",
+      "image_treatment": "Minimalist line icons only.",
+      "diagram_treatment": "Habit tracker 31-day matrices, progress bars, and weekly time-block grids.",
+      "table_treatment": "Clean light-bordered printable grids with crisp empty checkboxes (□) and wide writable cells.",
+      "suitable_categories": [
+        "personal_organizational",
+        "educational"
+      ],
+      "limitations": "Designed for interactive printing/tablet-stylus use, not dense reading.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "certificate_ceremonial",
+      "name": "Ceremonial Certificate & Formal Invitation",
+      "cluster": "Personal & Career",
+      "visual_identity": "Balanced ceremonial symmetry: ornate or modern architectural double-border frame, stately serif display typography, centered hierarchy, subtle seal/emblem zone, and clean signature lines.",
+      "best_use_cases": [
+        "Certificates",
+        "Formal invitations",
+        "Award citations",
+        "Event cover cards"
+      ],
+      "typography": {
+        "heading_font": "Cinzel / Cormorant Garamond (Bold 700, wide tracking)",
+        "body_font": "Lora / Cormorant Garamond (Regular/Italic, 12pt-14pt, 1.6 line-height)",
+        "mono_font": "IBM Plex Mono (8.5pt for credential ID if supplied)",
+        "scale_ratio": "1.414"
+      },
+      "color_system": {
+        "background": "#FCFBF7",
+        "surface": "#F5F0E6",
+        "primary_text": "#1C1917",
+        "secondary_text": "#57534E",
+        "accent": "#85622B",
+        "secondary_accent": "#1E3A5F",
+        "border": "#B8975A"
+      },
+      "page_composition": "Landscape A4/Letter (for certificates) or Portrait A5/A4 (for invitations); strictly centered symmetrical hierarchy within nested double-rule decorative frame.",
+      "header_footer": "None (framed composition); optional bottom-center date & blank signature lines with role titles below.",
+      "image_treatment": "Optional official emblem/logo centered at top when provided by user; never invent fake government seals.",
+      "diagram_treatment": "Fine geometric SVG corner flourishes and subtle guilloche-inspired borders.",
+      "table_treatment": "None.",
+      "suitable_categories": [
+        "personal_organizational"
+      ],
+      "limitations": "Strictly 1-page ceremonial format; never invent signer names or official accreditation claims.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "financial_ledger_corporate",
+      "name": "Financial Statement & Invoice Ledger",
+      "cluster": "Business & Executive",
+      "visual_identity": "Accounting-grade numerical precision: crisp right-aligned currency columns, clear line-itemization, bold grand-total boxes, subtle ledger rules, and unambiguous metadata headers.",
+      "best_use_cases": [
+        "Invoices",
+        "Quotations",
+        "Financial reports",
+        "Budget breakdowns",
+        "Audit summaries"
+      ],
+      "typography": {
+        "heading_font": "IBM Plex Sans (Bold 700)",
+        "body_font": "IBM Plex Sans (Regular 400, 9.5pt-10pt, 1.4 line-height)",
+        "mono_font": "IBM Plex Mono (9.5pt tabular-nums for all currency/ID figures)",
+        "scale_ratio": "1.2"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#F8FAFC",
+        "primary_text": "#0F172A",
+        "secondary_text": "#475569",
+        "accent": "#1E3A5F",
+        "border": "#CBD5E1"
+      },
+      "page_composition": "Top 2-column Issuer/Recipient + Document Metadata block -> Full-width itemized Ledger Table -> Right-aligned Subtotal/Tax/Total summary box -> Payment Terms/Notes footer.",
+      "header_footer": "Document Type (INVOICE / QUOTATION / STATEMENT) + Number + Date top; page X of Y bottom.",
+      "image_treatment": "Company logo top-left when provided.",
+      "diagram_treatment": "Clean variance bars or revenue-split charts for financial reports (omitted on invoices).",
+      "table_treatment": "Precision accounting tables with double-bottom underline on grand totals, exact decimal alignment, and explicit currency codes.",
+      "suitable_categories": [
+        "professional_business",
+        "specialized"
+      ],
+      "limitations": "Built specifically for structured financial/transactional records.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "accessible_dyslexia_friendly",
+      "name": "High-Accessibility Inclusive Reading",
+      "cluster": "Educational & Pedagogical",
+      "visual_identity": "WCAG AAA inclusive reading design engineered to reduce visual stress and support readers with dyslexia or low vision: soft cream non-glare paper tint, open-counter Lexend/Atkinson font, generous 12pt+ text, ragged-right alignment, and zero italics/walls of text.",
+      "best_use_cases": [
+        "Accessible study guides",
+        "Public healthcare guides",
+        "Inclusive classroom worksheets",
+        "Civic/public information sheets"
+      ],
+      "typography": {
+        "heading_font": "Atkinson Hyperlegible / Lexend (Bold 700)",
+        "body_font": "Lexend / Atkinson Hyperlegible (Regular 400, 12pt, 1.65 line-height, +0.02em letter-spacing, strictly left-aligned)",
+        "mono_font": "IBM Plex Mono (11pt)",
+        "scale_ratio": "1.25"
+      },
+      "color_system": {
+        "background": "#FAF8F2",
+        "surface": "#F0ECE1",
+        "primary_text": "#1A1A1A",
+        "secondary_text": "#3D3D3D",
+        "accent": "#0B5394",
+        "border": "#B7B2A6"
+      },
+      "page_composition": "Uncluttered single-column flow, short paragraphs (<= 4 lines), bold keywords instead of italics/underlines, clear bullet lists, and generous 22mm+ margins.",
+      "header_footer": "Clear high-contrast 10pt section header and large readable page numbers.",
+      "image_treatment": "High-contrast uncluttered visuals with descriptive alt-style captions below.",
+      "diagram_treatment": "Colorblind-safe (Okabe-Ito) diagrams using both shape/pattern AND color, with >= 11pt labels.",
+      "table_treatment": "Simple 2-to-4 column tables with generous 10pt padding, bold headers, and clear row shading.",
+      "suitable_categories": [
+        "educational",
+        "specialized",
+        "personal_organizational"
+      ],
+      "limitations": "Larger type size increases page count; intentionally avoids dense multi-column layouts.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "biophilic_botanical",
+      "name": "Biophilic & Natural Sciences Editorial",
+      "cluster": "Visual & Explanatory",
+      "visual_identity": "Organic scientific elegance inspired by natural-history field guides: deep forest-green and sage taxonomy headers, warm linen accents, crisp botanical/biological illustration plates, and structured species/process tables.",
+      "best_use_cases": [
+        "Biology guides",
+        "Environmental reports",
+        "Sustainability/ESG reports",
+        "Botanical/field guides",
+        "Agriculture & agri-tech briefs"
+      ],
+      "typography": {
+        "heading_font": "Fraunces / Source Serif 4 (SemiBold 600-700)",
+        "body_font": "Source Sans 3 / Inter (Regular 400, 10.5pt, 1.55 line-height)",
+        "mono_font": "IBM Plex Mono (9pt for taxonomic/metric codes)",
+        "scale_ratio": "1.25"
+      },
+      "color_system": {
+        "background": "#FDFDFB",
+        "surface": "#F2F6F2",
+        "primary_text": "#18241B",
+        "secondary_text": "#46594B",
+        "accent": "#1B5E3A",
+        "accent_2": "#B45309",
+        "border": "#D2DFD4"
+      },
+      "page_composition": "Field-guide inspired layout with top taxonomy/summary bar, labeled biological/environmental diagram panels, and clean classification tables.",
+      "header_footer": "Kingdom/Topic classification header; quiet leaf-green accent rule and page number footer.",
+      "image_treatment": "Clean framed scientific/nature plates with italicized scientific nomenclature captions.",
+      "diagram_treatment": "Detailed labeled biological cycles, ecosystems, and anatomical diagrams in natural greens, ochres, and slate.",
+      "table_treatment": "Botanical-green header with crisp white text, soft sage zebra rows, and clear comparative columns.",
+      "suitable_categories": [
+        "educational",
+        "specialized",
+        "professional_business",
+        "creative_editorial"
+      ],
+      "limitations": "Organic nature palette is niche; avoid for pure software/cybersecurity docs.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "storybook_narrative_illustrated",
+      "name": "Visual Storytelling & Narrative Spread",
+      "cluster": "Editorial & Publishing",
+      "visual_identity": "Cinematic paced storytelling where dramatic chapter openers, atmospheric full-bleed visuals, pull-out dialogue/quote cards, and generous pacing guide the reader emotionally from scene to scene.",
+      "best_use_cases": [
+        "Visual storytelling documents",
+        "Brand origin stories",
+        "Case-study narratives",
+        "Digital storybooks",
+        "Impact reports"
+      ],
+      "typography": {
+        "heading_font": "Playfair Display / Fraunces (Bold 700)",
+        "body_font": "Source Serif 4 / Inter (Regular 400, 11pt, 1.6 line-height)",
+        "mono_font": "Space Mono (9pt)",
+        "scale_ratio": "1.333"
+      },
+      "color_system": {
+        "background": "#FCFBF8",
+        "surface": "#F3EFE7",
+        "primary_text": "#1C1917",
+        "secondary_text": "#57534E",
+        "accent": "#9F1239",
+        "border": "#E5DFD5"
+      },
+      "page_composition": "Alternating full-bleed atmospheric scene openers and quiet narrative text spreads with centered pull quotes and paced white space.",
+      "header_footer": "Minimal story chapter slug top; subtle folio bottom.",
+      "image_treatment": "Cinematic 16:9 or full-bleed editorial frames anchoring every chapter transition.",
+      "diagram_treatment": "Story-arc diagrams, impact maps, and simple human-centered stat callouts.",
+      "table_treatment": "Rare; styled as warm narrative summary panels when needed.",
+      "suitable_categories": [
+        "creative_editorial",
+        "professional_business"
+      ],
+      "limitations": "Narrative pacing is unsuitable for reference manuals or dense exam banks.",
+      "print_friendly": true,
+      "supports_dark_mode": true
+    },
+    {
+      "style_id": "dual_column_reference_manual",
+      "name": "Structured Reference Book & Encyclopedia",
+      "cluster": "Academic & Scientific",
+      "visual_identity": "Authoritative encyclopedia-style reference architecture: thumb-index edge tabs, dense yet scannable two-column entries, bold headwords, cross-reference arrows (→), and boxed quick-fact summaries.",
+      "best_use_cases": [
+        "Subject-specific reference books",
+        "Technical reference books",
+        "General knowledge compendiums",
+        "Glossaries",
+        "Handbooks"
+      ],
+      "typography": {
+        "heading_font": "Plus Jakarta Sans / IBM Plex Sans (Bold 700)",
+        "body_font": "Source Sans 3 (Regular 400, 9.5pt, 1.42 line-height)",
+        "mono_font": "IBM Plex Mono (8.5pt)",
+        "scale_ratio": "1.2"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#F4F6F8",
+        "primary_text": "#111827",
+        "secondary_text": "#4B5563",
+        "accent": "#1E3A8A",
+        "border": "#CBD5E1"
+      },
+      "page_composition": "Two-column encyclopedia flow with alphabet/topic thumb-index edge tabs, bold run-in entry headwords, and full-width spanning reference tables.",
+      "header_footer": "Dictionary-style range header (e.g., 'Adiabatic — Enthalpy') top; page number bottom.",
+      "image_treatment": "Compact crisp reference diagrams sized cleanly to single-column width.",
+      "diagram_treatment": "Dense informative diagrams with concise numbered legends.",
+      "table_treatment": "Compact multi-column reference tables with repeating headers across page breaks.",
+      "suitable_categories": [
+        "educational",
+        "technical",
+        "specialized",
+        "academic_research"
+      ],
+      "limitations": "High density can overwhelm beginners looking for gentle step-by-step onboarding.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    },
+    {
+      "style_id": "flashcard_grid_printable",
+      "name": "Printable Cut-Out Flashcard System",
+      "cluster": "Educational & Pedagogical",
+      "visual_identity": "Precision duplex-ready flashcard grid (2x4 or 2x3 per A4 page) with dashed cut-guides, clear Front (Question/Term) and Back (Answer/Formula) alignment, and topic color strips.",
+      "best_use_cases": [
+        "Flashcard collections",
+        "Vocabulary decks",
+        "Formula recall cards",
+        "Quick Q&A drill cards"
+      ],
+      "typography": {
+        "heading_font": "Plus Jakarta Sans (Bold 700, 12pt-14pt centered card prompts)",
+        "body_font": "Inter (Regular 400, 10pt, 1.45 line-height)",
+        "mono_font": "JetBrains Mono (9.5pt for formulas)",
+        "scale_ratio": "1.2"
+      },
+      "color_system": {
+        "background": "#FFFFFF",
+        "surface": "#F8FAFC",
+        "primary_text": "#0F172A",
+        "secondary_text": "#475569",
+        "accent": "#2563EB",
+        "cut_line": "#94A3B8",
+        "border": "#CBD5E1"
+      },
+      "page_composition": "Symmetric 2x4 (8 cards/page) or 2x3 (6 cards/page) fixed-height grid with 0.5pt dashed cut lines; optional mirrored Back pages for duplex printing.",
+      "header_footer": "Slim outer-margin deck title & 'FRONT / BACK' indicator outside cut area.",
+      "image_treatment": "Small crisp symbol or mini-diagram centered inside card frame.",
+      "diagram_treatment": "Micro-schematics only (molecular structures, circuit symbols, key shapes).",
+      "table_treatment": "None inside individual cards (keep each card focused on 1 atomic concept).",
+      "suitable_categories": [
+        "educational"
+      ],
+      "limitations": "Strictly for atomic Q&A / term-definition pairs; never cram long essays onto cards.",
+      "print_friendly": true,
+      "supports_dark_mode": false
+    }
+  ]
+}

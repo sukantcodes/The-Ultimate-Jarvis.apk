@@ -1,0 +1,30 @@
+/* ==========================================================================
+   JARVIS Architectural Style Theme: Biophilic & Natural Sciences Editorial (`biophilic_botanical`)
+   Cluster: Visual & Explanatory | Print-Friendly: True
+   ========================================================================== */
+
+:root {
+  --bg: #FDFDFB;
+  --surface: #F2F6F2;
+  --text-primary: #18241B;
+  --text-secondary: #46594B;
+  --accent: #1B5E3A;
+  --accent-soft: #F2F6F2;
+  --border: #D2DFD4;
+  --code-bg: #0F172A;
+  --code-text: #E2E8F0;
+  --body-size: 10.3pt;
+  --page-margin: 18mm;
+  --font-body: 'Inter', 'Source Sans 3', 'Noto Sans', sans-serif;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 18mm;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text-primary);
+}
+h2 { border-bottom: 1.5pt solid #1B5E3A; }

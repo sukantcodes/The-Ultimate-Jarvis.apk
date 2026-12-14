@@ -1,0 +1,30 @@
+/* ==========================================================================
+   JARVIS Architectural Style Theme: Light Premium (Apple / Porcelain Keynote) (`light_premium`)
+   Cluster: Modern & Clean | Print-Friendly: True
+   ========================================================================== */
+
+:root {
+  --bg: #FBFBFD;
+  --surface: #F5F5F7;
+  --text-primary: #1D1D1F;
+  --text-secondary: #6E6E73;
+  --accent: #0066CC;
+  --accent-soft: #F5F5F7;
+  --border: #D2D2D7;
+  --code-bg: #0F172A;
+  --code-text: #E2E8F0;
+  --body-size: 10.3pt;
+  --page-margin: 18mm;
+  --font-body: 'Inter', 'Source Sans 3', 'Noto Sans', sans-serif;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 18mm;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text-primary);
+}
+h2 { border-bottom: 1.5pt solid #0066CC; }

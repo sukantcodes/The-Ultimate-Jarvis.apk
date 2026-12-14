@@ -1,0 +1,32 @@
+/* ==========================================================================
+   JARVIS Architectural Style Theme: Notebook & Handwritten-Inspired Study (`notebook_handwritten`)
+   Cluster: Educational & Pedagogical | Print-Friendly: True
+   ========================================================================== */
+
+:root {
+  --bg: #FFFDF7;
+  --surface: #FEF9C3;
+  --text-primary: #1E293B;
+  --text-secondary: #475569;
+  --accent: #2563EB;
+  --accent-soft: #FEF9C3;
+  --border: #CBD5E1;
+  --code-bg: #0F172A;
+  --code-text: #E2E8F0;
+  --body-size: 10.3pt;
+  --page-margin: 18mm;
+  --font-body: 'Inter', 'Source Sans 3', 'Noto Sans', sans-serif;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 18mm;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text-primary);
+}
+
+body { background-image: radial-gradient(#CBD5E1 0.75pt, transparent 0.75pt); background-size: 5mm 5mm; }
+.highlighter { background: linear-gradient(180deg, transparent 45%, #FEF08A 45%); padding: 0 2pt; }

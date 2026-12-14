@@ -1,0 +1,30 @@
+/* ==========================================================================
+   JARVIS Architectural Style Theme: Culinary & Recipe Book Editorial (`culinary_editorial`)
+   Cluster: Creative & Lifestyle | Print-Friendly: True
+   ========================================================================== */
+
+:root {
+  --bg: #FFFDF9;
+  --surface: #F7F1E8;
+  --text-primary: #292524;
+  --text-secondary: #57534E;
+  --accent: #9A3412;
+  --accent-soft: #F7F1E8;
+  --border: #E7DFD3;
+  --code-bg: #0F172A;
+  --code-text: #E2E8F0;
+  --body-size: 10.3pt;
+  --page-margin: 18mm;
+  --font-body: 'Inter', 'Source Sans 3', 'Noto Sans', sans-serif;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 18mm;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text-primary);
+}
+h2 { border-bottom: 1.5pt solid #9A3412; }

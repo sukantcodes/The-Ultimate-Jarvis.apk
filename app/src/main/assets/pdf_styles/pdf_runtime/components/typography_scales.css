@@ -1,0 +1,7 @@
+/* Modular Typographic Scales */
+.scale-compact { --body-size: 9.2pt; --line-height: 1.4; }
+.scale-standard { --body-size: 10.5pt; --line-height: 1.54; }
+.scale-editorial { --body-size: 11pt; --line-height: 1.62; }
+.scale-accessible { --body-size: 12pt; --line-height: 1.68; letter-spacing: 0.015em; }
+.small-caps { font-variant: small-caps; letter-spacing: 0.06em; }
+.kicker { font-size: 8.2pt; font-weight: 800; text-transform: uppercase; letter-spacing: 0.12em; color: var(--accent); margin-bottom: 3pt; }

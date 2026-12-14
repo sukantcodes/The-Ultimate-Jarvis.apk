@@ -1,0 +1,24 @@
+{
+  "style_id": "elegant_serif_editorial",
+  "style_name": "Elegant Serif Literary Editorial",
+  "chartjs": {
+    "color": "#1F1D1A",
+    "borderColor": "#E5E0D5",
+    "backgroundColor": [
+      "#7C2D12",
+      "#0D9488",
+      "#64748B",
+      "#D97706",
+      "#6366F1"
+    ]
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#FFFEFC",
+    "axes.facecolor": "#FFFEFC",
+    "axes.edgecolor": "#E5E0D5",
+    "axes.labelcolor": "#1F1D1A",
+    "xtick.color": "#1F1D1A",
+    "ytick.color": "#1F1D1A"
+  }
+}

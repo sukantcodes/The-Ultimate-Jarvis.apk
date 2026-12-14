@@ -1,0 +1,24 @@
+{
+  "style_id": "dual_column_reference_manual",
+  "style_name": "Structured Reference Book & Encyclopedia",
+  "chartjs": {
+    "color": "#111827",
+    "borderColor": "#CBD5E1",
+    "backgroundColor": [
+      "#1E3A8A",
+      "#0D9488",
+      "#64748B",
+      "#D97706",
+      "#6366F1"
+    ]
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#FFFFFF",
+    "axes.facecolor": "#FFFFFF",
+    "axes.edgecolor": "#CBD5E1",
+    "axes.labelcolor": "#111827",
+    "xtick.color": "#111827",
+    "ytick.color": "#111827"
+  }
+}

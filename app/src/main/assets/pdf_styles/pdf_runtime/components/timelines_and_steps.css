@@ -1,0 +1,7 @@
+/* Vertical Timelines & Numbered Step Cards */
+.timeline { border-left: 2pt solid var(--accent); margin: 12pt 0 12pt 10pt; padding-left: 14pt; }
+.timeline-item { position: relative; margin-bottom: 12pt; break-inside: avoid; }
+.timeline-item::before { content: ""; position: absolute; left: -19.5pt; top: 3pt; width: 9pt; height: 9pt; border-radius: 50%; background: var(--accent); border: 2pt solid var(--bg); }
+.timeline-date { font-family: var(--font-mono); font-size: 8.5pt; font-weight: 700; color: var(--accent); }
+.step-card { display:flex; gap:10pt; align-items:flex-start; background:var(--surface); border:0.8pt solid var(--border); border-radius:var(--radius); padding:8pt 10pt; margin:7pt 0; }
+.step-num { min-width:22pt; height:22pt; border-radius:50%; background:var(--accent); color:#FFF; font-weight:800; font-size:9.5pt; display:flex; align-items:center; justify-content:center; }

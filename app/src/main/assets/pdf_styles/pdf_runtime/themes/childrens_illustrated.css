@@ -1,0 +1,30 @@
+/* ==========================================================================
+   JARVIS Architectural Style Theme: Children's Illustrated Learning (`childrens_illustrated`)
+   Cluster: Educational & Pedagogical | Print-Friendly: True
+   ========================================================================== */
+
+:root {
+  --bg: #FFFFFF;
+  --surface: #FFFBEB;
+  --text-primary: #1E293B;
+  --text-secondary: #475569;
+  --accent: #F97316;
+  --accent-soft: #FFFBEB;
+  --border: #FDE68A;
+  --code-bg: #0F172A;
+  --code-text: #E2E8F0;
+  --body-size: 12pt;
+  --page-margin: 18mm;
+  --font-body: 'Inter', 'Source Sans 3', 'Noto Sans', sans-serif;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 18mm;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text-primary);
+}
+h2 { border-bottom: 1.5pt solid #F97316; }

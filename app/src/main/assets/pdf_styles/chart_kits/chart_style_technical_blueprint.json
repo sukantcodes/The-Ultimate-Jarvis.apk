@@ -1,0 +1,24 @@
+{
+  "style_id": "technical_blueprint",
+  "style_name": "Technical Blueprint & CAD Schematic",
+  "chartjs": {
+    "color": "#0C2340",
+    "borderColor": "#93B4D8",
+    "backgroundColor": [
+      "#0052CC",
+      "#0D9488",
+      "#64748B",
+      "#D97706",
+      "#6366F1"
+    ]
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#FFFFFF",
+    "axes.facecolor": "#FFFFFF",
+    "axes.edgecolor": "#93B4D8",
+    "axes.labelcolor": "#0C2340",
+    "xtick.color": "#0C2340",
+    "ytick.color": "#0C2340"
+  }
+}

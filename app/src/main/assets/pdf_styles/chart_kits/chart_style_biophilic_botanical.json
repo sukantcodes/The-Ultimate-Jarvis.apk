@@ -1,0 +1,24 @@
+{
+  "style_id": "biophilic_botanical",
+  "style_name": "Biophilic & Natural Sciences Editorial",
+  "chartjs": {
+    "color": "#18241B",
+    "borderColor": "#D2DFD4",
+    "backgroundColor": [
+      "#1B5E3A",
+      "#0D9488",
+      "#64748B",
+      "#D97706",
+      "#6366F1"
+    ]
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#FDFDFB",
+    "axes.facecolor": "#FDFDFB",
+    "axes.edgecolor": "#D2DFD4",
+    "axes.labelcolor": "#18241B",
+    "xtick.color": "#18241B",
+    "ytick.color": "#18241B"
+  }
+}

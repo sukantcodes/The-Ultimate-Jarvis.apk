@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>[DOCUMENT_TITLE]</title>
+  <link rel="stylesheet" href="../pdf_runtime/jarvis_pdf_base.css">
+  <link rel="stylesheet" href="../pdf_runtime/themes/academic_formal.css">
+  <style>
+    .paper-header { text-align: center; margin-bottom: 16pt; border-bottom: 1pt solid #9CA3AF; padding-bottom: 12pt; }
+    .abstract-box { background: #F8F9FA; padding: 10pt 14pt; border-left: 2.5pt solid #1E3A5F; font-size: 9.8pt; margin-bottom: 14pt; }
+    table { border-top: 1.5pt solid #111; border-bottom: 1.5pt solid #111; }
+    th { background: transparent; border-bottom: 0.8pt solid #111; }
+    td { border-bottom: none; }
+  </style>
+</head>
+<body>
+  <div class="paper-header">
+    <h1 style="font-size:18pt;">[DOCUMENT_TITLE]</h1>
+    <div style="font-size:10pt; color:#4B5563;">[Author / Department] • [Date]</div>
+  </div>
+  <div class="abstract-box"><strong>Abstract — </strong>[Concise structured summary of objectives, methods, and key findings.]</div>
+  <h2>1. Introduction</h2>
+  <p>[CONTENT]</p>
+  <h2>2. Empirical Results</h2>
+  <table>
+    <thead><tr><th>Metric</th><th class="num">Baseline</th><th class="num">Proposed</th></tr></thead>
+    <tbody><tr><td>[Metric Name]</td><td class="num">[Value]</td><td class="num">[Value]</td></tr></tbody>
+  </table>
+  <h2>References</h2>
+  <ol style="font-size:9pt;"><li>[Author (Year). Title. Source.]</li></ol>
+</body>
+</html>

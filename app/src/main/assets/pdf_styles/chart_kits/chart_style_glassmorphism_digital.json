@@ -1,0 +1,24 @@
+{
+  "style_id": "glassmorphism_digital",
+  "style_name": "Glassmorphism (Translucent Layered UI)",
+  "chartjs": {
+    "color": "#0F172A",
+    "borderColor": "rgba(255, 255, 255, 0.85)",
+    "backgroundColor": [
+      "#4F46E5",
+      "#0D9488",
+      "#64748B",
+      "#D97706",
+      "#6366F1"
+    ]
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#EEF2FF",
+    "axes.facecolor": "#EEF2FF",
+    "axes.edgecolor": "rgba(255, 255, 255, 0.85)",
+    "axes.labelcolor": "#0F172A",
+    "xtick.color": "#0F172A",
+    "ytick.color": "#0F172A"
+  }
+}

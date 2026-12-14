@@ -1,0 +1,24 @@
+{
+  "style_id": "accessible_dyslexia_friendly",
+  "style_name": "High-Accessibility Inclusive Reading",
+  "chartjs": {
+    "color": "#1A1A1A",
+    "borderColor": "#B7B2A6",
+    "backgroundColor": [
+      "#0B5394",
+      "#0D9488",
+      "#64748B",
+      "#D97706",
+      "#6366F1"
+    ]
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#FAF8F2",
+    "axes.facecolor": "#FAF8F2",
+    "axes.edgecolor": "#B7B2A6",
+    "axes.labelcolor": "#1A1A1A",
+    "xtick.color": "#1A1A1A",
+    "ytick.color": "#1A1A1A"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "style_id": "scandinavian_minimalism",
+  "style_name": "Scandinavian Minimalism (Nordic Calm)",
+  "chartjs": {
+    "color": "#232624",
+    "borderColor": "#DFDCD5",
+    "backgroundColor": [
+      "#4A6B5D",
+      "#0D9488",
+      "#64748B",
+      "#D97706",
+      "#6366F1"
+    ]
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#FAF9F7",
+    "axes.facecolor": "#FAF9F7",
+    "axes.edgecolor": "#DFDCD5",
+    "axes.labelcolor": "#232624",
+    "xtick.color": "#232624",
+    "ytick.color": "#232624"
+  }
+}

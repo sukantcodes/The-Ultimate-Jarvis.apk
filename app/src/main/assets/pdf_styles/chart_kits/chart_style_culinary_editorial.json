@@ -1,0 +1,24 @@
+{
+  "style_id": "culinary_editorial",
+  "style_name": "Culinary & Recipe Book Editorial",
+  "chartjs": {
+    "color": "#292524",
+    "borderColor": "#E7DFD3",
+    "backgroundColor": [
+      "#9A3412",
+      "#0D9488",
+      "#64748B",
+      "#D97706",
+      "#6366F1"
+    ]
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#FFFDF9",
+    "axes.facecolor": "#FFFDF9",
+    "axes.edgecolor": "#E7DFD3",
+    "axes.labelcolor": "#292524",
+    "xtick.color": "#292524",
+    "ytick.color": "#292524"
+  }
+}

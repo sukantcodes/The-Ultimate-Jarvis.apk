@@ -1,0 +1,30 @@
+/* ==========================================================================
+   JARVIS Architectural Style Theme: Retro Mid-Century Editorial (`retro_editorial`)
+   Cluster: Heritage & Expressive | Print-Friendly: True
+   ========================================================================== */
+
+:root {
+  --bg: #FBF5E9;
+  --surface: #F3E5CA;
+  --text-primary: #1F1D1A;
+  --text-secondary: #574F45;
+  --accent: #D9532F;
+  --accent-soft: #F3E5CA;
+  --border: #1F1D1A;
+  --code-bg: #0F172A;
+  --code-text: #E2E8F0;
+  --body-size: 10.3pt;
+  --page-margin: 18mm;
+  --font-body: 'Inter', 'Source Sans 3', 'Noto Sans', sans-serif;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 18mm;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text-primary);
+}
+h2 { border-bottom: 1.5pt solid #D9532F; }

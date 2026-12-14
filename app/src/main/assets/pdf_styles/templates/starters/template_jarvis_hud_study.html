@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>[DOCUMENT_TITLE]</title>
+  <link rel="stylesheet" href="../pdf_runtime/jarvis_pdf_base.css">
+  <link rel="stylesheet" href="../pdf_runtime/themes/jarvis_hud_study.css">
+  <style>
+    .hud-header { border: 1.5pt solid #0284C7; border-radius: 6px; padding: 10pt 14pt; background: #F8FAFC; margin-bottom: 12pt; display: flex; justify-content: space-between; align-items: center; }
+    .hud-tag { font-family: var(--font-mono); font-size: 8pt; color: #0284C7; letter-spacing: 0.08em; text-transform: uppercase; }
+    .answer-card { border: 1pt solid #CBD5E1; border-left: 4pt solid #6366F1; border-radius: 6px; padding: 9pt 12pt; margin: 9pt 0; background: #FFFFFF; }
+  </style>
+</head>
+<body>
+  <div class="hud-header">
+    <div>
+      <div class="hud-tag">[SUBJECT] // RAPID REVISION HUD</div>
+      <h1 style="margin: 2pt 0 0 0; font-size: 16pt;">[DOCUMENT_TITLE]</h1>
+    </div>
+    <div style="text-align:right;">
+      <span class="badge">[TARGET_AUDIENCE]</span>
+    </div>
+  </div>
+
+  <h2>Part A — Rapid-Scan 1-Mark Table</h2>
+  <table>
+    <thead><tr><th style="width:8%">#</th><th style="width:42%">Question / Concept</th><th style="width:50%">High-Yield Answer</th></tr></thead>
+    <tbody>
+      <tr><td>01</td><td>[Question 1]</td><td><strong>[Key Term]</strong> — [Concise 1-line answer]</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Part B — 5-Mark Structured Answer Cards</h2>
+  <div class="answer-card">
+    <div style="display:flex; justify-content:space-between; margin-bottom:4pt;">
+      <strong>Q1. [Five-Mark Question Title]</strong>
+      <span class="badge">5 MARKS</span>
+    </div>
+    <p><strong>Definition:</strong> [Clear opening definition]</p>
+    <ul>
+      <li><strong>Point 1:</strong> [Core mechanism / statement]</li>
+      <li><strong>Point 2:</strong> [Supporting derivation or law]</li>
+    </ul>
+    <div class="formula-box">[Key Formula / Equation Slot]</div>
+  </div>
+
+  <div class="jarvis-watermark">Created By Jarvis</div>
+</body>
+</html>

@@ -1,0 +1,33 @@
+/* ==========================================================================
+   JARVIS Architectural Style Theme: ATS-Optimized Modern Career (Resume / CV) (`ats_career_modern`)
+   Cluster: Personal & Career | Print-Friendly: True
+   ========================================================================== */
+
+:root {
+  --bg: #FFFFFF;
+  --surface: #FFFFFF;
+  --text-primary: #111827;
+  --text-secondary: #4B5563;
+  --accent: #1E3A8A;
+  --accent-soft: #FFFFFF;
+  --border: #D1D5DB;
+  --code-bg: #0F172A;
+  --code-text: #E2E8F0;
+  --body-size: 10.3pt;
+  --page-margin: 13mm;
+  --font-body: 'Inter', 'Source Sans 3', 'Noto Sans', sans-serif;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 13mm;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text-primary);
+}
+
+h1 { font-size: 19pt; margin: 0 0 2pt 0; }
+h2 { font-size: 10.5pt; text-transform: uppercase; letter-spacing: 0.08em; border-bottom: 1pt solid #111827; margin-top: 10pt; }
+.resume-row { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; }

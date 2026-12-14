@@ -1,0 +1,35 @@
+{
+  "preset_id": "biophilic_nature",
+  "chartjs_defaults": {
+    "color": "#18241B",
+    "borderColor": "#D2DFD4",
+    "backgroundColor": [
+      "#1B5E3A",
+      "#B45309",
+      "#4A6B5D",
+      "#0284C7",
+      "#65A30D"
+    ],
+    "font": {
+      "family": "Inter, sans-serif",
+      "size": 11
+    }
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#FDFDFB",
+    "axes.facecolor": "#FDFDFB",
+    "axes.edgecolor": "#D2DFD4",
+    "axes.labelcolor": "#18241B",
+    "xtick.color": "#18241B",
+    "ytick.color": "#18241B",
+    "grid.color": "#D2DFD4",
+    "axes.prop_cycle": [
+      "#1B5E3A",
+      "#B45309",
+      "#4A6B5D",
+      "#0284C7",
+      "#65A30D"
+    ]
+  }
+}

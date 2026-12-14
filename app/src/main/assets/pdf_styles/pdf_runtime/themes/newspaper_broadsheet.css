@@ -1,0 +1,32 @@
+/* ==========================================================================
+   JARVIS Architectural Style Theme: Newspaper Broadsheet & Chronicle (`newspaper_broadsheet`)
+   Cluster: Editorial & Publishing | Print-Friendly: True
+   ========================================================================== */
+
+:root {
+  --bg: #F9F6F0;
+  --surface: #EFECE4;
+  --text-primary: #111111;
+  --text-secondary: #44403C;
+  --accent: #7F1D1D;
+  --accent-soft: #EFECE4;
+  --border: #292524;
+  --code-bg: #0F172A;
+  --code-text: #E2E8F0;
+  --body-size: 10.3pt;
+  --page-margin: 18mm;
+  --font-body: var(--font-serif);
+}
+
+@page {
+  size: A4 portrait;
+  margin: 18mm;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text-primary);
+}
+
+.news-columns { column-count: 3; column-gap: 5.5mm; column-rule: 0.5pt solid #292524; text-align: justify; font-family: var(--font-serif); }
+.masthead { border-top: 3pt double #111; border-bottom: 3pt double #111; text-align: center; padding: 8pt 0; margin-bottom: 10pt; }

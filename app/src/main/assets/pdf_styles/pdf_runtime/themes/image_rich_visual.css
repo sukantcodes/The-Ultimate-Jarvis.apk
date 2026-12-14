@@ -1,0 +1,30 @@
+/* ==========================================================================
+   JARVIS Architectural Style Theme: Image-Rich Visual Showcase (`image_rich_visual`)
+   Cluster: Editorial & Publishing | Print-Friendly: True
+   ========================================================================== */
+
+:root {
+  --bg: #FFFFFF;
+  --surface: #F5F5F4;
+  --text-primary: #1C1917;
+  --text-secondary: #57534E;
+  --accent: #292524;
+  --accent-soft: #F5F5F4;
+  --border: #E7E5E4;
+  --code-bg: #0F172A;
+  --code-text: #E2E8F0;
+  --body-size: 10.3pt;
+  --page-margin: 18mm;
+  --font-body: 'Inter', 'Source Sans 3', 'Noto Sans', sans-serif;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 18mm;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text-primary);
+}
+h2 { border-bottom: 1.5pt solid #292524; }

@@ -1,0 +1,33 @@
+/* ==========================================================================
+   JARVIS Architectural Style Theme: Technical Blueprint & CAD Schematic (`technical_blueprint`)
+   Cluster: Technical & Engineering | Print-Friendly: True
+   ========================================================================== */
+
+:root {
+  --bg: #FFFFFF;
+  --surface: #F0F6FC;
+  --text-primary: #0C2340;
+  --text-secondary: #3B5978;
+  --accent: #0052CC;
+  --accent-soft: #F0F6FC;
+  --border: #93B4D8;
+  --code-bg: #0F172A;
+  --code-text: #E2E8F0;
+  --body-size: 10.3pt;
+  --page-margin: 18mm;
+  --font-body: 'Inter', 'Source Sans 3', 'Noto Sans', sans-serif;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 18mm;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text-primary);
+}
+
+body { background-image: linear-gradient(to right, #E1EDF8 0.5pt, transparent 0.5pt), linear-gradient(to bottom, #E1EDF8 0.5pt, transparent 0.5pt); background-size: 5mm 5mm; }
+.cad-title-block { border: 1.5pt solid #0052CC; display: grid; grid-template-columns: 2fr 1fr 1fr; font-family: var(--font-mono); font-size: 8.5pt; }
+.cad-title-block > div { border-right: 1pt solid #0052CC; padding: 6pt 8pt; }

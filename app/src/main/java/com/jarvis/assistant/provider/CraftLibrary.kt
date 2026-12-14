@@ -66,6 +66,9 @@ Never invent figures, quotes or sources; if a number is an assumption, label it.
 
     private val pdf = Regex("(?i)\\b(pdf|assignment|project (report|file)|report|brochure|study notes|certificate|resume|cv|proposal|itinerary)\\b|পিডিএফ|पीडीएफ")
 
+    /** Points the model at the PDF intelligence tool; the older format below stays for models that cannot call it. */
+    const val PDF_STYLED_NOTE = "PDF RULE: every PDF is made with the create_styled_pdf tool, never with create_document or write_file. Pass the user's request in their words (and source_path for an uploaded file). Do not ask which style: the app reads the request, picks the design that fits its subject and purpose, and varies it from the user's recent PDFs."
+
     /** The whole PDF format with one worked example, so a small model can copy the shape and a large one can vary it. */
     const val PDF_DESIGN = """
 PREMIUM PDF: the app draws the cover, frames, headings, tables, photo plates, contents page and page numbers. You only write the text below, so never write HTML, CSS or a script.
@@ -183,6 +186,7 @@ OPTIONS (keep them simple — unknown values fall back cleanly):
         if (isGame) parts += GAME
         if (isDocument) parts += DOCUMENTS
         if (pdf.containsMatchIn(request)) parts += PDF_DESIGN
+        if (pdf.containsMatchIn(request)) parts += PDF_STYLED_NOTE
         if (isSlides) parts += SLIDE_DESIGN
         parts += SPEED
         return "\n\n" + parts.joinToString("\n") { it.trim() }

@@ -1,0 +1,24 @@
+{
+  "style_id": "minimal_monochrome",
+  "style_name": "Minimal Monochrome (Grayscale Precision)",
+  "chartjs": {
+    "color": "#000000",
+    "borderColor": "#A1A1AA",
+    "backgroundColor": [
+      "#18181B",
+      "#0D9488",
+      "#64748B",
+      "#D97706",
+      "#6366F1"
+    ]
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#FFFFFF",
+    "axes.facecolor": "#FFFFFF",
+    "axes.edgecolor": "#A1A1AA",
+    "axes.labelcolor": "#000000",
+    "xtick.color": "#000000",
+    "ytick.color": "#000000"
+  }
+}

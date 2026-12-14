@@ -1,0 +1,32 @@
+/* ==========================================================================
+   JARVIS Architectural Style Theme: Printable Cut-Out Flashcard System (`flashcard_grid_printable`)
+   Cluster: Educational & Pedagogical | Print-Friendly: True
+   ========================================================================== */
+
+:root {
+  --bg: #FFFFFF;
+  --surface: #F8FAFC;
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --accent: #2563EB;
+  --accent-soft: #F8FAFC;
+  --border: #CBD5E1;
+  --code-bg: #0F172A;
+  --code-text: #E2E8F0;
+  --body-size: 10.3pt;
+  --page-margin: 13mm;
+  --font-body: 'Inter', 'Source Sans 3', 'Noto Sans', sans-serif;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 13mm;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text-primary);
+}
+
+.flashcard-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
+.flashcard { height: 64mm; border: 0.75pt dashed #94A3B8; padding: 10pt; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; break-inside: avoid; }

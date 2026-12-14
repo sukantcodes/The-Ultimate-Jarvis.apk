@@ -1,0 +1,13 @@
+/* JARVIS Print-Safe Ink-Saving Override for `elegant_serif_editorial` (Elegant Serif Literary Editorial) */
+@media print {
+  :root {
+    --bg: #FFFFFF !important;
+    --surface: #F8FAFC !important;
+    --text-primary: #000000 !important;
+    --text-secondary: #333333 !important;
+    --accent: #7C2D12;
+    --border: #94A3B8 !important;
+  }
+  body { background: #FFFFFF !important; background-image: none !important; color: #000000 !important; }
+  .card, .callout { background: #FFFFFF !important; box-shadow: none !important; }
+}

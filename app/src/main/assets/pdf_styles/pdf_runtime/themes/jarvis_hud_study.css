@@ -1,0 +1,32 @@
+/* ==========================================================================
+   JARVIS Architectural Style Theme: JARVIS Futuristic HUD Study System (`jarvis_hud_study`)
+   Cluster: Educational & Tech-Forward | Print-Friendly: True
+   ========================================================================== */
+
+:root {
+  --bg: #FFFFFF;
+  --surface: #F8FAFC;
+  --text-primary: #0F172A;
+  --text-secondary: #334155;
+  --accent: #0284C7;
+  --accent-soft: #F8FAFC;
+  --border: #CBD5E1;
+  --code-bg: #0F172A;
+  --code-text: #E2E8F0;
+  --body-size: 10.3pt;
+  --page-margin: 13mm;
+  --font-body: 'Inter', 'Source Sans 3', 'Noto Sans', sans-serif;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 13mm;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text-primary);
+}
+
+.hud-module { border: 1pt solid #CBD5E1; border-left: 3.5pt solid #0284C7; background: #F8FAFC; padding: 9pt 12pt; border-radius: 4px; margin: 8pt 0; }
+h2 { border-bottom: none; background: linear-gradient(90deg, #0284C718, transparent); border-left: 4pt solid #0284C7; padding: 4pt 10pt; border-radius: 0 4px 4px 0; }

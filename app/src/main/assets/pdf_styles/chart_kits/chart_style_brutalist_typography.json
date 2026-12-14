@@ -1,0 +1,24 @@
+{
+  "style_id": "brutalist_typography",
+  "style_name": "Brutalist Typography (Neo-Brutalist Print)",
+  "chartjs": {
+    "color": "#000000",
+    "borderColor": "#000000",
+    "backgroundColor": [
+      "#D9F99D",
+      "#0D9488",
+      "#64748B",
+      "#D97706",
+      "#6366F1"
+    ]
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#FFFFFF",
+    "axes.facecolor": "#FFFFFF",
+    "axes.edgecolor": "#000000",
+    "axes.labelcolor": "#000000",
+    "xtick.color": "#000000",
+    "ytick.color": "#000000"
+  }
+}

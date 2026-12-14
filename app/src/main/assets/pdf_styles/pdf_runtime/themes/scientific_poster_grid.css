@@ -1,0 +1,30 @@
+/* ==========================================================================
+   JARVIS Architectural Style Theme: Scientific Conference Poster (Multi-Column) (`scientific_poster_grid`)
+   Cluster: Academic & Scientific | Print-Friendly: True
+   ========================================================================== */
+
+:root {
+  --bg: #F1F5F9;
+  --surface: #FFFFFF;
+  --text-primary: #0F172A;
+  --text-secondary: #334155;
+  --accent: #1E3A8A;
+  --accent-soft: #FFFFFF;
+  --border: #CBD5E1;
+  --code-bg: #0F172A;
+  --code-text: #E2E8F0;
+  --body-size: 10.3pt;
+  --page-margin: 18mm;
+  --font-body: 'Inter', 'Source Sans 3', 'Noto Sans', sans-serif;
+}
+
+@page {
+  size: A4 landscape;
+  margin: 18mm;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text-primary);
+}
+h2 { border-bottom: 1.5pt solid #1E3A8A; }

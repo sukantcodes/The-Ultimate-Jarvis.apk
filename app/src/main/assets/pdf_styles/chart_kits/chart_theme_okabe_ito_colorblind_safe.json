@@ -1,0 +1,37 @@
+{
+  "preset_id": "okabe_ito_colorblind_safe",
+  "chartjs_defaults": {
+    "color": "#111827",
+    "borderColor": "#E5E7EB",
+    "backgroundColor": [
+      "#0072B2",
+      "#E69F00",
+      "#009E73",
+      "#CC79A7",
+      "#D55E00",
+      "#56B4E9"
+    ],
+    "font": {
+      "family": "Inter, sans-serif",
+      "size": 11
+    }
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#FFFFFF",
+    "axes.facecolor": "#FFFFFF",
+    "axes.edgecolor": "#E5E7EB",
+    "axes.labelcolor": "#111827",
+    "xtick.color": "#111827",
+    "ytick.color": "#111827",
+    "grid.color": "#E5E7EB",
+    "axes.prop_cycle": [
+      "#0072B2",
+      "#E69F00",
+      "#009E73",
+      "#CC79A7",
+      "#D55E00",
+      "#56B4E9"
+    ]
+  }
+}

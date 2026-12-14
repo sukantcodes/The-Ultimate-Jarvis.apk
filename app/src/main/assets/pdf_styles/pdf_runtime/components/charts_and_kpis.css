@@ -1,0 +1,16 @@
+/* JARVIS Executive KPI Cards, Pure-CSS Progress Bars & Scorecards */
+.kpi-card {
+  background: var(--surface); border: 1pt solid var(--border); border-top: 3pt solid var(--accent);
+  border-radius: var(--radius); padding: 10pt 11pt;
+}
+.kpi-label { font-size: 7.8pt; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-secondary); font-weight: 700; }
+.kpi-value { font-size: 18pt; font-weight: 800; color: var(--text-primary); margin: 3pt 0; font-variant-numeric: tabular-nums; }
+.kpi-delta { font-size: 8.2pt; font-weight: 700; }
+.kpi-delta.up { color: #059669; }
+.kpi-delta.down { color: #DC2626; }
+
+.bar-row { display: flex; align-items: center; gap: 8pt; margin: 5pt 0; font-size: 9pt; }
+.bar-label { width: 28%; font-weight: 600; }
+.bar-track { flex: 1; height: 9pt; background: var(--surface-alt); border-radius: 999px; overflow: hidden; }
+.bar-fill { height: 100%; background: var(--accent); border-radius: 999px; }
+.bar-val { width: 12%; text-align: right; font-family: var(--font-mono); font-size: 8.5pt; font-weight: 700; }

@@ -1,0 +1,24 @@
+{
+  "style_id": "flat_illustration",
+  "style_name": "Flat Vector Illustration Editorial",
+  "chartjs": {
+    "color": "#1E293B",
+    "borderColor": "#E2E8F0",
+    "backgroundColor": [
+      "#2563EB",
+      "#0D9488",
+      "#64748B",
+      "#D97706",
+      "#6366F1"
+    ]
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#FFFEFA",
+    "axes.facecolor": "#FFFEFA",
+    "axes.edgecolor": "#E2E8F0",
+    "axes.labelcolor": "#1E293B",
+    "xtick.color": "#1E293B",
+    "ytick.color": "#1E293B"
+  }
+}

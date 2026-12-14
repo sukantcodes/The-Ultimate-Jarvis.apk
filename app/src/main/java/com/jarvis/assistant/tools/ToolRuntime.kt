@@ -107,6 +107,7 @@ object ToolRuntime {
         com.jarvis.assistant.tools.browser.BrowserTools(app).all().forEach(registry::register)
         com.jarvis.assistant.filesys.UniversalFileTools(app).all().forEach(registry::register)
         com.jarvis.assistant.presentation.PresentationTools(app).all().forEach(registry::register)
+        com.jarvis.assistant.pdfintel.StyledPdfTools(app).all().forEach(registry::register)
         registry.register(OpenUrlTool(app, servers.servers))
         AndroidConfirmer.init(app)
 

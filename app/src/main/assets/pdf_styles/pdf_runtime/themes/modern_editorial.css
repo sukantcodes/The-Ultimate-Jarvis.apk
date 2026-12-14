@@ -1,0 +1,30 @@
+/* ==========================================================================
+   JARVIS Architectural Style Theme: Modern Editorial (`modern_editorial`)
+   Cluster: Editorial & Publishing | Print-Friendly: True
+   ========================================================================== */
+
+:root {
+  --bg: #FCFBF9;
+  --surface: #F3F0EA;
+  --text-primary: #18181B;
+  --text-secondary: #52525B;
+  --accent: #B91C1C;
+  --accent-soft: #F3F0EA;
+  --border: #D6D3CD;
+  --code-bg: #0F172A;
+  --code-text: #E2E8F0;
+  --body-size: 10.3pt;
+  --page-margin: 18mm;
+  --font-body: 'Inter', 'Source Sans 3', 'Noto Sans', sans-serif;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 18mm;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text-primary);
+}
+h2 { border-bottom: 1.5pt solid #B91C1C; }

@@ -1,0 +1,24 @@
+{
+  "style_id": "bento_grid",
+  "style_name": "Bento-Grid Modular Layout",
+  "chartjs": {
+    "color": "#111827",
+    "borderColor": "#E5E7EB",
+    "backgroundColor": [
+      "#2563EB",
+      "#0D9488",
+      "#64748B",
+      "#D97706",
+      "#6366F1"
+    ]
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#F4F5F7",
+    "axes.facecolor": "#F4F5F7",
+    "axes.edgecolor": "#E5E7EB",
+    "axes.labelcolor": "#111827",
+    "xtick.color": "#111827",
+    "ytick.color": "#111827"
+  }
+}

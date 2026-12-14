@@ -1,0 +1,24 @@
+{
+  "style_id": "scientific_poster_grid",
+  "style_name": "Scientific Conference Poster (Multi-Column)",
+  "chartjs": {
+    "color": "#0F172A",
+    "borderColor": "#CBD5E1",
+    "backgroundColor": [
+      "#1E3A8A",
+      "#0D9488",
+      "#64748B",
+      "#D97706",
+      "#6366F1"
+    ]
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#F1F5F9",
+    "axes.facecolor": "#F1F5F9",
+    "axes.edgecolor": "#CBD5E1",
+    "axes.labelcolor": "#0F172A",
+    "xtick.color": "#0F172A",
+    "ytick.color": "#0F172A"
+  }
+}

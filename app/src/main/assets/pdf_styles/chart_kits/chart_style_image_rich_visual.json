@@ -1,0 +1,24 @@
+{
+  "style_id": "image_rich_visual",
+  "style_name": "Image-Rich Visual Showcase",
+  "chartjs": {
+    "color": "#1C1917",
+    "borderColor": "#E7E5E4",
+    "backgroundColor": [
+      "#292524",
+      "#0D9488",
+      "#64748B",
+      "#D97706",
+      "#6366F1"
+    ]
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#FFFFFF",
+    "axes.facecolor": "#FFFFFF",
+    "axes.edgecolor": "#E7E5E4",
+    "axes.labelcolor": "#1C1917",
+    "xtick.color": "#1C1917",
+    "ytick.color": "#1C1917"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "style_id": "cartographic_atlas",
+  "style_name": "Cartographic & Geographic Atlas",
+  "chartjs": {
+    "color": "#1B2A38",
+    "borderColor": "#94A3B8",
+    "backgroundColor": [
+      "#1B6B93",
+      "#0D9488",
+      "#64748B",
+      "#D97706",
+      "#6366F1"
+    ]
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#FAF9F5",
+    "axes.facecolor": "#FAF9F5",
+    "axes.edgecolor": "#94A3B8",
+    "axes.labelcolor": "#1B2A38",
+    "xtick.color": "#1B2A38",
+    "ytick.color": "#1B2A38"
+  }
+}

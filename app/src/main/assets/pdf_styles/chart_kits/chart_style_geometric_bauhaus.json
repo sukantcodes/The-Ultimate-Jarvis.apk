@@ -1,0 +1,24 @@
+{
+  "style_id": "geometric_bauhaus",
+  "style_name": "Geometric Modernist (Bauhaus)",
+  "chartjs": {
+    "color": "#141413",
+    "borderColor": "#141413",
+    "backgroundColor": [
+      "#1D4ED8",
+      "#0D9488",
+      "#64748B",
+      "#D97706",
+      "#6366F1"
+    ]
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#FAF9F6",
+    "axes.facecolor": "#FAF9F6",
+    "axes.edgecolor": "#141413",
+    "axes.labelcolor": "#141413",
+    "xtick.color": "#141413",
+    "ytick.color": "#141413"
+  }
+}

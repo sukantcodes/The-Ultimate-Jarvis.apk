@@ -1,0 +1,30 @@
+/* ==========================================================================
+   JARVIS Architectural Style Theme: Geometric Modernist (Bauhaus) (`geometric_bauhaus`)
+   Cluster: Grid & Constructivist | Print-Friendly: True
+   ========================================================================== */
+
+:root {
+  --bg: #FAF9F6;
+  --surface: #F0EEE6;
+  --text-primary: #141413;
+  --text-secondary: #4A4945;
+  --accent: #1D4ED8;
+  --accent-soft: #F0EEE6;
+  --border: #141413;
+  --code-bg: #0F172A;
+  --code-text: #E2E8F0;
+  --body-size: 10.3pt;
+  --page-margin: 18mm;
+  --font-body: 'Inter', 'Source Sans 3', 'Noto Sans', sans-serif;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 18mm;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text-primary);
+}
+h2 { border-bottom: 1.5pt solid #1D4ED8; }

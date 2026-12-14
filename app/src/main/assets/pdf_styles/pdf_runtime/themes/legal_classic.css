@@ -1,0 +1,30 @@
+/* ==========================================================================
+   JARVIS Architectural Style Theme: Legal & Formal Governance Classic (`legal_classic`)
+   Cluster: Specialized & Institutional | Print-Friendly: True
+   ========================================================================== */
+
+:root {
+  --bg: #FFFFFF;
+  --surface: #F9FAFB;
+  --text-primary: #111827;
+  --text-secondary: #374151;
+  --accent: #1F2937;
+  --accent-soft: #F9FAFB;
+  --border: #9CA3AF;
+  --code-bg: #0F172A;
+  --code-text: #E2E8F0;
+  --body-size: 10.3pt;
+  --page-margin: 25mm;
+  --font-body: var(--font-serif);
+}
+
+@page {
+  size: A4 portrait;
+  margin: 25mm;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text-primary);
+}
+h2 { border-bottom: 1.5pt solid #1F2937; }

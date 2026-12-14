@@ -1,0 +1,24 @@
+{
+  "style_id": "certificate_ceremonial",
+  "style_name": "Ceremonial Certificate & Formal Invitation",
+  "chartjs": {
+    "color": "#1C1917",
+    "borderColor": "#B8975A",
+    "backgroundColor": [
+      "#85622B",
+      "#0D9488",
+      "#64748B",
+      "#D97706",
+      "#6366F1"
+    ]
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#FCFBF7",
+    "axes.facecolor": "#FCFBF7",
+    "axes.edgecolor": "#B8975A",
+    "axes.labelcolor": "#1C1917",
+    "xtick.color": "#1C1917",
+    "ytick.color": "#1C1917"
+  }
+}

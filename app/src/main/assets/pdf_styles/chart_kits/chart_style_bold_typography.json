@@ -1,0 +1,24 @@
+{
+  "style_id": "bold_typography",
+  "style_name": "Bold Typographic Impact",
+  "chartjs": {
+    "color": "#09090B",
+    "borderColor": "#E4E4E7",
+    "backgroundColor": [
+      "#4F46E5",
+      "#0D9488",
+      "#64748B",
+      "#D97706",
+      "#6366F1"
+    ]
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#FFFFFF",
+    "axes.facecolor": "#FFFFFF",
+    "axes.edgecolor": "#E4E4E7",
+    "axes.labelcolor": "#09090B",
+    "xtick.color": "#09090B",
+    "ytick.color": "#09090B"
+  }
+}

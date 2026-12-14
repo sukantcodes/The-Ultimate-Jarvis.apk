@@ -1,0 +1,24 @@
+{
+  "style_id": "neumorphism_soft",
+  "style_name": "Neumorphism (Soft Tactile Relief)",
+  "chartjs": {
+    "color": "#1E293B",
+    "borderColor": "#D1D9E6",
+    "backgroundColor": [
+      "#2563EB",
+      "#0D9488",
+      "#64748B",
+      "#D97706",
+      "#6366F1"
+    ]
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#ECF0F3",
+    "axes.facecolor": "#ECF0F3",
+    "axes.edgecolor": "#D1D9E6",
+    "axes.labelcolor": "#1E293B",
+    "xtick.color": "#1E293B",
+    "ytick.color": "#1E293B"
+  }
+}

@@ -1,0 +1,13 @@
+/* JARVIS Print-Safe Ink-Saving Override for `scientific_poster_grid` (Scientific Conference Poster (Multi-Column)) */
+@media print {
+  :root {
+    --bg: #FFFFFF !important;
+    --surface: #F8FAFC !important;
+    --text-primary: #000000 !important;
+    --text-secondary: #333333 !important;
+    --accent: #1E3A8A;
+    --border: #94A3B8 !important;
+  }
+  body { background: #FFFFFF !important; background-image: none !important; color: #000000 !important; }
+  .card, .callout { background: #FFFFFF !important; box-shadow: none !important; }
+}

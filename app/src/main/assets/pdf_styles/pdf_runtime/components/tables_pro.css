@@ -1,0 +1,26 @@
+/* JARVIS Multi-Page Safe Publication Tables */
+table { width: 100%; border-collapse: collapse; margin: 10pt 0 14pt 0; font-size: 9.4pt; }
+thead { display: table-header-group; }
+tfoot { display: table-footer-group; }
+tr { break-inside: avoid; page-break-inside: avoid; }
+th, td { padding: 6.5pt 8pt; border-bottom: 0.6pt solid var(--border); text-align: left; vertical-align: top; }
+th { background: var(--surface); font-family: var(--font-heading); font-weight: 700; border-bottom: 1.5pt solid var(--accent); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Variant 1: Academic Booktabs (Zero vertical lines) */
+table.booktabs { border-top: 1.5pt solid #111; border-bottom: 1.5pt solid #111; }
+table.booktabs th { background: transparent; border-bottom: 0.8pt solid #111; }
+table.booktabs td { border-bottom: none; padding: 5pt 8pt; }
+
+/* Variant 2: Executive Solid Header + Zebra */
+table.executive th { background: var(--accent); color: #FFFFFF; border-bottom: none; }
+table.executive tbody tr:nth-child(even) { background: var(--surface); }
+
+/* Variant 3: Financial Ledger */
+table.ledger tr.total-row td { font-weight: 800; border-top: 1.2pt solid var(--text-primary); border-bottom: 3pt double var(--text-primary); background: var(--surface); }
+
+/* Variant 4: Differentiate 3-Column Matrix */
+table.differentiate th:first-child, table.differentiate td:first-child { font-weight: 700; background: var(--surface); width: 22%; }
+
+/* Variant 5: Compact MCQ Answer Key Grid */
+table.answer-key th, table.answer-key td { padding: 4pt 6pt; text-align: center; border: 0.6pt solid var(--border); font-size: 8.8pt; }

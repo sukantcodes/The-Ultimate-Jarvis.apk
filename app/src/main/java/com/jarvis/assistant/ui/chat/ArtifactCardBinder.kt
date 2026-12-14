@@ -351,6 +351,9 @@ object ArtifactCardBinder {
         btnShare.setOnClickListener {
             shareArtifact(ctx, artifact)
         }
+
+        // PDFs made by the PDF intelligence system get their title, style, page count and a Change Style button.
+        PdfCardExtras.attach(cardView, turnId, artifact)
     }
 
     private fun badgeBg(ctx: Context, color: Int, alpha: Int) = ThemeManager.createDynamicBadgeDrawable(

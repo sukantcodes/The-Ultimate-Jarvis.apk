@@ -1,0 +1,7 @@
+/* Semantic Pill & Status System */
+.pill { display:inline-block; padding:1.5pt 7pt; border-radius:999px; font-size:7.8pt; font-weight:700; }
+.pill-info { background:#E0F2FE; color:#0369A1; }
+.pill-success { background:#DCFCE7; color:#15803D; }
+.pill-warn { background:#FEF3C7; color:#B45309; }
+.pill-danger { background:#FEE2E2; color:#B91C1C; }
+.pill-purple { background:#EDE9FE; color:#6D28D9; }

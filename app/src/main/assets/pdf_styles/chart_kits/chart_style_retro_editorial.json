@@ -1,0 +1,24 @@
+{
+  "style_id": "retro_editorial",
+  "style_name": "Retro Mid-Century Editorial",
+  "chartjs": {
+    "color": "#1F1D1A",
+    "borderColor": "#1F1D1A",
+    "backgroundColor": [
+      "#D9532F",
+      "#0D9488",
+      "#64748B",
+      "#D97706",
+      "#6366F1"
+    ]
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#FBF5E9",
+    "axes.facecolor": "#FBF5E9",
+    "axes.edgecolor": "#1F1D1A",
+    "axes.labelcolor": "#1F1D1A",
+    "xtick.color": "#1F1D1A",
+    "ytick.color": "#1F1D1A"
+  }
+}

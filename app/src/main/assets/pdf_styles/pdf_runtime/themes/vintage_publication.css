@@ -1,0 +1,30 @@
+/* ==========================================================================
+   JARVIS Architectural Style Theme: Vintage Heritage Publication (`vintage_publication`)
+   Cluster: Heritage & Expressive | Print-Friendly: True
+   ========================================================================== */
+
+:root {
+  --bg: #F7F1E3;
+  --surface: #EFE6D2;
+  --text-primary: #2C241B;
+  --text-secondary: #635443;
+  --accent: #8B3A2B;
+  --accent-soft: #EFE6D2;
+  --border: #C5B49A;
+  --code-bg: #0F172A;
+  --code-text: #E2E8F0;
+  --body-size: 10.3pt;
+  --page-margin: 25mm;
+  --font-body: var(--font-serif);
+}
+
+@page {
+  size: A4 portrait;
+  margin: 25mm;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text-primary);
+}
+h2 { border-bottom: 1.5pt solid #8B3A2B; }

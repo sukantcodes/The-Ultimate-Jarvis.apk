@@ -1,0 +1,30 @@
+/* ==========================================================================
+   JARVIS Architectural Style Theme: Ceremonial Certificate & Formal Invitation (`certificate_ceremonial`)
+   Cluster: Personal & Career | Print-Friendly: True
+   ========================================================================== */
+
+:root {
+  --bg: #FCFBF7;
+  --surface: #F5F0E6;
+  --text-primary: #1C1917;
+  --text-secondary: #57534E;
+  --accent: #85622B;
+  --accent-soft: #F5F0E6;
+  --border: #B8975A;
+  --code-bg: #0F172A;
+  --code-text: #E2E8F0;
+  --body-size: 10.3pt;
+  --page-margin: 18mm;
+  --font-body: var(--font-serif);
+}
+
+@page {
+  size: A4 landscape;
+  margin: 18mm;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text-primary);
+}
+h2 { border-bottom: 1.5pt solid #85622B; }

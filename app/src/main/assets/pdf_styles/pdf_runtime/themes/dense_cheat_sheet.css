@@ -1,0 +1,33 @@
+/* ==========================================================================
+   JARVIS Architectural Style Theme: Ultra-Compact Formula & Cheat Sheet (`dense_cheat_sheet`)
+   Cluster: Educational & Pedagogical | Print-Friendly: True
+   ========================================================================== */
+
+:root {
+  --bg: #FFFFFF;
+  --surface: #F8FAFC;
+  --text-primary: #0F172A;
+  --text-secondary: #334155;
+  --accent: #0369A1;
+  --accent-soft: #F8FAFC;
+  --border: #CBD5E1;
+  --code-bg: #0F172A;
+  --code-text: #E2E8F0;
+  --body-size: 8.8pt;
+  --page-margin: 9mm;
+  --font-body: 'Inter', 'Source Sans 3', 'Noto Sans', sans-serif;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 9mm;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text-primary);
+}
+
+.cheat-cols { column-count: 2; column-gap: 5mm; }
+.cheat-box { break-inside: avoid; border: 0.75pt solid var(--border); border-radius: 4px; padding: 5pt 7pt; margin-bottom: 6pt; }
+h2 { font-size: 9.5pt; background: var(--accent); color: #FFF; padding: 2.5pt 6pt; border: none; border-radius: 3px; }

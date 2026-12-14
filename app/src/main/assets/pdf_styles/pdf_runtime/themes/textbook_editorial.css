@@ -1,0 +1,30 @@
+/* ==========================================================================
+   JARVIS Architectural Style Theme: Textbook Design (NCERT / Modern Pedagogical) (`textbook_editorial`)
+   Cluster: Educational & Pedagogical | Print-Friendly: True
+   ========================================================================== */
+
+:root {
+  --bg: #FFFFFF;
+  --surface: #F0F9FF;
+  --text-primary: #1E293B;
+  --text-secondary: #475569;
+  --accent: #0284C7;
+  --accent-soft: #F0F9FF;
+  --border: #BAE6FD;
+  --code-bg: #0F172A;
+  --code-text: #E2E8F0;
+  --body-size: 10.3pt;
+  --page-margin: 18mm;
+  --font-body: 'Inter', 'Source Sans 3', 'Noto Sans', sans-serif;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 18mm;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text-primary);
+}
+h2 { border-bottom: 1.5pt solid #0284C7; }

@@ -1,0 +1,1048 @@
+{
+  "schema_version": "1.0.0",
+  "system": "JARVIS PDF Style Intelligence System",
+  "total_families": 7,
+  "families": [
+    {
+      "family_id": "educational",
+      "name": "Educational PDFs",
+      "description": "Structured learning, exam preparation, classroom, and self-study documents designed for retention, clarity, and curriculum alignment.",
+      "disclaimer_required": false,
+      "default_recommended_styles": [
+        "textbook_editorial",
+        "jarvis_hud_study",
+        "minimalist_clean",
+        "notebook_handwritten"
+      ],
+      "document_types": [
+        {
+          "id": "ncert_notes",
+          "name": "NCERT / Board-Aligned Chapter Notes",
+          "typical_pages": "4-16",
+          "density": "medium-high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "school_textbook",
+          "name": "School Textbook Chapter Layout",
+          "typical_pages": "8-30",
+          "density": "medium",
+          "diagram_heavy": true
+        },
+        {
+          "id": "college_study_notes",
+          "name": "College / Undergraduate Study Notes",
+          "typical_pages": "5-20",
+          "density": "high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "university_lecture_notes",
+          "name": "University Lecture Notes & Transcripts",
+          "typical_pages": "6-25",
+          "density": "high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "chapter_summary",
+          "name": "Chapter Summary & Key Points Digest",
+          "typical_pages": "2-6",
+          "density": "medium",
+          "diagram_heavy": false
+        },
+        {
+          "id": "revision_notes",
+          "name": "Structured Revision Notes",
+          "typical_pages": "3-10",
+          "density": "high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "last_minute_revision",
+          "name": "30-Minute Last-Minute Revision Sheet",
+          "typical_pages": "1-4",
+          "density": "very-high",
+          "diagram_heavy": false
+        },
+        {
+          "id": "exam_prep_guide",
+          "name": "Examination Preparation & Blueprint Guide",
+          "typical_pages": "6-20",
+          "density": "high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "question_bank",
+          "name": "Categorized Question Bank",
+          "typical_pages": "6-40",
+          "density": "high",
+          "diagram_heavy": false
+        },
+        {
+          "id": "mcq_collection",
+          "name": "Multiple-Choice Question (MCQ) Booklet with OMR/Key",
+          "typical_pages": "4-30",
+          "density": "high",
+          "diagram_heavy": false
+        },
+        {
+          "id": "qa_book",
+          "name": "Question-and-Answer Reference Book",
+          "typical_pages": "10-50",
+          "density": "high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "solved_paper",
+          "name": "Solved Examination Paper with Marking Scheme",
+          "typical_pages": "6-16",
+          "density": "high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "unsolved_practice_paper",
+          "name": "Unsolved Practice / Mock Test Paper",
+          "typical_pages": "4-10",
+          "density": "medium",
+          "diagram_heavy": false
+        },
+        {
+          "id": "pyq_layout",
+          "name": "Previous-Year Question (PYQ) Paper Layout",
+          "typical_pages": "4-12",
+          "density": "medium",
+          "diagram_heavy": false
+        },
+        {
+          "id": "worksheet",
+          "name": "Printable Classroom Worksheet",
+          "typical_pages": "1-4",
+          "density": "low-medium",
+          "diagram_heavy": true
+        },
+        {
+          "id": "workbook",
+          "name": "Interactive Practice Workbook with Answer Spaces",
+          "typical_pages": "10-40",
+          "density": "low-medium",
+          "diagram_heavy": true
+        },
+        {
+          "id": "assignment_doc",
+          "name": "Student Assignment & Submission Document",
+          "typical_pages": "2-10",
+          "density": "medium",
+          "diagram_heavy": false
+        },
+        {
+          "id": "practical_record",
+          "name": "Science / Engineering Practical Record Book",
+          "typical_pages": "4-20",
+          "density": "medium",
+          "diagram_heavy": true
+        },
+        {
+          "id": "lab_manual",
+          "name": "Laboratory Manual & Experiment Protocol",
+          "typical_pages": "8-30",
+          "density": "medium-high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "formula_sheet",
+          "name": "Formula & Constants Reference Sheet / Handbook",
+          "typical_pages": "1-8",
+          "density": "very-high",
+          "diagram_heavy": false
+        },
+        {
+          "id": "flashcard_sheet",
+          "name": "Printable Cut-Out Flashcard Collection",
+          "typical_pages": "2-12",
+          "density": "low-medium",
+          "diagram_heavy": false
+        },
+        {
+          "id": "mind_map_doc",
+          "name": "Mind-Map & Visual Branching Summary",
+          "typical_pages": "1-4",
+          "density": "medium",
+          "diagram_heavy": true
+        },
+        {
+          "id": "concept_map",
+          "name": "Relational Concept Map Document",
+          "typical_pages": "1-4",
+          "density": "medium",
+          "diagram_heavy": true
+        },
+        {
+          "id": "step_by_step_guide",
+          "name": "Step-by-Step Guided Learning Module",
+          "typical_pages": "3-12",
+          "density": "medium",
+          "diagram_heavy": true
+        },
+        {
+          "id": "illustrated_edu_guide",
+          "name": "Illustrated Visual Learning Guide",
+          "typical_pages": "6-20",
+          "density": "low-medium",
+          "diagram_heavy": true
+        },
+        {
+          "id": "subject_reference_book",
+          "name": "Subject-Specific Mini Reference Book",
+          "typical_pages": "15-60",
+          "density": "high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "syllabus_curriculum",
+          "name": "Course Syllabus & Curriculum Map",
+          "typical_pages": "2-8",
+          "density": "medium",
+          "diagram_heavy": false
+        },
+        {
+          "id": "rubric_marking_guide",
+          "name": "Assessment Rubric & Grading Criteria Sheet",
+          "typical_pages": "1-4",
+          "density": "high",
+          "diagram_heavy": false
+        },
+        {
+          "id": "case_study_workbook",
+          "name": "Case-Based Learning Packet",
+          "typical_pages": "4-12",
+          "density": "medium-high",
+          "diagram_heavy": false
+        }
+      ]
+    },
+    {
+      "family_id": "academic_research",
+      "name": "Academic and Research PDFs",
+      "description": "Peer-review, scholarly, empirical, and citation-intensive documents following academic conventions (IEEE, APA, Springer, LaTeX-grade).",
+      "disclaimer_required": false,
+      "default_recommended_styles": [
+        "academic_formal",
+        "scientific_journal",
+        "minimal_monochrome",
+        "swiss_international"
+      ],
+      "document_types": [
+        {
+          "id": "research_paper",
+          "name": "Original Research Paper (Two-Column / Single-Column)",
+          "typical_pages": "6-16",
+          "density": "very-high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "review_paper",
+          "name": "Systematic Review / Survey Paper",
+          "typical_pages": "10-25",
+          "density": "very-high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "literature_review",
+          "name": "Thematic Literature Review",
+          "typical_pages": "6-20",
+          "density": "high",
+          "diagram_heavy": false
+        },
+        {
+          "id": "academic_case_study",
+          "name": "Academic & Empirical Case Study",
+          "typical_pages": "4-12",
+          "density": "high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "project_report",
+          "name": "Capstone / Academic Project Report",
+          "typical_pages": "15-50",
+          "density": "medium-high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "dissertation_layout",
+          "name": "Doctoral Dissertation Manuscript",
+          "typical_pages": "50-200",
+          "density": "high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "thesis_layout",
+          "name": "Master's / Undergraduate Thesis",
+          "typical_pages": "30-100",
+          "density": "high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "research_proposal",
+          "name": "Grant / Research Proposal",
+          "typical_pages": "5-15",
+          "density": "high",
+          "diagram_heavy": false
+        },
+        {
+          "id": "scientific_report",
+          "name": "Scientific Investigation Report",
+          "typical_pages": "6-20",
+          "density": "high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "experimental_report",
+          "name": "Experimental Findings & Data Report",
+          "typical_pages": "4-14",
+          "density": "high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "citation_heavy_monograph",
+          "name": "Citation-Heavy Academic Monograph",
+          "typical_pages": "20-80",
+          "density": "very-high",
+          "diagram_heavy": false
+        },
+        {
+          "id": "conference_paper",
+          "name": "Conference Proceedings Paper (IEEE / ACM Style)",
+          "typical_pages": "4-10",
+          "density": "very-high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "technical_academic_paper",
+          "name": "Technical / Mathematical Academic Paper",
+          "typical_pages": "6-18",
+          "density": "very-high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "abstract_exec_summary",
+          "name": "Extended Abstract & Executive Research Brief",
+          "typical_pages": "1-3",
+          "density": "high",
+          "diagram_heavy": false
+        },
+        {
+          "id": "annotated_bibliography",
+          "name": "Annotated Bibliography & Source Matrix",
+          "typical_pages": "3-12",
+          "density": "high",
+          "diagram_heavy": false
+        },
+        {
+          "id": "whitepaper_academic",
+          "name": "Research Whitepaper / Position Paper",
+          "typical_pages": "8-20",
+          "density": "medium-high",
+          "diagram_heavy": true
+        }
+      ]
+    },
+    {
+      "family_id": "professional_business",
+      "name": "Professional and Business PDFs",
+      "description": "Executive, commercial, operational, financial, and client-facing documents built for clarity, persuasion, and corporate polish.",
+      "disclaimer_required": false,
+      "default_recommended_styles": [
+        "corporate_professional",
+        "light_premium",
+        "modern_editorial",
+        "data_centric_dashboard"
+      ],
+      "document_types": [
+        {
+          "id": "corporate_report",
+          "name": "Corporate Performance Report",
+          "typical_pages": "8-25",
+          "density": "medium",
+          "diagram_heavy": true
+        },
+        {
+          "id": "annual_report",
+          "name": "Annual Report & Stakeholder Review",
+          "typical_pages": "16-60",
+          "density": "medium",
+          "diagram_heavy": true
+        },
+        {
+          "id": "financial_report",
+          "name": "Financial Statement & Quarterly Analysis",
+          "typical_pages": "6-20",
+          "density": "high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "business_proposal",
+          "name": "Commercial Business Proposal",
+          "typical_pages": "6-18",
+          "density": "medium",
+          "diagram_heavy": true
+        },
+        {
+          "id": "project_proposal",
+          "name": "Project Scope & Delivery Proposal",
+          "typical_pages": "4-14",
+          "density": "medium",
+          "diagram_heavy": true
+        },
+        {
+          "id": "pitch_deck_pdf",
+          "name": "Investor Pitch Deck (Landscape PDF)",
+          "typical_pages": "10-18",
+          "density": "low",
+          "diagram_heavy": true
+        },
+        {
+          "id": "business_plan",
+          "name": "Comprehensive Business Plan",
+          "typical_pages": "12-35",
+          "density": "medium-high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "market_research_report",
+          "name": "Market Research & Competitive Intelligence Report",
+          "typical_pages": "10-30",
+          "density": "medium-high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "strategy_doc",
+          "name": "Executive Strategy & OKR Document",
+          "typical_pages": "6-16",
+          "density": "medium",
+          "diagram_heavy": true
+        },
+        {
+          "id": "meeting_report",
+          "name": "Board / Executive Meeting Minutes & Action Report",
+          "typical_pages": "2-6",
+          "density": "medium",
+          "diagram_heavy": false
+        },
+        {
+          "id": "professional_portfolio",
+          "name": "Professional / Agency Credentials Portfolio",
+          "typical_pages": "8-20",
+          "density": "low-medium",
+          "diagram_heavy": true
+        },
+        {
+          "id": "company_profile",
+          "name": "Company Profile & Capabilities Deck",
+          "typical_pages": "6-14",
+          "density": "low-medium",
+          "diagram_heavy": true
+        },
+        {
+          "id": "product_catalogue",
+          "name": "Commercial Product Catalogue & Spec Book",
+          "typical_pages": "8-40",
+          "density": "medium",
+          "diagram_heavy": true
+        },
+        {
+          "id": "brochure",
+          "name": "Marketing Brochure / Multi-Panel Fact Sheet",
+          "typical_pages": "2-6",
+          "density": "low-medium",
+          "diagram_heavy": true
+        },
+        {
+          "id": "company_presentation_pdf",
+          "name": "Company Presentation Handout PDF",
+          "typical_pages": "8-20",
+          "density": "low",
+          "diagram_heavy": true
+        },
+        {
+          "id": "client_report",
+          "name": "Client Deliverable & Progress Report",
+          "typical_pages": "4-16",
+          "density": "medium",
+          "diagram_heavy": true
+        },
+        {
+          "id": "invoice",
+          "name": "Commercial Invoice / Tax Bill",
+          "typical_pages": "1-2",
+          "density": "medium",
+          "diagram_heavy": false
+        },
+        {
+          "id": "quotation",
+          "name": "Price Quotation / Commercial Estimate",
+          "typical_pages": "1-4",
+          "density": "medium",
+          "diagram_heavy": false
+        },
+        {
+          "id": "business_form",
+          "name": "Structured Business Intake / Order Form",
+          "typical_pages": "1-4",
+          "density": "medium",
+          "diagram_heavy": false
+        },
+        {
+          "id": "sop_manual",
+          "name": "Standard Operating Procedure (SOP) Manual",
+          "typical_pages": "6-30",
+          "density": "high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "rfp_response",
+          "name": "RFP / Tender Response Package",
+          "typical_pages": "10-35",
+          "density": "high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "case_study_business",
+          "name": "Customer Success & ROI Case Study",
+          "typical_pages": "2-4",
+          "density": "low-medium",
+          "diagram_heavy": true
+        }
+      ]
+    },
+    {
+      "family_id": "technical",
+      "name": "Technical and Engineering PDFs",
+      "description": "Precision-oriented software, hardware, architecture, and systems documentation with code blocks, schemas, and vector diagrams.",
+      "disclaimer_required": false,
+      "default_recommended_styles": [
+        "technical_blueprint",
+        "dark_premium",
+        "swiss_international",
+        "diagram_first"
+      ],
+      "document_types": [
+        {
+          "id": "software_docs",
+          "name": "Software Documentation & Reference Guide",
+          "typical_pages": "10-50",
+          "density": "high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "api_documentation",
+          "name": "REST / GraphQL / SDK API Documentation",
+          "typical_pages": "8-40",
+          "density": "high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "programming_tutorial",
+          "name": "Step-by-Step Programming Tutorial",
+          "typical_pages": "6-20",
+          "density": "medium-high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "developer_handbook",
+          "name": "Developer Onboarding & Engineering Handbook",
+          "typical_pages": "12-40",
+          "density": "medium-high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "architecture_doc",
+          "name": "Software / Cloud Architecture Document (ADR)",
+          "typical_pages": "6-20",
+          "density": "high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "system_design_doc",
+          "name": "System Design Specification (RFC / HLD / LLD)",
+          "typical_pages": "8-25",
+          "density": "high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "technical_spec",
+          "name": "Hardware / Software Technical Specification",
+          "typical_pages": "6-30",
+          "density": "very-high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "user_manual",
+          "name": "Product User Manual & Quick-Start Guide",
+          "typical_pages": "8-30",
+          "density": "medium",
+          "diagram_heavy": true
+        },
+        {
+          "id": "installation_guide",
+          "name": "Installation, Setup & Deployment Guide",
+          "typical_pages": "4-14",
+          "density": "medium-high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "troubleshooting_manual",
+          "name": "Diagnostics & Troubleshooting Playbook",
+          "typical_pages": "6-20",
+          "density": "high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "engineering_report",
+          "name": "Engineering Analysis & Test Report",
+          "typical_pages": "8-25",
+          "density": "high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "technical_reference_book",
+          "name": "Comprehensive Technical Reference Book",
+          "typical_pages": "20-80",
+          "density": "high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "code_heavy_docs",
+          "name": "Code-First Cookbook & Snippets Compendium",
+          "typical_pages": "8-30",
+          "density": "high",
+          "diagram_heavy": false
+        },
+        {
+          "id": "diagram_rich_docs",
+          "name": "Visual Architecture & Topology Atlas",
+          "typical_pages": "6-20",
+          "density": "medium",
+          "diagram_heavy": true
+        },
+        {
+          "id": "flowchart_guide",
+          "name": "Decision-Tree & Flowchart Operations Guide",
+          "typical_pages": "4-12",
+          "density": "medium",
+          "diagram_heavy": true
+        },
+        {
+          "id": "datasheet",
+          "name": "Component / Product Technical Datasheet",
+          "typical_pages": "2-6",
+          "density": "very-high",
+          "diagram_heavy": true
+        }
+      ]
+    },
+    {
+      "family_id": "creative_editorial",
+      "name": "Creative and Editorial PDFs",
+      "description": "High-craft visual storytelling, publication spreads, portfolios, books, and aesthetic brand showcases.",
+      "disclaimer_required": false,
+      "default_recommended_styles": [
+        "modern_editorial",
+        "luxury_editorial",
+        "magazine_spread",
+        "high_end_portfolio"
+      ],
+      "document_types": [
+        {
+          "id": "magazine_layout",
+          "name": "Feature Magazine Issue / Article Layout",
+          "typical_pages": "6-24",
+          "density": "low-medium",
+          "diagram_heavy": true
+        },
+        {
+          "id": "newspaper_layout",
+          "name": "Broadsheet / Tabloid Newspaper Edition",
+          "typical_pages": "4-12",
+          "density": "very-high",
+          "diagram_heavy": true
+        },
+        {
+          "id": "digital_book",
+          "name": "Reflow-Clean Digital Book / Monograph",
+          "typical_pages": "20-100",
+          "density": "medium",
+          "diagram_heavy": false
+        },
+        {
+          "id": "ebook",
+          "name": "Lead-Magnet / Interactive E-Book",
+          "typical_pages": "12-40",
+          "density": "medium",
+          "diagram_heavy": true
+        },
+        {
+          "id": "coffee_table_book",
+          "name": "Coffee-Table Visual Book Spread",
+          "typical_pages": "16-60",
+          "density": "low",
+          "diagram_heavy": true
+        },
+        {
+          "id": "editorial_article",
+          "name": "Long-Form Editorial Essay / Feature",
+          "typical_pages": "4-12",
+          "density": "medium",
+          "diagram_heavy": true
+        },
+        {
+          "id": "travel_guide",
+          "name": "Curated Travel Guide & City Itinerary",
+          "typical_pages": "6-24",
+          "density": "medium",
+          "diagram_heavy": true
+        },
+        {
+          "id": "photography_book",
+          "name": "Fine-Art Photography Monograph",
+          "typical_pages": "12-40",
+          "density": "very-low",
+          "diagram_heavy": true
+        },
+        {
+          "id": "art_portfolio",
+          "name": "Fine Art & Illustration Portfolio",
+          "typical_pages": "8-24",
+          "density": "low",
+          "diagram_heavy": true
+        },
+        {
+          "id": "design_portfolio",
+          "name": "UX / Product / Graphic Design Portfolio",
+          "typical_pages": "8-20",
+          "density": "low-medium",
+          "diagram_heavy": true
+        },
+        {
+          "id": "lookbook",
+          "name": "Fashion / Brand Seasonal Lookbook",
+          "typical_pages": "8-24",
+          "density": "very-low",
+          "diagram_heavy": true
+        },
+        {
+          "id": "product_showcase",
+          "name": "Hero Product Showcase & Spec Folio",
+          "typical_pages": "4-12",
+          "density": "low-medium",
+          "diagram_heavy": true
+        },
+        {
+          "id": "infographic_collection",
+          "name": "Visual Infographic Compendium",
+          "typical_pages": "4-16",
+          "density": "medium",
+          "diagram_heavy": true
+        },
+        {
+          "id": "visual_storytelling",
+          "name": "Narrative Visual Storytelling Deck/Book",
+          "typical_pages": "8-20",
+          "density": "low",
+          "diagram_heavy": true
+        },
+        {
+          "id": "minimalist_publication",
+          "name": "Minimalist Literary / Design Zine",
+          "typical_pages": "8-24",
+          "density": "low-medium",
+          "diagram_heavy": true
+        },
+        {
+          "id": "luxury_editorial_pub",
+          "name": "Luxury Brand Editorial Publication",
+          "typical_pages": "10-30",
+          "density": "low",
+          "diagram_heavy": true
+        }
+      ]
+    },
+    {
+      "family_id": "personal_organizational",
+      "name": "Personal and Organizational PDFs",
+      "description": "Career documents, productivity planners, trackers, event collateral, and personal keepsakes.",
+      "disclaimer_required": false,
+      "default_recommended_styles": [
+        "minimalist_clean",
+        "scandinavian_minimalism",
+        "bento_grid",
+        "elegant_serif_editorial"
+      ],
+      "document_types": [
+        {
+          "id": "personal_planner",
+          "name": "Daily / Weekly Personal Planner",
+          "typical_pages": "2-14",
+          "density": "low-medium",
+          "diagram_heavy": false
+        },
+        {
+          "id": "study_planner",
+          "name": "Exam & Study Schedule Planner",
+          "typical_pages": "2-10",
+          "density": "medium",
+          "diagram_heavy": false
+        },
+        {
+          "id": "project_planner",
+          "name": "Personal / Team Project Milestone Planner",
+          "typical_pages": "2-8",
+          "density": "medium",
+          "diagram_heavy": true
+        },
+        {
+          "id": "calendar_printable",
+          "name": "Printable Monthly / Yearly Calendar",
+          "typical_pages": "1-12",
+          "density": "low-medium",
+          "diagram_heavy": false
+        },
+        {
+          "id": "habit_tracker",
+          "name": "30/90-Day Habit & Routine Tracker",
+          "typical_pages": "1-4",
+          "density": "medium",
+          "diagram_heavy": false
+        },
+        {
+          "id": "checklist_printable",
+          "name": "Actionable Printable Checklist",
+          "typical_pages": "1-3",
+          "density": "medium",
+          "diagram_heavy": false
+        },
+        {
+          "id": "journal_template",
+          "name": "Guided Reflection / Gratitude Journal",
+          "typical_pages": "4-30",
+          "density": "low",
+          "diagram_heavy": false
+        },
+        {
+          "id": "goal_workbook",
+          "name": "Goal-Setting & Annual Review Workbook",
+          "typical_pages": "6-20",
+          "density": "low-medium",
+          "diagram_heavy": false
+        },
+        {
+          "id": "personal_portfolio",
+          "name": "Personal Bio & Highlights Portfolio",
+          "typical_pages": "4-10",
+          "density": "low-medium",
+          "diagram_heavy": true
+        },
+        {
+          "id": "resume",
+          "name": "ATS-Clean Modern Resume (1-2 Pages)",
+          "typical_pages": "1-2",
+          "density": "high",
+          "diagram_heavy": false
+        },
+        {
+          "id": "academic_cv",
+          "name": "Comprehensive Academic Curriculum Vitae (CV)",
+          "typical_pages": "2-8",
+          "density": "high",
+          "diagram_heavy": false
+        },
+        {
+          "id": "cover_letter",
+          "name": "Formal Application Cover Letter",
+          "typical_pages": "1",
+          "density": "medium",
+          "diagram_heavy": false
+        },
+        {
+          "id": "personal_profile",
+          "name": "Speaker / Founder / Executive Bio Sheet",
+          "typical_pages": "1-2",
+          "density": "medium",
+          "diagram_heavy": false
+        },
+        {
+          "id": "event_programme",
+          "name": "Conference / Ceremony Event Programme",
+          "typical_pages": "2-8",
+          "density": "low-medium",
+          "diagram_heavy": false
+        },
+        {
+          "id": "certificate",
+          "name": "Award / Completion Certificate (Landscape)",
+          "typical_pages": "1",
+          "density": "very-low",
+          "diagram_heavy": false
+        },
+        {
+          "id": "invitation",
+          "name": "Formal / Creative Event Invitation",
+          "typical_pages": "1-2",
+          "density": "very-low",
+          "diagram_heavy": false
+        }
+      ]
+    },
+    {
+      "family_id": "specialized",
+      "name": "Specialized & Domain-Regulated PDFs",
+      "description": "High-trust informational, analytical, cartographic, culinary, safety, and compliance documents. Includes mandatory informational disclaimers for sensitive domains.",
+      "disclaimer_required": true,
+      "sensitive_domain_policy": "For legal, medical, healthcare, government, financial, and compliance templates, JARVIS MUST insert a clear informational-use disclaimer and MUST NEVER claim official government, legal, medical, or institutional certification unless authentically issued.",
+      "default_recommended_styles": [
+        "corporate_professional",
+        "academic_formal",
+        "data_centric_dashboard",
+        "modern_infographic"
+      ],
+      "document_types": [
+        {
+          "id": "legal_style_draft",
+          "name": "Legal-Style Informational Draft / Agreement Template",
+          "typical_pages": "3-20",
+          "density": "very-high",
+          "diagram_heavy": false,
+          "sensitive": true,
+          "disclaimer_tag": "legal"
+        },
+        {
+          "id": "policy_document",
+          "name": "Organizational Policy & Governance Document",
+          "typical_pages": "4-25",
+          "density": "high",
+          "diagram_heavy": false,
+          "sensitive": true,
+          "disclaimer_tag": "policy"
+        },
+        {
+          "id": "government_style_form",
+          "name": "Structured Institutional / Civic-Style Form (Unofficial Template)",
+          "typical_pages": "1-6",
+          "density": "high",
+          "diagram_heavy": false,
+          "sensitive": true,
+          "disclaimer_tag": "government"
+        },
+        {
+          "id": "medical_info_sheet",
+          "name": "Medical Informational Overview (Non-Diagnostic)",
+          "typical_pages": "2-8",
+          "density": "medium",
+          "diagram_heavy": true,
+          "sensitive": true,
+          "disclaimer_tag": "medical"
+        },
+        {
+          "id": "healthcare_edu_guide",
+          "name": "Patient / Public Healthcare Educational Guide",
+          "typical_pages": "4-14",
+          "density": "medium",
+          "diagram_heavy": true,
+          "sensitive": true,
+          "disclaimer_tag": "medical"
+        },
+        {
+          "id": "financial_literacy_guide",
+          "name": "Personal Finance & Financial Literacy Guide",
+          "typical_pages": "6-20",
+          "density": "medium",
+          "diagram_heavy": true,
+          "sensitive": true,
+          "disclaimer_tag": "financial"
+        },
+        {
+          "id": "scientific_poster",
+          "name": "Large-Format Scientific Conference Poster (A0/A1/A3)",
+          "typical_pages": "1",
+          "density": "very-high",
+          "diagram_heavy": true,
+          "sensitive": false
+        },
+        {
+          "id": "statistical_report",
+          "name": "Statistical Analysis & Survey Findings Report",
+          "typical_pages": "6-25",
+          "density": "high",
+          "diagram_heavy": true,
+          "sensitive": false
+        },
+        {
+          "id": "data_analysis_report",
+          "name": "Exploratory Data Science & BI Insights Report",
+          "typical_pages": "6-20",
+          "density": "high",
+          "diagram_heavy": true,
+          "sensitive": false
+        },
+        {
+          "id": "maps_atlas",
+          "name": "Thematic Maps & Regional Atlas Booklet",
+          "typical_pages": "4-20",
+          "density": "low-medium",
+          "diagram_heavy": true,
+          "sensitive": false
+        },
+        {
+          "id": "timeline_chronicle",
+          "name": "Historical / Project Multi-Era Timeline Document",
+          "typical_pages": "2-10",
+          "density": "medium",
+          "diagram_heavy": true,
+          "sensitive": false
+        },
+        {
+          "id": "historical_archive_doc",
+          "name": "Annotated Historical Primary-Source Document",
+          "typical_pages": "4-16",
+          "density": "medium-high",
+          "diagram_heavy": true,
+          "sensitive": false
+        },
+        {
+          "id": "recipe_cookbook",
+          "name": "Illustrated Recipe Cards & Cookbook",
+          "typical_pages": "4-40",
+          "density": "low-medium",
+          "diagram_heavy": true,
+          "sensitive": false
+        },
+        {
+          "id": "training_manual",
+          "name": "Employee / Vocational Training Manual",
+          "typical_pages": "10-40",
+          "density": "medium-high",
+          "diagram_heavy": true,
+          "sensitive": false
+        },
+        {
+          "id": "safety_manual",
+          "name": "Workplace / Lab Safety & Emergency Manual",
+          "typical_pages": "4-20",
+          "density": "high",
+          "diagram_heavy": true,
+          "sensitive": true,
+          "disclaimer_tag": "safety"
+        },
+        {
+          "id": "compliance_doc",
+          "name": "Compliance Checklist & Audit Readiness Guide",
+          "typical_pages": "6-24",
+          "density": "high",
+          "diagram_heavy": false,
+          "sensitive": true,
+          "disclaimer_tag": "compliance"
+        }
+      ]
+    }
+  ],
+  "total_document_types": 131
+}

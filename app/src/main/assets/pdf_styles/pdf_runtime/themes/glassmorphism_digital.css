@@ -1,0 +1,30 @@
+/* ==========================================================================
+   JARVIS Architectural Style Theme: Glassmorphism (Translucent Layered UI) (`glassmorphism_digital`)
+   Cluster: Digital & Screen-First | Print-Friendly: False
+   ========================================================================== */
+
+:root {
+  --bg: #EEF2FF;
+  --surface: rgba(255, 255, 255, 0.78);
+  --text-primary: #0F172A;
+  --text-secondary: #334155;
+  --accent: #4F46E5;
+  --accent-soft: rgba(255, 255, 255, 0.78);
+  --border: rgba(255, 255, 255, 0.85);
+  --code-bg: #0F172A;
+  --code-text: #E2E8F0;
+  --body-size: 10.3pt;
+  --page-margin: 18mm;
+  --font-body: 'Inter', 'Source Sans 3', 'Noto Sans', sans-serif;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 18mm;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text-primary);
+}
+h2 { border-bottom: 1.5pt solid #4F46E5; }

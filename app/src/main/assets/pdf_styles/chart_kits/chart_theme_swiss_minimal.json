@@ -1,0 +1,35 @@
+{
+  "preset_id": "swiss_minimal",
+  "chartjs_defaults": {
+    "color": "#09090B",
+    "borderColor": "#E4E4E7",
+    "backgroundColor": [
+      "#09090B",
+      "#E11D48",
+      "#71717A",
+      "#2563EB",
+      "#D4D4D8"
+    ],
+    "font": {
+      "family": "Inter, sans-serif",
+      "size": 11
+    }
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#FFFFFF",
+    "axes.facecolor": "#FFFFFF",
+    "axes.edgecolor": "#E4E4E7",
+    "axes.labelcolor": "#09090B",
+    "xtick.color": "#09090B",
+    "ytick.color": "#09090B",
+    "grid.color": "#E4E4E7",
+    "axes.prop_cycle": [
+      "#09090B",
+      "#E11D48",
+      "#71717A",
+      "#2563EB",
+      "#D4D4D8"
+    ]
+  }
+}

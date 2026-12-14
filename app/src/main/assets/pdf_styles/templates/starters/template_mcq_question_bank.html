@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>[DOCUMENT_TITLE]</title>
+  <link rel="stylesheet" href="../pdf_runtime/jarvis_pdf_base.css">
+  <link rel="stylesheet" href="../pdf_runtime/themes/exam_paper_official.css">
+  <style>
+    .exam-box { border: 1.5pt solid #000; padding: 10pt; text-align: center; margin-bottom: 12pt; }
+    .mcq-item { margin-bottom: 10pt; padding-bottom: 6pt; border-bottom: 0.5pt dotted #9CA3AF; }
+    .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3pt 14pt; margin-top: 4pt; padding-left: 14pt; }
+  </style>
+</head>
+<body>
+  <div class="exam-box">
+    <h1 style="margin:0; font-size:15pt;">[DOCUMENT_TITLE]</h1>
+    <div style="font-size:9.5pt; margin-top:4pt;">Subject: [SUBJECT] &nbsp;|&nbsp; Time: [Duration] &nbsp;|&nbsp; Max Marks: [Marks]</div>
+  </div>
+  <div class="mcq-item">
+    <strong>Q1. [Question Stem Text]</strong>
+    <div class="options-grid">
+      <div>(A) [Option A]</div><div>(B) [Option B]</div>
+      <div>(C) [Option C]</div><div>(D) [Option D]</div>
+    </div>
+  </div>
+  <div class="page-break"></div>
+  <h2>Answer Key</h2>
+  <table>
+    <thead><tr><th>Q#</th><th>Ans</th><th>Q#</th><th>Ans</th><th>Q#</th><th>Ans</th><th>Q#</th><th>Ans</th></tr></thead>
+    <tbody><tr><td>1</td><td><strong>A</strong></td><td>2</td><td><strong>—</strong></td><td>3</td><td><strong>—</strong></td><td>4</td><td><strong>—</strong></td></tr></tbody>
+  </table>
+</body>
+</html>

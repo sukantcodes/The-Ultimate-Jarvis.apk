@@ -1,0 +1,24 @@
+{
+  "style_id": "luxury_editorial",
+  "style_name": "Luxury Editorial",
+  "chartjs": {
+    "color": "#1A1816",
+    "borderColor": "#DDD4C6",
+    "backgroundColor": [
+      "#9A7B4F",
+      "#0D9488",
+      "#64748B",
+      "#D97706",
+      "#6366F1"
+    ]
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#FAF8F5",
+    "axes.facecolor": "#FAF8F5",
+    "axes.edgecolor": "#DDD4C6",
+    "axes.labelcolor": "#1A1816",
+    "xtick.color": "#1A1816",
+    "ytick.color": "#1A1816"
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "schema_version": "3.0.0",
+  "vault_name": "JARVIS PDF Ultimate Master Vault",
+  "total_files": 2218,
+  "summary_counts": {
+    "svg_assets": 1587,
+    "css_files": 133,
+    "html_templates": 308,
+    "markdown_prompts": 106,
+    "json_files": 75,
+    "kotlin_and_scripts": 7
+  },
+  "folder_counts": {
+    "android_helpers": 6,
+    "catalog": 6,
+    "chart_kits": 68,
+    "pdf_runtime": 134,
+    "prompts": 105,
+    "specs": 1,
+    "svg_assets": 1587,
+    "templates": 308,
+    "tests": 1
+  },
+  "palettes_available": [
+    "navy_corporate",
+    "cyan_hud",
+    "slate_minimal",
+    "crimson_editorial",
+    "gold_luxury",
+    "emerald_bio",
+    "indigo_dev",
+    "amber_study",
+    "obsidian_dark",
+    "terracotta_retro",
+    "mono_black",
+    "white_inverted"
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "preset_id": "academic_ieee",
+  "chartjs_defaults": {
+    "color": "#000000",
+    "borderColor": "#E5E7EB",
+    "backgroundColor": [
+      "#0F4C81",
+      "#374151",
+      "#9CA3AF",
+      "#B91C1C",
+      "#059669"
+    ],
+    "font": {
+      "family": "Inter, sans-serif",
+      "size": 11
+    }
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#FFFFFF",
+    "axes.facecolor": "#FFFFFF",
+    "axes.edgecolor": "#E5E7EB",
+    "axes.labelcolor": "#000000",
+    "xtick.color": "#000000",
+    "ytick.color": "#000000",
+    "grid.color": "#E5E7EB",
+    "axes.prop_cycle": [
+      "#0F4C81",
+      "#374151",
+      "#9CA3AF",
+      "#B91C1C",
+      "#059669"
+    ]
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "style_id": "ats_career_modern",
+  "style_name": "ATS-Optimized Modern Career (Resume / CV)",
+  "chartjs": {
+    "color": "#111827",
+    "borderColor": "#D1D5DB",
+    "backgroundColor": [
+      "#1E3A8A",
+      "#0D9488",
+      "#64748B",
+      "#D97706",
+      "#6366F1"
+    ]
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#FFFFFF",
+    "axes.facecolor": "#FFFFFF",
+    "axes.edgecolor": "#D1D5DB",
+    "axes.labelcolor": "#111827",
+    "xtick.color": "#111827",
+    "ytick.color": "#111827"
+  }
+}

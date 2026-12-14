@@ -1,0 +1,30 @@
+/* ==========================================================================
+   JARVIS Architectural Style Theme: Healthcare & Clinical Information Clean (`medical_clinical_clean`)
+   Cluster: Specialized & Institutional | Print-Friendly: True
+   ========================================================================== */
+
+:root {
+  --bg: #FFFFFF;
+  --surface: #F0FDFA;
+  --text-primary: #0F172A;
+  --text-secondary: #334155;
+  --accent: #0F766E;
+  --accent-soft: #F0FDFA;
+  --border: #CCFBF1;
+  --code-bg: #0F172A;
+  --code-text: #E2E8F0;
+  --body-size: 10.3pt;
+  --page-margin: 18mm;
+  --font-body: 'Inter', 'Source Sans 3', 'Noto Sans', sans-serif;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 18mm;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text-primary);
+}
+h2 { border-bottom: 1.5pt solid #0F766E; }

@@ -1,0 +1,24 @@
+{
+  "style_id": "isometric_illustration",
+  "style_name": "Isometric Systems & Spatial",
+  "chartjs": {
+    "color": "#0F172A",
+    "borderColor": "#CBD5E1",
+    "backgroundColor": [
+      "#4F46E5",
+      "#0D9488",
+      "#64748B",
+      "#D97706",
+      "#6366F1"
+    ]
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#F8FAFC",
+    "axes.facecolor": "#F8FAFC",
+    "axes.edgecolor": "#CBD5E1",
+    "axes.labelcolor": "#0F172A",
+    "xtick.color": "#0F172A",
+    "ytick.color": "#0F172A"
+  }
+}

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>[DOCUMENT_TITLE]</title>
+  <link rel="stylesheet" href="../pdf_runtime/jarvis_pdf_base.css">
+  <link rel="stylesheet" href="../pdf_runtime/themes/corporate_professional.css">
+  <style>
+    .kpi-card { background: #F1F5F9; border-top: 3pt solid #1E3A8A; padding: 10pt; border-radius: 4px; }
+    .kpi-val { font-size: 16pt; font-weight: 800; color: #1E3A8A; }
+    .kpi-lbl { font-size: 8.5pt; color: #475569; text-transform: uppercase; }
+  </style>
+</head>
+<body>
+  <div style="border-top: 4pt solid #1E3A8A; padding-top: 10pt; margin-bottom: 14pt;">
+    <div style="font-size:8.5pt; color:#0D9488; font-weight:700; letter-spacing:0.08em;">COMMERCIAL PROPOSAL</div>
+    <h1 style="margin: 3pt 0;">[DOCUMENT_TITLE]</h1>
+    <div style="color:#475569; font-size:9.5pt;">Prepared for: [Client Name] &nbsp;|&nbsp; Date: [Date]</div>
+  </div>
+  <div class="grid-3" style="margin-bottom:14pt;">
+    <div class="kpi-card"><div class="kpi-val">[Metric 1]</div><div class="kpi-lbl">Timeline</div></div>
+    <div class="kpi-card"><div class="kpi-val">[Metric 2]</div><div class="kpi-lbl">Deliverables</div></div>
+    <div class="kpi-card"><div class="kpi-val">[Metric 3]</div><div class="kpi-lbl">Estimated Value</div></div>
+  </div>
+  <h2>1. Executive Summary</h2>
+  <p>[CONTENT]</p>
+  <h2>2. Scope &amp; Investment</h2>
+  <table>
+    <thead><tr><th>Phase / Deliverable</th><th>Description</th><th class="num">Amount</th></tr></thead>
+    <tbody><tr><td>Phase 1</td><td>[Deliverable Scope]</td><td class="num">[Amount]</td></tr></tbody>
+  </table>
+</body>
+</html>

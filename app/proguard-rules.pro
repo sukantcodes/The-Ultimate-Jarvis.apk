@@ -76,3 +76,10 @@
 -keep class com.jarvis.assistant.filesys.FileOrganizerAuditEntry { *; }
 -keep class com.jarvis.assistant.tools.browser.** { *; }
 -keepclassmembers enum com.jarvis.assistant.tools.browser.** { *; }
+
+# PDF Style Intelligence (PDFBox for Android reads optional codecs by reflection)
+-dontwarn com.gemalto.jp2.**
+-dontwarn org.apache.pdfbox.**
+-dontwarn com.tom_roush.pdfbox.**
+-keep class com.tom_roush.pdfbox.** { *; }
+-keep class com.jarvis.assistant.pdfintel.** { *; }

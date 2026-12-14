@@ -1,0 +1,99 @@
+{
+  "schema_version": "1.0.0",
+  "scoring_weights": {
+    "document_category_match": 0.3,
+    "subject_affinity": 0.25,
+    "question_type_fit": 0.2,
+    "output_medium_compatibility": 0.15,
+    "audience_and_density_fit": 0.1
+  },
+  "hard_rules": [
+    {
+      "rule_id": "PRINT_SAFE_BLOCK",
+      "condition": "output_medium == 'print' AND style.print_friendly == false",
+      "action": "PENALIZE(-1.0) and auto-suggest print-friendly sibling (e.g., dark_premium -> light_premium or minimalist_clean; glassmorphism_digital -> gradient_modern)."
+    },
+    {
+      "rule_id": "SENSITIVE_DOMAIN_DISCLAIMER",
+      "condition": "document_type.sensitive == true OR subject in ['law_civics', 'medicine_healthcare']",
+      "action": "INJECT mandatory informational disclaimer banner; FORBID official certification claims."
+    },
+    {
+      "rule_id": "QUESTION_TEMPLATE_LOCK",
+      "condition": "question_type_id in ['numerical_problem', 'derivation', 'mcq_collection', 'five_mark_exam', 'differentiate']",
+      "action": "ENFORCE question_structures[question_type_id] blueprint; BLOCK forbidden_templates."
+    },
+    {
+      "rule_id": "VERBATIM_SOURCE_PRESERVATION",
+      "condition": "user_intent == 'reformat_uploaded_pdf' OR user_intent == 'preserve_verbatim'",
+      "action": "LOCK content_fidelity = 'VERBATIM'; forbid summarizing, merging lines, or dropping equations/questions."
+    },
+    {
+      "rule_id": "DARK_MODE_EXPLICIT_OVERRIDE",
+      "condition": "user_explicit_preference contains 'dark' AND output_medium != 'print'",
+      "action": "BOOST styles with supports_dark_mode == true (+0.35)."
+    }
+  ],
+  "family_to_top_styles": {
+    "educational": [
+      "textbook_editorial",
+      "jarvis_hud_study",
+      "cornell_study_notes",
+      "exam_paper_official",
+      "dense_cheat_sheet",
+      "notebook_handwritten"
+    ],
+    "academic_research": [
+      "academic_formal",
+      "scientific_journal",
+      "minimal_monochrome",
+      "scientific_poster_grid",
+      "swiss_international"
+    ],
+    "professional_business": [
+      "corporate_professional",
+      "light_premium",
+      "data_centric_dashboard",
+      "executive_pitch_landscape",
+      "financial_ledger_corporate",
+      "premium_catalogue"
+    ],
+    "technical": [
+      "code_developer_docs",
+      "technical_blueprint",
+      "diagram_first",
+      "isometric_illustration",
+      "dark_premium",
+      "swiss_international"
+    ],
+    "creative_editorial": [
+      "modern_editorial",
+      "luxury_editorial",
+      "magazine_spread",
+      "high_end_portfolio",
+      "image_rich_visual",
+      "japanese_minimalism"
+    ],
+    "personal_organizational": [
+      "ats_career_modern",
+      "planner_productivity",
+      "scandinavian_minimalism",
+      "minimalist_clean",
+      "certificate_ceremonial"
+    ],
+    "specialized": [
+      "legal_classic",
+      "medical_clinical_clean",
+      "safety_industrial_manual",
+      "data_centric_dashboard",
+      "cartographic_atlas",
+      "culinary_editorial",
+      "timeline_chronological"
+    ]
+  },
+  "print_fallback_map": {
+    "dark_premium": "light_premium",
+    "glassmorphism_digital": "minimalist_clean",
+    "neumorphism_soft": "scandinavian_minimalism"
+  }
+}

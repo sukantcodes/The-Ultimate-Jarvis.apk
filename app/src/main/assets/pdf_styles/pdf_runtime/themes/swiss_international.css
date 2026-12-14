@@ -1,0 +1,33 @@
+/* ==========================================================================
+   JARVIS Architectural Style Theme: Swiss International Typographic Style (`swiss_international`)
+   Cluster: Grid & Constructivist | Print-Friendly: True
+   ========================================================================== */
+
+:root {
+  --bg: #FFFFFF;
+  --surface: #F4F4F5;
+  --text-primary: #09090B;
+  --text-secondary: #3F3F46;
+  --accent: #E11D48;
+  --accent-soft: #F4F4F5;
+  --border: #18181B;
+  --code-bg: #0F172A;
+  --code-text: #E2E8F0;
+  --body-size: 10.3pt;
+  --page-margin: 18mm;
+  --font-body: 'Inter', 'Source Sans 3', 'Noto Sans', sans-serif;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 18mm;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text-primary);
+}
+
+h1, h2 { font-weight: 900; letter-spacing: -0.03em; }
+h2 { border-bottom: 2pt solid #09090B; padding-bottom: 3pt; }
+.swiss-index { color: #E11D48; font-family: var(--font-mono); font-weight: 800; margin-right: 6pt; }

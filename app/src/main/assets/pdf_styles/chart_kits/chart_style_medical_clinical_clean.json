@@ -1,0 +1,24 @@
+{
+  "style_id": "medical_clinical_clean",
+  "style_name": "Healthcare & Clinical Information Clean",
+  "chartjs": {
+    "color": "#0F172A",
+    "borderColor": "#CCFBF1",
+    "backgroundColor": [
+      "#0F766E",
+      "#0D9488",
+      "#64748B",
+      "#D97706",
+      "#6366F1"
+    ]
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#FFFFFF",
+    "axes.facecolor": "#FFFFFF",
+    "axes.edgecolor": "#CCFBF1",
+    "axes.labelcolor": "#0F172A",
+    "xtick.color": "#0F172A",
+    "ytick.color": "#0F172A"
+  }
+}

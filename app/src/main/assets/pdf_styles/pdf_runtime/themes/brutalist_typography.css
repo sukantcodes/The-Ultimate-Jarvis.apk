@@ -1,0 +1,32 @@
+/* ==========================================================================
+   JARVIS Architectural Style Theme: Brutalist Typography (Neo-Brutalist Print) (`brutalist_typography`)
+   Cluster: Grid & Constructivist | Print-Friendly: True
+   ========================================================================== */
+
+:root {
+  --bg: #FFFFFF;
+  --surface: #F4F4F0;
+  --text-primary: #000000;
+  --text-secondary: #27272A;
+  --accent: #D9F99D;
+  --accent-soft: #F4F4F0;
+  --border: #000000;
+  --code-bg: #0F172A;
+  --code-text: #E2E8F0;
+  --body-size: 10.3pt;
+  --page-margin: 18mm;
+  --font-body: 'Inter', 'Source Sans 3', 'Noto Sans', sans-serif;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 18mm;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text-primary);
+}
+
+.card, .callout, table { border: 2pt solid #000 !important; border-radius: 0 !important; box-shadow: 4pt 4pt 0 #000; }
+h1 { font-size: 28pt; text-transform: uppercase; line-height: 0.96; }

@@ -1,0 +1,24 @@
+{
+  "style_id": "dark_premium",
+  "style_name": "Dark Premium (Obsidian Digital)",
+  "chartjs": {
+    "color": "#F1F5F9",
+    "borderColor": "#1E293B",
+    "backgroundColor": [
+      "#38BDF8",
+      "#0D9488",
+      "#64748B",
+      "#D97706",
+      "#6366F1"
+    ]
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#0B0F19",
+    "axes.facecolor": "#0B0F19",
+    "axes.edgecolor": "#1E293B",
+    "axes.labelcolor": "#F1F5F9",
+    "xtick.color": "#F1F5F9",
+    "ytick.color": "#F1F5F9"
+  }
+}

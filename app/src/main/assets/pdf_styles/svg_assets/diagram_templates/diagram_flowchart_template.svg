@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 120" width="640" height="120">
+  <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#0284C7"/></marker></defs>
+  <rect x="15" y="32" width="130" height="56" rx="8" fill="#EFF6FF" stroke="#0284C7" stroke-width="1.8"/>
+  <text x="80" y="64" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="bold" fill="#0F172A">1. Input / State</text>
+  <line x1="145" y1="60" x2="195" y2="60" stroke="#0284C7" stroke-width="2" marker-end="url(#arr)"/>
+  <rect x="200" y="32" width="140" height="56" rx="8" fill="#F0FDF4" stroke="#059669" stroke-width="1.8"/>
+  <text x="270" y="64" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="bold" fill="#0F172A">2. Core Process</text>
+  <line x1="340" y1="60" x2="390" y2="60" stroke="#0284C7" stroke-width="2" marker-end="url(#arr)"/>
+  <rect x="395" y="32" width="130" height="56" rx="8" fill="#EDE9FE" stroke="#6366F1" stroke-width="1.8"/>
+  <text x="460" y="64" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="bold" fill="#0F172A">3. Verification</text>
+  <line x1="525" y1="60" x2="565" y2="60" stroke="#0284C7" stroke-width="2" marker-end="url(#arr)"/>
+  <circle cx="595" cy="60" r="24" fill="#0F172A"/>
+  <text x="595" y="64" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="bold" fill="#FFFFFF">Done</text>
+</svg>

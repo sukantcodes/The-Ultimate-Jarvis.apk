@@ -1,0 +1,15 @@
+/* JARVIS Full-Page Cover Architectures & Dotted-Leader TOC */
+.cover-page {
+  min-height: 252mm; display: flex; flex-direction: column; justify-content: space-between;
+  padding: 20mm 16mm; break-after: page; page-break-after: always; position: relative;
+}
+.cover-kicker { font-size: 9pt; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
+.cover-title { font-size: 30pt; font-weight: 800; line-height: 1.12; margin: 10pt 0 12pt 0; letter-spacing: -0.025em; }
+.cover-subtitle { font-size: 13pt; color: var(--text-secondary); max-width: 85%; line-height: 1.45; }
+.cover-meta-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10pt; border-top: 1.5pt solid var(--border); padding-top: 12pt; font-size: 9pt; }
+
+.toc-list { list-style: none; padding: 0; margin: 10pt 0; }
+.toc-item { display: flex; align-items: baseline; margin-bottom: 6pt; font-size: 10pt; }
+.toc-title { font-weight: 600; }
+.toc-dots { flex: 1; border-bottom: 1pt dotted var(--border-strong); margin: 0 8pt; }
+.toc-page { font-family: var(--font-mono); font-weight: 700; color: var(--accent); }

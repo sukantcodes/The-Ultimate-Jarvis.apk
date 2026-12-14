@@ -1,0 +1,24 @@
+{
+  "style_id": "modern_editorial",
+  "style_name": "Modern Editorial",
+  "chartjs": {
+    "color": "#18181B",
+    "borderColor": "#D6D3CD",
+    "backgroundColor": [
+      "#B91C1C",
+      "#0D9488",
+      "#64748B",
+      "#D97706",
+      "#6366F1"
+    ]
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#FCFBF9",
+    "axes.facecolor": "#FCFBF9",
+    "axes.edgecolor": "#D6D3CD",
+    "axes.labelcolor": "#18181B",
+    "xtick.color": "#18181B",
+    "ytick.color": "#18181B"
+  }
+}

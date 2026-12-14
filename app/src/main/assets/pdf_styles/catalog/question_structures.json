@@ -1,0 +1,577 @@
+{
+  "schema_version": "1.0.0",
+  "total_question_types": 26,
+  "question_types": [
+    {
+      "question_type_id": "what_is",
+      "name": "What-Is Conceptual Question",
+      "intent_signals": [
+        "what is",
+        "what are",
+        "define and explain"
+      ],
+      "document_structure": [
+        "Concise 1-2 Sentence Core Definition Box",
+        "Plain-Language Intuitive Explanation",
+        "Key Characteristics / Components (3-5 Bullets)",
+        "Real-World Example / Analogy",
+        "Optional Quick Visual / Diagram"
+      ],
+      "visual_presentation": "Highlighted definition card at top, crisp bulleted traits below, subtle tinted real-world example strip.",
+      "forbidden_templates": [
+        "numerical_problem",
+        "derivation"
+      ]
+    },
+    {
+      "question_type_id": "definition",
+      "name": "Strict Definition & Terminology Question",
+      "intent_signals": [
+        "define",
+        "state the definition",
+        "glossary of"
+      ],
+      "document_structure": [
+        "Exact Formal Definition (Verbatim / Curriculum-Accurate)",
+        "Mathematical / Symbolic Expression (if applicable)",
+        "SI Unit / Dimension / Scope",
+        "One Concrete Example"
+      ],
+      "visual_presentation": "Compact left-accented definition callout cards with bold headwords; rapid-scan layout for multi-definition sets.",
+      "forbidden_templates": [
+        "essay",
+        "research_question"
+      ]
+    },
+    {
+      "question_type_id": "explain",
+      "name": "Explain / Elaborate Question",
+      "intent_signals": [
+        "explain",
+        "describe in detail",
+        "elaborate on",
+        "discuss"
+      ],
+      "document_structure": [
+        "Clear Introductory Thesis / Core Concept",
+        "Structured Sub-Sections (Mechanism / Causes / Working)",
+        "Supporting Diagram, Equation, or Example",
+        "Key Takeaways / Concluding Summary"
+      ],
+      "visual_presentation": "Clear H2/H3 progression with visual breaks, bold lead-in terms, and boxed illustrative examples.",
+      "forbidden_templates": [
+        "mcq_collection",
+        "flashcard_grid_printable"
+      ]
+    },
+    {
+      "question_type_id": "why",
+      "name": "Why / Reasoning & Justification Question",
+      "intent_signals": [
+        "why does",
+        "give reason",
+        "account for",
+        "justify why"
+      ],
+      "document_structure": [
+        "Direct 1-Sentence Core Reason (Lead Answer)",
+        "Underlying Scientific / Logical Principle",
+        "Step-by-Step Causal Chain (Cause -> Mechanism -> Observed Effect)",
+        "Supporting Formula / Reaction / Evidence",
+        "Exception or Boundary Condition (if any)"
+      ],
+      "visual_presentation": "Prominent 'Core Reason' callout followed by a clean numbered causal chain or mini cause-effect arrow diagram.",
+      "forbidden_templates": [
+        "compare_contrast",
+        "mcq_collection"
+      ]
+    },
+    {
+      "question_type_id": "how",
+      "name": "How / Process & Procedural Question",
+      "intent_signals": [
+        "how does",
+        "how to",
+        "describe the process",
+        "working of"
+      ],
+      "document_structure": [
+        "Overview of Input -> Process -> Output",
+        "Numbered Sequential Steps / Stages",
+        "Process Flowchart or Labelled Working Diagram",
+        "Critical Conditions / Parameters",
+        "Final Outcome / Verification Check"
+      ],
+      "visual_presentation": "Numbered step-badge cards paired with a crisp horizontal or vertical process flowchart.",
+      "forbidden_templates": [
+        "differentiate",
+        "definition"
+      ]
+    },
+    {
+      "question_type_id": "compare_contrast",
+      "name": "Compare-and-Contrast Question",
+      "intent_signals": [
+        "compare and contrast",
+        "similarities and differences",
+        "compare"
+      ],
+      "document_structure": [
+        "Brief Framing Introduction",
+        "Key Similarities Box (2-4 Shared Traits)",
+        "Side-by-Side Comparison Table (Criterion | Entity A | Entity B)",
+        "Synthesis / When Each Applies"
+      ],
+      "visual_presentation": "Clean structured comparison table with distinct Criterion column, balanced row heights, and a brief similarities callout above.",
+      "forbidden_templates": [
+        "numerical_problem",
+        "derivation"
+      ]
+    },
+    {
+      "question_type_id": "differentiate",
+      "name": "Differentiate-Between / Distinguish Question",
+      "intent_signals": [
+        "differentiate between",
+        "distinguish between",
+        "differences between",
+        "vs"
+      ],
+      "document_structure": [
+        "Direct Basis-of-Comparison Table (Basis | Item A | Item B — 1-to-1 aligned rows)",
+        "Key Distinguishing Example per Item",
+        "Optional High-Yield Exam Memory Cue"
+      ],
+      "visual_presentation": "Zero fluff: immediate crisp 3-column table (`Basis` | `Item A` | `Item B`) where every row contrasts the exact same dimension.",
+      "forbidden_templates": [
+        "essay",
+        "numerical_problem"
+      ]
+    },
+    {
+      "question_type_id": "state_list",
+      "name": "State-and-List / Enumerative Question",
+      "intent_signals": [
+        "state",
+        "list",
+        "enumerate",
+        "mention any",
+        "name the"
+      ],
+      "document_structure": [
+        "Exact Numbered List matching requested count (e.g., 4 laws, 5 properties)",
+        "Bold Lead-In Label + Concise 1-Line Specification per Item",
+        "Optional Rapid-Scan Summary Table"
+      ],
+      "visual_presentation": "Tight, clean numbered list with bold key terms and zero unnecessary narrative filler.",
+      "forbidden_templates": [
+        "essay",
+        "case_based"
+      ]
+    },
+    {
+      "question_type_id": "derivation",
+      "name": "Mathematical / Physical Derivation Question",
+      "intent_signals": [
+        "derive",
+        "obtain an expression",
+        "prove that",
+        "show that"
+      ],
+      "document_structure": [
+        "Statement of Result to Derive (Target Formula)",
+        "Assumptions & Initial Setup",
+        "Labelled Diagram / Coordinate System (where applicable)",
+        "Numbered Algebraic / Calculus Steps with Justification at Each Step",
+        "Boxed Final Derived Expression with Variable Definitions",
+        "Special / Limiting Cases"
+      ],
+      "visual_presentation": "Aligned multi-line KaTeX equations with right-side step annotations (`[by Newton's 2nd Law]`) and a double-bordered final boxed equation.",
+      "forbidden_templates": [
+        "essay",
+        "compare_contrast"
+      ]
+    },
+    {
+      "question_type_id": "numerical_problem",
+      "name": "Physics / Chemistry / Applied Numerical Problem",
+      "intent_signals": [
+        "calculate",
+        "find the value",
+        "compute",
+        "numerical",
+        "how many grams",
+        "velocity of"
+      ],
+      "document_structure": [
+        "Given Data (with Unit Conversions to SI)",
+        "To Find (Required Quantity)",
+        "Relevant Formula / Law",
+        "Step-by-Step Substitution",
+        "Arithmetic Calculation",
+        "Boxed Final Answer with Mandatory Units & Sign",
+        "Brief Physical Interpretation / Sanity Check",
+        "Supporting Schematic Diagram (where appropriate)"
+      ],
+      "visual_presentation": "Structured left-labeled solution card (`Given` -> `To Find` -> `Formula` -> `Calculation` -> `Final Answer` highlighted box).",
+      "forbidden_templates": [
+        "essay",
+        "differentiate"
+      ]
+    },
+    {
+      "question_type_id": "mathematical_problem",
+      "name": "Pure Mathematical Problem / Proof",
+      "intent_signals": [
+        "solve for",
+        "evaluate",
+        "integrate",
+        "differentiate",
+        "prove",
+        "find the roots"
+      ],
+      "document_structure": [
+        "Problem Statement",
+        "Method / Identity Selected",
+        "Step-by-Step Symbolic Solution (Aligned Equations)",
+        "Domain / Extraneous-Root Verification",
+        "Boxed Final Answer",
+        "Optional Geometric Graph or Alternative Method Note"
+      ],
+      "visual_presentation": "Clean mathematical typesetting with crisp aligned equals signs (`=`) and a boxed final answer.",
+      "forbidden_templates": [
+        "essay",
+        "compare_contrast"
+      ]
+    },
+    {
+      "question_type_id": "programming_question",
+      "name": "Programming / Coding Problem",
+      "intent_signals": [
+        "write a program",
+        "implement",
+        "code to",
+        "write a function",
+        "algorithm for"
+      ],
+      "document_structure": [
+        "Problem Specification & Input/Output Format",
+        "Approach & Intuition",
+        "Algorithm / Flowchart",
+        "Clean Syntax-Highlighted Source Code (with Language Badge)",
+        "Sample Input & Exact Output",
+        "Time & Space Complexity Badge",
+        "Edge Cases Handled"
+      ],
+      "visual_presentation": "Developer-docs card with dark/tinted code block, monospace sample I/O panel, and complexity pill strip.",
+      "forbidden_templates": [
+        "essay",
+        "vintage_publication"
+      ]
+    },
+    {
+      "question_type_id": "code_explanation",
+      "name": "Code Walkthrough & Explanation Question",
+      "intent_signals": [
+        "explain this code",
+        "trace the output",
+        "what does this code do",
+        "walk through"
+      ],
+      "document_structure": [
+        "High-Level Purpose Summary",
+        "Annotated Code Listing with Line Numbers",
+        "Line-by-Line / Block-by-Block Explanation Table",
+        "Dry-Run Variable State Trace Table",
+        "Exact Output",
+        "Potential Bugs / Optimization Notes"
+      ],
+      "visual_presentation": "Numbered code block paired with a crisp State-Trace table showing variable values across iterations.",
+      "forbidden_templates": [
+        "numerical_problem",
+        "essay"
+      ]
+    },
+    {
+      "question_type_id": "short_answer",
+      "name": "Short-Answer Examination Question (1-2 Marks)",
+      "intent_signals": [
+        "1 mark",
+        "2 marks",
+        "short answer",
+        "very short answer",
+        "briefly"
+      ],
+      "document_structure": [
+        "Direct Question Header with Mark Weight Badge `[1M]` / `[2M]`",
+        "Crisp 1-to-3 Sentence Answer hitting exact marking-scheme keywords",
+        "Key Formula / Example (1 line if relevant)"
+      ],
+      "visual_presentation": "High-density rapid-scan table or compact Q&A cards designed to minimize page count while highlighting bold exam keywords.",
+      "forbidden_templates": [
+        "research_question",
+        "essay"
+      ]
+    },
+    {
+      "question_type_id": "long_answer",
+      "name": "Long-Answer Descriptive Question (6-8 Marks)",
+      "intent_signals": [
+        "long answer",
+        "detailed answer",
+        "explain thoroughly",
+        "6 marks",
+        "8 marks"
+      ],
+      "document_structure": [
+        "Clear Introduction & Formal Definition",
+        "3-5 Logically Ordered Sub-Headings",
+        "Relevant Equations, Diagrams, or Tables",
+        "Applications / Real-World Relevance",
+        "Concise Concluding Synthesis"
+      ],
+      "visual_presentation": "Well-paced structured sections with bold subheaders, clear visual anchors, and crisp spacing.",
+      "forbidden_templates": [
+        "flashcard_grid_printable",
+        "mcq_collection"
+      ]
+    },
+    {
+      "question_type_id": "five_mark_exam",
+      "name": "Five-Mark Examination Answer (Board / University Standard)",
+      "intent_signals": [
+        "5 mark",
+        "five mark",
+        "5-mark",
+        "five-mark"
+      ],
+      "document_structure": [
+        "Clear Definition / Opening Statement (1 Mark)",
+        "Organized Explanation in 3-4 Numbered/Bulleted Key Points (2 Marks)",
+        "Relevant Equation, Derivation Step, or Labelled Diagram (1-1.5 Marks)",
+        "Concise Conclusion / Application (0.5 Mark)"
+      ],
+      "visual_presentation": "Color-coded `[5 MARKS]` answer card calibrated strictly to exam-writing length—complete enough for full marks, compact enough to memorize and write in 7-8 minutes.",
+      "forbidden_templates": [
+        "mcq_collection",
+        "research_question"
+      ]
+    },
+    {
+      "question_type_id": "ten_mark_exam",
+      "name": "Ten-Mark Examination Answer (University / Mains Standard)",
+      "intent_signals": [
+        "10 mark",
+        "ten mark",
+        "10-mark",
+        "ten-mark",
+        "15 mark"
+      ],
+      "document_structure": [
+        "Contextual Introduction & Thesis (1.5 Marks)",
+        "Multi-Dimensional Structured Analysis (4-5 Thematic Subsections, 5 Marks)",
+        "Diagram / Flowchart / Data Table / Equation Proof (2 Marks)",
+        "Critical Evaluation / Counter-Arguments / Applications (1 Mark)",
+        "Forward-Looking Conclusion (0.5 Mark)"
+      ],
+      "visual_presentation": "Formal multi-section structured layout with bold sub-headings, visual anchor diagram/table, and crisp exam-ready conclusion.",
+      "forbidden_templates": [
+        "short_answer",
+        "mcq_collection"
+      ]
+    },
+    {
+      "question_type_id": "mcq_collection",
+      "name": "Multiple-Choice Questions (MCQs) & Question Bank",
+      "intent_signals": [
+        "mcq",
+        "multiple choice",
+        "objective questions",
+        "100 mcqs",
+        "quiz"
+      ],
+      "document_structure": [
+        "Compact Section / Difficulty Header",
+        "Cleanly Numbered Questions with Aligned Options (A, B, C, D)",
+        "Strict Option-Keep-Together Rule (`break-inside: avoid` per question block)",
+        "Trailing Answer Key Grid (Compact Multi-Column Table on Final Page)",
+        "Optional Concise Explanations Section"
+      ],
+      "visual_presentation": "Balanced 2-column or clean single-column question flow; never split a question from its options across a page break; compact trailing answer grid.",
+      "forbidden_templates": [
+        "essay",
+        "luxury_editorial"
+      ]
+    },
+    {
+      "question_type_id": "assertion_reason",
+      "name": "Assertion-and-Reason Examination Questions",
+      "intent_signals": [
+        "assertion and reason",
+        "assertion-reason",
+        "a and r"
+      ],
+      "document_structure": [
+        "Standard 4-Choice Legend Box at Top (A: Both true & R explains A; B: Both true & R does not explain A; C: A true, R false; D: A false, R true)",
+        "Paired Assertion (A) and Reason (R) Question Cards",
+        "Trailing Answer Key with 1-Line Logical Justification"
+      ],
+      "visual_presentation": "Top legend callout + crisp paired `A:` / `R:` bordered question items.",
+      "forbidden_templates": [
+        "essay",
+        "numerical_problem"
+      ]
+    },
+    {
+      "question_type_id": "case_based",
+      "name": "Case-Based / Passage-Based Questions",
+      "intent_signals": [
+        "case study question",
+        "case-based",
+        "passage based",
+        "read the following passage"
+      ],
+      "document_structure": [
+        "Shaded Case Study / Stimulus Passage Box (with Data/Chart if any)",
+        "Numbered Sub-Questions (i, ii, iii, iv) with Mark Weights",
+        "Structured Model Answers Tied Directly to Case Evidence"
+      ],
+      "visual_presentation": "Distinct tinted stimulus card at top clearly separated from sub-questions and model solutions below.",
+      "forbidden_templates": [
+        "flashcard_grid_printable",
+        "dense_cheat_sheet"
+      ]
+    },
+    {
+      "question_type_id": "diagram_based",
+      "name": "Diagram-Based Identification & Analysis Questions",
+      "intent_signals": [
+        "diagram based",
+        "identify parts",
+        "label the diagram",
+        "observe the figure"
+      ],
+      "document_structure": [
+        "High-Clarity Numbered/Lettered Vector Diagram (A, B, C, D)",
+        "Targeted Identification & Functional Questions",
+        "Clean Label-to-Function Answer Table"
+      ],
+      "visual_presentation": "Centered framed diagram with crisp callout letters paired immediately with questions and a compact key table.",
+      "forbidden_templates": [
+        "essay",
+        "legal_classic"
+      ]
+    },
+    {
+      "question_type_id": "essay",
+      "name": "Structured Academic / Argumentative Essay",
+      "intent_signals": [
+        "write an essay",
+        "essay on",
+        "argumentative essay",
+        "reflective essay"
+      ],
+      "document_structure": [
+        "Engaging Opening & Clear Thesis Statement",
+        "Cohesive Body Paragraphs (Topic Sentence -> Evidence -> Analysis)",
+        "Counter-Argument & Rebuttal (for argumentative essays)",
+        "Synthesizing Conclusion"
+      ],
+      "visual_presentation": "Flowing literary/editorial serif prose with generous margins, subtle drop cap or clean title block, and ZERO forced bullet lists.",
+      "forbidden_templates": [
+        "dense_cheat_sheet",
+        "jarvis_hud_study",
+        "mcq_collection"
+      ]
+    },
+    {
+      "question_type_id": "research_question",
+      "name": "Research Inquiry & Analytical Investigation",
+      "intent_signals": [
+        "research report on",
+        "investigate",
+        "literature analysis",
+        "empirical study"
+      ],
+      "document_structure": [
+        "Abstract / Executive Summary",
+        "Research Question & Hypotheses",
+        "Background & Literature Context",
+        "Methodology / Analytical Framework",
+        "Findings, Data Visualizations & Discussion",
+        "Limitations & Future Work",
+        "Formatted References"
+      ],
+      "visual_presentation": "Academic formal or scientific journal layout with numbered sections, figures, tables, and formal citations.",
+      "forbidden_templates": [
+        "flashcard_grid_printable",
+        "childrens_illustrated"
+      ]
+    },
+    {
+      "question_type_id": "project_question",
+      "name": "Academic / Engineering Project Specification & Report",
+      "intent_signals": [
+        "project report",
+        "capstone project",
+        "mini project",
+        "build a project"
+      ],
+      "document_structure": [
+        "Cover Page & Certificate/Declaration Placeholder (if requested)",
+        "Abstract & Objectives",
+        "Problem Statement & Existing System",
+        "Proposed Architecture / Methodology & Diagrams",
+        "Implementation Details / Tech Stack",
+        "Testing, Results & Screenshots/Charts",
+        "Conclusion, Future Scope & References"
+      ],
+      "visual_presentation": "Structured multi-chapter report with TOC, numbered figures/tables, and clear chapter page breaks.",
+      "forbidden_templates": [
+        "dense_cheat_sheet",
+        "short_answer"
+      ]
+    },
+    {
+      "question_type_id": "multi_chapter_questions",
+      "name": "Multi-Chapter Question Compilation",
+      "intent_signals": [
+        "questions from chapters",
+        "chapter 1 to",
+        "unit 1 and unit 2",
+        "all chapters"
+      ],
+      "document_structure": [
+        "Master Table of Contents by Chapter & Mark Weightage",
+        "Distinct Chapter Divider Banners (Reset or Continuous Numbering clearly labeled)",
+        "Within Each Chapter: Grouped by Question Type / Mark Weight (1M -> 2M -> 3M -> 5M)",
+        "Consolidated Formula/Answer Reference Appendix"
+      ],
+      "visual_presentation": "Color-coded or clearly tabbed chapter dividers with running headers showing the active chapter name.",
+      "forbidden_templates": [
+        "certificate_ceremonial",
+        "scientific_poster_grid"
+      ]
+    },
+    {
+      "question_type_id": "multi_topic_document",
+      "name": "Multi-Topic Integrated Compendium",
+      "intent_signals": [
+        "multiple topics",
+        "combined guide",
+        "cover both",
+        "complete handbook covering"
+      ],
+      "document_structure": [
+        "Unified Overview & Topic Navigation Matrix (TOC)",
+        "Consistent Modular Topic Sections (each following its own optimal subject sub-structure)",
+        "Cross-Topic Synthesis / Comparison Table",
+        "Unified Index / Glossary"
+      ],
+      "visual_presentation": "Unified visual style wrapper across the whole PDF with adaptive inner modules per topic so the document looks cohesive without forcing one rigid micro-layout on every topic.",
+      "forbidden_templates": [
+        "certificate_ceremonial"
+      ]
+    }
+  ]
+}

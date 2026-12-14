@@ -1,0 +1,24 @@
+{
+  "style_id": "legal_classic",
+  "style_name": "Legal & Formal Governance Classic",
+  "chartjs": {
+    "color": "#111827",
+    "borderColor": "#9CA3AF",
+    "backgroundColor": [
+      "#1F2937",
+      "#0D9488",
+      "#64748B",
+      "#D97706",
+      "#6366F1"
+    ]
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#FFFFFF",
+    "axes.facecolor": "#FFFFFF",
+    "axes.edgecolor": "#9CA3AF",
+    "axes.labelcolor": "#111827",
+    "xtick.color": "#111827",
+    "ytick.color": "#111827"
+  }
+}

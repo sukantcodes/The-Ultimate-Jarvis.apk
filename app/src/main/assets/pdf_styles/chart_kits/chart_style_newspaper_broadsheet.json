@@ -1,0 +1,24 @@
+{
+  "style_id": "newspaper_broadsheet",
+  "style_name": "Newspaper Broadsheet & Chronicle",
+  "chartjs": {
+    "color": "#111111",
+    "borderColor": "#292524",
+    "backgroundColor": [
+      "#7F1D1D",
+      "#0D9488",
+      "#64748B",
+      "#D97706",
+      "#6366F1"
+    ]
+  },
+  "matplotlib_rcParams": {
+    "figure.dpi": 300,
+    "figure.facecolor": "#F9F6F0",
+    "axes.facecolor": "#F9F6F0",
+    "axes.edgecolor": "#292524",
+    "axes.labelcolor": "#111111",
+    "xtick.color": "#111111",
+    "ytick.color": "#111111"
+  }
+}
