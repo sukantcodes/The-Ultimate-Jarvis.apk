@@ -58,8 +58,9 @@ jobs:
           import json
           with open("workspace/app/src/main/assets/i18n/en.json", encoding="utf-8") as f:
               data = json.load(f)
-          assert isinstance(data, dict) and len(data) > 50, "Invalid en.json"
-          print(f"Verified strict JSON en.json ({len(data)} top-level groups)")
+          strings = data.get("strings")
+          assert isinstance(data, dict) and isinstance(strings, dict) and len(strings) > 500, "Invalid en.json"
+          print(f"Verified strict JSON en.json ({len(strings)} keys)")
           '
       - name: Sync version.json and run Go tests (agy_ide_bridge + netcap)
         shell: bash
