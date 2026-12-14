@@ -262,7 +262,10 @@ class ChatFragment : Fragment() {
             executeApprovedPromptSpec(spec, approvedPrompt)
         }
     ).apply {
-        onAnsweringStateChanged = { active -> _binding?.liquidAurora?.setAnswering(active) }
+        onAnsweringStateChanged = { active ->
+            _binding?.liquidAurora?.setAnswering(active)
+            _binding?.composerAuraRing?.setAnswering(active)
+        }
     }
 
     override fun onCreateView(
@@ -529,6 +532,7 @@ class ChatFragment : Fragment() {
 
     private fun setStopButtonVisible(visible: Boolean) {
         _binding?.liquidAurora?.setAnswering(visible)
+        _binding?.composerAuraRing?.setAnswering(visible)
         val btn = _binding?.btnStopChat ?: return
         val wasVisible = btn.visibility == View.VISIBLE
         if (visible == wasVisible) return
@@ -745,7 +749,7 @@ class ChatFragment : Fragment() {
         val b = _binding ?: return
         val ctx = context ?: return
         if (!com.jarvis.assistant.ui.glass.GlassMode.plain()) return
-        b.layoutChatHeader.background = ContextCompat.getDrawable(ctx, R.drawable.bg_chat_hero)
+        b.layoutChatHeader.background = null
         b.btnChatMenu.imageTintList = ColorStateList.valueOf(ChatThemeColors.textPrimary(ctx))
         b.btnChatNew.imageTintList = ColorStateList.valueOf(ChatThemeColors.textPrimary(ctx))
         b.tvChatTitle.setTextColor(ChatThemeColors.textPrimary(ctx))
@@ -1617,7 +1621,19 @@ class ChatFragment : Fragment() {
         val ctx = context ?: return
         ThemeManager.applyFragmentBackground(b.root)
         b.liquidAurora.refreshTheme()
+        b.composerAuraRing.refreshTheme()
         b.cardInputContainer.refreshTheme()
+        b.layoutChatHeader.background = null
+        val fogBase = ChatThemeColors.opaqueThemeBase(ctx)
+        val fogClear = androidx.core.graphics.ColorUtils.setAlphaComponent(fogBase, 0)
+        b.viewChatFadeTop.background = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(fogBase, fogClear)
+        )
+        b.viewChatFadeBottom.background = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
+            intArrayOf(fogBase, fogClear)
+        )
         b.orbWelcome.refreshTheme()
         b.chipSuggestionExplain.refreshTheme()
         b.chipSuggestionWrite.refreshTheme()

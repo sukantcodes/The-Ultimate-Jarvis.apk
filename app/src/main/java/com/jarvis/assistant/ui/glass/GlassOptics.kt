@@ -40,11 +40,11 @@ internal object GlassOptics {
     @Volatile private var unsupported = false
 
     /** True when a pane that is not the Chatbox should wear the new glass. */
-    fun wanted(classic: Boolean): Boolean = !classic && !unsupported && GlassMode.enabled()
+    fun wanted(classic: Boolean, locked: Boolean = false): Boolean = !classic && !unsupported && (locked || GlassMode.enabled())
 
     @RequiresApi(33)
-    fun compile(classic: Boolean): Compiled {
-        if (wanted(classic)) {
+    fun compile(classic: Boolean, locked: Boolean = false): Compiled {
+        if (wanted(classic, locked)) {
             try {
                 val s = RuntimeShader(SRC)
                 applyOptics(s)

@@ -642,16 +642,21 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
         val reduced = !com.jarvis.assistant.ui.chat.GlassMotion.animationsOn(dock)
         if (tucked) {
             if (imeDockParked) return
-            dock.visibility = View.VISIBLE; mic.visibility = View.VISIBLE
             dock.isEnabled = false; mic.isEnabled = false
             if (!animate || reduced) {
                 dock.animate().cancel(); mic.animate().cancel()
                 dock.translationY = hiddenY; dock.alpha = 0f
                 mic.translationY = hiddenY; mic.alpha = 0f
+                dock.visibility = View.GONE; mic.visibility = View.GONE
             } else {
                 val interp = DecelerateInterpolator(1.6f)
-                dock.animate().translationY(hiddenY).alpha(0f).setDuration(260L).setInterpolator(interp).start()
-                mic.animate().translationY(hiddenY).alpha(0f).setDuration(260L).setInterpolator(interp).start()
+                dock.animate().cancel(); mic.animate().cancel()
+                dock.animate().translationY(hiddenY).alpha(0f).setDuration(260L).setInterpolator(interp)
+                    .withEndAction { if (dockTucked) dock.visibility = View.GONE }
+                    .start()
+                mic.animate().translationY(hiddenY).alpha(0f).setDuration(260L).setInterpolator(interp)
+                    .withEndAction { if (dockTucked) mic.visibility = View.GONE }
+                    .start()
             }
         } else {
             dock.isEnabled = true; mic.isEnabled = true
@@ -663,6 +668,7 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
                 mic.translationY = 0f; mic.alpha = 1f
             } else {
                 val interp = DecelerateInterpolator(1.6f)
+                dock.animate().cancel(); mic.animate().cancel()
                 dock.animate().translationY(0f).alpha(1f).setDuration(260L).setInterpolator(interp).start()
                 mic.animate().translationY(0f).alpha(1f).setDuration(260L).setInterpolator(interp).start()
             }

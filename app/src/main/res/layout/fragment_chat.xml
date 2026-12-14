@@ -19,40 +19,26 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 
-    <!-- Space-efficient liquid glass top bar: uniform 44dp touch targets with zero wasted vertical gaps -->
-    <com.jarvis.assistant.ui.glass.LiquidGlassLayout
+    <!-- Open, cardless Gemini-style floating top bar (zero boxed card behind it) -->
+    <LinearLayout
         android:id="@+id/layoutChatHeader"
-        app:lgClassic="true"
         android:layout_width="0dp"
         app:layout_constraintWidth_max="@dimen/chat_content_max_width"
         android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="@android:color/transparent"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:layout_marginStart="@dimen/chat_outer_pad_h"
         android:layout_marginEnd="@dimen/chat_outer_pad_h"
         android:layout_marginTop="@dimen/chat_outer_pad_top"
-        app:lgPlainBackground="@drawable/bg_chat_hero"
-        app:lgPlainElevation="5dp"
-        app:lgCornerRadius="22dp"
-        app:lgBlur="14"
-        app:lgDistortionScale="-220"
-        app:lgGreenOffset="28"
-        app:lgBlueOffset="40"
-        app:lgRefraction="22"
-        app:lgBezel="22"
-        app:lgVeil="0.13"
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="2dp"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:clipChildren="false"
-            android:clipToPadding="false"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
-            android:paddingTop="5dp"
-            android:paddingBottom="2dp">
 
             <!-- Tier 1: Menu | Title, Workspace & Model | Speaker & New Chat -->
             <LinearLayout
@@ -70,7 +56,7 @@
                     android:layout_height="44dp"
                     android:padding="11dp"
                     android:scaleType="centerInside"
-                    android:background="@drawable/bg_chat_header_icon"
+                    android:background="?attr/selectableItemBackgroundBorderless"
                     android:src="@drawable/ic_menu"
                     app:tint="?attr/themeTextPrimary"
                     android:contentDescription="Open navigation" />
@@ -126,7 +112,7 @@
                     android:padding="11dp"
                     android:scaleType="centerInside"
                     android:layout_marginEnd="4dp"
-                    android:background="@drawable/bg_chat_header_icon"
+                    android:background="?attr/selectableItemBackgroundBorderless"
                     android:src="@drawable/ic_cc_volume"
                     app:tint="?attr/themeTextSecondary"
                     android:contentDescription="Auto voice reply toggle" />
@@ -137,7 +123,7 @@
                     android:layout_height="44dp"
                     android:padding="11dp"
                     android:scaleType="centerInside"
-                    android:background="@drawable/bg_chat_header_icon"
+                    android:background="?attr/selectableItemBackgroundBorderless"
                     android:src="@drawable/ic_plus"
                     app:tint="?attr/themeTextPrimary"
                     android:contentDescription="Start new conversation" />
@@ -164,7 +150,7 @@
                     <TextView
                         android:id="@+id/tvChatStatus"
                         android:layout_width="wrap_content"
-                        android:layout_height="44dp"
+                        android:layout_height="28dp"
                         android:minWidth="44dp"
                         android:gravity="center"
                         android:paddingStart="10dp"
@@ -181,7 +167,7 @@
                     <TextView
                         android:id="@+id/tvChatTokens"
                         android:layout_width="wrap_content"
-                        android:layout_height="44dp"
+                        android:layout_height="28dp"
                         android:minWidth="44dp"
                         android:gravity="center"
                         android:paddingStart="10dp"
@@ -201,7 +187,7 @@
                     <TextView
                         android:id="@+id/tvHardwareTelemetry"
                         android:layout_width="wrap_content"
-                        android:layout_height="44dp"
+                        android:layout_height="28dp"
                         android:minWidth="44dp"
                         android:gravity="center"
                         android:paddingStart="10dp"
@@ -221,7 +207,7 @@
                     <LinearLayout
                         android:id="@+id/layoutWorkProgress"
                         android:layout_width="wrap_content"
-                        android:layout_height="44dp"
+                        android:layout_height="28dp"
                         android:minWidth="44dp"
                         android:orientation="horizontal"
                         android:gravity="center_vertical"
@@ -255,8 +241,7 @@
                 </LinearLayout>
             </HorizontalScrollView>
 
-        </LinearLayout>
-    </com.jarvis.assistant.ui.glass.LiquidGlassLayout>
+    </LinearLayout>
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rvChatMessages"
@@ -266,10 +251,10 @@
         android:layout_marginStart="@dimen/chat_outer_pad_h"
         android:layout_marginEnd="@dimen/chat_outer_pad_h"
         android:clipToPadding="false"
-        android:paddingTop="18dp"
-        android:paddingBottom="18dp"
-        android:requiresFadingEdge="vertical"
-        android:fadingEdgeLength="44dp"
+        android:paddingTop="24dp"
+        android:paddingBottom="24dp"
+        android:requiresFadingEdge="none"
+        android:fadingEdgeLength="0dp"
         android:overScrollMode="ifContentScrolls"
         android:layout_marginTop="4dp"
         android:layout_marginBottom="4dp"
@@ -277,6 +262,29 @@
         app:layout_constraintBottom_toTopOf="@id/portForwardStrip"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
+
+    <!-- True zero-black-bar theme-tinted fog fade overlays at top & bottom of chat viewport -->
+    <View
+        android:id="@+id/viewChatFadeTop"
+        android:layout_width="0dp"
+        android:layout_height="44dp"
+        android:clickable="false"
+        android:focusable="false"
+        android:importantForAccessibility="no"
+        app:layout_constraintTop_toTopOf="@id/rvChatMessages"
+        app:layout_constraintStart_toStartOf="@id/rvChatMessages"
+        app:layout_constraintEnd_toEndOf="@id/rvChatMessages" />
+
+    <View
+        android:id="@+id/viewChatFadeBottom"
+        android:layout_width="0dp"
+        android:layout_height="44dp"
+        android:clickable="false"
+        android:focusable="false"
+        android:importantForAccessibility="no"
+        app:layout_constraintBottom_toBottomOf="@id/rvChatMessages"
+        app:layout_constraintStart_toStartOf="@id/rvChatMessages"
+        app:layout_constraintEnd_toEndOf="@id/rvChatMessages" />
 
     <ImageView
         android:id="@+id/btnJumpToLatest"
@@ -413,10 +421,24 @@
         </com.jarvis.assistant.ui.chat.liquid.LiquidWelcomeLayout>
     </androidx.core.widget.NestedScrollView>
 
-    <!-- Space-efficient permanent Crystal Liquid Glass composer matching the bottom dock refraction look -->
+    <!-- Answering-only rotating theme halo hugging cardInputContainer (0% idle GPU) -->
+    <com.jarvis.assistant.ui.chat.liquid.ComposerAuraRingView
+        android:id="@+id/composerAuraRing"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:clickable="false"
+        android:focusable="false"
+        android:importantForAccessibility="no"
+        app:layout_constraintTop_toTopOf="@id/cardInputContainer"
+        app:layout_constraintBottom_toBottomOf="@id/cardInputContainer"
+        app:layout_constraintStart_toStartOf="@id/cardInputContainer"
+        app:layout_constraintEnd_toEndOf="@id/cardInputContainer" />
+
+    <!-- REAL Snell's-law Chromatic Refraction Liquid Glass Composer (HM-dev3 GlassOptics AGSL) -->
     <com.jarvis.assistant.ui.glass.LiquidGlassLayout
         android:id="@+id/cardInputContainer"
-        app:lgClassic="true"
+        app:lgClassic="false"
+        app:lgLens="true"
         android:layout_width="0dp"
         app:layout_constraintWidth_max="@dimen/chat_content_max_width"
         android:layout_height="wrap_content"
@@ -428,14 +450,14 @@
         app:lgLocked="true"
         app:lgCornerRadius="28dp"
         app:lgRefreshFps="90"
-        app:lgBlur="3.5"
-        app:lgDistortionScale="-260"
-        app:lgRedOffset="-20"
-        app:lgGreenOffset="32"
-        app:lgBlueOffset="68"
-        app:lgRefraction="36"
-        app:lgBezel="28"
-        app:lgVeil="0.025"
+        app:lgBlur="2.0"
+        app:lgDistortionScale="-300"
+        app:lgRedOffset="-32"
+        app:lgGreenOffset="12"
+        app:lgBlueOffset="64"
+        app:lgRefraction="38"
+        app:lgBezel="32"
+        app:lgVeil="0.03"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">

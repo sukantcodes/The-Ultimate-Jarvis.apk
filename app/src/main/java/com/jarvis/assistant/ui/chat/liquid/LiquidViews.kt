@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
@@ -17,10 +18,13 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
+import com.jarvis.assistant.ui.chat.CarbonMotionMath
 import com.jarvis.assistant.ui.chat.ChatThemeColors
 import com.jarvis.assistant.ui.chat.GlassMotion
 import com.jarvis.assistant.ui.glass.GlassMode
 import com.jarvis.assistant.util.VenomMode
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -58,6 +62,8 @@ class LiquidOrbView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
     private val swirlMatrix = Matrix()
     private val glossRect = RectF()
+    private val starPath = Path()
+    private val cometRect = RectF()
     private var swirlShader: SweepGradient? = null
 
     private var cx = 0f
@@ -193,10 +199,49 @@ class LiquidOrbView @JvmOverloads constructor(context: Context, attrs: Attribute
         text.textSize = radius * 0.95f
     }
 
+    private fun buildGeminiStar(outerR: Float, innerR: Float, rotDeg: Float) {
+        starPath.reset()
+        val steps = 32
+        val rotRad = Math.toRadians(rotDeg.toDouble()).toFloat()
+        for (i in 0 until steps) {
+            val a0 = (i.toFloat() / steps) * (2f * PI.toFloat())
+            val r = CarbonMotionMath.starContourRadius(a0, outerR, innerR)
+            val a = a0 + rotRad
+            val px = cx + cos(a) * r
+            val py = cy + sin(a) * r
+            if (i == 0) starPath.moveTo(px, py) else starPath.lineTo(px, py)
+        }
+        starPath.close()
+    }
+
     override fun onDraw(canvas: Canvas) {
         if (radius <= 0f) return
-        val amp = 0.018f + 0.038f * busyMix
+        val amp = 0.022f + 0.045f * busyMix
         val breathe = 1f + amp * sin(phase)
+
+        if (glyph == null) {
+            halo.alpha = (255 * ((0.44f + 0.36f * busyMix) + 0.18f * sin(phase * 0.8f)).coerceIn(0f, 1f)).toInt()
+            canvas.drawCircle(cx, cy, haloRadius, halo)
+
+            if (busyMix > 0.04f) {
+                val ringR = radius * 1.12f
+                cometRect.set(cx - ringR, cy - ringR, cx + ringR, cy + ringR)
+                busyRing.alpha = (215f * busyMix).toInt().coerceIn(0, 255)
+                canvas.drawArc(cometRect, angle * 1.35f, 215f, false, busyRing)
+            }
+
+            val outerR = radius * 1.08f * breathe
+            val waistRatio = 0.23f + 0.06f * (0.5f + 0.5f * sin(phase))
+            val starRot = if (busyMix > 0.04f) (angle * 0.35f) % 90f else 0f
+            buildGeminiStar(outerR, outerR * waistRatio, starRot)
+            canvas.drawPath(starPath, body)
+            swirlShader?.let {
+                swirlMatrix.setRotate(angle * 0.6f, cx, cy)
+                it.setLocalMatrix(swirlMatrix)
+                canvas.drawPath(starPath, swirl)
+            }
+            return
+        }
 
         halo.alpha = (255 * ((0.55f + 0.15f * busyMix) + 0.30f * sin(phase * 0.8f)).coerceIn(0f, 1f)).toInt()
         canvas.drawCircle(cx, cy, haloRadius, halo)
@@ -292,7 +337,7 @@ class LiquidAuroraView @JvmOverloads constructor(context: Context, attrs: Attrib
     }
 
     /** Adjustable motion cadence (1.0x calm drift; scales up while answering). */
-    var speedMultiplier: Float = 1.0f
+    var speedMultiplier: Float = 0.6f
         set(value) {
             field = value.coerceIn(0.25f, 2.5f)
         }
@@ -352,9 +397,7 @@ class LiquidAuroraView @JvmOverloads constructor(context: Context, attrs: Attrib
         if (!auroraAllowed()) visibility = GONE
     }
 
-    private fun auroraAllowed(): Boolean = try {
-        com.jarvis.assistant.JarvisApp.instance.preferences.liquidGlassEnabled
-    } catch (_: Throwable) { true }
+    private fun auroraAllowed(): Boolean = true
 
     /** Smoothly ignites or calms the volumetric coloured foggy lighting while JARVIS is answering. */
     fun setAnswering(active: Boolean) {

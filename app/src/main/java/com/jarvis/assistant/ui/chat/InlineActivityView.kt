@@ -482,9 +482,11 @@ class InlineActivityView @JvmOverloads constructor(
                 list.addView(child, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
                 if (existing == null && GlassMotion.animationsOn(this)) {
                     child.alpha = 0f
-                    child.animate().alpha(1f)
+                    child.translationY = 8f * density
+                    child.animate().alpha(1f).translationY(0f)
                         .setStartDelay(CarbonMotionMath.stepEntranceDelayMs(index))
-                        .setDuration(240L).start()
+                        .setInterpolator(DecelerateInterpolator(2.0f))
+                        .setDuration(340L).start()
                 }
             }
             retained.values.forEach { it.release() }

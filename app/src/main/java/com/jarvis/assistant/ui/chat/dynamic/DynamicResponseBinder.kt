@@ -38,6 +38,8 @@ import com.jarvis.assistant.R
 import com.jarvis.assistant.ui.chat.AnswerPalette
 import com.jarvis.assistant.ui.chat.DrawerAwareHorizontalScrollView
 import com.jarvis.assistant.ui.chat.ChatThemeColors
+import com.jarvis.assistant.ui.chat.GlassMotion
+import com.jarvis.assistant.ui.chat.StreamFade
 import com.jarvis.assistant.ui.chat.CodeSyntaxHighlighter
 import com.jarvis.assistant.ui.chat.MarkdownRenderer
 import com.jarvis.assistant.ui.chat.dynamic.DynamicResponseParser.arrObjs
@@ -147,7 +149,7 @@ object DynamicResponseBinder {
                 for ((idx, block) in response.blocks.withIndex()) {
                     if (idx < container.childCount) continue
                     val ctx = container.context
-                    val chrome = Chrome(ctx, palette)
+                    val chrome = Chrome(ctx, palette, streaming)
                     val card = safeBlock(ctx, block, chrome, palette, response, onAction)
                     card?.let {
                         it.tag = "dyn:${response.responseId}:${block.id}"
@@ -155,6 +157,14 @@ object DynamicResponseBinder {
                         lp.topMargin = if (idx == 0) 0 else chrome.dp(12)
                         lp.bottomMargin = chrome.dp(2)
                         container.addView(it, lp); added = true
+                        if (GlassMotion.animationsOn(it)) {
+                            it.alpha = 0f
+                            it.translationY = chrome.dp(10).toFloat()
+                            it.animate().alpha(1f).translationY(0f)
+                                .setDuration(380L)
+                                .setInterpolator(android.view.animation.DecelerateInterpolator(2.2f))
+                                .start()
+                        }
                     }
                 }
                 container.visibility = View.VISIBLE
@@ -167,15 +177,8 @@ object DynamicResponseBinder {
         container.removeAllViews()
         container.visibility = View.VISIBLE
         val ctx = container.context
-        val chrome = Chrome(ctx, palette)
-        if (streaming) {
-            val live = TextView(ctx).apply {
-                setText("● Live response…"); textSize = 11f; typeface = fonts(ctx).hudBold
-                setTextColor(chrome.accent); letterSpacing = 0.06f; setPadding(0, dp(ctx, 4), 0, dp(ctx, 6))
-                includeFontPadding = false
-            }
-            container.addView(live)
-        }
+        val chrome = Chrome(ctx, palette, streaming)
+        // Live state shown by Gemini star + volumetric fog + composer rim.
         for ((idx, block) in response.blocks.withIndex()) {
             val card = safeBlock(ctx, block, chrome, palette, response, onAction)
             card?.let {
@@ -206,7 +209,7 @@ object DynamicResponseBinder {
     }
 
     // ---------- chrome ----------
-    private class Chrome(val ctx: Context, val pal: AnswerPalette.Palette) {
+    private class Chrome(val ctx: Context, val pal: AnswerPalette.Palette, val streaming: Boolean = false) {
         val f: Fonts = fonts(ctx)
         val primary = ChatThemeColors.textPrimary(ctx)
         val secondary = ChatThemeColors.textSecondary(ctx)
@@ -465,13 +468,17 @@ object DynamicResponseBinder {
                 val face = if (editorial) c.f.serif else c.f.round
                 val src = d.text("content","text","body") ?: b.fallbackText ?: ""
                 c.contained(if (editorial) 16.5f else 15.5f, c.primary, face, selectable = true).apply {
-                    setText(md.render(src, ctx, pal)); setLineSpacing(0f, if (editorial) 1.32f else 1.25f)
+                    val rendered = md.render(src, ctx, pal)
+                    setText(StreamFade.apply(this, rendered, resp.blocks.lastOrNull()?.id == b.id && c.streaming))
+                    setLineSpacing(0f, if (editorial) 1.32f else 1.25f)
                 }.let { col.addView(it) }
                 copyRow(ctx, c, col, src)
             }
             "direct_answer" -> shellTyped(ctx, c, "ic_dyn_bolt", null, c.accent).also { col ->
                 c.contained(18f, c.primary, c.f.displaySemi, selectable = true).apply {
-                    setText(md.render(d.text("answer","text","content") ?: "", ctx, pal)); setLineSpacing(0f, 1.28f)
+                    val rendered = md.render(d.text("answer","text","content") ?: "", ctx, pal)
+                    setText(StreamFade.apply(this, rendered, resp.blocks.lastOrNull()?.id == b.id && c.streaming))
+                    setLineSpacing(0f, 1.28f)
                 }.let { col.addView(it) }
             }
             "key_takeaway" -> calloutView(ctx, c, pal, d, "key_takeaway")

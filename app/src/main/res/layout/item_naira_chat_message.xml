@@ -13,8 +13,8 @@
         android:id="@+id/layoutUserContainer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="56dp"
-        android:layout_marginBottom="6dp"
+        android:layout_marginStart="52dp"
+        android:layout_marginBottom="8dp"
         android:orientation="vertical"
         android:visibility="gone">
 
@@ -46,14 +46,14 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="end"
-            android:paddingStart="14dp"
-            android:paddingTop="9dp"
-            android:paddingEnd="14dp"
-            android:paddingBottom="9dp"
+            android:paddingStart="16dp"
+            android:paddingTop="11dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="11dp"
             android:textColor="?attr/themeTextPrimary"
             android:fontFamily="@font/jarvis_sans"
             android:textSize="15.5sp"
-            android:lineSpacingExtra="3dp"
+            android:lineSpacingExtra="3.5dp"
             android:textIsSelectable="true" />
 
         <LinearLayout
@@ -65,9 +65,10 @@
 
             <ImageView
                 android:id="@+id/btnUserEdit"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:padding="13dp"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:padding="11dp"
+                android:alpha="0.62"
                 android:scaleType="centerInside"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@drawable/ic_cc_pencil"
@@ -78,9 +79,10 @@
 
             <ImageView
                 android:id="@+id/btnUserCopy"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:padding="13dp"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:padding="11dp"
+                android:alpha="0.62"
                 android:scaleType="centerInside"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@drawable/ic_cc_copy"
@@ -114,8 +116,8 @@
 
             <com.jarvis.assistant.ui.chat.liquid.LiquidOrbView
                 android:id="@+id/orbAssistant"
-                android:layout_width="26dp"
-                android:layout_height="26dp"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
                 android:importantForAccessibility="no" />
 
             <TextView
@@ -123,12 +125,13 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:layout_marginStart="7dp"
+                android:layout_marginStart="8dp"
                 android:text="@string/chat_label_jarvis"
                 android:textColor="?attr/themeTextSecondary"
-                android:textSize="11.5sp"
-                android:textStyle="bold"
-                android:letterSpacing="0.12" />
+                android:textSize="12sp"
+                android:fontFamily="@font/jarvis_sans_medium"
+                android:letterSpacing="0.06"
+                android:alpha="0.88" />
 
             <TextView
                 android:id="@+id/tvAssistantTime"
@@ -234,9 +237,10 @@
 
                 <ImageView
                     android:id="@+id/btnAssistantCopy"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
-                    android:padding="13dp"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:padding="10dp"
+                    android:alpha="0.68"
                     android:scaleType="centerInside"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:src="@drawable/ic_cc_copy"
@@ -247,9 +251,10 @@
 
                 <ImageView
                     android:id="@+id/btnAssistantPlay"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
-                    android:padding="13dp"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:padding="10dp"
+                    android:alpha="0.68"
                     android:scaleType="centerInside"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:src="@drawable/ic_cc_volume"
@@ -260,9 +265,10 @@
 
                 <ImageView
                     android:id="@+id/btnAssistantSave"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
-                    android:padding="13dp"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:padding="10dp"
+                    android:alpha="0.68"
                     android:scaleType="centerInside"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:src="@drawable/ic_cc_download"

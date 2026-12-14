@@ -424,7 +424,7 @@ class LiquidGlassLayout @JvmOverloads constructor(
         val content = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
             setLocalMatrix(Matrix().apply { setScale(w / b.width.toFloat(), h / b.height.toFloat()) })
         }
-        val shader = GlassOptics.compile(classic).shader
+        val shader = GlassOptics.compile(classic, lockedGlass).shader
         shader.setInputShader("content", content)
         val ds = if (distortion == 0f) -1f else distortion
         val norm = abs(ds)

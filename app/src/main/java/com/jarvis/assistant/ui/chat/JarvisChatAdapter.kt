@@ -380,7 +380,8 @@ class JarvisChatAdapter(
             val text = binding.layoutAssistantContainer.visibility == View.VISIBLE
             binding.layoutAssistantGlass.visibility = if (activityShown || thinking || text) View.VISIBLE else View.GONE
             binding.orbAssistant.busy = thinking || streamingNow
-            onAnsweringStateChanged?.invoke(thinking || streamingNow)
+            val anyActive = thinking || streamingNow || currentList.any { isTurnStreaming?.invoke(it.id) == true }
+            onAnsweringStateChanged?.invoke(anyActive)
             val lp = binding.layoutAssistantContainer.layoutParams as? ViewGroup.MarginLayoutParams ?: return
             val top = if (activityShown || thinking) (8 * binding.root.resources.displayMetrics.density).toInt() else 0
             if (lp.topMargin != top) {
