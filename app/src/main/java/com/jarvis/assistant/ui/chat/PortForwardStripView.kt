@@ -10,7 +10,6 @@ import android.text.TextUtils
 import android.util.AttributeSet
 import android.view.Gravity
 import android.view.View
-import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -158,7 +157,7 @@ class PortForwardStripView @JvmOverloads constructor(context: Context, attrs: At
             if (r.pulse == null) {
                 r.pulse = ObjectAnimator.ofFloat(r.dot, View.ALPHA, 1f, 0.25f).apply {
                     duration = 700; repeatMode = android.animation.ValueAnimator.REVERSE; repeatCount = android.animation.ValueAnimator.INFINITE
-                    interpolator = AccelerateDecelerateInterpolator(); start()
+                    interpolator = android.view.animation.PathInterpolator(0.42f, 0f, 0.58f, 1f); start()
                 }
             }
         } else if (r.pulse != null) {

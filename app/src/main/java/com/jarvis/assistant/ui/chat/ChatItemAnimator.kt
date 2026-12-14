@@ -1,7 +1,7 @@
 package com.jarvis.assistant.ui.chat
 
 import android.view.View
-import android.view.animation.DecelerateInterpolator
+import android.view.animation.PathInterpolator
 import androidx.recyclerview.widget.DefaultItemAnimator
 import androidx.recyclerview.widget.RecyclerView
 import com.jarvis.assistant.R
@@ -9,7 +9,7 @@ import com.jarvis.assistant.ui.chat.liquid.LiquidMotion
 
 class ChatItemAnimator : DefaultItemAnimator() {
 
-    private val easeOut = DecelerateInterpolator(2.2f)
+    private val easeOut = PathInterpolator(0.2f, 0f, 0f, 1f)
 
     init {
         addDuration = 360L

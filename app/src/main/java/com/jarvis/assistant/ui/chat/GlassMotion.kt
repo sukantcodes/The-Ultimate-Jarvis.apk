@@ -21,9 +21,7 @@ import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
-import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.LinearInterpolator
-import android.view.animation.OvershootInterpolator
 import android.view.animation.PathInterpolator
 import androidx.core.graphics.ColorUtils
 import com.jarvis.assistant.util.ThemeManager
@@ -249,7 +247,7 @@ object GlassMotion {
             duration = 820L
             repeatCount = ValueAnimator.INFINITE
             repeatMode = ValueAnimator.REVERSE
-            interpolator = AccelerateDecelerateInterpolator()
+            interpolator = android.view.animation.PathInterpolator(0.42f, 0f, 0.58f, 1f)
             start()
         }
         v.setTag(tagBreathe, a)

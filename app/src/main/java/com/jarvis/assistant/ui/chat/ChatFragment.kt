@@ -1994,8 +1994,8 @@ class ChatFragment : Fragment() {
         bar.visibility = View.VISIBLE
         val d = resources.displayMetrics.density
         bar.alpha = 0f; bar.scaleX = 0.96f; bar.scaleY = 0.96f; bar.translationY = 10f * d
-        bar.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f).setDuration(280L)
-            .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start()
+        bar.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f).setDuration(320L)
+            .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)).start()
         binding.voiceWaveView.start()
         com.jarvis.assistant.ui.glass.DockPods.setGlow(binding.btnVoiceInput, true)
         binding.btnVoiceInput.imageTintList = ColorStateList.valueOf(accent)
@@ -2008,7 +2008,7 @@ class ChatFragment : Fragment() {
             duration = 650L
             repeatMode = android.animation.ValueAnimator.REVERSE
             repeatCount = android.animation.ValueAnimator.INFINITE
-            interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+            interpolator = android.view.animation.PathInterpolator(0.42f, 0f, 0.58f, 1f)
             start()
         }
     }
@@ -2253,7 +2253,7 @@ class ChatFragment : Fragment() {
             val remaining = v.computeVerticalScrollRange() - v.computeVerticalScrollOffset() - v.computeVerticalScrollExtent()
             if (remaining <= 0) return@post
             val ms = (180 + remaining / 6).coerceIn(220, 520)
-            v.smoothScrollBy(0, remaining, android.view.animation.DecelerateInterpolator(1.5f), ms)
+            v.smoothScrollBy(0, remaining, android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f), ms)
         }
     }
 
@@ -2275,8 +2275,8 @@ class ChatFragment : Fragment() {
                 .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)).start()
         } else {
             if (!animate) { btn.alpha = 0f; btn.visibility = View.GONE; return }
-            btn.animate().alpha(0f).scaleX(0.8f).scaleY(0.8f).setDuration(160L)
-                .setInterpolator(android.view.animation.AccelerateInterpolator())
+            btn.animate().alpha(0f).scaleX(0.8f).scaleY(0.8f).setDuration(180L)
+                .setInterpolator(android.view.animation.PathInterpolator(0.42f, 0f, 0.58f, 1f))
                 .withEndAction { if (!jumpShown) _binding?.btnJumpToLatest?.visibility = View.GONE }.start()
         }
     }

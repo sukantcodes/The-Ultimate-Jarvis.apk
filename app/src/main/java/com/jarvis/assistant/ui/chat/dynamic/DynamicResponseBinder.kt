@@ -162,7 +162,7 @@ object DynamicResponseBinder {
                             it.translationY = chrome.dp(10).toFloat()
                             it.animate().alpha(1f).translationY(0f)
                                 .setDuration(380L)
-                                .setInterpolator(android.view.animation.DecelerateInterpolator(2.2f))
+                                .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f))
                                 .start()
                         }
                     }

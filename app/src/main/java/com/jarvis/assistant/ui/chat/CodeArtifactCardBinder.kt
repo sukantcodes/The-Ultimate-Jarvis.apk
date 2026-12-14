@@ -197,8 +197,8 @@ object CodeArtifactCardBinder {
             if (animate && GlassMotion.animationsOn(binding.tvToggleTagText) && binding.tvToggleTagText.isAttachedToWindow) {
                 binding.tvToggleTagText.animate()
                     .rotation(targetRotation)
-                    .setDuration(210L)
-                    .setInterpolator(android.view.animation.DecelerateInterpolator(1.3f))
+                    .setDuration(280L)
+                    .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f))
                     .start()
             } else {
                 binding.tvToggleTagText.rotation = targetRotation

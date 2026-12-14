@@ -8,9 +8,7 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.ColorStateList
 import android.view.View
-import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.LinearInterpolator
-import android.view.animation.OvershootInterpolator
 import android.widget.ImageView
 import androidx.core.graphics.ColorUtils
 import com.jarvis.assistant.R
@@ -86,7 +84,7 @@ object WorkIconAnimator {
                 duration = 920L
                 repeatMode = ValueAnimator.REVERSE
                 repeatCount = ValueAnimator.INFINITE
-                interpolator = AccelerateDecelerateInterpolator()
+                interpolator = android.view.animation.PathInterpolator(0.42f, 0f, 0.58f, 1f)
             }
             iconView.setTag(TAG_ANIM, anim)
             anim.start()
@@ -99,7 +97,7 @@ object WorkIconAnimator {
                     duration = 920L
                     repeatMode = ValueAnimator.REVERSE
                     repeatCount = ValueAnimator.INFINITE
-                    interpolator = AccelerateDecelerateInterpolator()
+                    interpolator = android.view.animation.PathInterpolator(0.42f, 0f, 0.58f, 1f)
                     start()
                 }
                 f.setTag(TAG_FRAME_ANIM, pulse)
@@ -121,8 +119,8 @@ object WorkIconAnimator {
                 iconView.alpha = 0f
                 iconView.animate().withLayer()
                     .scaleX(1f).scaleY(1f).alpha(1f)
-                    .setDuration(220L)
-                    .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f))
+                    .setDuration(320L)
+                    .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f))
                     .start()
             }
         }

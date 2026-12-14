@@ -213,8 +213,8 @@ object ImageCardBinder {
                         view.setImageBitmap(bitmap)
                         if (GlassMotion.animationsOn(view) && view.isAttachedToWindow) {
                             view.alpha = 0.05f
-                            view.animate().withLayer().alpha(1f).setDuration(280L)
-                                .setInterpolator(android.view.animation.DecelerateInterpolator(1.3f))
+                            view.animate().withLayer().alpha(1f).setDuration(320L)
+                                .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f))
                                 .withEndAction { GlassMotion.sweep(view, 16f) }
                                 .start()
                         } else {
