@@ -121,14 +121,14 @@ object LiquidMotion {
         resetTransforms(view)
     }
 
-    /** Brings the first streaming text block into focus with a crisp Carbon lift. */
+    /** Brings the first streaming text block into focus with a crisp Carbon spring lift. */
     fun focusIn(view: View, riseDp: Float = 7f) {
         if (!GlassMotion.animationsOn(view)) return
         val d = view.resources.displayMetrics.density
         view.animate().cancel()
         view.alpha = 0f
         view.translationY = riseDp * d
-        view.animate().withLayer().alpha(1f).translationY(0f).setDuration(250L).setInterpolator(carbonEaseOut).start()
+        view.animate().withLayer().alpha(1f).translationY(0f).setDuration(320L).setInterpolator(carbonSpring).start()
     }
 
     /** Staggered Carbon cascade entrance for welcome hero elements. */

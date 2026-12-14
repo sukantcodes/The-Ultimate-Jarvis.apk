@@ -189,7 +189,8 @@
                 android:fontFamily="@font/jarvis_sans"
                 android:textSize="15sp"
                 android:letterSpacing="0.005"
-                android:includeFontPadding="false"
+                android:includeFontPadding="true"
+                android:lineSpacingMultiplier="1.16"
                 android:breakStrategy="high_quality"
                 android:hyphenationFrequency="none"
                 android:textIsSelectable="true" />

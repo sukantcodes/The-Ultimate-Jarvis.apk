@@ -481,6 +481,22 @@ object ThemeManager {
         view.background = ColorDrawable(Color.TRANSPARENT)
     }
 
+    /**
+     * ChatBox root canvas: the SAME full-bounds theme renderer the window paints, applied locally.
+     * The shared transparent root left the composer's backdrop capture sampling an unpainted
+     * (transparent → black) region — the full-width black slab. Crystal stays transparent so the
+     * window mirror shows through untouched.
+     */
+    fun applyChatCanvasBackground(view: View) {
+        val prefs = try { JarvisApp.instance.preferences } catch (_: Exception) { null }
+        val themeKey = prefs?.appTheme ?: "sunset"
+        if (themeKey == "crystal") {
+            view.background = ColorDrawable(Color.TRANSPARENT)
+            return
+        }
+        view.background = createThemeBackgroundDrawable(themeKey)
+    }
+
     fun applyDynamicBackground(view: View) {
         val prefs = try { JarvisApp.instance.preferences } catch (_: Exception) { null }
         val themeKey = prefs?.appTheme ?: "sunset"

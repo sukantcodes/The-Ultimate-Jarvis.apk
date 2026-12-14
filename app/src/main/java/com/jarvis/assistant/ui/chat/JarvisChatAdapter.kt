@@ -555,7 +555,7 @@ class JarvisChatAdapter(
                 return
             }
             binding.layoutAssistantContainer.visibility = View.VISIBLE
-            binding.tvAssistantMessage.setLineSpacing(0f, 1.10f)
+            binding.tvAssistantMessage.setLineSpacing(0f, 1.16f)
 
             val (withoutSpecs, promptSpec) = com.jarvis.assistant.provider.EngineeredPromptSpec.extract(turn.jarvisResponse)
             try {
@@ -640,7 +640,9 @@ class JarvisChatAdapter(
                     textBuilder.toString()
                 }
 
-                if (rendered.isNotBlank()) {
+                // Show the rendered text whenever there is any prose at all — a span-only or
+                // whitespace-padded render must never hide the body behind the code cards.
+                if (rendered.isNotEmpty()) {
                     setAnswerText(rendered, isStreaming)
                     binding.tvAssistantMessage.visibility = View.VISIBLE
                 } else {
@@ -664,8 +666,8 @@ class JarvisChatAdapter(
                         if (isStreaming && GlassMotion.animationsOn(card.root)) {
                             card.root.alpha = 0f
                             card.root.translationY = 12f * context.resources.displayMetrics.density
-                            card.root.animate().alpha(1f).translationY(0f).setDuration(340L)
-                                .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start()
+                            card.root.animate().alpha(1f).translationY(0f).setDuration(380L)
+                                .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)).start()
                         }
                         card
                     }

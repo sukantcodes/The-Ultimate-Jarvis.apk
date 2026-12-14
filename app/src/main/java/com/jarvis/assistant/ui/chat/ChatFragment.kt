@@ -295,7 +295,7 @@ class ChatFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        ThemeManager.applyFragmentBackground(binding.root)
+        ThemeManager.applyChatCanvasBackground(binding.root)
         bindPortForwardStrip()
 
         binding.orbWelcome.glyph = "J"
@@ -555,8 +555,8 @@ class ChatFragment : Fragment() {
             btn.scaleX = 0.72f
             btn.scaleY = 0.72f
             btn.animate().alpha(1f).scaleX(1f).scaleY(1f)
-                .setDuration(210L)
-                .setInterpolator(android.view.animation.OvershootInterpolator(1.4f))
+                .setDuration(280L)
+                .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f))
                 .start()
         } else {
             btn.animate().alpha(0f).scaleX(0.75f).scaleY(0.75f)
@@ -639,17 +639,18 @@ class ChatFragment : Fragment() {
         }
     }
 
-    /** Collapses the Tier-2 header pills completely; the single arrow in the top bar reveals them. */
+    /** Collapses the whole header card completely; the single arrow reveals it with a smooth spring. */
     private fun setChatOptionsExpanded(expanded: Boolean) {
         val b = _binding ?: return
         chatOptionsExpanded = expanded
-        val row = b.scrollChatOptions
+        val row = b.layoutChatOptionsPanel
         val arrow = b.btnChatOptionsToggle
-        arrow.contentDescription = if (expanded) "Hide chat status, tokens and telemetry options" else "Show chat status, tokens and telemetry options"
+        arrow.contentDescription = if (expanded) "Hide chat status, tokens, telemetry and AI model options" else "Show chat status, tokens, telemetry and AI model options"
         runCatching {
             val tint = if (expanded) ChatThemeColors.textPrimary(arrow.context) else ChatThemeColors.textSecondary(arrow.context)
             arrow.imageTintList = ColorStateList.valueOf(tint)
         }
+        if (expanded) buildModelChips()
         val animate = GlassMotion.animationsOn(arrow) && arrow.isAttachedToWindow
         if (!animate) {
             row.visibility = if (expanded) View.VISIBLE else View.GONE
@@ -657,8 +658,9 @@ class ChatFragment : Fragment() {
             arrow.alpha = if (expanded) 1f else 0.72f
             return
         }
+        val spring = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
         arrow.animate().rotation(if (expanded) 180f else 0f).alpha(if (expanded) 1f else 0.72f)
-            .setDuration(240L).setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start()
+            .setDuration(280L).setInterpolator(spring).start()
         if (expanded) {
             row.visibility = View.VISIBLE
             row.measure(
@@ -670,8 +672,9 @@ class ChatFragment : Fragment() {
             lp.height = 0
             row.layoutParams = lp
             row.alpha = 0f
+            row.translationY = -6f * resources.displayMetrics.density
             row.requestLayout()
-            row.animate().alpha(1f).setDuration(220L).setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start()
+            row.animate().alpha(1f).translationY(0f).setDuration(320L).setInterpolator(spring).start()
             row.post {
                 if (!chatOptionsExpanded) return@post
                 val p = row.layoutParams
@@ -685,17 +688,108 @@ class ChatFragment : Fragment() {
                 p.height = ViewGroup.LayoutParams.WRAP_CONTENT
                 row.layoutParams = p
                 row.requestLayout()
-            }, 300L)
+            }, 380L)
         } else {
-            row.animate().alpha(0f).setDuration(160L).setInterpolator(android.view.animation.DecelerateInterpolator(1.6f))
+            row.animate().alpha(0f).translationY(-6f * resources.displayMetrics.density).setDuration(200L).setInterpolator(spring)
                 .withEndAction {
                     if (_binding != null && !chatOptionsExpanded) {
                         row.visibility = View.GONE
                         row.alpha = 1f
+                        row.translationY = 0f
                         row.layoutParams.height = ViewGroup.LayoutParams.WRAP_CONTENT
                     }
                 }.start()
         }
+    }
+
+    /** Builds the AI model chips inside the revealed header panel from the best available source. */
+    private fun buildModelChips() {
+        val b = _binding ?: return
+        val ctx = context ?: return
+        val container = b.layoutChatModelChips
+        container.removeAllViews()
+        val route = ProviderRuntime.routing(ctx).get(com.jarvis.assistant.provider.WorkCategory.CHAT)
+        val active = providerManager.activeProfile()
+        val customIds = active?.models?.map { it.id }?.filter { it.isNotBlank() } ?: emptyList()
+        val geminiIds = listOf("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-3-flash-preview")
+        val allIds = (customIds + geminiIds).distinct()
+        val currentId = when {
+            route != null && route.isCustom && route.modelId.isNotBlank() -> route.modelId
+            route != null && route.isGemini && route.modelId.isNotBlank() -> route.modelId
+            active != null -> active.chatModel?.id ?: active.selectedModelId
+            else -> (JarvisApp.instance.preferences.aiModel).removePrefix("models/")
+        }.trim().removePrefix("models/")
+        val d = resources.displayMetrics.density
+        for (id in allIds) {
+            val clean = id.trim().removePrefix("models/")
+            if (clean.isBlank()) continue
+            val selected = clean.equals(currentId, ignoreCase = true)
+            val chip = android.widget.TextView(ctx).apply {
+                text = clean
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                textSize = 11.5f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setPadding((12f * d).toInt(), (7f * d).toInt(), (12f * d).toInt(), (7f * d).toInt())
+                val lp = android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+                lp.marginEnd = (6f * d).toInt()
+                layoutParams = lp
+                isClickable = true
+                isFocusable = true
+                contentDescription = "Use AI model $clean"
+                setTextColor(
+                    if (selected) ChatThemeColors.accent(ctx) else ChatThemeColors.textSecondary(ctx)
+                )
+                background = ChatThemeColors.cardDrawable(
+                    context = ctx,
+                    fillColor = if (selected) ChatThemeColors.chipBg(ctx) else android.graphics.Color.TRANSPARENT,
+                    strokeColor = if (selected) ChatThemeColors.accent(ctx) else ChatThemeColors.cardBorder(ctx),
+                    cornerRadiusDp = 14f,
+                    strokeWidthDp = if (selected) 1.4f else 1f
+                )
+                setOnClickListener { selectChatModel(clean) }
+            }
+            container.addView(chip)
+        }
+        b.tvChatModelLabel.setTextColor(ChatThemeColors.textMuted(ctx))
+        b.tvChatModelLabel.text = if (active != null) "MODEL · ${active.displayName.uppercase()}" else "MODEL · GEMINI"
+    }
+
+    /** Switches the ChatBox AI model from the header panel chips, then refreshes the label. */
+    private fun selectChatModel(modelId: String) {
+        val ctx = context ?: return
+        val clean = modelId.trim().removePrefix("models/")
+        if (clean.isBlank()) return
+        val store = ProviderRuntime.routing(ctx)
+        val active = providerManager.activeProfile()
+        val isCustomModel = active?.models?.any { it.id.equals(clean, ignoreCase = true) } == true ||
+            active?.chatModel?.id.equals(clean, ignoreCase = true) == true
+        if (isCustomModel && active != null) {
+            store.set(
+                com.jarvis.assistant.provider.WorkCategory.CHAT,
+                com.jarvis.assistant.provider.Route(providerId = active.id, modelId = clean)
+            )
+            val error = providerManager.save(
+                active.copy(
+                    chatModelId = clean,
+                    models = if (active.models.any { it.id.equals(clean, ignoreCase = true) }) active.models
+                    else active.models + com.jarvis.assistant.provider.ModelInfo(id = clean, displayName = clean, manual = true)
+                ), null
+            )
+            if (error != null) Toast.makeText(ctx, error, Toast.LENGTH_LONG).show()
+        } else {
+            store.set(
+                com.jarvis.assistant.provider.WorkCategory.CHAT,
+                com.jarvis.assistant.provider.Route(providerId = com.jarvis.assistant.provider.Route.GEMINI, modelId = clean)
+            )
+            runCatching { JarvisApp.instance.preferences.aiModel = clean }
+        }
+        refreshProviderLabel()
+        buildModelChips()
+        Toast.makeText(ctx, "AI model: $clean", Toast.LENGTH_SHORT).show()
     }
 
     /** Brief aurora ignition when a message is sent or a task starts executing. */
@@ -804,7 +898,9 @@ class ChatFragment : Fragment() {
             }
         }
         view.setTextColor(ChatThemeColors.accent(ctx))
-        view.visibility = View.VISIBLE
+        // The provider/model line lives inside the hidden header card: it only shows when
+        // the single arrow button has revealed the panel.
+        view.visibility = if (chatOptionsExpanded) View.VISIBLE else View.GONE
     }
 
     // ---- Ask / Debug / Code / Develop ---------------------------------------------------------------------------
@@ -1693,7 +1789,7 @@ class ChatFragment : Fragment() {
     private fun refreshThemeAppearance() {
         val b = _binding ?: return
         val ctx = context ?: return
-        ThemeManager.applyFragmentBackground(b.root)
+        ThemeManager.applyChatCanvasBackground(b.root)
         b.liquidAurora.refreshTheme()
         b.composerAuraRing.refreshTheme()
         b.cardInputContainer.refreshTheme()
@@ -1729,8 +1825,10 @@ class ChatFragment : Fragment() {
         )
         b.btnChatOptionsToggle.rotation = if (chatOptionsExpanded) 180f else 0f
         b.btnChatOptionsToggle.alpha = if (chatOptionsExpanded) 1f else 0.72f
-        b.scrollChatOptions.visibility = if (chatOptionsExpanded) View.VISIBLE else View.GONE
-        b.scrollChatOptions.alpha = 1f
+        b.layoutChatOptionsPanel.visibility = if (chatOptionsExpanded) View.VISIBLE else View.GONE
+        b.layoutChatOptionsPanel.alpha = 1f
+        b.layoutChatOptionsPanel.translationY = 0f
+        if (chatOptionsExpanded) buildModelChips()
         chatAdapter.refreshTheme()
     }
 
@@ -2173,8 +2271,8 @@ class ChatFragment : Fragment() {
             btn.visibility = View.VISIBLE
             if (!animate) { btn.alpha = 1f; btn.scaleX = 1f; btn.scaleY = 1f; btn.translationY = 0f; return }
             btn.scaleX = 0.7f; btn.scaleY = 0.7f; btn.translationY = 14f * resources.displayMetrics.density
-            btn.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f).setDuration(260L)
-                .setInterpolator(android.view.animation.OvershootInterpolator(1.6f)).start()
+            btn.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f).setDuration(320L)
+                .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)).start()
         } else {
             if (!animate) { btn.alpha = 0f; btn.visibility = View.GONE; return }
             btn.animate().alpha(0f).scaleX(0.8f).scaleY(0.8f).setDuration(160L)

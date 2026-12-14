@@ -142,14 +142,23 @@
                     android:contentDescription="Show chat status, tokens and telemetry options" />
             </LinearLayout>
 
-            <!-- Tier 2: Live status, token meter, HUD telemetry, and agent progress. Hidden by
-                 default under the single arrow; revealed with a smooth expand on tap. -->
+            <!-- Tier 2: Live status, token meter, HUD telemetry, agent progress, and the AI
+                 model switcher. The whole header card (Tier 1 + Tier 2) hides completely
+                 under the single arrow button; it only appears here, smoothly, on tap. -->
+            <LinearLayout
+                android:id="@+id/layoutChatOptionsPanel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone"
+                android:layout_marginTop="2dp"
+                android:clipChildren="false"
+                android:clipToPadding="false">
+
             <HorizontalScrollView
                 android:id="@+id/scrollChatOptions"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:visibility="gone"
-                android:layout_marginTop="2dp"
                 android:clipChildren="false"
                 android:clipToPadding="false"
                 android:overScrollMode="never"
@@ -256,6 +265,52 @@
 
                 </LinearLayout>
             </HorizontalScrollView>
+
+            <!-- AI model switcher: lives ONLY inside this revealed panel. Chips are built in
+                 code from the active provider's models (plus built-in Gemini models). -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginTop="6dp"
+                android:clipChildren="false"
+                android:clipToPadding="false">
+
+                <TextView
+                    android:id="@+id/tvChatModelLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:textColor="?attr/themeTextMuted"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.06"
+                    android:fontFamily="@font/jarvis_mono"
+                    android:text="AI MODEL" />
+
+                <HorizontalScrollView
+                    android:id="@+id/scrollChatModels"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="8dp"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:overScrollMode="never"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/layoutChatModelChips"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical" />
+                </HorizontalScrollView>
+            </LinearLayout>
+
+            </LinearLayout><!-- /layoutChatOptionsPanel -->
 
     </LinearLayout>
 

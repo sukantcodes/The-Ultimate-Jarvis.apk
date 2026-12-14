@@ -266,13 +266,13 @@ object GlassMotion {
         cancelBreatheAnimator(v)
     }
 
-    /** Cancels any active breathe and pops with a crisp spring overshoot (e.g. "Writing…" -> "Done"). */
+    /** Cancels any active breathe and settles in with the premium carbon spring (e.g. "Writing…" -> "Done"). */
     fun pop(v: View) {
         stopBreathe(v)
         if (!animationsOn(v)) return
         v.scaleX = 0.80f; v.scaleY = 0.80f
         v.animate().cancel()
-        v.animate().withLayer().scaleX(1f).scaleY(1f).setDuration(380L).setInterpolator(OvershootInterpolator(2.2f)).start()
+        v.animate().withLayer().scaleX(1f).scaleY(1f).setDuration(380L).setInterpolator(android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)).start()
     }
 
     /** Interruptible height reveal + fade transition without snapping on reversal or mis-measuring padded containers. */

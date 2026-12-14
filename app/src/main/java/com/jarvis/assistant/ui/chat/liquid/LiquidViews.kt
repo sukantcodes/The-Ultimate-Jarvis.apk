@@ -349,7 +349,9 @@ class LiquidAuroraView @JvmOverloads constructor(context: Context, attrs: Attrib
         Plume(0.052f, 0.039f, 0.0f, 1.2f, 0.22f, 0.24f, 1.00f, 1.00f),
         Plume(0.043f, 0.058f, 2.1f, 0.5f, 0.80f, 0.28f, 0.94f, 0.88f),
         Plume(0.061f, 0.045f, 4.0f, 2.5f, 0.52f, 0.58f, 0.86f, 0.78f),
-        Plume(0.048f, 0.051f, 1.4f, 3.8f, 0.36f, 0.82f, 0.82f, 0.72f)
+        Plume(0.048f, 0.051f, 1.4f, 3.8f, 0.36f, 0.82f, 0.82f, 0.72f),
+        Plume(0.057f, 0.042f, 5.1f, 0.9f, 0.10f, 0.62f, 0.78f, 0.66f),
+        Plume(0.039f, 0.064f, 3.3f, 5.2f, 0.90f, 0.68f, 0.74f, 0.62f)
     )
 
     private val drawPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -460,7 +462,7 @@ class LiquidAuroraView @JvmOverloads constructor(context: Context, attrs: Attrib
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w <= 0 || h <= 0) return
-        baseRadius = max(w, h) * 0.44f
+        baseRadius = max(w, h) * 0.62f
         if (plumes[0].bitmap == null) rebuildPlumes()
     }
 
@@ -470,7 +472,9 @@ class LiquidAuroraView @JvmOverloads constructor(context: Context, attrs: Attrib
         val c2 = if (venomActive) 0xFFBDBDBD.toInt() else t.secondary
         val c3 = ColorUtils.blendARGB(c1, c2, 0.50f)
         val c4 = ColorUtils.blendARGB(c2, c1, 0.25f)
-        val palette = intArrayOf(c1, c2, c3, c4)
+        val c5 = ColorUtils.blendARGB(c1, c2, 0.75f)
+        val c6 = ColorUtils.blendARGB(c2, c1, 0.55f)
+        val palette = intArrayOf(c1, c2, c3, c4, c5, c6)
 
         val spritePaint = Paint(Paint.ANTI_ALIAS_FLAG)
         val half = SPRITE_SIZE * 0.5f
@@ -503,10 +507,15 @@ class LiquidAuroraView @JvmOverloads constructor(context: Context, attrs: Attrib
         val w = width.toFloat()
         val h = height.toFloat()
         val t = tones
-        val baseAlpha = (if (t.light) 0.34f else 0.48f) * (0.55f + 0.45f * t.strength)
-        val answeringGain = if (t.light) 0.42f else 0.52f
-        val effectiveBase = (baseAlpha + answeringGain * answeringMix).coerceIn(0f, 0.94f)
-        val radiusScale = 1f + 0.34f * answeringMix
+        // Fog across the ENTIRE ChatBox: a soft full-screen accent wash under six large
+        // overlapping plumes, so no corner of the screen stays dark and empty.
+        val baseAlpha = (if (t.light) 0.42f else 0.60f) * (0.62f + 0.38f * t.strength)
+        val answeringGain = if (t.light) 0.50f else 0.60f
+        val effectiveBase = (baseAlpha + answeringGain * answeringMix).coerceIn(0f, 0.96f)
+        val radiusScale = 1f + 0.38f * answeringMix
+
+        drawPaint.alpha = (255f * effectiveBase * (if (t.light) 0.34f else 0.42f)).toInt().coerceIn(0, 255)
+        canvas.drawRect(0f, 0f, w, h, drawPaint)
 
         for (p in plumes) {
             val bmp = p.bitmap ?: continue

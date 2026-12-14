@@ -248,7 +248,9 @@ class LiquidGlassLayout @JvmOverloads constructor(
     private fun captureBackdrop(src: View, b: Bitmap, bc: Canvas) {
         getLocationOnScreen(mine)
         src.getLocationOnScreen(theirs)
-        b.eraseColor(Color.TRANSPARENT)
+        // Prefill with the opaque theme canvas: the fragment root behind the glass is
+        // transparent, so an erased-transparent bitmap composites as a pure-black slab.
+        b.eraseColor(com.jarvis.assistant.ui.chat.ChatThemeColors.opaqueThemeBase(context))
         bc.save()
         bc.scale(b.width / width.toFloat(), b.height / height.toFloat())
         bc.translate((theirs[0] - mine[0]).toFloat(), (theirs[1] - mine[1]).toFloat())
@@ -420,7 +422,7 @@ class LiquidGlassLayout @JvmOverloads constructor(
     @Suppress("UNUSED_PARAMETER")
     /** White frost: every pane (except the locked dock) carries the same clear white glass tone. */
     private fun frostAmount(): Float =
-        if (lockedGlass) effectiveVeil() * 0.18f else maxOf(effectiveVeil() * 0.25f, GlassStyle.frost())
+        if (lockedGlass) effectiveVeil() * 0.42f else maxOf(effectiveVeil() * 0.25f, GlassStyle.frost())
 
     private fun lensZoom(crystal: Boolean): Float = 1f
 

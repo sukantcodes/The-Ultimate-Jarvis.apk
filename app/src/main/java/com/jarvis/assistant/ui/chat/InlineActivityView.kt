@@ -399,16 +399,17 @@ class InlineActivityView @JvmOverloads constructor(
         }
     }
 
-    /** A new turn's card rises into place instead of popping in. */
+    /** A new turn's card rises into place: one premium Gemini spring arrival, no overshoot. */
     private fun playEntrance() {
         if (!GlassMotion.animationsOn(this)) return
         animate().cancel()
         alpha = 0f
-        translationY = 10f * density
-        scaleX = .975f
-        scaleY = .975f
+        translationY = 12f * density
+        scaleX = .985f
+        scaleY = .985f
+        val spring = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
         animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
-            .setDuration(340L).setInterpolator(DecelerateInterpolator(1.6f)).start()
+            .setDuration(380L).setInterpolator(spring).start()
     }
 
     /** The at-a-glance checklist. Same real rows as the timeline, drawn as true checkboxes. */
@@ -485,8 +486,8 @@ class InlineActivityView @JvmOverloads constructor(
                     child.translationY = 8f * density
                     child.animate().alpha(1f).translationY(0f)
                         .setStartDelay(CarbonMotionMath.stepEntranceDelayMs(index))
-                        .setInterpolator(DecelerateInterpolator(2.0f))
-                        .setDuration(340L).start()
+                        .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f))
+                        .setDuration(380L).start()
                 }
             }
             retained.values.forEach { it.release() }
@@ -1144,7 +1145,7 @@ private class WorkOrbView(context: Context) : View(context) {
         }
         settleAnim = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 520L
-            interpolator = OvershootInterpolator(2.2f)
+            interpolator = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
             addUpdateListener { settle = it.animatedValue as Float; invalidate() }
             start()
         }

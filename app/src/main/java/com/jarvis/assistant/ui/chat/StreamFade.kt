@@ -70,7 +70,9 @@ object StreamFade {
             val harmonic = ColorUtils.blendARGB(accent, secondary, (alpha * 0.65f).coerceIn(0f, 1f))
             val glowWeight = (inv * 0.28f).coerceIn(0f, 1f)
             val ink = ColorUtils.blendARGB(tp.color, harmonic, glowWeight)
-            val easedAlpha = (0.08f + 0.92f * alpha).coerceIn(0f, 1f)
+            // Floor at 0.32: freshly streamed words are dimmed, never ghosted away. At the old
+            // 0.08 floor a stalled tick left whole paragraphs effectively invisible ("heading only").
+            val easedAlpha = (0.32f + 0.68f * alpha).coerceIn(0f, 1f)
             tp.color = ColorUtils.setAlphaComponent(ink, (Color.alpha(tp.color) * easedAlpha).toInt().coerceIn(0, 255))
         }
     }
@@ -288,7 +290,9 @@ object StreamFade {
 
         update(st, now)
         st.settleTask?.let { tv.removeCallbacks(it) }
-        tv.postDelayed(settleRunnable(st), 1800L)
+        // Hard guarantee: every span is fully settled at most 1.2s after the last chunk,
+        // even if the animation tick loop stalls (detach, quiet, recycle races).
+        tv.postDelayed(settleRunnable(st), 1200L)
         if (!st.active) {
             st.active = true
             tv.postOnAnimation(st.tick)
