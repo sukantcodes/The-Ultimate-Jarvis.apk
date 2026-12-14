@@ -47,3 +47,10 @@ scripts/self_improve/tests/__pycache__/
 
 # Local reference video, never committed (42 MB)
 test.mp4
+
+# Imported upstream source archives (kept locally, not committed to Git)
+workspace-source/
+
+# Python caches
+__pycache__/
+*.pyc
