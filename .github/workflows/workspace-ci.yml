@@ -1,0 +1,290 @@
+name: Build JARVIS WorkSpace
+
+on:
+  push:
+    branches:
+      - Jarvis-WorkSpace
+    paths:
+      - "workspace/**"
+      - ".github/workflows/workspace-ci.yml"
+      - "scripts/ci/**"
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Publish an independent WorkSpace GitHub Release (workspace-vX.Y.Z + workspace-manifest.json). Requires WORKSPACE_RELEASE_* secrets."
+        type: boolean
+        default: false
+      abi:
+        description: "Target CPU ABI"
+        type: choice
+        options:
+          - arm64
+          - x86_64
+        default: arm64
+      chroot:
+        description: "Bundle Ubuntu chroot Linux bridge (arm64 -chroot variant)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: workspace-ci-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  verify-go-and-metadata:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: workspace/agy_ide_bridge/go.mod
+          check-latest: true
+          cache-dependency-path: |
+            workspace/agy_ide_bridge/go.sum
+            workspace/netcap/go.sum
+      - name: Run Python CI classifier tests & validate i18n JSON
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s scripts/ci -p 'test_*.py'
+          python3 -c '
+          import json
+          with open("workspace/app/src/main/assets/i18n/en.json", encoding="utf-8") as f:
+              data = json.load(f)
+          assert isinstance(data, dict) and len(data) > 50, "Invalid en.json"
+          print(f"Verified strict JSON en.json ({len(data)} top-level groups)")
+          '
+      - name: Sync version.json and run Go tests (agy_ide_bridge + netcap)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp workspace/version.json workspace/agy_ide_bridge/pkg/buildinfo/version.json
+          (cd workspace/agy_ide_bridge && go test ./...)
+          (cd workspace/netcap && go test ./...)
+
+  build-and-test-android:
+    needs: verify-go-and-metadata
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository with full history
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+      - name: Install xz-utils for Go binary compression
+        shell: bash
+        run: sudo apt-get update && sudo apt-get install -y xz-utils
+      - name: Set up JDK 21 (required by WorkSpace Kotlin jvmToolchain 21)
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: gradle
+          cache-dependency-path: 'workspace/**/*.kts'
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: workspace/agy_ide_bridge/go.mod
+          check-latest: true
+          cache-dependency-path: |
+            workspace/agy_ide_bridge/go.sum
+            workspace/netcap/go.sum
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools ndk;27.1.12297006'
+      - name: Pre-install matching Android platform SDK when available
+        shell: bash
+        run: |
+          set -euo pipefail
+          SM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SM" --licenses >/dev/null 2>&1 || true
+          "$SM" --list | grep -E "platforms;android-37|build-tools;3" | head -n 20 || true
+      - name: Run WorkSpace unit tests (:app:testDebugUnitTest)
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x workspace/gradlew
+          ./workspace/gradlew -p workspace :app:testDebugUnitTest --stacktrace
+      - name: Assemble WorkSpace debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          ABI="${{ inputs.abi || 'arm64' }}"
+          ARGS=(-Pabi="$ABI")
+          if [[ "${{ inputs.chroot }}" == "true" ]]; then
+            ARGS+=(-Pchroot=true)
+          fi
+          ./workspace/gradlew -p workspace :app:assembleDebug "${ARGS[@]}" --stacktrace
+      - name: Verify debug APK package identity and metadata
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          APKS=(workspace/app/build/outputs/apk/debug/*.apk)
+          test ${#APKS[@]} -ge 1 || { echo "::error::No WorkSpace debug APK built"; exit 1; }
+          APK="${APKS[0]}"
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          "$BT/aapt2" dump badging "$APK" | tee /tmp/ws-badging.txt
+          grep -q "package: name='ai.jarrvis'" /tmp/ws-badging.txt || {
+            echo "::error::Expected WorkSpace package ai.jarrvis in APK badging"
+            exit 1
+          }
+          "$BT/apksigner" verify --verbose "$APK"
+          VER_NAME="$(python3 workspace/scripts/release_version.py name workspace/version.json)"
+          VER_CODE="$(python3 workspace/scripts/release_version.py code workspace/version.json)"
+          {
+            echo "### JARVIS WorkSpace Debug Build"
+            echo "- Package ID: \`ai.jarrvis\`"
+            echo "- Version: \`v$VER_NAME\` (code \`$VER_CODE\`)"
+            echo "- APK: \`$(basename "$APK")\` ($(stat -c%s "$APK") bytes)"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "apk=$APK" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VER_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VER_CODE" >> "$GITHUB_OUTPUT"
+      - name: Upload WorkSpace Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-WorkSpace-Debug-v${{ steps.meta.outputs.version_name }}-code-${{ steps.meta.outputs.version_code }}
+          path: workspace/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  publish-workspace-release:
+    needs: [verify-go-and-metadata, build-and-test-android]
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.publish_release == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      WORKSPACE_RELEASE_KEYSTORE_BASE64: ${{ secrets.WORKSPACE_RELEASE_KEYSTORE_BASE64 }}
+      WORKSPACE_RELEASE_STORE_PASSWORD: ${{ secrets.WORKSPACE_RELEASE_STORE_PASSWORD }}
+      WORKSPACE_RELEASE_KEY_ALIAS: ${{ secrets.WORKSPACE_RELEASE_KEY_ALIAS }}
+      WORKSPACE_RELEASE_KEY_PASSWORD: ${{ secrets.WORKSPACE_RELEASE_KEY_PASSWORD }}
+      WORKSPACE_RELEASE_CERT_SHA256: ${{ secrets.WORKSPACE_RELEASE_CERT_SHA256 }}
+    steps:
+      - name: Checkout repository with full history
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Check WorkSpace release signing secrets
+        id: gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          missing=""
+          for name in WORKSPACE_RELEASE_KEYSTORE_BASE64 WORKSPACE_RELEASE_STORE_PASSWORD WORKSPACE_RELEASE_KEY_ALIAS WORKSPACE_RELEASE_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then missing="$missing $name"; fi
+          done
+          if [[ -n "$missing" ]]; then
+            echo "::warning title=WorkSpace production release pending::Missing signing secrets:$missing. Debug APK artifact was built for testing; production GitHub Release cannot be published without a dedicated WorkSpace keystore."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          KS="$RUNNER_TEMP/workspace-release.jks"
+          printf '%s' "$WORKSPACE_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KS"
+          chmod 600 "$KS"
+          ACTUAL_CERT="$(keytool -exportcert -alias "$WORKSPACE_RELEASE_KEY_ALIAS" -keystore "$KS" -storepass:env WORKSPACE_RELEASE_STORE_PASSWORD | sha256sum | awk '{print toupper($1)}')"
+          if [[ -n "${WORKSPACE_RELEASE_CERT_SHA256:-}" ]]; then
+            EXPECTED="$(printf '%s' "$WORKSPACE_RELEASE_CERT_SHA256" | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+            test "$ACTUAL_CERT" = "$EXPECTED" || { echo "::error::WORKSPACE_RELEASE_CERT_SHA256 mismatch"; exit 1; }
+          fi
+          echo "WORKSPACE_RELEASE_STORE_FILE=$KS" >> "$GITHUB_ENV"
+          echo "cert=$ACTUAL_CERT" >> "$GITHUB_OUTPUT"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Install xz-utils
+        if: steps.gate.outputs.ready == 'true'
+        shell: bash
+        run: sudo apt-get update && sudo apt-get install -y xz-utils
+      - name: Set up JDK 21
+        if: steps.gate.outputs.ready == 'true'
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: gradle
+          cache-dependency-path: 'workspace/**/*.kts'
+      - name: Set up Go
+        if: steps.gate.outputs.ready == 'true'
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: workspace/agy_ide_bridge/go.mod
+          check-latest: true
+      - name: Set up Android SDK and NDK
+        if: steps.gate.outputs.ready == 'true'
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools ndk;27.1.12297006'
+      - name: Build signed WorkSpace release APK
+        if: steps.gate.outputs.ready == 'true'
+        id: build
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x workspace/gradlew
+          ABI="${{ inputs.abi || 'arm64' }}"
+          SFX=""
+          ARGS=(-Pabi="$ABI")
+          if [[ "$ABI" == "x86_64" ]]; then
+            SFX="-x86_64"
+          elif [[ "${{ inputs.chroot }}" == "true" ]]; then
+            SFX="-chroot"
+            ARGS+=(-Pchroot=true)
+          fi
+          ./workspace/gradlew -p workspace :app:assembleRelease "${ARGS[@]}" --stacktrace
+          VER_NAME="$(python3 workspace/scripts/release_version.py name workspace/version.json)"
+          VER_CODE="$(python3 workspace/scripts/release_version.py code workspace/version.json)"
+          TAG="workspace-v$VER_NAME"
+          mkdir -p ws-out
+          SRC="$(ls workspace/app/build/outputs/apk/release/*.apk | head -n 1)"
+          OUT_NAME="JARVIS-WorkSpace-v${VER_NAME}${SFX}.apk"
+          cp "$SRC" "ws-out/$OUT_NAME"
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          "$BT/apksigner" verify --verbose --min-sdk-version 24 "ws-out/$OUT_NAME"
+          "$BT/aapt2" dump badging "ws-out/$OUT_NAME" > ws-out/badging.txt
+          grep -q "package: name='ai.jarrvis'" ws-out/badging.txt
+          SHA="$(sha256sum "ws-out/$OUT_NAME" | awk '{print toupper($1)}')"
+          SIZE="$(stat -c%s "ws-out/$OUT_NAME")"
+          python3 workspace/scripts/release_version.py changelog workspace/version.json > ws-out/notes.md
+          jq -n \
+            --arg pkg "ai.jarrvis" \
+            --argjson code "$VER_CODE" \
+            --arg name "$VER_NAME" \
+            --arg sfx "$SFX" \
+            --arg file "$OUT_NAME" \
+            --arg url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${OUT_NAME}" \
+            --argjson size "$SIZE" \
+            --arg sha "$SHA" \
+            --arg cert "${{ steps.gate.outputs.cert }}" \
+            --rawfile notes ws-out/notes.md \
+            '{package_name:$pkg,version_code:$code,version_name:$name,min_sdk:24,changelog:$notes,assets:[{suffix:$sfx,package_name:$pkg,version_code:$code,filename:$file,url:$url,size:$size,sha256:$sha,signing_cert_sha256:$cert,min_sdk:24}]}' \
+            > ws-out/workspace-manifest.json
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "apk=ws-out/$OUT_NAME" >> "$GITHUB_OUTPUT"
+          echo "ver_name=$VER_NAME" >> "$GITHUB_OUTPUT"
+      - name: Create WorkSpace GitHub Release (workspace-v*)
+        if: steps.gate.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.build.outputs.tag }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::WorkSpace release $TAG already exists; refusing to overwrite."
+            exit 1
+          fi
+          gh release create "$TAG" "${{ steps.build.outputs.apk }}" ws-out/workspace-manifest.json \
+            --target "$GITHUB_SHA" \
+            --title "JARVIS WorkSpace v${{ steps.build.outputs.ver_name }}" \
+            --notes-file ws-out/notes.md \
+            --latest=false

@@ -7,6 +7,7 @@ on:
       - Chatbox
       - Termux
       - Antigravity
+      - Jarvis-WorkSpace
     paths-ignore:
       - "*.md"
       - "docs/**"
@@ -21,7 +22,54 @@ permissions:
   contents: write
 
 jobs:
+  changes:
+    # Preserves 100% existing push behavior on Antigravity/Google/Chatbox/Termux and manual dispatch.
+    # On Jarvis-WorkSpace (shared by JARVIS & WorkSpace), skips JARVIS builds when only WorkSpace files changed.
+    runs-on: ubuntu-latest
+    outputs:
+      jarvis: ${{ steps.classify.outputs.jarvis }}
+      workspace: ${{ steps.classify.outputs.workspace }}
+    steps:
+      - name: Bypass filter for dedicated JARVIS branches or manual runs
+        id: bypass
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" != "push" || "${{ github.ref_name }}" != "Jarvis-WorkSpace" ]]; then
+            echo "skip_filter=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip_filter=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Checkout repository history for path classification
+        if: steps.bypass.outputs.skip_filter == 'false'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Classify affected applications
+        id: classify
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ steps.bypass.outputs.skip_filter }}" == "true" ]]; then
+            echo "jarvis=true" >> "$GITHUB_OUTPUT"
+            echo "workspace=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          BEFORE="${{ github.event.before }}"
+          if [[ -z "$BEFORE" || "$BEFORE" == "0000000000000000000000000000000000000000" ]]; then
+            git diff-tree --no-commit-id --name-only -r HEAD > /tmp/changed.txt
+          elif git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            git diff --name-only "$BEFORE" "$GITHUB_SHA" > /tmp/changed.txt
+          else
+            git diff-tree --no-commit-id --name-only -r HEAD > /tmp/changed.txt
+          fi
+          echo "Changed files in push:"
+          cat /tmp/changed.txt || true
+          python3 scripts/ci/affected_apps.py --files-from /tmp/changed.txt --github-output "$GITHUB_OUTPUT"
+
   build:
+    needs: changes
+    if: needs.changes.outputs.jarvis == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -82,6 +130,10 @@ jobs:
           fi
         done
         ls -la "$D" || true
+    - name: Run Python CI and OTA tests
+      run: |
+        python3 -m unittest discover -s scripts/ota -p 'test_*.py'
+        python3 -m unittest discover -s scripts/ci -p 'test_*.py'
     - name: Run unit tests
       env:
         SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
@@ -129,6 +181,8 @@ jobs:
         path: app/build/outputs/apk/debug/*.apk
 
   minified-test-apk:
+    needs: changes
+    if: needs.changes.outputs.jarvis == 'true'
     # Builds the real R8-minified release variant with a THROWAWAY signing key, so the size and the minified behaviour can be
     # checked on every push without touching the real release keystore. Never publish this APK: it is signed with a
     # different key than your real releases, so it can't update an installed JARVIS (uninstall first to try it).
@@ -216,6 +270,7 @@ jobs:
 
 
   release-production:
+    needs: changes
     # Manual-only production build. Never publishes a GitHub Release. A manual run builds exactly one production APK:
     # this job (only when "publish_ota" is unticked), or the OTA release job below (the default), never both.
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.publish_ota == 'false'
@@ -309,9 +364,9 @@ jobs:
   # Order is strict: build -> sign -> verify -> upload to GitHub Releases -> re-download and re-verify ->
   # register metadata in Supabase. Nothing reaches the app until the very last step succeeds.
   release:
-    needs: build
+    needs: [changes, build]
     # Runs on every push and on every manual run (publish_ota is ticked by default); unticking it makes release-production build the APK instead.
-    if: github.event_name == 'push' || github.event.inputs.publish_ota != 'false'
+    if: needs.changes.outputs.jarvis == 'true' && (github.event_name == 'push' || github.event.inputs.publish_ota != 'false')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:

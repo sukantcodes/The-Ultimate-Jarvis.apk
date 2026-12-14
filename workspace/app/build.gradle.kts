@@ -1111,7 +1111,7 @@ abstract class CheckVersionJsonTask : DefaultTask() {
         // every (version_code, version_name) the file has had, read in one go: `git cat-file --batch` answers each
         // "<commit>:version.json" with "<id> blob <size>\n<content>\n" ("<name> missing\n" where it didn't exist)
         val namesOfCode = HashMap<Int, MutableSet<String>>()
-        val request = log.lines().filter { it.isNotBlank() }.joinToString("") { "$it:version.json\n" }
+        val request = log.lines().filter { it.isNotBlank() }.joinToString("") { "$it:./version.json\n" }
         val out = git(request, "cat-file", "--batch") ?: ByteArray(0)
         var i = 0
         while (i < out.size) {
@@ -1140,7 +1140,7 @@ abstract class CheckVersionJsonTask : DefaultTask() {
             if (used == null && newest != null && code < newest) fail(
                 "$what has version_code $code, lower than $newest (${namesOfCode.getValue(newest).first()}). " +
                     "Every release takes a new, higher number: use $next.")
-            val tagged = git(null, "show", "refs/tags/v$name:version.json")?.toString(Charsets.UTF_8)?.let(::parse)
+            val tagged = git(null, "show", "refs/tags/workspace-v$name:./version.json")?.toString(Charsets.UTF_8)?.let(::parse)
             val released = tagged?.let(::releasesOf)?.firstOrNull { it.second == name }?.first
             if (released != null && released != code) fail(
                 "$name was already released with version_code $released (tag v$name): this release would overwrite it. " +
