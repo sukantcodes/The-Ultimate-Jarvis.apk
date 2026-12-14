@@ -1,5 +1,6 @@
 package com.jarvis.assistant.ui.settings
 
+import android.app.AlertDialog
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -25,6 +26,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.jarvis.assistant.BuildConfig
 import com.jarvis.assistant.R
+import com.jarvis.assistant.updates.OtaConfig
 import com.jarvis.assistant.updates.OtaFeed
 import com.jarvis.assistant.updates.OtaFormat
 import com.jarvis.assistant.updates.OtaManager
@@ -33,6 +35,12 @@ import com.jarvis.assistant.updates.OtaRelease
 import com.jarvis.assistant.updates.OtaScheduler
 import com.jarvis.assistant.updates.OtaSettings
 import com.jarvis.assistant.updates.OtaState
+import com.jarvis.assistant.updates.WorkSpaceInstalledInfo
+import com.jarvis.assistant.updates.WorkSpaceLauncher
+import com.jarvis.assistant.updates.WorkSpaceOtaConfig
+import com.jarvis.assistant.updates.WorkSpaceOtaManager
+import com.jarvis.assistant.updates.WorkSpaceOtaState
+import com.jarvis.assistant.updates.WorkSpaceRelease
 import com.jarvis.assistant.util.ThemeManager
 import kotlinx.coroutines.launch
 import java.text.DateFormat
@@ -45,7 +53,12 @@ import java.util.Date
  */
 class SoftwareUpdatesActivity : AppCompatActivity() {
 
+    companion object {
+        const val EXTRA_FOCUS_WORKSPACE = "focus_workspace"
+    }
+
     private lateinit var settings: OtaSettings
+    private lateinit var mainScroll: ScrollView
 
     private lateinit var versionLine: TextView
     private lateinit var checkedLine: TextView
@@ -60,8 +73,22 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
     private lateinit var notesMeta: TextView
     private lateinit var notesList: LinearLayout
     private lateinit var historyList: LinearLayout
+    private lateinit var branchSubLine: TextView
+
+    private lateinit var wsSectionTitle: View
+    private lateinit var wsVersionLine: TextView
+    private lateinit var wsStatusTitle: TextView
+    private lateinit var wsStatusDetail: TextView
+    private lateinit var wsVerificationBadge: TextView
+    private lateinit var wsProgress: ProgressBar
+    private lateinit var wsProgressInfo: TextView
+    private lateinit var wsPrimaryButton: TextView
+    private lateinit var wsSecondaryButton: TextView
+    private lateinit var wsNotesMeta: TextView
+    private lateinit var wsNotesList: LinearLayout
 
     private var lastState: OtaState = OtaState.Idle
+    private var lastWorkSpaceState: WorkSpaceOtaState = WorkSpaceOtaState.Idle
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.applyTheme(this)
@@ -70,6 +97,7 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
         OtaManager.restoreAsync(applicationContext)
 
         val scroll = ScrollView(this).apply { isFillViewport = true }
+        mainScroll = scroll
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(20), dp(20), dp(40))
@@ -81,21 +109,30 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
         buildHeader(content)
         buildStatusCard(content)
         buildNotesCard(content)
+        buildWorkSpaceCard(content)
         buildSettingsCard(content)
         buildHistoryCard(content)
+
+        if (intent?.getBooleanExtra(EXTRA_FOCUS_WORKSPACE, false) == true) {
+            mainScroll.post { mainScroll.smoothScrollTo(0, wsSectionTitle.top.coerceAtLeast(0)) }
+        }
     }
 
     override fun onStart() {
         super.onStart()
         OtaManager.setVisible(OtaManager.SETTINGS_SCREEN, true)
+        WorkSpaceOtaManager.refreshInstalledStatus(applicationContext)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { OtaManager.state.collect { renderState(it) } }
                 launch { OtaManager.feed.collect { renderFeed(it) } }
+                launch { WorkSpaceOtaManager.state.collect { renderWorkSpaceState(it) } }
+                launch { WorkSpaceOtaManager.installed.collect { renderWorkSpaceInstalled(it) } }
             }
         }
         if (settings.autoCheck) {
             lifecycleScope.launch { OtaManager.check(applicationContext, manual = false) }
+            lifecycleScope.launch { WorkSpaceOtaManager.check(applicationContext, includePrereleases = false) }
         }
     }
 
@@ -182,9 +219,79 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
         content.addView(notesCard)
     }
 
+    private fun buildWorkSpaceCard(content: LinearLayout) {
+        wsSectionTitle = sectionTitle(getString(R.string.ws_ota_section_title))
+        content.addView(wsSectionTitle)
+        val card = card()
+        wsVersionLine = text("", 13f, primary = false).apply { setPadding(0, 0, 0, dp(8)) }
+        wsStatusTitle = text(getString(R.string.ws_ota_status_idle), 18f, primary = true, bold = true)
+        wsStatusDetail = text("", 13f, primary = false).apply { setPadding(0, dp(4), 0, 0) }
+        wsVerificationBadge = text("", 12f, primary = false, bold = true).apply {
+            visibility = View.GONE
+            setPadding(0, dp(6), 0, 0)
+        }
+        wsProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            visibility = View.GONE
+            progressTintList = ColorStateList.valueOf(ThemeManager.getThemeAccentColor())
+            indeterminateTintList = ColorStateList.valueOf(ThemeManager.getThemeAccentColor())
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(8)).apply { topMargin = dp(12) }
+        }
+        wsProgressInfo = text("", 12f, primary = false).apply {
+            visibility = View.GONE
+            setPadding(0, dp(6), 0, 0)
+        }
+        wsNotesMeta = text("", 12f, primary = false).apply {
+            visibility = View.GONE
+            setPadding(0, dp(10), 0, dp(4))
+        }
+        wsNotesList = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(4), 0, 0)
+        }
+        wsPrimaryButton = button(emphasized = true) { onWorkSpacePrimary() }
+        wsSecondaryButton = button(emphasized = false) { onWorkSpaceSecondary() }
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            setPadding(0, dp(14), 0, 0)
+            addView(wsSecondaryButton)
+            addView(wsPrimaryButton)
+        }
+        card.addView(wsVersionLine)
+        card.addView(wsStatusTitle)
+        card.addView(wsStatusDetail)
+        card.addView(wsVerificationBadge)
+        card.addView(wsProgress)
+        card.addView(wsProgressInfo)
+        card.addView(wsNotesMeta)
+        card.addView(wsNotesList)
+        card.addView(actions)
+        content.addView(card)
+        renderWorkSpaceInstalled(WorkSpaceOtaManager.installed.value)
+        renderWorkSpaceState(WorkSpaceOtaManager.state.value)
+    }
+
     private fun buildSettingsCard(content: LinearLayout) {
         content.addView(sectionTitle(getString(R.string.ota_settings_title)))
         val card = card()
+        val branchRow = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            minimumHeight = dp(48)
+            setPadding(0, dp(10), 0, dp(10))
+            isClickable = true
+            isFocusable = true
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+            }
+            setOnClickListener { showBranchPicker() }
+        }
+        branchRow.addView(text(getString(R.string.ota_set_branch_title), 16f, primary = true, bold = true))
+        branchSubLine = text(getString(R.string.ota_set_branch_sub, settings.branch), 13f, primary = false)
+            .apply { setPadding(0, dp(2), 0, 0) }
+        branchRow.addView(branchSubLine)
+        card.addView(branchRow)
+        card.addView(divider())
         card.addView(switchRow(R.string.ota_set_autocheck_title, R.string.ota_set_autocheck_sub, settings.autoCheck) {
             settings.autoCheck = it
             OtaScheduler.ensure(applicationContext)
@@ -343,9 +450,13 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
 
     /** "What's new" as coloured bullet points: a bold, accent-coloured lead-in (text before a colon) and a light detail. */
     private fun renderWhatsNew(points: List<String>) {
-        notesList.removeAllViews()
+        renderWhatsNewInto(notesList, points, getString(R.string.ota_notes_empty))
+    }
+
+    private fun renderWhatsNewInto(target: LinearLayout, points: List<String>, emptyText: String) {
+        target.removeAllViews()
         if (points.isEmpty()) {
-            notesList.addView(text(getString(R.string.ota_notes_empty), 14f, primary = false))
+            target.addView(text(emptyText, 14f, primary = false))
             return
         }
         val accents = intArrayOf(ThemeManager.getThemeAccentColor(), ThemeManager.getThemeSecondaryColor())
@@ -372,8 +483,202 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
                 },
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             )
-            notesList.addView(row)
+            target.addView(row)
         }
+    }
+
+    private fun renderWorkSpaceInstalled(installed: WorkSpaceInstalledInfo) {
+        val release = lastWorkSpaceState.releaseOrNull()
+        val installedLabel = if (installed.installed) {
+            "v${installed.versionName ?: "?"} (${installed.versionCode ?: 0L})"
+        } else {
+            getString(R.string.ws_ota_not_installed)
+        }
+        val latestLabel = release?.let { "v${it.versionName} (${it.versionCode})" }
+            ?: getString(R.string.ws_ota_no_release)
+        wsVersionLine.text = getString(R.string.ws_ota_installed_line, installedLabel, latestLabel)
+    }
+
+    private fun renderWorkSpaceState(state: WorkSpaceOtaState) {
+        lastWorkSpaceState = state
+        val installed = WorkSpaceOtaManager.installed.value
+        renderWorkSpaceInstalled(installed)
+
+        wsProgress.visibility = View.GONE
+        wsProgressInfo.visibility = View.GONE
+        wsVerificationBadge.visibility = View.GONE
+        wsStatusDetail.visibility = View.VISIBLE
+        wsSecondaryButton.visibility = View.GONE
+
+        when (state) {
+            WorkSpaceOtaState.Idle -> {
+                wsStatusTitle.text = getString(R.string.ws_ota_status_idle)
+                wsStatusDetail.visibility = View.GONE
+                setWsPrimary(R.string.ws_ota_btn_check, enabled = true)
+                if (installed.installed) setWsSecondary(R.string.ws_ota_btn_launch)
+            }
+            WorkSpaceOtaState.Checking -> {
+                wsStatusTitle.text = getString(R.string.ws_ota_status_checking)
+                wsStatusDetail.visibility = View.GONE
+                wsProgress.isIndeterminate = true
+                wsProgress.visibility = View.VISIBLE
+                setWsPrimary(R.string.ws_ota_btn_check, enabled = false)
+            }
+            is WorkSpaceOtaState.NotInstalledAvailable -> {
+                wsStatusTitle.text = "Ready to install v${state.release.versionName}"
+                wsStatusDetail.text = "${OtaFormat.bytes(state.release.sizeBytes)} · Independent package ${WorkSpaceOtaConfig.WORKSPACE_PACKAGE_ID}"
+                setWsPrimary(R.string.ws_ota_btn_install, enabled = true)
+                setWsSecondary(R.string.ws_ota_btn_check)
+            }
+            is WorkSpaceOtaState.UpdateAvailable -> {
+                wsStatusTitle.text = "Update available: v${state.release.versionName}"
+                wsStatusDetail.text = "Installed v${state.installed.versionName ?: "?"} -> v${state.release.versionName} (${OtaFormat.bytes(state.release.sizeBytes)})"
+                setWsPrimary(R.string.ws_ota_btn_update, enabled = true)
+                setWsSecondary(R.string.ws_ota_btn_launch)
+            }
+            is WorkSpaceOtaState.UpToDate -> {
+                wsStatusTitle.text = getString(R.string.ota_status_uptodate)
+                wsStatusDetail.text = state.message
+                if (state.installed.installed) {
+                    setWsPrimary(R.string.ws_ota_btn_launch, enabled = true)
+                    setWsSecondary(R.string.ws_ota_btn_check)
+                } else {
+                    setWsPrimary(R.string.ws_ota_btn_check, enabled = true)
+                }
+            }
+            is WorkSpaceOtaState.NoReleasePublished -> {
+                wsStatusTitle.text = getString(R.string.ws_ota_section_title)
+                wsStatusDetail.text = state.message
+                if (state.installed.installed) {
+                    setWsPrimary(R.string.ws_ota_btn_launch, enabled = true)
+                    setWsSecondary(R.string.ws_ota_btn_check)
+                } else {
+                    setWsPrimary(R.string.ws_ota_btn_check, enabled = true)
+                }
+            }
+            is WorkSpaceOtaState.Downloading -> {
+                wsStatusTitle.text = getString(R.string.ota_status_downloading, state.release.versionName)
+                wsStatusDetail.visibility = View.GONE
+                val percent = OtaFormat.percent(state.bytes, state.total)
+                wsProgress.isIndeterminate = false
+                wsProgress.progress = percent
+                wsProgress.visibility = View.VISIBLE
+                val remaining = (state.total - state.bytes).coerceAtLeast(0L)
+                val eta = if (state.bytesPerSecond >= 1.0) OtaFormat.eta((remaining / state.bytesPerSecond).toLong()) else ""
+                wsProgressInfo.text = if (eta.isEmpty()) {
+                    getString(
+                        R.string.ota_progress_line, percent, OtaFormat.bytes(state.bytes),
+                        OtaFormat.bytes(state.total), OtaFormat.speed(state.bytesPerSecond)
+                    )
+                } else {
+                    getString(
+                        R.string.ota_progress_line_eta, percent, OtaFormat.bytes(state.bytes),
+                        OtaFormat.bytes(state.total), OtaFormat.speed(state.bytesPerSecond), eta
+                    )
+                }
+                wsProgressInfo.visibility = View.VISIBLE
+                setWsPrimary(R.string.ws_ota_btn_cancel, enabled = true)
+            }
+            is WorkSpaceOtaState.Verifying -> {
+                wsStatusTitle.text = getString(R.string.ota_status_verifying)
+                wsStatusDetail.text = "Checking SHA-256, package ${WorkSpaceOtaConfig.WORKSPACE_PACKAGE_ID}, and signing certificate…"
+                wsProgress.isIndeterminate = true
+                wsProgress.visibility = View.VISIBLE
+                setWsPrimary(R.string.ws_ota_btn_install, enabled = false)
+            }
+            is WorkSpaceOtaState.Ready -> {
+                wsStatusTitle.text = getString(R.string.ota_status_ready, state.release.versionName)
+                wsStatusDetail.text = getString(R.string.ota_ready_detail)
+                wsVerificationBadge.text = state.verificationSummary
+                wsVerificationBadge.setTextColor(ThemeManager.getThemeSuccessColor())
+                wsVerificationBadge.visibility = View.VISIBLE
+                setWsPrimary(R.string.ws_ota_btn_install, enabled = true)
+            }
+            is WorkSpaceOtaState.NeedsInstallPermission -> {
+                wsStatusTitle.text = getString(R.string.ota_status_permission)
+                wsStatusDetail.text = getString(R.string.ota_status_permission_detail)
+                setWsPrimary(
+                    if (packageManager.canRequestPackageInstalls()) R.string.ws_ota_btn_install else R.string.ws_ota_btn_permission,
+                    enabled = true
+                )
+                setWsSecondary(R.string.ws_ota_btn_cancel)
+            }
+            is WorkSpaceOtaState.Installing -> {
+                wsStatusTitle.text = getString(R.string.ota_status_installing)
+                wsStatusDetail.text = getString(R.string.ota_installing_detail)
+                wsProgress.isIndeterminate = true
+                wsProgress.visibility = View.VISIBLE
+                setWsPrimary(R.string.ws_ota_btn_install, enabled = false)
+            }
+            is WorkSpaceOtaState.Failed -> {
+                wsStatusTitle.text = getString(R.string.ota_status_failed)
+                wsStatusDetail.text = state.message
+                wsVerificationBadge.text = state.message
+                wsVerificationBadge.setTextColor(ThemeManager.getThemeWarningColor())
+                wsVerificationBadge.visibility = View.VISIBLE
+                if (state.canRetry && state.release != null) {
+                    setWsPrimary(R.string.ota_btn_retry, enabled = true)
+                    setWsSecondary(R.string.ws_ota_btn_check)
+                } else {
+                    setWsPrimary(R.string.ws_ota_btn_check, enabled = true)
+                    if (installed.installed) setWsSecondary(R.string.ws_ota_btn_launch)
+                }
+            }
+        }
+        renderWorkSpaceNotes(state.releaseOrNull())
+    }
+
+    private fun renderWorkSpaceNotes(release: WorkSpaceRelease?) {
+        if (release == null) {
+            wsNotesMeta.visibility = View.GONE
+            renderWhatsNewInto(wsNotesList, emptyList(), getString(R.string.ws_ota_notes_placeholder))
+            return
+        }
+        wsNotesMeta.text = getString(
+            R.string.ota_release_meta, release.versionCode, OtaFormat.bytes(release.sizeBytes),
+            OtaFormat.published(release.publishedAt)
+        )
+        wsNotesMeta.visibility = View.VISIBLE
+        renderWhatsNewInto(
+            wsNotesList,
+            OtaPromptPolicy.conciseNotes(release.releaseNotes, maxLines = 8, maxLineChars = 160),
+            getString(R.string.ota_notes_empty)
+        )
+    }
+
+    private fun WorkSpaceOtaState.releaseOrNull(): WorkSpaceRelease? = when (this) {
+        is WorkSpaceOtaState.NotInstalledAvailable -> release
+        is WorkSpaceOtaState.UpdateAvailable -> release
+        is WorkSpaceOtaState.UpToDate -> release
+        is WorkSpaceOtaState.Downloading -> release
+        is WorkSpaceOtaState.Verifying -> release
+        is WorkSpaceOtaState.Ready -> release
+        is WorkSpaceOtaState.NeedsInstallPermission -> release
+        is WorkSpaceOtaState.Installing -> release
+        is WorkSpaceOtaState.Failed -> release
+        else -> null
+    }
+
+    private fun showBranchPicker() {
+        val branches = buildList {
+            addAll(OtaManager.feed.value?.branches.orEmpty())
+            if (OtaConfig.DEFAULT_BRANCH !in this) add(OtaConfig.DEFAULT_BRANCH)
+            if ("Jarvis-WorkSpace" !in this) add("Jarvis-WorkSpace")
+        }.distinct()
+        val currentIdx = branches.indexOf(settings.branch).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.ota_branch_picker_title))
+            .setSingleChoiceItems(branches.toTypedArray(), currentIdx) { dialog, which ->
+                val picked = branches[which]
+                if (picked != settings.branch) {
+                    settings.branch = picked
+                    branchSubLine.text = getString(R.string.ota_set_branch_sub, picked)
+                    lifecycleScope.launch { OtaManager.check(applicationContext, manual = true) }
+                }
+                dialog.dismiss()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun styledPoint(point: String, tone: Int): CharSequence {
@@ -453,6 +758,71 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
 
     private fun onSecondary() {
         lifecycleScope.launch { OtaManager.check(applicationContext, manual = true) }
+    }
+
+    private fun setWsPrimary(labelRes: Int, enabled: Boolean) {
+        wsPrimaryButton.text = getString(labelRes)
+        wsPrimaryButton.isEnabled = enabled
+        wsPrimaryButton.alpha = if (enabled) 1f else 0.5f
+    }
+
+    private fun setWsSecondary(labelRes: Int) {
+        wsSecondaryButton.text = getString(labelRes)
+        wsSecondaryButton.visibility = View.VISIBLE
+    }
+
+    private fun onWorkSpacePrimary() {
+        val app = applicationContext
+        when (val state = lastWorkSpaceState) {
+            is WorkSpaceOtaState.NotInstalledAvailable -> WorkSpaceOtaManager.startDownload(app)
+            is WorkSpaceOtaState.UpdateAvailable -> WorkSpaceOtaManager.startDownload(app)
+            is WorkSpaceOtaState.Downloading -> WorkSpaceOtaManager.cancelDownload(app)
+            is WorkSpaceOtaState.Ready -> WorkSpaceOtaManager.installDownloaded(app)
+            is WorkSpaceOtaState.NeedsInstallPermission -> {
+                if (packageManager.canRequestPackageInstalls()) {
+                    WorkSpaceOtaManager.installDownloaded(app)
+                } else {
+                    runCatching { startActivity(WorkSpaceOtaManager.installPermissionIntent(app)) }
+                }
+            }
+            is WorkSpaceOtaState.UpToDate -> {
+                if (state.installed.installed) {
+                    WorkSpaceLauncher.openOrOfferInstall(this)
+                } else {
+                    lifecycleScope.launch { WorkSpaceOtaManager.check(app, includePrereleases = false) }
+                }
+            }
+            is WorkSpaceOtaState.NoReleasePublished -> {
+                if (state.installed.installed) {
+                    WorkSpaceLauncher.openOrOfferInstall(this)
+                } else {
+                    lifecycleScope.launch { WorkSpaceOtaManager.check(app, includePrereleases = false) }
+                }
+            }
+            is WorkSpaceOtaState.Failed -> {
+                if (state.canRetry && state.release != null) {
+                    WorkSpaceOtaManager.startDownload(app)
+                } else {
+                    lifecycleScope.launch { WorkSpaceOtaManager.check(app, includePrereleases = false) }
+                }
+            }
+            else -> lifecycleScope.launch { WorkSpaceOtaManager.check(app, includePrereleases = false) }
+        }
+    }
+
+    private fun onWorkSpaceSecondary() {
+        val installed = WorkSpaceOtaManager.installed.value
+        val state = lastWorkSpaceState
+        when {
+            state is WorkSpaceOtaState.NeedsInstallPermission -> WorkSpaceOtaManager.cancelDownload(applicationContext)
+            state is WorkSpaceOtaState.NotInstalledAvailable -> lifecycleScope.launch { WorkSpaceOtaManager.check(applicationContext, includePrereleases = false) }
+            state is WorkSpaceOtaState.Failed && state.canRetry && state.release != null -> lifecycleScope.launch { WorkSpaceOtaManager.check(applicationContext, includePrereleases = false) }
+            state is WorkSpaceOtaState.UpToDate || state is WorkSpaceOtaState.NoReleasePublished || state is WorkSpaceOtaState.Failed -> {
+                lifecycleScope.launch { WorkSpaceOtaManager.check(applicationContext, includePrereleases = false) }
+            }
+            installed.installed -> WorkSpaceLauncher.openOrOfferInstall(this)
+            else -> lifecycleScope.launch { WorkSpaceOtaManager.check(applicationContext, includePrereleases = false) }
+        }
     }
 
     // ---- View helpers (same look as the Clock pages) --------------------------------------------

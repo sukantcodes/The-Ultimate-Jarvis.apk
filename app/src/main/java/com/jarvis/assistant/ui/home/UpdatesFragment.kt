@@ -217,6 +217,27 @@ class UpdatesFragment : Fragment() {
             )
             stateListAnimator = null
         }
+        val workspaceBtn = Button(context).apply {
+            text = context.getString(com.jarvis.assistant.R.string.ws_ota_home_btn) + " (${com.jarvis.assistant.updates.WorkSpaceOtaConfig.WORKSPACE_PACKAGE_ID})"
+            isAllCaps = false
+            minimumHeight = dp(48)
+            setTextColor(themeColor(com.jarvis.assistant.R.attr.themeTextPrimary))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(themeColor(com.jarvis.assistant.R.attr.themeChipBg))
+                setStroke(dp(2), com.jarvis.assistant.util.ThemeManager.getThemeAccentColor())
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(10)
+            }
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            stateListAnimator = null
+            setOnClickListener {
+                com.jarvis.assistant.updates.WorkSpaceLauncher.openOrOfferInstall(requireContext())
+            }
+        }
         card.addView(eyebrow)
         card.addView(heading)
         card.addView(detail)
@@ -224,6 +245,7 @@ class UpdatesFragment : Fragment() {
         card.addView(status)
         card.addView(progress)
         card.addView(install)
+        card.addView(workspaceBtn)
         com.jarvis.assistant.ui.glass.LiquidTouch.decorate(card, dp(20).toFloat(), 0.6f)
 
         install.setOnClickListener {
