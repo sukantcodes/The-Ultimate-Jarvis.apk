@@ -337,7 +337,7 @@ class LiquidAuroraView @JvmOverloads constructor(context: Context, attrs: Attrib
     }
 
     /** Adjustable motion cadence (1.0x calm drift; scales up while answering). */
-    var speedMultiplier: Float = 0.6f
+    var speedMultiplier: Float = 1.0f
         set(value) {
             field = value.coerceIn(0.25f, 2.5f)
         }
@@ -504,9 +504,9 @@ class LiquidAuroraView @JvmOverloads constructor(context: Context, attrs: Attrib
         val h = height.toFloat()
         val t = tones
         val baseAlpha = (if (t.light) 0.34f else 0.48f) * (0.55f + 0.45f * t.strength)
-        val answeringGain = if (t.light) 0.30f else 0.38f
-        val effectiveBase = (baseAlpha + answeringGain * answeringMix).coerceIn(0f, 0.85f)
-        val radiusScale = 1f + 0.22f * answeringMix
+        val answeringGain = if (t.light) 0.42f else 0.52f
+        val effectiveBase = (baseAlpha + answeringGain * answeringMix).coerceIn(0f, 0.94f)
+        val radiusScale = 1f + 0.34f * answeringMix
 
         for (p in plumes) {
             val bmp = p.bitmap ?: continue

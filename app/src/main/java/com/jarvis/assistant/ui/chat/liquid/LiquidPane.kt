@@ -175,9 +175,9 @@ class LiquidPaneDrawable(
                 fill.shader = LinearGradient(0f, 0f, w, h, accent(a), second(a * 0.72f), Shader.TileMode.CLAMP)
             }
             LiquidPane.Kind.WINDOW -> {
-                val dark = ColorUtils.blendARGB(t.backdrop, Color.BLACK, 0.80f)
+                val dark = ColorUtils.blendARGB(t.backdrop, t.accent, 0.10f)
                 fill.shader = null
-                fill.color = ColorUtils.setAlphaComponent(dark, 238)
+                fill.color = ColorUtils.setAlphaComponent(dark, 224)
             }
             else -> {
                 val top: Float

@@ -225,17 +225,17 @@ object DynamicResponseBinder {
         fun panelBg(): Drawable = try { ContextCompat.getDrawable(ctx, R.drawable.bg_dyn_panel) ?: roundedPanel(accent, dp(18).toFloat()) } catch (_: Throwable) { roundedPanel(accent, dp(18).toFloat()) }
         fun roundedPanel(color: Int, radiusPx: Float = dp(24).toFloat()): GradientDrawable = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE; cornerRadius = radiusPx
-            setColor(if (light) ColorUtils.setAlphaComponent(Color.WHITE, 242) else ColorUtils.setAlphaComponent(0xFF121826.toInt(), 245))
-            setStroke(dp(1), ColorUtils.setAlphaComponent(color, 120))
+            setColor(if (light) ColorUtils.setAlphaComponent(Color.WHITE, 236) else ColorUtils.setAlphaComponent(0xFF1E2436.toInt(), 238))
+            setStroke(dp(1), ColorUtils.setAlphaComponent(color, 92))
         }
         fun chipBg(color: Int): GradientDrawable = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE; cornerRadius = dp(999).toFloat()
-            setColor(ColorUtils.setAlphaComponent(color, 30)); setStroke(dp(1), ColorUtils.setAlphaComponent(color, 140))
+            setColor(ColorUtils.setAlphaComponent(color, 24)); setStroke(dp(1), ColorUtils.setAlphaComponent(color, 110))
         }
         fun tileBg(color: Int): GradientDrawable = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE; cornerRadius = dp(12).toFloat()
-            setColor(ColorUtils.setAlphaComponent(color, 36))
-            setStroke(dp(1), ColorUtils.setAlphaComponent(color, 165))
+            setColor(ColorUtils.setAlphaComponent(color, 30))
+            setStroke(dp(1), ColorUtils.setAlphaComponent(color, 125))
         }
         /**
          * Text that ALWAYS stays inside its card: wraps at word boundaries, breaks
@@ -283,6 +283,8 @@ object DynamicResponseBinder {
         val col = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             background = c.cardBg()
+            clipChildren = true
+            clipToPadding = true
             setPadding(c.dp(18), c.dp(16), c.dp(18), c.dp(16))
         }
         if (!title.isNullOrBlank()) {

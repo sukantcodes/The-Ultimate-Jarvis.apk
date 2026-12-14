@@ -521,9 +521,9 @@ class InlineActivityView @JvmOverloads constructor(
         codeTarget.text = listOf("LIVE CODE", language, target).filter { it.isNotBlank() }.joinToString("  ·  ")
         if (codeText.text.toString() != activity.liveCode) codeText.text = activity.liveCode
         applyCodeExpansion()
-        val fill = ColorUtils.setAlphaComponent(ChatThemeColors.chipBg(context), if (ChatThemeColors.isLight(context)) 150 else 105)
+        val fill = ColorUtils.setAlphaComponent(ChatThemeColors.chipBg(context), if (ChatThemeColors.isLight(context)) 170 else 125)
         codePanel.background = ChatThemeColors.cardDrawable(
-            context, fill, ColorUtils.setAlphaComponent(currentAccent, 58), 13f, 1f
+            context, fill, ColorUtils.setAlphaComponent(currentAccent, 78), 14f, 1f
         )
         codeTarget.setTextColor(currentAccent)
         codeText.setTextColor(ChatThemeColors.textSecondary(context))
@@ -546,7 +546,7 @@ class InlineActivityView @JvmOverloads constructor(
     private fun refreshTheme() {
         // Ethereal zero-box container: no heavy outer card frame, just clean breathing space + whisper filament divider
         background = null
-        divider.setBackgroundColor(ColorUtils.setAlphaComponent(currentAccent, if (ChatThemeColors.isLight(context)) 44 else 52))
+        divider.setBackgroundColor(ColorUtils.setAlphaComponent(currentAccent, if (ChatThemeColors.isLight(context)) 62 else 72))
         rowViews.values.forEach { it.refreshTheme(currentAccent) }
         todoViews.values.forEach { it.refreshTheme(currentAccent) }
     }
@@ -978,15 +978,15 @@ private class ChecklistRowView(context: Context) : LinearLayout(context) {
         detailText.setTextColor(ChatThemeColors.textSecondary(context))
         detailPanel.background = ChatThemeColors.cardDrawable(
             context,
-            ColorUtils.setAlphaComponent(ChatThemeColors.chipBg(context), if (ChatThemeColors.isLight(context)) 115 else 82),
-            ColorUtils.setAlphaComponent(stateColor, 44),
-            11f,
+            ColorUtils.setAlphaComponent(ChatThemeColors.chipBg(context), if (ChatThemeColors.isLight(context)) 135 else 100),
+            ColorUtils.setAlphaComponent(stateColor, 58),
+            12f,
             1f
         )
         topRow.background = if (row.mark == ChecklistMark.ACTIVE) ChatThemeColors.cardDrawable(
             context,
-            ColorUtils.setAlphaComponent(stateColor, if (ChatThemeColors.isLight(context)) 13 else 18),
-            ColorUtils.setAlphaComponent(stateColor, 38),
+            ColorUtils.setAlphaComponent(stateColor, if (ChatThemeColors.isLight(context)) 16 else 22),
+            ColorUtils.setAlphaComponent(stateColor, 52),
             12f,
             1f
         ) else null

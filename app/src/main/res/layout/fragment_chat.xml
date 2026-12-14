@@ -127,13 +127,29 @@
                     android:src="@drawable/ic_plus"
                     app:tint="?attr/themeTextPrimary"
                     android:contentDescription="Start new conversation" />
+
+                <!-- Single quiet arrow that reveals the live status / tokens / telemetry options -->
+                <ImageButton
+                    android:id="@+id/btnChatOptionsToggle"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:padding="12dp"
+                    android:scaleType="centerInside"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:src="@drawable/ic_chevron_down"
+                    app:tint="?attr/themeTextSecondary"
+                    android:rotation="0"
+                    android:contentDescription="Show chat status, tokens and telemetry options" />
             </LinearLayout>
 
-            <!-- Tier 2: Live status, token meter, HUD telemetry, and agent progress in crisp 44dp touch targets -->
+            <!-- Tier 2: Live status, token meter, HUD telemetry, and agent progress. Hidden by
+                 default under the single arrow; revealed with a smooth expand on tap. -->
             <HorizontalScrollView
+                android:id="@+id/scrollChatOptions"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="0dp"
+                android:visibility="gone"
+                android:layout_marginTop="2dp"
                 android:clipChildren="false"
                 android:clipToPadding="false"
                 android:overScrollMode="never"
@@ -250,9 +266,10 @@
         android:layout_height="0dp"
         android:layout_marginStart="@dimen/chat_outer_pad_h"
         android:layout_marginEnd="@dimen/chat_outer_pad_h"
-        android:clipToPadding="false"
-        android:paddingTop="24dp"
-        android:paddingBottom="24dp"
+        android:clipToPadding="true"
+        android:clipChildren="true"
+        android:paddingTop="16dp"
+        android:paddingBottom="16dp"
         android:requiresFadingEdge="none"
         android:fadingEdgeLength="0dp"
         android:overScrollMode="ifContentScrolls"
@@ -263,11 +280,12 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 
-    <!-- True zero-black-bar theme-tinted fog fade overlays at top & bottom of chat viewport -->
+    <!-- True zero-black-bar theme-tinted fog fade overlays at top & bottom of chat viewport. Short,
+         soft and pointer-transparent so text never sits under a harsh black bar. -->
     <View
         android:id="@+id/viewChatFadeTop"
         android:layout_width="0dp"
-        android:layout_height="44dp"
+        android:layout_height="28dp"
         android:clickable="false"
         android:focusable="false"
         android:importantForAccessibility="no"
@@ -278,7 +296,7 @@
     <View
         android:id="@+id/viewChatFadeBottom"
         android:layout_width="0dp"
-        android:layout_height="44dp"
+        android:layout_height="28dp"
         android:clickable="false"
         android:focusable="false"
         android:importantForAccessibility="no"
@@ -437,8 +455,8 @@
     <!-- REAL Snell's-law Chromatic Refraction Liquid Glass Composer (HM-dev3 GlassOptics AGSL) -->
     <com.jarvis.assistant.ui.glass.LiquidGlassLayout
         android:id="@+id/cardInputContainer"
-        app:lgClassic="false"
-        app:lgLens="true"
+        app:lgClassic="true"
+        app:lgLens="false"
         android:layout_width="0dp"
         app:layout_constraintWidth_max="@dimen/chat_content_max_width"
         android:layout_height="wrap_content"
@@ -457,7 +475,7 @@
         app:lgBlueOffset="64"
         app:lgRefraction="38"
         app:lgBezel="32"
-        app:lgVeil="0.03"
+        app:lgVeil="0.38"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">

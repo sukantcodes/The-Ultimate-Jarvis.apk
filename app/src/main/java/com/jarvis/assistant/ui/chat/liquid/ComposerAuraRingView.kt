@@ -27,7 +27,7 @@ class ComposerAuraRingView @JvmOverloads constructor(
     attrs: AttributeSet? = null
 ) : View(context, attrs) {
 
-    var speedMultiplier: Float = 0.6f
+    var speedMultiplier: Float = 1.1f
         set(value) {
             field = value.coerceIn(0.25f, 2.5f)
         }
@@ -198,13 +198,13 @@ class ComposerAuraRingView @JvmOverloads constructor(
         haloShader?.setLocalMatrix(sweepMatrix)
 
         val lightFactor = if (tones.light) 0.76f else 1.0f
-        wideHaloPaint.alpha = (50f * mix * lightFactor).toInt().coerceIn(0, 255)
+        wideHaloPaint.alpha = (78f * mix * lightFactor).toInt().coerceIn(0, 255)
         canvas.drawRoundRect(rect, cornerRadiusPx, cornerRadiusPx, wideHaloPaint)
 
-        outerHaloPaint.alpha = (104f * mix * lightFactor).toInt().coerceIn(0, 255)
+        outerHaloPaint.alpha = (148f * mix * lightFactor).toInt().coerceIn(0, 255)
         canvas.drawRoundRect(rect, cornerRadiusPx, cornerRadiusPx, outerHaloPaint)
 
-        rimPaint.alpha = (238f * mix).toInt().coerceIn(0, 255)
+        rimPaint.alpha = (255f * mix).toInt().coerceIn(0, 255)
         canvas.drawRoundRect(rect, cornerRadiusPx, cornerRadiusPx, rimPaint)
     }
 }

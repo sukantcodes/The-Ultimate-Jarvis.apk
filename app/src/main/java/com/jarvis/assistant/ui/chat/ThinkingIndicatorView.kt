@@ -39,7 +39,7 @@ class ThinkingIndicatorView @JvmOverloads constructor(
     var startTimeMs: Long = System.currentTimeMillis()
 
     /** Smooth cadence multiplier (default 1.0x; adaptable to model speed). */
-    var speedMultiplier: Float = 0.6f
+    var speedMultiplier: Float = 1.0f
         set(value) {
             field = value.coerceIn(0.25f, 2.5f)
         }

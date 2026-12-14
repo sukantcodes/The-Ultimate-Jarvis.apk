@@ -40,7 +40,7 @@ object StreamFade {
      * Can be adjusted dynamically inside the app to match model token speed.
      */
     @Volatile
-    var speedMultiplier: Float = 0.6f
+    var speedMultiplier: Float = 0.85f
 
     private fun effectiveFadeMs(): Long {
         val scale = speedMultiplier.coerceIn(0.35f, 2.2f)

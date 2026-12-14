@@ -5,8 +5,10 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:paddingTop="10dp"
-    android:paddingBottom="14dp">
+    android:clipChildren="true"
+    android:clipToPadding="true"
+    android:paddingTop="8dp"
+    android:paddingBottom="16dp">
 
     <!-- Your message: clean right-side liquid-glass bubble with generous left breathing space -->
     <LinearLayout
@@ -46,14 +48,16 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="end"
-            android:paddingStart="16dp"
-            android:paddingTop="11dp"
-            android:paddingEnd="16dp"
-            android:paddingBottom="11dp"
+            android:paddingStart="18dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="18dp"
+            android:paddingBottom="12dp"
             android:textColor="?attr/themeTextPrimary"
             android:fontFamily="@font/jarvis_sans"
             android:textSize="15.5sp"
             android:lineSpacingExtra="3.5dp"
+            android:breakStrategy="high_quality"
+            android:hyphenationFrequency="none"
             android:textIsSelectable="true" />
 
         <LinearLayout
@@ -103,6 +107,8 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
         android:orientation="vertical"
+        android:clipChildren="true"
+        android:clipToPadding="true"
         android:visibility="gone">
 
         <!-- Header row: Orb + Name on left | subtle Turn Timestamp in top-right corner -->
@@ -176,7 +182,9 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:paddingStart="2dp"
+                android:paddingTop="2dp"
                 android:paddingEnd="2dp"
+                android:paddingBottom="2dp"
                 android:textColor="?attr/themeTextPrimary"
                 android:fontFamily="@font/jarvis_sans"
                 android:textSize="15sp"

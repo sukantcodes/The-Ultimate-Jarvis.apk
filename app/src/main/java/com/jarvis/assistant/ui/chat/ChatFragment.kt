@@ -97,6 +97,7 @@ class ChatFragment : Fragment() {
     private var composerBarColor: Int = 0
     private var imeCurrentlyVisible = false
     private var chatDockTucked = true
+    private var chatOptionsExpanded = false
 
     private val speakingListener: (Boolean) -> Unit = { speaking ->
         activity?.runOnUiThread { updateSpeakerButtonVisual(speaking) }
@@ -433,6 +434,10 @@ class ChatFragment : Fragment() {
             (activity as? MainActivity)?.openNavigationDrawer()
         }
 
+        binding.btnChatOptionsToggle.onSafeClick {
+            setChatOptionsExpanded(!chatOptionsExpanded)
+        }
+
         binding.tvChatTokens.onSafeClick {
             TokenSettingsBottomSheet.show(requireContext(), totalUsedTokens) { _ ->
                 updateTokenUsage(chatAdapter.currentList)
@@ -634,6 +639,74 @@ class ChatFragment : Fragment() {
         }
     }
 
+    /** Collapses the Tier-2 header pills completely; the single arrow in the top bar reveals them. */
+    private fun setChatOptionsExpanded(expanded: Boolean) {
+        val b = _binding ?: return
+        chatOptionsExpanded = expanded
+        val row = b.scrollChatOptions
+        val arrow = b.btnChatOptionsToggle
+        arrow.contentDescription = if (expanded) "Hide chat status, tokens and telemetry options" else "Show chat status, tokens and telemetry options"
+        runCatching {
+            val tint = if (expanded) ChatThemeColors.textPrimary(arrow.context) else ChatThemeColors.textSecondary(arrow.context)
+            arrow.imageTintList = ColorStateList.valueOf(tint)
+        }
+        val animate = GlassMotion.animationsOn(arrow) && arrow.isAttachedToWindow
+        if (!animate) {
+            row.visibility = if (expanded) View.VISIBLE else View.GONE
+            arrow.rotation = if (expanded) 180f else 0f
+            arrow.alpha = if (expanded) 1f else 0.72f
+            return
+        }
+        arrow.animate().rotation(if (expanded) 180f else 0f).alpha(if (expanded) 1f else 0.72f)
+            .setDuration(240L).setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start()
+        if (expanded) {
+            row.visibility = View.VISIBLE
+            row.measure(
+                View.MeasureSpec.makeMeasureSpec(row.width.coerceAtLeast(1), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            val targetH = row.measuredHeight.coerceAtLeast(1)
+            val lp = row.layoutParams
+            lp.height = 0
+            row.layoutParams = lp
+            row.alpha = 0f
+            row.requestLayout()
+            row.animate().alpha(1f).setDuration(220L).setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start()
+            row.post {
+                if (!chatOptionsExpanded) return@post
+                val p = row.layoutParams
+                p.height = targetH
+                row.layoutParams = p
+                row.requestLayout()
+            }
+            row.postDelayed({
+                if (!chatOptionsExpanded) return@postDelayed
+                val p = row.layoutParams
+                p.height = ViewGroup.LayoutParams.WRAP_CONTENT
+                row.layoutParams = p
+                row.requestLayout()
+            }, 300L)
+        } else {
+            row.animate().alpha(0f).setDuration(160L).setInterpolator(android.view.animation.DecelerateInterpolator(1.6f))
+                .withEndAction {
+                    if (_binding != null && !chatOptionsExpanded) {
+                        row.visibility = View.GONE
+                        row.alpha = 1f
+                        row.layoutParams.height = ViewGroup.LayoutParams.WRAP_CONTENT
+                    }
+                }.start()
+        }
+    }
+
+    /** Brief aurora ignition when a message is sent or a task starts executing. */
+    private fun pulseAuroraOnSend() {
+        val b = _binding ?: return
+        b.liquidAurora.setAnswering(true)
+        b.composerAuraRing.setAnswering(true)
+        b.liquidAurora.animate().cancel()
+        b.composerAuraRing.animate().cancel()
+    }
+
     private fun setChatStatus(label: String, tone: ChatStatusTone) {
         val b = _binding ?: return
         val ctx = context ?: return
@@ -808,17 +881,16 @@ class ChatFragment : Fragment() {
         pods.install(binding.btnVoiceCancel, heightDp = 34f, circle = true, group = g)
     }
 
-    /** Every control in the top bar gets a uniform 3D glass pod with spring press and in-pod ripple. */
+    /** Every control in the visible top bar gets a uniform 3D glass pod with spring press and in-pod ripple.
+     * The Tier-2 status/token/telemetry pills stay pod-free flat chips; they are revealed only by the arrow. */
     private fun setupHeaderGlass() {
         val pods = com.jarvis.assistant.ui.glass.DockPods
         val g = "chatHeader"
         pods.install(binding.btnChatMenu, heightDp = 38f, circle = true, group = g)
         pods.install(binding.btnChatNew, heightDp = 38f, circle = true, group = g)
         pods.install(binding.btnVoiceSpeaker, heightDp = 38f, circle = true, group = g)
-        pods.install(binding.tvChatStatus, heightDp = 28f, maxWidthDp = 400f, padDp = 0f, interactive = false, group = g)
-        pods.install(binding.tvChatTokens, heightDp = 28f, maxWidthDp = 400f, padDp = 0f, group = g)
-        pods.install(binding.tvHardwareTelemetry, heightDp = 28f, maxWidthDp = 400f, padDp = 0f, group = g)
-        pods.install(binding.layoutWorkProgress, heightDp = 28f, maxWidthDp = 400f, padDp = 0f, interactive = false, group = g)
+        pods.install(binding.btnChatOptionsToggle, heightDp = 38f, circle = true, group = g)
+        binding.btnChatOptionsToggle.alpha = 0.72f
     }
 
     private fun setupWorkModes() {
@@ -1404,6 +1476,8 @@ class ChatFragment : Fragment() {
     private fun sendMessage() {
         val text = binding.etMessageInput.text?.toString()?.trim().orEmpty()
         stickToBottom = true
+        val willSendToProvider = text.isNotBlank() || selectedDocument != null
+        if (willSendToProvider) pulseAuroraOnSend()
         if (tryFindShortcut(text)) return
         if (tryImageShortcut(text)) return
         if (selectedDocument == null && text.isNotBlank() &&
@@ -1625,14 +1699,15 @@ class ChatFragment : Fragment() {
         b.cardInputContainer.refreshTheme()
         b.layoutChatHeader.background = null
         val fogBase = ChatThemeColors.opaqueThemeBase(ctx)
+        val fogSoft = ColorUtils.setAlphaComponent(fogBase, 165)
         val fogClear = androidx.core.graphics.ColorUtils.setAlphaComponent(fogBase, 0)
         b.viewChatFadeTop.background = android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(fogBase, fogClear)
+            intArrayOf(fogSoft, fogClear)
         )
         b.viewChatFadeBottom.background = android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
-            intArrayOf(fogBase, fogClear)
+            intArrayOf(fogSoft, fogClear)
         )
         b.orbWelcome.refreshTheme()
         b.chipSuggestionExplain.refreshTheme()
@@ -1649,6 +1724,13 @@ class ChatFragment : Fragment() {
         updateTokenUsage(chatAdapter.currentList)
         updateAttachmentPreview()
         setChatStatus(b.tvChatStatus.text.toString(), currentStatusTone)
+        b.btnChatOptionsToggle.imageTintList = ColorStateList.valueOf(
+            if (chatOptionsExpanded) ChatThemeColors.textPrimary(ctx) else ChatThemeColors.textSecondary(ctx)
+        )
+        b.btnChatOptionsToggle.rotation = if (chatOptionsExpanded) 180f else 0f
+        b.btnChatOptionsToggle.alpha = if (chatOptionsExpanded) 1f else 0.72f
+        b.scrollChatOptions.visibility = if (chatOptionsExpanded) View.VISIBLE else View.GONE
+        b.scrollChatOptions.alpha = 1f
         chatAdapter.refreshTheme()
     }
 
@@ -2143,6 +2225,9 @@ class ChatFragment : Fragment() {
                 }
             }
             previous = now
+            // Task execution ignites the aurora bloom just like thinking/streaming does.
+            val anyRunning = now.values.any { it.running }
+            if (anyRunning) pulseAuroraOnSend()
             if (touchedLast && atBottom && chatAdapter.itemCount > 0) {
                 rv.post { if (_binding != null) rv.scrollToPosition(chatAdapter.itemCount - 1) }
             }

@@ -297,7 +297,7 @@ class JarvisChatAdapter(
             MarkdownRenderer.attachLinkTouch(binding.tvAssistantMessage)
             binding.tvAssistantMessage.setTextIsSelectable(true)
             binding.tvUserMessage.setTextIsSelectable(true)
-            LiquidPane.ensure(binding.tvUserMessage, LiquidPane.Kind.USER, 20f)
+            LiquidPane.ensure(binding.tvUserMessage, LiquidPane.Kind.USER, 24f)
             LiquidPane.ensure(binding.tvUserAttachment, LiquidPane.Kind.INSET, 16f)
             LiquidMotion.pressFeel(binding.tvUserAttachment)
             applyResponsiveWindowSizing()
@@ -328,6 +328,9 @@ class JarvisChatAdapter(
                 }
             }
             binding.layoutAssistantGlass.setPadding(0, 0, 0, 0)
+            binding.layoutAssistantGlass.clipChildren = true
+            binding.layoutAssistantGlass.clipToPadding = true
+            binding.root.clipChildren = true
             binding.inlineActivity.applyWindowSizing(isImeOpen())
         }
 
@@ -443,7 +446,7 @@ class JarvisChatAdapter(
             binding.layoutAssistantGlass.setPadding(0, 0, 0, 0)
             binding.orbAssistant.refreshTheme()
             binding.thinkingIndicator.refreshColors()
-            LiquidPane.ensure(binding.tvUserMessage, LiquidPane.Kind.USER, 20f)
+            LiquidPane.ensure(binding.tvUserMessage, LiquidPane.Kind.USER, 24f)
             LiquidPane.ensure(binding.tvUserAttachment, LiquidPane.Kind.INSET, 16f)
 
             val userInk = LiquidPane.userTextColor(ctx)

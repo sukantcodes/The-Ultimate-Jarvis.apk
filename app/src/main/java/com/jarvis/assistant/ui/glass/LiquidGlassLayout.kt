@@ -103,6 +103,7 @@ class LiquidGlassLayout @JvmOverloads constructor(
     private val fullRect = RectF()
     private val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val veilPaint = Paint()
+    private val fallbackPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val fringePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
@@ -186,8 +187,12 @@ class LiquidGlassLayout @JvmOverloads constructor(
                 canvas.drawRoundRect(fullRect, r, r, veilPaint)
             }
         } else {
-            // No backdrop yet (first frame): a plain frosted pane, never an empty hole.
-            canvas.drawRoundRect(fullRect, r, r, veilPaint.also { it.alpha = 60 })
+            // No backdrop yet (first frame): a deep, theme-tinted frosted pane — never an empty hole or black box.
+            fallbackPaint.color = com.jarvis.assistant.ui.chat.ChatThemeColors.opaqueThemeBase(context)
+            fallbackPaint.alpha = 228
+            canvas.drawRoundRect(fullRect, r, r, fallbackPaint)
+            veilPaint.alpha = 60
+            canvas.drawRoundRect(fullRect, r, r, veilPaint)
         }
         // soft light across the upper half - still behind the content
         canvas.drawRoundRect(rimRect, r, r, sheenPaint)
