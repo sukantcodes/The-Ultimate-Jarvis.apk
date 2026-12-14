@@ -660,8 +660,8 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
     }
 
     private fun showBranchPicker() {
-        val branches = buildList {
-            addAll(OtaManager.feed.value?.branches.orEmpty())
+        val branches = buildList<String> {
+            addAll(OtaManager.feed.value?.branches.orEmpty().map { it.name })
             if (OtaConfig.DEFAULT_BRANCH !in this) add(OtaConfig.DEFAULT_BRANCH)
             if ("Jarvis-WorkSpace" !in this) add("Jarvis-WorkSpace")
         }.distinct()

@@ -155,6 +155,20 @@ val apkSuffix = when {
     else -> ""
 }
 
+fun configuredWorkspaceValue(name: String): String? =
+    providers.gradleProperty(name).orNull ?: providers.environmentVariable(name).orNull
+
+val workspaceStorePath = configuredWorkspaceValue("WORKSPACE_RELEASE_STORE_FILE")?.trim().orEmpty()
+val workspaceStorePassword = configuredWorkspaceValue("WORKSPACE_RELEASE_STORE_PASSWORD").orEmpty()
+val workspaceKeyAlias = configuredWorkspaceValue("WORKSPACE_RELEASE_KEY_ALIAS")?.trim().orEmpty()
+val workspaceKeyPassword = configuredWorkspaceValue("WORKSPACE_RELEASE_KEY_PASSWORD").orEmpty()
+val workspaceReleaseSigningReady = listOf(
+    workspaceStorePath,
+    workspaceStorePassword,
+    workspaceKeyAlias,
+    workspaceKeyPassword
+).all { it.isNotBlank() } && file(workspaceStorePath).isFile
+
 android {
     namespace = "ai.antigem"
     compileSdk = 37
@@ -186,20 +200,6 @@ android {
     // the glibc runtime of this build's CPU (assets/glibc-min-<abi>.tar.xz)
     sourceSets.getByName("main").assets.srcDir("src/abi/$targetAbi/assets")
     if (isBetaBuild) sourceSets.getByName("release").res.srcDir("src/beta/res")
-
-    fun configuredWorkspaceValue(name: String): String? =
-        providers.gradleProperty(name).orNull ?: providers.environmentVariable(name).orNull
-
-    val workspaceStorePath = configuredWorkspaceValue("WORKSPACE_RELEASE_STORE_FILE")?.trim().orEmpty()
-    val workspaceStorePassword = configuredWorkspaceValue("WORKSPACE_RELEASE_STORE_PASSWORD").orEmpty()
-    val workspaceKeyAlias = configuredWorkspaceValue("WORKSPACE_RELEASE_KEY_ALIAS")?.trim().orEmpty()
-    val workspaceKeyPassword = configuredWorkspaceValue("WORKSPACE_RELEASE_KEY_PASSWORD").orEmpty()
-    val workspaceReleaseSigningReady = listOf(
-        workspaceStorePath,
-        workspaceStorePassword,
-        workspaceKeyAlias,
-        workspaceKeyPassword
-    ).all { it.isNotBlank() } && file(workspaceStorePath).isFile
 
     signingConfigs {
         if (workspaceReleaseSigningReady) {
