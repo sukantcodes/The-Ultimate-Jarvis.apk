@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "WORKSPACE" splash wordmark (Android 12+ windowSplashScreenBrandingImage, and the bottom of splash_background.xml).
+     Geometric tracked capitals centered in the 200x80 splash branding canvas. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="80dp"
+    android:viewportWidth="200"
+    android:viewportHeight="80">
+    <!-- W (x=28..42) -->
+    <path
+        android:pathData="M29,34 L31.8,45.5 L35,36 L38.2,45.5 L41,34"
+        android:strokeColor="#FF9AA0AB"
+        android:strokeWidth="2.0"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+    <!-- O (x=47..57) -->
+    <path
+        android:pathData="M52,34 A5,6 0 1,1 51.99,34 Z"
+        android:strokeColor="#FF9AA0AB"
+        android:strokeWidth="2.0"
+        android:fillColor="#00000000" />
+    <!-- R (x=63..72) -->
+    <path
+        android:pathData="M64,46 V34 H68.8 A3,3 0 0,1 68.8,40 H64 M68.2,40 L72,46"
+        android:strokeColor="#FF9AA0AB"
+        android:strokeWidth="2.0"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+    <!-- K (x=78..87) -->
+    <path
+        android:pathData="M79,34 V46 M86.5,34 L79.5,40.2 M81.2,39 L87,46"
+        android:strokeColor="#FF9AA0AB"
+        android:strokeWidth="2.0"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+    <!-- S (x=93..102) -->
+    <path
+        android:pathData="M101.2,35.6 C100.2,34.4 98.7,34 97.2,34 C95,34 93.4,35.2 93.4,36.9 C93.4,38.7 95,39.4 97.5,39.9 C100,40.4 101.6,41.2 101.6,43.1 C101.6,44.9 99.8,46 97.4,46 C95.5,46 94.1,45.3 93.1,44.1"
+        android:strokeColor="#FF9AA0AB"
+        android:strokeWidth="2.0"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+    <!-- P (x=108..117) -->
+    <path
+        android:pathData="M109,46 V34 H113.8 A3.2,3.1 0 0,1 113.8,40.2 H109"
+        android:strokeColor="#FF9AA0AB"
+        android:strokeWidth="2.0"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+    <!-- A (x=123..133) -->
+    <path
+        android:pathData="M123.5,46 L128,34 L132.5,46 M125.1,41.8 H130.9"
+        android:strokeColor="#FF9AA0AB"
+        android:strokeWidth="2.0"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+    <!-- C (x=139..149) -->
+    <path
+        android:pathData="M148.2,36 C147.2,34.7 145.7,34 144,34 C140.9,34 139,36.5 139,40 C139,43.5 140.9,46 144,46 C145.7,46 147.2,45.3 148.2,44"
+        android:strokeColor="#FF9AA0AB"
+        android:strokeWidth="2.0"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <!-- E (x=155..164) -->
+    <path
+        android:pathData="M163,34 H156 V46 H163 M156,39.9 H161.8"
+        android:strokeColor="#FF9AA0AB"
+        android:strokeWidth="2.0"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+</vector>

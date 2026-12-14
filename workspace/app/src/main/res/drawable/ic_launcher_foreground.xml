@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- JARVIS WorkSpace icon: faceted AntiGem Prism core inside dual JARVIS orbital telemetry arcs.
+     108-unit adaptive-icon canvas (visible safe zone 18..90). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Outer JARVIS WorkSpace orbital ring arcs (centered at 54,54 r=31) -->
+    <path
+        android:pathData="M27.15,38.5 A31,31 0 0,1 80.85,38.5"
+        android:strokeColor="#FF38BDF8"
+        android:strokeAlpha="0.82"
+        android:strokeWidth="1.9"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M80.85,69.5 A31,31 0 0,1 27.15,69.5"
+        android:strokeColor="#FFFFB86B"
+        android:strokeAlpha="0.72"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+
+    <!-- Glow around the prism seam -->
+    <group
+        android:pivotX="54"
+        android:pivotY="48.5"
+        android:scaleY="0.25">
+        <path android:pathData="M28,48.5a26,26 0,1 0,52 0a26,26 0,1 0,-52 0Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="radial"
+                    android:centerX="54"
+                    android:centerY="48.5"
+                    android:gradientRadius="26"
+                    android:startColor="#809FD8FF"
+                    android:endColor="#009FD8FF" />
+            </aapt:attr>
+        </path>
+    </group>
+
+    <!-- Crown (floats above the base) -->
+    <path android:fillColor="#FFC9D1DC" android:pathData="M43,36L65,36L73,46L35,46Z" />
+    <path android:fillColor="#FFD3DAE4" android:pathData="M43,36L35,46L48.5,46Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M43,36L54,36L48.5,46Z" />
+    <path android:fillColor="#FFE8EDF3" android:pathData="M54,36L48.5,46L59.5,46Z" />
+    <path android:fillColor="#FFAFB9C8" android:pathData="M54,36L65,36L59.5,46Z" />
+    <path android:fillColor="#FF808C9E" android:pathData="M65,36L59.5,46L73,46Z" />
+    <path android:pathData="M43,36L65,36L73,46L35,46Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="36" android:endX="0" android:endY="46"
+                android:startColor="#009FD8FF" android:endColor="#619FD8FF" />
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M43,36L65,36"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeAlpha="0.65"
+        android:strokeWidth="0.8"
+        android:strokeLineCap="round" />
+
+    <!-- Pavilion (the base) -->
+    <path android:fillColor="#FF8893A5" android:pathData="M35,51L73,51L54,73Z" />
+    <path android:fillColor="#FF9AA5B6" android:pathData="M35,51L48.5,51L54,73Z" />
+    <path android:fillColor="#FFDCE2EA" android:pathData="M48.5,51L54,51L54,73Z" />
+    <path android:fillColor="#FF69748A" android:pathData="M54,51L59.5,51L54,73Z" />
+    <path android:fillColor="#FF3E4757" android:pathData="M59.5,51L73,51L54,73Z" />
+    <path android:pathData="M35,51L73,51L54,73Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="51" android:endX="0" android:endY="73"
+                android:startColor="#00000000" android:endColor="#47000000" />
+        </aapt:attr>
+    </path>
+    <path android:pathData="M35,51L73,51L54,73Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="51" android:endX="0" android:endY="58"
+                android:startColor="#619FD8FF" android:endColor="#009FD8FF" />
+        </aapt:attr>
+    </path>
+
+    <!-- Seam of light in the gap -->
+    <path android:pathData="M33.6,47.9H74.4A0.6,0.6 0,0 1,74.4 49.1H33.6A0.6,0.6 0,0 1,33.6 47.9Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="33" android:startY="48.5" android:endX="75" android:endY="48.5">
+                <item android:offset="0" android:color="#005EE7FF" />
+                <item android:offset="0.2" android:color="#FF5EE7FF" />
+                <item android:offset="0.4" android:color="#FFFFFFFF" />
+                <item android:offset="0.6" android:color="#FFC79BFF" />
+                <item android:offset="0.8" android:color="#FFFFB86B" />
+                <item android:offset="1" android:color="#00FFB86B" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>
