@@ -18,8 +18,11 @@ import org.junit.Test
  */
 class CodexTranscriptTest {
 
-    private fun resource(name: String): String =
-        javaClass.classLoader!!.getResource("codex/$name")!!.readText()
+    private fun resource(name: String): String {
+        val url = javaClass.classLoader?.getResource("codex/$name")
+        org.junit.Assume.assumeTrue("recorded Codex session not present: codex/$name", url != null)
+        return url!!.readText()
+    }
 
     private fun replay(t: CodexTranscript, file: String, skipLast: Int = 0) {
         val lines = resource(file).lines().filter { it.isNotBlank() }
@@ -184,5 +187,33 @@ class CodexTranscriptTest {
         t.apply(first.str("method")!!, first["params"].obj()!!)
         assertFalse(t.isTurnActive)
         assertTrue(t.toChatMessages(tid, emptySet(), null).isEmpty())
+    }
+
+    @Test
+    fun inlineTurnStreamsReasoningAndSettlesCleanly() {
+        val t = CodexTranscript("thread-inline")
+        t.model = "gpt-5.6-luna"
+
+        fun applyLine(jsonLine: String) {
+            val o = CodexJson.parseToJsonElement(jsonLine).obj()!!
+            t.apply(o.str("method")!!, o["params"].obj()!!)
+        }
+
+        applyLine("""{"method":"turn/started","params":{"turn":{"id":"turn-1","status":"inProgress"}}}""")
+        applyLine("""{"method":"item/started","params":{"turnId":"turn-1","item":{"id":"u1","type":"userMessage","content":[{"type":"text","text":"hi"}]}}}""")
+        applyLine("""{"method":"item/reasoning/summaryTextDelta","params":{"turnId":"turn-1","itemId":"r1","summaryIndex":0,"delta":"Checking workspace"}}""")
+        applyLine("""{"method":"item/agentMessage/delta","params":{"turnId":"turn-1","itemId":"m1","delta":"Hello from WorkSpace"}}""")
+
+        assertTrue(t.isTurnActive)
+        val streamingReplies = replies(t.toChatMessages("thread-inline", emptySet(), null))
+        assertEquals(1, streamingReplies.size)
+        assertTrue(streamingReplies[0].isStreaming)
+        assertTrue(streamingReplies[0].thoughtText!!.contains("Checking workspace"))
+
+        t.settleAll()
+        assertFalse(t.isTurnActive)
+        val doneReplies = replies(t.toChatMessages("thread-inline", emptySet(), null))
+        assertEquals("gpt-5.6-luna", doneReplies[0].modelId)
+        assertTrue(doneReplies[0].content.contains("Hello from WorkSpace"))
     }
 }

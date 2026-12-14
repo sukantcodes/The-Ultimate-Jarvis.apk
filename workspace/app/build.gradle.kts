@@ -377,6 +377,8 @@ dependencies {
   // Local tests: jUnit, coroutines, Android runner
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
+  // Real org.json for JVM unit tests (Android stub returns null/defaults under isReturnDefaultValues)
+  testImplementation("org.json:json:20231013")
 
   // Instrumented tests: jUnit rules and runners
   androidTestImplementation(libs.androidx.test.core)
