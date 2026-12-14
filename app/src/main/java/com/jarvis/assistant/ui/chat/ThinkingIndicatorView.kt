@@ -38,8 +38,8 @@ class ThinkingIndicatorView @JvmOverloads constructor(
     /** Epoch millis the reply started; elapsed time is derived so it survives ViewHolder recycling. */
     var startTimeMs: Long = System.currentTimeMillis()
 
-    /** Smooth cadence multiplier (default 0.6x buttery flow; adaptable to model speed). */
-    var speedMultiplier: Float = 0.6f
+    /** Smooth cadence multiplier (default 1.0x; adaptable to model speed). */
+    var speedMultiplier: Float = 1.0f
         set(value) {
             field = value.coerceIn(0.25f, 2.5f)
         }

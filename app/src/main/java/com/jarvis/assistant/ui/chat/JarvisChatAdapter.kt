@@ -35,7 +35,9 @@ class JarvisChatAdapter(
     private val onRegeneratePromptSpec: ((com.jarvis.assistant.provider.EngineeredPromptSpec) -> Unit)? = null,
     private val onExecutePromptSpec: ((com.jarvis.assistant.provider.EngineeredPromptSpec, String) -> Unit)? = null,
     /** Dynamic-response retry hook: re-asks [ChatTurn] in place; returns false when it could not start. Null = unsupported. */
-    var onRetryDynamic: ((ChatTurn) -> Boolean)? = null
+    var onRetryDynamic: ((ChatTurn) -> Boolean)? = null,
+    /** Fired whenever any visible turn is thinking or streaming; drives the aurora bloom. */
+    var onAnsweringStateChanged: ((Boolean) -> Unit)? = null
 ) : ListAdapter<ChatTurn, JarvisChatAdapter.MessageViewHolder>(DiffCallback) {
 
     private var speechEngine: TextToSpeech? = null
@@ -378,6 +380,7 @@ class JarvisChatAdapter(
             val text = binding.layoutAssistantContainer.visibility == View.VISIBLE
             binding.layoutAssistantGlass.visibility = if (activityShown || thinking || text) View.VISIBLE else View.GONE
             binding.orbAssistant.busy = thinking || streamingNow
+            onAnsweringStateChanged?.invoke(thinking || streamingNow)
             val lp = binding.layoutAssistantContainer.layoutParams as? ViewGroup.MarginLayoutParams ?: return
             val top = if (activityShown || thinking) (8 * binding.root.resources.displayMetrics.density).toInt() else 0
             if (lp.topMargin != top) {

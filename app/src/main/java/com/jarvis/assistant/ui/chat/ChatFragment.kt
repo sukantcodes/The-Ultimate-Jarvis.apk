@@ -261,7 +261,9 @@ class ChatFragment : Fragment() {
         onExecutePromptSpec = { spec, approvedPrompt ->
             executeApprovedPromptSpec(spec, approvedPrompt)
         }
-    )
+    ).apply {
+        onAnsweringStateChanged = { active -> _binding?.liquidAurora?.setAnswering(active) }
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,

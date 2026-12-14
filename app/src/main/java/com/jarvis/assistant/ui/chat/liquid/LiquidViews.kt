@@ -291,8 +291,8 @@ class LiquidAuroraView @JvmOverloads constructor(context: Context, attrs: Attrib
         var bitmap: Bitmap? = null
     }
 
-    /** Adjustable motion cadence (default 0.6x buttery smooth; can scale with model speed). */
-    var speedMultiplier: Float = 0.6f
+    /** Adjustable motion cadence (1.0x calm drift; scales up while answering). */
+    var speedMultiplier: Float = 1.0f
         set(value) {
             field = value.coerceIn(0.25f, 2.5f)
         }
@@ -345,19 +345,30 @@ class LiquidAuroraView @JvmOverloads constructor(context: Context, attrs: Attrib
     }
 
     init {
-        if (GlassMode.plain()) visibility = GONE
+        // The aurora is ChatBox ambience, not a glass surface: it shows on every
+        // theme (Clean themes included) and stands down only when the user has
+        // switched the Liquid Glass look off in Settings. GlassMode.plain() also
+        // hides it on clean_*/venom, which silently disabled the whole upgrade.
+        if (!auroraAllowed()) visibility = GONE
     }
+
+    private fun auroraAllowed(): Boolean = try {
+        com.jarvis.assistant.JarvisApp.instance.preferences.liquidGlassEnabled
+    } catch (_: Throwable) { true }
 
     /** Smoothly ignites or calms the volumetric coloured foggy lighting while JARVIS is answering. */
     fun setAnswering(active: Boolean) {
         if (answering == active) return
         answering = active
-        if (active && visibility == VISIBLE) start()
+        if (active) {
+            if (visibility != VISIBLE && auroraAllowed()) visibility = VISIBLE
+            if (isAttachedToWindow) start()
+        }
         invalidate()
     }
 
     fun refreshTheme() {
-        if (GlassMode.plain()) {
+        if (!auroraAllowed()) {
             stop()
             visibility = GONE
             return
@@ -449,10 +460,10 @@ class LiquidAuroraView @JvmOverloads constructor(context: Context, attrs: Attrib
         val w = width.toFloat()
         val h = height.toFloat()
         val t = tones
-        val baseAlpha = (if (t.light) 0.16f else 0.22f) * (0.40f + 0.60f * t.strength)
-        val answeringGain = if (t.light) 0.14f else 0.22f
-        val effectiveBase = (baseAlpha + answeringGain * answeringMix).coerceIn(0f, 0.52f)
-        val radiusScale = 1f + 0.14f * answeringMix
+        val baseAlpha = (if (t.light) 0.34f else 0.48f) * (0.55f + 0.45f * t.strength)
+        val answeringGain = if (t.light) 0.30f else 0.38f
+        val effectiveBase = (baseAlpha + answeringGain * answeringMix).coerceIn(0f, 0.85f)
+        val radiusScale = 1f + 0.22f * answeringMix
 
         for (p in plumes) {
             val bmp = p.bitmap ?: continue
