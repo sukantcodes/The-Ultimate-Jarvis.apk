@@ -79,8 +79,7 @@
     <string name="ota_popup_failed_title">Update problem</string>
     <string name="ota_popup_close">Close</string>
     <string name="ota_popup_retry">Try again</string>
-    <string name="ota_set_branch_title">Release branch</string>
-    <string name="ota_set_branch_sub">Active branch: %1$s (tap to switch)</string>
+    <string name="ota_set_branch_sub" formatted="true">Active branch: %1$s (tap to switch)</string>
     <string name="ota_branch_picker_title">Select JARVIS Release Branch</string>
 
     <string name="ws_ota_section_title">JARVIS WorkSpace (ai.jarrvis)</string>
