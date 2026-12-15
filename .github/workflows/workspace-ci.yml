@@ -187,14 +187,29 @@ jobs:
             echo "::error::Expected WorkSpace package ai.jarrvis in APK badging"
             exit 1
           }
+          if grep -q "package: name='com.jarvis.assistant'" /tmp/ws-badging.txt; then
+            echo "::error::WorkSpace APK unexpectedly carries Main JARVIS applicationId"
+            exit 1
+          fi
+          if grep -q "^launchable-activity:" /tmp/ws-badging.txt; then
+            echo "::error::WorkSpace APK must NOT expose an ordinary launcher activity (CATEGORY_LAUNCHER)"
+            exit 1
+          fi
+          "$BT/aapt2" dump xmltree "$APK" --file AndroidManifest.xml > /tmp/ws-manifest.xml
+          grep -q "ai.antigem.MainActivity" /tmp/ws-manifest.xml || {
+            echo "::error::Missing explicit entry component ai.antigem.MainActivity in WorkSpace manifest"
+            exit 1
+          }
           "$BT/apksigner" verify --verbose "$APK"
           VER_NAME="$(python3 workspace/scripts/release_version.py name workspace/version.json)"
           VER_CODE="$(python3 workspace/scripts/release_version.py code workspace/version.json)"
+          SIZE="$(stat -c%s "$APK")"
           {
             echo "### JARVIS WorkSpace Debug Build"
             echo "- Package ID: \`ai.jarrvis\`"
+            echo "- Launcher Drawer Icon: absent (launchable-activity omitted; explicit \`ai.antigem.MainActivity\` verified)"
             echo "- Version: \`v$VER_NAME\` (code \`$VER_CODE\`)"
-            echo "- APK: \`$(basename "$APK")\` ($(stat -c%s "$APK") bytes)"
+            echo "- APK: \`$(basename "$APK")\` ($(( SIZE / 1048576 )) MiB / $SIZE bytes)"
           } >> "$GITHUB_STEP_SUMMARY"
           echo "apk=$APK" >> "$GITHUB_OUTPUT"
           echo "version_name=$VER_NAME" >> "$GITHUB_OUTPUT"
@@ -204,6 +219,122 @@ jobs:
         with:
           name: JARVIS-WorkSpace-Debug-v${{ steps.meta.outputs.version_name }}-code-${{ steps.meta.outputs.version_code }}
           path: workspace/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  minified-test-apk:
+    needs: [changes, verify-go-and-metadata]
+    if: needs.changes.outputs.workspace == 'true' && (github.event_name == 'push' || inputs.publish_release != true)
+    # Builds the real R8-minified & resource-shrunk WorkSpace release APK with a THROWAWAY signing key
+    # to verify actual release size, ABI split layout, and package identity without publishing.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      WORKSPACE_SUPABASE_URL: https://iytmispszoiueaxqbtrg.supabase.co
+      WORKSPACE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.WORKSPACE_SUPABASE_PUBLISHABLE_KEY }}
+    steps:
+      - name: Checkout repository with full history
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+      - name: Install xz-utils for Go binary compression
+        shell: bash
+        run: sudo apt-get update && sudo apt-get install -y xz-utils
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: gradle
+          cache-dependency-path: 'workspace/**/*.kts'
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: workspace/agy_ide_bridge/go.mod
+          check-latest: true
+          cache-dependency-path: |
+            workspace/agy_ide_bridge/go.sum
+            workspace/netcap/go.sum
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools ndk;27.1.12297006'
+      - name: Pre-install matching Android platform SDK when available
+        shell: bash
+        run: |
+          set -euo pipefail
+          SM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SM" --licenses >/dev/null 2>&1 || true
+      - name: Create throwaway WorkSpace test signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          KS="$RUNNER_TEMP/ws-size-test.jks"
+          keytool -genkeypair -keystore "$KS" -alias wssizetest -storepass wssizetest123 -keypass wssizetest123 \
+            -keyalg RSA -keysize 2048 -validity 30 -dname "CN=JARVIS WorkSpace minified test"
+          {
+            echo "WORKSPACE_RELEASE_STORE_FILE=$KS"
+            echo "WORKSPACE_RELEASE_STORE_PASSWORD=wssizetest123"
+            echo "WORKSPACE_RELEASE_KEY_ALIAS=wssizetest"
+            echo "WORKSPACE_RELEASE_KEY_PASSWORD=wssizetest123"
+          } >> "$GITHUB_ENV"
+      - name: Build minified WorkSpace release APK (test-signed)
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x workspace/gradlew
+          ABI="${{ inputs.abi || 'arm64' }}"
+          ARGS=(-Pabi="$ABI")
+          if [[ "${{ inputs.chroot }}" == "true" ]]; then
+            ARGS+=(-Pchroot=true)
+          fi
+          ./workspace/gradlew -p workspace :app:assembleRelease "${ARGS[@]}" --stacktrace
+      - name: Verify minified WorkSpace APK and report size breakdown
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          APKS=(workspace/app/build/outputs/apk/release/*.apk)
+          test ${#APKS[@]} -ge 1 || { echo "::error::No WorkSpace release APK built"; exit 1; }
+          APK="${APKS[0]}"
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          "$BT/aapt2" dump badging "$APK" | tee /tmp/ws-release-badging.txt
+          grep -q "package: name='ai.jarrvis'" /tmp/ws-release-badging.txt || {
+            echo "::error::Expected ai.jarrvis in WorkSpace release APK"
+            exit 1
+          }
+          if grep -q "^launchable-activity:" /tmp/ws-release-badging.txt; then
+            echo "::error::WorkSpace release APK must NOT expose an ordinary launcher activity"
+            exit 1
+          fi
+          "$BT/aapt2" dump xmltree "$APK" --file AndroidManifest.xml > /tmp/ws-release-manifest.xml
+          grep -q "ai.antigem.MainActivity" /tmp/ws-release-manifest.xml || {
+            echo "::error::Missing ai.antigem.MainActivity in WorkSpace release manifest"
+            exit 1
+          }
+          "$BT/apksigner" verify --verbose --min-sdk-version 24 "$APK"
+          SIZE="$(stat -c%s "$APK")"
+          {
+            echo "### JARVIS WorkSpace Minified Release APK (test-signed, do not publish)"
+            echo "- Package ID: \`ai.jarrvis\`"
+            echo "- File: \`$(basename "$APK")\`"
+            echo "- Total Size: **$(( SIZE / 1048576 )) MiB** ($SIZE bytes)"
+            echo
+            echo "Largest entries inside APK (compressed size):"
+            echo '```'
+            unzip -v "$APK" | awk 'NR>3 && NF>=8 {print $3, $8}' | sort -rn | awk 'NR<=15 {printf "%6.2f MiB  %s\n", $1/1048576, $2}'
+            echo '```'
+            echo "Native libraries per CPU ABI:"
+            echo '```'
+            unzip -l "$APK" | awk '/lib\// {split($4,a,"/"); n[a[2]]+=$1} END {for (k in n) printf "%-12s %6.2f MiB\n", k, n[k]/1048576}'
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Upload WorkSpace minified test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-WorkSpace-Minified-TEST-SIGNED-do-not-publish
+          path: workspace/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14
 

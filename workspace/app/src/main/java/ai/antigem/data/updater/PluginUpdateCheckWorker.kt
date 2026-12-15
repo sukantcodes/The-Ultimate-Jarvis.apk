@@ -63,11 +63,16 @@ class PluginUpdateCheckWorker(context: Context, params: WorkerParameters) : Coro
             context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
         }
 
-        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        val pendingIntent = launchIntent?.let {
-            PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        }
+        val launchIntent = ai.antigem.data.homescreen.WorkSpaceLauncherShortcutManager.createAppLaunchIntent(
+            context,
+            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        )
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            0,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
 
         val name = extension.name.ifBlank { extension.folderName }
         val change = "${PluginVersions.label(extension.version)} → ${PluginVersions.label(offered.version)}"

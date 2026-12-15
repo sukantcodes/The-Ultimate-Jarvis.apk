@@ -34,7 +34,7 @@ import kotlin.coroutines.coroutineContext
 
 /**
  * Independent discovery, download, integrity/signer verification, Android PackageInstaller orchestrator,
- * and post-install auto-launch handler for JARVIS WorkSpace (`ai.jarrvis`) inside JARVIS (`com.jarvis.assistant`).
+ * and post-install readiness tracker for JARVIS WorkSpace (`ai.jarrvis`) inside JARVIS (`com.jarvis.assistant`).
  *
  * Uses the dedicated "Jarvis WorkSpace OTA" Supabase backend (never JARVIS's production Supabase).
  */
@@ -59,7 +59,13 @@ object WorkSpaceOtaManager {
     val state: StateFlow<WorkSpaceOtaState> = _state.asStateFlow()
 
     private val _installed = MutableStateFlow(
-        WorkSpaceInstalledInfo(installed = false, versionCode = null, versionName = null, certSha256 = emptySet())
+        WorkSpaceInstalledInfo(
+            installed = false,
+            versionCode = null,
+            versionName = null,
+            certSha256 = emptySet(),
+            enabled = false
+        )
     )
     val installed: StateFlow<WorkSpaceInstalledInfo> = _installed.asStateFlow()
 
@@ -73,8 +79,6 @@ object WorkSpaceOtaManager {
     private var uiVisible: Boolean = false
     @Volatile
     private var uiResumed: Boolean = false
-    @Volatile
-    private var pendingAutoLaunchOnResume: Boolean = false
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -105,9 +109,21 @@ object WorkSpaceOtaManager {
         val info = WorkSpaceOtaVerifier.inspectInstalled(context.applicationContext)
         _installed.value = info
         when (val cur = _state.value) {
-            is WorkSpaceOtaState.UpToDate -> _state.value = cur.copy(installed = info)
+            is WorkSpaceOtaState.UpToDate -> {
+                _state.value = if (!info.installed) {
+                    cur.release?.let { WorkSpaceOtaState.NotInstalledAvailable(it) } ?: WorkSpaceOtaState.Idle
+                } else {
+                    cur.copy(installed = info)
+                }
+            }
             is WorkSpaceOtaState.NoReleasePublished -> _state.value = cur.copy(installed = info)
-            is WorkSpaceOtaState.InstalledReady -> _state.value = cur.copy(installed = info)
+            is WorkSpaceOtaState.InstalledReady -> {
+                _state.value = if (!info.installed) {
+                    cur.release?.let { WorkSpaceOtaState.NotInstalledAvailable(it) } ?: WorkSpaceOtaState.Idle
+                } else {
+                    cur.copy(installed = info, autoLaunchAttempted = false)
+                }
+            }
             is WorkSpaceOtaState.NotInstalledAvailable -> if (info.installed) {
                 val rel = cur.release
                 _state.value = if ((info.versionCode ?: 0L) >= rel.versionCode) {
@@ -414,73 +430,7 @@ object WorkSpaceOtaManager {
         val app = context.applicationContext
         scope.launch {
             try {
-                val rel = pendingRelease
-                val info = refreshInstalledStatus(app)
-                when (status) {
-                    PackageInstaller.STATUS_SUCCESS -> {
-                        pendingApkFile?.delete()
-                        pendingApkFile = null
-                        cleanupCacheDir(app)
-
-                        if (!info.installed) {
-                            _state.value = WorkSpaceOtaState.Failed(
-                                "Android returned success, but ${WorkSpaceOtaConfig.WORKSPACE_PACKAGE_ID} is not visible to PackageManager.",
-                                rel,
-                                canRetry = true
-                            )
-                            return@launch
-                        }
-
-                        val launchIntent = WorkSpaceLauncher.buildLaunchIntent(app)
-                        val canLaunchDirectlyFromHere = uiResumed || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
-                        if (canLaunchDirectlyFromHere && launchIntent != null) {
-                            val launchErr = WorkSpaceLauncher.launchInstalled(app)
-                            if (launchErr == null) {
-                                pendingAutoLaunchOnResume = false
-                                OtaNotifier.clearWorkSpaceInstalled(app)
-                                _state.value = WorkSpaceOtaState.InstalledReady(
-                                    installed = info,
-                                    release = rel,
-                                    autoLaunchAttempted = true,
-                                    autoLaunchBlockedReason = null
-                                )
-                            } else {
-                                pendingAutoLaunchOnResume = false
-                                OtaNotifier.workSpaceInstalled(app, info.versionName ?: rel?.versionName ?: "", launchIntent)
-                                _state.value = WorkSpaceOtaState.InstalledReady(
-                                    installed = info,
-                                    release = rel,
-                                    autoLaunchAttempted = true,
-                                    autoLaunchBlockedReason = "Android prevented automatic launch ($launchErr). Tap Open WorkSpace below."
-                                )
-                            }
-                        } else {
-                            // JARVIS is paused/backgrounded behind PackageInstaller on Android 10+:
-                            // queue immediate launch when SoftwareUpdatesActivity resumes AND post direct launch notification.
-                            pendingAutoLaunchOnResume = true
-                            OtaNotifier.workSpaceInstalled(app, info.versionName ?: rel?.versionName ?: "", launchIntent)
-                            _state.value = WorkSpaceOtaState.InstalledReady(
-                                installed = info,
-                                release = rel,
-                                autoLaunchAttempted = false,
-                                autoLaunchBlockedReason = if (launchIntent == null) {
-                                    "JARVIS WorkSpace installed, but its launcher activity could not be resolved automatically."
-                                } else {
-                                    "JARVIS WorkSpace installed! Opening automatically, or tap Open WorkSpace below."
-                                }
-                            )
-                        }
-                    }
-                    PackageInstaller.STATUS_FAILURE_ABORTED -> {
-                        pendingAutoLaunchOnResume = false
-                        _state.value = WorkSpaceOtaState.Failed("Installation was cancelled by the user.", rel, canRetry = true)
-                    }
-                    else -> {
-                        pendingAutoLaunchOnResume = false
-                        val clean = message?.trim().takeUnless { it.isNullOrBlank() } ?: "Installation failed (status $status)."
-                        _state.value = WorkSpaceOtaState.Failed(clean, rel, canRetry = true)
-                    }
-                }
+                processInstallStatus(app, status, message)
             } finally {
                 onFinished?.invoke()
             }
@@ -488,28 +438,69 @@ object WorkSpaceOtaManager {
     }
 
     /**
-     * Called when [SoftwareUpdatesActivity] resumes. If Android confirmed installation while
-     * PackageInstaller was covering JARVIS, launches WorkSpace immediately from the foreground.
+     * Processes the result from Android's [PackageInstaller] synchronously on caller thread (or IO worker).
+     * Never automatically launches WorkSpace upon installation success: updates installation state to
+     * [WorkSpaceOtaState.InstalledReady] so Main JARVIS shows "Open WorkSpace" for explicit user launch,
+     * and posts a direct-open fallback notification only if Main JARVIS is backgrounded.
+     */
+    internal fun processInstallStatus(
+        context: Context,
+        status: Int,
+        message: String?
+    ) {
+        val app = context.applicationContext
+        val rel = pendingRelease
+        val info = refreshInstalledStatus(app)
+        when (status) {
+            PackageInstaller.STATUS_SUCCESS -> {
+                pendingApkFile?.delete()
+                pendingApkFile = null
+                cleanupCacheDir(app)
+
+                if (!info.installed) {
+                    _state.value = WorkSpaceOtaState.Failed(
+                        "Android returned success, but ${WorkSpaceOtaConfig.WORKSPACE_PACKAGE_ID} is not visible to PackageManager.",
+                        rel,
+                        canRetry = true
+                    )
+                    return
+                }
+
+                val launchIntent = WorkSpaceLauncher.buildLaunchIntent(app)
+                if (!uiResumed) {
+                    OtaNotifier.workSpaceInstalled(app, info.versionName ?: rel?.versionName ?: "", launchIntent)
+                } else {
+                    OtaNotifier.clearWorkSpaceInstalled(app)
+                }
+
+                val blockedDetail = when {
+                    !info.enabled -> "JARVIS WorkSpace installed, but is currently disabled in Android App Info."
+                    launchIntent == null -> "JARVIS WorkSpace installed, but its entry activity (${WorkSpaceLauncher.WORKSPACE_ENTRY_ACTIVITY}) could not be resolved yet."
+                    else -> null
+                }
+                _state.value = WorkSpaceOtaState.InstalledReady(
+                    installed = info,
+                    release = rel,
+                    autoLaunchAttempted = false,
+                    autoLaunchBlockedReason = blockedDetail
+                )
+            }
+            PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                _state.value = WorkSpaceOtaState.Failed("Installation was cancelled by the user.", rel, canRetry = true)
+            }
+            else -> {
+                val clean = message?.trim().takeUnless { it.isNullOrBlank() } ?: "Installation failed (status $status)."
+                _state.value = WorkSpaceOtaState.Failed(clean, rel, canRetry = true)
+            }
+        }
+    }
+
+    /**
+     * Called when [SoftwareUpdatesActivity] resumes. Refreshes installed package state (without
+     * auto-launching WorkSpace) so external installs, uninstalls, or PackageInstaller results reflect immediately.
      */
     fun onHostResumed(activity: Activity) {
-        val app = activity.applicationContext
-        val info = refreshInstalledStatus(app)
-        if (!pendingAutoLaunchOnResume) return
-        pendingAutoLaunchOnResume = false
-        if (!info.installed) return
-
-        val err = WorkSpaceLauncher.launchInstalled(activity)
-        if (err == null) {
-            OtaNotifier.clearWorkSpaceInstalled(app)
-        }
-        val cur = _state.value
-        val rel = (cur as? WorkSpaceOtaState.InstalledReady)?.release ?: pendingRelease
-        _state.value = WorkSpaceOtaState.InstalledReady(
-            installed = info,
-            release = rel,
-            autoLaunchAttempted = true,
-            autoLaunchBlockedReason = err?.let { "Android prevented automatic launch ($it). Tap Open WorkSpace below." }
-        )
+        refreshInstalledStatus(activity.applicationContext)
     }
 
     private fun friendlyError(err: Throwable): String = when (err) {

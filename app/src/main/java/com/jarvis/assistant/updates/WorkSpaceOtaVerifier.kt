@@ -25,10 +25,17 @@ object WorkSpaceOtaVerifier {
                 installed = true,
                 versionCode = code,
                 versionName = info.versionName,
-                certSha256 = certificateDigests(info)
+                certSha256 = certificateDigests(info),
+                enabled = info.applicationInfo?.enabled ?: true
             )
         } catch (_: Exception) {
-            WorkSpaceInstalledInfo(installed = false, versionCode = null, versionName = null, certSha256 = emptySet())
+            WorkSpaceInstalledInfo(
+                installed = false,
+                versionCode = null,
+                versionName = null,
+                certSha256 = emptySet(),
+                enabled = false
+            )
         }
     }
 

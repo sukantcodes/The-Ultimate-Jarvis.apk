@@ -75,6 +75,7 @@ object DrawerDeck {
     fun styleItem(root: View, itemId: Int, checked: Boolean) {
         val ctx = root.context
         val accent = ThemeManager.getThemeAccentColor()
+        val secondary = runCatching { ThemeManager.getThemeSecondaryColor() }.getOrElse { accent }
         val tone = rotate(accent, toneOffsets[itemId] ?: 0f)
         val light = try { ThemeManager.isCurrentThemeLight() } catch (_: Throwable) { false }
         val cardBg = themeColor(ctx, R.attr.themeCardBg, if (light) Color.WHITE else Color.rgb(18, 24, 38))
@@ -83,27 +84,39 @@ object DrawerDeck {
             ColorUtils.setAlphaComponent(cardBg, 255),
             0.75f
         )
+        val isFeatured = itemId == R.id.drawerJarvisWorkSpace
+        val highlighted = checked || isFeatured
         val box = root.findViewById<View>(R.id.drawerItemIconBox)
-        box?.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(alpha(tone, 0.26f), alpha(tone, 0.08f))).apply {
-            cornerRadius = dp(ctx, 13f); setStroke(px(ctx, 1f), alpha(tone, 0.40f))
+        box?.background = if (isFeatured) {
+            GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(alpha(accent, 0.34f), alpha(secondary, 0.14f))).apply {
+                cornerRadius = dp(ctx, 13f); setStroke(px(ctx, 1f), alpha(accent, 0.72f))
+            }
+        } else {
+            GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(alpha(tone, 0.26f), alpha(tone, 0.08f))).apply {
+                cornerRadius = dp(ctx, 13f); setStroke(px(ctx, 1f), alpha(tone, 0.40f))
+            }
         }
         root.findViewById<android.widget.ImageView>(R.id.drawerItemIcon)?.imageTintList =
-            ColorStateList.valueOf(readableInk(tone, effectiveBg, light, 0.65f))
-        root.findViewById<TextView>(R.id.drawerItemTitle)?.setTextColor(
-            readableInk(if (checked) accent else tone, effectiveBg, light, if (checked) 0.52f else 0.48f)
-        )
+            ColorStateList.valueOf(readableInk(if (isFeatured) accent else tone, effectiveBg, light, 0.65f))
+        root.findViewById<TextView>(R.id.drawerItemTitle)?.apply {
+            setTextColor(readableInk(if (highlighted) accent else tone, effectiveBg, light, if (highlighted) 0.52f else 0.48f))
+            if (isFeatured) setTypeface(typeface, android.graphics.Typeface.BOLD)
+        }
         root.findViewById<View>(R.id.drawerItemWash)?.apply {
-            visibility = if (checked) View.VISIBLE else View.GONE
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(alpha(accent, 0.20f), alpha(accent, 0.06f))).apply {
+            visibility = if (highlighted) View.VISIBLE else View.GONE
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(alpha(accent, 0.20f), alpha(if (isFeatured) secondary else accent, 0.07f))
+            ).apply {
                 cornerRadius = dp(ctx, 22f); setStroke(px(ctx, 1f), alpha(accent, 0.55f))
             }
         }
-        // The row's content sits on a themed frosted backing (see DrawerMenu); the selected option's backing carries the accent.
+        // The row's content sits on a themed frosted backing (see DrawerMenu); highlighted/selected options carry the theme accent.
         root.findViewById<View>(R.id.drawerItemContent)?.background = GradientDrawable().apply {
             cornerRadius = dp(ctx, 22f)
-            if (checked) {
-                setColor(ColorUtils.setAlphaComponent(ColorUtils.blendARGB(cardBg, accent, 0.18f), 215))
-                setStroke(px(ctx, 1f), alpha(accent, 0.6f))
+            if (highlighted) {
+                setColor(ColorUtils.setAlphaComponent(ColorUtils.blendARGB(cardBg, accent, if (checked) 0.18f else 0.14f), 215))
+                setStroke(px(ctx, 1f), alpha(accent, 0.62f))
             } else {
                 setColor(ColorUtils.setAlphaComponent(cardBg, 178))
             }

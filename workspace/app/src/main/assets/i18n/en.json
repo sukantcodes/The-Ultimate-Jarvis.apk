@@ -11727,7 +11727,7 @@
     "homescreen.settings.updateHomeScreenShortcut": "Update Home Screen Shortcut",
     "homescreen.settings.shortcutPinnedOnHomeScreen": "Pinned on Home Screen",
     "homescreen.settings.shortcutNotPinnedYet": "Not pinned yet",
-    "homescreen.settings.launcherDoesNotSupportPinning": "Your current launcher does not support in-app shortcut pinning. You can add JARVIS WorkSpace from your app drawer.",
+    "homescreen.settings.launcherDoesNotSupportPinning": "Your current launcher does not support in-app shortcut pinning. You can always open JARVIS WorkSpace from the Main JARVIS navigation drawer.",
     "settings.updateSettings.softwareUpdatesTitle": "JARVIS WorkSpace Software Updates",
     "settings.updateSettings.releaseHistoryTitle": "Release History"
   },

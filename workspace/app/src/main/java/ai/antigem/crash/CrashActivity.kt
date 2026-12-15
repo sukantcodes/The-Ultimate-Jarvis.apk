@@ -146,9 +146,12 @@ class CrashActivity : SafeComponentActivity() {
     }
 
     private fun restartApp() {
-        packageManager.getLaunchIntentForPackage(packageName)?.let {
-            startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-        }
+        startActivity(
+            ai.antigem.data.homescreen.WorkSpaceLauncherShortcutManager.createAppLaunchIntent(
+                this,
+                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            )
+        )
         finishAndRemoveTask()
     }
 

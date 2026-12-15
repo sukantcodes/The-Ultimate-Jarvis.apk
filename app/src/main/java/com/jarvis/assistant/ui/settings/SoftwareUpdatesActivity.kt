@@ -567,7 +567,7 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
                 wsStatusDetail.text = state.message
                 if (state.installed.installed) {
                     setWsPrimary(R.string.ws_ota_btn_launch, enabled = true)
-                    setWsSecondary(R.string.ws_ota_btn_check)
+                    setWsSecondary(R.string.ws_ota_btn_check_again)
                 } else {
                     setWsPrimary(R.string.ws_ota_btn_check, enabled = true)
                 }
@@ -577,7 +577,7 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
                 wsStatusDetail.text = state.message
                 if (state.installed.installed) {
                     setWsPrimary(R.string.ws_ota_btn_launch, enabled = true)
-                    setWsSecondary(R.string.ws_ota_btn_check)
+                    setWsSecondary(R.string.ws_ota_btn_check_again)
                 } else {
                     setWsPrimary(R.string.ws_ota_btn_check, enabled = true)
                 }
@@ -639,12 +639,12 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
             is WorkSpaceOtaState.InstalledReady -> {
                 wsStatusTitle.text = "JARVIS WorkSpace installed"
                 wsStatusDetail.text = state.autoLaunchBlockedReason
-                    ?: "Android confirmed installation of JARVIS WorkSpace v${state.installed.versionName ?: state.release?.versionName ?: ""}."
+                    ?: "Android confirmed installation of JARVIS WorkSpace v${state.installed.versionName ?: state.release?.versionName ?: ""}. Tap Open WorkSpace below to launch."
                 wsVerificationBadge.text = "Confirmed by Android PackageInstaller (${WorkSpaceOtaConfig.WORKSPACE_PACKAGE_ID})"
                 wsVerificationBadge.setTextColor(ThemeManager.getThemeSuccessColor())
                 wsVerificationBadge.visibility = View.VISIBLE
                 setWsPrimary(R.string.ws_ota_btn_launch, enabled = true)
-                setWsSecondary(R.string.ws_ota_btn_check)
+                setWsSecondary(R.string.ws_ota_btn_check_again)
             }
             is WorkSpaceOtaState.Failed -> {
                 wsStatusTitle.text = getString(R.string.ota_status_failed)

@@ -1293,8 +1293,11 @@ class MainActivity : ComponentActivity() {
                                 }
                                 // answered now (their saved flag follows a moment later)
                                 var answeredNotices by remember { mutableStateOf(emptySet<String>()) }
-                                val shouldShowWorkSpaceShortcut = remember(setupDone) {
-                                    setupDone && ai.antigem.data.homescreen.WorkSpaceLauncherShortcutManager.shouldShowFirstLaunchPrompt(this@MainActivity)
+                                val shouldShowWorkSpaceShortcut = remember(setupDone, showPermissionsDialog, showFullScreenInstaller) {
+                                    setupDone &&
+                                        !showPermissionsDialog &&
+                                        !showFullScreenInstaller &&
+                                        ai.antigem.data.homescreen.WorkSpaceLauncherShortcutManager.shouldShowFirstLaunchPrompt(this@MainActivity)
                                 }
                                 val otherDialogOpen = showNetworkInspectorDialog || showSwitcherToolsInstall || incomingFiles != null
                                 val dueNotice: String? = when {

@@ -178,6 +178,31 @@ jobs:
       run: ./gradlew assembleDebug
     - name: Print SHA1
       run: ./gradlew signingReport
+    - name: Verify Main JARVIS debug APK identity and size
+      shell: bash
+      run: |
+        set -euo pipefail
+        shopt -s nullglob
+        APKS=(app/build/outputs/apk/debug/*.apk)
+        test ${#APKS[@]} -ge 1 || { echo "::error::No Main JARVIS debug APK built"; exit 1; }
+        APK="${APKS[0]}"
+        BT="$ANDROID_HOME/build-tools/34.0.0"
+        "$BT/aapt2" dump badging "$APK" | tee /tmp/jarvis-debug-badging.txt
+        grep -q "package: name='com.jarvis.assistant'" /tmp/jarvis-debug-badging.txt || {
+          echo "::error::Expected com.jarvis.assistant in Main JARVIS debug APK"
+          exit 1
+        }
+        if grep -q "package: name='ai.jarrvis'" /tmp/jarvis-debug-badging.txt; then
+          echo "::error::Main JARVIS debug APK unexpectedly carries WorkSpace applicationId ai.jarrvis"
+          exit 1
+        fi
+        SIZE="$(stat -c%s "$APK")"
+        {
+          echo "### Main JARVIS Debug Build"
+          echo "- Package ID: \`com.jarvis.assistant\`"
+          echo "- Artifact: \`Jarvis-App-Debug-Termux\`"
+          echo "- APK: \`$(basename "$APK")\` ($(( SIZE / 1048576 )) MiB / $SIZE bytes)"
+        } >> "$GITHUB_STEP_SUMMARY"
     - name: Upload Debug APK
       uses: actions/upload-artifact@v4
       with:
@@ -254,10 +279,17 @@ jobs:
       run: |
         set -euo pipefail
         APK=app/build/outputs/apk/release/app-release.apk
+        BT="$ANDROID_HOME/build-tools/34.0.0"
+        "$BT/aapt2" dump badging "$APK" > /tmp/jarvis-release-badging.txt
+        grep -q "package: name='com.jarvis.assistant'" /tmp/jarvis-release-badging.txt || {
+          echo "::error::Expected com.jarvis.assistant in Main JARVIS release APK"
+          exit 1
+        }
         SIZE=$(stat -c%s "$APK")
         {
           echo "### Minified release APK (test-signed)"
-          echo "Total: **$(( SIZE / 1048576 )) MB** ($SIZE bytes)"
+          echo "- Package ID: \`com.jarvis.assistant\`"
+          echo "Total: **$(( SIZE / 1048576 )) MiB** ($SIZE bytes)"
           echo
           echo "Largest entries inside the APK (compressed size):"
           echo '```'

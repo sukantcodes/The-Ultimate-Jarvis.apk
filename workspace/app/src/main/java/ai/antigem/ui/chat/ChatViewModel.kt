@@ -178,9 +178,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 _isApplyingAgents.value = true
                 runCatching { ai.antigem.data.local.LocalServerManager.stopServerCompletely() }
                 val app = getApplication<Application>()
-                app.packageManager.getLaunchIntentForPackage(app.packageName)?.component?.let { component ->
-                    app.startActivity(android.content.Intent.makeRestartActivityTask(component))
-                }
+                val component = ai.antigem.data.homescreen.WorkSpaceLauncherShortcutManager.createMainComponent(app)
+                app.startActivity(android.content.Intent.makeRestartActivityTask(component))
                 Runtime.getRuntime().exit(0)
             }
         }

@@ -230,8 +230,8 @@ private suspend fun replaySetup(context: Context) {
 
 /** Closes the app and opens it again (as the network inspector's restart does). */
 private fun restartApp(context: Context) {
-    val intent = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
-    context.startActivity(Intent.makeRestartActivityTask(intent.component))
+    val component = ai.antigem.data.homescreen.WorkSpaceLauncherShortcutManager.createMainComponent(context)
+    context.startActivity(Intent.makeRestartActivityTask(component))
     Runtime.getRuntime().exit(0)
 }
 

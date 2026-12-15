@@ -812,14 +812,12 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
 
     private fun updateWorkSpaceMenuItem() {
         if (!::binding.isInitialized) return
-        val installed = com.jarvis.assistant.updates.WorkSpaceOtaVerifier.inspectInstalled(this).installed
+        com.jarvis.assistant.updates.WorkSpaceOtaManager.refreshInstalledStatus(this)
         drawerMenu.setTitle(
             R.id.drawerJarvisWorkSpace,
-            getString(
-                if (installed) R.string.drawer_title_jarvis_workspace
-                else R.string.drawer_title_install_jarvis_workspace
-            )
+            getString(R.string.drawer_title_jarvis_workspace)
         )
+        drawerMenu.restyle()
     }
 
     /** Signed in: the separate Switch account / Log out screen. Guests go to sign-in. */

@@ -91,6 +91,7 @@
     <string name="ws_ota_no_release">No compatible release published yet</string>
     <string name="ws_ota_notes_placeholder">Separate package ai.jarrvis with independent data, Linux rootfs, signing key, and independent OTA.</string>
     <string name="ws_ota_btn_check">Check WorkSpace</string>
+    <string name="ws_ota_btn_check_again">Check Again</string>
     <string name="ws_ota_btn_install">Install JARVIS WorkSpace</string>
     <string name="ws_ota_btn_update">Update WorkSpace</string>
     <string name="ws_ota_btn_cancel">Cancel Download</string>

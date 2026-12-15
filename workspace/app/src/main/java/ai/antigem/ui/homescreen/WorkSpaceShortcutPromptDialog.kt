@@ -53,12 +53,11 @@ fun WorkSpaceShortcutPromptDialog(
     }
 
     fun decline() {
-        WorkSpaceLauncherShortcutManager.markPromptHandled(context, accepted = false)
+        WorkSpaceLauncherShortcutManager.markPromptDeclined(context)
         onFinished()
     }
 
     fun accept() {
-        WorkSpaceLauncherShortcutManager.markPromptHandled(context, accepted = true)
         when (val result = WorkSpaceLauncherShortcutManager.requestPin(context)) {
             WorkSpaceLauncherShortcutManager.PinResult.Requested -> Unit
             WorkSpaceLauncherShortcutManager.PinResult.AlreadyPinnedUpdated -> {

@@ -59,7 +59,8 @@ data class WorkSpaceInstalledInfo(
     val installed: Boolean,
     val versionCode: Long?,
     val versionName: String?,
-    val certSha256: Set<String>
+    val certSha256: Set<String>,
+    val enabled: Boolean = true
 )
 
 sealed class WorkSpaceOtaState {

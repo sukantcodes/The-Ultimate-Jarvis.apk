@@ -410,11 +410,9 @@ internal fun ServersSubScreen(
                 Button(
                     onClick = {
                         showRestartDialog = false
-                        val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-                        if (intent != null) {
-                            context.startActivity(Intent.makeRestartActivityTask(intent.component))
-                            Runtime.getRuntime().exit(0)
-                        }
+                        val component = ai.antigem.data.homescreen.WorkSpaceLauncherShortcutManager.createMainComponent(context)
+                        context.startActivity(Intent.makeRestartActivityTask(component))
+                        Runtime.getRuntime().exit(0)
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta),
                     shape = RoundedCornerShape(8.dp)

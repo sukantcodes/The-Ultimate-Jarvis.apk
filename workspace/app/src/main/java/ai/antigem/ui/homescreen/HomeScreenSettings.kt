@@ -125,7 +125,7 @@ fun HomeScreenSettingsCard(modifier: Modifier = Modifier) {
     var addingScript by remember { mutableStateOf(false) }
     // how many of each widget are placed: counted again whenever this page comes back
     var counts by remember { mutableStateOf(WidgetKind.entries.associateWith { HomeWidgets.count(context, it) }) }
-    val canPinShortcut = remember(context) { WorkSpaceLauncherShortcutManager.canPinShortcut(context) }
+    var canPinShortcut by remember(context) { mutableStateOf(WorkSpaceLauncherShortcutManager.canPinShortcut(context)) }
     var appShortcutPinned by remember { mutableStateOf(WorkSpaceLauncherShortcutManager.refreshPinnedState(context)) }
     val pinnedState by WorkSpaceLauncherShortcutManager.pinnedState.collectAsState()
     LaunchedEffect(pinnedState) { appShortcutPinned = pinnedState }
@@ -134,6 +134,7 @@ fun HomeScreenSettingsCard(modifier: Modifier = Modifier) {
         val obs = LifecycleEventObserver { _, e ->
             if (e == Lifecycle.Event.ON_RESUME) {
                 counts = WidgetKind.entries.associateWith { HomeWidgets.count(context, it) }
+                canPinShortcut = WorkSpaceLauncherShortcutManager.canPinShortcut(context)
                 appShortcutPinned = WorkSpaceLauncherShortcutManager.refreshPinnedState(context)
                 HomeScripts.touch()
             }
@@ -172,7 +173,6 @@ fun HomeScreenSettingsCard(modifier: Modifier = Modifier) {
                     enabled = canPinShortcut || appShortcutPinned,
                     modifier = Modifier.heightIn(min = 48.dp),
                     onClick = {
-                        WorkSpaceLauncherShortcutManager.markPromptHandled(context, accepted = true)
                         when (val res = WorkSpaceLauncherShortcutManager.requestPin(context)) {
                             WorkSpaceLauncherShortcutManager.PinResult.Requested -> {
                                 AppToastHelper.showToast("Home Screen shortcut requested.", ChatToastType.INFO)
@@ -182,6 +182,7 @@ fun HomeScreenSettingsCard(modifier: Modifier = Modifier) {
                                 AppToastHelper.showToast("JARVIS WorkSpace shortcut is already on your Home Screen (updated).", ChatToastType.SUCCESS)
                             }
                             WorkSpaceLauncherShortcutManager.PinResult.UnsupportedLauncher -> {
+                                canPinShortcut = WorkSpaceLauncherShortcutManager.canPinShortcut(context)
                                 AppToastHelper.showToast(L.homescreen.settings.launcherDoesNotSupportPinning, ChatToastType.INFO)
                             }
                             is WorkSpaceLauncherShortcutManager.PinResult.Failed -> {

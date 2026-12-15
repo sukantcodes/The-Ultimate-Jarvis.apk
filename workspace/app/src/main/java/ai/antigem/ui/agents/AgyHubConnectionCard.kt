@@ -76,11 +76,9 @@ fun AgyHubConnectionCard(modifier: Modifier = Modifier) {
                         pending = null
                         HubTransport.setMode(if (target) HubTransport.Mode.WEBSOCKET else HubTransport.Mode.HTTP2)
                         // the whole app starts again on the chosen connection (the local server keeps running)
-                        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
-                        if (launch != null) {
-                            context.startActivity(android.content.Intent.makeRestartActivityTask(launch.component))
-                            Runtime.getRuntime().exit(0)
-                        }
+                        val component = ai.antigem.data.homescreen.WorkSpaceLauncherShortcutManager.createMainComponent(context)
+                        context.startActivity(android.content.Intent.makeRestartActivityTask(component))
+                        Runtime.getRuntime().exit(0)
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = ai.antigem.theme.AppColors.info),
                     shape = RoundedCornerShape(8.dp)

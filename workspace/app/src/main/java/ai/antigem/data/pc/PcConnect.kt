@@ -582,9 +582,8 @@ object PcConnect {
 
     fun reopen(context: Context) {
         val app = context.applicationContext
-        app.packageManager.getLaunchIntentForPackage(app.packageName)?.component?.let { component ->
-            app.startActivity(Intent.makeRestartActivityTask(component))
-        }
+        val component = ai.antigem.data.homescreen.WorkSpaceLauncherShortcutManager.createMainComponent(app)
+        app.startActivity(Intent.makeRestartActivityTask(component))
         Runtime.getRuntime().exit(0)
     }
 }

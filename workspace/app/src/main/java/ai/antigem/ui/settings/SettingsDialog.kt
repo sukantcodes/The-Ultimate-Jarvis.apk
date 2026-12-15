@@ -9993,13 +9993,10 @@ private fun DiagnosticsSubScreen(
                         val toEnable = targetState
                         pendingInspectorRestart = null
                         ai.antigem.data.preferences.AuthPreferences(context).saveNetworkInspectorEnabledSync(toEnable)
-                        val pm = context.packageManager
-                        val intent = pm.getLaunchIntentForPackage(context.packageName)
-                        if (intent != null) {
-                            val restartIntent = android.content.Intent.makeRestartActivityTask(intent.component)
-                            context.startActivity(restartIntent)
-                            Runtime.getRuntime().exit(0)
-                        }
+                        val component = ai.antigem.data.homescreen.WorkSpaceLauncherShortcutManager.createMainComponent(context)
+                        val restartIntent = android.content.Intent.makeRestartActivityTask(component)
+                        context.startActivity(restartIntent)
+                        Runtime.getRuntime().exit(0)
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = ai.antigem.theme.AppColors.info),
                     shape = RoundedCornerShape(8.dp)

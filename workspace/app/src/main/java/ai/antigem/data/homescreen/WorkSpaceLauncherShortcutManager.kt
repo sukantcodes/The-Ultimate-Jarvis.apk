@@ -2,8 +2,10 @@ package ai.antigem.data.homescreen
 
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.os.Build
 import android.util.Log
 import androidx.core.content.pm.ShortcutInfoCompat
@@ -16,16 +18,94 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
+ * Pure state-transition policy for the first-launch WorkSpace shortcut prompt and confirmation state.
+ * Kept separate from Android framework UI calls so all decision transitions can be unit tested directly.
+ */
+internal object WorkSpaceShortcutPromptPolicy {
+    const val KEY_PROMPT_HANDLED = "first_launch_prompt_handled"
+    const val KEY_PROMPT_ACCEPTED = "first_launch_prompt_accepted"
+    const val KEY_PROMPT_DECLINED = "first_launch_prompt_declined"
+    const val KEY_SHORTCUT_CONFIRMED = "shortcut_pin_confirmed"
+    const val WORKSPACE_ENTRY_CLASS = "ai.antigem.MainActivity"
+
+    fun isPromptHandled(prefs: SharedPreferences): Boolean =
+        prefs.getBoolean(KEY_PROMPT_HANDLED, false)
+
+    fun wasPromptDeclined(prefs: SharedPreferences): Boolean =
+        prefs.getBoolean(KEY_PROMPT_DECLINED, false)
+
+    fun isShortcutConfirmed(prefs: SharedPreferences): Boolean =
+        prefs.getBoolean(KEY_SHORTCUT_CONFIRMED, false)
+
+    fun shouldShowFirstLaunchPrompt(
+        prefs: SharedPreferences,
+        isAlreadyPinned: Boolean,
+        isConfirmedBySystem: Boolean = isShortcutConfirmed(prefs)
+    ): Boolean {
+        if (isPromptHandled(prefs)) return false
+        if (isAlreadyPinned || isConfirmedBySystem) {
+            markShortcutConfirmed(prefs)
+            return false
+        }
+        return true
+    }
+
+    fun markPromptDeclined(prefs: SharedPreferences) {
+        prefs.edit()
+            .putBoolean(KEY_PROMPT_HANDLED, true)
+            .putBoolean(KEY_PROMPT_DECLINED, true)
+            .putBoolean(KEY_PROMPT_ACCEPTED, false)
+            .putBoolean(KEY_SHORTCUT_CONFIRMED, false)
+            .apply()
+    }
+
+    /**
+     * Marks the one-time prompt as presented and awaiting OS pin confirmation.
+     * Deliberately leaves [KEY_SHORTCUT_CONFIRMED] and [KEY_PROMPT_ACCEPTED] false until Android confirms.
+     */
+    fun markPromptAwaitingConfirmation(prefs: SharedPreferences) {
+        prefs.edit()
+            .putBoolean(KEY_PROMPT_HANDLED, true)
+            .putBoolean(KEY_PROMPT_DECLINED, false)
+            .putBoolean(KEY_PROMPT_ACCEPTED, false)
+            .putBoolean(KEY_SHORTCUT_CONFIRMED, false)
+            .apply()
+    }
+
+    /**
+     * Marks the prompt handled when the launcher does not support pinning or pinning failed.
+     * Never records the shortcut as created.
+     */
+    fun markPromptUnsupportedOrFailed(prefs: SharedPreferences) {
+        prefs.edit()
+            .putBoolean(KEY_PROMPT_HANDLED, true)
+            .putBoolean(KEY_PROMPT_DECLINED, false)
+            .putBoolean(KEY_PROMPT_ACCEPTED, false)
+            .putBoolean(KEY_SHORTCUT_CONFIRMED, false)
+            .apply()
+    }
+
+    fun markShortcutConfirmed(prefs: SharedPreferences) {
+        prefs.edit()
+            .putBoolean(KEY_PROMPT_HANDLED, true)
+            .putBoolean(KEY_PROMPT_DECLINED, false)
+            .putBoolean(KEY_PROMPT_ACCEPTED, true)
+            .putBoolean(KEY_SHORTCUT_CONFIRMED, true)
+            .apply()
+    }
+}
+
+/**
  * Manages the real Android Home Screen launcher shortcut for JARVIS WorkSpace (`ai.jarrvis`).
  *
- * The shortcut directly opens WorkSpace's own launcher activity ([MainActivity]) using the
- * WorkSpace application icon (`R.mipmap.ic_launcher`) and operates 100% independently of JARVIS.
+ * WorkSpace omits `CATEGORY_LAUNCHER` from AndroidManifest so it stays hidden from the system
+ * app drawer and is launched from Main JARVIS or from an optional pinned Home Screen shortcut.
+ * This manager targets WorkSpace's explicit [MainActivity] entry point and only records shortcut
+ * creation after Android confirms pinning.
  */
 object WorkSpaceLauncherShortcutManager {
     private const val TAG = "WorkSpaceShortcut"
     private const val PREFS = "workspace_home_shortcut_prefs"
-    private const val KEY_PROMPT_HANDLED = "first_launch_prompt_handled"
-    private const val KEY_PROMPT_ACCEPTED = "first_launch_prompt_accepted"
     private const val KEY_LEGACY_PIN_SENT = "legacy_pin_sent"
 
     const val SHORTCUT_ID = "jarvis_workspace_launcher"
@@ -41,36 +121,53 @@ object WorkSpaceLauncherShortcutManager {
     private val _pinnedState = MutableStateFlow(false)
     val pinnedState: StateFlow<Boolean> = _pinnedState.asStateFlow()
 
-    private fun prefs(context: Context) =
+    private fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun refreshPinnedState(context: Context): Boolean {
-        val pinned = isAlreadyPinned(context)
+        val app = context.applicationContext
+        val pinned = isAlreadyPinned(app)
+        if (pinned && !WorkSpaceShortcutPromptPolicy.isShortcutConfirmed(prefs(app))) {
+            WorkSpaceShortcutPromptPolicy.markShortcutConfirmed(prefs(app))
+        }
         _pinnedState.value = pinned
         return pinned
     }
 
     fun isPromptHandled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_PROMPT_HANDLED, false)
+        WorkSpaceShortcutPromptPolicy.isPromptHandled(prefs(context))
 
     fun wasPromptDeclined(context: Context): Boolean =
-        isPromptHandled(context) && !prefs(context).getBoolean(KEY_PROMPT_ACCEPTED, false)
+        WorkSpaceShortcutPromptPolicy.wasPromptDeclined(prefs(context))
+
+    fun isShortcutConfirmed(context: Context): Boolean {
+        val app = context.applicationContext
+        return isAlreadyPinned(app) || WorkSpaceShortcutPromptPolicy.isShortcutConfirmed(prefs(app))
+    }
 
     fun shouldShowFirstLaunchPrompt(context: Context): Boolean {
         val app = context.applicationContext
-        if (isPromptHandled(app)) return false
-        if (isAlreadyPinned(app)) {
-            markPromptHandled(app, accepted = true)
-            return false
-        }
-        return true
+        return WorkSpaceShortcutPromptPolicy.shouldShowFirstLaunchPrompt(
+            prefs = prefs(app),
+            isAlreadyPinned = isAlreadyPinned(app)
+        )
     }
 
-    fun markPromptHandled(context: Context, accepted: Boolean) {
-        prefs(context).edit()
-            .putBoolean(KEY_PROMPT_HANDLED, true)
-            .putBoolean(KEY_PROMPT_ACCEPTED, accepted)
-            .apply()
+    fun markPromptDeclined(context: Context) {
+        WorkSpaceShortcutPromptPolicy.markPromptDeclined(prefs(context))
+    }
+
+    fun markPromptAwaitingConfirmation(context: Context) {
+        WorkSpaceShortcutPromptPolicy.markPromptAwaitingConfirmation(prefs(context))
+    }
+
+    fun markPromptUnsupportedOrFailed(context: Context) {
+        WorkSpaceShortcutPromptPolicy.markPromptUnsupportedOrFailed(prefs(context))
+    }
+
+    fun markShortcutConfirmed(context: Context) {
+        WorkSpaceShortcutPromptPolicy.markShortcutConfirmed(prefs(context))
+        _pinnedState.value = true
     }
 
     fun canPinShortcut(context: Context): Boolean = runCatching {
@@ -96,13 +193,32 @@ object WorkSpaceLauncherShortcutManager {
         return false
     }
 
-    /** Direct Android launcher intent for JARVIS WorkSpace (`ai.jarrvis`). Never opens a browser or JARVIS. */
-    fun createLaunchIntent(context: Context): Intent =
-        Intent(context.applicationContext, MainActivity::class.java).apply {
-            action = Intent.ACTION_MAIN
-            addCategory(Intent.CATEGORY_LAUNCHER)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+    fun createMainComponent(context: Context): ComponentName =
+        ComponentName(context.applicationContext.packageName, MainActivity::class.java.name)
+
+    /**
+     * Explicit launcher-independent intent to open or restart WorkSpace's own [MainActivity].
+     * Required because WorkSpace intentionally omits `CATEGORY_LAUNCHER`, so
+     * `PackageManager.getLaunchIntentForPackage` returns null.
+     */
+    fun createAppLaunchIntent(
+        context: Context,
+        flags: Int = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+    ): Intent {
+        val component = createMainComponent(context)
+        return Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_DEFAULT)
+            setComponent(component)
+            if (flags != 0) addFlags(flags)
         }
+    }
+
+    /** Direct Android Home Screen shortcut intent for JARVIS WorkSpace (`ai.jarrvis`). Never opens Main JARVIS. */
+    fun createLaunchIntent(context: Context): Intent =
+        createAppLaunchIntent(
+            context = context,
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+        )
 
     fun buildShortcutInfo(context: Context): ShortcutInfoCompat {
         val app = context.applicationContext
@@ -120,11 +236,12 @@ object WorkSpaceLauncherShortcutManager {
 
         if (isAlreadyPinned(app)) {
             runCatching { ShortcutManagerCompat.updateShortcuts(app, listOf(info)) }
-            _pinnedState.value = true
+            markShortcutConfirmed(app)
             return PinResult.AlreadyPinnedUpdated
         }
 
         if (!canPinShortcut(app)) {
+            markPromptUnsupportedOrFailed(app)
             return PinResult.UnsupportedLauncher
         }
 
@@ -143,9 +260,16 @@ object WorkSpaceLauncherShortcutManager {
                     info,
                     callbackPending.intentSender
                 )
-                if (acceptedByLauncher) PinResult.Requested else PinResult.UnsupportedLauncher
+                if (acceptedByLauncher) {
+                    markPromptAwaitingConfirmation(app)
+                    PinResult.Requested
+                } else {
+                    markPromptUnsupportedOrFailed(app)
+                    PinResult.UnsupportedLauncher
+                }
             }.getOrElse { err ->
                 Log.w(TAG, "requestPinShortcut failed: ${err.message}")
+                markPromptUnsupportedOrFailed(app)
                 PinResult.Failed(err.message ?: "Could not request Home Screen shortcut.")
             }
         }
@@ -162,6 +286,7 @@ object WorkSpaceLauncherShortcutManager {
                 .filter { HomeLaunchers.isTrusted(context, it) && it != context.packageName }
             if (targets.isEmpty()) return PinResult.UnsupportedLauncher
             if (prefs(context).getBoolean(KEY_LEGACY_PIN_SENT, false)) {
+                markShortcutConfirmed(context)
                 return PinResult.AlreadyPinnedUpdated
             }
             val base = ShortcutManagerCompat.createShortcutResultIntent(context, info).apply {
@@ -170,7 +295,7 @@ object WorkSpaceLauncherShortcutManager {
             }
             targets.forEach { pkg -> context.sendBroadcast(Intent(base).setPackage(pkg)) }
             prefs(context).edit().putBoolean(KEY_LEGACY_PIN_SENT, true).apply()
-            _pinnedState.value = true
+            markShortcutConfirmed(context)
             PinResult.Requested
         }.getOrElse { err ->
             Log.w(TAG, "pinLegacy failed: ${err.message}")
@@ -179,8 +304,7 @@ object WorkSpaceLauncherShortcutManager {
     }
 
     internal fun onPinConfirmedBySystem(context: Context) {
-        markPromptHandled(context, accepted = true)
-        _pinnedState.value = true
+        markShortcutConfirmed(context)
     }
 }
 
