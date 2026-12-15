@@ -1,11 +1,11 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.45.4";
+import { ALLOWED_SUFFIXES, pickAsset } from "./logic.ts";
 
 // Read-only OTA metadata feed for JARVIS WorkSpace (`ai.jarrvis`).
 // Served by the dedicated "Jarvis WorkSpace OTA" Supabase project.
 // APK binaries are hosted on GitHub Releases; Supabase serves only verified metadata, history, and compatibility.
 
 const ALLOWED_CHANNELS = new Set(["stable", "beta"]);
-const ALLOWED_SUFFIXES = new Set(["", "-chroot", "-x86_64"]);
 const BASE_HEADERS = { "Content-Type": "application/json" };
 
 interface AssetRow {
@@ -51,13 +51,6 @@ async function etagOf(text: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
   return `"${hex.slice(0, 24)}"`;
-}
-
-function pickAsset(assets: AssetRow[], suffix: string): AssetRow | null {
-  const exact = assets.find((a) => a.variant_suffix === suffix);
-  if (exact) return exact;
-  if (suffix === "") return assets.find((a) => a.variant_suffix === "") ?? null;
-  return null;
 }
 
 function serializeRelease(rel: ReleaseRow, preferredSuffix: string) {

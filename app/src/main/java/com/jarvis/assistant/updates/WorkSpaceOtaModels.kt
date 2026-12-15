@@ -162,11 +162,12 @@ object WorkSpaceFeedParser {
                 }
             }
         }
-        val topSuffix = obj.optString("variant_suffix", "")
+        // The feed serves one asset per release (chosen for this device's suffix). Use the per-asset entry when
+        // present; otherwise trust the release's top-level fields, which the feed already selected for us.
         val assetName = chosenAsset?.optString("filename", "")?.takeIf { it.isNotBlank() }
             ?: obj.optString("asset_name", "")
         val apkUrl = chosenAsset?.optString("url", "")?.takeIf { it.isNotBlank() }
-            ?: if (topSuffix == preferredSuffix || preferredSuffix.isEmpty()) obj.optString("apk_url", "") else ""
+            ?: obj.optString("apk_url", "")
 
         if (!assetName.endsWith(".apk") || !apkUrl.startsWith(WorkSpaceOtaConfig.TRUSTED_WORKSPACE_URL_PREFIX) || !apkUrl.endsWith(".apk")) {
             throw OtaFormatException("WorkSpace release references an untrusted APK URL.")

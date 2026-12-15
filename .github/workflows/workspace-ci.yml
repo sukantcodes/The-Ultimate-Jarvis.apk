@@ -96,6 +96,7 @@ jobs:
           python3 -m unittest discover -s scripts/ci -p 'test_*.py'
           python3 -m py_compile workspace-supabase/scripts/deploy_workspace_supabase.py
           node --test workspace-supabase/functions/workspace-ota-publish/logic.test.ts
+          node --test workspace-supabase/functions/workspace-ota-updates/logic.test.ts
           python3 -c '
           import json
           with open("workspace/app/src/main/assets/i18n/en.json", encoding="utf-8") as f:
