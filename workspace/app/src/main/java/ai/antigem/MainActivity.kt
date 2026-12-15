@@ -361,7 +361,6 @@ class MainActivity : ComponentActivity() {
             var showNetworkInspectorDialog by remember { mutableStateOf(false) }
 
             var pendingUpdateInfo by remember { mutableStateOf<ai.antigem.data.updater.AppUpdateInfo?>(null) }
-            val updateManager = remember { ai.antigem.data.updater.AppUpdateManager(this@MainActivity) }
 
             var appUpdateCheckDone by remember { mutableStateOf(false) }
             // beta updates turned off by themselves with this stable version: told once, after the app's update dialog
@@ -371,7 +370,8 @@ class MainActivity : ComponentActivity() {
 
             LaunchedEffect(Unit) {
                 showBetaOffNotice = ai.antigem.data.updater.BetaUpdates.offNoticeDue(this@MainActivity)
-                updateManager.checkForUpdates().onSuccess { info ->
+                ai.antigem.data.updater.WorkSpaceUpdaterCoordinator.syncFromPrefs(this@MainActivity)
+                ai.antigem.data.updater.WorkSpaceUpdaterCoordinator.checkNow(this@MainActivity, forceCheck = false).onSuccess { info ->
                     pendingUpdateInfo = info
                 }
                 appUpdateCheckDone = true
@@ -1293,6 +1293,9 @@ class MainActivity : ComponentActivity() {
                                 }
                                 // answered now (their saved flag follows a moment later)
                                 var answeredNotices by remember { mutableStateOf(emptySet<String>()) }
+                                val shouldShowWorkSpaceShortcut = remember(setupDone) {
+                                    setupDone && ai.antigem.data.homescreen.WorkSpaceLauncherShortcutManager.shouldShowFirstLaunchPrompt(this@MainActivity)
+                                }
                                 val otherDialogOpen = showNetworkInspectorDialog || showSwitcherToolsInstall || incomingFiles != null
                                 val dueNotice: String? = when {
                                     !appUpdateCheckDone -> null
@@ -1302,6 +1305,7 @@ class MainActivity : ComponentActivity() {
                                     languageUpdateOffer != null -> "language"
                                     !securityReviewDone && "security" !in answeredNotices -> "security"
                                     !launcherQuestionDone && "terminal_icon" !in answeredNotices -> "terminal_icon"
+                                    shouldShowWorkSpaceShortcut && "workspace_shortcut" !in answeredNotices -> "workspace_shortcut"
                                     else -> null
                                 }
                                 var shownNotice by remember { mutableStateOf<String?>(null) }
@@ -1366,6 +1370,11 @@ class MainActivity : ComponentActivity() {
                                         onDismiss = {
                                             answeredNotices = answeredNotices + "terminal_icon"
                                             noticeScope.launch { prefsForNotices.setHasSeenTerminalLauncherOnboarding(true) }
+                                        }
+                                    )
+                                    "workspace_shortcut" -> ai.antigem.ui.homescreen.WorkSpaceShortcutPromptDialog(
+                                        onFinished = {
+                                            answeredNotices = answeredNotices + "workspace_shortcut"
                                         }
                                     )
                                     else -> Unit

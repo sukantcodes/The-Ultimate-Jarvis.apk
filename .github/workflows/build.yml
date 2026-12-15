@@ -137,6 +137,8 @@ jobs:
     - name: Run unit tests
       env:
         SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        WORKSPACE_SUPABASE_URL: https://iytmispszoiueaxqbtrg.supabase.co
+        WORKSPACE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.WORKSPACE_SUPABASE_PUBLISHABLE_KEY }}
       run: |
         set -o pipefail
         ./gradlew testDebugUnitTest --stacktrace --info 2>&1 | tee /tmp/gradle-test.log
@@ -171,6 +173,8 @@ jobs:
     - name: Build debug APK
       env:
         SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        WORKSPACE_SUPABASE_URL: https://iytmispszoiueaxqbtrg.supabase.co
+        WORKSPACE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.WORKSPACE_SUPABASE_PUBLISHABLE_KEY }}
       run: ./gradlew assembleDebug
     - name: Print SHA1
       run: ./gradlew signingReport
@@ -229,6 +233,8 @@ jobs:
     - name: Build minified release APK
       env:
         SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        WORKSPACE_SUPABASE_URL: https://iytmispszoiueaxqbtrg.supabase.co
+        WORKSPACE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.WORKSPACE_SUPABASE_PUBLISHABLE_KEY }}
       run: |
         set +e
         ./gradlew assembleRelease --stacktrace > build.log 2>&1
@@ -333,6 +339,8 @@ jobs:
         JARVIS_RELEASE_KEY_PASSWORD: ${{ secrets.JARVIS_RELEASE_KEY_PASSWORD }}
         JARVIS_RELEASE_CERT_SHA256: ${{ secrets.JARVIS_RELEASE_CERT_SHA256 }}
         SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        WORKSPACE_SUPABASE_URL: https://iytmispszoiueaxqbtrg.supabase.co
+        WORKSPACE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.WORKSPACE_SUPABASE_PUBLISHABLE_KEY }}
       run: ./gradlew assembleRelease --stacktrace
     - name: Verify production APK signature
       shell: bash
@@ -383,6 +391,8 @@ jobs:
       JARVIS_RELEASE_KEY_PASSWORD: ${{ secrets.JARVIS_RELEASE_KEY_PASSWORD }}
       JARVIS_RELEASE_CERT_SHA256: ${{ secrets.JARVIS_RELEASE_CERT_SHA256 }}
       SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+      WORKSPACE_SUPABASE_URL: https://iytmispszoiueaxqbtrg.supabase.co
+      WORKSPACE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.WORKSPACE_SUPABASE_PUBLISHABLE_KEY }}
     steps:
     - name: Checkout the exact commit that was built
       uses: actions/checkout@v4

@@ -292,5 +292,75 @@ class WorkSpaceOtaTest {
             installed = notInstalled
         )
         assertTrue(wrongManifestSigner!!.contains("release manifest"))
+
+        // Missing cert fingerprint in metadata rejected
+        val missingCert = WorkSpaceOtaVerifier.verifyArchiveFacts(
+            archivePackageName = WorkSpaceOtaConfig.WORKSPACE_PACKAGE_ID,
+            archiveVersionCode = 20010L,
+            archiveMinSdk = 24,
+            archiveSigners = setOf(validCert),
+            deviceSdkInt = 34,
+            release = rel.copy(certSha256 = ""),
+            installed = notInstalled
+        )
+        assertTrue(missingCert!!.contains("signing certificate fingerprint"))
+    }
+
+    @Test
+    fun parsesSupabaseFeedStrictlyAndRejectsInvalidCertOrForeignPackage() {
+        val feedJson = JSONObject()
+            .put("schema_version", 1)
+            .put("package_name", WorkSpaceOtaConfig.WORKSPACE_PACKAGE_ID)
+            .put("channel", "stable")
+            .put(
+                "latest",
+                JSONObject()
+                    .put("package_name", WorkSpaceOtaConfig.WORKSPACE_PACKAGE_ID)
+                    .put("channel", "stable")
+                    .put("version_code", 20011L)
+                    .put("version_name", "2.0.11")
+                    .put("tag", "workspace-v2.0.11")
+                    .put("variant_suffix", "")
+                    .put("asset_name", "JARVIS-WorkSpace-v2.0.11.apk")
+                    .put("apk_url", "https://github.com/${WorkSpaceOtaConfig.REPOSITORY}/releases/download/workspace-v2.0.11/JARVIS-WorkSpace-v2.0.11.apk")
+                    .put("size_bytes", 32_000_000L)
+                    .put("sha256", validSha)
+                    .put("cert_sha256", validCert)
+                    .put("min_sdk", 24)
+                    .put("min_supported_version_code", 2)
+                    .put("is_mandatory", false)
+                    .put("release_notes", "1. Verified Supabase OTA")
+                    .put("status", "published")
+                    .put("published_at", "2026-12-15T12:00:00Z")
+            )
+            .put("history", JSONArray())
+            .toString()
+
+        val parsed = WorkSpaceFeedParser.parseSupabaseFeed(feedJson, preferredSuffix = "")
+        assertEquals("stable", parsed.channel)
+        assertNotNull(parsed.latest)
+        assertEquals(20011L, parsed.latest!!.versionCode)
+        assertEquals(validCert, parsed.latest!!.certSha256)
+
+        try {
+            WorkSpaceFeedParser.parseSupabaseFeed(feedJson.replace("\"ai.jarrvis\"", "\"com.jarvis.assistant\""))
+            fail("Expected foreign package feed to be rejected")
+        } catch (_: OtaFormatException) {
+            // expected
+        }
+
+        try {
+            WorkSpaceFeedParser.parseSupabaseFeed(feedJson.replace(validCert, ""))
+            fail("Expected missing cert_sha256 to be rejected")
+        } catch (_: OtaFormatException) {
+            // expected
+        }
+
+        try {
+            WorkSpaceFeedParser.parseSupabaseFeed(feedJson.replace("\"published\"", "\"revoked\""))
+            fail("Expected non-published release to be rejected")
+        } catch (_: OtaFormatException) {
+            // expected
+        }
     }
 }

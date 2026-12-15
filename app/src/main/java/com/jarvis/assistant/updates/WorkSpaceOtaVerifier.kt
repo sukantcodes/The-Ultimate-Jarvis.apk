@@ -98,7 +98,10 @@ object WorkSpaceOtaVerifier {
         if (archiveSigners.isEmpty()) {
             return "The WorkSpace APK has no signing certificates."
         }
-        if (release.certSha256.isNotBlank() && archiveSigners.none { it.equals(release.certSha256, ignoreCase = true) }) {
+        if (release.certSha256.isBlank()) {
+            return "WorkSpace release metadata is missing a signing certificate fingerprint."
+        }
+        if (archiveSigners.none { it.equals(release.certSha256, ignoreCase = true) }) {
             return "APK signing certificate does not match the WorkSpace release manifest."
         }
         return null

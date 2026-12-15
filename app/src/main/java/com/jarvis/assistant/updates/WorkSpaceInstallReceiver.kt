@@ -23,10 +23,12 @@ class WorkSpaceInstallReceiver : BroadcastReceiver() {
             }
             return
         }
+        val pendingResult = goAsync()
         WorkSpaceOtaManager.onInstallStatus(
-            context.applicationContext,
-            status,
-            intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+            context = context.applicationContext,
+            status = status,
+            message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE),
+            onFinished = { pendingResult.finish() }
         )
     }
 

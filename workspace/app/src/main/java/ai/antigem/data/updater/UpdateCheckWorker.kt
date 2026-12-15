@@ -65,7 +65,7 @@ object BackgroundUpdateCheck {
 }
 
 /**
- * Checks version.json in the background (every 12 hours unless changed in Settings > Updates, see
+ * Checks the WorkSpace OTA backend in the background (every 12 hours unless changed in Settings > Updates, see
  * [BackgroundUpdateCheck]) and posts a notification when a newer release is published. Each version is notified only once.
  */
 class UpdateCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -126,8 +126,7 @@ class UpdateCheckWorker(context: Context, params: WorkerParameters) : CoroutineW
         fun schedule(context: Context) {
             val interval = BackgroundUpdateCheck.get(context)
             val workManager = WorkManager.getInstance(context)
-            // debug builds never check for updates (see AppUpdateManager.checkForUpdates)
-            if (!interval.enabled || BuildConfig.DEBUG) {
+            if (!interval.enabled) {
                 workManager.cancelUniqueWork(WORK_NAME)
                 return
             }

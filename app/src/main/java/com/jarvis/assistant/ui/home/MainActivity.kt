@@ -539,6 +539,7 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
         showUpdateRestartPrompt(force = false)
         viewModel.refreshSettings()
         updateAccountMenuItem()
+        updateWorkSpaceMenuItem()
         ensureWakeListening()
         maybeOfferDeviceNetwork()
         lifecycleScope.launch {
@@ -754,6 +755,7 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
             }
         })
         refreshDrawerHeader()
+        updateWorkSpaceMenuItem()
         lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
                 com.jarvis.assistant.udn.UdnManager.get(applicationContext).state.collect { refreshDrawerHeader() }
@@ -806,6 +808,18 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
             email != null -> getString(R.string.drawer_account_switch) + " · " + email
             else -> getString(R.string.drawer_account_switch)
         })
+    }
+
+    private fun updateWorkSpaceMenuItem() {
+        if (!::binding.isInitialized) return
+        val installed = com.jarvis.assistant.updates.WorkSpaceOtaVerifier.inspectInstalled(this).installed
+        drawerMenu.setTitle(
+            R.id.drawerJarvisWorkSpace,
+            getString(
+                if (installed) R.string.drawer_title_jarvis_workspace
+                else R.string.drawer_title_install_jarvis_workspace
+            )
+        )
     }
 
     /** Signed in: the separate Switch account / Log out screen. Guests go to sign-in. */

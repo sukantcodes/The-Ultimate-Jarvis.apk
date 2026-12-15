@@ -80,6 +80,16 @@ class AffectedAppsClassifierTest(unittest.TestCase):
                 content = f.read()
             self.assertIn("jarvis=false\n", content)
             self.assertIn("workspace=true\n", content)
+            self.assertIn("workspace_supabase=false\n", content)
+
+    def test_workspace_supabase_only_skips_jarvis_and_apk_rebuild(self):
+        result = classify_paths([
+            "workspace-supabase/migrations/20261215100000_workspace_ota_schema.sql",
+            "workspace-supabase/functions/workspace-ota-updates/index.ts",
+        ])
+        self.assertFalse(result.jarvis)
+        self.assertFalse(result.workspace)
+        self.assertTrue(result.workspace_supabase)
 
 
 if __name__ == "__main__":

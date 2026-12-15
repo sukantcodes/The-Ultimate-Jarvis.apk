@@ -1,5 +1,7 @@
 package ai.antigem.ui.updater
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,33 +24,32 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import ai.antigem.data.updater.AppUpdateInfo
-import ai.antigem.data.updater.AppUpdateManager
-import ai.antigem.data.updater.DownloadState
-import ai.antigem.theme.QuotaGreen
-import ai.antigem.theme.QuotaRed
-import kotlinx.coroutines.launch
-import java.io.File
-import java.util.Locale
-import ai.antigem.i18n.L
-import kotlinx.coroutines.Job
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import ai.antigem.data.updater.AppUpdateInfo
+import ai.antigem.data.updater.AppUpdateManager
+import ai.antigem.data.updater.DownloadState
+import ai.antigem.data.updater.WorkSpaceUpdaterCoordinator
+import ai.antigem.i18n.L
+import ai.antigem.theme.AppColors
 import ai.antigem.ui.components.LocalTalkBackOn
 import ai.antigem.ui.components.a11yMinTouchTarget
+import java.util.Locale
 
 @Composable
 fun AppUpdateDialog(
@@ -56,27 +57,39 @@ fun AppUpdateDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
-    val updateManager = remember { AppUpdateManager(context) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val uiState by WorkSpaceUpdaterCoordinator.uiState.collectAsState()
+    val downloadState = uiState.downloadState
+    val updateManager = remember(context) { AppUpdateManager(context) }
 
-    var downloadState by remember { mutableStateOf<DownloadState>(DownloadState.Idle) }
-    var activeJob by remember { mutableStateOf<Job?>(null) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                WorkSpaceUpdaterCoordinator.onPermissionReturned(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val primaryColor = MaterialTheme.colorScheme.primary
+    val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
     val surfaceColor = MaterialTheme.colorScheme.surface
     val onSurfaceColor = MaterialTheme.colorScheme.onSurface
     val onSurfaceVariantColor = MaterialTheme.colorScheme.onSurfaceVariant
     val surfaceVariantColor = MaterialTheme.colorScheme.surfaceVariant
+    val isBusy = downloadState is DownloadState.Downloading ||
+        downloadState is DownloadState.Verifying ||
+        downloadState is DownloadState.Installing
 
     Dialog(
         onDismissRequest = {
-            if (!updateInfo.isCritical && downloadState !is DownloadState.Downloading) {
+            if (!updateInfo.isCritical && !isBusy) {
                 onDismiss()
             }
         },
         properties = DialogProperties(
-            dismissOnBackPress = !updateInfo.isCritical && downloadState !is DownloadState.Downloading,
-            // only its buttons (or Back) close it: a stray tap outside must not hide an update
+            dismissOnBackPress = !updateInfo.isCritical && !isBusy,
             dismissOnClickOutside = false
         )
     ) {
@@ -97,7 +110,6 @@ fun AppUpdateDialog(
                     .fillMaxWidth()
                     .padding(20.dp)
             ) {
-                // Header with themed icon
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth()
@@ -129,8 +141,9 @@ fun AppUpdateDialog(
                             modifier = Modifier.semantics { heading() }
                         )
                         Text(
-                            text = if (updateInfo.isCritical) L.updater.appUpdate.criticalRelease else L.updater.appUpdate.releaseUpdate,
-                            color = if (updateInfo.isCritical) QuotaRed else primaryColor,
+                            text = if (updateInfo.isCritical) L.updater.appUpdate.criticalRelease
+                            else "${L.updater.appUpdate.releaseUpdate} · ${updateInfo.channel.uppercase(Locale.US)}",
+                            color = if (updateInfo.isCritical) AppColors.danger else primaryColor,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -139,7 +152,6 @@ fun AppUpdateDialog(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Version row: installed -> new
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -149,7 +161,6 @@ fun AppUpdateDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // TalkBack: one sentence instead of "v2.0.4", "v2.0.5" with an unspoken arrow between
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.clearAndSetSemantics {
@@ -178,11 +189,17 @@ fun AppUpdateDialog(
                             fontFamily = FontFamily.Monospace
                         )
                     }
+                    if (updateInfo.expectedSizeBytes > 0L) {
+                        Text(
+                            text = formatSize(updateInfo.expectedSizeBytes),
+                            color = onSurfaceVariantColor,
+                            fontSize = 11.5.sp
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Changelog Card
                 Text(
                     text = L.updater.appUpdate.whatsNew,
                     color = onSurfaceVariantColor,
@@ -194,8 +211,6 @@ fun AppUpdateDialog(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                // Compose has no scrollbar of its own: when the list is longer than the card, draw a thumb on the right and
-                // fade out the bottom edge while there is more below, so it's clear the changelog scrolls
                 val changelogScroll = rememberScrollState()
                 val changelogBg = surfaceVariantColor.copy(alpha = 0.35f)
                 val changelogFade = changelogBg.compositeOver(surfaceColor)
@@ -238,8 +253,9 @@ fun AppUpdateDialog(
                         }
                         .padding(10.dp)
                 ) {
-                    // One numbered row per version.json changelog entry
-                    val changelogItems = updateInfo.changelog.ifEmpty { listOf(L.updater.appUpdate.performanceOptimizations, L.updater.appUpdate.stabilityAndUiImprovements) }
+                    val changelogItems = updateInfo.changelog.ifEmpty {
+                        listOf(L.updater.appUpdate.performanceOptimizations, L.updater.appUpdate.stabilityAndUiImprovements)
+                    }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -271,8 +287,7 @@ fun AppUpdateDialog(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Download Progress & States
-                when (val state = downloadState) {
+                when (downloadState) {
                     is DownloadState.Downloading -> {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Row(
@@ -285,7 +300,7 @@ fun AppUpdateDialog(
                                     fontSize = 12.sp
                                 )
                                 Text(
-                                    text = "${(state.progress * 100).toInt()}%",
+                                    text = "${(downloadState.progress * 100).toInt()}%",
                                     color = primaryColor,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
@@ -293,7 +308,7 @@ fun AppUpdateDialog(
                             }
                             Spacer(modifier = Modifier.height(6.dp))
                             LinearProgressIndicator(
-                                progress = { state.progress },
+                                progress = { downloadState.progress },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(6.dp)
@@ -302,8 +317,12 @@ fun AppUpdateDialog(
                                 trackColor = surfaceVariantColor
                             )
                             Spacer(modifier = Modifier.height(4.dp))
+                            val speedLabel = formatSpeed(downloadState.bytesPerSecond)
                             Text(
-                                text = "${formatSize(state.downloadedBytes)} / ${formatSize(state.totalBytes)}",
+                                text = buildString {
+                                    append("${formatSize(downloadState.downloadedBytes)} / ${formatSize(downloadState.totalBytes)}")
+                                    if (speedLabel.isNotEmpty()) append(" · $speedLabel")
+                                },
                                 color = onSurfaceVariantColor,
                                 fontSize = 10.5.sp,
                                 modifier = Modifier.align(Alignment.End)
@@ -312,107 +331,87 @@ fun AppUpdateDialog(
                         Spacer(modifier = Modifier.height(10.dp))
                     }
                     is DownloadState.Verifying -> {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(primaryColor.copy(alpha = 0.12f))
-                                .border(1.dp, primaryColor.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
-                                .padding(8.dp)
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = primaryColor
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = state.stage,
-                                color = onSurfaceColor,
-                                fontSize = 12.sp
-                            )
-                        }
+                        StatusBanner(
+                            color = primaryColor,
+                            text = downloadState.stage,
+                            showSpinner = true
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
+                    is DownloadState.Installing -> {
+                        StatusBanner(
+                            color = primaryColor,
+                            text = downloadState.stage,
+                            showSpinner = true
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
+                    is DownloadState.NeedsInstallPermission -> {
+                        StatusBanner(
+                            color = AppColors.warning,
+                            text = "Allow JARVIS WorkSpace to install updates in Android settings, then tap Install.",
+                            showSpinner = false
+                        )
                         Spacer(modifier = Modifier.height(10.dp))
                     }
                     is DownloadState.Completed -> {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(QuotaGreen.copy(alpha = 0.12f))
-                                .border(1.dp, QuotaGreen.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
-                                .padding(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.CheckCircle,
-                                contentDescription = null,
-                                tint = QuotaGreen,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "${state.verificationSummary} · ${L.updater.appUpdate.downloadedLaunchingInstaller}",
-                                color = QuotaGreen,
-                                fontSize = 11.5.sp
-                            )
-                        }
+                        StatusBanner(
+                            color = AppColors.success,
+                            text = "${downloadState.verificationSummary} · ${L.updater.appUpdate.downloadedLaunchingInstaller}",
+                            showSpinner = false
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
+                    is DownloadState.Installed -> {
+                        StatusBanner(
+                            color = AppColors.success,
+                            text = "JARVIS WorkSpace v${downloadState.versionName} installed.",
+                            showSpinner = false
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
+                    is DownloadState.Cancelled -> {
+                        StatusBanner(
+                            color = AppColors.warning,
+                            text = downloadState.message,
+                            showSpinner = false
+                        )
                         Spacer(modifier = Modifier.height(10.dp))
                     }
                     is DownloadState.Error -> {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(QuotaRed.copy(alpha = 0.12f))
-                                .border(1.dp, QuotaRed.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
-                                .padding(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.ErrorOutline,
-                                contentDescription = null,
-                                tint = QuotaRed,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = L.updater.appUpdate.downloadFailedMessage(state.message),
-                                color = QuotaRed,
-                                fontSize = 11.5.sp,
-                                maxLines = 2,
-                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-                            )
-                        }
+                        StatusBanner(
+                            color = AppColors.danger,
+                            text = L.updater.appUpdate.downloadFailedMessage(downloadState.message),
+                            showSpinner = false,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                        )
                         Spacer(modifier = Modifier.height(10.dp))
                     }
-                    else -> {}
+                    DownloadState.Idle -> Unit
                 }
 
-                // Action Buttons Row with no-overflow arrangement
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Visit GitHub Release Page
                     TextButton(
                         onClick = {
-                            val intent = android.content.Intent(
-                                android.content.Intent.ACTION_VIEW,
-                                android.net.Uri.parse(updateInfo.releasePageUrl)
+                            val intent = Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse(updateInfo.releasePageUrl)
                             ).apply {
-                                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             }
-                            context.startActivity(intent)
+                            runCatching { context.startActivity(intent) }
                         },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        colors = ButtonDefaults.textButtonColors(contentColor = primaryColor)
+                        colors = ButtonDefaults.textButtonColors(contentColor = primaryColor),
+                        modifier = Modifier.minimumInteractiveComponentSize()
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                            contentDescription = null, // the text next to it says GitHub
+                            contentDescription = null,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
@@ -425,21 +424,19 @@ fun AppUpdateDialog(
                     ) {
                         if (downloadState is DownloadState.Downloading) {
                             TextButton(
-                                onClick = {
-                                    activeJob?.cancel()
-                                    activeJob = null
-                                    downloadState = DownloadState.Error("Download cancelled.")
-                                },
+                                onClick = { WorkSpaceUpdaterCoordinator.cancelDownload() },
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                colors = ButtonDefaults.textButtonColors(contentColor = onSurfaceVariantColor)
+                                colors = ButtonDefaults.textButtonColors(contentColor = onSurfaceVariantColor),
+                                modifier = Modifier.minimumInteractiveComponentSize()
                             ) {
                                 Text(L.common.cancel, fontSize = 13.sp)
                             }
-                        } else if (!updateInfo.isCritical && downloadState !is DownloadState.Verifying) {
+                        } else if (!updateInfo.isCritical && !isBusy) {
                             TextButton(
                                 onClick = onDismiss,
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                colors = ButtonDefaults.textButtonColors(contentColor = onSurfaceVariantColor)
+                                colors = ButtonDefaults.textButtonColors(contentColor = onSurfaceVariantColor),
+                                modifier = Modifier.minimumInteractiveComponentSize()
                             ) {
                                 Text(L.common.later, fontSize = 13.sp)
                             }
@@ -447,42 +444,38 @@ fun AppUpdateDialog(
 
                         Button(
                             onClick = {
-                                if (downloadState is DownloadState.Completed) {
-                                    val file = (downloadState as DownloadState.Completed).file
-                                    updateManager.installApk(file)
-                                } else if (downloadState !is DownloadState.Downloading && downloadState !is DownloadState.Verifying) {
-                                    activeJob = coroutineScope.launch {
-                                        downloadState = DownloadState.Downloading(0f, 0L, 0L)
-                                        val result = updateManager.downloadApk(updateInfo.downloadUrl) { progress, down, total ->
-                                            downloadState = DownloadState.Downloading(progress, down, total)
-                                        }
-                                        result.onSuccess { apkFile ->
-                                            downloadState = DownloadState.Verifying("Verifying checksum, package ID and signature…")
-                                            updateManager.verifyDownloadedApk(apkFile, updateInfo).onSuccess { summary ->
-                                                downloadState = DownloadState.Completed(apkFile, summary)
-                                                updateManager.installApk(apkFile)
-                                            }.onFailure { err ->
-                                                downloadState = DownloadState.Error(err.message ?: "APK verification failed")
-                                            }
-                                        }.onFailure { err ->
-                                            downloadState = DownloadState.Error(err.message ?: "Unknown error")
+                                when (downloadState) {
+                                    is DownloadState.NeedsInstallPermission -> {
+                                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+                                            !context.packageManager.canRequestPackageInstalls()
+                                        ) {
+                                            runCatching { context.startActivity(updateManager.installPermissionIntent()) }
+                                        } else {
+                                            WorkSpaceUpdaterCoordinator.retryOrResumeInstall(context, updateInfo)
                                         }
                                     }
+                                    is DownloadState.Completed -> {
+                                        WorkSpaceUpdaterCoordinator.retryOrResumeInstall(context, updateInfo)
+                                    }
+                                    is DownloadState.Installed -> onDismiss()
+                                    else -> WorkSpaceUpdaterCoordinator.startDownloadAndInstall(context, updateInfo)
                                 }
                             },
-                            enabled = downloadState !is DownloadState.Downloading && downloadState !is DownloadState.Verifying,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                            enabled = !isBusy,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = primaryColor,
-                                contentColor = Color.White
+                                contentColor = onPrimaryColor
                             ),
                             shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).height(38.dp)
+                            modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).heightIn(min = 44.dp)
                         ) {
                             val btnText = when (downloadState) {
                                 is DownloadState.Downloading -> L.updater.appUpdate.downloading
+                                is DownloadState.NeedsInstallPermission -> "Allow Install"
                                 is DownloadState.Completed -> L.common.install
-                                is DownloadState.Error -> L.common.retry
+                                is DownloadState.Installed -> L.common.ok
+                                is DownloadState.Error, is DownloadState.Cancelled -> L.common.retry
                                 else -> L.common.update
                             }
                             Icon(
@@ -505,8 +498,47 @@ fun AppUpdateDialog(
     }
 }
 
+@Composable
+private fun StatusBanner(
+    color: androidx.compose.ui.graphics.Color,
+    text: String,
+    showSpinner: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(color.copy(alpha = 0.12f))
+            .border(1.dp, color.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
+            .padding(10.dp)
+    ) {
+        if (showSpinner) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(16.dp),
+                strokeWidth = 2.dp,
+                color = color
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+        }
+        Text(
+            text = text,
+            color = color,
+            fontSize = 12.sp,
+            lineHeight = 16.sp
+        )
+    }
+}
+
 private fun formatSize(bytes: Long): String {
     if (bytes <= 0) return "0 MB"
     val mb = bytes.toDouble() / (1024.0 * 1024.0)
     return String.format(Locale.US, "%.1f MB", mb)
+}
+
+private fun formatSpeed(bps: Double): String {
+    if (bps <= 0.0) return ""
+    return if (bps >= 1_048_576.0) String.format(Locale.US, "%.1f MB/s", bps / 1_048_576.0)
+    else String.format(Locale.US, "%.0f KB/s", bps / 1024.0)
 }

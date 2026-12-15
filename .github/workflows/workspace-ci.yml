@@ -6,12 +6,13 @@ on:
       - Jarvis-WorkSpace
     paths:
       - "workspace/**"
+      - "workspace-supabase/**"
       - ".github/workflows/workspace-ci.yml"
       - "scripts/ci/**"
   workflow_dispatch:
     inputs:
       publish_release:
-        description: "Publish an independent WorkSpace GitHub Release (workspace-vX.Y.Z + workspace-manifest.json). Requires WORKSPACE_RELEASE_* secrets."
+        description: "Publish an independent WorkSpace GitHub Release (workspace-vX.Y.Z + workspace-manifest.json) and register in WorkSpace Supabase. Requires WORKSPACE_RELEASE_* secrets."
         type: boolean
         default: false
       abi:
@@ -34,14 +35,53 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      workspace: ${{ steps.classify.outputs.workspace }}
+      workspace_supabase: ${{ steps.classify.outputs.workspace_supabase }}
+    steps:
+      - name: Checkout repository history for path classification
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Classify affected WorkSpace components
+        id: classify
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" != "push" ]]; then
+            echo "workspace=true" >> "$GITHUB_OUTPUT"
+            echo "workspace_supabase=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          BEFORE="${{ github.event.before }}"
+          if [[ -z "$BEFORE" || "$BEFORE" == "0000000000000000000000000000000000000000" ]]; then
+            git diff-tree --no-commit-id --name-only -r HEAD > /tmp/ws-changed.txt
+          elif git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            git diff --name-only "$BEFORE" "$GITHUB_SHA" > /tmp/ws-changed.txt
+          else
+            git diff-tree --no-commit-id --name-only -r HEAD > /tmp/ws-changed.txt
+          fi
+          cat /tmp/ws-changed.txt || true
+          python3 scripts/ci/affected_apps.py --files-from /tmp/ws-changed.txt --github-output "$GITHUB_OUTPUT"
+
   verify-go-and-metadata:
+    needs: changes
+    if: needs.changes.outputs.workspace == 'true' || needs.changes.outputs.workspace_supabase == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           ref: ${{ github.ref }}
+      - name: Set up Node.js 24 for Edge Function logic tests
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - name: Set up Go
+        if: needs.changes.outputs.workspace == 'true'
         uses: actions/setup-go@v5
         with:
           go-version-file: workspace/agy_ide_bridge/go.mod
@@ -49,11 +89,13 @@ jobs:
           cache-dependency-path: |
             workspace/agy_ide_bridge/go.sum
             workspace/netcap/go.sum
-      - name: Run Python CI classifier tests & validate i18n JSON
+      - name: Run Python CI classifier tests, Edge Function tests, and validate i18n JSON
         shell: bash
         run: |
           set -euo pipefail
           python3 -m unittest discover -s scripts/ci -p 'test_*.py'
+          python3 -m py_compile workspace-supabase/scripts/deploy_workspace_supabase.py
+          node --test workspace-supabase/functions/workspace-ota-publish/logic.test.ts
           python3 -c '
           import json
           with open("workspace/app/src/main/assets/i18n/en.json", encoding="utf-8") as f:
@@ -63,6 +105,7 @@ jobs:
           print(f"Verified strict JSON en.json ({len(strings)} keys)")
           '
       - name: Sync version.json and run Go tests (agy_ide_bridge + netcap)
+        if: needs.changes.outputs.workspace == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -71,9 +114,13 @@ jobs:
           (cd workspace/netcap && go test ./...)
 
   build-and-test-android:
-    needs: verify-go-and-metadata
+    needs: [changes, verify-go-and-metadata]
+    if: needs.changes.outputs.workspace == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      WORKSPACE_SUPABASE_URL: https://iytmispszoiueaxqbtrg.supabase.co
+      WORKSPACE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.WORKSPACE_SUPABASE_PUBLISHABLE_KEY }}
     steps:
       - name: Checkout repository with full history
         uses: actions/checkout@v4
@@ -161,11 +208,17 @@ jobs:
           retention-days: 14
 
   publish-workspace-release:
-    needs: [verify-go-and-metadata, build-and-test-android]
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.publish_release == true
+    needs: [changes, verify-go-and-metadata, build-and-test-android]
+    if: github.event_name == 'workflow_dispatch' && (inputs.publish_release == true || github.event.inputs.publish_release == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    permissions:
+      contents: write
+      id-token: write
     env:
+      WORKSPACE_OTA_PUBLISH_URL: https://iytmispszoiueaxqbtrg.supabase.co/functions/v1/workspace-ota-publish
+      WORKSPACE_SUPABASE_URL: https://iytmispszoiueaxqbtrg.supabase.co
+      WORKSPACE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.WORKSPACE_SUPABASE_PUBLISHABLE_KEY }}
       WORKSPACE_RELEASE_KEYSTORE_BASE64: ${{ secrets.WORKSPACE_RELEASE_KEYSTORE_BASE64 }}
       WORKSPACE_RELEASE_STORE_PASSWORD: ${{ secrets.WORKSPACE_RELEASE_STORE_PASSWORD }}
       WORKSPACE_RELEASE_KEY_ALIAS: ${{ secrets.WORKSPACE_RELEASE_KEY_ALIAS }}
@@ -183,11 +236,11 @@ jobs:
         run: |
           set -euo pipefail
           missing=""
-          for name in WORKSPACE_RELEASE_KEYSTORE_BASE64 WORKSPACE_RELEASE_STORE_PASSWORD WORKSPACE_RELEASE_KEY_ALIAS WORKSPACE_RELEASE_KEY_PASSWORD; do
+          for name in WORKSPACE_RELEASE_KEYSTORE_BASE64 WORKSPACE_RELEASE_STORE_PASSWORD WORKSPACE_RELEASE_KEY_ALIAS WORKSPACE_RELEASE_KEY_PASSWORD WORKSPACE_RELEASE_CERT_SHA256; do
             if [[ -z "${!name:-}" ]]; then missing="$missing $name"; fi
           done
           if [[ -n "$missing" ]]; then
-            echo "::warning title=WorkSpace production release pending::Missing signing secrets:$missing. Debug APK artifact was built for testing; production GitHub Release cannot be published without a dedicated WorkSpace keystore."
+            echo "::warning title=WorkSpace production release pending::Missing signing secrets:$missing. Debug APK artifact was built for testing; production GitHub Release cannot be published without a dedicated WorkSpace keystore and pinned WORKSPACE_RELEASE_CERT_SHA256."
             echo "ready=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -195,9 +248,10 @@ jobs:
           printf '%s' "$WORKSPACE_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KS"
           chmod 600 "$KS"
           ACTUAL_CERT="$(keytool -exportcert -alias "$WORKSPACE_RELEASE_KEY_ALIAS" -keystore "$KS" -storepass:env WORKSPACE_RELEASE_STORE_PASSWORD | sha256sum | awk '{print toupper($1)}')"
-          if [[ -n "${WORKSPACE_RELEASE_CERT_SHA256:-}" ]]; then
-            EXPECTED="$(printf '%s' "$WORKSPACE_RELEASE_CERT_SHA256" | tr -d ':' | tr '[:lower:]' '[:upper:]')"
-            test "$ACTUAL_CERT" = "$EXPECTED" || { echo "::error::WORKSPACE_RELEASE_CERT_SHA256 mismatch"; exit 1; }
+          EXPECTED="$(printf '%s' "$WORKSPACE_RELEASE_CERT_SHA256" | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          if [[ ! "$EXPECTED" =~ ^[A-F0-9]{64}$ || "$ACTUAL_CERT" != "$EXPECTED" ]]; then
+            echo "::error::WORKSPACE_RELEASE_CERT_SHA256 mismatch or invalid fingerprint"
+            exit 1
           fi
           echo "WORKSPACE_RELEASE_STORE_FILE=$KS" >> "$GITHUB_ENV"
           echo "cert=$ACTUAL_CERT" >> "$GITHUB_OUTPUT"
@@ -225,7 +279,7 @@ jobs:
         uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools ndk;27.1.12297006'
-      - name: Build signed WorkSpace release APK
+      - name: Build and verify signed WorkSpace release APK
         if: steps.gate.outputs.ready == 'true'
         id: build
         shell: bash
@@ -234,46 +288,67 @@ jobs:
           chmod +x workspace/gradlew
           ABI="${{ inputs.abi || 'arm64' }}"
           SFX=""
+          HAS_CHROOT=false
           ARGS=(-Pabi="$ABI")
           if [[ "$ABI" == "x86_64" ]]; then
             SFX="-x86_64"
+            HAS_CHROOT=true
           elif [[ "${{ inputs.chroot }}" == "true" ]]; then
             SFX="-chroot"
+            HAS_CHROOT=true
             ARGS+=(-Pchroot=true)
           fi
           ./workspace/gradlew -p workspace :app:assembleRelease "${ARGS[@]}" --stacktrace
           VER_NAME="$(python3 workspace/scripts/release_version.py name workspace/version.json)"
           VER_CODE="$(python3 workspace/scripts/release_version.py code workspace/version.json)"
+          CHANNEL="$(python3 workspace/scripts/release_version.py channel workspace/version.json)"
           TAG="workspace-v$VER_NAME"
           mkdir -p ws-out
           SRC="$(ls workspace/app/build/outputs/apk/release/*.apk | head -n 1)"
           OUT_NAME="JARVIS-WorkSpace-v${VER_NAME}${SFX}.apk"
           cp "$SRC" "ws-out/$OUT_NAME"
           BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
-          "$BT/apksigner" verify --verbose --min-sdk-version 24 "ws-out/$OUT_NAME"
+          "$BT/apksigner" verify --verbose --min-sdk-version 24 --print-certs "ws-out/$OUT_NAME" | tee ws-out/certs.txt
+          APK_CERT="$(sed -n 's/.*certificate SHA-256 digest: //p' ws-out/certs.txt | head -1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          test "$APK_CERT" = "${{ steps.gate.outputs.cert }}" || { echo "::error::APK signing cert mismatch"; exit 1; }
           "$BT/aapt2" dump badging "ws-out/$OUT_NAME" > ws-out/badging.txt
-          grep -q "package: name='ai.jarrvis'" ws-out/badging.txt
+          python3 scripts/ota/apk_facts.py ws-out/badging.txt ws-out/certs.txt ai.jarrvis "$VER_CODE" "${{ steps.gate.outputs.cert }}" "$VER_NAME" | tee ws-out/facts.txt
+          MIN_SDK="$(grep '^min_sdk=' ws-out/facts.txt | cut -d= -f2)"
           SHA="$(sha256sum "ws-out/$OUT_NAME" | awk '{print toupper($1)}')"
           SIZE="$(stat -c%s "ws-out/$OUT_NAME")"
           python3 workspace/scripts/release_version.py changelog workspace/version.json > ws-out/notes.md
           jq -n \
             --arg pkg "ai.jarrvis" \
+            --arg ch "$CHANNEL" \
             --argjson code "$VER_CODE" \
             --arg name "$VER_NAME" \
             --arg sfx "$SFX" \
+            --arg abi "$ABI" \
+            --argjson chroot "$HAS_CHROOT" \
             --arg file "$OUT_NAME" \
             --arg url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${OUT_NAME}" \
             --argjson size "$SIZE" \
             --arg sha "$SHA" \
             --arg cert "${{ steps.gate.outputs.cert }}" \
+            --argjson min_sdk "$MIN_SDK" \
             --rawfile notes ws-out/notes.md \
-            '{package_name:$pkg,version_code:$code,version_name:$name,min_sdk:24,changelog:$notes,assets:[{suffix:$sfx,package_name:$pkg,version_code:$code,filename:$file,url:$url,size:$size,sha256:$sha,signing_cert_sha256:$cert,min_sdk:24}]}' \
+            '{schema_version:1,package_name:$pkg,channel:$ch,version_code:$code,version_name:$name,min_sdk:$min_sdk,changelog:$notes,assets:[{suffix:$sfx,abi:$abi,has_chroot:$chroot,package_name:$pkg,version_code:$code,filename:$file,url:$url,size:$size,sha256:$sha,signing_cert_sha256:$cert,min_sdk:$min_sdk}]}' \
             > ws-out/workspace-manifest.json
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "apk=ws-out/$OUT_NAME" >> "$GITHUB_OUTPUT"
+          echo "out_name=$OUT_NAME" >> "$GITHUB_OUTPUT"
           echo "ver_name=$VER_NAME" >> "$GITHUB_OUTPUT"
+          echo "ver_code=$VER_CODE" >> "$GITHUB_OUTPUT"
+          echo "channel=$CHANNEL" >> "$GITHUB_OUTPUT"
+          echo "sfx=$SFX" >> "$GITHUB_OUTPUT"
+          echo "abi=$ABI" >> "$GITHUB_OUTPUT"
+          echo "has_chroot=$HAS_CHROOT" >> "$GITHUB_OUTPUT"
+          echo "size=$SIZE" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "min_sdk=$MIN_SDK" >> "$GITHUB_OUTPUT"
       - name: Create WorkSpace GitHub Release (workspace-v*)
         if: steps.gate.outputs.ready == 'true'
+        id: upload
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -284,8 +359,71 @@ jobs:
             echo "::error::WorkSpace release $TAG already exists; refusing to overwrite."
             exit 1
           fi
+          echo "created=attempted" >> "$GITHUB_OUTPUT"
+          EXTRA_FLAGS=(--latest=false)
+          if [[ "${{ steps.build.outputs.channel }}" == "beta" ]]; then
+            EXTRA_FLAGS+=(--prerelease)
+          fi
           gh release create "$TAG" "${{ steps.build.outputs.apk }}" ws-out/workspace-manifest.json \
             --target "$GITHUB_SHA" \
             --title "JARVIS WorkSpace v${{ steps.build.outputs.ver_name }}" \
             --notes-file ws-out/notes.md \
-            --latest=false
+            "${EXTRA_FLAGS[@]}"
+      - name: Re-download from GitHub Release URL and verify SHA-256
+        if: steps.gate.outputs.ready == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${{ steps.build.outputs.tag }}/${{ steps.build.outputs.out_name }}"
+          curl -fL --retry 5 --retry-delay 5 --proto '=https' --tlsv1.2 -o ws-out/redownload.apk "$URL"
+          GOT="$(sha256sum ws-out/redownload.apk | awk '{print toupper($1)}')"
+          test "$GOT" = "${{ steps.build.outputs.sha }}" || { echo "::error::Redownloaded SHA-256 mismatch"; exit 1; }
+      - name: Register verified WorkSpace release metadata in Supabase
+        if: steps.gate.outputs.ready == 'true'
+        id: register
+        shell: bash
+        run: |
+          set -euo pipefail
+          TOKEN_JSON="$(curl -fsS --retry 3 -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$WORKSPACE_OTA_PUBLISH_URL")"
+          TOKEN="$(jq -r .value <<<"$TOKEN_JSON")"
+          echo "::add-mask::$TOKEN"
+          jq -n \
+            --arg action "publish" \
+            --arg package_name "ai.jarrvis" \
+            --arg channel "${{ steps.build.outputs.channel }}" \
+            --argjson version_code "${{ steps.build.outputs.ver_code }}" \
+            --arg version_name "${{ steps.build.outputs.ver_name }}" \
+            --arg tag "${{ steps.build.outputs.tag }}" \
+            --arg variant_suffix "${{ steps.build.outputs.sfx }}" \
+            --arg abi "${{ steps.build.outputs.abi }}" \
+            --argjson has_chroot "${{ steps.build.outputs.has_chroot }}" \
+            --arg asset_name "${{ steps.build.outputs.out_name }}" \
+            --argjson size_bytes "${{ steps.build.outputs.size }}" \
+            --arg sha256 "${{ steps.build.outputs.sha }}" \
+            --arg cert_sha256 "${{ steps.gate.outputs.cert }}" \
+            --argjson min_sdk "${{ steps.build.outputs.min_sdk }}" \
+            --argjson target_sdk 28 \
+            --argjson min_supported_version_code 2 \
+            --argjson is_mandatory false \
+            --rawfile release_notes ws-out/notes.md \
+            --arg commit_sha "$GITHUB_SHA" \
+            --argjson run_id "$GITHUB_RUN_ID" \
+            '{action:$action,package_name:$package_name,channel:$channel,version_code:$version_code,version_name:$version_name,tag:$tag,variant_suffix:$variant_suffix,abi:$abi,has_chroot:$has_chroot,asset_name:$asset_name,size_bytes:$size_bytes,sha256:$sha256,cert_sha256:$cert_sha256,min_sdk:$min_sdk,target_sdk:$target_sdk,min_supported_version_code:$min_supported_version_code,is_mandatory:$is_mandatory,release_notes:$release_notes,commit_sha:$commit_sha,run_id:$run_id}' \
+            > ws-out/publish.json
+          STATUS="$(curl -sS --retry 3 -o ws-out/publish-response.json -w '%{http_code}' -X POST "$WORKSPACE_OTA_PUBLISH_URL" \
+            -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' --data @ws-out/publish.json)"
+          cat ws-out/publish-response.json; echo
+          if [[ "$STATUS" != "201" ]]; then
+            echo "::error::WorkSpace Supabase refused release metadata (HTTP $STATUS)."
+            exit 1
+          fi
+          echo "### JARVIS WorkSpace OTA Release Published" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Package: \`ai.jarrvis\` v${{ steps.build.outputs.ver_name }} (code ${{ steps.build.outputs.ver_code }}, channel \`${{ steps.build.outputs.channel }}\`)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- SHA-256: \`${{ steps.build.outputs.sha }}\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Withdraw unregistered WorkSpace GitHub Release on failure
+        if: failure() && steps.upload.outputs.created == 'attempted' && steps.register.outcome != 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh release delete "${{ steps.build.outputs.tag }}" --cleanup-tag --yes || true

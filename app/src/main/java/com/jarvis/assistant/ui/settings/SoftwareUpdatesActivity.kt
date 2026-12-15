@@ -55,6 +55,7 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_FOCUS_WORKSPACE = "focus_workspace"
+        const val EXTRA_TRIGGER_WORKSPACE_CHECK = "trigger_workspace_check"
     }
 
     private lateinit var settings: OtaSettings
@@ -77,6 +78,7 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
 
     private lateinit var wsSectionTitle: View
     private lateinit var wsVersionLine: TextView
+    private lateinit var wsChannelLine: TextView
     private lateinit var wsStatusTitle: TextView
     private lateinit var wsStatusDetail: TextView
     private lateinit var wsVerificationBadge: TextView
@@ -121,6 +123,7 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         OtaManager.setVisible(OtaManager.SETTINGS_SCREEN, true)
+        WorkSpaceOtaManager.setUiVisible(true)
         WorkSpaceOtaManager.refreshInstalledStatus(applicationContext)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -130,13 +133,34 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
                 launch { WorkSpaceOtaManager.installed.collect { renderWorkSpaceInstalled(it) } }
             }
         }
+        val focusWorkSpaceCheck = intent?.getBooleanExtra(EXTRA_TRIGGER_WORKSPACE_CHECK, false) == true
         if (settings.autoCheck) {
             lifecycleScope.launch { OtaManager.check(applicationContext, manual = false) }
-            lifecycleScope.launch { WorkSpaceOtaManager.check(applicationContext, includePrereleases = false) }
+            lifecycleScope.launch { WorkSpaceOtaManager.check(applicationContext, manual = focusWorkSpaceCheck) }
+        } else if (focusWorkSpaceCheck) {
+            lifecycleScope.launch { WorkSpaceOtaManager.check(applicationContext, manual = true) }
+        }
+        if (focusWorkSpaceCheck) {
+            intent?.removeExtra(EXTRA_TRIGGER_WORKSPACE_CHECK)
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        WorkSpaceOtaManager.setUiResumed(true)
+        WorkSpaceOtaManager.onPermissionReturned(this)
+        WorkSpaceOtaManager.onHostResumed(this)
+        if (lastState is OtaState.NeedsInstallPermission) renderState(lastState)
+        if (lastWorkSpaceState is WorkSpaceOtaState.NeedsInstallPermission) renderWorkSpaceState(lastWorkSpaceState)
+    }
+
+    override fun onPause() {
+        WorkSpaceOtaManager.setUiResumed(false)
+        super.onPause()
+    }
+
     override fun onStop() {
+        WorkSpaceOtaManager.setUiVisible(false)
         OtaManager.setVisible(OtaManager.SETTINGS_SCREEN, false)
         super.onStop()
     }
@@ -191,13 +215,7 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
         }
         primaryButton = button(emphasized = true) { onPrimary() }
         secondaryButton = button(emphasized = false) { onSecondary() }
-        val actions = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END
-            setPadding(0, dp(14), 0, 0)
-            addView(secondaryButton)
-            addView(primaryButton)
-        }
+        val actions = actionsFlowRow(secondaryButton, primaryButton)
         card.addView(versionLine)
         card.addView(checkedLine)
         card.addView(statusTitle)
@@ -223,7 +241,20 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
         wsSectionTitle = sectionTitle(getString(R.string.ws_ota_section_title))
         content.addView(wsSectionTitle)
         val card = card()
-        wsVersionLine = text("", 13f, primary = false).apply { setPadding(0, 0, 0, dp(8)) }
+        wsVersionLine = text("", 13f, primary = false).apply { setPadding(0, 0, 0, dp(4)) }
+        wsChannelLine = text(
+            getString(R.string.ws_ota_channel_line, WorkSpaceOtaManager.selectedChannel(this)),
+            12.5f,
+            primary = false
+        ).apply {
+            minimumHeight = dp(44)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(4), 0, dp(8))
+            isClickable = true
+            isFocusable = true
+            setTextColor(ThemeManager.getThemeAccentColor())
+            setOnClickListener { showWorkSpaceChannelPicker() }
+        }
         wsStatusTitle = text(getString(R.string.ws_ota_status_idle), 18f, primary = true, bold = true)
         wsStatusDetail = text("", 13f, primary = false).apply { setPadding(0, dp(4), 0, 0) }
         wsVerificationBadge = text("", 12f, primary = false, bold = true).apply {
@@ -251,14 +282,9 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
         }
         wsPrimaryButton = button(emphasized = true) { onWorkSpacePrimary() }
         wsSecondaryButton = button(emphasized = false) { onWorkSpaceSecondary() }
-        val actions = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END
-            setPadding(0, dp(14), 0, 0)
-            addView(wsSecondaryButton)
-            addView(wsPrimaryButton)
-        }
+        val actions = actionsFlowRow(wsSecondaryButton, wsPrimaryButton)
         card.addView(wsVersionLine)
+        card.addView(wsChannelLine)
         card.addView(wsStatusTitle)
         card.addView(wsStatusDetail)
         card.addView(wsVerificationBadge)
@@ -610,6 +636,16 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
                 wsProgress.visibility = View.VISIBLE
                 setWsPrimary(R.string.ws_ota_btn_install, enabled = false)
             }
+            is WorkSpaceOtaState.InstalledReady -> {
+                wsStatusTitle.text = "JARVIS WorkSpace installed"
+                wsStatusDetail.text = state.autoLaunchBlockedReason
+                    ?: "Android confirmed installation of JARVIS WorkSpace v${state.installed.versionName ?: state.release?.versionName ?: ""}."
+                wsVerificationBadge.text = "Confirmed by Android PackageInstaller (${WorkSpaceOtaConfig.WORKSPACE_PACKAGE_ID})"
+                wsVerificationBadge.setTextColor(ThemeManager.getThemeSuccessColor())
+                wsVerificationBadge.visibility = View.VISIBLE
+                setWsPrimary(R.string.ws_ota_btn_launch, enabled = true)
+                setWsSecondary(R.string.ws_ota_btn_check)
+            }
             is WorkSpaceOtaState.Failed -> {
                 wsStatusTitle.text = getString(R.string.ota_status_failed)
                 wsStatusDetail.text = state.message
@@ -655,8 +691,29 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
         is WorkSpaceOtaState.Ready -> release
         is WorkSpaceOtaState.NeedsInstallPermission -> release
         is WorkSpaceOtaState.Installing -> release
+        is WorkSpaceOtaState.InstalledReady -> release
         is WorkSpaceOtaState.Failed -> release
         else -> null
+    }
+
+    private fun showWorkSpaceChannelPicker() {
+        val channels = arrayOf("stable", "beta")
+        val labels = arrayOf("Stable (Production)", "Beta (Early testing)")
+        val cur = WorkSpaceOtaManager.selectedChannel(this)
+        val idx = channels.indexOf(cur).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("JARVIS WorkSpace Release Channel")
+            .setSingleChoiceItems(labels, idx) { dialog, which ->
+                val picked = channels[which]
+                WorkSpaceOtaManager.setChannel(applicationContext, picked)
+                wsChannelLine.text = getString(R.string.ws_ota_channel_line, picked)
+                lifecycleScope.launch {
+                    WorkSpaceOtaManager.check(applicationContext, manual = true)
+                }
+                dialog.dismiss()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun showBranchPicker() {
@@ -789,24 +846,27 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
                 if (state.installed.installed) {
                     WorkSpaceLauncher.openOrOfferInstall(this)
                 } else {
-                    lifecycleScope.launch { WorkSpaceOtaManager.check(app, includePrereleases = false) }
+                    lifecycleScope.launch { WorkSpaceOtaManager.check(app, manual = true) }
                 }
             }
             is WorkSpaceOtaState.NoReleasePublished -> {
                 if (state.installed.installed) {
                     WorkSpaceLauncher.openOrOfferInstall(this)
                 } else {
-                    lifecycleScope.launch { WorkSpaceOtaManager.check(app, includePrereleases = false) }
+                    lifecycleScope.launch { WorkSpaceOtaManager.check(app, manual = true) }
                 }
+            }
+            is WorkSpaceOtaState.InstalledReady -> {
+                WorkSpaceLauncher.openOrOfferInstall(this)
             }
             is WorkSpaceOtaState.Failed -> {
                 if (state.canRetry && state.release != null) {
                     WorkSpaceOtaManager.startDownload(app)
                 } else {
-                    lifecycleScope.launch { WorkSpaceOtaManager.check(app, includePrereleases = false) }
+                    lifecycleScope.launch { WorkSpaceOtaManager.check(app, manual = true) }
                 }
             }
-            else -> lifecycleScope.launch { WorkSpaceOtaManager.check(app, includePrereleases = false) }
+            else -> lifecycleScope.launch { WorkSpaceOtaManager.check(app, manual = true) }
         }
     }
 
@@ -815,13 +875,13 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
         val state = lastWorkSpaceState
         when {
             state is WorkSpaceOtaState.NeedsInstallPermission -> WorkSpaceOtaManager.cancelDownload(applicationContext)
-            state is WorkSpaceOtaState.NotInstalledAvailable -> lifecycleScope.launch { WorkSpaceOtaManager.check(applicationContext, includePrereleases = false) }
-            state is WorkSpaceOtaState.Failed && state.canRetry && state.release != null -> lifecycleScope.launch { WorkSpaceOtaManager.check(applicationContext, includePrereleases = false) }
-            state is WorkSpaceOtaState.UpToDate || state is WorkSpaceOtaState.NoReleasePublished || state is WorkSpaceOtaState.Failed -> {
-                lifecycleScope.launch { WorkSpaceOtaManager.check(applicationContext, includePrereleases = false) }
+            state is WorkSpaceOtaState.NotInstalledAvailable -> lifecycleScope.launch { WorkSpaceOtaManager.check(applicationContext, manual = true) }
+            state is WorkSpaceOtaState.Failed && state.canRetry && state.release != null -> lifecycleScope.launch { WorkSpaceOtaManager.check(applicationContext, manual = true) }
+            state is WorkSpaceOtaState.UpToDate || state is WorkSpaceOtaState.NoReleasePublished || state is WorkSpaceOtaState.InstalledReady || state is WorkSpaceOtaState.Failed -> {
+                lifecycleScope.launch { WorkSpaceOtaManager.check(applicationContext, manual = true) }
             }
             installed.installed -> WorkSpaceLauncher.openOrOfferInstall(this)
-            else -> lifecycleScope.launch { WorkSpaceOtaManager.check(applicationContext, includePrereleases = false) }
+            else -> lifecycleScope.launch { WorkSpaceOtaManager.check(applicationContext, manual = true) }
         }
     }
 
@@ -878,6 +938,89 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
         setPadding(0, 0, 0, dp(8))
     }
 
+    private fun actionsFlowRow(vararg buttons: View): ViewGroup {
+        val gap = dp(8)
+        return object : ViewGroup(this) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val avail = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) {
+                    Int.MAX_VALUE
+                } else {
+                    (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).coerceAtLeast(0)
+                }
+                var rowW = 0
+                var rowH = 0
+                var totalH = 0
+                var maxW = 0
+                for (i in 0 until childCount) {
+                    val c = getChildAt(i)
+                    if (c.visibility == View.GONE) continue
+                    measureChild(c, widthMeasureSpec, heightMeasureSpec)
+                    val cw = c.measuredWidth
+                    val ch = c.measuredHeight
+                    val nextW = if (rowW == 0) cw else rowW + gap + cw
+                    if (rowW > 0 && nextW > avail) {
+                        maxW = maxOf(maxW, rowW)
+                        totalH += rowH + gap
+                        rowW = cw
+                        rowH = ch
+                    } else {
+                        rowW = nextW
+                        rowH = maxOf(rowH, ch)
+                    }
+                }
+                if (rowW > 0) {
+                    maxW = maxOf(maxW, rowW)
+                    totalH += rowH
+                }
+                setMeasuredDimension(
+                    resolveSize(maxW + paddingLeft + paddingRight, widthMeasureSpec),
+                    resolveSize(totalH + paddingTop + paddingBottom, heightMeasureSpec)
+                )
+            }
+
+            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+                val contentW = (r - l - paddingLeft - paddingRight).coerceAtLeast(0)
+                val rows = ArrayList<MutableList<View>>()
+                var cur = mutableListOf<View>()
+                var rowW = 0
+                for (i in 0 until childCount) {
+                    val c = getChildAt(i)
+                    if (c.visibility == View.GONE) continue
+                    val cw = c.measuredWidth
+                    val nextW = if (rowW == 0) cw else rowW + gap + cw
+                    if (cur.isNotEmpty() && nextW > contentW) {
+                        rows += cur
+                        cur = mutableListOf(c)
+                        rowW = cw
+                    } else {
+                        cur += c
+                        rowW = nextW
+                    }
+                }
+                if (cur.isNotEmpty()) rows += cur
+                var y = paddingTop
+                for (row in rows) {
+                    val rw = row.sumOf { it.measuredWidth } + gap * (row.size - 1).coerceAtLeast(0)
+                    val rh = row.maxOf { it.measuredHeight }
+                    var x = paddingLeft + (contentW - rw).coerceAtLeast(0)
+                    for (c in row) {
+                        val cy = y + (rh - c.measuredHeight) / 2
+                        c.layout(x, cy, x + c.measuredWidth, cy + c.measuredHeight)
+                        x += c.measuredWidth + gap
+                    }
+                    y += rh + gap
+                }
+            }
+        }.apply {
+            setPadding(0, dp(14), 0, 0)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            buttons.forEach { btn ->
+                (btn.layoutParams as? ViewGroup.MarginLayoutParams)?.marginStart = 0
+                addView(btn)
+            }
+        }
+    }
+
     private fun button(emphasized: Boolean, onClick: () -> Unit) = TextView(this).apply {
         gravity = Gravity.CENTER
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
@@ -886,6 +1029,7 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
         setPadding(dp(18), dp(10), dp(18), dp(10))
         minimumHeight = dp(44)
         minimumWidth = dp(44)
+        maxLines = 2
         background = GradientDrawable().apply {
             cornerRadius = dp(22).toFloat()
             setColor(themeColor(R.attr.themeChipBg))

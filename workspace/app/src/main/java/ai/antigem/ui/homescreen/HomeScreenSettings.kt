@@ -81,6 +81,7 @@ import ai.antigem.data.homescreen.HomePrefs
 import ai.antigem.data.homescreen.HomeScripts
 import ai.antigem.data.homescreen.HomeShortcuts
 import ai.antigem.data.homescreen.HomeSnapshot
+import ai.antigem.data.homescreen.WorkSpaceLauncherShortcutManager
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.ui.chat.ChatViewModelHolder
 import ai.antigem.ui.components.AppToastHelper
@@ -124,11 +125,16 @@ fun HomeScreenSettingsCard(modifier: Modifier = Modifier) {
     var addingScript by remember { mutableStateOf(false) }
     // how many of each widget are placed: counted again whenever this page comes back
     var counts by remember { mutableStateOf(WidgetKind.entries.associateWith { HomeWidgets.count(context, it) }) }
+    val canPinShortcut = remember(context) { WorkSpaceLauncherShortcutManager.canPinShortcut(context) }
+    var appShortcutPinned by remember { mutableStateOf(WorkSpaceLauncherShortcutManager.refreshPinnedState(context)) }
+    val pinnedState by WorkSpaceLauncherShortcutManager.pinnedState.collectAsState()
+    LaunchedEffect(pinnedState) { appShortcutPinned = pinnedState }
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
         val obs = LifecycleEventObserver { _, e ->
             if (e == Lifecycle.Event.ON_RESUME) {
                 counts = WidgetKind.entries.associateWith { HomeWidgets.count(context, it) }
+                appShortcutPinned = WorkSpaceLauncherShortcutManager.refreshPinnedState(context)
                 HomeScripts.touch()
             }
         }
@@ -142,6 +148,56 @@ fun HomeScreenSettingsCard(modifier: Modifier = Modifier) {
     val canPinWidgets = HomeWidgets.canPin(context)
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SearchableSetting(
+            SettingsSection.HOME_SCREEN,
+            L.homescreen.settings.workspaceAppShortcut,
+            hint = L.homescreen.settings.addDirectWorkspaceShortcutDesc,
+            keywords = "jarvis workspace launcher home screen shortcut icon pin"
+        ) {
+            Section(Icons.Outlined.AppShortcut, L.homescreen.settings.workspaceAppShortcut) {
+                Hint(L.homescreen.settings.addDirectWorkspaceShortcutDesc)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = when {
+                        appShortcutPinned -> L.homescreen.settings.shortcutPinnedOnHomeScreen
+                        !canPinShortcut -> L.homescreen.settings.launcherDoesNotSupportPinning
+                        else -> L.homescreen.settings.shortcutNotPinnedYet
+                    },
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = if (appShortcutPinned) MaterialTheme.colorScheme.primary else subtle()
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    enabled = canPinShortcut || appShortcutPinned,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    onClick = {
+                        WorkSpaceLauncherShortcutManager.markPromptHandled(context, accepted = true)
+                        when (val res = WorkSpaceLauncherShortcutManager.requestPin(context)) {
+                            WorkSpaceLauncherShortcutManager.PinResult.Requested -> {
+                                AppToastHelper.showToast("Home Screen shortcut requested.", ChatToastType.INFO)
+                            }
+                            WorkSpaceLauncherShortcutManager.PinResult.AlreadyPinnedUpdated -> {
+                                appShortcutPinned = true
+                                AppToastHelper.showToast("JARVIS WorkSpace shortcut is already on your Home Screen (updated).", ChatToastType.SUCCESS)
+                            }
+                            WorkSpaceLauncherShortcutManager.PinResult.UnsupportedLauncher -> {
+                                AppToastHelper.showToast(L.homescreen.settings.launcherDoesNotSupportPinning, ChatToastType.INFO)
+                            }
+                            is WorkSpaceLauncherShortcutManager.PinResult.Failed -> {
+                                AppToastHelper.showToast(res.message, ChatToastType.ERROR)
+                            }
+                        }
+                    }
+                ) {
+                    Text(
+                        if (appShortcutPinned) L.homescreen.settings.updateHomeScreenShortcut
+                        else L.homescreen.settings.addToHomeScreen
+                    )
+                }
+            }
+        }
+
         SearchableSetting(SettingsSection.HOME_SCREEN, L.homescreen.settings.widgets, hint = L.homescreen.settings.liveAntigemOnYourHomeScreen, keywords = "launcher add pin live") {
             Section(Icons.Outlined.Widgets, L.homescreen.settings.widgets) {
                 Hint(L.homescreen.settings.liveAntigemOnYourHomeScreen)

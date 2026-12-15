@@ -11719,7 +11719,17 @@
     "settings.dialog.workspaceBundleTitle": "WorkSpace Settings & Bundle",
     "settings.dialog.workspaceBundleSubtitle": "App preferences, AI configurations, themes and safe export",
     "settings.dialog.maintainerLabel": "Maintainer",
-    "settings.dialog.upstreamAttributionLabel": "Upstream Base"
+    "settings.dialog.upstreamAttributionLabel": "Upstream Base",
+    "homescreen.settings.workspaceAppShortcut": "JARVIS WorkSpace shortcut",
+    "homescreen.settings.addJarvisWorkspaceToYourHome": "Add JARVIS WorkSpace to your Home Screen?",
+    "homescreen.settings.addDirectWorkspaceShortcutDesc": "Pin a direct launcher shortcut with the JARVIS WorkSpace icon that opens independently on your device.",
+    "homescreen.settings.addToHomeScreen": "Add to Home Screen",
+    "homescreen.settings.updateHomeScreenShortcut": "Update Home Screen Shortcut",
+    "homescreen.settings.shortcutPinnedOnHomeScreen": "Pinned on Home Screen",
+    "homescreen.settings.shortcutNotPinnedYet": "Not pinned yet",
+    "homescreen.settings.launcherDoesNotSupportPinning": "Your current launcher does not support in-app shortcut pinning. You can add JARVIS WorkSpace from your app drawer.",
+    "settings.updateSettings.softwareUpdatesTitle": "JARVIS WorkSpace Software Updates",
+    "settings.updateSettings.releaseHistoryTitle": "Release History"
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

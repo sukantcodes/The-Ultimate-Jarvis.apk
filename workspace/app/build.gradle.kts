@@ -1,3 +1,5 @@
+import java.util.Properties
+
 // ---------------------------------------------------------------------------------------------------- version.json
 // version.json has the stable release at the top level and, for testers, a beta in "beta" (version_code, version_name
 // like 2.0.4-beta.1, changelog). Every release, beta or stable, takes the next version_code: the biggest one in the
@@ -155,8 +157,28 @@ val apkSuffix = when {
     else -> ""
 }
 
+val workspaceLocalProps: Properties = Properties().apply {
+    listOf(rootProject.file("../local.properties"), rootProject.file("local.properties")).forEach { f ->
+        if (f.isFile) f.inputStream().use { load(it) }
+    }
+}
+
 fun configuredWorkspaceValue(name: String): String? =
-    providers.gradleProperty(name).orNull ?: providers.environmentVariable(name).orNull
+    providers.gradleProperty(name).orNull
+        ?: providers.environmentVariable(name).orNull
+        ?: workspaceLocalProps.getProperty(name)
+
+fun normalizeSupabaseBaseUrl(raw: String?): String {
+    val trimmed = raw?.trim()?.trimEnd('/').orEmpty()
+    if (trimmed.isEmpty()) return "https://iytmispszoiueaxqbtrg.supabase.co"
+    return trimmed.removeSuffix("/rest/v1").trimEnd('/')
+}
+
+fun buildConfigString(value: String): String =
+    "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+
+val workspaceSupabaseUrl = normalizeSupabaseBaseUrl(configuredWorkspaceValue("WORKSPACE_SUPABASE_URL"))
+val workspaceSupabasePublishableKey = configuredWorkspaceValue("WORKSPACE_SUPABASE_PUBLISHABLE_KEY")?.trim().orEmpty()
 
 val workspaceStorePath = configuredWorkspaceValue("WORKSPACE_RELEASE_STORE_FILE")?.trim().orEmpty()
 val workspaceStorePassword = configuredWorkspaceValue("WORKSPACE_RELEASE_STORE_PASSWORD").orEmpty()
@@ -195,6 +217,9 @@ android {
         buildConfigField("long", "NETCAP_SIZE", "${netcapSize}L")
         // a beta build (version.json's beta is newer than its stable release): its updater follows the betas too
         buildConfigField("boolean", "IS_BETA", "$isBetaBuild")
+        // Dedicated "Jarvis WorkSpace OTA" Supabase backend (public URL & client publishable key only; never PAT/service_role)
+        buildConfigField("String", "WORKSPACE_SUPABASE_URL", buildConfigString(workspaceSupabaseUrl))
+        buildConfigField("String", "WORKSPACE_SUPABASE_PUBLISHABLE_KEY", buildConfigString(workspaceSupabasePublishableKey))
     }
 
     // the glibc runtime of this build's CPU (assets/glibc-min-<abi>.tar.xz)

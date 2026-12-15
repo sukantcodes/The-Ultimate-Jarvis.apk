@@ -1,0 +1,19 @@
+# Isolated Supabase configuration for JARVIS WorkSpace OTA ("Jarvis Workspace OTA").
+# Never link this directory to the root production JARVIS Supabase project (supabase/).
+
+project_id = "iytmispszoiueaxqbtrg"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+extra_search_path = ["public"]
+max_rows = 100
+
+[functions.workspace-ota-updates]
+# Public read-only OTA feed queried by Android clients using the publishable key (not a user JWT).
+verify_jwt = false
+
+[functions.workspace-ota-publish]
+# Authenticated via GitHub Actions OIDC RS256 token verification inside the function itself.
+verify_jwt = false

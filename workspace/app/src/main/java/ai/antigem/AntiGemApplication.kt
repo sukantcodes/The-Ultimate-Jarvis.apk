@@ -121,6 +121,7 @@ class AntiGemApplication : Application(), coil.ImageLoaderFactory, androidx.work
         ai.antigem.i18n.LanguageManager.init(this)
         UpdateCheckWorker.schedule(this)
         PluginUpdateCheckWorker.schedule(this)
+        Thread { ai.antigem.data.updater.AppUpdateManager.cleanupCacheDir(this) }.start()
         // mini app reminders and exact-time tasks: alarms again (Android may have dropped them), off the main thread
         ai.antigem.data.miniapps.MiniAppScheduler.rearmAsync(this)
         Thread { ai.antigem.ui.miniapps.MiniAppShortcuts.migrate(this) }.start()

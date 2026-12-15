@@ -74,8 +74,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ai.antigem.BuildConfig
-import ai.antigem.data.updater.AppUpdateManager
 import ai.antigem.data.updater.AppUpdateInfo
+import ai.antigem.data.updater.WorkSpaceUpdaterCoordinator
 import ai.antigem.ui.updater.AppUpdateDialog
 import ai.antigem.data.local.LocalServerManager
 import ai.antigem.data.local.StoragePaths
@@ -10779,8 +10779,7 @@ private fun AboutSubScreen(
                             updateCheckResultText = null
                             isUpdateCheckError = false
                             coroutineScope.launch {
-                                val updateManager = AppUpdateManager(context)
-                                val checkResult = updateManager.checkForUpdates(forceCheck = true)
+                                val checkResult = WorkSpaceUpdaterCoordinator.checkNow(context, forceCheck = true)
                                 isCheckingUpdate = false
                                 checkResult.onSuccess { info ->
                                     if (info != null) {

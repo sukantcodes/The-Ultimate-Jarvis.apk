@@ -4,13 +4,15 @@
 Determines whether changed paths affect:
 - `jarvis`: main assistant app (`com.jarvis.assistant`) in root `app/`
 - `workspace`: independent JARVIS WorkSpace app (`ai.jarrvis`) in `workspace/`
+- `workspace_supabase`: isolated WorkSpace OTA Supabase backend in `workspace-supabase/`
 
 Scenarios enforced:
 - A: Only WorkSpace files change -> workspace=true, jarvis=false
 - B: Only JARVIS files change -> jarvis=true, workspace=false
 - C: Both JARVIS & WorkSpace files change -> jarvis=true, workspace=true
 - D: Shared CI/build infrastructure changes (`scripts/ci/**`, `.github/actions/**`) -> jarvis=true, workspace=true
-- Docs-only at repo root (`*.md`, `docs/**`) -> jarvis=false, workspace=false
+- WorkSpace Supabase backend (`workspace-supabase/**`) -> workspace_supabase=true, jarvis=false
+- Docs-only at repo root (`*.md`, `docs/**`) -> jarvis=false, workspace=false, workspace_supabase=false
   (Note: Markdown/docs inside `workspace/extension_docs/`, `workspace/mini_app_docs/`, or `workspace/CHANGELOG.md`
    are packaged into the WorkSpace APK and DO trigger WorkSpace builds.)
 """
@@ -18,7 +20,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from dataclasses import dataclass
 from typing import Iterable, List
@@ -61,12 +62,18 @@ def _is_workspace(path: str) -> bool:
     return path.startswith("workspace/") or path == ".github/workflows/workspace-ci.yml"
 
 
+def _is_workspace_supabase(path: str) -> bool:
+    return path.startswith("workspace-supabase/")
+
+
 @dataclass(frozen=True)
 class ClassificationResult:
     jarvis: bool
     workspace: bool
+    workspace_supabase: bool
     jarvis_paths: List[str]
     workspace_paths: List[str]
+    workspace_supabase_paths: List[str]
     shared_paths: List[str]
     ignored_paths: List[str]
 
@@ -74,8 +81,10 @@ class ClassificationResult:
         return {
             "jarvis": self.jarvis,
             "workspace": self.workspace,
+            "workspace_supabase": self.workspace_supabase,
             "jarvis_paths": self.jarvis_paths,
             "workspace_paths": self.workspace_paths,
+            "workspace_supabase_paths": self.workspace_supabase_paths,
             "shared_paths": self.shared_paths,
             "ignored_paths": self.ignored_paths,
         }
@@ -84,6 +93,7 @@ class ClassificationResult:
 def classify_paths(paths: Iterable[str]) -> ClassificationResult:
     jarvis_paths: List[str] = []
     workspace_paths: List[str] = []
+    workspace_supabase_paths: List[str] = []
     shared_paths: List[str] = []
     ignored_paths: List[str] = []
 
@@ -97,6 +107,8 @@ def classify_paths(paths: Iterable[str]) -> ClassificationResult:
             workspace_paths.append(path)
         elif _is_root_ignored_doc(path):
             ignored_paths.append(path)
+        elif _is_workspace_supabase(path):
+            workspace_supabase_paths.append(path)
         elif _is_workspace(path):
             workspace_paths.append(path)
         else:
@@ -105,8 +117,10 @@ def classify_paths(paths: Iterable[str]) -> ClassificationResult:
     return ClassificationResult(
         jarvis=bool(jarvis_paths),
         workspace=bool(workspace_paths),
+        workspace_supabase=bool(workspace_supabase_paths),
         jarvis_paths=jarvis_paths,
         workspace_paths=workspace_paths,
+        workspace_supabase_paths=workspace_supabase_paths,
         shared_paths=shared_paths,
         ignored_paths=ignored_paths,
     )
@@ -131,6 +145,7 @@ def main(argv: List[str] | None = None) -> int:
         with open(args.github_output, "a", encoding="utf-8") as out:
             out.write(f"jarvis={'true' if result.jarvis else 'false'}\n")
             out.write(f"workspace={'true' if result.workspace else 'false'}\n")
+            out.write(f"workspace_supabase={'true' if result.workspace_supabase else 'false'}\n")
 
     print(json.dumps(result.to_dict(), indent=2))
     return 0

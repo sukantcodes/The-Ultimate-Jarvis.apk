@@ -54,3 +54,6 @@ workspace-source/
 # Python caches
 __pycache__/
 *.pyc
+
+# Local Supabase CLI cache
+supabase/.temp/
