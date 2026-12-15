@@ -3,9 +3,12 @@ package ai.antigem.data.homescreen
 import android.content.SharedPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.w3c.dom.Element
 import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 
 class WorkSpaceShortcutPolicyTest {
 
@@ -106,19 +109,70 @@ class WorkSpaceShortcutPolicyTest {
         ).firstOrNull { it.isFile }
             ?: error("Could not locate workspace AndroidManifest.xml from ${System.getProperty("user.dir")}")
 
-        val xml = manifest.readText()
+        val androidNs = "http://schemas.android.com/apk/res/android"
+        val doc = DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = true
+        }.newDocumentBuilder().parse(manifest)
+
+        fun hasAction(component: Element, actionName: String): Boolean {
+            val actions = component.getElementsByTagName("action")
+            for (i in 0 until actions.length) {
+                val el = actions.item(i) as? Element ?: continue
+                if (el.getAttributeNS(androidNs, "name") == actionName) return true
+            }
+            return false
+        }
+
+        fun hasCategory(component: Element, categoryName: String): Boolean {
+            val cats = component.getElementsByTagName("category")
+            for (i in 0 until cats.length) {
+                val el = cats.item(i) as? Element ?: continue
+                if (el.getAttributeNS(androidNs, "name") == categoryName) return true
+            }
+            return false
+        }
+
+        val activities = doc.getElementsByTagName("activity")
+        var mainActivity: Element? = null
+        for (i in 0 until activities.length) {
+            val act = activities.item(i) as? Element ?: continue
+            val name = act.getAttributeNS(androidNs, "name")
+            if (name == ".MainActivity" || name == "ai.antigem.MainActivity") {
+                mainActivity = act
+            }
+            assertFalse(
+                "No enabled activity may declare android.intent.category.LAUNCHER ($name)",
+                hasCategory(act, "android.intent.category.LAUNCHER") &&
+                    act.getAttributeNS(androidNs, "enabled") != "false"
+            )
+        }
+        assertNotNull("Expected .MainActivity in WorkSpace AndroidManifest.xml", mainActivity)
+        assertEquals("true", mainActivity!!.getAttributeNS(androidNs, "exported"))
+        assertTrue(
+            "WorkSpace MainActivity must declare ACTION_MAIN",
+            hasAction(mainActivity, "android.intent.action.MAIN")
+        )
+        assertTrue(
+            "WorkSpace MainActivity must declare CATEGORY_DEFAULT",
+            hasCategory(mainActivity, "android.intent.category.DEFAULT")
+        )
         assertFalse(
-            "WorkSpace MainActivity must not register android.intent.category.LAUNCHER",
-            xml.contains("android.intent.category.LAUNCHER")
+            "WorkSpace MainActivity must NOT declare CATEGORY_LAUNCHER",
+            hasCategory(mainActivity, "android.intent.category.LAUNCHER")
         )
-        assertTrue(
-            "WorkSpace MainActivity must remain reachable via ACTION_MAIN",
-            xml.contains("android.intent.action.MAIN")
-        )
-        assertTrue(
-            "WorkSpace MainActivity must declare CATEGORY_DEFAULT for explicit launch compatibility",
-            xml.contains("android.intent.category.DEFAULT")
-        )
+
+        val aliases = doc.getElementsByTagName("activity-alias")
+        for (i in 0 until aliases.length) {
+            val alias = aliases.item(i) as? Element ?: continue
+            if (hasCategory(alias, "android.intent.category.LAUNCHER")) {
+                assertEquals(
+                    "Optional launcher alias must default to enabled=false (${alias.getAttributeNS(androidNs, "name")})",
+                    "false",
+                    alias.getAttributeNS(androidNs, "enabled")
+                )
+            }
+        }
+
         assertEquals("JARVIS WorkSpace", WorkSpaceLauncherShortcutManager.SHORTCUT_LABEL)
         assertEquals("ai.antigem.MainActivity", WorkSpaceShortcutPromptPolicy.WORKSPACE_ENTRY_CLASS)
     }

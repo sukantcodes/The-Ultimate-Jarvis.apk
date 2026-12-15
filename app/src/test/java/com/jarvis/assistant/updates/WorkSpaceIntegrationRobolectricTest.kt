@@ -1,9 +1,7 @@
 package com.jarvis.assistant.updates
 
 import android.app.Application
-import android.content.ComponentName
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
@@ -41,6 +39,7 @@ class WorkSpaceIntegrationRobolectricTest {
         val shadowPm = Shadows.shadowOf(app.packageManager)
         val appInfo = ApplicationInfo().apply {
             packageName = WorkSpaceOtaConfig.WORKSPACE_PACKAGE_ID
+            flags = ApplicationInfo.FLAG_INSTALLED
             this.enabled = enabled
         }
         val entryActivity = ActivityInfo().apply {
@@ -62,10 +61,6 @@ class WorkSpaceIntegrationRobolectricTest {
         shadowPm.installPackage(pkgInfo)
         if (exposeDefaultMain) {
             shadowPm.addOrUpdateActivity(entryActivity)
-            shadowPm.addIntentFilterForActivity(
-                ComponentName(WorkSpaceOtaConfig.WORKSPACE_PACKAGE_ID, WorkSpaceLauncher.WORKSPACE_ENTRY_ACTIVITY),
-                IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_DEFAULT) }
-            )
         }
     }
 

@@ -1182,25 +1182,32 @@ val checkVersionJson = tasks.register<CheckVersionJsonTask>("checkVersionJson") 
 }
 tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(checkVersionJson) }
 
+class VerifyReleaseSigningAction(
+    private val releaseSigningConfigured: Boolean
+) : org.gradle.api.Action<org.gradle.api.Task> {
+    override fun execute(task: org.gradle.api.Task) {
+        if (!releaseSigningConfigured) {
+            throw GradleException(
+                "WorkSpace release signing is not configured. Provide WORKSPACE_RELEASE_STORE_FILE, " +
+                    "WORKSPACE_RELEASE_STORE_PASSWORD, WORKSPACE_RELEASE_KEY_ALIAS, and " +
+                    "WORKSPACE_RELEASE_KEY_PASSWORD (or build assembleDebug for testing)."
+            )
+        }
+    }
+}
+
+val releaseSigningConfigured: Boolean = workspaceReleaseSigningReady ||
+    ((findProperty("allowUnsignedRelease") as String?)?.equals("true", ignoreCase = true) == true)
+
+tasks.matching { it.name in setOf("assembleRelease", "bundleRelease", "packageRelease") }.configureEach {
+    doFirst(VerifyReleaseSigningAction(releaseSigningConfigured))
+}
+
 androidComponents {
     onVariants { variant ->
         variant.sources.kotlin?.addGeneratedSourceDirectory(generateChangelog, GenerateChangelogTask::outputDir)
         variant.sources.kotlin?.addGeneratedSourceDirectory(generateStrings, GenerateStringsTask::outputDir)
         variant.sources.kotlin?.addGeneratedSourceDirectory(generateSettingsIndex, GenerateSettingsIndexTask::outputDir)
-
-        val allowUnsignedWorkspaceRelease =
-            (findProperty("allowUnsignedRelease") as String?)?.equals("true", ignoreCase = true) == true
-        tasks.matching { it.name in setOf("assembleRelease", "bundleRelease", "packageRelease") }.configureEach {
-            doFirst {
-                if (!workspaceReleaseSigningReady && !allowUnsignedWorkspaceRelease) {
-                    throw GradleException(
-                        "WorkSpace release signing is not configured. Provide WORKSPACE_RELEASE_STORE_FILE, " +
-                            "WORKSPACE_RELEASE_STORE_PASSWORD, WORKSPACE_RELEASE_KEY_ALIAS, and " +
-                            "WORKSPACE_RELEASE_KEY_PASSWORD (or build assembleDebug for testing)."
-                    )
-                }
-            }
-        }
         val amBuildType = if (variant.buildType == "release") "release" else "debug"
         val termuxAm = tasks.register<TermuxAmAssetTask>("termuxAm${variant.name.replaceFirstChar { it.uppercase() }}") {
             dependsOn(":termux-am:assemble${amBuildType.replaceFirstChar { it.uppercase() }}")
