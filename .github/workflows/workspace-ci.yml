@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - Jarvis-WorkSpace
+      - Antigravity
     paths:
       - "workspace/**"
       - "workspace-supabase/**"
@@ -341,7 +342,10 @@ jobs:
 
   publish-workspace-release:
     needs: [changes, verify-go-and-metadata, build-and-test-android]
-    if: github.event_name == 'workflow_dispatch' && (inputs.publish_release == true || github.event.inputs.publish_release == 'true')
+    # Automatic publication on pushes to shared branches once all tests pass; manual dispatch still available.
+    if: |
+      (github.event_name == 'workflow_dispatch' && (inputs.publish_release == true || github.event.inputs.publish_release == 'true')) ||
+      (github.event_name == 'push' && needs.changes.outputs.workspace == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -488,6 +492,12 @@ jobs:
           set -euo pipefail
           TAG="${{ steps.build.outputs.tag }}"
           if gh release view "$TAG" >/dev/null 2>&1; then
+            if [[ "${{ github.event_name }}" == "push" ]]; then
+              echo "::notice::WorkSpace release $TAG already published; nothing to do for this push."
+              echo "created=skipped" >> "$GITHUB_OUTPUT"
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             echo "::error::WorkSpace release $TAG already exists; refusing to overwrite."
             exit 1
           fi
@@ -502,7 +512,7 @@ jobs:
             --notes-file ws-out/notes.md \
             "${EXTRA_FLAGS[@]}"
       - name: Re-download from GitHub Release URL and verify SHA-256
-        if: steps.gate.outputs.ready == 'true'
+        if: steps.gate.outputs.ready == 'true' && steps.upload.outputs.skip != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -511,7 +521,7 @@ jobs:
           GOT="$(sha256sum ws-out/redownload.apk | awk '{print toupper($1)}')"
           test "$GOT" = "${{ steps.build.outputs.sha }}" || { echo "::error::Redownloaded SHA-256 mismatch"; exit 1; }
       - name: Register verified WorkSpace release metadata in Supabase
-        if: steps.gate.outputs.ready == 'true'
+        if: steps.gate.outputs.ready == 'true' && steps.upload.outputs.skip != 'true'
         id: register
         shell: bash
         run: |

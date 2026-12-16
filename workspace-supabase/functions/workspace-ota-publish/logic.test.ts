@@ -98,8 +98,11 @@ test("accepts valid WorkSpace GitHub OIDC token and gates branch/workflow/actor"
   })) as unknown as OidcClaims;
   assert.equal(branchFromRef(c.ref), "Jarvis-WorkSpace");
   assert.ok(isAllowedBranch("Jarvis-WorkSpace"));
-  assert.ok(!isAllowedBranch("Antigravity"));
+  assert.ok(isAllowedBranch("Antigravity"));
   assert.ok(!isAllowedBranch("main"));
+  assert.ok(!isAllowedBranch("some-unrelated-branch"));
+  assert.ok(isAllowedBranch("Antigravity", "Jarvis-WorkSpace,Antigravity"));
+  assert.ok(!isAllowedBranch("main", "Jarvis-WorkSpace,Antigravity"));
   assert.ok(isWorkflowFile(c, REPO, WORKSPACE_WORKFLOW_FILE));
   assert.ok(!isWorkflowFile(c, REPO, "build.yml"));
   assert.ok(isAdminActor(c));

@@ -6,7 +6,7 @@ export const DEFAULT_REPOSITORY = "sukantcodes/The-Ultimate-Jarvis.apk";
 export const WORKSPACE_WORKFLOW_FILE = "workspace-ci.yml";
 export const WORKSPACE_PACKAGE_NAME = "ai.jarrvis";
 export const MAX_APK_BYTES = 400_000_000;
-export const ALLOWED_BRANCHES = new Set(["Jarvis-WorkSpace"]);
+export const ALLOWED_BRANCHES = new Set(["Jarvis-WorkSpace", "Antigravity"]);
 export const ALLOWED_CHANNELS = new Set(["stable", "beta"]);
 export const ALLOWED_SUFFIXES = new Set(["", "-chroot", "-x86_64"]);
 

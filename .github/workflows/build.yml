@@ -23,8 +23,9 @@ permissions:
 
 jobs:
   changes:
-    # Preserves 100% existing push behavior on Antigravity/Google/Chatbox/Termux and manual dispatch.
-    # On Jarvis-WorkSpace (shared by JARVIS & WorkSpace), skips JARVIS builds when only WorkSpace files changed.
+    # Preserves 100% existing push behavior on Google/Chatbox/Termux and manual dispatch.
+    # On shared branches (Jarvis-WorkSpace, Antigravity) path detection skips JARVIS builds
+    # when only WorkSpace or docs files changed.
     runs-on: ubuntu-latest
     outputs:
       jarvis: ${{ steps.classify.outputs.jarvis }}
@@ -34,7 +35,7 @@ jobs:
         id: bypass
         shell: bash
         run: |
-          if [[ "${{ github.event_name }}" != "push" || "${{ github.ref_name }}" != "Jarvis-WorkSpace" ]]; then
+          if [[ "${{ github.event_name }}" != "push" || ( "${{ github.ref_name }}" != "Jarvis-WorkSpace" && "${{ github.ref_name }}" != "Antigravity" ) ]]; then
             echo "skip_filter=true" >> "$GITHUB_OUTPUT"
           else
             echo "skip_filter=false" >> "$GITHUB_OUTPUT"
