@@ -21,7 +21,6 @@ import com.jarvis.assistant.data.model.ChatTurn
 import com.jarvis.assistant.databinding.ItemNairaChatMessageBinding
 import com.jarvis.assistant.databinding.LayoutCodeArtifactCardBinding
 import com.jarvis.assistant.ui.chat.liquid.LiquidMotion
-import com.jarvis.assistant.ui.chat.liquid.LiquidPane
 import com.jarvis.assistant.ui.chat.dynamic.spokenText
 
 class JarvisChatAdapter(
@@ -297,8 +296,6 @@ class JarvisChatAdapter(
             MarkdownRenderer.attachLinkTouch(binding.tvAssistantMessage)
             binding.tvAssistantMessage.setTextIsSelectable(true)
             binding.tvUserMessage.setTextIsSelectable(true)
-            LiquidPane.ensure(binding.tvUserMessage, LiquidPane.Kind.USER, 24f)
-            LiquidPane.ensure(binding.tvUserAttachment, LiquidPane.Kind.INSET, 16f)
             LiquidMotion.pressFeel(binding.tvUserAttachment)
             applyResponsiveWindowSizing()
             val pods = com.jarvis.assistant.ui.glass.DockPods
@@ -352,8 +349,6 @@ class JarvisChatAdapter(
             binding.root.removeCallbacks(onQuiet)
             cancelPendingActionReveals()
             stopWritingGlint()
-            LiquidPane.stopGlint(binding.layoutAssistantGlass)
-            LiquidPane.stopGlint(binding.tvUserMessage)
             StreamFade.finish(binding.tvAssistantMessage)
             binding.layoutAssistantContainer.animate().cancel()
             streamingNow = false
@@ -373,7 +368,6 @@ class JarvisChatAdapter(
             } else {
                 streamingNow = false
                 stopWritingGlint()
-                binding.orbAssistant.busy = binding.layoutThinking.visibility == View.VISIBLE
             }
         }
 
@@ -382,7 +376,6 @@ class JarvisChatAdapter(
             val thinking = binding.layoutThinking.visibility == View.VISIBLE
             val text = binding.layoutAssistantContainer.visibility == View.VISIBLE
             binding.layoutAssistantGlass.visibility = if (activityShown || thinking || text) View.VISIBLE else View.GONE
-            binding.orbAssistant.busy = thinking || streamingNow
             val anyActive = thinking || streamingNow || currentList.any { isTurnStreaming?.invoke(it.id) == true }
             onAnsweringStateChanged?.invoke(anyActive)
             val lp = binding.layoutAssistantContainer.layoutParams as? ViewGroup.MarginLayoutParams ?: return
@@ -444,15 +437,23 @@ class JarvisChatAdapter(
             val ctx = binding.root.context
             binding.layoutAssistantGlass.background = null
             binding.layoutAssistantGlass.setPadding(0, 0, 0, 0)
-            binding.orbAssistant.refreshTheme()
             binding.thinkingIndicator.refreshColors()
-            LiquidPane.ensure(binding.tvUserMessage, LiquidPane.Kind.USER, 24f)
-            LiquidPane.ensure(binding.tvUserAttachment, LiquidPane.Kind.INSET, 16f)
+            // Flat deck surfaces: the user slab and JARVIS spine are drawn in the layout, not the glass engine.
+            binding.tvUserMessage.background =
+                com.jarvis.assistant.ui.chat.ChatThemeColors.cardDrawable(
+                    ctx,
+                    com.jarvis.assistant.ui.chat.ChatThemeColors.attr(ctx, R.attr.themeCardBg),
+                    com.jarvis.assistant.ui.chat.ChatThemeColors.cardBorder(ctx),
+                    18f,
+                    1f
+                )
+            binding.tvUserAttachment.background = binding.tvUserMessage.background
 
-            val userInk = LiquidPane.userTextColor(ctx)
-            binding.tvUserMessage.setTextColor(userInk)
-            binding.tvUserMessage.setLinkTextColor(userInk)
-            binding.tvUserAttachment.setTextColor(ChatThemeColors.textPrimary(ctx))
+            binding.tvUserMessage.setTextColor(com.jarvis.assistant.ui.chat.ChatThemeColors.textPrimary(ctx))
+            binding.tvUserMessage.setLinkTextColor(com.jarvis.assistant.ui.chat.ChatThemeColors.accent(ctx))
+            binding.tvUserAttachment.setTextColor(com.jarvis.assistant.ui.chat.ChatThemeColors.textPrimary(ctx))
+
+            binding.orbAssistant.setTextColor(com.jarvis.assistant.ui.chat.ChatThemeColors.accent(ctx))
 
             binding.tvAssistantName.setTextColor(ChatThemeColors.textSecondary(ctx))
             binding.tvAssistantTime.setTextColor(ChatThemeColors.textMuted(ctx))
