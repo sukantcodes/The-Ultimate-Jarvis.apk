@@ -1,6 +1,7 @@
 package com.jarvis.assistant.ui.chat
 
 import android.content.Intent
+import android.content.Context
 import android.net.Uri
 import android.view.LayoutInflater
 import android.view.View
@@ -13,7 +14,6 @@ import com.jarvis.assistant.artifacts.EmailActionStatus
 import com.jarvis.assistant.artifacts.EmailReplyAction
 import com.jarvis.assistant.gmail.EmailActionCoordinator
 import com.jarvis.assistant.ui.chat.liquid.LiquidMotion
-import com.jarvis.assistant.ui.chat.liquid.LiquidPane
 import com.jarvis.assistant.util.ActivityLauncherHelper
 import com.jarvis.assistant.util.ThemeManager
 import kotlinx.coroutines.CoroutineScope
@@ -26,6 +26,16 @@ import kotlinx.coroutines.launch
  * All surfaces, borders, badges, and buttons synchronize dynamically with [ThemeManager] & [ChatThemeColors].
  */
 object EmailReplyPreviewCardBinder {
+    /** A flat card surface: theme card fill, hairline rim. No glass, no gradient. */
+    private fun flatSurface(context: Context, radiusDp: Float): android.graphics.drawable.Drawable =
+        ChatThemeColors.cardDrawable(
+            context,
+            ChatThemeColors.attr(context, com.jarvis.assistant.R.attr.themeCardBg),
+            androidx.core.graphics.ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 170),
+            radiusDp,
+            1f
+        )
+
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -67,12 +77,13 @@ object EmailReplyPreviewCardBinder {
             EmailActionStatus.CANCELLED -> textSecondary
             else -> accent
         }
-        cardView.background = ThemeManager.createDynamicCardDrawable(
-            strokeColor = ColorUtils.setAlphaComponent(cardTone, 110),
-            fillColor = ColorUtils.setAlphaComponent(cardTone, 18),
-            cornerRadiusDp = 16f,
-            strokeWidthDp = 1.2f,
-            context = ctx
+        cardView.setTag(com.jarvis.assistant.ui.glass.LiquidTouch.SKIP_TAG_KEY, true)
+        cardView.background = ChatThemeColors.cardDrawable(
+            ctx,
+            ChatThemeColors.attr(ctx, com.jarvis.assistant.R.attr.themeCardBg),
+            ColorUtils.setAlphaComponent(cardTone, 120),
+            14f,
+            1f
         )
 
         val statusBadge = cardView.findViewById<TextView>(R.id.tvEmailStatusBadge)
@@ -118,7 +129,7 @@ object EmailReplyPreviewCardBinder {
 
         bodyTv.text = action.body
         bodyTv.setTextColor(textPrimary)
-        bodyTv.background = LiquidPane.make(ctx, LiquidPane.Kind.INSET, 12f)
+        bodyTv.background = flatSurface(ctx, 12f)
 
         statusDetailTv.text = action.statusMessage.ifBlank {
             when (action.status) {
@@ -199,10 +210,10 @@ object EmailReplyPreviewCardBinder {
     }
 
     private fun badgeBg(ctx: android.content.Context, color: Int, alpha: Int) =
-        ThemeManager.createDynamicBadgeDrawable(
-            startColor = ColorUtils.setAlphaComponent(color, alpha),
-            endColor = ColorUtils.setAlphaComponent(color, (alpha * 0.7f).toInt().coerceIn(8, 255)),
-            cornerRadiusDp = 12f,
-            context = ctx
+        ChatThemeColors.pillDrawable(
+            ctx,
+            ColorUtils.setAlphaComponent(color, alpha),
+            strokeColor = ColorUtils.setAlphaComponent(color, (alpha + 40).coerceAtMost(255)),
+            cornerRadiusDp = 12f
         )
 }

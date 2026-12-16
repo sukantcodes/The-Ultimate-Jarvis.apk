@@ -3,32 +3,27 @@ package com.jarvis.assistant.ui.chat
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.LinearGradient
-import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RadialGradient
-import android.graphics.RectF
 import android.graphics.Shader
-import android.graphics.SweepGradient
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.View
 import androidx.core.graphics.ColorUtils
 import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Ethereal Gemini-Style Thinking Indicator (Zero-Allocation, 0.6x Buttery Cadence):
- * - Left Luminous Star: concave 4-point Gemini star with smooth waist breathing, shifting dual-tone
- *   theme gradient, and a single silky rotating SweepGradient comet halo.
- * - Center Status Phase: serene cross-fading verbs with a subtle diagonal prismatic light sweep.
- * - Right Telemetry Chip: minimal tabular monospace elapsed counter (`4s`) with a breathing live node.
+ * The "working" indicator: a flowing scan-line glyph, a serene status verb and a tabular elapsed counter.
  *
- * Allocates zero objects during `onDraw`, honors system animation preferences, and derives every color
- * dynamically from the active JARVIS theme (all 9 main themes + all custom blends + Venom) via [ChatThemeColors].
+ * - Left glyph: a stack of short horizontal scan bars whose lengths ripple outward from the centre like a
+ *   sonar ping, tinted with a theme gradient that slides left to right.
+ * - Centre: cross-fading verbs with a soft light sweep across the text.
+ * - Right: a breathing live node inside a quiet capsule with the elapsed seconds.
+ *
+ * Zero allocations in `onDraw`, honours the system animation preference via [GlassMotion], and reads every
+ * colour from the active theme through [ChatThemeColors].
  */
 class ThinkingIndicatorView @JvmOverloads constructor(
     context: Context,
@@ -57,13 +52,9 @@ class ThinkingIndicatorView @JvmOverloads constructor(
         "Drafting reply"
     )
 
-    private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val outerArcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        strokeWidth = 1.5f * density
-    }
-    private val starFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val barCount = 5
+
+    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14f, resources.displayMetrics)
         typeface = com.jarvis.assistant.util.JarvisFonts.medium
@@ -79,17 +70,9 @@ class ThinkingIndicatorView @JvmOverloads constructor(
         strokeWidth = 0.85f * density
     }
 
-    private val outerRect = RectF()
-    private val starPath = Path()
-    private val shimmerMatrix = Matrix()
-    private val arcMatrix = Matrix()
-    private val starMatrix = Matrix()
-
-    private var haloShader: RadialGradient? = null
-    private var haloKey = 0f
-    private var arcShader: SweepGradient? = null
-    private var starShader: LinearGradient? = null
+    private var barShader: LinearGradient? = null
     private var shimmerShader: LinearGradient? = null
+    private val shimmerMatrix = android.graphics.Matrix()
 
     private var running = false
     private var reduced = false
@@ -111,9 +94,7 @@ class ThinkingIndicatorView @JvmOverloads constructor(
             secondary = nextSecondary
             highlight = nextHighlight
             baseText = nextBase
-            haloShader = null
-            arcShader = null
-            starShader = null
+            barShader = null
             shimmerShader = null
             textPaint.color = baseText
             invalidate()
@@ -184,103 +165,42 @@ class ThinkingIndicatorView @JvmOverloads constructor(
         setMeasuredDimension(resolveSize(w, widthMeasureSpec), resolveSize(h, heightMeasureSpec))
     }
 
-    private fun buildStarPath(cx: Float, cy: Float, outerR: Float, innerR: Float, rotDeg: Float) {
-        starPath.reset()
-        val steps = 32
-        val rotRad = Math.toRadians(rotDeg.toDouble()).toFloat()
-        for (i in 0 until steps) {
-            val angle = (i.toFloat() / steps) * (2f * PI.toFloat())
-            val r = CarbonMotionMath.starContourRadius(angle, outerR, innerR)
-            val a = angle + rotRad
-            val px = cx + cos(a) * r
-            val py = cy + sin(a) * r
-            if (i == 0) starPath.moveTo(px, py) else starPath.lineTo(px, py)
-        }
-        starPath.close()
-    }
-
     override fun onDraw(canvas: Canvas) {
         val rawT = (now - t0).toFloat().coerceAtLeast(0f)
         val t = rawT * speedMultiplier
         val cy = height / 2f
-        val orbR = 10.5f * density
-        val rcx = 4f * density + orbR
-        val rcy = cy
+        val glyphH = 20f * density
+        val glyphW = 22f * density
+        val gcx = 4f * density + glyphW / 2f
         val intro = if (reduced) 1f else CarbonMotionMath.carbonEaseOut((rawT / 340f).coerceIn(0f, 1f))
-        val breathWave = if (reduced) 0.5f else 0.5f + 0.5f * sin(t / 640f)
+        val breath = if (reduced) 0.5f else 0.5f + 0.5f * sin(t / 620f)
 
-        // 1. Soft volumetric ambient halo behind the star
-        val hr = orbR * 1.55f
-        if (haloShader == null || haloKey != hr) {
-            haloKey = hr
-            haloShader = RadialGradient(
-                0f, 0f, hr,
-                intArrayOf(
-                    ColorUtils.setAlphaComponent(accent, 64),
-                    ColorUtils.setAlphaComponent(secondary, 22),
-                    ColorUtils.setAlphaComponent(secondary, 0)
-                ),
-                floatArrayOf(0f, 0.54f, 1f),
+        // 1. Scan-bar glyph: bars ripple outward from the centre like a sonar ping.
+        if (barShader == null) {
+            barShader = LinearGradient(
+                gcx - glyphW / 2f, 0f, gcx + glyphW / 2f, 0f,
+                intArrayOf(accent, ColorUtils.blendARGB(accent, secondary, 0.55f), secondary),
+                floatArrayOf(0f, 0.5f, 1f),
                 Shader.TileMode.CLAMP
             )
-            haloPaint.shader = haloShader
         }
-        haloPaint.alpha = (255 * (0.48f + 0.36f * breathWave) * intro).toInt().coerceIn(0, 255)
-        canvas.save()
-        canvas.translate(rcx, rcy)
-        canvas.drawCircle(0f, 0f, hr, haloPaint)
-        canvas.restore()
+        barPaint.shader = barShader
+        barPaint.style = Paint.Style.FILL
+        val barGap = glyphH / barCount
+        val barThick = max(1.6f * density, barGap * 0.34f)
+        for (i in 0 until barCount) {
+            val center = (barCount - 1) / 2f
+            val dist = kotlin.math.abs(i - center)
+            val phase = ((t / 900f) - dist * 0.22f)
+            val wave = if (reduced) 0.5f else 0.5f + 0.5f * sin(phase * 2f * PI.toFloat())
+            val len = glyphW * (0.32f + 0.68f * wave) * intro
+            val y = cy - glyphH / 2f + barGap * i + barGap / 2f
+            barPaint.alpha = ((0.35f + 0.65f * wave) * intro * 255f).toInt().coerceIn(0, 255)
+            canvas.drawRoundRect(gcx - len / 2f, y - barThick / 2f, gcx + len / 2f, y + barThick / 2f, barThick / 2f, barThick / 2f, barPaint)
+        }
+        barPaint.shader = null
 
-        // 2. Silky rotating SweepGradient comet ring
-        val ringR = orbR * 0.90f * intro
-        outerRect.set(rcx - ringR, rcy - ringR, rcx + ringR, rcy + ringR)
-        if (arcShader == null) {
-            arcShader = SweepGradient(
-                0f, 0f,
-                intArrayOf(
-                    ColorUtils.setAlphaComponent(accent, 0),
-                    ColorUtils.setAlphaComponent(secondary, 128),
-                    ColorUtils.setAlphaComponent(accent, 225),
-                    ColorUtils.setAlphaComponent(accent, 0)
-                ),
-                floatArrayOf(0f, 0.45f, 0.85f, 1f)
-            )
-            outerArcPaint.shader = arcShader
-        }
-        val sweepDeg = if (reduced) 0f else ((t / 2000f) * 360f) % 360f
-        if (ringR > 1f) {
-            arcMatrix.setRotate(sweepDeg)
-            arcMatrix.postTranslate(rcx, rcy)
-            arcShader?.setLocalMatrix(arcMatrix)
-            outerArcPaint.alpha = (215 * intro).toInt().coerceIn(0, 255)
-            canvas.drawArc(outerRect, sweepDeg, 225f, false, outerArcPaint)
-        }
-
-        // 3. Concave 4-point Gemini star with smooth waist breathing and rotating theme gradient
-        val starOuter = orbR * (0.56f + 0.08f * breathWave) * intro
-        if (starOuter > 0.8f) {
-            val phase = if (reduced) 0.5f else (t / 2600f) % 1f
-            val innerRatio = CarbonMotionMath.starInnerRatio(phase, 0.23f, 0.35f)
-            val starRot = if (reduced) 0f else ((t / 6400f) * 90f) % 90f
-            buildStarPath(rcx, rcy, starOuter, starOuter * innerRatio, starRot)
-            if (starShader == null) {
-                val blend = ColorUtils.blendARGB(accent, secondary, 0.5f)
-                starShader = LinearGradient(
-                    -orbR, -orbR, orbR, orbR,
-                    intArrayOf(accent, blend, secondary, highlight),
-                    floatArrayOf(0f, 0.38f, 0.74f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-                starFillPaint.shader = starShader
-            }
-            starMatrix.setRotate(sweepDeg * 0.5f)
-            starMatrix.postTranslate(rcx, rcy)
-            starShader?.setLocalMatrix(starMatrix)
-            starFillPaint.alpha = (240 * intro).toInt().coerceIn(0, 255)
-            canvas.drawPath(starPath, starFillPaint)
-        }
-
-        // 4. Clean elapsed capsule on trailing side
+        // 2. Elapsed capsule on the trailing side.
         val secs = max(0L, (System.currentTimeMillis() - startTimeMs) / 1000L)
         val timerLabel = "${secs}s"
         val timerTw = timerPaint.measureText(timerLabel)
@@ -288,10 +208,10 @@ class ThinkingIndicatorView @JvmOverloads constructor(
         val pillH = 20f * density
         val dotSpace = 7f * density
         val pillW = timerTw + pillPadH * 2f + dotSpace
-        val contentX = rcx + orbR + 12f * density
+        val contentX = gcx + glyphW / 2f + 12f * density
         val timerX = (width - pillW - 2f * density).coerceAtLeast(contentX + 40f * density)
 
-        // 5. Serene status label with subtle prismatic light sweep
+        // 3. Status verb with a light sweep.
         val verbPeriod = 2800f
         val verbIndex = ((t / verbPeriod).toInt()) % verbs.size
         val verbText = "${verbs[verbIndex]}…"
@@ -321,10 +241,11 @@ class ThinkingIndicatorView @JvmOverloads constructor(
             textPaint.shader = null
             textPaint.color = baseText
         }
-        textPaint.alpha = (255 * verbAlpha * (0.76f + 0.24f * breathWave) * intro).toInt().coerceIn(0, 255)
+        textPaint.alpha = (255 * verbAlpha * (0.76f + 0.24f * breath) * intro).toInt().coerceIn(0, 255)
         canvas.drawText(verbText, contentX, verbY, textPaint)
         canvas.restore()
 
+        // 4. Capsule around the live node + timer.
         val pillTop = cy - pillH / 2f
         val pillDrawX = min(contentX + tw + 12f * density, timerX)
         pillPaint.color = ColorUtils.setAlphaComponent(accent, (16 * intro).toInt().coerceIn(0, 255))
@@ -334,7 +255,7 @@ class ThinkingIndicatorView @JvmOverloads constructor(
 
         val dotR = 2.0f * density
         val dotCx = pillDrawX + pillPadH + dotR * 0.6f
-        pillPaint.color = ColorUtils.setAlphaComponent(accent, (120 + 120 * breathWave).toInt().coerceIn(0, 255))
+        pillPaint.color = ColorUtils.setAlphaComponent(accent, (120 + 120 * breath).toInt().coerceIn(0, 255))
         canvas.drawCircle(dotCx, cy, dotR, pillPaint)
 
         timerPaint.color = ColorUtils.setAlphaComponent(accent, (220 * intro).toInt().coerceIn(0, 255))

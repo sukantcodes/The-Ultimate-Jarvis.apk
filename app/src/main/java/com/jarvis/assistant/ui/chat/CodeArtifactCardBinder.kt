@@ -13,7 +13,7 @@ import android.widget.Toast
 import androidx.core.graphics.ColorUtils
 import com.jarvis.assistant.R
 import com.jarvis.assistant.databinding.LayoutCodeArtifactCardBinding
-import com.jarvis.assistant.ui.chat.liquid.LiquidPane
+
 import com.jarvis.assistant.ui.glass.DockPods
 import com.jarvis.assistant.ui.glass.GlassMode
 import java.util.Locale
@@ -26,7 +26,6 @@ object CodeArtifactCardBinder {
         var wasWriting = false
         var userToggled = false
         var ticker: Runnable? = null
-        var glint: LiquidPane.GlintHandle? = null
     }
 
     private const val POD_KEY = 0x4A434450 // "JCDP"
@@ -36,9 +35,6 @@ object CodeArtifactCardBinder {
         val state = binding.root.tag as? CardState ?: return
         state.ticker?.let { ui.removeCallbacks(it) }
         state.ticker = null
-        state.glint?.stop()
-        state.glint = null
-        LiquidPane.stopGlint(binding.root)
         GlassMotion.stopBreathe(binding.tvWritingStatus)
         WorkIconAnimator.stop(binding.ivCardIcon, binding.flCardIconContainer)
         binding.root.animate().cancel()
@@ -59,8 +55,21 @@ object CodeArtifactCardBinder {
         val res = context.resources
         val density = res.displayMetrics.density
 
-        LiquidPane.ensure(binding.root, LiquidPane.Kind.INSET, 18f)
-        LiquidPane.ensure(binding.layoutMiniTerminal, LiquidPane.Kind.WINDOW, 14f)
+        binding.root.setTag(com.jarvis.assistant.ui.glass.LiquidTouch.SKIP_TAG_KEY, true)
+        binding.root.background = ChatThemeColors.cardDrawable(
+            context,
+            ChatThemeColors.attr(context, com.jarvis.assistant.R.attr.themeCardBg),
+            ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 170),
+            14f,
+            1f
+        )
+        binding.layoutMiniTerminal.background = ChatThemeColors.cardDrawable(
+            context,
+            ColorUtils.setAlphaComponent(ChatThemeColors.textPrimary(context), 8),
+            ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 120),
+            12f,
+            1f
+        )
 
         val actionViews = listOf(binding.btnToggleMiniTerminal, binding.btnCardCopy, binding.btnCardExpand)
         val sig = ChatThemeColors.signature()
@@ -226,11 +235,6 @@ object CodeArtifactCardBinder {
                 animateChevron = state.wasWriting && binding.layoutMiniTerminal.visibility != View.VISIBLE
                 GlassMotion.setExpanded(binding.layoutMiniTerminal, true, animate = state.wasWriting)
             }
-            if (state.glint == null) binding.root.post {
-                if (binding.root.tag === state && state.glint == null && state.wasWriting && binding.root.isAttachedToWindow) {
-                    state.glint = LiquidPane.glintLoop(binding.root)
-                }
-            }
             state.shown = if (code.startsWith(state.lastCode)) minOf(state.shown, total) else 0
             state.lastCode = code
             state.wasWriting = true
@@ -262,10 +266,7 @@ object CodeArtifactCardBinder {
             state.shown = total
             render(0, minOf(total, 120), cursor = false)
             val justFinished = state.wasWriting
-            state.glint?.stop()
-            state.glint = null
             if (justFinished) {
-                LiquidPane.glint(binding.root)
                 GlassMotion.pop(binding.tvWritingStatus)
             }
             targetTerminalVisible = if (!state.userToggled) false else binding.layoutMiniTerminal.visibility == View.VISIBLE

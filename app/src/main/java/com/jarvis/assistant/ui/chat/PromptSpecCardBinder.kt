@@ -16,7 +16,6 @@ import androidx.core.graphics.ColorUtils
 import com.jarvis.assistant.provider.EngineeredPromptSpec
 import com.jarvis.assistant.provider.PromptEngineer
 import com.jarvis.assistant.ui.chat.liquid.LiquidMotion
-import com.jarvis.assistant.ui.chat.liquid.LiquidPane
 import com.jarvis.assistant.ui.premium.PremiumDialog
 import com.jarvis.assistant.util.JarvisFonts
 
@@ -26,6 +25,16 @@ import com.jarvis.assistant.util.JarvisFonts
  * and actions: Review/Edit, Copy, Regenerate, and Approve & Execute.
  */
 object PromptSpecCardBinder {
+    /** A flat card surface: theme card fill, hairline rim. No glass, no gradient. */
+    private fun flatSurface(context: Context, radiusDp: Float): android.graphics.drawable.Drawable =
+        ChatThemeColors.cardDrawable(
+            context,
+            ChatThemeColors.attr(context, com.jarvis.assistant.R.attr.themeCardBg),
+            androidx.core.graphics.ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 170),
+            radiusDp,
+            1f
+        )
+
 
     fun bind(
         container: LinearLayout,
@@ -59,7 +68,7 @@ object PromptSpecCardBinder {
 
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            background = LiquidPane.make(ctx, LiquidPane.Kind.INSET, 18f)
+            background = flatSurface(ctx, 18f)
             setPadding(dp(14f), dp(14f), dp(14f), dp(14f))
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10f) }
         }
@@ -189,7 +198,7 @@ object PromptSpecCardBinder {
             gravity = Gravity.CENTER
             minHeight = dp(48f)
             minimumWidth = dp(48f)
-            background = LiquidPane.make(ctx, LiquidPane.Kind.INSET, 14f)
+            background = flatSurface(ctx, 14f)
             LiquidMotion.pressFeel(this)
             isClickable = true
             isFocusable = true

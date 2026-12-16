@@ -17,7 +17,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import com.jarvis.assistant.ui.chat.liquid.LiquidMotion
-import com.jarvis.assistant.ui.chat.liquid.LiquidPane
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -26,6 +25,16 @@ import java.util.concurrent.Executors
  * Tapping the picture opens it full screen. Colours come from the current theme.
  */
 object ImageCardBinder {
+    /** A flat card surface: theme card fill, hairline rim. No glass, no gradient. */
+    private fun flatSurface(context: Context, radiusDp: Float): android.graphics.drawable.Drawable =
+        ChatThemeColors.cardDrawable(
+            context,
+            ChatThemeColors.attr(context, com.jarvis.assistant.R.attr.themeCardBg),
+            androidx.core.graphics.ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 170),
+            radiusDp,
+            1f
+        )
+
     private val loader = Executors.newFixedThreadPool(2) { r -> Thread(r, "chat-image-loader").apply { isDaemon = true } }
     private val cache = object : LruCache<String, Bitmap>(24 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount / 1024
@@ -68,7 +77,7 @@ object ImageCardBinder {
             gravity = Gravity.CENTER
             minHeight = dp(44f)
             minimumWidth = dp(44f)
-            background = LiquidPane.make(context, LiquidPane.Kind.INSET, 14f)
+            background = flatSurface(context, 14f)
             isClickable = true
             isFocusable = true
             LiquidMotion.pressFeel(this)
@@ -95,7 +104,7 @@ object ImageCardBinder {
                     val image = ImageView(context).apply {
                         scaleType = ImageView.ScaleType.CENTER_CROP
                         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(136f))
-                        background = LiquidPane.make(context, LiquidPane.Kind.INSET, 14f)
+                        background = flatSurface(context, 14f)
                         contentDescription = ref.caption.ifBlank { "Picture" }
                         clipToOutline = true
                         outlineProvider = object : ViewOutlineProvider() {
@@ -138,7 +147,7 @@ object ImageCardBinder {
             maxHeight = dp(420f)
             minimumHeight = dp(160f)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            background = LiquidPane.make(context, LiquidPane.Kind.INSET, 16f)
+            background = flatSurface(context, 16f)
             contentDescription = ref.caption.ifBlank { "Picture made by Jarvis" }
             clipToOutline = true
             outlineProvider = object : ViewOutlineProvider() {
@@ -166,7 +175,7 @@ object ImageCardBinder {
             minHeight = dp(48f)
             minimumWidth = dp(48f)
             setPadding(dp(4f), 0, dp(4f), 0)
-            background = LiquidPane.make(context, LiquidPane.Kind.INSET, 14f)
+            background = flatSurface(context, 14f)
             LiquidMotion.pressFeel(this)
             isClickable = true
             isFocusable = true

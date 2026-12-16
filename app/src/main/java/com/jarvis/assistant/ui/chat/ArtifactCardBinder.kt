@@ -17,7 +17,6 @@ import com.jarvis.assistant.artifacts.ChatFileArtifact
 import com.jarvis.assistant.artifacts.JarvisFileProvider
 import com.jarvis.assistant.artifacts.UniversalArtifactRegistry
 import com.jarvis.assistant.ui.chat.liquid.LiquidMotion
-import com.jarvis.assistant.ui.chat.liquid.LiquidPane
 import com.jarvis.assistant.util.ThemeManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +30,16 @@ import java.io.File
  * Synchronizes 100% with the active Jarvis theme via [ThemeManager] and [ChatThemeColors].
  */
 object ArtifactCardBinder {
+    /** A flat card surface: theme card fill, hairline rim. No glass, no gradient. */
+    private fun flatSurface(context: Context, radiusDp: Float): android.graphics.drawable.Drawable =
+        ChatThemeColors.cardDrawable(
+            context,
+            ChatThemeColors.attr(context, com.jarvis.assistant.R.attr.themeCardBg),
+            ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 170),
+            radiusDp,
+            1f
+        )
+
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -71,7 +80,7 @@ object ArtifactCardBinder {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = LiquidPane.make(ctx, LiquidPane.Kind.INSET, 14f)
+            background = flatSurface(ctx, 14f)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -160,7 +169,7 @@ object ArtifactCardBinder {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = LiquidPane.make(ctx, LiquidPane.Kind.INSET, 14f)
+            background = flatSurface(ctx, 14f)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -236,7 +245,15 @@ object ArtifactCardBinder {
         val textPrimary = ChatThemeColors.textPrimary(ctx)
         val textSecondary = ChatThemeColors.textSecondary(ctx)
 
-        cardView.background = LiquidPane.make(ctx, LiquidPane.Kind.INSET, 16f)
+        // A flat slab with a hairline rim; the accent lives in the type badge and the Open key, not in a glass frame.
+        cardView.setTag(com.jarvis.assistant.ui.glass.LiquidTouch.SKIP_TAG_KEY, true)
+        cardView.background = ChatThemeColors.cardDrawable(
+            ctx,
+            ChatThemeColors.attr(ctx, com.jarvis.assistant.R.attr.themeCardBg),
+            ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(ctx), 170),
+            14f,
+            1f
+        )
 
         val badge = cardView.findViewById<TextView>(R.id.tvArtifactBadge)
         val nameTv = cardView.findViewById<TextView>(R.id.tvArtifactName)
@@ -356,11 +373,11 @@ object ArtifactCardBinder {
         PdfCardExtras.attach(cardView, turnId, artifact)
     }
 
-    private fun badgeBg(ctx: Context, color: Int, alpha: Int) = ThemeManager.createDynamicBadgeDrawable(
-        startColor = ColorUtils.setAlphaComponent(color, alpha),
-        endColor = ColorUtils.setAlphaComponent(color, (alpha * 0.7f).toInt().coerceIn(8, 255)),
-        cornerRadiusDp = 12f,
-        context = ctx
+    private fun badgeBg(ctx: Context, color: Int, alpha: Int) = ChatThemeColors.pillDrawable(
+        ctx,
+        ColorUtils.setAlphaComponent(color, alpha),
+        strokeColor = ColorUtils.setAlphaComponent(color, (alpha + 40).coerceAtMost(255)),
+        cornerRadiusDp = 12f
     )
 
     private fun shareArtifact(context: Context, artifact: ChatFileArtifact) {

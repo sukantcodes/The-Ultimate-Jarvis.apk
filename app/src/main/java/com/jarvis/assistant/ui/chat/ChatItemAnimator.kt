@@ -9,12 +9,13 @@ import com.jarvis.assistant.ui.chat.liquid.LiquidMotion
 
 class ChatItemAnimator : DefaultItemAnimator() {
 
-    private val easeOut = PathInterpolator(0.2f, 0f, 0f, 1f)
+    /** An overshooting curve: the row rises past its resting line, then settles back onto it. */
+    private val land = PathInterpolator(0.34f, 1.42f, 0.45f, 1f)
 
     init {
-        addDuration = 360L
-        moveDuration = 260L
-        removeDuration = 180L
+        addDuration = 320L
+        moveDuration = 220L
+        removeDuration = 160L
         supportsChangeAnimations = false
     }
 
@@ -33,10 +34,11 @@ class ChatItemAnimator : DefaultItemAnimator() {
         val d = v.resources.displayMetrics.density
         v.animate().cancel()
         v.alpha = 0f
-        v.translationY = 14f * d
-        v.translationX = side * 6f * d
-        v.scaleX = 0.975f
-        v.scaleY = 0.975f
+        v.pivotY = v.height.toFloat()
+        v.translationY = 26f * d
+        v.translationX = side * 10f * d
+        v.scaleX = 0.96f
+        v.scaleY = 0.92f
         v.animate()
             .alpha(1f)
             .translationY(0f)
@@ -44,7 +46,7 @@ class ChatItemAnimator : DefaultItemAnimator() {
             .scaleX(1f)
             .scaleY(1f)
             .setDuration(addDuration)
-            .setInterpolator(easeOut)
+            .setInterpolator(land)
             .start()
     }
 

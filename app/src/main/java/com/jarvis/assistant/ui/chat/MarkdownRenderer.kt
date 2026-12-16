@@ -114,7 +114,14 @@ object MarkdownRenderer {
         successColor = palette.success
         lightTheme = try { ThemeManager.isCurrentThemeLight() } catch (_: Throwable) { false }
 
-        if (isPlainSentence(source)) return source.trimEnd()
+        if (isPlainSentence(source)) {
+            val plain = SpannableStringBuilder(source.trimEnd())
+            plain.setSpan(
+                ReadingRhythmSpan(dp(MarkdownTypography.READING_LEADING_DP, density)),
+                0, plain.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            return plain
+        }
 
         val out = SpannableStringBuilder()
         val lines = source.replace("\r\n", "\n").split('\n')
@@ -161,16 +168,16 @@ object MarkdownRenderer {
                     out.setSpan(JarvisTypefaceSpan(JarvisFonts.mono), s, e, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                     out.setSpan(RelativeSizeSpan(0.9f), s, e, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                     out.setSpan(
-                        LeadingMarginSpan.Standard(dp(14, density)),
+                        LeadingMarginSpan.Standard(dp(16, density)),
                         s, e, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
                     )
                     out.setSpan(
                         CodeSlabSpan(
                             fill = codeFillColor(),
-                            edge = ColorUtils.setAlphaComponent(accent, 150),
-                            radiusPx = dp(10, density).toFloat(),
-                            edgeWidthPx = dp(3, density).toFloat(),
-                            padVerticalPx = dp(6, density).toFloat(),
+                            rail = ColorUtils.setAlphaComponent(accent, 220),
+                            railGlow = ColorUtils.setAlphaComponent(accent, 44),
+                            railWidthPx = dp(3, density).toFloat(),
+                            padVerticalPx = dp(9, density).toFloat(),
                             spanStart = s,
                             spanEnd = e
                         ),
@@ -233,8 +240,8 @@ object MarkdownRenderer {
                     appendDivider(
                         out = out,
                         density = density,
-                        color = ColorUtils.setAlphaComponent(if (tone != 0) tone else accent, 190),
-                        thicknessDp = 2f,
+                        color = ColorUtils.setAlphaComponent(if (tone != 0) tone else accent, 230),
+                        thicknessDp = if (level <= 1) 3f else 2f,
                         widthFraction = MarkdownTypography.underlineWidthFraction(level),
                         heightScale = 0.5f
                     )
@@ -267,7 +274,7 @@ object MarkdownRenderer {
                 out.setSpan(StyleSpan(Typeface.ITALIC), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 out.setSpan(ForegroundColorSpan(mutedColor), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 out.setSpan(
-                    BarSpan(ColorUtils.setAlphaComponent(accent2, 190), dp(3, density), dp(12, density)),
+                    BarSpan(ColorUtils.setAlphaComponent(accent2, 210), dp(4, density), dp(13, density)),
                     s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
                 )
                 close(MarkdownTypography.Block.QUOTE, s)
@@ -306,7 +313,7 @@ object MarkdownRenderer {
             if (b != null) {
                 val lv = MarkdownTypography.nestingLevel(b.groupValues[1])
                 val s = open(MarkdownTypography.Block.LIST)
-                out.append(when (lv) { 0 -> "\u2022  "; 1 -> "\u25E6  "; else -> "\u25AA  " })
+                out.append(when (lv) { 0 -> "\u2013  "; 1 -> "\u2022  "; else -> "\u25AA  " })
                 out.setSpan(
                     ForegroundColorSpan(if (lv % 2 == 0) accent else accent2),
                     s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
@@ -668,14 +675,14 @@ object MarkdownRenderer {
     }
 
     /**
-     * One continuous slab behind a fenced code block: rounded at the top and bottom of the whole block (not of every
-     * line) with an accent edge down the left side.
+     * One continuous slab behind a fenced code block: a soft full-bleed tint spanning every line with a bright accent
+     * rail down the left edge, fading into a glow so the block reads as an editorial insert, not a box.
      */
     private class CodeSlabSpan(
         private val fill: Int,
-        private val edge: Int,
-        private val radiusPx: Float,
-        private val edgeWidthPx: Float,
+        private val rail: Int,
+        private val railGlow: Int,
+        private val railWidthPx: Float,
         private val padVerticalPx: Float,
         private val spanStart: Int,
         private val spanEnd: Int
@@ -703,34 +710,28 @@ object MarkdownRenderer {
 
             paint.style = Paint.Style.FILL
             paint.color = fill
-            // Corners are rounded only where the block really begins and ends; middle lines bleed past the edge so the
-            // neighbouring line hides the curve and the slab reads as one shape.
-            rect.set(
-                left.toFloat(),
-                if (isFirst) t else t - radiusPx,
-                right.toFloat(),
-                if (isLast) b else b + radiusPx
-            )
-            canvas.drawRoundRect(rect, radiusPx, radiusPx, paint)
+            rect.set(left.toFloat(), t, right.toFloat(), b)
+            canvas.drawRect(rect, paint)
 
-            paint.color = edge
-            rect.set(
-                left.toFloat(),
-                if (isFirst) t else t - radiusPx,
-                left + edgeWidthPx,
-                if (isLast) b else b + radiusPx
-            )
-            canvas.drawRoundRect(rect, edgeWidthPx / 2f, edgeWidthPx / 2f, paint)
+            paint.color = railGlow
+            rect.set(left.toFloat(), t, left + railWidthPx * 4f, b)
+            canvas.drawRect(rect, paint)
+
+            paint.color = rail
+            val r = railWidthPx / 2f
+            rect.set(left.toFloat(), t, left + railWidthPx, b)
+            canvas.drawRoundRect(rect, r, r, paint)
         }
     }
 
-    /** A rounded chip that hugs `inline code`, drawn with the glyphs so the fill never runs past the text. */
+    /** A full pill around `inline code`, drawn with the glyphs so the shape never runs past the text. */
     private class CodeChipSpan(
         private val fill: Int,
         private val ink: Int,
         private val face: Typeface
     ) : ReplacementSpan() {
         private val chip = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
         private val rect = RectF()
         private var padPx = 0f
         private var radiusPx = 0f
@@ -738,9 +739,9 @@ object MarkdownRenderer {
         private fun measurePaint(p: Paint): TextPaint {
             val tp = TextPaint(p)
             tp.typeface = face
-            tp.textSize = p.textSize * 0.93f
-            padPx = p.textSize * 0.22f
-            radiusPx = p.textSize * 0.26f
+            tp.textSize = p.textSize * 0.92f
+            padPx = p.textSize * 0.24f
+            radiusPx = p.textSize * 0.30f
             return tp
         }
 
@@ -780,11 +781,15 @@ object MarkdownRenderer {
             chip.color = fill
             rect.set(
                 x,
-                y + m.ascent - padPx * 0.28f,
+                y + m.ascent - padPx * 0.30f,
                 x + w + padPx * 2f,
-                y + m.descent + padPx * 0.28f
+                y + m.descent + padPx * 0.30f
             )
-            canvas.drawRoundRect(rect, radiusPx, radiusPx, chip)
+            val r = (rect.height()) / 2f
+            canvas.drawRoundRect(rect, r, r, chip)
+            outline.strokeWidth = Math.max(1f, padPx * 0.16f)
+            outline.color = ColorUtils.setAlphaComponent(ink, 70)
+            canvas.drawRoundRect(rect, r, r, outline)
             tp.color = ink
             canvas.drawText(text, start, end, x + padPx, y.toFloat(), tp)
         }

@@ -397,17 +397,18 @@ class InlineActivityView @JvmOverloads constructor(
         }
     }
 
-    /** A new turn's card rises into place: one premium Gemini spring arrival, no overshoot. */
+    /** A new turn's card unfolds: clips open from the top edge as it rises, so the work seems to pour into place. */
     private fun playEntrance() {
         if (!GlassMotion.animationsOn(this)) return
         animate().cancel()
         alpha = 0f
-        translationY = 12f * density
-        scaleX = .985f
-        scaleY = .985f
-        val spring = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+        translationY = 16f * density
+        scaleX = 1f
+        scaleY = .92f
+        pivotY = 0f
+        val unfold = android.view.animation.PathInterpolator(0.22f, 1.16f, 0.4f, 1f)
         animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
-            .setDuration(380L).setInterpolator(spring).start()
+            .setDuration(420L).setInterpolator(unfold).start()
     }
 
     /** The at-a-glance checklist. Same real rows as the timeline, drawn as true checkboxes. */
@@ -1072,10 +1073,10 @@ internal enum class WorkStyle(
     val paused: String,
     val verb: String
 ) {
-    ASK("ask", "Thinking", "Answer ready", "Answer stopped", "Answer paused", "answering"),
-    CODE("code", "Writing code", "Code ready", "Code stopped", "Code paused", "writing code"),
-    DEBUG("debug", "Debugging", "Debug complete", "Debug stopped", "Debug paused", "debugging"),
-    DEVELOP("develop", "Building", "Build complete", "Build stopped", "Build paused", "building");
+    ASK("ask", "Consulting", "Answer ready", "Answer stopped", "Answer paused", "answering"),
+    CODE("code", "Composing code", "Code ready", "Code stopped", "Code paused", "writing code"),
+    DEBUG("debug", "Tracing", "Debug complete", "Debug stopped", "Debug paused", "tracing"),
+    DEVELOP("develop", "Assembling", "Build complete", "Build stopped", "Build paused", "assembling");
 
     fun title(phase: ChecklistPhase): String = when (phase) {
         ChecklistPhase.RUNNING -> running
@@ -1098,10 +1099,10 @@ internal enum class WorkStyle(
 
 /**
  * Header reactor. Every mode has its own motion while it works, then settles into the same honest end glyphs:
- *  - Ask: a thinking ripple with three dots rising in a wave,
- *  - Code: a `</>` glyph whose brackets breathe, with a blinking caret,
- *  - Debug: a radar sweep that lights a blip when the beam passes it,
- *  - Develop: blocks that stack up one by one and start again.
+ *  - Ask: concentric knowledge rings ripple out while a nucleus breathes and a satellite orbits it,
+ *  - Code: a stack of code lines types itself in row by row with a blinking caret,
+ *  - Debug: a crosshair with a scan line sweeping it, lighting the blips it passes,
+ *  - Develop: a rotating hexagonal wireframe with spokes and a vertex that lights in sequence.
  * None of these imply progress; they only show that the work is alive.
  */
 private class WorkOrbView(context: Context) : View(context) {
@@ -1113,8 +1114,6 @@ private class WorkOrbView(context: Context) : View(context) {
         strokeJoin = Paint.Join.ROUND
     }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val arc = RectF()
-    private val block = RectF()
     private val path = Path()
     private var style = WorkStyle.DEVELOP
     private var phase = ChecklistPhase.RUNNING
@@ -1216,118 +1215,134 @@ private class WorkOrbView(context: Context) : View(context) {
         }
     }
 
-    /** Ask: a ripple leaves the orb while three dots rise and fall in a wave. */
+    /** Ask: concentric rings ripple out while a nucleus breathes and a satellite orbits it. */
     private fun drawAsk(canvas: Canvas, cx: Float, cy: Float, r: Float) {
         val t = frameTimeMs
-        stroke.alpha = 70
+        stroke.alpha = 56
         canvas.drawCircle(cx, cy, r, stroke)
-        val ripple = (t % 1_700L) / 1_700f
-        stroke.alpha = a((1f - ripple) * .55f)
-        canvas.drawCircle(cx, cy, r * (.7f + ripple * .95f), stroke)
+        // Three staggered rings, each expanding and fading on its own phase.
+        for (k in 0..2) {
+            val ripple = ((t % 1_800L) / 1_800f + k / 3f) % 1f
+            stroke.alpha = a((1f - ripple) * .5f)
+            canvas.drawCircle(cx, cy, r * (.35f + ripple * .95f), stroke)
+        }
         stroke.alpha = 255
         fill.color = color
-        for (i in 0..2) {
-            val wave = sin((t / 330.0) - i * 0.85).toFloat()
-            val up = wave * r * .30f
-            fill.alpha = a(.55f + .45f * (wave * .5f + .5f))
-            canvas.drawCircle(cx + (i - 1) * r * .55f, cy - up, (1.5f + .35f * wave) * density, fill)
-        }
+        // A breathing nucleus.
+        val breath = sin(t / 420.0).toFloat() * .5f + .5f
+        fill.alpha = a(.6f + .4f * breath)
+        canvas.drawCircle(cx, cy, (1.8f + 1.0f * breath) * density, fill)
+        // One satellite on a tilted orbit.
+        val ang = (t / 700.0).toFloat()
+        val ox = cos(ang) * r * .78f
+        val oy = sin(ang) * r * .40f
+        fill.alpha = a(.5f + .5f * (sin(ang) * .5f + .5f))
+        canvas.drawCircle(cx + ox, cy + oy, 1.3f * density, fill)
+        fill.alpha = 255
     }
 
-    /** Code: brackets that breathe apart and together, with a caret that blinks. */
+    /** Code: code lines type themselves in row by row, with a blinking caret on the live row. */
     private fun drawCode(canvas: Canvas, cx: Float, cy: Float, r: Float) {
         val t = frameTimeMs
-        stroke.alpha = 62
-        canvas.drawCircle(cx, cy, r, stroke)
-        stroke.alpha = 255
-        val breathe = (sin(t / 380.0).toFloat() * .5f + .5f)
-        val gap = r * (.46f + .10f * breathe)
-        val h = r * .46f
-        val w = r * .30f
+        val rows = 3
+        val lineH = r * .52f
+        val top = cy - lineH * (rows - 1) / 2f
+        val maxW = r * 1.5f
+        val cycle = 2_600L
+        val p = (t % cycle) / cycle.toFloat()
+        val typed = (p / .78f).coerceIn(0f, 1f)
         stroke.strokeWidth = 1.7f * density
-        // <
-        canvas.drawLine(cx - gap + w, cy - h, cx - gap, cy, stroke)
-        canvas.drawLine(cx - gap, cy, cx - gap + w, cy + h, stroke)
-        // >
-        canvas.drawLine(cx + gap - w, cy - h, cx + gap, cy, stroke)
-        canvas.drawLine(cx + gap, cy, cx + gap - w, cy + h, stroke)
-        // caret between them
-        if ((t / 460L) % 2L == 0L) {
-            stroke.strokeWidth = 1.6f * density
-            canvas.drawLine(cx, cy - r * .30f, cx, cy + r * .30f, stroke)
+        for (i in 0 until rows) {
+            val y = top + i * lineH
+            // Each row fills in sequence across the whole typed fraction.
+            val rowStart = i / rows.toFloat()
+            val local = ((typed - rowStart) * rows).coerceIn(0f, 1f)
+            val len = maxW * (.5f + .3f * ((i * 37) % 3)) * local
+            if (len > 0.5f) {
+                stroke.alpha = 220
+                canvas.drawLine(cx - maxW / 2f, y, cx - maxW / 2f + len, y, stroke)
+            }
+        }
+        // Caret on the live row.
+        val liveRow = (typed * rows).toInt().coerceIn(0, rows - 1)
+        val y = top + liveRow * lineH
+        val rowStart = liveRow / rows.toFloat()
+        val local = ((typed - rowStart) * rows).coerceIn(0f, 1f)
+        val caretX = cx - maxW / 2f + maxW * (.5f + .3f * ((liveRow * 37) % 3)) * local + 1.5f * density
+        if ((t / 420L) % 2L == 0L) {
+            stroke.alpha = 255
+            canvas.drawLine(caretX, y - lineH * .28f, caretX, y + lineH * .28f, stroke)
         }
         stroke.strokeWidth = 1.9f * density
     }
 
-    /** Debug: a radar beam sweeps the orb; the blips glow as the beam crosses them. */
+    /** Debug: a crosshair with a scan line sweeping it; blips light as the line crosses them. */
     private fun drawDebug(canvas: Canvas, cx: Float, cy: Float, r: Float) {
         val t = frameTimeMs
-        stroke.alpha = 70
+        stroke.alpha = 62
         canvas.drawCircle(cx, cy, r, stroke)
-        canvas.drawCircle(cx, cy, r * .52f, stroke)
-        val sweep = ((t % 1_700L) / 1_700f) * 360f
-        arc.set(cx - r, cy - r, cx + r, cy + r)
-        // trailing glow behind the beam
-        for (i in 0..5) {
-            fill.style = Paint.Style.FILL
-            fill.color = color
-            fill.alpha = a(.34f * (1f - i / 6f))
-            canvas.drawArc(arc, sweep - 8f * (i + 1), 8f, true, fill)
-        }
-        stroke.alpha = 255
-        val rad = Math.toRadians(sweep.toDouble())
-        canvas.drawLine(cx, cy, cx + r * cos(rad).toFloat(), cy + r * sin(rad).toFloat(), stroke)
-        // two bugs the beam finds
-        val blips = floatArrayOf(40f, 215f)
+        // Crosshair ticks.
+        stroke.alpha = 120
+        canvas.drawLine(cx - r, cy, cx - r * .7f, cy, stroke)
+        canvas.drawLine(cx + r * .7f, cy, cx + r, cy, stroke)
+        canvas.drawLine(cx, cy - r, cx, cy - r * .7f, stroke)
+        canvas.drawLine(cx, cy + r * .7f, cx, cy + r, stroke)
+        // A vertical scan line sweeping left to right and back.
+        val p = ((t % 2_000L) / 2_000f)
+        val sweepPos = if (p < .5f) p * 2f else (1f - p) * 2f
+        val sx = cx - r + sweepPos * 2f * r
+        stroke.alpha = 200
+        canvas.drawLine(sx, cy - r, sx, cy + r, stroke)
+        // Blips near the line light up.
+        val blips = floatArrayOf(40f, 215f, 300f)
         for ((i, angle) in blips.withIndex()) {
-            val since = ((sweep - angle) + 360f) % 360f
-            val lit = if (since < 120f) 1f - since / 120f else 0f
             val br = Math.toRadians(angle.toDouble())
-            val dist = r * if (i == 0) .74f else .46f
+            val dist = r * if (i == 0) .72f else if (i == 1) .48f else .86f
+            val bx = cx + dist * cos(br).toFloat()
+            val by = cy + dist * sin(br).toFloat()
+            val lit = (1f - kotlin.math.abs(bx - sx) / (r * .5f)).coerceIn(0f, 1f)
             fill.style = Paint.Style.FILL
             fill.color = color
-            fill.alpha = a(.25f + .75f * lit)
-            canvas.drawCircle(cx + dist * cos(br).toFloat(), cy + dist * sin(br).toFloat(), (1.2f + 1.1f * lit) * density, fill)
+            fill.alpha = a(.22f + .78f * lit)
+            canvas.drawCircle(bx, by, (1.1f + 1.0f * lit) * density, fill)
         }
         fill.alpha = 255
-        canvas.drawCircle(cx, cy, 1.3f * density, fill)
     }
 
-    /** Develop: blocks stack up one after another, hold for a beat, then start a fresh layer. */
+    /** Develop: a rotating hexagonal wireframe with spokes and a vertex that lights in sequence. */
     private fun drawDevelop(canvas: Canvas, cx: Float, cy: Float, r: Float) {
         val t = frameTimeMs
         stroke.alpha = 62
         canvas.drawCircle(cx, cy, r, stroke)
-        val cycle = 2_400L
-        val p = (t % cycle) / cycle.toFloat()
-        val size = r * .58f
-        val gap = r * .10f
-        val baseY = cy + r * .52f
-        // three blocks: two on the bottom row, one on top
-        val cells = arrayOf(
-            floatArrayOf(cx - size / 2f - gap / 2f, baseY - size),
-            floatArrayOf(cx + size / 2f + gap / 2f, baseY - size),
-            floatArrayOf(cx, baseY - size * 2f - gap)
-        )
-        for (i in 0..2) {
-            val start = i * .22f
-            val local = ((p - start) / .2f).coerceIn(0f, 1f)
-            val fade = if (p > .88f) ((1f - p) / .12f).coerceIn(0f, 1f) else 1f
-            if (local <= 0f) continue
-            val drop = (1f - local) * r * .55f
-            val half = size / 2f * (.6f + .4f * local)
-            val centerY = cells[i][1] + size / 2f - drop
-            block.set(cells[i][0] - half, centerY - half, cells[i][0] + half, centerY + half)
-            fill.style = Paint.Style.FILL
-            fill.color = color
-            fill.alpha = a(local * fade * .9f)
-            canvas.drawRoundRect(block, 1.6f * density, 1.6f * density, fill)
+        val hexR = r * .84f
+        val rot = (t / 1_400f) * (Math.PI.toFloat() / 3f)
+        val verts = Array(6) { i ->
+            val a = rot + i * (Math.PI.toFloat() / 3f)
+            Pair(cx + cos(a) * hexR, cy + sin(a) * hexR)
         }
-        // a spark that orbits the build
-        val ang = t / 520.0
+        stroke.alpha = 190
+        stroke.strokeWidth = 1.5f * density
+        for (i in 0 until 6) {
+            val v0 = verts[i]
+            val v1 = verts[(i + 1) % 6]
+            canvas.drawLine(v0.first, v0.second, v1.first, v1.second, stroke)
+            // Spokes to the hub.
+            stroke.alpha = 60
+            canvas.drawLine(cx, cy, v0.first, v0.second, stroke)
+            stroke.alpha = 190
+        }
+        // A vertex that lights in sequence around the ring.
+        val litIdx = ((t / 240L) % 6L).toInt()
+        fill.style = Paint.Style.FILL
         fill.color = color
-        fill.alpha = 235
-        canvas.drawCircle(cx + r * .98f * cos(ang).toFloat(), cy + r * .98f * sin(ang).toFloat(), 1.3f * density, fill)
+        for (i in 0 until 6) {
+            val on = i == litIdx
+            fill.alpha = if (on) 255 else 130
+            canvas.drawCircle(verts[i].first, verts[i].second, (if (on) 2.2f else 1.4f) * density, fill)
+        }
+        fill.alpha = 255
+        canvas.drawCircle(cx, cy, 1.6f * density, fill)
+        stroke.strokeWidth = 1.9f * density
     }
 }
 
@@ -1340,6 +1355,7 @@ private class ModeBeltView(context: Context) : View(context) {
     private val track = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bar = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
+    private val path = Path()
     private var style = WorkStyle.DEVELOP
     private var color = ChatThemeColors.accent(context)
     private var running = true
@@ -1401,71 +1417,74 @@ private class ModeBeltView(context: Context) : View(context) {
         if (!running) return
         val t = frameTimeMs
         when (style) {
-            // Ask: a wave of dots travels across the bar.
+            // Ask: a pulse travels out from the centre and fades, then a new one starts.
             WorkStyle.ASK -> {
-                val n = 18
-                for (i in 0 until n) {
-                    val x = w * (i + .5f) / n
-                    val wave = sin(t / 260.0 - i * .55).toFloat() * .5f + .5f
-                    bar.alpha = (50 + 205 * wave).toInt()
-                    canvas.drawCircle(x, h / 2f, h * (.22f + .24f * wave), bar)
-                }
-            }
-            // Code: dashes are typed from the left, a caret blinks at the end, then the line is cleared.
-            WorkStyle.CODE -> {
-                val cycle = 2_600L
-                val p = (t % cycle) / cycle.toFloat()
-                val typed = (p / .8f).coerceIn(0f, 1f)
-                val end = w * typed
-                var x = 0f
-                var i = 0
-                bar.alpha = 235
-                while (x < end) {
-                    val len = (6 + (i * 7 % 5) * 3) * density
-                    rect.set(x, 0f, min(x + len, end), h)
+                val cycle = 1_500L
+                for (k in 0..2) {
+                    val p = ((t % cycle) / cycle.toFloat() + k / 3f) % 1f
+                    val half = w * .5f * p
+                    val a = (1f - p) * (1f - p)
+                    bar.alpha = (235 * a).toInt().coerceIn(0, 255)
+                    rect.set(w / 2f - half, 0f, w / 2f + half, h)
                     canvas.drawRoundRect(rect, radius, radius, bar)
-                    x += len + 4f * density
-                    i++
-                }
-                if ((t / 340L) % 2L == 0L) {
-                    rect.set(min(end + 2f * density, w - 2f * density), -h * .25f, min(end + 2f * density, w - 2f * density) + 2f * density, h * 1.25f)
-                    canvas.drawRoundRect(rect, density, density, bar)
                 }
             }
-            // Debug: a scanning beam sweeps back and forth with a glowing tail.
-            WorkStyle.DEBUG -> {
-                val beamW = 54f * density
-                val cycle = 1_900L
-                val p = (t % cycle) / cycle.toFloat()
-                val pingPong = if (p < .5f) p * 2f else (1f - p) * 2f
-                val eased = pingPong * pingPong * (3f - 2f * pingPong)
-                val x = eased * (w - beamW)
-                val goingRight = p < .5f
-                val steps = 8
-                for (i in 0 until steps) {
-                    val seg = beamW / steps
-                    val order = if (goingRight) i else steps - 1 - i
-                    bar.alpha = (255 * (order + 1) / steps.toFloat()).toInt().coerceIn(20, 255)
-                    rect.set(x + i * seg, 0f, x + (i + 1) * seg + 1f, h)
-                    canvas.drawRect(rect, bar)
-                }
-            }
-            // Develop: building blocks slide along the belt.
-            WorkStyle.DEVELOP -> {
-                val blockW = 14f * density
-                val gap = 6f * density
-                val period = blockW + gap
-                val offset = ((t % 1_100L) / 1_100f) * period
+            // Code: a stream of binary glyphs flows left to right, varied in width like tokens.
+            WorkStyle.CODE -> {
+                val cellW = 7f * density
+                val period = cellW * 2f
+                val offset = ((t % 900L) / 900f) * period
                 var x = -period + offset
-                bar.alpha = 235
+                var i = 0
                 while (x < w) {
                     val left = max(x, 0f)
-                    val right = min(x + blockW, w)
+                    val right = min(x + cellW, w)
                     if (right > left) {
-                        rect.set(left, 0f, right, h)
+                        bar.alpha = if (i % 3 == 0) 255 else 170
+                        rect.set(left, h * .18f, right, h * .82f)
                         canvas.drawRoundRect(rect, h * .3f, h * .3f, bar)
                     }
                     x += period
+                    i++
+                }
+            }
+            // Debug: a vertical probe sweeps the belt with a trailing heat gradient.
+            WorkStyle.DEBUG -> {
+                val cycle = 1_800L
+                val p = (t % cycle) / cycle.toFloat()
+                val pingPong = if (p < .5f) p * 2f else (1f - p) * 2f
+                val probeX = pingPong * w
+                val tailW = 70f * density
+                for (i in 0 until 10) {
+                    val seg = tailW / 10
+                    val dir = if (p < .5f) -1 else 1
+                    val x = probeX + dir * i * seg
+                    bar.alpha = ((10 - i) * 24).coerceIn(0, 255)
+                    rect.set(max(0f, min(x, x + seg)), 0f, min(w, max(x, x + seg)), h)
+                    if (rect.right > rect.left) canvas.drawRect(rect, bar)
+                }
+                bar.alpha = 255
+                rect.set((probeX - 1f * density).coerceIn(0f, w - 2f * density), 0f, (probeX + 1f * density).coerceIn(2f * density, w), h)
+                canvas.drawRect(rect, bar)
+            }
+            // Develop: chevrons march to the right, each lit from the one behind it.
+            WorkStyle.DEVELOP -> {
+                val step = 12f * density
+                val offset = ((t % 700L) / 700f) * step
+                var x = -step + offset
+                while (x < w) {
+                    val cx = x + step / 2f
+                    bar.alpha = 235
+                    path.reset()
+                    path.moveTo(max(cx - step * .3f, 0f), h * .2f)
+                    path.lineTo(min(cx, w), h * .5f)
+                    path.lineTo(max(cx - step * .3f, 0f), h * .8f)
+                    path.lineTo(max(cx - step * .3f, 0f), h * .6f)
+                    path.lineTo(min(cx - step * .15f, w), h * .5f)
+                    path.lineTo(max(cx - step * .3f, 0f), h * .4f)
+                    path.close()
+                    canvas.drawPath(path, bar)
+                    x += step
                 }
             }
         }

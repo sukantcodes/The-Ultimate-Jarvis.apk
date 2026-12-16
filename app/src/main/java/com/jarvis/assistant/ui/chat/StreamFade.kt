@@ -20,23 +20,25 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Buttery Liquid-Ink Streaming Choreography (0.6x Default Cadence, Zero Layout Reflow):
- * - Tracks settled word frontier so inline Markdown closures (**bold**, lists, code extraction)
- *   never misalign or dim settled words.
- * - Newly streamed word slices melt smoothly from soft luminance through a subtle dual-tone theme
- *   harmonic into crisp reading ink using quintic Carbon deceleration.
- * - Features a luminous breathing editorial pill caret with a soft theme halo at the tip of live output,
- *   dissolving cleanly via [finish].
+ * The type-on choreography: two motions, no third.
+ *
+ * - A freshly streamed word starts as a soft tinted ghost of the answer's second hue and resolves into reading ink
+ *   through a short decelerating ramp, so the eye is led to the newest text and never loses settled words.
+ * - A square block cursor rides at the tip of live output and blinks on a slow, steady beat, then lifts away when
+ *   the stream finishes.
+ *
+ * The settled-word frontier is tracked so inline markdown closures never misalign or dim text that has already
+ * arrived. All spans are bounded ([MAX_SPANS]) so a very fast stream cannot flood the layout pass.
  */
 object StreamFade {
 
     private const val KEY = 0x4A4C5346 // "JLSF"
     private const val MAX_SPANS = 64
-    private const val BASE_FADE_MS = 340L
+    private const val BASE_FADE_MS = 320L
     private const val MAX_CHUNK_WORDS = 180
 
     /**
-     * Smooth reveal cadence multiplier (default 0.6x buttery flow).
+     * Smooth reveal cadence multiplier (default 0.85x and rising).
      * Can be adjusted dynamically inside the app to match model token speed.
      */
     @Volatile
@@ -44,8 +46,7 @@ object StreamFade {
 
     private fun effectiveFadeMs(): Long {
         val scale = speedMultiplier.coerceIn(0.35f, 2.2f)
-        // Lower speedMultiplier -> gentler, slightly longer liquid-ink bloom
-        return (BASE_FADE_MS / scale).toLong().coerceIn(180L, 560L)
+        return (BASE_FADE_MS / scale).toLong().coerceIn(160L, 540L)
     }
 
     private class Range(
@@ -57,7 +58,7 @@ object StreamFade {
         val dur: Long
     )
 
-    /** A new word cluster melts smoothly through a dual-tone theme harmonic into crisp reading ink. */
+    /** A freshly streamed word cluster resolves from a tinted ghost of the second hue into reading ink. */
     private class FadeSpan(
         val range: Range,
         val accent: Int,
@@ -67,18 +68,18 @@ object StreamFade {
         override fun updateDrawState(tp: TextPaint) {
             if (alpha >= 1f) return
             val inv = 1f - alpha
-            val harmonic = ColorUtils.blendARGB(accent, secondary, (alpha * 0.65f).coerceIn(0f, 1f))
-            val glowWeight = (inv * 0.28f).coerceIn(0f, 1f)
-            val ink = ColorUtils.blendARGB(tp.color, harmonic, glowWeight)
-            // Floor at 0.32: freshly streamed words are dimmed, never ghosted away. At the old
-            // 0.08 floor a stalled tick left whole paragraphs effectively invisible ("heading only").
-            val easedAlpha = (0.32f + 0.68f * alpha).coerceIn(0f, 1f)
+            val ghost = ColorUtils.blendARGB(secondary, accent, (alpha * 0.5f).coerceIn(0f, 1f))
+            val tintWeight = (inv * 0.22f).coerceIn(0f, 1f)
+            val ink = ColorUtils.blendARGB(tp.color, ghost, tintWeight)
+            // Floor at 0.34: freshly streamed words are dimmed, never ghosted away. At a lower floor a stalled
+            // tick left whole paragraphs effectively invisible ("heading only").
+            val easedAlpha = (0.34f + 0.66f * alpha).coerceIn(0f, 1f)
             tp.color = ColorUtils.setAlphaComponent(ink, (Color.alpha(tp.color) * easedAlpha).toInt().coerceIn(0, 255))
         }
     }
 
     /**
-     * Luminous editorial pill caret with a soft ambient glow halo that breathes gently at the tip of live output.
+     * A slim square block cursor at the tip of live output. It blinks on a slow steady beat rather than pulsing.
      */
     private class CaretSpan(
         private val accent: Int,
@@ -90,7 +91,7 @@ object StreamFade {
         var pulse = 1f
 
         override fun getSize(p: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int =
-            (10f * density).toInt()
+            (9f * density).toInt()
 
         override fun draw(
             canvas: Canvas,
@@ -104,35 +105,21 @@ object StreamFade {
             p: Paint
         ) {
             val fm = p.fontMetrics
-            val barTop = y + fm.ascent * 0.78f
-            val barBottom = (y + fm.descent * 0.35f).coerceAtLeast(barTop + 10.5f * density)
-            val barW = 2.5f * density
-            val cx = x + 4.8f * density
-            val liveColor = ColorUtils.blendARGB(accent, secondary, 0.35f * pulse)
-            val a = (0.40f + 0.58f * pulse).coerceIn(0f, 1f)
+            val barTop = y + fm.ascent * 0.82f
+            val barBottom = (y + fm.descent * 0.42f).coerceAtLeast(barTop + 9.5f * density)
+            val barW = 2.2f * density
+            val cx = x + 4.2f * density
+            val liveColor = ColorUtils.blendARGB(accent, secondary, 0.3f)
+            // A steady blink: mostly opaque, dipping for a third of each beat.
+            val a = (0.45f + 0.55f * pulse).coerceIn(0f, 1f)
 
             paint.style = Paint.Style.FILL
-            // Soft outer halo (zero blur cost)
-            val haloPad = 2.2f * density
-            paint.color = ColorUtils.setAlphaComponent(liveColor, (52 * a).toInt().coerceIn(0, 255))
-            canvas.drawRoundRect(
-                cx - barW / 2f - haloPad,
-                barTop - haloPad * 0.6f,
-                cx + barW / 2f + haloPad,
-                barBottom + haloPad * 0.6f,
-                (barW + haloPad * 2f) / 2f,
-                (barW + haloPad * 2f) / 2f,
-                paint
-            )
-            // Crisp liquid-ink pill core
             paint.color = ColorUtils.setAlphaComponent(liveColor, (255 * a).toInt().coerceIn(0, 255))
-            canvas.drawRoundRect(
+            canvas.drawRect(
                 cx - barW / 2f,
                 barTop,
                 cx + barW / 2f,
                 barBottom,
-                barW / 2f,
-                barW / 2f,
                 paint
             )
         }
@@ -202,8 +189,10 @@ object StreamFade {
             if (t < 1f) anyFading = true
         }
         st.caret?.let { c ->
-            val period = (1250L / speedMultiplier.coerceIn(0.4f, 2.0f)).toLong().coerceIn(700L, 2200L)
-            c.pulse = 0.5f + 0.5f * sin(2.0 * PI * ((now % period) / period.toDouble())).toFloat()
+            // A steady blink: a slow sine mapped to a mostly-opaque band rather than a flowing pulse.
+            val period = (1100L / speedMultiplier.coerceIn(0.4f, 2.0f)).toLong().coerceIn(650L, 1900L)
+            val wave = 0.5f + 0.5f * sin(2.0 * PI * ((now % period) / period.toDouble())).toFloat()
+            c.pulse = wave * wave
         }
         return anyFading
     }

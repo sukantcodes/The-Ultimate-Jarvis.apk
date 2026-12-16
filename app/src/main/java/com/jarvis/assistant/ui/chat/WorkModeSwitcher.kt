@@ -4,11 +4,9 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -16,16 +14,17 @@ import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
+import android.view.animation.PathInterpolator
 import androidx.core.graphics.ColorUtils
 import com.jarvis.assistant.provider.ChatWorkMode
 import kotlin.math.abs
 import kotlin.math.min
 
 /**
- * The glass mode selector in the ChatBox composer: Ask, Debug, Code, Develop.
+ * The mode selector in the ChatBox composer: Ask, Debug, Code, Develop.
  *
- * Four round glass segments sit in one glossy track. The chosen mode is a glowing pill that glides to its place with a
- * soft overshoot, squashes under the finger, and opens up to show its name while the others fold back to an icon.
+ * Four segments sit on one flat hairline track. The chosen mode is a solid key that glides to its place on a
+ * spring, presses flat under the finger, and opens up to show its name while the others fold back to their glyph.
  * Every colour comes from the active theme. The visible track is 30dp tall; the touch area is 44dp.
  */
 class WorkModeSwitcher @JvmOverloads constructor(
@@ -57,42 +56,22 @@ class WorkModeSwitcher @JvmOverloads constructor(
         textSize = 10f * scaledText
         letterSpacing = 0.07f
     }
-    private val glyphText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = com.jarvis.assistant.util.JarvisFonts.bold
-        textAlign = Paint.Align.CENTER
-        textSize = glyph * 1.15f
-    }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
     private val labelWidths = FloatArray(modes.size) { labelPaint.measureText(modes[it].label.uppercase()) }
 
     private val rect = RectF()
-    private val innerRect = RectF()
     private val pill = RectF()
     private val segA = RectF()
     private val segB = RectF()
     private val segDraw = RectF()
-    private val glossRect = RectF()
-    private val trackGlowRect = RectF()
     private val path = Path()
     private var anim: ValueAnimator? = null
     private var pressAnim: ValueAnimator? = null
-
-    private val shaderMatrix = android.graphics.Matrix()
-    private var cachedTrackTop = Float.NaN
-    private var cachedTrackBottom = Float.NaN
-    private var cachedLight = false
-    private var cachedTextPrimary = 0
-    private var trackShader: LinearGradient? = null
-    private var pillGradientTop: LinearGradient? = null
-    private var cachedPillColor = 0
-    private var glossTopShader: LinearGradient? = null
-    private var glossBotShader: LinearGradient? = null
 
     init {
         isClickable = true
@@ -102,8 +81,6 @@ class WorkModeSwitcher @JvmOverloads constructor(
     }
 
     fun refreshTheme() {
-        trackShader = null
-        pillGradientTop = null
         invalidate()
     }
 
@@ -119,8 +96,9 @@ class WorkModeSwitcher @JvmOverloads constructor(
         }
         val from = position
         anim = ValueAnimator.ofFloat(from, target.toFloat()).apply {
-            duration = (260 + 90 * abs(target - from)).toLong().coerceAtMost(560L)
-            interpolator = OvershootInterpolator(1.05f)
+            duration = (240 + 80 * abs(target - from)).toLong().coerceAtMost(520L)
+            // A crisp, barely-there settle: enough bounce to feel physical, not enough to look elastic.
+            interpolator = PathInterpolator(0.34f, 1.28f, 0.5f, 1f)
             addUpdateListener { position = it.animatedValue as Float; invalidate() }
             start()
         }
@@ -188,97 +166,42 @@ class WorkModeSwitcher @JvmOverloads constructor(
         val total = totalWidth()
         val startX = (width - total - edgePad).coerceAtLeast(edgePad)
 
-        // Glass track (padded cleanly inside view bounds so outer stroke and glow never clip).
+        // A flat hairline track: a faint fill and a single 1dp stroke. No gloss, no inner shimmer.
         rect.set(
             (startX - 3f * density).coerceAtLeast(1f * density),
             top - 2f * density,
             (startX + total + 3f * density).coerceAtMost(width - 1f * density),
             top + trackH + 2f * density
         )
-        if (trackShader == null || cachedLight != light || cachedTextPrimary != textPrimary ||
-            cachedTrackTop != rect.top || cachedTrackBottom != rect.bottom
-        ) {
-            cachedLight = light
-            cachedTextPrimary = textPrimary
-            cachedTrackTop = rect.top
-            cachedTrackBottom = rect.bottom
-            val trackTop = if (light) ColorUtils.setAlphaComponent(Color.WHITE, 170) else ColorUtils.setAlphaComponent(textPrimary, 46)
-            val trackBot = if (light) ColorUtils.setAlphaComponent(Color.WHITE, 95) else ColorUtils.setAlphaComponent(textPrimary, 16)
-            trackShader = LinearGradient(0f, rect.top, 0f, rect.bottom, trackTop, trackBot, Shader.TileMode.CLAMP)
-        }
-        fill.shader = trackShader
+        fill.color = if (light) ColorUtils.setAlphaComponent(Color.WHITE, 70) else ColorUtils.setAlphaComponent(textPrimary, 12)
         canvas.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, fill)
-        fill.shader = null
-
         stroke.strokeWidth = 1f * density
-        stroke.shader = null
-        stroke.color = if (light) ColorUtils.setAlphaComponent(borderColor, 210) else ColorUtils.setAlphaComponent(textPrimary, 115)
+        stroke.color = if (light) ColorUtils.setAlphaComponent(borderColor, 150) else ColorUtils.setAlphaComponent(textPrimary, 64)
         canvas.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, stroke)
-        stroke.color = ColorUtils.setAlphaComponent(modeColor(ChatWorkMode.DEFAULT), 0x36)
-        innerRect.set(rect)
-        innerRect.inset(1.2f * density, 1.2f * density)
-        canvas.drawRoundRect(innerRect, innerRect.height() / 2f, innerRect.height() / 2f, stroke)
 
-        // The pill: spans the segment under it, stretching across neighbours cleanly without outer-edge overshoot distortion.
+        // The chosen key: a solid flat lozenge in the mode's own colour, with a single clear rim.
         val clampedPos = position.coerceIn(0f, (modes.size - 1).toFloat())
-        val overshootDx = (position - clampedPos) * 5f * density
+        val overshootDx = (position - clampedPos) * 4f * density
         val lo = clampedPos.toInt().coerceIn(0, modes.size - 1)
         val hi = min(lo + 1, modes.size - 1)
         val frac = (clampedPos - lo).coerceIn(0f, 1f)
         segmentRect(lo, startX, top, segA)
         segmentRect(hi, startX, top, segB)
         pill.set(segA.left + (segB.left - segA.left) * frac + overshootDx, top, segA.right + (segB.right - segA.right) * frac + overshootDx, top + trackH)
-        val squashX = 1f + 0.05f * press
-        val squashY = 1f - 0.10f * press
+        val squashX = 1f + 0.06f * press
+        val squashY = 1f - 0.12f * press
         val cx = pill.centerX(); val cy = pill.centerY()
         val pw = pill.width() * squashX; val ph = pill.height() * squashY
         pill.set(cx - pw / 2f, cy - ph / 2f, cx + pw / 2f, cy + ph / 2f)
 
         val color = pillColor()
-        for (i in 3 downTo 1) {
-            glow.color = ColorUtils.setAlphaComponent(color, 14 + (3 - i) * 6)
-            val g = i * 2.0f * density
-            trackGlowRect.set(pill.left - g, pill.top - g * 0.5f, pill.right + g, pill.bottom + g * 0.7f)
-            canvas.drawRoundRect(trackGlowRect, ph / 2f + g, ph / 2f + g, glow)
-        }
-        if (pillGradientTop == null || cachedPillColor != color) {
-            cachedPillColor = color
-            pillGradientTop = LinearGradient(
-                0f, 0f, 1f, 1f,
-                ColorUtils.blendARGB(color, Color.WHITE, 0.24f),
-                ColorUtils.blendARGB(color, Color.BLACK, 0.16f),
-                Shader.TileMode.CLAMP
-            )
-        }
-        shaderMatrix.setScale(maxOf(pw, 1f), maxOf(ph, 1f))
-        shaderMatrix.postTranslate(pill.left, pill.top)
-        pillGradientTop?.setLocalMatrix(shaderMatrix)
-        fill.shader = pillGradientTop
+        fill.color = color
         canvas.drawRoundRect(pill, ph / 2f, ph / 2f, fill)
-
-        // Cached gloss overlays scaled with Matrix (zero per-frame gradient allocations).
-        if (glossTopShader == null) {
-            glossTopShader = LinearGradient(0f, 0f, 0f, 1f, ColorUtils.setAlphaComponent(Color.WHITE, 153), ColorUtils.setAlphaComponent(Color.WHITE, 0), Shader.TileMode.CLAMP)
-            glossBotShader = LinearGradient(0f, 0f, 0f, 1f, ColorUtils.setAlphaComponent(Color.WHITE, 0), ColorUtils.setAlphaComponent(Color.WHITE, 48), Shader.TileMode.CLAMP)
-        }
-        glossRect.set(pill.left + 2.5f * density, pill.top + 1.5f * density, pill.right - 2.5f * density, cy)
-        shaderMatrix.setScale(1f, maxOf(glossRect.height(), 1f))
-        shaderMatrix.postTranslate(0f, glossRect.top)
-        glossTopShader?.setLocalMatrix(shaderMatrix)
-        fill.shader = glossTopShader
-        canvas.drawRoundRect(glossRect, glossRect.height() / 2f, glossRect.height() / 2f, fill)
-
-        shaderMatrix.setScale(1f, maxOf(pill.bottom - cy, 1f))
-        shaderMatrix.postTranslate(0f, cy)
-        glossBotShader?.setLocalMatrix(shaderMatrix)
-        fill.shader = glossBotShader
-        canvas.drawRoundRect(pill, ph / 2f, ph / 2f, fill)
-        fill.shader = null
         stroke.strokeWidth = 1f * density
-        stroke.color = ColorUtils.setAlphaComponent(Color.WHITE, if (light) 220 else 190)
+        stroke.color = ColorUtils.setAlphaComponent(Color.WHITE, if (light) 90 else 60)
         canvas.drawRoundRect(pill, ph / 2f, ph / 2f, stroke)
 
-        // Contrast-checked ink for the active pill icon & text, and muted theme ink for inactive segments.
+        // Contrast-checked ink for the active key glyph and text, muted theme ink for the rest.
         val activeInk = ChatThemeColors.onColor(color)
         for (i in modes.indices) {
             segmentRect(i, startX, top, segDraw)
@@ -298,37 +221,57 @@ class WorkModeSwitcher @JvmOverloads constructor(
         val g = glyph
         stroke.color = ink
         stroke.strokeWidth = 1.5f * density
-        glyphText.color = ink
         when (mode) {
             ChatWorkMode.ASK -> {
-                glyphText.textSize = g * 1.2f
-                canvas.drawText("?", cx, cy - (glyphText.ascent() + glyphText.descent()) / 2f, glyphText)
+                // A speech bubble: rounded rect with a small tail.
+                val w = g * 0.86f
+                val h = g * 0.66f
+                path.reset()
+                path.addRoundRect(cx - w / 2f, cy - h / 2f - g * 0.04f, cx + w / 2f, cy + h / 2f - g * 0.04f, g * 0.22f, g * 0.22f, Path.Direction.CW)
+                canvas.drawPath(path, stroke)
+                path.reset()
+                path.moveTo(cx - w * 0.16f, cy + h / 2f - g * 0.04f)
+                path.lineTo(cx - w * 0.16f, cy + h / 2f + g * 0.2f)
+                path.lineTo(cx + w * 0.04f, cy + h / 2f - g * 0.04f)
+                path.close()
+                canvas.drawPath(path, stroke)
             }
             ChatWorkMode.DEBUG -> {
-                val bw = g * 0.46f; val bh = g * 0.62f
-                canvas.drawOval(cx - bw / 2f, cy - bh * 0.35f, cx + bw / 2f, cy + bh * 0.65f, stroke)
-                canvas.drawCircle(cx, cy - bh * 0.5f, g * 0.17f, stroke)
+                // A bug: oval body, dome, antennae and six legs.
+                val bw = g * 0.44f; val bh = g * 0.6f
+                canvas.drawOval(cx - bw / 2f, cy - bh * 0.3f, cx + bw / 2f, cy + bh * 0.62f, stroke)
+                canvas.drawCircle(cx, cy - bh * 0.48f, g * 0.16f, stroke)
+                canvas.drawLine(cx, cy - bh * 0.62f, cx - g * 0.14f, cy - bh * 0.82f, stroke)
+                canvas.drawLine(cx, cy - bh * 0.62f, cx + g * 0.14f, cy - bh * 0.82f, stroke)
                 for (k in -1..1) {
-                    val y = cy + k * g * 0.2f + g * 0.08f
-                    canvas.drawLine(cx - bw / 2f, y, cx - bw / 2f - g * 0.3f, y + k * g * 0.12f, stroke)
-                    canvas.drawLine(cx + bw / 2f, y, cx + bw / 2f + g * 0.3f, y + k * g * 0.12f, stroke)
+                    val y = cy + k * g * 0.18f + g * 0.06f
+                    canvas.drawLine(cx - bw / 2f, y, cx - bw / 2f - g * 0.28f, y + k * g * 0.1f, stroke)
+                    canvas.drawLine(cx + bw / 2f, y, cx + bw / 2f + g * 0.28f, y + k * g * 0.1f, stroke)
                 }
             }
             ChatWorkMode.CODE -> {
-                glyphText.textSize = g * 0.92f
-                canvas.drawText("</>", cx, cy - (glyphText.ascent() + glyphText.descent()) / 2f, glyphText)
+                // Angle brackets drawn as strokes, with a slash between them.
+                val w = g * 0.34f
+                val h = g * 0.30f
+                canvas.drawLine(cx - g * 0.5f, cy - h, cx - g * 0.5f - w, cy, stroke)
+                canvas.drawLine(cx - g * 0.5f - w, cy, cx - g * 0.5f, cy + h, stroke)
+                canvas.drawLine(cx + g * 0.5f, cy - h, cx + g * 0.5f + w, cy, stroke)
+                canvas.drawLine(cx + g * 0.5f + w, cy, cx + g * 0.5f, cy + h, stroke)
+                canvas.drawLine(cx - g * 0.16f, cy + h, cx + g * 0.16f, cy - h, stroke)
             }
             ChatWorkMode.DEVELOP -> {
+                // A gear: outer notched ring with a hollow hub.
+                val r = g * 0.42f
                 path.reset()
-                path.moveTo(cx + g * 0.12f, cy - g * 0.52f)
-                path.lineTo(cx - g * 0.30f, cy + g * 0.06f)
-                path.lineTo(cx - g * 0.02f, cy + g * 0.06f)
-                path.lineTo(cx - g * 0.14f, cy + g * 0.52f)
-                path.lineTo(cx + g * 0.32f, cy - g * 0.12f)
-                path.lineTo(cx + g * 0.04f, cy - g * 0.12f)
+                for (i in 0 until 8) {
+                    val a = i * (Math.PI / 4).toFloat()
+                    val px = cx + kotlin.math.cos(a) * r
+                    val py = cy + kotlin.math.sin(a) * r
+                    if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                }
                 path.close()
-                fill.color = ink
-                canvas.drawPath(path, fill)
+                canvas.drawPath(path, stroke)
+                canvas.drawCircle(cx, cy, r * 0.42f, stroke)
             }
         }
     }

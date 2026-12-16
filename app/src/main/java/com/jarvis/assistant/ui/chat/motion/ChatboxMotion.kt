@@ -76,13 +76,15 @@ object ChatboxMotion {
      * [side] nudges it horizontally (-1 from the left for JARVIS, +1 from the right for you) so the two
      * speakers feel like they come from different places before settling onto the same spine.
      */
-    fun arrive(view: View, riseDp: Float = 18f, fromScale: Float = 0.94f, side: Int = 0, staggerMs: Long = 0L) {
+    fun arrive(view: View, riseDp: Float = 22f, fromScale: Float = 0.92f, side: Int = 0, staggerMs: Long = 0L) {
         if (!GlassMotion.animationsOn(view)) { reset(view); return }
         val d = view.resources.displayMetrics.density
         view.animate().cancel()
+        // The row grows from its top edge so it reads as content unfolding, not a card sliding.
+        view.pivotY = 0f
         ALPHA.setValue(view, 0f)
         TRANSLATION_Y.setValue(view, riseDp * d)
-        TRANSLATION_X.setValue(view, side * 14f * d)
+        TRANSLATION_X.setValue(view, side * 16f * d)
         SCALE.setValue(view, fromScale)
         view.postDelayed({
             if (!view.isAttachedToWindow) { reset(view); return@postDelayed }
