@@ -3,6 +3,7 @@ package com.jarvis.assistant.ui.chat.liquid
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.LinearGradient
 import android.graphics.Matrix
@@ -314,29 +315,35 @@ class LiquidWelcomeLayout @JvmOverloads constructor(context: Context, attrs: Att
 }
 
 /**
- * Zero-lag Volumetric Coloured Foggy Lighting behind the conversation:
- * - Pre-bakes 4 soft 96x96 ARGB_8888 radial plume sprites once on theme change (zero per-frame blur or shaders).
- * - Draws exclusively with hardware-bilinear `drawBitmap` (zero allocations in `onDraw`, Adreno 60-120fps safe).
- * - Smoothly ignites into a richer volumetric coloured fog bloom while JARVIS is answering ([setAnswering]),
- *   and drifts at a calm 0.6x default cadence when idle. Adapts automatically to all 9 Main Themes,
- *   all Custom 2-colour blends, Light/Dark modes, and Venom monochrome.
+ * Volumetric theme fog behind the conversation — the ChatBox ambience.
+ *
+ * Rebuilt to behave like the Gemini backdrop:
+ * - A soft vertical wash made only of the live theme colours. It adds light colour over the canvas and can
+ *   never darken it, so there is no black scrim and no grey slab over the conversation.
+ * - Three very large, very slow colour blooms drawn as float-interpolated analytic radial gradients
+ *   (radius 1, scaled by the canvas), so nothing is ever magnified from a small bitmap: no rings, no
+ *   banding, and no visible disc edge at any screen size or density.
+ * - Calm at rest (about 8 redraws a second) and gently richer/faster while JARVIS answers (about 30 a
+ *   second), then it settles and finally sleeps after a spell with no interaction, waking on the next one.
+ * - Every colour comes from [LiquidPalette]; nothing here is hard-coded.
  */
 class LiquidAuroraView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
 
-    private class Plume(
-        val fx: Float,
-        val fy: Float,
-        val px: Float,
-        val py: Float,
+    private class Bloom(
         val cx: Float,
         val cy: Float,
-        val scale: Float,
-        val strength: Float
+        val ampX: Float,
+        val ampY: Float,
+        val speedX: Float,
+        val speedY: Float,
+        val phase: Float,
+        val radius: Float,
+        val weight: Float
     ) {
-        var bitmap: Bitmap? = null
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isDither = true }
     }
 
-    /** Adjustable motion cadence (1.0x calm drift; scales up while answering). */
+    /** Motion cadence (1.0x calm drift; scales up while answering). */
     var speedMultiplier: Float = 1.0f
         set(value) {
             field = value.coerceIn(0.25f, 2.5f)
@@ -345,22 +352,20 @@ class LiquidAuroraView @JvmOverloads constructor(context: Context, attrs: Attrib
     private var tones = LiquidPalette.resolve(context)
     private var venomActive = try { VenomMode.active() } catch (_: Throwable) { false }
 
-    private val plumes = arrayOf(
-        Plume(0.052f, 0.039f, 0.0f, 1.2f, 0.22f, 0.24f, 1.00f, 1.00f),
-        Plume(0.043f, 0.058f, 2.1f, 0.5f, 0.80f, 0.28f, 0.94f, 0.88f),
-        Plume(0.061f, 0.045f, 4.0f, 2.5f, 0.52f, 0.58f, 0.86f, 0.78f),
-        Plume(0.048f, 0.051f, 1.4f, 3.8f, 0.36f, 0.82f, 0.82f, 0.72f),
-        Plume(0.057f, 0.042f, 5.1f, 0.9f, 0.10f, 0.62f, 0.78f, 0.66f),
-        Plume(0.039f, 0.064f, 3.3f, 5.2f, 0.90f, 0.68f, 0.74f, 0.62f)
+    /** Deliberately few and deliberately huge: three blooms read as one continuous field, never as circles. */
+    private val blooms = arrayOf(
+        Bloom(0.16f, 0.13f, 0.055f, 0.040f, 0.021f, 0.014f, 0.0f, 0.70f, 1.00f),
+        Bloom(0.84f, 0.32f, 0.048f, 0.034f, 0.016f, 0.019f, 2.1f, 0.62f, 0.82f),
+        Bloom(0.30f, 0.88f, 0.050f, 0.030f, 0.013f, 0.017f, 4.2f, 0.56f, 0.66f)
     )
 
-    private val drawPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private val srcRect = Rect(0, 0, SPRITE_SIZE, SPRITE_SIZE)
-    private val dstRect = RectF()
+    private val washPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isDither = true }
+    private val washRect = RectF()
 
-    private var baseRadius = 0f
     private var time = 0f
     private var last = 0L
+    private var lastDraw = 0L
+    private var lastWake = 0L
     private var running = false
     private var still = false
     private var answering = false
@@ -374,40 +379,49 @@ class LiquidAuroraView @JvmOverloads constructor(context: Context, attrs: Attrib
                 return
             }
             val now = SystemClock.uptimeMillis()
-            val dt = ((now - last) / 1000f).coerceIn(0f, 0.08f)
+            val dt = ((now - last) / 1000f).coerceIn(0f, 0.10f)
             last = now
             val target = if (answering) 1f else 0f
-            val ramp = (dt * (if (answering) 3.2f else 2.2f)).coerceIn(0f, 1f)
+            val ramp = (dt * (if (answering) 3.0f else 1.5f)).coerceIn(0f, 1f)
             answeringMix += (target - answeringMix) * ramp
-
-            if (!com.jarvis.assistant.ui.glass.AuroraClock.paused && !com.jarvis.assistant.ui.glass.AuroraClock.quiet) {
-                val activeBoost = 1f + 0.55f * answeringMix
-                time += dt * speedMultiplier * activeBoost
-                invalidate()
-            } else if (kotlin.math.abs(target - answeringMix) > 0.005f) {
-                invalidate()
+            val settling = kotlin.math.abs(target - answeringMix) > 0.004f
+            val active = answering || settling
+            val cadence = if (active) ACTIVE_FRAME_MS else IDLE_FRAME_MS
+            if (now - lastDraw >= cadence) {
+                lastDraw = now
+                val calm = !com.jarvis.assistant.ui.glass.AuroraClock.paused &&
+                    !com.jarvis.assistant.ui.glass.AuroraClock.quiet
+                if (calm) {
+                    time += dt * speedMultiplier * (1f + 0.45f * answeringMix)
+                    invalidate()
+                } else if (settling) {
+                    invalidate()
+                }
             }
-            postOnAnimation(this)
+            if (!active && now - lastWake > IDLE_FREEZE_MS) {
+                // Settled: the field is already painted, so it simply stays as it is until something wakes it.
+                stop()
+                return
+            }
+            postDelayed(this, cadence)
         }
     }
 
     init {
-        // The aurora is ChatBox ambience, not a glass surface: it shows on every
-        // theme (Clean themes included) and stands down only when the user has
-        // switched the Liquid Glass look off in Settings. GlassMode.plain() also
-        // hides it on clean_*/venom, which silently disabled the whole upgrade.
+        // The aurora is ChatBox ambience and shows on every theme (Clean themes included); it only
+        // stands down when the user switched the Liquid Glass look off in Settings.
         if (!auroraAllowed()) visibility = GONE
     }
 
     private fun auroraAllowed(): Boolean = true
 
-    /** Smoothly ignites or calms the volumetric coloured foggy lighting while JARVIS is answering. */
+    /** Smoothly ignites or calms the foggy lighting while JARVIS is answering. */
     fun setAnswering(active: Boolean) {
         if (answering == active) return
         answering = active
         if (active) {
             if (visibility != VISIBLE && auroraAllowed()) visibility = VISIBLE
-            if (isAttachedToWindow) start()
+            wake()
         }
         invalidate()
     }
@@ -421,12 +435,20 @@ class LiquidAuroraView @JvmOverloads constructor(context: Context, attrs: Attrib
         if (visibility != VISIBLE) visibility = VISIBLE
         val next = LiquidPalette.resolve(context)
         val nextVenom = try { VenomMode.active() } catch (_: Throwable) { false }
-        if (next != tones || nextVenom != venomActive || plumes[0].bitmap == null) {
+        if (next != tones || nextVenom != venomActive) {
             tones = next
             venomActive = nextVenom
-            rebuildPlumes()
-            invalidate()
+            rebuildColours()
         }
+        wake()
+    }
+
+    /** Restarts the drift after it settled. Safe to call often and cheap when already running. */
+    fun wake() {
+        lastWake = SystemClock.uptimeMillis()
+        last = lastWake
+        start()
+        invalidate()
     }
 
     private fun start() {
@@ -434,7 +456,8 @@ class LiquidAuroraView @JvmOverloads constructor(context: Context, attrs: Attrib
         if (running || still || !isAttachedToWindow || !isShown) return
         running = true
         last = SystemClock.uptimeMillis()
-        postOnAnimation(frame)
+        lastDraw = 0L
+        postDelayed(frame, 16L)
     }
 
     private fun stop() {
@@ -445,8 +468,8 @@ class LiquidAuroraView @JvmOverloads constructor(context: Context, attrs: Attrib
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         still = !GlassMotion.animationsOn(this)
-        refreshTheme()
-        start()
+        rebuildColours()
+        wake()
     }
 
     override fun onDetachedFromWindow() {
@@ -456,81 +479,103 @@ class LiquidAuroraView @JvmOverloads constructor(context: Context, attrs: Attrib
 
     override fun onVisibilityAggregated(isVisible: Boolean) {
         super.onVisibilityAggregated(isVisible)
-        if (isVisible) start() else stop()
+        if (isVisible) wake() else stop()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w <= 0 || h <= 0) return
-        baseRadius = max(w, h) * 0.62f
-        if (plumes[0].bitmap == null) rebuildPlumes()
+        washRect.set(0f, 0f, w.toFloat(), h.toFloat())
+        rebuildWash()
     }
 
-    private fun rebuildPlumes() {
+    /** Re-derives every colour from the active theme. Colours only: the motion geometry never changes here. */
+    private fun rebuildColours() {
         val t = tones
-        val c1 = if (venomActive) 0xFFFFFFFF.toInt() else t.accent
+        val c1 = if (venomActive) Color.WHITE else t.accent
         val c2 = if (venomActive) 0xFFBDBDBD.toInt() else t.secondary
-        val c3 = ColorUtils.blendARGB(c1, c2, 0.50f)
-        val c4 = ColorUtils.blendARGB(c2, c1, 0.25f)
-        val c5 = ColorUtils.blendARGB(c1, c2, 0.75f)
-        val c6 = ColorUtils.blendARGB(c2, c1, 0.55f)
-        val palette = intArrayOf(c1, c2, c3, c4, c5, c6)
+        val c3 = ColorUtils.blendARGB(c2, c1, 0.40f)
+        val core = if (venomActive) 24 else if (t.light) 26 else 34
+        setBloomShader(blooms[0], c1, core)
+        setBloomShader(blooms[1], c2, (core * 0.82f).toInt())
+        setBloomShader(blooms[2], c3, (core * 0.62f).toInt())
+        rebuildWash()
+    }
 
-        val spritePaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        val half = SPRITE_SIZE * 0.5f
-        for (i in plumes.indices) {
-            val prev = plumes[i].bitmap
-            val bmp = if (prev != null && !prev.isRecycled) {
-                prev.eraseColor(0)
-                prev
-            } else {
-                Bitmap.createBitmap(SPRITE_SIZE, SPRITE_SIZE, Bitmap.Config.ARGB_8888)
-            }
-            val color = palette[i]
-            val cCore = ColorUtils.setAlphaComponent(color, 210)
-            val cMid = ColorUtils.setAlphaComponent(color, 92)
-            val cEdge = ColorUtils.setAlphaComponent(color, 0)
-            spritePaint.shader = RadialGradient(
-                half, half, half,
-                intArrayOf(cCore, cMid, cEdge),
-                floatArrayOf(0f, 0.48f, 1f),
-                Shader.TileMode.CLAMP
-            )
-            val c = Canvas(bmp)
-            c.drawCircle(half, half, half, spritePaint)
-            plumes[i].bitmap = bmp
-        }
+    /**
+     * One analytic radial falloff with a wide, soft tail (four stops, no hard shoulder) so the bloom fades
+     * to nothing with no visible edge. Drawn at radius 1 and scaled by the canvas, the gradient is evaluated
+     * per device pixel and is never magnified from a small texture.
+     */
+    private fun setBloomShader(bloom: Bloom, color: Int, coreAlpha: Int) {
+        val a = coreAlpha.coerceIn(0, 255)
+        bloom.paint.shader = RadialGradient(
+            0f, 0f, 1f,
+            intArrayOf(
+                ColorUtils.setAlphaComponent(color, a),
+                ColorUtils.setAlphaComponent(color, (a * 0.36f).toInt()),
+                ColorUtils.setAlphaComponent(color, (a * 0.10f).toInt()),
+                ColorUtils.setAlphaComponent(color, 0)
+            ),
+            floatArrayOf(0f, 0.34f, 0.68f, 1f),
+            Shader.TileMode.CLAMP
+        )
+    }
+
+    /** A gentle top-to-bottom theme wash. It only ever adds light colour; it can never darken the canvas. */
+    private fun rebuildWash() {
+        if (washRect.height() <= 0f) return
+        val t = tones
+        val top = if (venomActive) Color.WHITE else t.accent
+        val mid = if (venomActive) 0xFFBDBDBD.toInt() else t.secondary
+        val topA = if (venomActive) 16 else if (t.light) 24 else 32
+        val midA = if (venomActive) 7 else if (t.light) 12 else 18
+        washPaint.shader = LinearGradient(
+            0f, 0f, 0f, washRect.height(),
+            intArrayOf(
+                ColorUtils.setAlphaComponent(top, topA),
+                ColorUtils.setAlphaComponent(mid, midA),
+                ColorUtils.setAlphaComponent(mid, 0)
+            ),
+            floatArrayOf(0f, 0.55f, 1f),
+            Shader.TileMode.CLAMP
+        )
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (baseRadius <= 0f) return
         val w = width.toFloat()
         val h = height.toFloat()
+        if (w <= 0f || h <= 0f || washRect.isEmpty) return
         val t = tones
-        // Fog across the ENTIRE ChatBox: a soft full-screen accent wash under six large
-        // overlapping plumes, so no corner of the screen stays dark and empty.
-        val baseAlpha = (if (t.light) 0.42f else 0.60f) * (0.62f + 0.38f * t.strength)
-        val answeringGain = if (t.light) 0.50f else 0.60f
-        val effectiveBase = (baseAlpha + answeringGain * answeringMix).coerceIn(0f, 0.96f)
-        val radiusScale = 1f + 0.38f * answeringMix
+        val answeringGain = if (t.light) 0.40f else 0.55f
+        val intensity = (IDLE_INTENSITY + answeringGain * answeringMix).coerceIn(0f, 1f)
 
-        drawPaint.alpha = (255f * effectiveBase * (if (t.light) 0.34f else 0.42f)).toInt().coerceIn(0, 255)
-        canvas.drawRect(0f, 0f, w, h, drawPaint)
+        washPaint.alpha = (255f * intensity * (if (t.light) 0.60f else 0.72f)).toInt().coerceIn(0, 255)
+        canvas.drawRect(washRect, washPaint)
 
-        for (p in plumes) {
-            val bmp = p.bitmap ?: continue
-            val driftX = 0.22f * sin(time * p.fx * 6.2832f + p.px)
-            val driftY = 0.14f * sin(time * p.fy * 6.2832f + p.py)
-            val x = w * (p.cx + driftX)
-            val y = h * (p.cy + driftY)
-            val r = baseRadius * p.scale * radiusScale
-            dstRect.set(x - r, y - r, x + r, y + r)
-            drawPaint.alpha = (255f * effectiveBase * p.strength).toInt().coerceIn(0, 255)
-            canvas.drawBitmap(bmp, srcRect, dstRect, drawPaint)
+        val extent = max(w, h)
+        val radiusScale = 1f + 0.22f * answeringMix
+        val drift = time * speedMultiplier
+        for (bloom in blooms) {
+            val x = w * (bloom.cx + bloom.ampX * sin(drift * bloom.speedX * 6.2832f + bloom.phase))
+            val y = h * (bloom.cy + bloom.ampY * sin(drift * bloom.speedY * 6.2832f + bloom.phase * 1.3f))
+            val r = extent * bloom.radius * radiusScale
+            bloom.paint.alpha = (255f * intensity * bloom.weight).toInt().coerceIn(0, 255)
+            val save = canvas.save()
+            canvas.translate(x, y)
+            canvas.scale(r, r)
+            canvas.drawCircle(0f, 0f, 1f, bloom.paint)
+            canvas.restoreToCount(save)
         }
     }
 
     private companion object {
-        const val SPRITE_SIZE = 96
+        /** Calm, low-power cadence at rest. */
+        const val IDLE_FRAME_MS = 120L
+        /** Richer cadence while JARVIS answers. */
+        const val ACTIVE_FRAME_MS = 33L
+        /** Patience on a minutes scale: after this long with nothing happening the field settles completely. */
+        const val IDLE_FREEZE_MS = 30_000L
+        const val IDLE_INTENSITY = 0.55f
     }
 }

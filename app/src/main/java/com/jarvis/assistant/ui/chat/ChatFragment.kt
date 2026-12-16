@@ -314,10 +314,13 @@ class ChatFragment : Fragment() {
                 if (newState == androidx.recyclerview.widget.RecyclerView.SCROLL_STATE_DRAGGING) stickToBottom = false
                 else if (newState == androidx.recyclerview.widget.RecyclerView.SCROLL_STATE_IDLE) stickToBottom = !rv.canScrollVertically(1)
                 updateJumpButton()
+                // Any interaction wakes the ambient fog if it had settled into its quiet state.
+                _binding?.liquidAurora?.wake()
             }
             override fun onScrolled(rv: androidx.recyclerview.widget.RecyclerView, dx: Int, dy: Int) {
                 if (dy > 0 && !rv.canScrollVertically(1)) stickToBottom = true
                 updateJumpButton()
+                _binding?.liquidAurora?.wake()
             }
         })
         styleJumpButton()
@@ -1794,8 +1797,14 @@ class ChatFragment : Fragment() {
         b.composerAuraRing.refreshTheme()
         b.cardInputContainer.refreshTheme()
         b.layoutChatHeader.background = null
-        val fogBase = ChatThemeColors.opaqueThemeBase(ctx)
-        val fogSoft = ColorUtils.setAlphaComponent(fogBase, 165)
+        // The list edges fade into the fog instead of into a black bar: the same theme colour as the
+        // canvas, warmed by the accent, at a fraction of the old opacity so it reads as mist, not a band.
+        val fogBase = ColorUtils.blendARGB(
+            ChatThemeColors.opaqueThemeBase(ctx),
+            ChatThemeColors.accent(ctx),
+            0.10f
+        )
+        val fogSoft = ColorUtils.setAlphaComponent(fogBase, 100)
         val fogClear = androidx.core.graphics.ColorUtils.setAlphaComponent(fogBase, 0)
         b.viewChatFadeTop.background = android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,

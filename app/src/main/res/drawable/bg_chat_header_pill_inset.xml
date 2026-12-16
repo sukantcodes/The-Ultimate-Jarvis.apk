@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:top="2dp" android:bottom="2dp">
+    <!-- 8dp vertical inset keeps the capsule a compact 28dp inside a 44dp touch target. -->
+    <item android:top="8dp" android:bottom="8dp">
         <shape android:shape="rectangle">
             <corners android:radius="14dp" />
             <solid android:color="?attr/themeChipBg" />

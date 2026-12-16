@@ -76,7 +76,7 @@
                         android:text="JARVIS AI"
                         android:maxLines="1"
                         android:ellipsize="end"
-                        android:letterSpacing="0.08"
+                        android:letterSpacing="0.02"
                         android:textColor="?attr/themeTextPrimary"
                         android:textSize="16sp"
                         android:textStyle="bold"
@@ -90,7 +90,7 @@
                         android:maxLines="1"
                         android:ellipsize="end"
                         android:textColor="?attr/themeTextSecondary"
-                        android:textSize="11.5sp"
+                        android:textSize="12sp"
                         android:fontFamily="@font/jarvis_sans" />
 
                     <TextView
@@ -175,7 +175,7 @@
                     <TextView
                         android:id="@+id/tvChatStatus"
                         android:layout_width="wrap_content"
-                        android:layout_height="28dp"
+                        android:layout_height="44dp"
                         android:minWidth="44dp"
                         android:gravity="center"
                         android:paddingStart="10dp"
@@ -192,7 +192,7 @@
                     <TextView
                         android:id="@+id/tvChatTokens"
                         android:layout_width="wrap_content"
-                        android:layout_height="28dp"
+                        android:layout_height="44dp"
                         android:minWidth="44dp"
                         android:gravity="center"
                         android:paddingStart="10dp"
@@ -212,7 +212,7 @@
                     <TextView
                         android:id="@+id/tvHardwareTelemetry"
                         android:layout_width="wrap_content"
-                        android:layout_height="28dp"
+                        android:layout_height="44dp"
                         android:minWidth="44dp"
                         android:gravity="center"
                         android:paddingStart="10dp"
@@ -232,7 +232,7 @@
                     <LinearLayout
                         android:id="@+id/layoutWorkProgress"
                         android:layout_width="wrap_content"
-                        android:layout_height="28dp"
+                        android:layout_height="44dp"
                         android:minWidth="44dp"
                         android:orientation="horizontal"
                         android:gravity="center_vertical"
@@ -412,17 +412,17 @@
 
             <com.jarvis.assistant.ui.chat.liquid.LiquidOrbView
                 android:id="@+id/orbWelcome"
-                android:layout_width="96dp"
-                android:layout_height="96dp"
+                android:layout_width="104dp"
+                android:layout_height="104dp"
                 android:importantForAccessibility="no" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="14dp"
                 android:text="What can I help you with?"
                 android:textColor="?attr/themeTextPrimary"
-                android:textSize="21sp"
+                android:textSize="22sp"
                 android:textStyle="bold"
                 android:fontFamily="@font/jarvis_sans_medium"
                 android:gravity="center" />
@@ -530,7 +530,7 @@
         app:lgBlueOffset="64"
         app:lgRefraction="38"
         app:lgBezel="32"
-        app:lgVeil="0.38"
+        app:lgVeil="0.24"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
@@ -712,11 +712,11 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:hint="Message JARVIS…"
+                    android:hint="Ask JARVIS anything…"
                     android:textColorHint="?attr/themeTextMuted"
                     android:textColor="?attr/themeTextPrimary"
-                    android:textSize="15.5sp"
-                    android:lineSpacingExtra="2dp"
+                    android:textSize="16sp"
+                    android:lineSpacingExtra="2.5dp"
                     android:fontFamily="@font/jarvis_sans"
                     android:background="@null"
                     android:minLines="1"

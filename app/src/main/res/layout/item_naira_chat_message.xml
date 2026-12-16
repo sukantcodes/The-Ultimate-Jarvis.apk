@@ -69,9 +69,9 @@
 
             <ImageView
                 android:id="@+id/btnUserEdit"
-                android:layout_width="38dp"
-                android:layout_height="38dp"
-                android:padding="11dp"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:padding="14dp"
                 android:alpha="0.62"
                 android:scaleType="centerInside"
                 android:background="?attr/selectableItemBackgroundBorderless"
@@ -83,9 +83,9 @@
 
             <ImageView
                 android:id="@+id/btnUserCopy"
-                android:layout_width="38dp"
-                android:layout_height="38dp"
-                android:padding="11dp"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:padding="14dp"
                 android:alpha="0.62"
                 android:scaleType="centerInside"
                 android:background="?attr/selectableItemBackgroundBorderless"
@@ -187,10 +187,10 @@
                 android:paddingBottom="2dp"
                 android:textColor="?attr/themeTextPrimary"
                 android:fontFamily="@font/jarvis_sans"
-                android:textSize="15sp"
-                android:letterSpacing="0.005"
+                android:textSize="15.5sp"
+                android:letterSpacing="0.004"
                 android:includeFontPadding="true"
-                android:lineSpacingMultiplier="1.16"
+                android:lineSpacingMultiplier="1.22"
                 android:breakStrategy="high_quality"
                 android:hyphenationFrequency="none"
                 android:textIsSelectable="true" />
@@ -246,9 +246,9 @@
 
                 <ImageView
                     android:id="@+id/btnAssistantCopy"
-                    android:layout_width="38dp"
-                    android:layout_height="38dp"
-                    android:padding="10dp"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:padding="13dp"
                     android:alpha="0.68"
                     android:scaleType="centerInside"
                     android:background="?attr/selectableItemBackgroundBorderless"
@@ -260,9 +260,9 @@
 
                 <ImageView
                     android:id="@+id/btnAssistantPlay"
-                    android:layout_width="38dp"
-                    android:layout_height="38dp"
-                    android:padding="10dp"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:padding="13dp"
                     android:alpha="0.68"
                     android:scaleType="centerInside"
                     android:background="?attr/selectableItemBackgroundBorderless"
@@ -274,9 +274,9 @@
 
                 <ImageView
                     android:id="@+id/btnAssistantSave"
-                    android:layout_width="38dp"
-                    android:layout_height="38dp"
-                    android:padding="10dp"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:padding="13dp"
                     android:alpha="0.68"
                     android:scaleType="centerInside"
                     android:background="?attr/selectableItemBackgroundBorderless"
