@@ -29,6 +29,12 @@ class ChatAdapter : ListAdapter<ChatTurn, ChatAdapter.ChatViewHolder>(DiffCallba
     }
 
     class ChatViewHolder(private val binding: ItemChatTurnBinding) : RecyclerView.ViewHolder(binding.root) {
+        init {
+            // The turn surfaces are flat by design; keep them out of the app-wide glass-card scanner.
+            binding.boxUserMessage.setTag(com.jarvis.assistant.ui.glass.LiquidTouch.SKIP_TAG_KEY, true)
+            binding.boxJarvisMessage.setTag(com.jarvis.assistant.ui.glass.LiquidTouch.SKIP_TAG_KEY, true)
+        }
+
         fun bind(turn: ChatTurn, animate: Boolean) {
             val ctx = binding.root.context
             binding.tvTimestamp.text = turn.formattedTime

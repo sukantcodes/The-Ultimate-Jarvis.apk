@@ -38,7 +38,6 @@ import com.jarvis.assistant.provider.ProviderRuntime
 import com.jarvis.assistant.provider.SendOutcome
 import com.jarvis.assistant.provider.TokenEstimator
 import com.jarvis.assistant.ui.chat.liquid.LiquidMotion
-import com.jarvis.assistant.ui.chat.liquid.LiquidPane
 import com.jarvis.assistant.ui.home.MainActivity
 import com.jarvis.assistant.ui.home.MainViewModel
 import com.jarvis.assistant.util.ThemeManager
@@ -264,7 +263,6 @@ class ChatFragment : Fragment() {
         }
     ).apply {
         onAnsweringStateChanged = { active ->
-            _binding?.liquidAurora?.setAnswering(active)
             _binding?.composerAuraRing?.setAnswering(active)
         }
     }
@@ -298,8 +296,6 @@ class ChatFragment : Fragment() {
         ThemeManager.applyChatCanvasBackground(binding.root)
         bindPortForwardStrip()
 
-        binding.orbWelcome.glyph = "J"
-
         binding.rvChatMessages.layoutManager = LinearLayoutManager(requireContext()).apply {
             stackFromEnd = true
             // Build the next rows a little ahead of the scroll so fast flings never wait for a bind.
@@ -314,13 +310,10 @@ class ChatFragment : Fragment() {
                 if (newState == androidx.recyclerview.widget.RecyclerView.SCROLL_STATE_DRAGGING) stickToBottom = false
                 else if (newState == androidx.recyclerview.widget.RecyclerView.SCROLL_STATE_IDLE) stickToBottom = !rv.canScrollVertically(1)
                 updateJumpButton()
-                // Any interaction wakes the ambient fog if it had settled into its quiet state.
-                _binding?.liquidAurora?.wake()
             }
             override fun onScrolled(rv: androidx.recyclerview.widget.RecyclerView, dx: Int, dy: Int) {
                 if (dy > 0 && !rv.canScrollVertically(1)) stickToBottom = true
                 updateJumpButton()
-                _binding?.liquidAurora?.wake()
             }
         })
         styleJumpButton()
@@ -383,6 +376,10 @@ class ChatFragment : Fragment() {
         binding.chipSuggestionExplain.onSafeClick { setPrompt("Explain a difficult topic to me in simple language, step by step, with examples.") }
         binding.chipSuggestionWrite.onSafeClick { setPrompt("Help me write something. Ask me what I want to create.") }
         binding.chipSuggestionAnalyze.onSafeClick { documentPicker.launch(arrayOf("*/*")) }
+        listOf(binding.chipSuggestionExplain, binding.chipSuggestionWrite, binding.chipSuggestionAnalyze)
+            .forEach { LiquidMotion.pressFeel(it) }
+        // The container is the only shape-drawable here the global scanner would turn into a glass card.
+        keepFlat(binding.welcomeStarterMenu)
         binding.btnRemoveAttachment.onSafeClick {
             selectedDocument?.savedPath?.let { path -> runCatching { File(path).delete() } }
             selectedDocument = null
@@ -564,7 +561,6 @@ class ChatFragment : Fragment() {
     }
 
     private fun setStopButtonVisible(visible: Boolean) {
-        _binding?.liquidAurora?.setAnswering(visible)
         _binding?.composerAuraRing?.setAnswering(visible)
         val btn = _binding?.btnStopChat ?: return
         val wasVisible = btn.visibility == View.VISIBLE
@@ -820,12 +816,10 @@ class ChatFragment : Fragment() {
         Toast.makeText(ctx, "AI model: $clean", Toast.LENGTH_SHORT).show()
     }
 
-    /** Brief aurora ignition when a message is sent or a task starts executing. */
+    /** Brief accent ignition on the composer ring when a message is sent or a task starts executing. */
     private fun pulseAuroraOnSend() {
         val b = _binding ?: return
-        b.liquidAurora.setAnswering(true)
         b.composerAuraRing.setAnswering(true)
-        b.liquidAurora.animate().cancel()
         b.composerAuraRing.animate().cancel()
     }
 
@@ -875,36 +869,29 @@ class ChatFragment : Fragment() {
             isSpeaking -> {
                 b.btnVoiceSpeaker.setImageResource(R.drawable.ic_cc_stop)
                 b.btnVoiceSpeaker.imageTintList = ColorStateList.valueOf(warning)
-                if (com.jarvis.assistant.ui.glass.GlassMode.plain()) {
-                    b.btnVoiceSpeaker.background = ChatThemeColors.circleDrawable(
-                        ctx,
-                        ColorUtils.setAlphaComponent(warning, 32),
-                        ColorUtils.setAlphaComponent(warning, 140),
-                        1f
-                    )
-                }
+                b.btnVoiceSpeaker.background = ChatThemeColors.circleDrawable(
+                    ctx,
+                    ColorUtils.setAlphaComponent(warning, 32),
+                    ColorUtils.setAlphaComponent(warning, 140),
+                    1f
+                )
             }
             autoVoiceReplyEnabled -> {
                 b.btnVoiceSpeaker.setImageResource(R.drawable.ic_cc_volume)
                 b.btnVoiceSpeaker.imageTintList = ColorStateList.valueOf(accent)
-                if (com.jarvis.assistant.ui.glass.GlassMode.plain()) {
-                    b.btnVoiceSpeaker.background = ChatThemeColors.circleDrawable(
-                        ctx,
-                        ColorUtils.setAlphaComponent(accent, 32),
-                        ColorUtils.setAlphaComponent(accent, 140),
-                        1f
-                    )
-                }
+                b.btnVoiceSpeaker.background = ChatThemeColors.circleDrawable(
+                    ctx,
+                    ColorUtils.setAlphaComponent(accent, 32),
+                    ColorUtils.setAlphaComponent(accent, 140),
+                    1f
+                )
             }
             else -> {
                 b.btnVoiceSpeaker.setImageResource(R.drawable.ic_cc_volume)
                 b.btnVoiceSpeaker.imageTintList = ColorStateList.valueOf(muted)
-                if (com.jarvis.assistant.ui.glass.GlassMode.plain()) {
-                    b.btnVoiceSpeaker.background = ContextCompat.getDrawable(ctx, R.drawable.bg_chat_header_icon)
-                }
+                b.btnVoiceSpeaker.background = null
             }
         }
-        com.jarvis.assistant.ui.glass.DockPods.setGlow(b.btnVoiceSpeaker, isSpeaking || autoVoiceReplyEnabled)
     }
 
     /** Shows which provider and model ChatBox will use, so the user is never unsure which brain is active. */
@@ -1003,30 +990,25 @@ class ChatFragment : Fragment() {
         b.btnSendMessage.alpha = if (b.btnSendMessage.isEnabled) 1f else 0.42f
     }
 
-    /** Every composer icon is its own 3D glass bubble with spring press and in-pod liquid ripple. */
+    /** Tactile feedback only: the command deck uses flat keys, not glass bubbles. */
     private fun setupComposerPods() {
-        val pods = com.jarvis.assistant.ui.glass.DockPods
-        val g = "composer"
-        pods.install(binding.btnCamera, heightDp = 38f, circle = true, group = g)
-        pods.install(binding.btnAttach, heightDp = 38f, circle = true, group = g)
-        pods.install(binding.btnVoiceInput, heightDp = 38f, circle = true, group = g)
-        pods.install(binding.btnSendMessage, heightDp = 42f, circle = true, hero = true, group = g)
-        LiquidMotion.pressFeel(binding.btnStopChat)
-        pods.install(binding.btnRemoveAttachment, heightDp = 34f, circle = true, group = g)
-        pods.install(binding.btnVoiceStopAndSend, heightDp = 34f, circle = true, hero = true, group = g)
-        pods.install(binding.btnVoiceCancel, heightDp = 34f, circle = true, group = g)
+        listOf(binding.btnCamera, binding.btnAttach, binding.btnVoiceInput, binding.btnStopChat, binding.btnSendMessage)
+            .forEach { LiquidMotion.pressFeel(it); keepFlat(it) }
+        keepFlat(binding.btnRemoveAttachment)
+        keepFlat(binding.btnVoiceStopAndSend)
+        keepFlat(binding.btnVoiceCancel)
+        keepFlat(binding.cardInputContainer)
     }
 
-    /** Every control in the visible top bar gets a uniform 3D glass pod with spring press and in-pod ripple.
-     * The Tier-2 status/token/telemetry pills stay pod-free flat chips; they are revealed only by the arrow. */
+    /** Tactile feedback only: the masthead uses flat icon keys, not glass pods. */
     private fun setupHeaderGlass() {
-        val pods = com.jarvis.assistant.ui.glass.DockPods
-        val g = "chatHeader"
-        pods.install(binding.btnChatMenu, heightDp = 38f, circle = true, group = g)
-        pods.install(binding.btnChatNew, heightDp = 38f, circle = true, group = g)
-        pods.install(binding.btnVoiceSpeaker, heightDp = 38f, circle = true, group = g)
-        pods.install(binding.btnChatOptionsToggle, heightDp = 38f, circle = true, group = g)
-        binding.btnChatOptionsToggle.alpha = 0.72f
+        listOf(binding.btnChatMenu, binding.btnChatNew, binding.btnVoiceSpeaker, binding.btnChatOptionsToggle)
+            .forEach { LiquidMotion.pressFeel(it); keepFlat(it) }
+    }
+
+    /** Opts [v] out of the app-wide liquid sheen scanner so the redesigned chrome keeps its flat surface. */
+    private fun keepFlat(v: View) {
+        v.setTag(com.jarvis.assistant.ui.glass.LiquidTouch.SKIP_TAG_KEY, true)
     }
 
     private fun setupWorkModes() {
@@ -1739,7 +1721,7 @@ class ChatFragment : Fragment() {
         } else {
             b.layoutAttachmentPreview.visibility = View.VISIBLE
             b.tvAttachmentName.text = document.name
-            LiquidPane.ensure(b.layoutAttachmentPreview, LiquidPane.Kind.INSET, 14f)
+            b.layoutAttachmentPreview.setBackgroundResource(R.drawable.deck_attachment_row)
             b.tvAttachmentName.setTextColor(ChatThemeColors.textPrimary(b.root.context))
         }
     }
@@ -1838,9 +1820,7 @@ class ChatFragment : Fragment() {
         val b = _binding ?: return
         val ctx = context ?: return
         ThemeManager.applyChatCanvasBackground(b.root)
-        b.liquidAurora.refreshTheme()
         b.composerAuraRing.refreshTheme()
-        b.cardInputContainer.refreshTheme()
         b.layoutChatHeader.background = null
         // The list edges fade into the fog instead of into a black bar: the same theme colour as the
         // canvas, warmed by the accent, at a fraction of the old opacity so it reads as mist, not a band.
@@ -1859,10 +1839,17 @@ class ChatFragment : Fragment() {
             android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
             intArrayOf(fogSoft, fogClear)
         )
-        b.orbWelcome.refreshTheme()
-        b.chipSuggestionExplain.refreshTheme()
-        b.chipSuggestionWrite.refreshTheme()
-        b.chipSuggestionAnalyze.refreshTheme()
+        b.orbWelcome.setTextColor(ChatThemeColors.accent(ctx))
+        b.orbWelcome.background = ChatThemeColors.circleDrawable(
+            context = ctx,
+            fillColor = ChatThemeColors.chipBg(ctx),
+            strokeColor = ChatThemeColors.cardBorder(ctx),
+            strokeWidthDp = 1f
+        )
+        val starterColor = ChatThemeColors.textPrimary(ctx)
+        b.chipSuggestionExplain.setTextColor(starterColor)
+        b.chipSuggestionWrite.setTextColor(starterColor)
+        b.chipSuggestionAnalyze.setTextColor(starterColor)
         b.workModeSwitcher.refreshTheme()
         applyWorkMode(currentWorkMode(), animate = false)
         applyPlainLookIfGlassOff()

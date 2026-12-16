@@ -1,49 +1,63 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  CHATBOX · a conversation turn.
+
+  Two speakers, two weights:
+    YOU     a compact right-aligned slab, capped so it never spans the page.
+    JARVIS  an open reply on the bare canvas, led by a hairline accent spine.
+-->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:layout_marginBottom="20dp">
+    android:layout_marginBottom="22dp">
 
     <TextView
         android:id="@+id/tvTimestamp"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center_horizontal"
-        android:layout_marginBottom="8dp"
+        android:layout_marginBottom="10dp"
         android:textColor="?attr/themeTextMuted"
-        android:textSize="12sp"
+        android:textSize="10.5sp"
+        android:letterSpacing="0.12"
+        android:fontFamily="@font/jarvis_mono"
         tools:text="19:45:10" />
 
-    <!-- Same visual language as the live chat: soft card for you, plain text for JARVIS. -->
     <LinearLayout
         android:id="@+id/boxUserMessage"
-        android:layout_width="match_parent"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:background="@drawable/bg_cc_user"
+        android:layout_gravity="end"
+        android:layout_marginStart="48dp"
+        android:background="@drawable/turn_user_slab"
         android:orientation="vertical"
-        android:paddingHorizontal="14dp"
-        android:paddingVertical="12dp">
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="12dp">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/chat_label_you"
             android:textColor="?attr/themeTextMuted"
-            android:textSize="12sp"
+            android:textSize="10.5sp"
             android:textStyle="bold"
-            android:letterSpacing="0.08" />
+            android:letterSpacing="0.14"
+            android:fontFamily="@font/jarvis_sans_semibold" />
 
         <TextView
             android:id="@+id/tvUserTranscript"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="3dp"
+            android:layout_marginTop="4dp"
             android:lineSpacingExtra="3dp"
             android:textColor="?attr/themeTextPrimary"
-            android:textSize="16sp"
+            android:textSize="15.5sp"
+            android:fontFamily="@font/jarvis_sans"
             tools:text="Hello JARVIS, how are you?" />
     </LinearLayout>
 
@@ -51,28 +65,31 @@
         android:id="@+id/boxJarvisMessage"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
+        android:layout_marginTop="16dp"
+        android:background="@drawable/turn_jarvis_spine"
         android:orientation="vertical"
-        android:paddingHorizontal="2dp">
+        android:paddingStart="14dp"
+        android:paddingEnd="2dp">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/chat_label_jarvis"
             android:textColor="?attr/themeAccent"
-            android:textSize="12sp"
+            android:textSize="10.5sp"
             android:textStyle="bold"
-            android:letterSpacing="0.08" />
+            android:letterSpacing="0.14"
+            android:fontFamily="@font/jarvis_sans_semibold" />
 
         <TextView
             android:id="@+id/tvJarvisResponse"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="3dp"
+            android:layout_marginTop="5dp"
             android:lineSpacingExtra="6dp"
             android:textColor="?attr/themeTextPrimary"
-            android:textSize="17sp"
-            android:fontFamily="@font/jarvis_serif"
+            android:textSize="16sp"
+            android:fontFamily="@font/jarvis_sans"
             tools:text="Online and ready. How can I assist you today, Boss?" />
     </LinearLayout>
 
