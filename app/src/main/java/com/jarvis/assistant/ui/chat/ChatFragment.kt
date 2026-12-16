@@ -825,6 +825,18 @@ class ChatFragment : Fragment() {
                 strokeWidthDp = 1f
             )
             b.tvChatStatus.background = android.graphics.drawable.InsetDrawable(pill, 0, insetV, 0, insetV)
+        } else {
+            // The glass look keeps the same inset capsule, but its rim follows the live status tone
+            // instead of the static success colour baked into the XML drawable (READY / THINKING / ERROR).
+            val insetV = (8f * resources.displayMetrics.density).toInt()
+            val pill = ChatThemeColors.cardDrawable(
+                context = ctx,
+                fillColor = ChatThemeColors.chipBg(ctx),
+                strokeColor = ColorUtils.setAlphaComponent(color, 150),
+                cornerRadiusDp = 14f,
+                strokeWidthDp = 0.75f
+            )
+            b.tvChatStatus.background = android.graphics.drawable.InsetDrawable(pill, 0, insetV, 0, insetV)
         }
     }
 

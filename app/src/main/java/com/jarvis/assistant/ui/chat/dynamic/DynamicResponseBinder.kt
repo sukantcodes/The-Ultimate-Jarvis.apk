@@ -145,14 +145,22 @@ object DynamicResponseBinder {
             val grewOnly = fp.startsWith(prev.fingerprint) || prev.fingerprint.startsWith(fp)
             if (grewOnly && response.blocks.size >= container.childCount - 1) {
                 // Cheap path: append any genuinely new blocks, refresh nothing else.
+                // Count the blocks that are really on screen by their tag: the container can also hold
+                // a citation strip (and other chrome), so the child index is not the block index.
+                val rendered = ArrayList<String>(container.childCount)
+                for (i in 0 until container.childCount) {
+                    val t = container.getChildAt(i).tag as? String
+                    if (t != null && t.startsWith("dyn:")) rendered.add(t)
+                }
                 var added = false
                 for ((idx, block) in response.blocks.withIndex()) {
-                    if (idx < container.childCount) continue
+                    val blockTag = "dyn:${response.responseId}:${block.id}"
+                    if (blockTag in rendered) continue
                     val ctx = container.context
                     val chrome = Chrome(ctx, palette, streaming)
                     val card = safeBlock(ctx, block, chrome, palette, response, onAction)
                     card?.let {
-                        it.tag = "dyn:${response.responseId}:${block.id}"
+                        it.tag = blockTag
                         val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                         lp.topMargin = if (idx == 0) 0 else chrome.dp(12)
                         lp.bottomMargin = chrome.dp(2)
