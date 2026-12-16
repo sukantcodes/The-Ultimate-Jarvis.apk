@@ -228,6 +228,12 @@ object ProviderRuntime {
         if (lang.isNotEmpty() && !lang.equals("Auto", ignoreCase = true)) {
             append("\n[PREFERRED RESPONSE LANGUAGE]: ").append(lang)
         }
+        append(skillsPromptSection())
         append(com.jarvis.assistant.ui.chat.capability.CapabilityCatalog.agentDirective())
     }
+
+    /** Installed skills the model can load by name via use_skill; empty when none are switched on. */
+    private fun skillsPromptSection(): String = try {
+        com.jarvis.assistant.skills.SkillStore.get(com.jarvis.assistant.JarvisApp.instance).promptSection()
+    } catch (_: Exception) { "" }
 }

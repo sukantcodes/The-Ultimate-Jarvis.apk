@@ -37,8 +37,7 @@ object CapabilityHub {
         input: EditText,
         turns: List<com.jarvis.assistant.data.model.ChatTurn>,
         onAgentChanged: (String) -> Unit,
-        onExportFormat: ((ChatboxTools.ExportFormat, String) -> Unit)? = null,
-        onExport: (String) -> Unit = {}
+        onExportFormat: ((ChatboxTools.ExportFormat, String) -> Unit)? = null
     ) {
         val sheet = BottomSheetDialog(context, com.jarvis.assistant.R.style.ThemeOverlay_Jarvis_MaterialDialog)
         val root = LinearLayout(context).apply {
@@ -47,12 +46,12 @@ object CapabilityHub {
         }
         sheet.setContentView(root)
         ChatThemeColors.applyBottomSheetSurface(sheet, root)
-        render(context, root, input, turns, sheet, onAgentChanged, onExportFormat, onExport)
+        render(context, root, input, turns, sheet, onAgentChanged, onExportFormat)
         // A server may finish connecting while the sheet is open; keep every row honest by re-rendering on change.
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
         val job = scope.launch {
             McpState.flow.drop(1).collect {
-                if (sheet.isShowing) render(context, root, input, turns, sheet, onAgentChanged, onExportFormat, onExport)
+                if (sheet.isShowing) render(context, root, input, turns, sheet, onAgentChanged, onExportFormat)
             }
         }
         sheet.setOnDismissListener { job.cancel() }
@@ -66,8 +65,7 @@ object CapabilityHub {
         turns: List<com.jarvis.assistant.data.model.ChatTurn>,
         sheet: BottomSheetDialog,
         onAgentChanged: (String) -> Unit,
-        onExportFormat: ((ChatboxTools.ExportFormat, String) -> Unit)?,
-        onExport: (String) -> Unit
+        onExportFormat: ((ChatboxTools.ExportFormat, String) -> Unit)?
     ) {
         root.removeAllViews()
         val accent = ChatThemeColors.accent(context)
@@ -101,7 +99,7 @@ object CapabilityHub {
             ) {
                 CapabilityCatalog.setActiveAgent(context, agent.id)
                 onAgentChanged(agent.id)
-                render(context, root, input, turns, sheet, onAgentChanged, onExportFormat, onExport)
+                render(context, root, input, turns, sheet, onAgentChanged, onExportFormat)
                 Toast.makeText(context, "${agent.label} selected", Toast.LENGTH_SHORT).show()
             })
         }
