@@ -378,8 +378,9 @@ class ChatFragment : Fragment() {
         binding.chipSuggestionAnalyze.onSafeClick { documentPicker.launch(arrayOf("*/*")) }
         listOf(binding.chipSuggestionExplain, binding.chipSuggestionWrite, binding.chipSuggestionAnalyze)
             .forEach { LiquidMotion.pressFeel(it) }
-        // The container is the only shape-drawable here the global scanner would turn into a glass card.
+        // Flat welcome surfaces: keep the starter menu and emblem out of the global glass-card scanner.
         keepFlat(binding.welcomeStarterMenu)
+        keepFlat(binding.orbWelcome)
         binding.btnRemoveAttachment.onSafeClick {
             selectedDocument?.savedPath?.let { path -> runCatching { File(path).delete() } }
             selectedDocument = null
@@ -834,29 +835,14 @@ class ChatFragment : Fragment() {
             ChatStatusTone.ERROR -> ChatThemeColors.error(ctx)
         }
         b.tvChatStatus.setTextColor(color)
-        if (com.jarvis.assistant.ui.glass.GlassMode.plain()) {
-            val insetV = (7f * resources.displayMetrics.density).toInt()
-            val pill = ChatThemeColors.cardDrawable(
-                context = ctx,
-                fillColor = ChatThemeColors.chipBg(ctx),
-                strokeColor = ColorUtils.setAlphaComponent(color, 135),
-                cornerRadiusDp = 15f,
-                strokeWidthDp = 1f
-            )
-            b.tvChatStatus.background = android.graphics.drawable.InsetDrawable(pill, 0, insetV, 0, insetV)
-        } else {
-            // The glass look keeps the same inset capsule, but its rim follows the live status tone
-            // instead of the static success colour baked into the XML drawable (READY / THINKING / ERROR).
-            val insetV = (8f * resources.displayMetrics.density).toInt()
-            val pill = ChatThemeColors.cardDrawable(
-                context = ctx,
-                fillColor = ChatThemeColors.chipBg(ctx),
-                strokeColor = ColorUtils.setAlphaComponent(color, 150),
-                cornerRadiusDp = 14f,
-                strokeWidthDp = 0.75f
-            )
-            b.tvChatStatus.background = android.graphics.drawable.InsetDrawable(pill, 0, insetV, 0, insetV)
-        }
+        // One flat capsule: the chip fill with a hairline rim in the live status tone.
+        b.tvChatStatus.background = ChatThemeColors.cardDrawable(
+            context = ctx,
+            fillColor = ChatThemeColors.chipBg(ctx),
+            strokeColor = ColorUtils.setAlphaComponent(color, 150),
+            cornerRadiusDp = 20f,
+            strokeWidthDp = 1f
+        )
     }
 
     private fun updateSpeakerButtonVisual(isSpeaking: Boolean = JarvisVoiceController.isSpeaking()) {
@@ -889,9 +875,16 @@ class ChatFragment : Fragment() {
             else -> {
                 b.btnVoiceSpeaker.setImageResource(R.drawable.ic_cc_volume)
                 b.btnVoiceSpeaker.imageTintList = ColorStateList.valueOf(muted)
-                b.btnVoiceSpeaker.background = null
+                b.btnVoiceSpeaker.background = rippledBorderless(ctx)
             }
         }
+    }
+
+    /** The theme's borderless ripple, for buttons that drop a drawn background back to plain. */
+    private fun rippledBorderless(ctx: android.content.Context): android.graphics.drawable.Drawable? {
+        val tv = android.util.TypedValue()
+        ctx.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)
+        return if (tv.resourceId != 0) ContextCompat.getDrawable(ctx, tv.resourceId) else null
     }
 
     /** Shows which provider and model ChatBox will use, so the user is never unsure which brain is active. */
@@ -940,16 +933,15 @@ class ChatFragment : Fragment() {
     private fun workModeHint(): String =
         if (selectedDocument != null) "Message JARVIS…" else if (_binding == null) "Message JARVIS…" else currentWorkMode().inputHint
 
-    /** With Liquid Glass off, the header adapts to the theme while the composer stays permanent Crystal Liquid Glass. */
+    /** The masthead is flat in every mode now, so its inks are set once here, glass or not. */
     private fun applyPlainLookIfGlassOff() {
         val b = _binding ?: return
         val ctx = context ?: return
-        if (!com.jarvis.assistant.ui.glass.GlassMode.plain()) return
         b.layoutChatHeader.background = null
-        b.btnChatMenu.imageTintList = ColorStateList.valueOf(ChatThemeColors.textPrimary(ctx))
+        b.btnChatMenu.imageTintList = ColorStateList.valueOf(ChatThemeColors.textSecondary(ctx))
         b.btnChatNew.imageTintList = ColorStateList.valueOf(ChatThemeColors.textPrimary(ctx))
         b.tvChatTitle.setTextColor(ChatThemeColors.textPrimary(ctx))
-        b.tvChatSubtitle.setTextColor(ChatThemeColors.textSecondary(ctx))
+        b.tvChatSubtitle.setTextColor(ChatThemeColors.textMuted(ctx))
         b.tvChatTokens.setTextColor(ChatThemeColors.accent(ctx))
         b.tvHardwareTelemetry.setTextColor(ChatThemeColors.accent(ctx))
     }
@@ -998,6 +990,10 @@ class ChatFragment : Fragment() {
         keepFlat(binding.btnVoiceStopAndSend)
         keepFlat(binding.btnVoiceCancel)
         keepFlat(binding.cardInputContainer)
+        keepFlat(binding.layoutAttachmentPreview)
+        keepFlat(binding.layoutVoiceListening)
+        listOf(binding.headerAskPill, binding.tvChatStatus, binding.tvChatTokens, binding.tvHardwareTelemetry, binding.btnJumpToLatest)
+            .forEach { keepFlat(it) }
     }
 
     /** Tactile feedback only: the masthead uses flat icon keys, not glass pods. */
@@ -2030,17 +2026,14 @@ class ChatFragment : Fragment() {
         isVoiceListening = true
         val bar = binding.layoutVoiceListening
         val accent = activityAccent()
-        if (com.jarvis.assistant.ui.glass.GlassMode.enabled()) {
-            com.jarvis.assistant.ui.glass.LiquidGlass.apply(bar, 20f, accent, classic = true)
-        } else {
-            bar.background = ChatThemeColors.cardDrawable(
-                ctx,
-                ColorUtils.blendARGB(ChatThemeColors.opaqueThemeBase(ctx), accent, 0.10f),
-                ColorUtils.setAlphaComponent(accent, 140),
-                18f,
-                1f
-            )
-        }
+        // Flat deck row with a live accent rim, matching the attachment row it sits beside.
+        bar.background = ChatThemeColors.cardDrawable(
+            ctx,
+            ColorUtils.blendARGB(ChatThemeColors.opaqueThemeBase(ctx), accent, 0.10f),
+            ColorUtils.setAlphaComponent(accent, 140),
+            14f,
+            1f
+        )
         binding.tvVoiceTranscript.setTextColor(ChatThemeColors.textPrimary(ctx))
         binding.tvVoiceTranscript.text = "Listening… speak now"
         binding.voiceWaveView.refreshColors()

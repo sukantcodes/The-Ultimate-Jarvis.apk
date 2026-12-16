@@ -528,6 +528,7 @@
                     android:textColor="?attr/themeTextPrimary"
                     android:textSize="14sp"
                     android:clickable="true"
+                    android:foreground="?attr/selectableItemBackground"
                     android:focusable="true" />
 
                 <View
@@ -550,6 +551,7 @@
                     android:textColor="?attr/themeTextPrimary"
                     android:textSize="14sp"
                     android:clickable="true"
+                    android:foreground="?attr/selectableItemBackground"
                     android:focusable="true" />
 
                 <View
@@ -572,6 +574,7 @@
                     android:textColor="?attr/themeTextPrimary"
                     android:textSize="14sp"
                     android:clickable="true"
+                    android:foreground="?attr/selectableItemBackground"
                     android:focusable="true" />
             </LinearLayout>
         </com.jarvis.assistant.ui.chat.liquid.LiquidWelcomeLayout>
