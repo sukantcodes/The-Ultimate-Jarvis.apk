@@ -110,6 +110,8 @@ object ToolRuntime {
         com.jarvis.assistant.pdfintel.StyledPdfTools(app).all().forEach(registry::register)
         registry.register(OpenUrlTool(app, servers.servers))
         AndroidConfirmer.init(app)
+        // Connect any configured MCP servers in the background; their tools join this same registry once discovered.
+        com.jarvis.assistant.tools.mcp.McpRuntime.start(app)
 
         val tokens = GitHubTokenStore(AndroidKeyVault(app), redactor)
         tokens.get()?.let { redactor.register(it) }
@@ -120,6 +122,8 @@ object ToolRuntime {
             app
         ).forEach(registry::register)
         com.jarvis.assistant.skills.lifetime.LifetimeSkillTools.all(app).forEach(registry::register)
+        // Installed skills become callable from typed chat (voice already does this): the model loads a playbook by name.
+        registry.register(com.jarvis.assistant.skills.UseSkillTool(com.jarvis.assistant.skills.SkillStore.get(app)))
 
         com.jarvis.assistant.tools.image.ImageTools.all(com.jarvis.assistant.tools.image.ImageRuntime.service(app)) { workspace }.forEach(registry::register)
 

@@ -228,5 +228,6 @@ object ProviderRuntime {
         if (lang.isNotEmpty() && !lang.equals("Auto", ignoreCase = true)) {
             append("\n[PREFERRED RESPONSE LANGUAGE]: ").append(lang)
         }
+        append(com.jarvis.assistant.ui.chat.capability.CapabilityCatalog.agentDirective())
     }
 }

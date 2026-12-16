@@ -10,6 +10,9 @@ import com.jarvis.assistant.databinding.ItemChatTurnBinding
 
 class ChatAdapter : ListAdapter<ChatTurn, ChatAdapter.ChatViewHolder>(DiffCallback) {
 
+    // Turns that have already sprung in once; recycled holders binding a seen turn stay still.
+    private val animated = HashSet<String>()
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ChatViewHolder {
         val binding = ItemChatTurnBinding.inflate(
             LayoutInflater.from(parent.context),
@@ -20,11 +23,13 @@ class ChatAdapter : ListAdapter<ChatTurn, ChatAdapter.ChatViewHolder>(DiffCallba
     }
 
     override fun onBindViewHolder(holder: ChatViewHolder, position: Int) {
-        holder.bind(getItem(position))
+        val turn = getItem(position)
+        val firstShow = synchronized(animated) { animated.add(turn.id) }
+        holder.bind(turn, animate = firstShow)
     }
 
     class ChatViewHolder(private val binding: ItemChatTurnBinding) : RecyclerView.ViewHolder(binding.root) {
-        fun bind(turn: ChatTurn) {
+        fun bind(turn: ChatTurn, animate: Boolean) {
             val ctx = binding.root.context
             binding.tvTimestamp.text = turn.formattedTime
             binding.tvUserTranscript.text = turn.userTranscript
@@ -33,6 +38,13 @@ class ChatAdapter : ListAdapter<ChatTurn, ChatAdapter.ChatViewHolder>(DiffCallba
                 binding.root.resources.displayMetrics.density,
                 AnswerPalette.forKey(turn.id, ctx)
             )
+            // A newly arrived turn springs in once; a turn already seen (or scrolled back) stays still.
+            if (animate) {
+                val side = if (binding.tvUserTranscript.text.isNullOrBlank()) -1 else 1
+                com.jarvis.assistant.ui.chat.motion.ChatboxMotion.arrive(binding.root, side = side)
+            } else {
+                com.jarvis.assistant.ui.chat.motion.ChatboxMotion.reset(binding.root)
+            }
         }
     }
 

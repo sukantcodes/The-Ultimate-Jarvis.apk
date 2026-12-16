@@ -343,6 +343,7 @@ class ChatFragment : Fragment() {
 
         refreshProviderLabel()
         updateAutoApproveHeaderStatus()
+        updateAskPill()
         binding.btnSendMessage.onSafeClick { sendMessage() }
         com.jarvis.assistant.ui.chat.liquid.LiquidMotion.pressFeel(binding.tvComposerModeLabel)
         binding.tvComposerModeLabel.onSafeClick {
@@ -439,6 +440,30 @@ class ChatFragment : Fragment() {
 
         binding.btnChatOptionsToggle.onSafeClick {
             setChatOptionsExpanded(!chatOptionsExpanded)
+        }
+
+        binding.headerAskPill.onSafeClick {
+            com.jarvis.assistant.ui.chat.capability.CapabilityHub.show(
+                requireContext(),
+                binding.etMessageInput,
+                chatAdapter.currentList,
+                onAgentChanged = { updateAskPill() },
+                onExportFormat = { format, content ->
+                    when (format) {
+                        ChatboxTools.ExportFormat.MARKDOWN -> {
+                            pendingExportMarkdown = content
+                            exportMdLauncher.launch("Jarvis-Chat-${System.currentTimeMillis() / 1000}.md")
+                        }
+                        ChatboxTools.ExportFormat.PDF -> {
+                            exportPdfLauncher.launch("Jarvis-Chat-${System.currentTimeMillis() / 1000}.pdf")
+                        }
+                        ChatboxTools.ExportFormat.TXT -> {
+                            pendingExportText = content
+                            exportLauncher.launch("Jarvis-Chat-${System.currentTimeMillis() / 1000}.txt")
+                        }
+                    }
+                }
+            )
         }
 
         binding.tvChatTokens.onSafeClick {
@@ -1850,7 +1875,20 @@ class ChatFragment : Fragment() {
         b.layoutChatOptionsPanel.alpha = 1f
         b.layoutChatOptionsPanel.translationY = 0f
         if (chatOptionsExpanded) buildModelChips()
+        updateAskPill()
         chatAdapter.refreshTheme()
+    }
+
+    /** Keeps the Ask pill honest: the agent it shows is the one actually selected, and the stat line is what is really callable. */
+    private fun updateAskPill() {
+        val b = _binding ?: return
+        val ctx = context ?: return
+        com.jarvis.assistant.ui.chat.capability.CapabilityCatalog.remember(ctx)
+        val snap = com.jarvis.assistant.ui.chat.capability.CapabilityCatalog.snapshot(ctx)
+        val active = snap.agents.firstOrNull { it.id == snap.activeAgentId } ?: snap.agents.firstOrNull()
+        b.tvAskPillAgent.text = active?.label ?: "JARVIS Core"
+        b.tvAskPillStat.text = com.jarvis.assistant.ui.chat.capability.CapabilityCatalog.summary(ctx)
+        b.tvAskPillDot.setTextColor(ChatThemeColors.accent(ctx))
     }
 
     override fun onResume() {
