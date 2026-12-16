@@ -19,6 +19,8 @@ import com.jarvis.assistant.tools.mcp.McpState
 import com.jarvis.assistant.ui.chat.ChatThemeColors
 import com.jarvis.assistant.ui.skills.SkillStoreActivity
 import com.jarvis.assistant.ui.chat.ChatboxTools
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 /**
  * The ChatBox Capability Hub: the single surface behind the composer chip that shows, live and honestly,
@@ -46,6 +48,14 @@ object CapabilityHub {
         sheet.setContentView(root)
         ChatThemeColors.applyBottomSheetSurface(sheet, root)
         render(context, root, input, turns, sheet, onAgentChanged, onExportFormat, onExport)
+        // A server may finish connecting while the sheet is open; keep every row honest by re-rendering on change.
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
+        val job = scope.launch {
+            McpState.flow.drop(1).collect {
+                if (sheet.isShowing) render(context, root, input, turns, sheet, onAgentChanged, onExportFormat, onExport)
+            }
+        }
+        sheet.setOnDismissListener { job.cancel() }
         sheet.show()
     }
 

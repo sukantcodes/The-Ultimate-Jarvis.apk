@@ -2,6 +2,9 @@ package com.jarvis.assistant.tools.mcp
 
 import android.content.Context
 import com.jarvis.assistant.provider.ProviderRuntime
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * Connects to every enabled MCP server once, discovers its tools and registers them in the shared [ToolRuntime]
@@ -20,7 +23,7 @@ object McpRuntime {
 
     @Volatile private var started = false
     @Volatile private var running = false
-    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+    private val scope = kotlinx.coroutines.CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun start(context: Context) {
         if (started) return
@@ -51,6 +54,7 @@ object McpRuntime {
                         registered += tools.size
                         statuses.add(ServerStatus(cfg.key, cfg.label, cfg.url, true, tools.size))
                     } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
                         statuses.add(ServerStatus(cfg.key, cfg.label, cfg.url, false, 0, e.message?.take(140)))
                     }
                 }

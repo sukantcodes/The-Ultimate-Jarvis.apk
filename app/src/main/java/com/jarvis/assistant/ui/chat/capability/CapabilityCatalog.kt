@@ -112,7 +112,7 @@ object CapabilityCatalog {
         }
         // Saved but not yet attempted (loading) servers still show, marked pending.
         if (mcp.loading) {
-            for (cfg in saved.filter { it.enabled && mcp.servers.none { s -> s.key == cfg.key } }) {
+            for (cfg in saved.filter { it.enabled && mcp.servers.none { s -> s.key == it.key } }) {
                 list.add(Integration("mcp:${cfg.key}", cfg.label, "Connecting…", connected = false, pending = true))
             }
         }

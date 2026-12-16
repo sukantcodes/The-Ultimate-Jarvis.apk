@@ -1752,6 +1752,14 @@ class ChatFragment : Fragment() {
                 }
             }
         }
+        // MCP servers connect in the background; refresh the Ask pill the moment one answers or fails.
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                com.jarvis.assistant.tools.mcp.McpState.flow.collect {
+                    if (_binding != null) updateAskPill()
+                }
+            }
+        }
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 var lastPendingTurnId: String? = null
