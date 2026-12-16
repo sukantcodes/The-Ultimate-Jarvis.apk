@@ -1,11 +1,26 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("kotlin-kapt")
 }
 
+val rootLocalProps: Properties = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.isFile) f.inputStream().use { load(it) }
+}
+
 fun configuredValue(name: String): String? =
-    providers.gradleProperty(name).orNull ?: providers.environmentVariable(name).orNull
+    providers.gradleProperty(name).orNull
+        ?: providers.environmentVariable(name).orNull
+        ?: rootLocalProps.getProperty(name)
+
+fun normalizeSupabaseBaseUrl(raw: String?, fallback: String): String {
+    val trimmed = raw?.trim()?.trimEnd('/').orEmpty()
+    if (trimmed.isEmpty()) return fallback
+    return trimmed.removeSuffix("/rest/v1").trimEnd('/')
+}
 
 fun buildConfigString(value: String): String = "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
 
@@ -22,6 +37,13 @@ val verificationEndpoint = configuredValue("JARVIS_VERIFICATION_ENDPOINT").orEmp
 // Never use a service_role / secret key here. If unset, the build still works and auth reports "not configured".
 val supabaseUrl = configuredValue("SUPABASE_URL")?.ifBlank { null } ?: "https://yeggjbjcoaaoqntqyjdv.supabase.co"
 val supabasePublishableKey = configuredValue("SUPABASE_PUBLISHABLE_KEY")?.trim().orEmpty()
+// Dedicated "Jarvis WorkSpace OTA" Supabase backend for initial WorkSpace (ai.jarrvis) discovery.
+// Separate from the production JARVIS Supabase project above; never put PATs or service_role keys here.
+val workspaceSupabaseUrl = normalizeSupabaseBaseUrl(
+    configuredValue("WORKSPACE_SUPABASE_URL"),
+    "https://iytmispszoiueaxqbtrg.supabase.co"
+)
+val workspaceSupabasePublishableKey = configuredValue("WORKSPACE_SUPABASE_PUBLISHABLE_KEY")?.trim().orEmpty()
 // Optional. The Web application OAuth client ID that Supabase's Google provider uses (public, not a secret). It enables the in-app
 // Google account picker. If unset, the app falls back to the google_web_client_id string resource, and then to browser sign-in.
 val googleWebClientId = configuredValue("GOOGLE_WEB_CLIENT_ID")?.trim().orEmpty()
@@ -62,6 +84,8 @@ android {
         buildConfigField("String", "WEATHERAPI_KEY", buildConfigString(weatherApiKey))
         buildConfigField("String", "SUPABASE_URL", buildConfigString(supabaseUrl))
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", buildConfigString(supabasePublishableKey))
+        buildConfigField("String", "WORKSPACE_SUPABASE_URL", buildConfigString(workspaceSupabaseUrl))
+        buildConfigField("String", "WORKSPACE_SUPABASE_PUBLISHABLE_KEY", buildConfigString(workspaceSupabasePublishableKey))
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", buildConfigString(googleWebClientId))
     }
 

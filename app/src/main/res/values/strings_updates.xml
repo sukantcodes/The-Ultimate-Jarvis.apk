@@ -79,4 +79,24 @@
     <string name="ota_popup_failed_title">Update problem</string>
     <string name="ota_popup_close">Close</string>
     <string name="ota_popup_retry">Try again</string>
+    <string name="ota_set_branch_sub" formatted="true">Active branch: %1$s (tap to switch)</string>
+    <string name="ota_branch_picker_title">Select JARVIS Release Branch</string>
+
+    <string name="ws_ota_section_title">JARVIS WorkSpace (ai.jarrvis)</string>
+    <string name="ws_ota_status_idle">Independent Linux, terminal, code editor, and agent workspace app.</string>
+    <string name="ws_ota_status_checking">Checking JARVIS WorkSpace OTA metadata…</string>
+    <string name="ws_ota_installed_line">Installed: %1$s  •  Latest: %2$s</string>
+    <string name="ws_ota_channel_line" formatted="true">WorkSpace channel: %1$s (tap to switch)</string>
+    <string name="ws_ota_not_installed">Not installed</string>
+    <string name="ws_ota_no_release">No compatible release published yet</string>
+    <string name="ws_ota_notes_placeholder">Separate package ai.jarrvis with independent data, Linux rootfs, signing key, and independent OTA.</string>
+    <string name="ws_ota_btn_check">Check WorkSpace</string>
+    <string name="ws_ota_btn_check_again">Check Again</string>
+    <string name="ws_ota_btn_install">Install JARVIS WorkSpace</string>
+    <string name="ws_ota_btn_update">Update WorkSpace</string>
+    <string name="ws_ota_btn_cancel">Cancel Download</string>
+    <string name="ws_ota_btn_permission">Allow Install</string>
+    <string name="ws_ota_btn_launch">Open WorkSpace</string>
+    <string name="ws_ota_home_btn">Install JARVIS WorkSpace</string>
+    <string name="ws_ota_home_btn_open">Open JARVIS WorkSpace</string>
 </resources>

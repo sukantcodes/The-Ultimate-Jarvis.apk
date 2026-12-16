@@ -539,6 +539,7 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
         showUpdateRestartPrompt(force = false)
         viewModel.refreshSettings()
         updateAccountMenuItem()
+        updateWorkSpaceMenuItem()
         ensureWakeListening()
         maybeOfferDeviceNetwork()
         lifecycleScope.launch {
@@ -754,6 +755,7 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
             }
         })
         refreshDrawerHeader()
+        updateWorkSpaceMenuItem()
         lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
                 com.jarvis.assistant.udn.UdnManager.get(applicationContext).state.collect { refreshDrawerHeader() }
@@ -784,6 +786,7 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
                 R.id.drawerJarvisHome -> startActivity(Intent(this, com.jarvis.assistant.ui.jarvishome.HomeActivity::class.java))
                 R.id.drawerStudyBoard -> startActivity(Intent(this, com.jarvis.assistant.ui.studyboard.StudyBoardActivity::class.java))
                 R.id.drawerTerminal -> startActivity(Intent(this, com.jarvis.assistant.ui.terminal.JarvisTerminalActivity::class.java))
+                R.id.drawerJarvisWorkSpace -> com.jarvis.assistant.updates.WorkSpaceLauncher.openOrOfferInstall(this)
                 R.id.drawerSettings -> selectTab(TAB_SETTINGS)
                 R.id.drawerDeviceNetwork -> startActivity(Intent(this, com.jarvis.assistant.ui.udn.UdnActivity::class.java))
                 R.id.drawerUpdates -> selectTab(TAB_UPDATES)
@@ -805,6 +808,16 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
             email != null -> getString(R.string.drawer_account_switch) + " · " + email
             else -> getString(R.string.drawer_account_switch)
         })
+    }
+
+    private fun updateWorkSpaceMenuItem() {
+        if (!::binding.isInitialized) return
+        com.jarvis.assistant.updates.WorkSpaceOtaManager.refreshInstalledStatus(this)
+        drawerMenu.setTitle(
+            R.id.drawerJarvisWorkSpace,
+            getString(R.string.drawer_title_jarvis_workspace)
+        )
+        drawerMenu.restyle()
     }
 
     /** Signed in: the separate Switch account / Log out screen. Guests go to sign-in. */

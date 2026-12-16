@@ -73,6 +73,7 @@
         <!-- Without this, Android 11+ hides Termux from the app: getPackageInfo("com.termux") fails even when Termux is installed,
              so the terminal thought Termux was missing and refused every install. -->
         <package android:name="com.termux" />
+        <package android:name="ai.jarrvis" />
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
@@ -560,6 +561,10 @@
 
         <receiver
             android:name=".updates.InstallSessionReceiver"
+            android:enabled="true"
+            android:exported="false" />
+        <receiver
+            android:name=".updates.WorkSpaceInstallReceiver"
             android:enabled="true"
             android:exported="false" />
 

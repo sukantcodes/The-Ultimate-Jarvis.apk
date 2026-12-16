@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- debug builds verify ai.jarrvis installation, relocation, and terminal IPC -->
+    <string name="app_name">WorkSpace Dev</string>
+</resources>

@@ -22,6 +22,7 @@ class UpdatesFragment : Fragment() {
 
     private var _binding: FragmentUpdatesBinding? = null
     private val binding get() = _binding!!
+    private var workSpaceActionButton: Button? = null
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentUpdatesBinding.inflate(inflater, container, false)
@@ -217,6 +218,28 @@ class UpdatesFragment : Fragment() {
             )
             stateListAnimator = null
         }
+        val workspaceBtn = Button(context).apply {
+            isAllCaps = false
+            minimumHeight = dp(48)
+            setTextColor(themeColor(com.jarvis.assistant.R.attr.themeTextPrimary))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(themeColor(com.jarvis.assistant.R.attr.themeChipBg))
+                setStroke(dp(2), com.jarvis.assistant.util.ThemeManager.getThemeAccentColor())
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(10)
+            }
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            stateListAnimator = null
+            setOnClickListener {
+                com.jarvis.assistant.updates.WorkSpaceLauncher.openOrOfferInstall(requireContext())
+            }
+        }
+        workSpaceActionButton = workspaceBtn
+        refreshWorkSpaceButtonLabel()
         card.addView(eyebrow)
         card.addView(heading)
         card.addView(detail)
@@ -224,6 +247,7 @@ class UpdatesFragment : Fragment() {
         card.addView(status)
         card.addView(progress)
         card.addView(install)
+        card.addView(workspaceBtn)
         com.jarvis.assistant.ui.glass.LiquidTouch.decorate(card, dp(20).toFloat(), 0.6f)
 
         install.setOnClickListener {
@@ -342,20 +366,39 @@ class UpdatesFragment : Fragment() {
         com.jarvis.assistant.util.ThemeManager.applyFragmentBackground(binding.root)
     }
 
+    private fun refreshWorkSpaceButtonLabel() {
+        val btn = workSpaceActionButton ?: return
+        val ctx = context ?: return
+        val info = com.jarvis.assistant.updates.WorkSpaceOtaVerifier.inspectInstalled(ctx)
+        btn.text = if (info.installed) {
+            val ver = info.versionName?.takeIf { it.isNotBlank() }?.let { " (v$it)" } ?: ""
+            ctx.getString(com.jarvis.assistant.R.string.ws_ota_home_btn_open) + ver
+        } else {
+            ctx.getString(com.jarvis.assistant.R.string.ws_ota_home_btn)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
-        if (_binding != null) com.jarvis.assistant.util.ThemeManager.applyFragmentBackground(binding.root)
+        if (_binding != null) {
+            com.jarvis.assistant.util.ThemeManager.applyFragmentBackground(binding.root)
+            refreshWorkSpaceButtonLabel()
+        }
     }
 
     override fun onHiddenChanged(hidden: Boolean) {
         super.onHiddenChanged(hidden)
         if (_binding != null) {
             binding.root.visibility = if (hidden) View.GONE else View.VISIBLE
-            if (!hidden) com.jarvis.assistant.util.ThemeManager.applyFragmentBackground(binding.root)
+            if (!hidden) {
+                com.jarvis.assistant.util.ThemeManager.applyFragmentBackground(binding.root)
+                refreshWorkSpaceButtonLabel()
+            }
         }
     }
 
     override fun onDestroyView() {
+        workSpaceActionButton = null
         super.onDestroyView()
         _binding = null
     }

@@ -49,6 +49,11 @@ class ApkFactsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             apk_facts.check(BADGING, SIGNERS, "com.jarvis.assistant", "1737", "short")
 
+    def test_accepts_newer_aapt2_min_sdk_version_line(self):
+        badging = BADGING.replace("sdkVersion:'26'", "minSdkVersion:'24'")
+        facts = apk_facts.check(badging, SIGNERS, "com.jarvis.assistant", "1737", CERT)
+        self.assertEqual(facts["min_sdk"], 24)
+
     def test_rejects_unparseable_badging(self):
         with self.assertRaises(ValueError):
             apk_facts.check("garbage", SIGNERS, "com.jarvis.assistant", "1737", CERT)

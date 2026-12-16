@@ -151,6 +151,51 @@ object OtaNotifier {
         manager.cancel(ID_AVAILABLE)
     }
 
+    fun workSpaceConfirmInstall(context: Context, confirmation: Intent) {
+        if (!canPost(context)) return
+        ensureChannel(context)
+        JarvisNotificationHub.postIntelligentAlert(
+            context = context,
+            id = ID_CONFIRM + 100,
+            tag = "WORKSPACE INSTALL",
+            title = "Finish Installing JARVIS WorkSpace",
+            subtitle = "Tap to confirm JARVIS WorkSpace installation with Android.",
+            footer = "One final confirmation completes installation",
+            kind = JarvisNotifKind.UPDATE_READY,
+            openTab = MainActivity.TAB_UPDATES,
+            customIntent = confirmation.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            channelId = CHANNEL_ID,
+            ongoing = false,
+            percent = 100
+        )
+    }
+
+    fun workSpaceInstalled(context: Context, versionName: String, launchIntent: Intent?) {
+        if (!canPost(context)) return
+        ensureChannel(context)
+        val target = launchIntent ?: Intent(context, SoftwareUpdatesActivity::class.java)
+            .putExtra(SoftwareUpdatesActivity.EXTRA_FOCUS_WORKSPACE, true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        JarvisNotificationHub.postIntelligentAlert(
+            context = context,
+            id = ID_READY + 100,
+            tag = "WORKSPACE INSTALLED",
+            title = "JARVIS WorkSpace v$versionName Ready",
+            subtitle = "Installation confirmed by Android. Tap to launch JARVIS WorkSpace.",
+            footer = "Tap to open independent JARVIS WorkSpace app",
+            kind = JarvisNotifKind.UPDATE_READY,
+            openTab = MainActivity.TAB_UPDATES,
+            customIntent = target,
+            channelId = CHANNEL_ID,
+            ongoing = false,
+            percent = 100
+        )
+    }
+
+    fun clearWorkSpaceInstalled(context: Context) {
+        runCatching { NotificationManagerCompat.from(context).cancel(ID_READY + 100) }
+    }
+
     private fun summary(release: OtaRelease, fallback: String): String {
         val notes = release.releaseNotes.lineSequence().map { it.trim() }
             .firstOrNull { it.startsWith("-") }?.trimStart('-', ' ')

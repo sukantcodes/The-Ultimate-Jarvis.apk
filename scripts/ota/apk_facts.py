@@ -13,7 +13,8 @@ def parse_badging(text):
     m = re.search(r"package: name='([^']*)' versionCode='(\d+)' versionName='([^']*)'", text)
     if not m:
         raise ValueError("badging has no package line")
-    sdk = re.search(r"^sdkVersion:'(\d+)'", text, re.M)
+    # Older aapt2 prints sdkVersion:'24'; newer build-tools print minSdkVersion:'24'.
+    sdk = re.search(r"^(?:minSdk|sdk)Version:'(\d+)'", text, re.M)
     if not sdk:
         raise ValueError("badging has no sdkVersion")
     return {"package": m.group(1), "version_code": int(m.group(2)), "version_name": m.group(3), "min_sdk": int(sdk.group(1))}

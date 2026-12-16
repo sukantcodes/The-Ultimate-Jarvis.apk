@@ -1,0 +1,22 @@
+JARVIS WorkSpace (`ai.jarrvis`) — Third-Party & Upstream Notices
+====================================================================
+
+1. Upstream AntiGem (GNU General Public License v3.0)
+   Repository: https://github.com/antigem/antigem
+   Branch / Commit: standalone @ a8045999a45b31b46e1d0f0f75bc543b85cd102b
+   License: GNU General Public License v3.0 (see workspace/LICENSE)
+   Copyright belongs to the AntiGem project contributors.
+
+2. TermuxAm (`workspace/termux-am/`)
+   Repository: https://github.com/termux/TermuxAm.git
+   Pinned Commit: fdc83ef1f3c70b04a19c04e5acd159609a7e5a1d
+   License: Apache License 2.0 (see workspace/termux-am/LICENSE)
+
+3. Termux Terminal Emulator (`workspace/termux-terminal-emulator/`)
+   Repository: https://github.com/termux/termux-app.git
+   Pinned Commit: 43317b78c920a48254f8846f5e14b5f873faa271 (Release v0.118.1)
+   License: GNU General Public License v3.0 (see workspace/termux-terminal-emulator/LICENSE.md)
+
+4. Go Local Backend & Network Capture (`workspace/agy_ide_bridge/`, `workspace/netcap/`)
+   Derived from AntiGem upstream under GNU GPL v3.0; third-party Go module licenses
+   are preserved per `go.mod` and `go.sum`.
