@@ -1,8 +1,9 @@
 {
-  "version_code": 169,
-  "version_name": "2.0.9",
+  "version_code": 170,
+  "version_name": "2.0.10",
   "min_supported_version_code": 2,
   "changelog": [
+    "JARVIS WorkSpace 2.0.10: WorkSpace releases are now also built and published from the Antigravity branch, alongside Jarvis-WorkSpace",
     "JARVIS WorkSpace 2.0.9: the beta.7 improvements are now the stable release. Fixed crashes that could happen when AntiGem ran out of memory while loading long Antigravity chats, displaying large images or using the browser",
     "Chats now load smaller image previews in the background so scrolling stays responsive. Antigravity shows previews of long notices and task results and frees memory when a reply finishes",
     "Your first message and a working indicator now appear while a Teams DM opens. Fixed missing prompts in OpenCode and brief flashes of the previous conversation when starting a new chat",
