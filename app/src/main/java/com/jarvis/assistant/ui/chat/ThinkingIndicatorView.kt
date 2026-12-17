@@ -17,8 +17,9 @@ import kotlin.math.min
  * Compact "working" indicator, 52dp tall and as wide as the chat column gives it.
  *
  * One calm row: the mode's small thin-line glyph on the left, a small-caps mode label over
- * the current verb (or the live action, when a parent supplies one via [setActionLabel]),
- * and the elapsed time in quiet mono on the right. Verbs cross-fade slowly; nothing bounces,
+ * the mode's verb, and the elapsed time in quiet mono on the right. The verb is a mode word
+ * ("Thinking…", "Building…"), never a step title — written steps live only under the top
+ * pet ([PetStepsView]). Verbs cross-fade slowly; nothing bounces,
  * orbits or sweeps. Honours the system animation preference via [GlassMotion] and reads every
  * colour from the active theme through [ChatThemeColors].
  */
@@ -49,11 +50,6 @@ class ThinkingIndicatorView @JvmOverloads constructor(
     private var primaryText = ChatThemeColors.textPrimary(context)
     private var secondaryText = ChatThemeColors.textSecondary(context)
     private var mutedText = ChatThemeColors.textMuted(context)
-
-    /** Live action supplied by a parent (e.g. "Writing index.html"); replaces the rotating verb. */
-    private var actionLabel: String? = null
-    private var shownActionLabel: String? = null
-    private var actionChangedAt = 0L
 
     private val verbPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14.5f, resources.displayMetrics)
@@ -96,19 +92,6 @@ class ThinkingIndicatorView @JvmOverloads constructor(
     fun setMode(mode: ChatWorkMode) = setMode(ModeMotionKind.of(mode))
     fun setModeKey(key: String?) = setMode(ModeMotionKind.of(key))
 
-    /**
-     * Parent wiring (optional): show exactly what Jarvis is doing right now, e.g. the
-     * `TurnActivity.currentActionLabel()` value. Pass null/blank to return to the mode verbs.
-     * Changes cross-fade instead of snapping.
-     */
-    fun setActionLabel(label: String?) {
-        val next = label?.trim()?.takeIf { it.isNotEmpty() }
-        if (next == actionLabel) return
-        actionLabel = next
-        if (next != null) contentDescription = "JARVIS: $next"
-        invalidate()
-    }
-
     fun refreshColors() = refreshColors(force = false)
 
     private fun refreshColors(force: Boolean) {
@@ -126,7 +109,7 @@ class ThinkingIndicatorView @JvmOverloads constructor(
             primaryText = nextPrimary
             secondaryText = nextSecondary
             mutedText = nextMuted
-            if (actionLabel == null) contentDescription = "JARVIS is ${kind.verb}"
+            contentDescription = "JARVIS is ${kind.verb}"
             invalidate()
         }
     }
@@ -219,36 +202,20 @@ class ThinkingIndicatorView @JvmOverloads constructor(
         val timerY = cy - (timerPaint.ascent() + timerPaint.descent()) / 2f
         canvas.drawText(timerLabel, width - 2f * density, timerY, timerPaint)
 
-        // Small-caps mode label over the verb / live action.
+        // Small-caps mode label over the mode verb.
         val contentX = 44f * density
         val maxTextW = (width - contentX - timerW - 18f * density).coerceAtLeast(48f * density)
         captionPaint.color = ColorUtils.setAlphaComponent(accent, (215 * intro).toInt().coerceIn(0, 255))
         canvas.drawText(kind.label.uppercase(), contentX, cy - 6f * density, captionPaint)
 
-        val liveAction = actionLabel
-        val verbText: String
-        val verbAlpha: Float
-        if (liveAction != null) {
-            // Cross-fade only when the action itself changes.
-            if (shownActionLabel != liveAction) {
-                shownActionLabel = liveAction
-                actionChangedAt = now
-            }
-            val fade = if (reduced) 1f else ((now - actionChangedAt) / 320f).coerceIn(0f, 1f)
-            verbText = if (liveAction.endsWith("…") || liveAction.endsWith(".")) liveAction else "$liveAction…"
-            verbAlpha = 0.35f + 0.65f * fade
-            verbPaint.color = primaryText
-        } else {
-            shownActionLabel = null
-            val verbs = kind.thinkingVerbs
-            val verbPeriod = 3_000f
-            val verbIndex = ((t / verbPeriod).toInt()) % verbs.size
-            verbText = "${verbs[verbIndex]}…"
-            val phaseMs = t % verbPeriod
-            verbAlpha = if (reduced) 1f else
-                min(1f, min(phaseMs / 420f, (verbPeriod - phaseMs) / 420f)).coerceIn(0f, 1f)
-            verbPaint.color = secondaryText
-        }
+        val verbs = kind.thinkingVerbs
+        val verbPeriod = 3_000f
+        val verbIndex = ((t / verbPeriod).toInt()) % verbs.size
+        val verbText = "${verbs[verbIndex]}…"
+        val phaseMs = t % verbPeriod
+        val verbAlpha = if (reduced) 1f else
+            min(1f, min(phaseMs / 420f, (verbPeriod - phaseMs) / 420f)).coerceIn(0f, 1f)
+        verbPaint.color = secondaryText
         val shown = TextUtils.ellipsize(verbText, measurePaint, maxTextW, TextUtils.TruncateAt.END)
         verbPaint.alpha = (255 * verbAlpha * intro).toInt().coerceIn(0, 255)
         canvas.drawText(shown.toString(), contentX, cy + 15f * density, verbPaint)

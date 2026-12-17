@@ -24,10 +24,11 @@ import kotlin.math.roundToInt
  * finished steps ticked and fading above one live current step
  * ("Writing index.html…") with a soft pulse dot and animated ellipsis.
  *
- * Simple and premium on purpose: centred small type, theme colours only
- * (zero static hex), a thin progress hairline when a percent is known, and
- * height + alpha animation so the header never jumps as steps change.
- * Collapsing is graceful: height and alpha ease to gone, then GONE.
+ * Simple and premium on purpose: centred small type on a soft glass pill
+ * (so the words stay readable while messages dissolve underneath), theme
+ * colours only (zero static hex), a thin progress hairline when a percent
+ * is known, and size + alpha animation so the header never jumps as steps
+ * change. Collapsing is graceful: size and alpha ease to gone, then GONE.
  */
 class PetStepsView @JvmOverloads constructor(
     context: Context,
@@ -87,7 +88,9 @@ class PetStepsView @JvmOverloads constructor(
         clipChildren = true
         clipToPadding = true
         accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
-        setPadding(dp(24f), dp(2f), dp(24f), dp(6f))
+        setPadding(dp(16f), dp(8f), dp(16f), dp(9f))
+        elevation = dp(2f).toFloat()
+        refreshBackdrop()
 
         addView(
             lines,
@@ -134,19 +137,30 @@ class PetStepsView @JvmOverloads constructor(
 
         val wasGone = visibility != VISIBLE
         val startHeight = if (wasGone) 0 else height
+        val startWidth = if (wasGone) 0 else width
+        refreshBackdrop()
         rebuildLines(model)
         updateHairline(model.percent, animate = !wasGone)
 
         visibility = VISIBLE
-        val targetHeight = measureTargetHeight()
+        val (targetWidth, targetHeight) = measureTargetSize()
         if (targetHeight <= 0) {
-            layoutParams = layoutParams.apply { height = LayoutParams.WRAP_CONTENT }
+            layoutParams = layoutParams.apply {
+                width = LayoutParams.WRAP_CONTENT
+                height = LayoutParams.WRAP_CONTENT
+            }
             alpha = 1f
             requestLayout()
             return
         }
         if (wasGone) alpha = 0f
-        animateHeight(from = startHeight, to = targetHeight, fadeIn = wasGone)
+        animateSize(
+            fromWidth = if (wasGone) targetWidth else startWidth,
+            toWidth = targetWidth,
+            fromHeight = startHeight,
+            toHeight = targetHeight,
+            fadeIn = wasGone
+        )
     }
 
     /** Ease height + alpha away, then GONE. Safe to call when already gone. */
@@ -345,38 +359,78 @@ class PetStepsView @JvmOverloads constructor(
 
     // ------------------------------------------------------------ animation
 
-    private fun measureTargetHeight(): Int {
-        val widthSpec = when {
-            width > 0 -> MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY)
-            (parent as? View)?.width?.let { it > 0 } == true ->
-                MeasureSpec.makeMeasureSpec((parent as View).width, MeasureSpec.AT_MOST)
-            else -> return 0
-        }
-        measure(widthSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-        return measuredHeight
+    private fun measureTargetSize(): Pair<Int, Int> {
+        val parentWidth = (parent as? View)?.width ?: 0
+        if (parentWidth <= 0) return 0 to 0
+        measure(
+            MeasureSpec.makeMeasureSpec(parentWidth, MeasureSpec.AT_MOST),
+            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        )
+        return measuredWidth to measuredHeight
     }
 
-    private fun animateHeight(from: Int, to: Int, fadeIn: Boolean) {
+    /**
+     * Soft glass pill behind the words: near-opaque theme sheet fill with a
+     * hairline rim, refreshed per render so a theme change re-skins it.
+     * Readable over dissolving messages in light and dark alike.
+     */
+    private fun refreshBackdrop() {
+        val light = ChatThemeColors.isLight(context)
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(18f).toFloat()
+            setColor(
+                ColorUtils.setAlphaComponent(
+                    ChatThemeColors.sheetCardFillColor(context),
+                    if (light) 205 else 190
+                )
+            )
+            setStroke(
+                dp(1f).coerceAtLeast(1),
+                ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 120)
+            )
+        }
+    }
+
+    private fun animateSize(
+        fromWidth: Int,
+        toWidth: Int,
+        fromHeight: Int,
+        toHeight: Int,
+        fadeIn: Boolean
+    ) {
         heightAnimator?.cancel()
-        if (from == to && !fadeIn) {
-            layoutParams = layoutParams.apply { height = LayoutParams.WRAP_CONTENT }
+        if (fromWidth == toWidth && fromHeight == toHeight && !fadeIn) {
+            layoutParams = layoutParams.apply {
+                width = LayoutParams.WRAP_CONTENT
+                height = LayoutParams.WRAP_CONTENT
+            }
             alpha = 1f
             requestLayout()
             return
         }
-        layoutParams = layoutParams.apply { height = from }
-        heightAnimator = ValueAnimator.ofInt(from, to).apply {
+        layoutParams = layoutParams.apply {
+            width = fromWidth
+            height = fromHeight
+        }
+        heightAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = HEIGHT_MS
             interpolator = DecelerateInterpolator()
             addUpdateListener { anim ->
-                val h = anim.animatedValue as Int
-                layoutParams = layoutParams.apply { height = h }
-                if (fadeIn) alpha = if (to == 0) 1f else (h.toFloat() / to.toFloat()).coerceIn(0f, 1f)
+                val t = anim.animatedValue as Float
+                layoutParams = layoutParams.apply {
+                    width = (fromWidth + (toWidth - fromWidth) * t).toInt()
+                    height = (fromHeight + (toHeight - fromHeight) * t).toInt()
+                }
+                if (fadeIn) alpha = t.coerceIn(0f, 1f)
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: android.animation.Animator) {
                     if (!collapsing && visibility == VISIBLE) {
-                        layoutParams = layoutParams.apply { height = LayoutParams.WRAP_CONTENT }
+                        layoutParams = layoutParams.apply {
+                            width = LayoutParams.WRAP_CONTENT
+                            height = LayoutParams.WRAP_CONTENT
+                        }
                         alpha = 1f
                         requestLayout()
                     }
@@ -390,7 +444,10 @@ class PetStepsView @JvmOverloads constructor(
         collapsing = false
         visibility = GONE
         alpha = 1f
-        layoutParams = layoutParams?.apply { height = LayoutParams.WRAP_CONTENT }
+        layoutParams = layoutParams?.apply {
+            width = LayoutParams.WRAP_CONTENT
+            height = LayoutParams.WRAP_CONTENT
+        }
         lines.removeAllViews()
         hairlineTrack.visibility = GONE
         setHairlineWidth(0)

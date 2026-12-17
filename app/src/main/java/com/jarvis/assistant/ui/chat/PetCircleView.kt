@@ -50,7 +50,7 @@ import kotlin.random.Random
  * sits still in a calm static pose inside a still ring. Animation runs
  * only while attached and visible.
  *
- * Placement: give it a square size — 52–64dp replaces a header avatar,
+ * Placement: give it a square size — 96dp is the chat header medallion,
  * 104–128dp suits a welcome hero. It owns its own scaleX/scaleY (tap /
  * celebrate pop), so parents should not animate those.
  */
@@ -483,10 +483,12 @@ class PetCircleView @JvmOverloads constructor(
         )
         bgPaint.shader = RadialGradient(
             cx, cy - d * 0.20f, d * 0.74f,
+            // Opaque glass inside the circle: messages dissolving behind the
+            // header must never show through the pet's disc.
             intArrayOf(
-                ColorUtils.setAlphaComponent(top, 244),
-                ColorUtils.setAlphaComponent(mid, 244),
-                ColorUtils.setAlphaComponent(bottom, 248)
+                ColorUtils.setAlphaComponent(top, 252),
+                ColorUtils.setAlphaComponent(mid, 252),
+                ColorUtils.setAlphaComponent(bottom, 255)
             ),
             floatArrayOf(0f, 0.55f, 1f),
             Shader.TileMode.CLAMP
@@ -612,22 +614,21 @@ class PetCircleView @JvmOverloads constructor(
         (d * 0.038f).coerceIn(2f * density, 3.6f * density)
 
     companion object {
-        /** Suggested header size; welcome heroes can go 104–128dp. */
-        const val DEFAULT_SIZE_DP = 56f
+        /** Chat header size; welcome heroes can go 104–128dp. */
+        const val DEFAULT_SIZE_DP = 96f
 
         /**
-         * Pet height as a multiple of the circle diameter. 1.02 shows
-         * CHEST TO HEAD in full — ears, whole head, shoulders/paws,
-         * chest and the glowing heart — verified by simulating the
-         * crop against the real idle frame (539x640): at 1.38x only
-         * the face and the tip of the heart were visible; at 1.02x
-         * the ears sit near the top of the circle and the chest
-         * fills its bottom, nothing important cut.
+         * Pet height as a multiple of the circle diameter. 1.05 at the
+         * 96dp header size shows CHEST TO HEAD — ears near the top of
+         * the circle, whole head, shoulders/paws and chest filling
+         * its bottom — a touch larger in frame than the old 68dp
+         * medallion's 1.02x, with nothing important cut (crop checked
+         * against the real idle frame, 539x640).
          */
-        private const val PET_SCALE = 1.02f
+        private const val PET_SCALE = 1.05f
 
         /** Pet top edge, as a fraction of the diameter from circle top. */
-        private const val PET_TOP_FRACTION = 0.008f
+        private const val PET_TOP_FRACTION = 0.0f
 
         private const val RING_SPEED_IDLE = 24f       // deg/s, 15s a turn
         private const val RING_SPEED_THINKING = 72f
