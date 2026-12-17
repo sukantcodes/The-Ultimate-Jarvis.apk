@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <declare-styleable name="JarvisMascotView">
+        <!-- flow: full-body continuous flow (welcome, overlay).
+             faceOnly: body anchored, only eyes/face move (pet circle).
+             subtle: flow at half amplitude (small reply avatar). -->
+        <attr name="motionMode" format="enum">
+            <enum name="flow" value="0" />
+            <enum name="faceOnly" value="1" />
+            <enum name="subtle" value="2" />
+        </attr>
+    </declare-styleable>
+</resources>

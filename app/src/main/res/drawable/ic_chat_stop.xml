@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Premium thin-line stop mark (original path): a rounded square ring
+     with a solid rounded core, same visual weight as ic_chat_send so the
+     send / stop morph reads as one glyph transforming. Colours are theme
+     attributes (AGENTS.md rule 1); app:tint on the host still wins. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="?attr/themeTextPrimary"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M8.2,4.6 H15.8 a3.6,3.6 0 0,1 3.6,3.6 V15.8 a3.6,3.6 0 0,1 -3.6,3.6 H8.2 a3.6,3.6 0 0,1 -3.6,-3.6 V8.2 a3.6,3.6 0 0,1 3.6,-3.6 Z" />
+    <path
+        android:fillColor="?attr/themeTextPrimary"
+        android:pathData="M10.1,9.4 H13.9 a1.5,1.5 0 0,1 1.5,1.5 V13.1 a1.5,1.5 0 0,1 -1.5,1.5 H10.1 a1.5,1.5 0 0,1 -1.5,-1.5 V10.9 a1.5,1.5 0 0,1 1.5,-1.5 Z" />
+</vector>

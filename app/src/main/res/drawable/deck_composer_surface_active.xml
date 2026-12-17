@@ -1,33 +1,83 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Typing state: the gradient ring burns brighter (accent -> success sweep). -->
+<!-- Premium composer deck, focused / typing state (round 2).
+     Same layered glass as the idle deck, but awake: a wider, brighter
+     gradient ring (accent sweeping into success), a deeper glow pool
+     beneath, an accent hairline inside the glass and a doubled specular
+     sheen. Crossfade to this with PremiumComposerMotion.animateComposerFocus.
+     Every colour is a theme attribute (AGENTS.md rule 1: zero static hex). -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:top="5dp" android:left="1dp" android:right="1dp">
+
+    <!-- Deepened glow shadow: three stacked pools, wider than idle. -->
+    <item android:top="12dp" android:left="9dp" android:right="9dp">
         <shape android:shape="rectangle">
-            <corners android:radius="29dp" />
+            <corners android:radius="33dp" />
             <solid android:color="?attr/themeAccentLight" />
         </shape>
     </item>
+    <item android:top="8dp" android:left="5dp" android:right="5dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="33dp" />
+            <solid android:color="?attr/themeAccentLight" />
+        </shape>
+    </item>
+    <item android:top="4dp" android:left="2dp" android:right="2dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="33dp" />
+            <solid android:color="?attr/themeAccentLight" />
+        </shape>
+    </item>
+
+    <!-- Brighter, thicker gradient ring: accent into success. -->
     <item android:bottom="4dp">
         <shape android:shape="rectangle">
-            <corners android:radius="28dp" />
-            <gradient android:type="linear" android:angle="0"
+            <corners android:radius="33dp" />
+            <gradient
+                android:type="linear"
+                android:angle="0"
                 android:startColor="?attr/themeAccent"
                 android:centerColor="?attr/themeAccent2"
                 android:endColor="?attr/themeSuccess" />
         </shape>
     </item>
+
+    <!-- Frosted glass body, inset further so more ring burns through. -->
     <item android:left="2dp" android:right="2dp" android:top="2dp" android:bottom="6dp">
         <shape android:shape="rectangle">
-            <corners android:radius="26dp" />
-            <gradient android:type="linear" android:angle="270"
+            <corners android:radius="31dp" />
+            <gradient
+                android:type="linear"
+                android:angle="270"
                 android:startColor="?attr/themeCardGlassStart"
                 android:endColor="?attr/themeCardGlassEnd" />
         </shape>
     </item>
-    <item android:left="14dp" android:right="14dp" android:top="3dp" android:bottom="60dp">
+
+    <!-- Accent hairline just inside the glass: the "awake" edge. -->
+    <item android:left="2dp" android:right="2dp" android:top="2dp" android:bottom="6dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="31dp" />
+            <solid android:color="@android:color/transparent" />
+            <stroke android:width="1dp" android:color="?attr/themeAccent" />
+        </shape>
+    </item>
+
+    <!-- Doubled specular sheen: broad pool plus a tighter bright core. -->
+    <item android:left="16dp" android:right="16dp" android:top="3dp" android:bottom="58dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="29dp" />
+            <gradient
+                android:type="linear"
+                android:angle="270"
+                android:startColor="?attr/themeGlassSpecular"
+                android:endColor="@android:color/transparent" />
+        </shape>
+    </item>
+    <item android:left="34dp" android:right="34dp" android:top="4dp" android:bottom="76dp">
         <shape android:shape="rectangle">
             <corners android:radius="24dp" />
-            <gradient android:type="linear" android:angle="270"
+            <gradient
+                android:type="linear"
+                android:angle="270"
                 android:startColor="?attr/themeGlassSpecular"
                 android:endColor="@android:color/transparent" />
         </shape>

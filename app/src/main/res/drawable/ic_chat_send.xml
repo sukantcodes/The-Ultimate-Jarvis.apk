@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Premium thin-line send arrow (original path): a confident shaft with
+     a soft chevron head, weighted to sit on the glossy send disc and to
+     morph against ic_chat_stop. Stroke is a theme attribute
+     (AGENTS.md rule 1); app:tint on the host still wins. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="?attr/themeTextPrimary"
+        android:strokeWidth="1.9"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M12,19.2 V5.4" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="?attr/themeTextPrimary"
+        android:strokeWidth="1.9"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M5.6,11.4 L12,5 L18.4,11.4" />
+</vector>

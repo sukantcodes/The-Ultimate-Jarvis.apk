@@ -4,6 +4,11 @@ import com.jarvis.assistant.provider.ActivityStep
 import com.jarvis.assistant.provider.OpStatus
 import com.jarvis.assistant.provider.StepState
 import com.jarvis.assistant.provider.TurnActivity
+import com.jarvis.assistant.provider.currentActionLabel
+import com.jarvis.assistant.provider.fileName
+import com.jarvis.assistant.provider.filesTouched
+import com.jarvis.assistant.provider.humanLabel
+import com.jarvis.assistant.provider.isFileStep
 
 /** How one checklist row is drawn. There is no PENDING: only steps that really started are ever listed. */
 enum class ChecklistMark { ACTIVE, DONE, FAILED }
@@ -13,6 +18,7 @@ enum class ChecklistPhase { RUNNING, DONE, FAILED, INTERRUPTED }
 
 data class ChecklistRow(
     val id: String,
+    /** Human wording from the engine contract, e.g. "Writing index.html" / "Wrote index.html". */
     val label: String,
     val mark: ChecklistMark,
     /** The tool answered from its cache instead of running again. */
@@ -22,7 +28,11 @@ data class ChecklistRow(
     /** Language hint for the opened code block, e.g. "kotlin", "bash". */
     val language: String = "",
     /** The real code written or output returned by this step. Empty when the step produced nothing to show. */
-    val detail: String = ""
+    val detail: String = "",
+    /** Bare file name when this step touches a file (drives the file chips), else null. */
+    val fileName: String? = null,
+    /** True when this step creates/edits/reads a file. */
+    val isFile: Boolean = false
 )
 
 data class ChecklistSummary(
@@ -33,7 +43,15 @@ data class ChecklistSummary(
     val active: Int,
     /** 0..100 only while the work itself reports progress; null otherwise. Never estimated from step counts. */
     val percent: Int?,
-    val text: String
+    val text: String,
+    /** What Jarvis is doing right now, e.g. "Writing index.html". Empty when nothing is running. */
+    val currentAction: String = "",
+    /** Files touched so far, in first-touch order, for the live file chips. */
+    val files: List<String> = emptyList(),
+    /** Engine phase wording (e.g. planning/creating/checking), empty when unreported. */
+    val phaseLabel: String = "",
+    /** The turn's goal in the user's words, empty when unreported. */
+    val goal: String = ""
 )
 
 /**
@@ -43,31 +61,19 @@ data class ChecklistSummary(
  */
 object ActivityChecklist {
 
-    private const val MAX_TARGET_CHARS = 80
+    private const val MAX_LABEL_CHARS = 92
     private const val MAX_DETAIL_CHARS = 6000
 
-    private val VERBS = mapOf(
-        "write_file" to "Writing",
-        "edit_file" to "Editing",
-        "append_file" to "Appending to",
-        "read_file" to "Reading",
-        "terminal_run" to "Running",
-        "make_directory" to "Creating folder",
-        "delete_path" to "Deleting",
-        "move_path" to "Moving",
-        "create_document" to "Creating",
-        "create_styled_pdf" to "Creating",
-        "restyle_pdf" to "Restyling",
-        "todo_write" to "Updating plan"
+    /** Tools whose real job is checking work that already exists, so a live one is honestly "verifying". */
+    private val VERIFYING_TOOLS = setOf(
+        "project_check", "terminal_run", "read_file", "read_document", "search_files",
+        "search_document", "inspect_archive", "compare_documents", "agent_review"
     )
 
     private val whitespace = Regex("\\s+")
 
-    fun label(step: ActivityStep): String {
-        val verb = VERBS[step.toolName] ?: humanize(step.toolName)
-        val target = clean(step.target)
-        return if (target.isEmpty()) verb else "$verb $target"
-    }
+    /** Human label for one step, straight from the provider contract, tidied to one short line. */
+    fun label(step: ActivityStep): String = clean(step.humanLabel())
 
     /**
      * The real code or output to reveal when a step is opened. Prefers the tool's response; for write tools the
@@ -92,7 +98,9 @@ object ActivityChecklist {
             cached = step.opStatus == OpStatus.SKIPPED,
             tool = step.toolName,
             language = step.language,
-            detail = detail(step)
+            detail = detail(step),
+            fileName = step.fileName()?.takeIf { it.isNotBlank() },
+            isFile = step.isFileStep()
         )
     }
 
@@ -110,7 +118,32 @@ object ActivityChecklist {
         val active = rows.count { it.mark == ChecklistMark.ACTIVE }
         val phase = phase(activity)
         val percent = if (activity.running && activity.percent in 0..100) activity.percent else null
-        return ChecklistSummary(phase, rows.size, done, failed, active, percent, text(phase, rows.size, done, failed, active))
+        return ChecklistSummary(
+            phase = phase,
+            total = rows.size,
+            done = done,
+            failed = failed,
+            active = active,
+            percent = percent,
+            text = text(phase, rows.size, done, failed, active),
+            currentAction = if (activity.running) clean(activity.currentActionLabel()) else "",
+            files = activity.filesTouched().filter { it.isNotBlank() }.distinct(),
+            phaseLabel = activity.phase.trim(),
+            goal = activity.goal.trim()
+        )
+    }
+
+    /**
+     * The status mark for one row, derived only from real state: a checking tool that is live is
+     * VERIFYING, a failed step inside a job that kept going is RECOVERING (the engine moved on and is
+     * still working), and nothing here invents a pending step that never started.
+     */
+    fun subStatus(row: ChecklistRow, phase: ChecklistPhase): StepSubStatus = when (row.mark) {
+        ChecklistMark.DONE -> StepSubStatus.DONE
+        ChecklistMark.FAILED ->
+            if (phase == ChecklistPhase.RUNNING) StepSubStatus.RECOVERING else StepSubStatus.FAILED
+        ChecklistMark.ACTIVE ->
+            if (row.tool in VERIFYING_TOOLS) StepSubStatus.VERIFYING else StepSubStatus.RUNNING
     }
 
     private fun text(phase: ChecklistPhase, total: Int, done: Int, failed: Int, active: Int): String {
@@ -142,17 +175,11 @@ object ActivityChecklist {
 
     private fun clean(raw: String): String {
         val one = raw.replace(whitespace, " ").trim()
-        return if (one.length <= MAX_TARGET_CHARS) one else one.take(MAX_TARGET_CHARS - 1).trimEnd() + "\u2026"
+        return if (one.length <= MAX_LABEL_CHARS) one else one.take(MAX_LABEL_CHARS - 1).trimEnd() + "\u2026"
     }
 
     private fun cap(raw: String): String {
         if (raw.length <= MAX_DETAIL_CHARS) return raw
         return raw.take(MAX_DETAIL_CHARS).trimEnd() + "\n\u2026"
-    }
-
-    private fun humanize(toolName: String): String {
-        val words = toolName.replace('_', ' ').trim()
-        if (words.isEmpty()) return "Working"
-        return words.replaceFirstChar { it.uppercase() }
     }
 }

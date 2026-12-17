@@ -1,22 +1,60 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Glossy send disc: theme gradient dome with a specular highlight. -->
+<!-- Glossy send disc (round 2), morph-ready for send / stop glyphs.
+     A theme glow pooled beneath, a gradient dome lit from the top-left,
+     a hairline rim that catches the light, a specular highlight and a
+     soft shade gathering at the bottom so the disc reads as solid glass.
+     Every colour is a theme attribute (AGENTS.md rule 1: zero static hex). -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Glow shadow beneath the disc. -->
+    <item android:top="4dp" android:left="2dp" android:right="2dp">
+        <shape android:shape="oval">
+            <solid android:color="?attr/themeAccentLight" />
+        </shape>
+    </item>
     <item android:top="2dp" android:left="1dp" android:right="1dp">
         <shape android:shape="oval">
             <solid android:color="?attr/themeAccentLight" />
         </shape>
     </item>
-    <item android:bottom="2dp">
+
+    <!-- Gradient dome, lit diagonally. Bottom inset reveals the glow. -->
+    <item android:bottom="2.5dp">
         <shape android:shape="oval">
-            <gradient android:type="linear" android:angle="315"
+            <gradient
+                android:type="linear"
+                android:angle="315"
                 android:startColor="?attr/themeAccent1"
                 android:centerColor="?attr/themeAccent"
                 android:endColor="?attr/themeAccent2" />
         </shape>
     </item>
-    <item android:left="8dp" android:right="14dp" android:top="4dp" android:bottom="26dp">
+
+    <!-- Bottom shade: depth gathering under the dome. -->
+    <item android:left="3dp" android:right="3dp" android:top="16dp" android:bottom="3.5dp">
         <shape android:shape="oval">
-            <gradient android:type="linear" android:angle="270"
+            <gradient
+                android:type="linear"
+                android:angle="270"
+                android:startColor="@android:color/transparent"
+                android:endColor="?attr/themeAccent2" />
+        </shape>
+    </item>
+
+    <!-- Hairline rim catching light around the edge. -->
+    <item android:left="0.75dp" android:right="0.75dp" android:top="0.75dp" android:bottom="3.25dp">
+        <shape android:shape="oval">
+            <solid android:color="@android:color/transparent" />
+            <stroke android:width="0.75dp" android:color="?attr/themeGlassSpecular" />
+        </shape>
+    </item>
+
+    <!-- Specular highlight, top-left. -->
+    <item android:left="8dp" android:right="15dp" android:top="4dp" android:bottom="27dp">
+        <shape android:shape="oval">
+            <gradient
+                android:type="linear"
+                android:angle="270"
                 android:startColor="?attr/themeGlassSpecular"
                 android:endColor="@android:color/transparent" />
         </shape>
