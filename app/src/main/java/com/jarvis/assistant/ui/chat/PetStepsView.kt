@@ -59,7 +59,7 @@ class PetStepsView @JvmOverloads constructor(
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     }
     private val hairlineFill = View(context)
-    private var hairlineWidthPx: Int = dp(132f)
+    private var hairlineWidthPx: Int = dp(190f)
 
     private var currentModel: Model? = null
     private var currentLabel: TextView? = null
@@ -88,8 +88,8 @@ class PetStepsView @JvmOverloads constructor(
         clipChildren = true
         clipToPadding = true
         accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
-        setPadding(dp(16f), dp(8f), dp(16f), dp(9f))
-        elevation = dp(2f).toFloat()
+        setPadding(dp(20f), dp(12f), dp(20f), dp(13f))
+        elevation = dp(7f).toFloat()
         refreshBackdrop()
 
         addView(
@@ -100,7 +100,10 @@ class PetStepsView @JvmOverloads constructor(
         hairlineTrack.background = pillDrawable(
             ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 110)
         )
-        hairlineFill.background = pillDrawable(ChatThemeColors.accent(context))
+        hairlineFill.background = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(ChatThemeColors.accent(context), ChatThemeColors.secondary(context))
+        ).apply { shape = GradientDrawable.RECTANGLE; cornerRadius = dp(3f).toFloat() }
         hairlineTrack.addView(
             hairlineFill,
             FrameLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, Gravity.START or Gravity.CENTER_VERTICAL)
@@ -108,9 +111,9 @@ class PetStepsView @JvmOverloads constructor(
         hairlineTrack.visibility = GONE
         addView(
             hairlineTrack,
-            LayoutParams(hairlineWidthPx, dp(2f)).apply {
+            LayoutParams(hairlineWidthPx, dp(4f)).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
-                topMargin = dp(7f)
+                topMargin = dp(10f)
             }
         )
     }
@@ -234,14 +237,14 @@ class PetStepsView @JvmOverloads constructor(
         val row = rowLayout()
         val tick = TextView(context).apply {
             text = "✓"
-            textSize = 11f
+            textSize = 12.5f
             setTextColor(ChatThemeColors.success(context))
             alpha = fade
             includeFontPadding = false
         }
         val text = TextView(context).apply {
             text = label
-            textSize = 12f
+            textSize = 14.5f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(ChatThemeColors.textMuted(context))
@@ -275,7 +278,7 @@ class PetStepsView @JvmOverloads constructor(
                 }
             }
             pulseDot = dot
-            row.addView(dot, LayoutParams(dp(6f), dp(6f)).apply {
+            row.addView(dot, LayoutParams(dp(9f), dp(9f)).apply {
                 marginEnd = dp(8f)
                 gravity = Gravity.CENTER_VERTICAL
             })
@@ -283,7 +286,7 @@ class PetStepsView @JvmOverloads constructor(
         } else {
             val mark = TextView(context).apply {
                 text = glyph
-                textSize = 12f
+                textSize = 13f
                 setTextColor(glyphColor)
                 includeFontPadding = false
                 typeface = font(R.font.jarvis_sans_semibold)
@@ -293,10 +296,11 @@ class PetStepsView @JvmOverloads constructor(
             })
         }
 
-        currentBase = model.current.trim().trimEnd('.', '…', ' ')
+        currentBase = model.current.trim().trimEnd('.', '…', ' ') +
+            if (model.percent in 0..100) "  ·  ${model.percent}%" else ""
         val label = TextView(context).apply {
             text = if (model.status == Status.RUNNING) currentBase + ELLIPSIS_FRAMES[0] else model.current.trim()
-            textSize = 13f
+            textSize = 14.5f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(textColor)
@@ -376,18 +380,24 @@ class PetStepsView @JvmOverloads constructor(
      */
     private fun refreshBackdrop() {
         val light = ChatThemeColors.isLight(context)
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(18f).toFloat()
-            setColor(
+        val accent = ChatThemeColors.accent(context)
+        val secondary = ChatThemeColors.secondary(context)
+        background = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(
                 ColorUtils.setAlphaComponent(
-                    ChatThemeColors.sheetCardFillColor(context),
-                    if (light) 205 else 190
-                )
+                    ColorUtils.blendARGB(ChatThemeColors.sheetCardFillColor(context), accent, 0.14f),
+                    if (light) 232 else 222),
+                ColorUtils.setAlphaComponent(
+                    ColorUtils.blendARGB(ChatThemeColors.sheetSurfaceColor(context), secondary, 0.16f),
+                    if (light) 232 else 222)
             )
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(24f).toFloat()
             setStroke(
                 dp(1f).coerceAtLeast(1),
-                ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 120)
+                ColorUtils.setAlphaComponent(accent, if (light) 110 else 140)
             )
         }
     }
@@ -456,7 +466,7 @@ class PetStepsView @JvmOverloads constructor(
 
     private fun startPulse(dot: View) {
         stopPulse()
-        pulseAnimator = ObjectAnimator.ofFloat(dot, View.ALPHA, 1f, 0.3f).apply {
+        pulseAnimator = ObjectAnimator.ofFloat(dot, View.ALPHA, 1f, 0.35f).apply {
             duration = PULSE_MS
             repeatCount = ObjectAnimator.INFINITE
             repeatMode = ObjectAnimator.REVERSE
@@ -500,10 +510,10 @@ class PetStepsView @JvmOverloads constructor(
 
     private companion object {
         const val MAX_COMPLETED = 3
-        const val HEIGHT_MS = 300L
+        const val HEIGHT_MS = 460L
         const val COLLAPSE_MS = 340L
-        const val FADE_MS = 260L
-        const val HAIRLINE_MS = 420L
+        const val FADE_MS = 480L
+        const val HAIRLINE_MS = 700L
         const val PULSE_MS = 750L
         const val ELLIPSIS_MS = 450L
         val ELLIPSIS_FRAMES = listOf("", ".", "..", "…")

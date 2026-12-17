@@ -160,8 +160,8 @@ class PetCircleView @JvmOverloads constructor(
                 outline.setOval(left, top, left + d, top + d)
             }
         }
-        clipToOutline = true
-        if (elevation == 0f) elevation = 5f * density
+        clipToOutline = false // outward rings must escape the circle
+        elevation = 0f // borderless, no card shadow
         // Anchored body, face-only life: eyes/expressions, no travel.
         mascotView.motionMode = JarvisMascotView.MotionMode.FACE_ONLY
         mascotView.isClickable = false
@@ -245,15 +245,6 @@ class PetCircleView @JvmOverloads constructor(
         ringMode = null
         accentColor = ChatThemeColors.accent(context)
         successColor = ChatThemeColors.success(context)
-        val rippleMask = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(ChatThemeColors.textPrimary(context))
-        }
-        foreground = RippleDrawable(
-            ColorStateList.valueOf(ColorUtils.setAlphaComponent(accentColor, 64)),
-            null,
-            rippleMask
-        )
         invalidate()
     }
 
@@ -313,11 +304,11 @@ class PetCircleView @JvmOverloads constructor(
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        val d = min(width, height).toFloat()
+        val d = min(width, height).toFloat() * INNER_FRACTION
         if (d <= 0f) return
         val petSize = (d * PET_SCALE).toInt()
         val petLeft = ((width - petSize) / 2f).toInt()
-        val petTop = ((height - d) / 2f + d * PET_TOP_FRACTION).toInt()
+        val petTop = ((height - petSize) / 2f).toInt()
         mascotView.measure(
             MeasureSpec.makeMeasureSpec(petSize, MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec(petSize, MeasureSpec.EXACTLY)
@@ -479,9 +470,9 @@ class PetCircleView @JvmOverloads constructor(
         gazeTargetY = targets[index][1]
         val hold = when (mode) {
             Mode.IDLE -> if (gazeTargetX == 0f && gazeTargetY == 0f) {
-                1.1f + Random.nextFloat() * 1.2f
+                2.6f + Random.nextFloat() * 2.0f // long natural eye contact
             } else {
-                1.5f + Random.nextFloat() * 1.7f
+                1.4f + Random.nextFloat() * 1.0f
             }
             Mode.THINKING -> 1.8f + Random.nextFloat() * 1.4f
             Mode.TALKING -> 0.9f + Random.nextFloat() * 0.8f
@@ -561,7 +552,7 @@ class PetCircleView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val d = min(width, height).toFloat()
+        val d = min(width, height).toFloat() * INNER_FRACTION
         if (d <= 0f) return
         val cx = width / 2f
         val cy = height / 2f
@@ -581,62 +572,50 @@ class PetCircleView @JvmOverloads constructor(
     }
 
     override fun dispatchDraw(canvas: Canvas) {
-        super.dispatchDraw(canvas)
-        val d = min(width, height).toFloat()
-        if (d <= 0f) return
-        val cx = width / 2f
-        val cy = height / 2f
-        ensureShaders(d, cx, cy)
+        val full = min(width, height).toFloat()
+        if (full <= 0f) return
+        val d = full * INNER_FRACTION
+        val cx = width / 2f; val cy = height / 2f
         val radius = d / 2f
-        val ringW = ringWidth(d)
-
-        // Listening: soft success pulses breathing inward from the ring.
-        // Talking: a gentler accent pulse in speech rhythm.
-        if (running && (mode == Mode.LISTENING || mode == Mode.TALKING || mode == Mode.THINKING)) {
-            val phase = (elapsed * if (mode == Mode.LISTENING) 0.85f else 1.25f) % 1f
-            pulsePaint.color = ColorUtils.setAlphaComponent(
-                if (mode == Mode.LISTENING) successColor else accentColor,
-                ((1f - phase) * 110f).toInt().coerceIn(0, 255)
-            )
-            pulsePaint.strokeWidth = maxOf(1.5f, 1.8f * density)
-            canvas.drawCircle(cx, cy, maxOf(0f, radius - ringW - d * 0.03f - phase * d * 0.10f), pulsePaint)
+        ensureShaders(d, cx, cy)
+        // Pet clipped to the borderless inner circle, full view inside.
+        canvas.save()
+        val clip = android.graphics.Path().apply {
+            addCircle(cx, cy, radius, android.graphics.Path.Direction.CW)
         }
-
-        // Celebrate burst: one bright ring expanding and fading.
-        val burstP = (elapsed - burstStart) / 0.65f
-        if (running && burstP in 0f..1f) {
-            pulsePaint.color = ColorUtils.setAlphaComponent(
-                accentColor, ((1f - burstP) * 170f).toInt().coerceIn(0, 255)
-            )
-            pulsePaint.strokeWidth = maxOf(2f, 2.4f * density)
-            canvas.drawCircle(
-                cx, cy,
-                maxOf(0f, radius - ringW - d * 0.02f - (1f - burstP) * d * 0.16f),
-                pulsePaint
-            )
-        }
-
-        // The gradient ring itself, slowly rotating; it breathes a
-        // touch wider while talking / listening.
-        val breathe = if (running && mode != Mode.IDLE) {
-            1f + 0.16f * (0.5f + 0.5f * sin(elapsed * 6.4f))
-        } else 1f
-        ringPaint.strokeWidth = ringW * breathe
-        ringMatrix.setRotate(ringAngle, cx, cy)
-        ringShader?.setLocalMatrix(ringMatrix)
-        canvas.drawCircle(cx, cy, maxOf(0f, radius - ringW / 2f - 0.5f * density), ringPaint)
-
-        // Travelling shine bead riding the ring.
+        canvas.clipPath(clip)
+        super.dispatchDraw(canvas)
+        canvas.restore()
+        // Ring animation goes OUTSIDE: soft waves expand outward from
+        // the circle edge into the surrounding space and fade away.
         if (running) {
-            val beadAngle = Math.toRadians((ringAngle - 90f).toDouble())
-            val beadR = radius - ringW / 2f - 0.5f * density
-            beadPaint.alpha = beadAlpha.toInt().coerceIn(0, 255)
-            canvas.drawCircle(
-                cx + (cos(beadAngle) * beadR).toFloat(),
-                cy + (sin(beadAngle) * beadR).toFloat(),
-                maxOf(1.6f * density, ringW * 0.62f),
-                beadPaint
-            )
+            val waves = when (mode) {
+                Mode.IDLE -> 1; Mode.THINKING -> 3
+                Mode.TALKING -> 2; Mode.LISTENING -> 2
+            }
+            val speed = when (mode) {
+                Mode.THINKING -> 0.55f; Mode.LISTENING -> 0.45f
+                Mode.TALKING -> 0.5f; Mode.IDLE -> 0.22f
+            }
+            for (i in 0 until waves) {
+                val phase = ((elapsed * speed) + i.toFloat() / waves) % 1f
+                val r = radius + phase * (full / 2f - radius - 2f * density)
+                pulsePaint.color = ColorUtils.setAlphaComponent(
+                    if (mode == Mode.LISTENING) successColor else accentColor,
+                    ((1f - phase) * if (mode == Mode.IDLE) 70f else 150f).toInt().coerceIn(0, 255)
+                )
+                pulsePaint.strokeWidth = maxOf(1.5f, (2.6f - phase * 1.4f) * density)
+                canvas.drawCircle(cx, cy, r, pulsePaint)
+            }
+            // Celebrate burst also expands outward.
+            val burstP = (elapsed - burstStart) / 0.8f
+            if (burstP in 0f..1f) {
+                pulsePaint.color = ColorUtils.setAlphaComponent(
+                    accentColor, ((1f - burstP) * 190f).toInt().coerceIn(0, 255))
+                pulsePaint.strokeWidth = maxOf(2f, 3f * density)
+                canvas.drawCircle(cx, cy,
+                    radius + burstP * (full / 2f - radius - 2f * density), pulsePaint)
+            }
         }
     }
 
@@ -645,7 +624,8 @@ class PetCircleView @JvmOverloads constructor(
 
     companion object {
         /** Chat header size; welcome heroes can go 104–128dp. */
-        const val DEFAULT_SIZE_DP = 96f
+        const val DEFAULT_SIZE_DP = 148f
+        private const val INNER_FRACTION = 0.84f
 
         /**
          * Pet view size as a multiple of the circle diameter: exactly
@@ -665,13 +645,14 @@ class PetCircleView @JvmOverloads constructor(
         private const val RING_SPEED_LISTENING = 46f
 
         // Gaze targets (x left..right, y up..down), picked without repeats.
+        // Idle: mostly looking naturally at the user, occasional
+        // gentle glance away, always returning to eye contact.
         private val IDLE_GAZES = arrayOf(
-            floatArrayOf(0f, 0f), floatArrayOf(-0.85f, -0.10f),
-            floatArrayOf(0.85f, -0.05f), floatArrayOf(0f, 0f),
-            floatArrayOf(-0.55f, 0.35f), floatArrayOf(0.60f, 0.30f),
-            floatArrayOf(0f, -0.55f), floatArrayOf(-0.90f, 0.15f),
-            floatArrayOf(0.90f, 0.20f), floatArrayOf(-0.35f, -0.45f),
-            floatArrayOf(0.40f, -0.40f)
+            floatArrayOf(0f, 0f), floatArrayOf(0f, 0f),
+            floatArrayOf(-0.45f, -0.05f), floatArrayOf(0f, 0f),
+            floatArrayOf(0.45f, 0f), floatArrayOf(0f, 0.05f),
+            floatArrayOf(0f, 0f), floatArrayOf(-0.25f, 0.18f),
+            floatArrayOf(0.25f, 0.15f), floatArrayOf(0f, 0f)
         )
         private val THINKING_GAZES = arrayOf(
             floatArrayOf(-0.70f, -0.75f), floatArrayOf(0.65f, -0.80f),

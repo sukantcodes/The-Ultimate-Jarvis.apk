@@ -77,6 +77,10 @@ class JarvisMascotView @JvmOverloads constructor(
             MotionMode.FLOW -> 1f
         }
 
+    /** Full-screen welcome: scene fills edge-to-edge, no card/border. */
+    var fullBleed: Boolean = false
+        set(value) { field = value; invalidate() }
+
     /** Welcome surface: play Sukant's own animated-WebP wave loop. */
     var useAnimatedScene: Boolean = false
         set(value) { field = value; if (value) setTask(PetTask.WELCOME); invalidate() }
@@ -93,8 +97,22 @@ class JarvisMascotView @JvmOverloads constructor(
     private var taskMix = 1f // 0..1 crossfade prevTask -> task, eased in advance()
     private var idleSec = 0f // long idle melts into the sleeping scene
 
+    private var pendingTask: PetTask? = null
+
     fun setTask(next: PetTask) {
-        if (next == task) return
+        if (next == task) { pendingTask = null; return }
+        // Never change in the middle: queue until the current loop is
+        // about to restart, then slow-crossfade into the next scene.
+        // First-ever / no-video switches happen immediately.
+        val front = slots[frontSlot]
+        val playing = useVideo && front?.ready == true && front.rendering &&
+            front.player?.let { runCatching { it.isPlaying && it.duration > 0 }.getOrDefault(false) } == true
+        if (playing && taskMix > 0.95f) { pendingTask = next; return }
+        applyTask(next)
+    }
+
+    private fun applyTask(next: PetTask) {
+        pendingTask = null
         prevTask = task
         task = next
         taskMix = 0f
@@ -105,12 +123,22 @@ class JarvisMascotView @JvmOverloads constructor(
         invalidate()
     }
 
+    /** At loop boundary (or if playback stalled), release queued task. */
+    private fun releasePendingAtLoopBoundary() {
+        val next = pendingTask ?: return
+        val front = slots[frontSlot]
+        val mp = front?.player
+        if (mp == null || front.ready != true) { applyTask(next); return }
+        val remaining = runCatching { mp.duration - mp.currentPosition }.getOrDefault(0)
+        if (remaining in 0..1500 || remaining < 0) applyTask(next)
+    }
+
     // VP9 video slots: two TextureViews crossfaded for state melts.
     private class VideoSlot(val view: TextureView) {
         var player: MediaPlayer? = null
         var name: String? = null
         var surface: Surface? = null
-        var vw = 0; var vh = 0; var ready = false
+        var vw = 0; var vh = 0; var ready = false; var rendering = false
     }
     private val slots = arrayOfNulls<VideoSlot>(2)
     private var frontSlot = 0
@@ -169,7 +197,8 @@ class JarvisMascotView @JvmOverloads constructor(
         // or talking is a flow, never a scene change.
         excitedBlend = approach(excitedBlend, if (excited) 1f else 0f, dt, 0.45f)
         talkingBlend = approach(talkingBlend, if (talking) 1f else 0f, dt, 0.45f)
-        taskMix = approach(taskMix, 1f, dt, 0.30f)
+        releasePendingAtLoopBoundary()
+        taskMix = approach(taskMix, 1f, dt, 0.55f) // slow ~1.6s melt
         updateVideoAlphas()
         // Eyes glide to their look target; in the circle this micro-
         // shift is the main motion, so it stays slow and smooth.
@@ -217,6 +246,9 @@ class JarvisMascotView @JvmOverloads constructor(
             tv.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                 override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
                     slot.surface = Surface(st)
+                    // ROOT BLANK FIX: if the player was created before the
+                    // surface existed, attach it now or frames never show.
+                    slot.player?.runCatching { setSurface(slot.surface) }
                     syncVideo()
                 }
                 override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) { applyTransform(slot) }
@@ -425,7 +457,11 @@ class JarvisMascotView @JvmOverloads constructor(
         synchronized(VideoFiles) {
             val dir = File(context.applicationContext.cacheDir, "pet-vp9").apply { mkdirs() }
             val f = File(dir, "$name.webm")
-            if (!f.isFile || f.length() == 0L) {
+            val valid = f.isFile && f.length() > 1024 && runCatching {
+                f.inputStream().use { val h = ByteArray(4); it.read(h)
+                    h[0] == 0x1A.toByte() && h[1] == 0x45.toByte() }
+            }.getOrDefault(false)
+            if (!valid) {
                 val text = context.assets.open("mascot/$name.b64").bufferedReader().use { it.readText() }
                 val bytes = Base64.decode(text, Base64.DEFAULT)
                 val tmp = File(dir, "$name.tmp")
@@ -441,7 +477,7 @@ class JarvisMascotView @JvmOverloads constructor(
     private fun releaseSlot(slot: VideoSlot) {
         slot.player?.runCatching { stop() }
         slot.player?.release()
-        slot.player = null; slot.name = null; slot.ready = false
+        slot.player = null; slot.name = null; slot.ready = false; slot.rendering = false
         slot.view.alpha = 0f; slot.view.visibility = GONE
     }
 
@@ -461,7 +497,14 @@ class JarvisMascotView @JvmOverloads constructor(
             mp.setOnVideoSizeChangedListener { _, w, h ->
                 slot.vw = w; slot.vh = h; applyTransform(slot)
             }
+            mp.setOnInfoListener { _, what, _ ->
+                if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
+                    slot.rendering = true; updateVideoAlphas(); invalidate()
+                }
+                true
+            }
             mp.setOnPreparedListener {
+                slot.surface?.let { sfc -> runCatching { it.setSurface(sfc) } }
                 slot.ready = true
                 slot.vw = it.videoWidth; slot.vh = it.videoHeight
                 applyTransform(slot)
@@ -479,16 +522,14 @@ class JarvisMascotView @JvmOverloads constructor(
     private fun applyTransform(slot: VideoSlot) {
         if (width <= 0 || height <= 0 || slot.vw <= 0 || slot.vh <= 0) return
         val name = slot.name ?: return
-        val framing = if (faceOnly) circleFraming(name) else null
-        val zoom = framing?.get(2) ?: 1f
-        val sc = max(width.toFloat() / slot.vw, height.toFloat() / slot.vh) * zoom
+        // FULL VIEW, never zoomed/cropped in circle or reply avatar:
+        // whole scene fits inside, centred, highest quality.
+        val fitInside = faceOnly || motionMode == MotionMode.SUBTLE
+        val sc = if (fitInside) min(width.toFloat() / slot.vw, height.toFloat() / slot.vh)
+            else max(width.toFloat() / slot.vw, height.toFloat() / slot.vh)
         val dw = slot.vw * sc; val dh = slot.vh * sc
-        val left = if (framing != null)
-            (width / 2f - framing[0] * dw).coerceIn(width - dw, 0f)
-        else (width - dw) / 2f
-        val top = if (framing != null)
-            (height / 2f - framing[1] * dh).coerceIn(height - dh, 0f)
-        else (height - dh) / 2f
+        val left = (width - dw) / 2f
+        val top = (height - dh) / 2f
         val m = Matrix()
         m.setScale(dw / width, dh / height)
         m.postTranslate(left, top)
@@ -534,8 +575,8 @@ class JarvisMascotView @JvmOverloads constructor(
         }
         val mix = smooth(taskMix)
         val front = slots[frontSlot]; val back = slots[1 - frontSlot]
-        front?.view?.alpha = if (front.ready) max(mix, 0.01f) else 0f
-        back?.view?.alpha = if (back.ready && mix < 0.99f) 1f - mix else 0f
+        front?.view?.alpha = if (front.ready && front.rendering) max(mix, 0.01f) else 0f
+        back?.view?.alpha = if (back.ready && back.rendering && mix < 0.99f) 1f - mix else 0f
         if (mix >= 0.99f && back?.player != null && back.name != front?.name) {
             // Melt complete: free the decoder, keep only current playing.
             releaseSlot(back)
@@ -543,9 +584,10 @@ class JarvisMascotView @JvmOverloads constructor(
     }
 
     override fun dispatchDraw(canvas: Canvas) {
-        if (faceOnly) {
-            // Circle clip is owned by PetCircleView; video/fallback fills it.
-            if (!useVideo || slots[frontSlot]?.ready != true) onDrawContent(canvas)
+        if (faceOnly || fullBleed) {
+            // Still pose ALWAYS underneath instantly; video melts over
+            // it only once frames truly render — never a blank pet.
+            onDrawContent(canvas)
             super.dispatchDraw(canvas)
             return
         }
@@ -563,14 +605,10 @@ class JarvisMascotView @JvmOverloads constructor(
         canvas.save()
         val path = Path().apply { addRoundRect(rect, radius, radius, Path.Direction.CW) }
         canvas.clipPath(path)
-        if (!useVideo || slots[frontSlot]?.ready != true) onDrawContent(canvas)
+        onDrawContent(canvas)
         super.dispatchDraw(canvas)
         canvas.restore()
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = density
-        paint.color = ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 200)
-        canvas.drawRoundRect(rect, radius, radius, paint)
-        paint.style = Paint.Style.FILL
+        paint.style = Paint.Style.FILL // borderless premium card
     }
 
     private fun onDrawContent(canvas: Canvas) {
@@ -620,11 +658,11 @@ class JarvisMascotView @JvmOverloads constructor(
         // Blink melts closed over 240ms, rests, melts open over 340ms;
         // it fades out smoothly (not by boolean) while working/talking.
         // In the circle this eye motion is a main event, so it is soft.
-        val blinkPhase = t % 3.9f
+        val blinkPhase = t % 4.8f // slow, natural blink
         val blinkRaw = when {
-            blinkPhase < 0.24f -> smooth(blinkPhase / 0.24f)
-            blinkPhase < 0.38f -> 1f
-            blinkPhase < 0.72f -> smooth(1f - (blinkPhase - 0.38f) / 0.34f)
+            blinkPhase < 0.38f -> smooth(blinkPhase / 0.38f)
+            blinkPhase < 0.58f -> 1f
+            blinkPhase < 1.12f -> smooth(1f - (blinkPhase - 0.58f) / 0.54f)
             else -> 0f
         }.coerceIn(0f, 1f)
         val blinkWeight = blinkRaw * (1f - excitedBlend) * (1f - talkingBlend)
@@ -758,7 +796,9 @@ class JarvisMascotView @JvmOverloads constructor(
     ) {
         if (weight <= 0.003f) return
         // Scene overscan so procedural motion never reveals a card edge.
-        val poseScale = max(width.toFloat() / bitmap.width, height.toFloat() / bitmap.height) * 1.07f
+        val poseScale = if (faceOnly || motionMode == MotionMode.SUBTLE)
+            min(width.toFloat() / bitmap.width, height.toFloat() / bitmap.height)
+        else max(width.toFloat() / bitmap.width, height.toFloat() / bitmap.height) * 1.02f
         val poseW = bitmap.width * poseScale
         val poseH = bitmap.height * poseScale
         val poseLeft = cx - poseW / 2f + sway

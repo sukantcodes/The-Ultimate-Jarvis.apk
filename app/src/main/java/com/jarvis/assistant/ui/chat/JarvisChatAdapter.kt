@@ -37,7 +37,9 @@ class JarvisChatAdapter(
     /** Dynamic-response retry hook: re-asks [ChatTurn] in place; returns false when it could not start. Null = unsupported. */
     var onRetryDynamic: ((ChatTurn) -> Boolean)? = null,
     /** Fired whenever any visible turn is thinking or streaming; drives the aurora bloom. */
-    var onAnsweringStateChanged: ((Boolean) -> Unit)? = null
+    var onAnsweringStateChanged: ((Boolean) -> Unit)? = null,
+    /** Tap on the reply-side pet circle: travel to centre and say hi. */
+    var onPetAvatarClick: ((android.view.View) -> Unit)? = null
 ) : ListAdapter<ChatTurn, JarvisChatAdapter.MessageViewHolder>(DiffCallback) {
 
     private var speechEngine: TextToSpeech? = null
@@ -713,6 +715,8 @@ class JarvisChatAdapter(
             applyMessageTheme()
             applyResponsiveWindowSizing()
             binding.tvAssistantTime.text = turn.formattedTime.take(5)
+            binding.orbAssistant.isClickable = true
+            binding.orbAssistant.setOnClickListener { onPetAvatarClick?.invoke(it) }
             val isLast = bindingAdapterPosition == itemCount - 1
             val pending = turn.jarvisResponse.isBlank() && turn.userTranscript.isNotBlank() &&
                 isLast && System.currentTimeMillis() - turn.timestamp < 180_000L

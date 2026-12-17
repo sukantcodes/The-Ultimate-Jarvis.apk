@@ -53,7 +53,7 @@
         android:layout_marginEnd="@dimen/chat_outer_pad_h"
         android:clipToPadding="false"
         android:clipChildren="true"
-        android:paddingTop="112dp"
+        android:paddingTop="168dp"
         android:paddingBottom="44dp"
         android:overScrollMode="ifContentScrolls"
         android:layout_marginTop="2dp"
@@ -111,15 +111,15 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:gravity="center"
-            android:paddingStart="18dp"
-            android:paddingEnd="18dp"
-            android:paddingTop="112dp"
+            android:paddingStart="0dp"
+            android:paddingEnd="0dp"
+            android:paddingTop="164dp"
             android:paddingBottom="44dp">
 
             <com.jarvis.assistant.ui.chat.JarvisMascotView
                 android:id="@+id/orbWelcome"
-                android:layout_width="156dp"
-                android:layout_height="156dp"
+                android:layout_width="match_parent"
+                android:layout_height="400dp"
                 android:contentDescription="JARVIS" />
 
             <TextView
@@ -248,7 +248,7 @@
         <FrameLayout
             android:id="@+id/layoutChatHeaderRow"
             android:layout_width="match_parent"
-            android:layout_height="100dp"
+            android:layout_height="152dp"
             android:clipChildren="false"
             android:clipToPadding="false">
 
@@ -269,8 +269,8 @@
                  long-press = options. -->
             <com.jarvis.assistant.ui.chat.PetCircleView
                 android:id="@+id/mascotHeader"
-                android:layout_width="96dp"
-                android:layout_height="96dp"
+                android:layout_width="148dp"
+                android:layout_height="148dp"
                 android:layout_gravity="center"
                 android:contentDescription="JARVIS pet" />
 
