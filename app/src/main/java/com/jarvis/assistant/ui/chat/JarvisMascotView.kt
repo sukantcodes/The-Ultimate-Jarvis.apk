@@ -28,10 +28,12 @@ import kotlin.math.sin
  * Sukant's own pet, original scenes intact — NO background cutout.
  * Outside the circle every state plays inside a premium rounded glass
  * card (theme border, soft shadow, rounded clip); inside the top
- * circle the same scenes show chest-to-head, exactly centred, face
- * and expressions only. His videos play as 24fps animated WebP;
- * other situations are full-quality scene renders with procedural
- * motion and long crossfade melts between states — never a cut.
+ * circle the same scenes show chest-to-head, exactly centred.
+ * EVERY state is a truly animated 24fps animated-WebP loop (real
+ * pose keyframes, motion-interpolated — paw taps, magnifier scans,
+ * typing, gestures, grooves, jumps, droops, sleeping breath), with
+ * long crossfade melts between states — never a cut. Still poses
+ * remain only as the animations-off / API<28 fallback.
  */
 class JarvisMascotView @JvmOverloads constructor(
     context: Context,
@@ -320,10 +322,13 @@ class JarvisMascotView @JvmOverloads constructor(
             (ImageDecoder.decodeDrawable(src) as? AnimatedImageDrawable)?.apply {
                 repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
                 callback = object : Drawable.Callback {
-                    override fun invalidateDrawable(who: Drawable) = invalidate()
-                    override fun scheduleDrawable(who: Drawable, what: Runnable, `when`: Long) =
+                    override fun invalidateDrawable(who: Drawable): Unit { invalidate() }
+                    override fun scheduleDrawable(who: Drawable, what: Runnable, `when`: Long): Unit {
                         postDelayed(what, (`when` - android.os.SystemClock.uptimeMillis()).coerceAtLeast(0))
-                    override fun unscheduleDrawable(who: Drawable, what: Runnable) = removeCallbacks(what)
+                    }
+                    override fun unscheduleDrawable(who: Drawable, what: Runnable): Unit {
+                        removeCallbacks(what)
+                    }
                 }
             }
         }.getOrNull()
@@ -331,21 +336,71 @@ class JarvisMascotView @JvmOverloads constructor(
         return made
     }
 
-    /** 24fps original-scene animated-WebP loop for a task, or null for pose tasks. */
-    private fun taskAnimName(t: PetTask): String? = when (t) {
+    /**
+     * 24fps original-scene animated-WebP loop for EVERY task/state:
+     * welcome wave, idle, ask thinking (paw taps chin, head tilts),
+     * debug (magnifier scans), code (paws alternate typing), develop
+     * writing, search (shades eyes, finds it), talking (mouth +
+     * gestures), listening (headphones groove), happy (jump/dance),
+     * error (droop, tear, shrug), sleeping (breathing, Zzz).
+     * Still poses below remain the fallback when animations are off,
+     * on API < 28, or if an asset fails to decode.
+     */
+    private fun taskAnimName(t: PetTask): String = when (t) {
         PetTask.WELCOME, PetTask.WAVE -> "pet_wave"
         PetTask.IDLE -> "pet_idle"
+        PetTask.ASK -> "pet_ask"
+        PetTask.DEBUG -> "pet_debug"
+        PetTask.CODE -> "pet_code"
         PetTask.DEVELOP -> "pet_develop"
-        else -> null
+        PetTask.SEARCH -> "pet_search"
+        PetTask.TALKING -> "pet_talking"
+        PetTask.LISTENING -> "pet_listening"
+        PetTask.HAPPY -> "pet_happy"
+        PetTask.ERROR -> "pet_error"
+        PetTask.SLEEPING -> "pet_sleeping"
     }
 
-    private fun drawAnim(canvas: Canvas, anim: AnimatedImageDrawable, alpha: Float) {
+    /**
+     * Circle framing per scene: focus point (fraction of the scene
+     * that must sit exactly at the circle centre) + zoom over
+     * cover-fill, so the pet shows chest-to-head, exactly centred,
+     * in every state — including off-centre scenes (search globe,
+     * code laptop, sleeping pillow).
+     */
+    private fun circleFraming(name: String): FloatArray = when (name) {
+        "pet_wave" -> floatArrayOf(0.36f, 0.36f, 1.35f)
+        "pet_idle" -> floatArrayOf(0.50f, 0.32f, 1.50f)
+        "pet_ask" -> floatArrayOf(0.50f, 0.30f, 1.75f)
+        "pet_debug" -> floatArrayOf(0.46f, 0.32f, 1.65f)
+        "pet_code" -> floatArrayOf(0.42f, 0.38f, 1.60f)
+        "pet_develop" -> floatArrayOf(0.50f, 0.36f, 1.35f)
+        "pet_search" -> floatArrayOf(0.40f, 0.30f, 1.70f)
+        "pet_talking" -> floatArrayOf(0.50f, 0.32f, 1.70f)
+        "pet_listening" -> floatArrayOf(0.50f, 0.33f, 1.70f)
+        "pet_happy" -> floatArrayOf(0.50f, 0.30f, 1.65f)
+        "pet_error" -> floatArrayOf(0.50f, 0.34f, 1.70f)
+        "pet_sleeping" -> floatArrayOf(0.38f, 0.58f, 1.55f)
+        else -> floatArrayOf(0.50f, 0.35f, 1.50f)
+    }
+
+    private fun drawAnim(canvas: Canvas, name: String, anim: AnimatedImageDrawable, alpha: Float) {
         if (alpha <= 0.01f) return
         val iw = anim.intrinsicWidth.coerceAtLeast(1); val ih = anim.intrinsicHeight.coerceAtLeast(1)
-        // Cover-fill the card/circle with the original scene, centred.
-        val sc = max(width.toFloat() / iw, height.toFloat() / ih)
+        // Card: cover-fill the original scene, centred. Circle
+        // (FACE_ONLY): zoom to chest-to-head with the scene's focus
+        // point exactly at the centre, clamped to keep full cover.
+        val framing = if (faceOnly) circleFraming(name) else null
+        val zoom = framing?.get(2) ?: 1f
+        val sc = max(width.toFloat() / iw, height.toFloat() / ih) * zoom
         val dw = (iw * sc).toInt(); val dh = (ih * sc).toInt()
-        anim.setBounds((width - dw) / 2, (height - dh) / 2, (width + dw) / 2, (height + dh) / 2)
+        val left = if (framing != null)
+            (width / 2f - framing[0] * dw).toInt().coerceIn(width - dw, 0)
+        else (width - dw) / 2
+        val top = if (framing != null)
+            (height / 2f - framing[1] * dh).toInt().coerceIn(height - dh, 0)
+        else (height - dh) / 2
+        anim.setBounds(left, top, left + dw, top + dh)
         anim.alpha = (alpha.coerceIn(0f, 1f) * 255).toInt()
         if (!anim.isRunning) anim.start()
         anim.draw(canvas)
@@ -379,15 +434,17 @@ class JarvisMascotView @JvmOverloads constructor(
     }
 
     private fun onDrawContent(canvas: Canvas) {
-        // Original-scene 24fps animated WebP (his videos, intact) for
-        // welcome/idle/develop in card AND circle; crossfades with the
-        // previous state's scene so transitions melt, never cut.
+        // Original-scene 24fps animated WebP for EVERY state, in card
+        // AND circle; crossfades with the previous state's scene so
+        // transitions melt, never cut.
         if (GlassMotion.animationsOn(this)) {
-            val cur = taskAnimName(task)?.let { animatedDrawable(it) }
-            val prev = if (taskMix < 0.99f) taskAnimName(prevTask)?.let { animatedDrawable(it) } else null
+            val curName = taskAnimName(task)
+            val cur = animatedDrawable(curName)
+            val prevName = taskAnimName(prevTask)
+            val prev = if (taskMix < 0.99f) animatedDrawable(prevName) else null
             if (cur != null) {
                 val mix = smooth(taskMix)
-                if (prev != null && prev !== cur) drawAnim(canvas, prev, 1f - mix)
+                if (prev != null && prev !== cur) drawAnim(canvas, prevName, prev, 1f - mix)
                 else if (mix < 0.99f) {
                     val b = MascotBitmaps.get(context)
                     val under = taskPose(b, prevTask) ?: b.idle
@@ -395,7 +452,7 @@ class JarvisMascotView @JvmOverloads constructor(
                     canvas.drawBitmap(under, null, RectF(0f, 0f, width.toFloat(), height.toFloat()), paint)
                     paint.alpha = 255
                 }
-                drawAnim(canvas, cur, if (mix < 0.99f) mix else 1f)
+                drawAnim(canvas, curName, cur, if (mix < 0.99f) mix else 1f)
                 return
             }
         }
