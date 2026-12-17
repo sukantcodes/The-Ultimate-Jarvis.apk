@@ -39,12 +39,13 @@ import androidx.dynamicanimation.animation.SpringForce
  * carry the theme (AGENTS.md rule 1).
  */
 
-// Tag keys follow the GlassMotion convention (hash of a namespaced string),
-// so no R.id entries are needed.
-private val tagTapInstalled = "premium_composer_tap".hashCode()
-private val tagSprings = "premium_composer_springs".hashCode()
-private val tagFocusAnimator = "premium_composer_focus".hashCode()
-private val tagMorphAnimator = "premium_composer_morph".hashCode()
+// Tag keys MUST be application-specific resource ids: View.setTag(int, ...)
+// throws IllegalArgumentException for arbitrary ints (e.g. string hashes
+// whose top byte is < 2). Declared in res/values/ids_chatbox.xml.
+private val tagTapInstalled = com.jarvis.assistant.R.id.tag_premium_composer_tap
+private val tagSprings = com.jarvis.assistant.R.id.tag_premium_composer_springs
+private val tagFocusAnimator = com.jarvis.assistant.R.id.tag_premium_composer_focus
+private val tagMorphAnimator = com.jarvis.assistant.R.id.tag_premium_composer_morph
 
 private val easeOut = PathInterpolator(0.16f, 1f, 0.3f, 1f)
 

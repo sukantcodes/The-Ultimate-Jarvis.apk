@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- View tag keys for PremiumComposerMotion. setTag(int, Object)
+         requires an application-specific resource id, so these must be
+         real R.id entries, never string hashes. -->
+    <item name="tag_premium_composer_tap" type="id" />
+    <item name="tag_premium_composer_springs" type="id" />
+    <item name="tag_premium_composer_focus" type="id" />
+    <item name="tag_premium_composer_morph" type="id" />
+</resources>
