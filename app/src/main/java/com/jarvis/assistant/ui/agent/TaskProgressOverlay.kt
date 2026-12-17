@@ -26,22 +26,20 @@ import com.jarvis.assistant.automation.agent.TaskStepStatus
 import com.jarvis.assistant.provider.ChatWorkMode
 import com.jarvis.assistant.ui.chat.ChatThemeColors
 import com.jarvis.assistant.ui.chat.ChecklistPhase
-import com.jarvis.assistant.ui.chat.GlassMotion
 import com.jarvis.assistant.ui.chat.JarvisMascotView
 import com.jarvis.assistant.ui.chat.ModeFlowStripView
 import com.jarvis.assistant.ui.chat.ModeMotion
 import com.jarvis.assistant.ui.chat.ModeMotionKind
-import com.jarvis.assistant.ui.chat.StepSubStatus
 import androidx.core.graphics.ColorUtils
 
 /**
  * Small task HUD owned by the foreground conversation service.
  *
- * One calm hairline card that says what Jarvis is doing: the goal, the current step as the
- * headline action, the latest observation beneath, a thin progress line with the real percent,
- * and a short step list (completed steps ticked and faded, the live step highlighted, failures
- * in soft theme red). The mode defaults to Develop (agent work) and can be pinned with
- * [setMode]; every colour is read from the active theme.
+ * One calm hairline card: the goal, a thin progress line and the real
+ * percent. No step titles or step rows here either — written steps live
+ * only under the top pet in chat (PetStepsView). The mode defaults to
+ * Develop (agent work) and can be pinned with [setMode]; every colour is
+ * read from the active theme.
  */
 class TaskProgressOverlay(private val context: Context) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -95,32 +93,11 @@ class TaskProgressOverlay(private val context: Context) {
         maxLines = 2
         ellipsize = android.text.TextUtils.TruncateAt.END
     }
-    /** What Jarvis is doing right now: the current step's title. */
-    private val currentStepTitle = label(13f, true).apply {
-        maxLines = 2
-        ellipsize = android.text.TextUtils.TruncateAt.END
-    }
-    private val statusWord = label(8.5f, true).apply {
-        typeface = com.jarvis.assistant.util.JarvisFonts.mono
-        letterSpacing = 0.1f
-        gravity = Gravity.END
-    }
-    /** Latest observation / last action, quiet and secondary. */
-    private val actionLine = label(11.5f, false).apply {
-        setTextColor(ChatThemeColors.textSecondary(context))
-        maxLines = 2
-        ellipsize = android.text.TextUtils.TruncateAt.END
-    }
     private val flowStrip = ModeFlowStripView(context)
     private val progressText = label(10.5f, false).apply {
         typeface = com.jarvis.assistant.util.JarvisFonts.mono
         setTextColor(ChatThemeColors.textMuted(context))
     }
-    private val stepList = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-    }
-    private var lastStepTitle: String? = null
-    private var lastListSignature = ""
     private var kind = ModeMotionKind.DEVELOP
     private val avatar = WebView(context).apply {
         setBackgroundColor(Color.TRANSPARENT)
@@ -176,17 +153,8 @@ class TaskProgressOverlay(private val context: Context) {
         headerRow.addView(liveChip)
         pill.addView(headerRow, matchWrap())
         pill.addView(title, matchWrap().apply { topMargin = dp(12) })
-        val actionRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        actionRow.addView(currentStepTitle, LinearLayout.LayoutParams(0, -2, 1f))
-        actionRow.addView(statusWord, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) })
-        pill.addView(actionRow, matchWrap().apply { topMargin = dp(8) })
-        pill.addView(actionLine, matchWrap().apply { topMargin = dp(3) })
         pill.addView(flowStrip, LinearLayout.LayoutParams(-1, dp(3)).apply { topMargin = dp(12) })
         pill.addView(progressText, matchWrap().apply { topMargin = dp(6) })
-        pill.addView(stepList, matchWrap().apply { topMargin = dp(10) })
         root.addView(pill, FrameLayout.LayoutParams(-1, -2))
         root.addView(avatar, FrameLayout.LayoutParams(dp(88), dp(88), Gravity.CENTER))
         pill.isClickable = true
@@ -204,16 +172,6 @@ class TaskProgressOverlay(private val context: Context) {
 
     fun setMode(mode: ChatWorkMode) = setMode(ModeMotionKind.of(mode))
     fun setModeKey(key: String?) = setMode(ModeMotionKind.of(key))
-
-    private fun subStatusOf(status: TaskStepStatus?): StepSubStatus = when (status) {
-        TaskStepStatus.PENDING, TaskStepStatus.READY, null -> StepSubStatus.PENDING
-        TaskStepStatus.RUNNING -> StepSubStatus.RUNNING
-        TaskStepStatus.VERIFYING -> StepSubStatus.VERIFYING
-        TaskStepStatus.WAITING_FOR_UI -> StepSubStatus.WAITING
-        TaskStepStatus.RECOVERING -> StepSubStatus.RECOVERING
-        TaskStepStatus.COMPLETED -> StepSubStatus.DONE
-        TaskStepStatus.BLOCKED, TaskStepStatus.FAILED, TaskStepStatus.CANCELLED -> StepSubStatus.FAILED
-    }
 
     fun update(snapshot: AgentTaskSnapshot?, showIdleAvatar: Boolean = false): Boolean {
         if (!Settings.canDrawOverlays(context)) {
@@ -239,8 +197,6 @@ class TaskProgressOverlay(private val context: Context) {
         if (displayedTaskId != nextTaskId) {
             displayedTaskId = nextTaskId
             avatarMode = true
-            lastStepTitle = null
-            lastListSignature = ""
         }
         if (!attached) {
             try {
@@ -281,64 +237,17 @@ class TaskProgressOverlay(private val context: Context) {
         title.setTextColor(ChatThemeColors.textPrimary(context))
 
         val steps = snapshot.steps
-        val activeIndex = steps.indexOfFirst { it.stepId == snapshot.currentStepId }
-            .takeIf { it >= 0 }
-            ?: steps.indexOfFirst {
-                it.status in setOf(
-                    TaskStepStatus.RUNNING, TaskStepStatus.VERIFYING,
-                    TaskStepStatus.WAITING_FOR_UI, TaskStepStatus.RECOVERING
-                )
-            }.coerceAtLeast(0)
-        val current = steps.getOrNull(activeIndex)
-        val currentSub = subStatusOf(current?.status)
         val completed = steps.count { it.status == TaskStepStatus.COMPLETED }
         val percent = snapshot.progressPercentage.coerceIn(0, 100)
-        val stateColor = ModeMotion.statusColor(context, currentSub, accent)
+        val currentStatus = steps.firstOrNull { it.stepId == snapshot.currentStepId }?.status
         val phase = when {
             steps.isNotEmpty() && completed == steps.size -> ChecklistPhase.DONE
-            currentSub == StepSubStatus.FAILED -> ChecklistPhase.FAILED
-            currentSub == StepSubStatus.WAITING -> ChecklistPhase.INTERRUPTED
+            currentStatus in setOf(
+                TaskStepStatus.BLOCKED, TaskStepStatus.FAILED, TaskStepStatus.CANCELLED
+            ) -> ChecklistPhase.FAILED
+            currentStatus == TaskStepStatus.WAITING_FOR_UI -> ChecklistPhase.INTERRUPTED
             else -> ChecklistPhase.RUNNING
         }
-
-        // Current action headline, cross-fading only when the step itself changes.
-        val newTitle = current?.title ?: snapshot.currentStatus.ifBlank { "Finishing up" }
-        if (lastStepTitle != newTitle) {
-            val first = lastStepTitle == null
-            lastStepTitle = newTitle
-            currentStepTitle.text = newTitle
-            if (!first && GlassMotion.animationsOn(pill)) {
-                currentStepTitle.animate().cancel()
-                currentStepTitle.alpha = 0.25f
-                currentStepTitle.translationY = dp(3).toFloat()
-                currentStepTitle.animate().alpha(1f).translationY(0f)
-                    .setDuration(280L).setInterpolator(ModeMotion.emphasizedInterpolator()).start()
-            }
-        }
-        currentStepTitle.setTextColor(
-            if (currentSub == StepSubStatus.FAILED) ChatThemeColors.error(context)
-            else ChatThemeColors.textPrimary(context)
-        )
-        statusWord.text = when {
-            steps.isEmpty() -> currentSub.label
-            else -> "${activeIndex + 1}/${steps.size} · ${currentSub.label}"
-        }
-        statusWord.setTextColor(stateColor)
-
-        val observation = snapshot.currentObservation?.takeIf { it.isNotBlank() }
-            ?: snapshot.lastAction?.takeIf { it.isNotBlank() }
-        actionLine.text = when (current?.status) {
-            TaskStepStatus.VERIFYING -> observation ?: "Verifying the result…"
-            TaskStepStatus.WAITING_FOR_UI -> observation ?: "Waiting for the screen…"
-            TaskStepStatus.RECOVERING -> observation ?: "Recovering and retrying…"
-            TaskStepStatus.FAILED, TaskStepStatus.BLOCKED ->
-                snapshot.failureReason?.takeIf { it.isNotBlank() } ?: observation ?: "Needs attention"
-            TaskStepStatus.COMPLETED -> observation ?: "Done"
-            TaskStepStatus.PENDING, TaskStepStatus.READY -> observation ?: "Queued…"
-            else -> observation ?: "Working on this step…"
-        }
-        actionLine.visibility = if (actionLine.text.isNullOrBlank()) View.GONE else View.VISIBLE
-
         flowStrip.bind(
             kind,
             ModeMotion.phaseColor(context, phase, accent),
@@ -346,96 +255,19 @@ class TaskProgressOverlay(private val context: Context) {
             percent
         )
         progressText.visibility = View.VISIBLE
-        progressText.text = "$percent%  ·  $completed of ${steps.size} steps done"
-
-        bindStepList(snapshot, activeIndex, accent)
+        progressText.text = "$percent%"
         try { windowManager.updateViewLayout(root, params) } catch (_: Exception) {}
-    }
-
-    /** A short window of real steps around the live one; rebuilt only when it actually changes. */
-    private fun bindStepList(snapshot: AgentTaskSnapshot, activeIndex: Int, accent: Int) {
-        val steps = snapshot.steps
-        if (steps.isEmpty()) {
-            stepList.visibility = View.GONE
-            lastListSignature = ""
-            return
-        }
-        stepList.visibility = View.VISIBLE
-        val windowStart = (activeIndex - 2).coerceIn(0, maxOf(0, steps.size - 5))
-        val shown = steps.drop(windowStart).take(5)
-        val signature = shown.joinToString("|") { "${it.stepId}:${it.status}:${it.title}" } + "@$windowStart"
-        if (signature == lastListSignature) return
-        lastListSignature = signature
-        stepList.removeAllViews()
-        shown.forEachIndexed { offset, step ->
-            val sub = subStatusOf(step.status)
-            val color = ModeMotion.statusColor(context, sub, accent)
-            val row = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(3), 0, dp(3))
-                alpha = if (sub == StepSubStatus.DONE) 0.72f else 1f
-            }
-            row.addView(TextView(context).apply {
-                text = when (sub) {
-                    StepSubStatus.DONE -> "✓"
-                    StepSubStatus.FAILED -> "✕"
-                    StepSubStatus.RUNNING -> "●"
-                    StepSubStatus.VERIFYING -> "◐"
-                    StepSubStatus.WAITING -> "❚❚"
-                    StepSubStatus.RECOVERING -> "↻"
-                    StepSubStatus.PENDING -> "○"
-                }
-                textSize = 10f
-                gravity = Gravity.CENTER
-                setTextColor(color)
-            }, LinearLayout.LayoutParams(dp(20), -2))
-            row.addView(TextView(context).apply {
-                text = step.title
-                textSize = 12f
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                typeface = if (sub.isLive) {
-                    com.jarvis.assistant.util.JarvisFonts.semibold
-                } else {
-                    com.jarvis.assistant.util.JarvisFonts.regular
-                }
-                setTextColor(
-                    when {
-                        sub.isLive -> ChatThemeColors.textPrimary(context)
-                        sub == StepSubStatus.FAILED -> ChatThemeColors.error(context)
-                        sub == StepSubStatus.DONE -> ChatThemeColors.textMuted(context)
-                        else -> ChatThemeColors.textSecondary(context)
-                    }
-                )
-            }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) })
-            stepList.addView(row, matchWrap())
-            if (sub.isLive && GlassMotion.animationsOn(pill)) {
-                row.alpha = 0f
-                row.animate().alpha(1f).setDuration(300L)
-                    .setInterpolator(ModeMotion.emphasizedInterpolator()).start()
-            }
-        }
     }
 
     private fun renderIdle() {
         mascot.setExcited(false)
         liveChip.visibility = View.GONE
-        stepList.visibility = View.GONE
         progressText.visibility = View.GONE
-        lastStepTitle = null
-        lastListSignature = ""
         modeLabel.text = kind.label.uppercase()
         val accent = kind.accent(context)
         modeLabel.setTextColor(accent)
         title.text = "Ready when you are"
         title.setTextColor(ChatThemeColors.textPrimary(context))
-        currentStepTitle.text = "Waiting for your command"
-        currentStepTitle.setTextColor(ChatThemeColors.textPrimary(context))
-        statusWord.text = StepSubStatus.WAITING.label
-        statusWord.setTextColor(ModeMotion.statusColor(context, StepSubStatus.WAITING, accent))
-        actionLine.text = "Give JARVIS a task and watch each step here. Double-tap to switch view · drag to move."
-        actionLine.visibility = View.VISIBLE
         flowStrip.bind(kind, accent, isRunning = false, reportedPercent = null)
         try { windowManager.updateViewLayout(root, params) } catch (_: Exception) {}
     }

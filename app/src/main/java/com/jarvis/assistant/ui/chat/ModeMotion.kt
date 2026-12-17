@@ -11,7 +11,6 @@ import android.view.View
 import androidx.core.graphics.ColorUtils
 import com.jarvis.assistant.provider.ChatWorkMode
 import com.jarvis.assistant.provider.ChatWorkModeStore
-import com.jarvis.assistant.util.JarvisFonts
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
@@ -31,8 +30,8 @@ import kotlin.math.sin
  * No radar, blocks, orbits or toy shapes anywhere. Every colour is read from the active theme
  * through [ChatThemeColors]; nothing here hardcodes a colour. Shared building blocks:
  * [ModeGlyphPainter] (glyph + status marks), [ModeReactorView] (small glyph inside a thin
- * progress arc), [OrbitalStepsView] (steps as small marks on one hairline — name kept for API
- * compatibility) and [ModeFlowStripView] (a 2dp progress line).
+ * progress arc) and [ModeFlowStripView] (a 2dp progress line). Written steps are not drawn
+ * here at all: they live only under the top pet (PetStepsView).
  */
 enum class ModeMotionKind(
     val key: String,
@@ -436,10 +435,6 @@ class ModeReactorView @JvmOverloads constructor(
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
     }
-    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        typeface = JarvisFonts.mono
-    }
     private val rect = RectF()
 
     private var kind = ModeMotionKind.current(context)
@@ -447,8 +442,6 @@ class ModeReactorView @JvmOverloads constructor(
     private var color = kind.accent(context)
     private var partner = kind.partner(context)
     private var percent: Int? = null
-    private var done = 0
-    private var total = 0
     private var shownFraction = 0f
     private var lastFrame = 0L
     private var settle = 1f
@@ -478,9 +471,7 @@ class ModeReactorView @JvmOverloads constructor(
         newKind: ModeMotionKind,
         newPhase: ChecklistPhase,
         phaseColor: Int,
-        reportedPercent: Int?,
-        doneSteps: Int,
-        totalSteps: Int
+        reportedPercent: Int?
     ) {
         val justEnded = phase == ChecklistPhase.RUNNING && newPhase != ChecklistPhase.RUNNING && isShown
         kind = newKind
@@ -488,8 +479,6 @@ class ModeReactorView @JvmOverloads constructor(
         color = phaseColor
         partner = kind.partner(context)
         percent = reportedPercent?.coerceIn(0, 100)
-        done = doneSteps
-        total = totalSteps
         if (justEnded) playSettle() else {
             settleAnim?.cancel()
             settle = 1f
@@ -502,8 +491,6 @@ class ModeReactorView @JvmOverloads constructor(
     fun reset() {
         shownFraction = 0f
         percent = null
-        done = 0
-        total = 0
         lastFrame = 0L
     }
 
@@ -559,10 +546,11 @@ class ModeReactorView @JvmOverloads constructor(
         rect.set(cx - ringR, cy - ringR, cx + ringR, cy + ringR)
         canvas.drawArc(rect, 0f, 360f, false, arcPaint)
 
+        // Reported percent only; without one the arc stays indeterminate
+        // rather than implying progress from step counts.
         val target = when {
             phase == ChecklistPhase.DONE -> 1f
             percent != null -> percent!! / 100f
-            total > 0 -> done.toFloat() / total.toFloat()
             else -> -1f
         }
         arcPaint.color = color
@@ -592,124 +580,15 @@ class ModeReactorView @JvmOverloads constructor(
             }
         }
 
-        // Mode glyph, small and centred. On larger sizes the honest number sits beneath it.
-        val showNumber = min(width, height) >= 56f * density &&
-            ((percent != null && phase != ChecklistPhase.DONE) || total > 0)
-        val glyphR = ringR * if (showNumber) 0.46f else 0.58f
-        val glyphCy = if (showNumber) cy - ringR * 0.18f else cy
+        // Mode glyph, small and centred. No numbers: the percentage is
+        // written beside the goal, step counts only under the pet.
+        val glyphR = ringR * 0.58f
         if (live || phase == ChecklistPhase.INTERRUPTED) {
-            painter.drawGlyph(canvas, kind, cx, glyphCy, glyphR, t, color, partner, live)
+            painter.drawGlyph(canvas, kind, cx, cy, glyphR, t, color, partner, live)
         } else {
             // Settled: a quiet tick or cross replaces the glyph.
             val status = if (phase == ChecklistPhase.DONE) StepSubStatus.DONE else StepSubStatus.FAILED
-            painter.drawStatusNode(canvas, status, cx, glyphCy, glyphR * 1.15f, t, color, partner, settle)
-        }
-        if (showNumber) {
-            val centre = if (percent != null && phase != ChecklistPhase.DONE) "$percent%" else "$done/$total"
-            textPaint.textSize = 10f * resources.displayMetrics.scaledDensity
-            textPaint.color = ColorUtils.setAlphaComponent(color, 220)
-            canvas.drawText(centre, cx, cy + ringR * 0.68f, textPaint)
-        }
-    }
-}
-
-/**
- * Steps as small marks on one straight hairline. Completed stretch is a thin success line;
- * the live mark carries a faint breathing halo. Nothing travels, bounces or orbits.
- * (Class name kept from the previous design for caller compatibility.)
- */
-class OrbitalStepsView @JvmOverloads constructor(
-    context: Context,
-    attrs: AttributeSet? = null
-) : View(context, attrs) {
-
-    private val density = resources.displayMetrics.density
-    private val painter = ModeGlyphPainter(density)
-    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-    }
-
-    private var statuses: List<StepSubStatus> = emptyList()
-    private var activeIndex = -1
-    private var accent = ChatThemeColors.accent(context)
-    private var partner = ChatThemeColors.secondary(context)
-    private var frameTimeMs = 0L
-
-    private val driver = FrameDriver(this) { now ->
-        frameTimeMs = now
-        invalidate()
-    }
-
-    fun bind(newStatuses: List<StepSubStatus>, newActiveIndex: Int, accentColor: Int, partnerColor: Int) {
-        statuses = newStatuses
-        activeIndex = newActiveIndex
-        accent = accentColor
-        partner = partnerColor
-        driver.sync(statuses.any { it.isLive })
-        invalidate()
-    }
-
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        driver.sync(statuses.any { it.isLive })
-    }
-
-    override fun onDetachedFromWindow() {
-        driver.stop()
-        super.onDetachedFromWindow()
-    }
-
-    override fun onVisibilityAggregated(isVisible: Boolean) {
-        super.onVisibilityAggregated(isVisible)
-        driver.sync(isVisible && statuses.any { it.isLive })
-    }
-
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        setMeasuredDimension(
-            resolveSize((240f * density).toInt(), widthMeasureSpec),
-            resolveSize((28f * density).toInt(), heightMeasureSpec)
-        )
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        val n = statuses.size
-        if (n == 0 || width == 0) return
-        val t = if (frameTimeMs > 0L) frameTimeMs else System.currentTimeMillis()
-        val cy = height / 2f
-        val pad = 12f * density
-        val usable = (width - pad * 2f).coerceAtLeast(1f)
-        fun nodeX(i: Int): Float = if (n == 1) width / 2f else pad + usable * i / (n - 1).toFloat()
-
-        if (n > 1) {
-            linePaint.strokeWidth = 1.2f * density
-            linePaint.color = ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 170)
-            canvas.drawLine(nodeX(0), cy, nodeX(n - 1), cy, linePaint)
-            val doneUpto = statuses.indexOfLast { it == StepSubStatus.DONE }
-            if (doneUpto > 0) {
-                linePaint.color = ColorUtils.setAlphaComponent(ChatThemeColors.success(context), 200)
-                canvas.drawLine(nodeX(0), cy, nodeX(min(doneUpto, n - 1)), cy, linePaint)
-            }
-        }
-
-        for (i in 0 until n) {
-            val status = statuses[i]
-            val isActive = i == activeIndex
-            val r = (if (isActive) 9f else 7.5f) * density
-            val color = ModeMotion.statusColor(context, status, accent)
-            if (isActive && status.isLive) {
-                val pulse = 0.5f + 0.5f * sin(t / 720.0).toFloat()
-                painter.fill.color = color
-                painter.fill.alpha = (18 + 22 * pulse).toInt().coerceIn(0, 255)
-                canvas.drawCircle(nodeX(i), cy, r + (3f + 2f * pulse) * density, painter.fill)
-                painter.fill.alpha = 255
-            }
-            // Opaque-enough backing so the hairline does not cross the mark.
-            painter.fill.color = ChatThemeColors.sheetSurfaceColor(context)
-            painter.fill.alpha = 235
-            canvas.drawCircle(nodeX(i), cy, r * 0.86f, painter.fill)
-            painter.fill.alpha = 255
-            painter.drawStatusNode(canvas, status, nodeX(i), cy, r, t, color, partner)
+            painter.drawStatusNode(canvas, status, cx, cy, glyphR * 1.15f, t, color, partner, settle)
         }
     }
 }

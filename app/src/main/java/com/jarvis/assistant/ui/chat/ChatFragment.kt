@@ -636,13 +636,53 @@ class ChatFragment : Fragment() {
         val root = binding.root
         applyResponsiveSizing(imeVisible = false)
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
-            val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            val bars = insets.getInsets(
+                androidx.core.view.WindowInsetsCompat.Type.systemBars() or
+                    androidx.core.view.WindowInsetsCompat.Type.displayCutout()
+            )
             val ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime())
             val imeOpen = insets.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) || ime.bottom > bars.bottom
             applyResponsiveSizing(imeOpen)
+            applyTopSafeSpacing(bars.top)
             insets
         }
         androidx.core.view.ViewCompat.requestApplyInsets(root)
+    }
+
+    /**
+     * Keeps the pet header clear of the status bar / camera cut-out and the
+     * first message below the pet. MainActivity's own status strip already
+     * consumes that band above the fragment, so the residual inset is usually
+     * zero; measured from the root's on-screen position, this adds exactly
+     * whatever top inset is still uncovered (full inset if ever hosted
+     * without the strip) and shifts the list/welcome top padding by the same
+     * amount so nothing starts underneath the pet.
+     */
+    private fun applyTopSafeSpacing(topInsetPx: Int) {
+        val b = _binding ?: return
+        b.root.post {
+            val binding = _binding ?: return@post
+            val location = IntArray(2)
+            binding.root.getLocationOnScreen(location)
+            val residualPx = (topInsetPx - location[1]).coerceAtLeast(0)
+            val d = resources.displayMetrics.density
+            val header = binding.layoutChatHeader
+            val headerTopPx = (2f * d).toInt() + residualPx
+            if (header.paddingTop != headerTopPx) {
+                header.setPadding(header.paddingLeft, headerTopPx, header.paddingRight, header.paddingBottom)
+            }
+            // 112dp clears the 96dp pet (row 100dp + margins) with breathing room;
+            // clipToPadding=false lets content scroll up under it and dissolve.
+            val listTopPx = (112f * d).toInt() + residualPx
+            val rv = binding.rvChatMessages
+            if (rv.paddingTop != listTopPx) {
+                rv.setPadding(rv.paddingLeft, listTopPx, rv.paddingRight, rv.paddingBottom)
+            }
+            val welcome = binding.layoutChatWelcome
+            if (welcome.paddingTop != listTopPx) {
+                welcome.setPadding(welcome.paddingLeft, listTopPx, welcome.paddingRight, welcome.paddingBottom)
+            }
+        }
     }
 
     private fun applyResponsiveSizing(imeVisible: Boolean) {
@@ -1875,25 +1915,9 @@ class ChatFragment : Fragment() {
         ThemeManager.applyChatCanvasBackground(b.root)
         b.composerAuraRing.refreshTheme()
         b.layoutChatHeader.background = null
-        // The list edges fade into the fog instead of into a black bar: the same theme colour as the
-        // canvas, warmed by the accent, at a fraction of the old opacity so it reads as mist, not a band.
-        val fogBase = ColorUtils.blendARGB(
-            ChatThemeColors.opaqueThemeBase(ctx),
-            ChatThemeColors.accent(ctx),
-            0.10f
-        )
-        val fogSoft = ColorUtils.setAlphaComponent(fogBase, 100)
-        val fogClear = androidx.core.graphics.ColorUtils.setAlphaComponent(fogBase, 0)
-        val fadeTopSolid = ColorUtils.setAlphaComponent(ChatThemeColors.opaqueThemeBase(ctx), 242)
-        val fadeTopMid = ColorUtils.setAlphaComponent(ChatThemeColors.opaqueThemeBase(ctx), 150)
-        b.viewChatFadeTop.background = android.graphics.drawable.GradientDrawable(
-            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(fadeTopSolid, fadeTopMid, fogClear)
-        )
-        b.viewChatFadeBottom.background = android.graphics.drawable.GradientDrawable(
-            android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
-            intArrayOf(fogSoft, fogClear)
-        )
+        // No painted fade strip: FadingTopRecyclerView / FadingTopNestedScrollView
+        // dissolve the scrolling content's own alpha at the top, so the fog and
+        // theme background show through with no band in either theme.
         b.auroraFog.refreshColors()
         val starterColor = ChatThemeColors.textPrimary(ctx)
         b.chipSuggestionExplain.setTextColor(starterColor)
