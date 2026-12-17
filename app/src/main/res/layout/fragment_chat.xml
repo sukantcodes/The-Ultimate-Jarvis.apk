@@ -48,20 +48,20 @@
         android:layout_marginEnd="@dimen/chat_outer_pad_h"
         android:layout_marginTop="@dimen/chat_outer_pad_top">
 
-        <!-- Identity row -->
-        <LinearLayout
+        <!-- Identity row: pet medallion dead-centre at the top of the
+             screen (Muse-style), menu left, actions right. -->
+        <FrameLayout
             android:id="@+id/layoutChatHeaderRow"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
+            android:layout_height="72dp"
             android:clipChildren="false"
             android:clipToPadding="false">
 
             <ImageButton
                 android:id="@+id/btnChatMenu"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_gravity="start|center_vertical"
                 android:padding="10dp"
                 android:scaleType="centerInside"
                 android:background="?attr/selectableItemBackgroundBorderless"
@@ -69,44 +69,69 @@
                 app:tint="?attr/themeTextSecondary"
                 android:contentDescription="Open navigation" />
 
-            <com.jarvis.assistant.ui.chat.JarvisMascotView
+            <!-- Muse-style pet medallion, centred: panda half-body in a
+                 circle, looking around, reacting. Tap = wave,
+                 long-press = options. -->
+            <com.jarvis.assistant.ui.chat.PetCircleView
                 android:id="@+id/mascotHeader"
-                android:layout_width="46dp"
-                android:layout_height="46dp"
-                android:layout_marginStart="2dp"
-                android:contentDescription="JARVIS" />
+                android:layout_width="68dp"
+                android:layout_height="68dp"
+                android:layout_gravity="center"
+                android:contentDescription="JARVIS pet" />
 
             <LinearLayout
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical"
-                android:layout_marginStart="6dp"
-                android:layout_marginEnd="6dp">
+                android:layout_gravity="end|center_vertical"
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
 
-                <LinearLayout
+                <ImageButton
+                    android:id="@+id/btnVoiceSpeaker"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:padding="10dp"
+                    android:scaleType="centerInside"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:src="@drawable/ic_cc_volume"
+                    app:tint="?attr/themeTextSecondary"
+                    android:contentDescription="Auto voice reply toggle" />
+
+                <ImageButton
+                    android:id="@+id/btnChatNew"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:padding="10dp"
+                    android:scaleType="centerInside"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:src="@drawable/ic_plus"
+                    app:tint="?attr/themeTextPrimary"
+                    android:contentDescription="Start new conversation" />
+            </LinearLayout>
+
+            <!-- Retired masthead text: kept wired-but-gone for logic. -->
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/tvChatTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical">
-
-                    <TextView
-                        android:id="@+id/tvChatTitle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="JARVIS"
-                        android:maxLines="1"
-                        android:ellipsize="end"
-                        android:letterSpacing="0.30"
-                        android:textColor="?attr/themeTextPrimary"
-                        android:textSize="16sp"
-                        android:textStyle="bold"
-                        android:fontFamily="@font/jarvis_sans_semibold" />
-                </LinearLayout>
+                    android:text="JARVIS"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:letterSpacing="0.30"
+                    android:textColor="?attr/themeTextPrimary"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:fontFamily="@font/jarvis_sans_semibold" />
 
                 <TextView
                     android:id="@+id/tvChatSubtitle"
-                    android:layout_width="match_parent"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Your intelligent workspace · Ready"
                     android:maxLines="1"
@@ -118,42 +143,31 @@
 
                 <TextView
                     android:id="@+id/tvProviderModel"
-                    android:layout_width="match_parent"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:maxLines="1"
                     android:ellipsize="end"
-                    android:visibility="gone"
                     android:textColor="?attr/themeAccent"
                     android:textSize="11sp"
                     android:fontFamily="@font/jarvis_sans_medium" />
             </LinearLayout>
+        </FrameLayout>
 
-            <ImageButton
-                android:id="@+id/btnVoiceSpeaker"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:padding="10dp"
-                android:scaleType="centerInside"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:src="@drawable/ic_cc_volume"
-                app:tint="?attr/themeTextSecondary"
-                android:contentDescription="Auto voice reply toggle" />
-
-            <ImageButton
-                android:id="@+id/btnChatNew"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:padding="10dp"
-                android:scaleType="centerInside"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:src="@drawable/ic_plus"
-                app:tint="?attr/themeTextPrimary"
-                android:contentDescription="Start new conversation" />
-        </LinearLayout>
+        <!-- Written work steps under the pet (Muse-style): finished steps
+             ticked/fading above the live current step. Gone when idle;
+             PetStepsView animates its own height so nothing jumps. -->
+        <com.jarvis.assistant.ui.chat.PetStepsView
+            android:id="@+id/petSteps"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:visibility="gone"
+            android:contentDescription="Jarvis work steps" />
 
         <!-- Context chip: the one door into the Capability Hub -->
         <LinearLayout
             android:id="@+id/headerAskPill"
+            android:visibility="gone"
             android:layout_width="wrap_content"
             android:layout_height="36dp"
             android:layout_marginStart="2dp"
@@ -597,7 +611,7 @@
     <com.jarvis.assistant.ui.chat.AuroraFogView
         android:id="@+id/auroraFog"
         android:layout_width="0dp"
-        android:layout_height="380dp"
+        android:layout_height="440dp"
         android:clickable="false"
         android:focusable="false"
         android:importantForAccessibility="no"
@@ -848,7 +862,7 @@
                     android:padding="10dp"
                     android:scaleType="centerInside"
                     android:background="@drawable/deck_icon_key"
-                    android:src="@drawable/ic_cc_plus"
+                    android:src="@drawable/ic_chat_attach"
                     app:tint="?attr/themeTextSecondary"
                     android:contentDescription="Attach a file" />
 
@@ -859,7 +873,7 @@
                     android:padding="10dp"
                     android:scaleType="centerInside"
                     android:background="@drawable/deck_icon_key"
-                    android:src="@drawable/ic_mic_jarvis"
+                    android:src="@drawable/ic_chat_voice"
                     app:tint="?attr/themeTextSecondary"
                     android:contentDescription="Voice to text input" />
 
@@ -875,7 +889,7 @@
                     android:padding="11dp"
                     android:scaleType="centerInside"
                     android:background="@drawable/deck_send_key"
-                    android:src="@drawable/ic_cc_stop"
+                    android:src="@drawable/ic_chat_stop"
                     app:tint="?attr/themeTextPrimary"
                     android:layout_marginEnd="8dp"
                     android:visibility="gone"
@@ -888,7 +902,7 @@
                     android:padding="13dp"
                     android:scaleType="centerInside"
                     android:background="@drawable/deck_send_key"
-                    android:src="@drawable/ic_cc_arrow_up"
+                    android:src="@drawable/ic_chat_send"
                     app:tint="?attr/themeTextPrimary"
                     android:contentDescription="Send message" />
             </LinearLayout>
