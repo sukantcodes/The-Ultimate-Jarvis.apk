@@ -893,4 +893,21 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- Shared-element travel layer: on first send the welcome pet glides
+         from its welcome card to the reply avatar beside the message. -->
+    <FrameLayout
+        android:id="@+id/petTravelLayer"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:clickable="false"
+        android:focusable="false"
+        android:importantForAccessibility="noHideDescendants"
+        android:elevation="24dp"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
 </androidx.constraintlayout.widget.ConstraintLayout>

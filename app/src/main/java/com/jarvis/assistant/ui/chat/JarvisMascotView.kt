@@ -8,11 +8,13 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.RectF
-import android.graphics.ImageDecoder
-import android.graphics.drawable.AnimatedImageDrawable
-import android.graphics.drawable.Drawable
-import android.os.Build
-import java.nio.ByteBuffer
+import android.graphics.Matrix
+import android.graphics.SurfaceTexture
+import android.media.MediaPlayer
+import android.view.Surface
+import android.view.TextureView
+import android.widget.FrameLayout
+import java.io.File
 import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.Choreographer
@@ -29,8 +31,8 @@ import kotlin.math.sin
  * Outside the circle every state plays inside a premium rounded glass
  * card (theme border, soft shadow, rounded clip); inside the top
  * circle the same scenes show chest-to-head, exactly centred.
- * EVERY state is a truly animated 24fps animated-WebP loop (real
- * pose keyframes, motion-interpolated — paw taps, magnifier scans,
+ * EVERY state is a truly animated 24fps VP9 video loop at native
+ * resolution, highest quality (paw taps, magnifier scans,
  * typing, gestures, grooves, jumps, droops, sleeping breath), with
  * long crossfade melts between states — never a cut. Still poses
  * remain only as the animations-off / API<28 fallback.
@@ -39,7 +41,7 @@ class JarvisMascotView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0
-) : View(context, attrs, defStyleAttr) {
+) : FrameLayout(context, attrs, defStyleAttr) {
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         isDither = true
@@ -89,18 +91,32 @@ class JarvisMascotView @JvmOverloads constructor(
         private set
     private var prevTask: PetTask = PetTask.IDLE
     private var taskMix = 1f // 0..1 crossfade prevTask -> task, eased in advance()
+    private var idleSec = 0f // long idle melts into the sleeping scene
 
     fun setTask(next: PetTask) {
         if (next == task) return
         prevTask = task
         task = next
         taskMix = 0f
+        idleSec = 0f
         excited = next in setOf(PetTask.ASK, PetTask.DEBUG, PetTask.CODE, PetTask.DEVELOP, PetTask.SEARCH)
         talking = next == PetTask.TALKING
+        syncVideo()
         invalidate()
     }
 
-    private val animCache = mutableMapOf<String, AnimatedImageDrawable?>()
+    // VP9 video slots: two TextureViews crossfaded for state melts.
+    private class VideoSlot(val view: TextureView) {
+        var player: MediaPlayer? = null
+        var name: String? = null
+        var surface: Surface? = null
+        var vw = 0; var vh = 0; var ready = false
+    }
+    private val slots = arrayOfNulls<VideoSlot>(2)
+    private var frontSlot = 0
+    private var videoFailed = false
+    private val useVideo: Boolean
+        get() = !videoFailed && motionMode != MotionMode.SUBTLE && GlassMotion.animationsOn(this)
     private var running = false
     private var excited = false
     private var talking = false
@@ -143,6 +159,10 @@ class JarvisMascotView @JvmOverloads constructor(
     /** Advance every continuous-motion accumulator by one frame. */
     private fun advance(dt: Float) {
         elapsedSec += dt
+        if (task == PetTask.IDLE && motionMode != MotionMode.SUBTLE) {
+            idleSec += dt
+            if (idleSec > 45f) setTask(PetTask.SLEEPING)
+        }
         val energyTarget = if (excited) 1f else if (talking) 0.55f else 0f
         energy = approach(energy, energyTarget, dt, 0.60f)
         // Slow state melts (~1.2s to settle): entering/leaving working
@@ -150,6 +170,7 @@ class JarvisMascotView @JvmOverloads constructor(
         excitedBlend = approach(excitedBlend, if (excited) 1f else 0f, dt, 0.45f)
         talkingBlend = approach(talkingBlend, if (talking) 1f else 0f, dt, 0.45f)
         taskMix = approach(taskMix, 1f, dt, 0.30f)
+        updateVideoAlphas()
         // Eyes glide to their look target; in the circle this micro-
         // shift is the main motion, so it stays slow and smooth.
         gazeX = approach(gazeX, gazeTargetX, dt, if (faceOnly) 0.38f else 0.28f)
@@ -183,6 +204,29 @@ class JarvisMascotView @JvmOverloads constructor(
 
     init {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        setWillNotDraw(false)
+        clipChildren = true
+        for (i in 0..1) {
+            val tv = TextureView(context).apply {
+                isOpaque = false
+                alpha = 0f
+                visibility = GONE
+            }
+            val slot = VideoSlot(tv)
+            slots[i] = slot
+            tv.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
+                    slot.surface = Surface(st)
+                    syncVideo()
+                }
+                override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) { applyTransform(slot) }
+                override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+                    releaseSlot(slot); slot.surface = null; return true
+                }
+                override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
+            }
+            addView(tv, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        }
         if (attrs != null) {
             val a = context.obtainStyledAttributes(attrs, R.styleable.JarvisMascotView)
             motionMode = when (a.getInt(R.styleable.JarvisMascotView_motionMode, 0)) {
@@ -232,6 +276,7 @@ class JarvisMascotView @JvmOverloads constructor(
     fun waveOnce() {
         if (GlassMotion.animationsOn(this)) {
             wavePending = true
+            oneShotTask(PetTask.WAVE, 3400L)
             if (isAttachedToWindow && visibility == VISIBLE) start()
         } else {
             showStaticPose("wave")
@@ -243,11 +288,20 @@ class JarvisMascotView @JvmOverloads constructor(
     fun happyOnce() {
         if (GlassMotion.animationsOn(this)) {
             happyPending = true
+            oneShotTask(PetTask.HAPPY, 3000L)
             if (isAttachedToWindow && visibility == VISIBLE) start()
         } else {
             showStaticPose("happy")
         }
         invalidate()
+    }
+
+    /** Play a one-shot scene (wave/happy), then melt back to before. */
+    private fun oneShotTask(next: PetTask, holdMs: Long) {
+        if (task == next) return
+        val restore = task
+        setTask(next)
+        postDelayed({ if (task == next) setTask(restore) }, holdMs)
     }
 
     private fun showStaticPose(pose: String) {
@@ -278,6 +332,7 @@ class JarvisMascotView @JvmOverloads constructor(
 
     override fun onDetachedFromWindow() {
         stop()
+        slots.forEach { it?.let(::releaseSlot) }
         removeCallbacks(clearStaticPose)
         wavePending = false
         happyPending = false
@@ -298,43 +353,20 @@ class JarvisMascotView @JvmOverloads constructor(
             return
         }
         running = true
+        syncVideo()
         // Keep elapsedSec/phases: resuming continues the same flow.
         lastFrameNanos = 0L
         Choreographer.getInstance().postFrameCallback(frameCallback)
     }
 
     private fun stop() {
-        animCache.values.forEach { it?.stop() }
+        slots.forEach { it?.player?.runCatching { if (isPlaying) pause() } }
         running = false
         Choreographer.getInstance().removeFrameCallback(frameCallback)
     }
 
     private fun shadowColor(alpha: Int): Int =
         ColorUtils.setAlphaComponent(ChatThemeColors.textPrimary(context), alpha)
-
-    private fun animatedDrawable(name: String): AnimatedImageDrawable? {
-        if (Build.VERSION.SDK_INT < 28) return null
-        if (animCache.containsKey(name)) return animCache[name]
-        val made = runCatching {
-            val text = context.assets.open("mascot/$name.b64").bufferedReader().use { it.readText() }
-            val bytes = Base64.decode(text, Base64.DEFAULT)
-            val src = ImageDecoder.createSource(ByteBuffer.wrap(bytes))
-            (ImageDecoder.decodeDrawable(src) as? AnimatedImageDrawable)?.apply {
-                repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
-                callback = object : Drawable.Callback {
-                    override fun invalidateDrawable(who: Drawable): Unit { invalidate() }
-                    override fun scheduleDrawable(who: Drawable, what: Runnable, `when`: Long): Unit {
-                        postDelayed(what, (`when` - android.os.SystemClock.uptimeMillis()).coerceAtLeast(0))
-                    }
-                    override fun unscheduleDrawable(who: Drawable, what: Runnable): Unit {
-                        removeCallbacks(what)
-                    }
-                }
-            }
-        }.getOrNull()
-        animCache[name] = made
-        return made
-    }
 
     /**
      * 24fps original-scene animated-WebP loop for EVERY task/state:
@@ -372,10 +404,10 @@ class JarvisMascotView @JvmOverloads constructor(
         "pet_wave" -> floatArrayOf(0.36f, 0.36f, 1.35f)
         "pet_idle" -> floatArrayOf(0.50f, 0.32f, 1.50f)
         "pet_ask" -> floatArrayOf(0.50f, 0.30f, 1.75f)
-        "pet_debug" -> floatArrayOf(0.46f, 0.32f, 1.65f)
-        "pet_code" -> floatArrayOf(0.42f, 0.38f, 1.60f)
+        "pet_debug" -> floatArrayOf(0.50f, 0.32f, 1.65f)
+        "pet_code" -> floatArrayOf(0.52f, 0.38f, 1.60f)
         "pet_develop" -> floatArrayOf(0.50f, 0.36f, 1.35f)
-        "pet_search" -> floatArrayOf(0.40f, 0.30f, 1.70f)
+        "pet_search" -> floatArrayOf(0.48f, 0.30f, 1.70f)
         "pet_talking" -> floatArrayOf(0.50f, 0.32f, 1.70f)
         "pet_listening" -> floatArrayOf(0.50f, 0.33f, 1.70f)
         "pet_happy" -> floatArrayOf(0.50f, 0.30f, 1.65f)
@@ -384,32 +416,139 @@ class JarvisMascotView @JvmOverloads constructor(
         else -> floatArrayOf(0.50f, 0.35f, 1.50f)
     }
 
-    private fun drawAnim(canvas: Canvas, name: String, anim: AnimatedImageDrawable, alpha: Float) {
-        if (alpha <= 0.01f) return
-        val iw = anim.intrinsicWidth.coerceAtLeast(1); val ih = anim.intrinsicHeight.coerceAtLeast(1)
-        // Card: cover-fill the original scene, centred. Circle
-        // (FACE_ONLY): zoom to chest-to-head with the scene's focus
-        // point exactly at the centre, clamped to keep full cover.
-        val framing = if (faceOnly) circleFraming(name) else null
-        val zoom = framing?.get(2) ?: 1f
-        val sc = max(width.toFloat() / iw, height.toFloat() / ih) * zoom
-        val dw = (iw * sc).toInt(); val dh = (ih * sc).toInt()
-        val left = if (framing != null)
-            (width / 2f - framing[0] * dw).toInt().coerceIn(width - dw, 0)
-        else (width - dw) / 2
-        val top = if (framing != null)
-            (height / 2f - framing[1] * dh).toInt().coerceIn(height - dh, 0)
-        else (height - dh) / 2
-        anim.setBounds(left, top, left + dw, top + dh)
-        anim.alpha = (alpha.coerceIn(0f, 1f) * 255).toInt()
-        if (!anim.isRunning) anim.start()
-        anim.draw(canvas)
-        anim.alpha = 255
+    // ---- VP9 highest-quality video engine ----
+    // Assets ship as base64 text (connector is text-only); decoded once
+    // to cache files shared by every instance, then MediaPlayer plays
+    // native-resolution VP9 (720x720 / 960x720, crf18) — no downscale,
+    // no blur. Two slots crossfade so state changes melt, never cut.
+    private fun videoFile(name: String): File? = runCatching {
+        synchronized(VideoFiles) {
+            val dir = File(context.applicationContext.cacheDir, "pet-vp9").apply { mkdirs() }
+            val f = File(dir, "$name.webm")
+            if (!f.isFile || f.length() == 0L) {
+                val text = context.assets.open("mascot/$name.b64").bufferedReader().use { it.readText() }
+                val bytes = Base64.decode(text, Base64.DEFAULT)
+                val tmp = File(dir, "$name.tmp")
+                tmp.writeBytes(bytes)
+                if (!tmp.renameTo(f)) { f.writeBytes(bytes); tmp.delete() }
+            }
+            f
+        }
+    }.getOrNull()
+
+    private object VideoFiles
+
+    private fun releaseSlot(slot: VideoSlot) {
+        slot.player?.runCatching { stop() }
+        slot.player?.release()
+        slot.player = null; slot.name = null; slot.ready = false
+        slot.view.alpha = 0f; slot.view.visibility = GONE
     }
 
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        if (faceOnly) { onDrawContent(canvas); return }
+    private fun loadSlot(slot: VideoSlot, name: String) {
+        if (slot.name == name && slot.player != null) return
+        releaseSlot(slot)
+        val file = videoFile(name) ?: run { videoFailed = true; return }
+        slot.name = name
+        slot.view.visibility = VISIBLE
+        val mp = MediaPlayer()
+        slot.player = mp
+        runCatching {
+            mp.setDataSource(file.absolutePath)
+            mp.isLooping = true
+            mp.setVolume(0f, 0f)
+            slot.surface?.let { mp.setSurface(it) }
+            mp.setOnVideoSizeChangedListener { _, w, h ->
+                slot.vw = w; slot.vh = h; applyTransform(slot)
+            }
+            mp.setOnPreparedListener {
+                slot.ready = true
+                slot.vw = it.videoWidth; slot.vh = it.videoHeight
+                applyTransform(slot)
+                if (running && isAttachedToWindow && visibility == VISIBLE) it.start()
+                updateVideoAlphas()
+            }
+            mp.setOnErrorListener { _, _, _ ->
+                videoFailed = true; releaseSlot(slot); invalidate(); true
+            }
+            mp.prepareAsync()
+        }.onFailure { videoFailed = true; releaseSlot(slot) }
+    }
+
+    /** Cover-fill transform; circle zooms to centred chest-to-head focus. */
+    private fun applyTransform(slot: VideoSlot) {
+        if (width <= 0 || height <= 0 || slot.vw <= 0 || slot.vh <= 0) return
+        val name = slot.name ?: return
+        val framing = if (faceOnly) circleFraming(name) else null
+        val zoom = framing?.get(2) ?: 1f
+        val sc = max(width.toFloat() / slot.vw, height.toFloat() / slot.vh) * zoom
+        val dw = slot.vw * sc; val dh = slot.vh * sc
+        val left = if (framing != null)
+            (width / 2f - framing[0] * dw).coerceIn(width - dw, 0f)
+        else (width - dw) / 2f
+        val top = if (framing != null)
+            (height / 2f - framing[1] * dh).coerceIn(height - dh, 0f)
+        else (height - dh) / 2f
+        val m = Matrix()
+        m.setScale(dw / width, dh / height)
+        m.postTranslate(left, top)
+        slot.view.setTransform(m)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        slots.forEach { it?.let(::applyTransform) }
+    }
+
+    /** Ensure front slot plays current task, back slot previous during melt. */
+    private fun syncVideo() {
+        if (!useVideo || !isAttachedToWindow) return
+        val curName = taskAnimName(task)
+        val front = slots[frontSlot] ?: return
+        if (front.name != curName) {
+            // Rotate: current front becomes the fading-out back slot.
+            frontSlot = 1 - frontSlot
+            loadSlot(slots[frontSlot]!!, curName)
+        } else if (front.player == null) {
+            loadSlot(front, curName)
+        }
+        if (taskMix < 0.99f) {
+            val back = slots[1 - frontSlot]!!
+            val prevName = taskAnimName(prevTask)
+            if (back.name != prevName) loadSlot(back, prevName)
+        }
+        slots.forEach { slot ->
+            slot?.player?.let { mp ->
+                if (slot.ready && running && visibility == VISIBLE)
+                    runCatching { if (!mp.isPlaying) mp.start() }
+            }
+            slot?.let(::applyTransform)
+        }
+        updateVideoAlphas()
+    }
+
+    private fun updateVideoAlphas() {
+        if (!useVideo) {
+            slots.forEach { it?.view?.alpha = 0f }
+            return
+        }
+        val mix = smooth(taskMix)
+        val front = slots[frontSlot]; val back = slots[1 - frontSlot]
+        front?.view?.alpha = if (front.ready) max(mix, 0.01f) else 0f
+        back?.view?.alpha = if (back.ready && mix < 0.99f) 1f - mix else 0f
+        if (mix >= 0.99f && back?.player != null && back.name != front?.name) {
+            // Melt complete: free the decoder, keep only current playing.
+            releaseSlot(back)
+        }
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        if (faceOnly) {
+            // Circle clip is owned by PetCircleView; video/fallback fills it.
+            if (!useVideo || slots[frontSlot]?.ready != true) onDrawContent(canvas)
+            super.dispatchDraw(canvas)
+            return
+        }
         // Premium rounded glass card around the original scene:
         // soft shadow, rounded clip, theme-aware hairline border.
         val density = resources.displayMetrics.density
@@ -424,7 +563,8 @@ class JarvisMascotView @JvmOverloads constructor(
         canvas.save()
         val path = Path().apply { addRoundRect(rect, radius, radius, Path.Direction.CW) }
         canvas.clipPath(path)
-        onDrawContent(canvas)
+        if (!useVideo || slots[frontSlot]?.ready != true) onDrawContent(canvas)
+        super.dispatchDraw(canvas)
         canvas.restore()
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = density
@@ -434,28 +574,7 @@ class JarvisMascotView @JvmOverloads constructor(
     }
 
     private fun onDrawContent(canvas: Canvas) {
-        // Original-scene 24fps animated WebP for EVERY state, in card
-        // AND circle; crossfades with the previous state's scene so
-        // transitions melt, never cut.
-        if (GlassMotion.animationsOn(this)) {
-            val curName = taskAnimName(task)
-            val cur = animatedDrawable(curName)
-            val prevName = taskAnimName(prevTask)
-            val prev = if (taskMix < 0.99f) animatedDrawable(prevName) else null
-            if (cur != null) {
-                val mix = smooth(taskMix)
-                if (prev != null && prev !== cur) drawAnim(canvas, prevName, prev, 1f - mix)
-                else if (mix < 0.99f) {
-                    val b = MascotBitmaps.get(context)
-                    val under = taskPose(b, prevTask) ?: b.idle
-                    paint.alpha = ((1f - mix) * 255).toInt()
-                    canvas.drawBitmap(under, null, RectF(0f, 0f, width.toFloat(), height.toFloat()), paint)
-                    paint.alpha = 255
-                }
-                drawAnim(canvas, curName, cur, if (mix < 0.99f) mix else 1f)
-                return
-            }
-        }
+        // Still-pose fallback (animations off / SUBTLE avatar / video error).
         val size = min(width, height).toFloat()
         if (size <= 0f) return
         val bitmaps = MascotBitmaps.get(context)
@@ -700,7 +819,7 @@ class JarvisMascotView @JvmOverloads constructor(
                 // Frames ship as base64 text assets (mascot/*.b64) so the
                 // character survives text-only tooling; decoded once here.
                 val assets = context.applicationContext.assets
-                val options = BitmapFactory.Options().apply { inSampleSize = 2 }
+                val options = BitmapFactory.Options() // full resolution: zero blur
                 fun decode(name: String): Bitmap {
                     val text = assets.open("mascot/$name.b64")
                         .bufferedReader().use { it.readText() }

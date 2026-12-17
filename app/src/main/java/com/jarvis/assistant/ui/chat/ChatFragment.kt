@@ -110,6 +110,10 @@ class ChatFragment : Fragment() {
     private var petStepsSourceId: String? = null
     private var petStepsFinishingId: String? = null
     private var petStepsCollapseJob: Job? = null
+    /** First-send shared-element travel: welcome pet -> reply avatar. */
+    private var petTravelClone: JarvisMascotView? = null
+    private var petTravelRunning = false
+    private var petTravelRetries = 0
 
     private val speakingListener: (Boolean) -> Unit = { speaking ->
         activity?.runOnUiThread { updateSpeakerButtonVisual(speaking) }
@@ -1659,11 +1663,121 @@ class ChatFragment : Fragment() {
         }
     }
 
+    /**
+     * First send from welcome: the outside-circle pet travels smoothly to
+     * the message side and fits into the reply avatar. A clone starts
+     * exactly over the welcome card (same task, animation playing, full
+     * quality), then glides with a spring ease and gentle arc to the real
+     * avatar position once the first turn is laid out, shrinking to fit
+     * and crossfading into the avatar — no cut, jump, or blur.
+     */
+    private fun beginWelcomePetTravel() {
+        val b = _binding ?: return
+        if (petTravelClone != null) return
+        if (b.scrollChatWelcome.visibility != View.VISIBLE) return
+        if (!GlassMotion.animationsOn(b.orbWelcome)) return
+        val welcome = b.orbWelcome
+        if (welcome.width <= 0 || welcome.height <= 0) return
+        val rootLoc = IntArray(2); b.root.getLocationOnScreen(rootLoc)
+        val startLoc = IntArray(2); welcome.getLocationOnScreen(startLoc)
+        val clone = JarvisMascotView(requireContext()).apply {
+            useAnimatedScene = true
+            setTask(welcome.task)
+            pivotX = 0f; pivotY = 0f
+            elevation = 24f * resources.displayMetrics.density
+        }
+        val lp = android.widget.FrameLayout.LayoutParams(welcome.width, welcome.height)
+        clone.layoutParams = lp
+        clone.x = (startLoc[0] - rootLoc[0]).toFloat()
+        clone.y = (startLoc[1] - rootLoc[1]).toFloat()
+        b.petTravelLayer.addView(clone)
+        petTravelClone = clone
+        petTravelRunning = false
+        petTravelRetries = 0
+        // Melt the welcome original out under the identical clone.
+        welcome.animate().alpha(0f).setDuration(160L).start()
+        // Safety: if no reply avatar ever appears, fade the traveller away.
+        clone.postDelayed({
+            if (petTravelClone === clone && !petTravelRunning) {
+                clone.animate().alpha(0f).setDuration(300L)
+                    .withEndAction { removePetTravelClone() }.start()
+            }
+        }, 6000L)
+    }
+
+    private fun tryPetTravelToAvatar() {
+        val b = _binding ?: return
+        val clone = petTravelClone ?: return
+        if (petTravelRunning) return
+        val holder = b.rvChatMessages.findViewHolderForAdapterPosition(0)
+        val avatar = holder?.itemView?.findViewById<View>(R.id.orbAssistant)
+        if (avatar == null || avatar.width <= 0) {
+            if (++petTravelRetries <= 40) {
+                b.rvChatMessages.postDelayed({ tryPetTravelToAvatar() }, 50L)
+            }
+            return
+        }
+        petTravelRunning = true
+        val rootLoc = IntArray(2); b.root.getLocationOnScreen(rootLoc)
+        val targetLoc = IntArray(2); avatar.getLocationOnScreen(targetLoc)
+        val startX = clone.x; val startY = clone.y
+        val endX = (targetLoc[0] - rootLoc[0]).toFloat()
+        val endY = (targetLoc[1] - rootLoc[1]).toFloat()
+        val endScale = avatar.width.toFloat() / clone.width.toFloat()
+        val lift = 28f * resources.displayMetrics.density
+        avatar.alpha = 0f
+        // Glide to the working task while travelling, like he hurries over.
+        clone.setTask(JarvisMascotView.taskFor(currentWorkMode().key, null))
+        val animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 720L
+            interpolator = android.view.animation.PathInterpolator(0.22f, 0.9f, 0.28f, 1f)
+            addUpdateListener { anim ->
+                val t = anim.animatedValue as Float
+                clone.x = startX + (endX - startX) * t
+                clone.y = startY + (endY - startY) * t -
+                    (kotlin.math.sin(t * Math.PI).toFloat() * lift)
+                val s = 1f + (endScale - 1f) * t
+                clone.scaleX = s; clone.scaleY = s
+                if (t > 0.82f) {
+                    val fade = (t - 0.82f) / 0.18f
+                    clone.alpha = 1f - fade
+                    avatar.alpha = fade
+                }
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    avatar.alpha = 1f
+                    removePetTravelClone()
+                }
+                override fun onAnimationCancel(animation: android.animation.Animator) {
+                    avatar.alpha = 1f
+                    removePetTravelClone()
+                }
+            })
+        }
+        animator.start()
+    }
+
+    private fun removePetTravelClone() {
+        val clone = petTravelClone ?: return
+        petTravelClone = null
+        petTravelRunning = false
+        (clone.parent as? android.view.ViewGroup)?.removeView(clone)
+    }
+
+    private fun resetWelcomePetTravel() {
+        removePetTravelClone()
+        _binding?.orbWelcome?.apply { animate().cancel(); alpha = 1f }
+    }
+
     private fun sendMessage() {
         val text = binding.etMessageInput.text?.toString()?.trim().orEmpty()
         stickToBottom = true
         val willSendToProvider = text.isNotBlank() || selectedDocument != null
-        if (willSendToProvider) pulseAuroraOnSend()
+        if (willSendToProvider) {
+            pulseAuroraOnSend()
+            beginWelcomePetTravel()
+        }
         if (tryFindShortcut(text)) return
         if (tryImageShortcut(text)) return
         if (selectedDocument == null && text.isNotBlank() &&
@@ -1832,6 +1946,7 @@ class ChatFragment : Fragment() {
                         val showWelcome = turns.isEmpty()
                         binding.scrollChatWelcome.visibility = if (showWelcome) View.VISIBLE else View.GONE
                         binding.layoutChatWelcome.visibility = if (showWelcome) View.VISIBLE else View.GONE
+                        if (showWelcome) resetWelcomePetTravel()
                         val pending = providerEngine.isBusy || (turns.isNotEmpty() && turns.last().jarvisResponse.isBlank())
                         if (!pending) {
                             refreshComposerRing()
@@ -1906,7 +2021,7 @@ class ChatFragment : Fragment() {
                                     }
                                 }
                             }
-                            binding.rvChatMessages.post { updateJumpButton() }
+                            binding.rvChatMessages.post { updateJumpButton(); tryPetTravelToAvatar() }
                         }
                     }
                 }
@@ -2502,6 +2617,8 @@ class ChatFragment : Fragment() {
             petStepsFinishingId = null
             petStepsSourceId = agent.taskId
             b.petSteps.render(petStepsModel(agent))
+            val agentStep = agent.steps.firstOrNull { it.stepId == agent.currentStepId }?.title
+            b.mascotHeader.setTask(JarvisMascotView.taskFor("develop", agentStep))
             return
         }
 
@@ -2628,6 +2745,7 @@ class ChatFragment : Fragment() {
     override fun onDestroyView() {
         petStepsCollapseJob?.cancel()
         petStepsCollapseJob = null
+        removePetTravelClone()
         jumpShown = false
         micPulse?.cancel(); micPulse = null
         cancelVoiceFinalize()
