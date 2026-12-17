@@ -12,6 +12,7 @@ import android.util.AttributeSet
 import android.view.Choreographer
 import android.view.View
 import androidx.core.graphics.ColorUtils
+import com.jarvis.assistant.R
 import android.util.Base64
 import kotlin.math.min
 import kotlin.math.sin

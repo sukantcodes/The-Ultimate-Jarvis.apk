@@ -80,9 +80,9 @@ private fun View.springTo(
     onEnd: (() -> Unit)? = null
 ) {
     @Suppress("UNCHECKED_CAST")
-    val springs = (getTag(tagSprings) as? MutableMap<String, SpringAnimation>)
-        ?: mutableMapOf<String, SpringAnimation>().also { setTag(tagSprings, it) }
-    springs.remove(property.name)?.cancel()
+    val springs = (getTag(tagSprings) as? MutableMap<Int, SpringAnimation>)
+        ?: mutableMapOf<Int, SpringAnimation>().also { setTag(tagSprings, it) }
+    springs.remove(System.identityHashCode(property))?.cancel()
     if (!GlassMotion.animationsOn(this) || !isAttachedToWindow) {
         property.setValue(this, target)
         onEnd?.invoke()
@@ -104,14 +104,14 @@ private fun View.springTo(
             }
         })
     }
-    springs[property.name] = anim
+    springs[System.identityHashCode(property)] = anim
     anim.start()
 }
 
 /** Cancels every premium spring running on this view (e.g. before recycling it). */
 fun View.cancelPremiumMotion() {
     @Suppress("UNCHECKED_CAST")
-    (getTag(tagSprings) as? MutableMap<String, SpringAnimation>)?.values?.forEach { it.cancel() }
+    (getTag(tagSprings) as? MutableMap<Int, SpringAnimation>)?.values?.forEach { it.cancel() }
     (getTag(tagFocusAnimator) as? ValueAnimator)?.cancel()
     (getTag(tagMorphAnimator) as? ValueAnimator)?.cancel()
     animate().cancel()
