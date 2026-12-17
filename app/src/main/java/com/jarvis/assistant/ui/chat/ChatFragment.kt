@@ -110,7 +110,7 @@ class ChatFragment : Fragment() {
     private var petStepsSourceId: String? = null
     private var petStepsFinishingId: String? = null
     private var petStepsCollapseJob: Job? = null
-    /** First-send shared-element travel: welcome pet -> reply avatar. */
+    /** First-send shared-element travel: welcome pet glides to the reply avatar. */
     private var petTravelClone: JarvisMascotView? = null
     private var petTravelRunning = false
     private var petTravelRetries = 0
