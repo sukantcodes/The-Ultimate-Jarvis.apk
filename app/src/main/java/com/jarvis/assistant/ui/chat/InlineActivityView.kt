@@ -246,9 +246,9 @@ class InlineActivityView @JvmOverloads constructor(
         addView(header, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         addView(progressLine, LayoutParams(LayoutParams.MATCH_PARENT, dp(3)).apply { topMargin = dp(12) })
         addView(chipScroller, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
-        addView(stages, LayoutParams(LayoutParams.MATCH_PARENT, dp(46)).apply { topMargin = dp(4) })
-        addView(stepsHeader, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
-        addView(scroller, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
+        // Steps are written under the top pet (PetStepsView); this card shows
+        // only goal, percentage/progress, file chips and live code — no
+        // duplicate step rows or stage strip.
         addView(codePanel, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
 
         // Horizontal pans starting on the work surface must never open the drawer.
@@ -330,12 +330,9 @@ class InlineActivityView @JvmOverloads constructor(
     }
 
     private fun applyCollapseState() {
-        val hideDetails = collapsedOnDone && current?.running == false
-        val hasRows = rowViews.isNotEmpty()
-        stepsHeader.visibility = if (!hideDetails && hasRows) VISIBLE else GONE
-        scroller.visibility = if (!hideDetails && hasRows) VISIBLE else GONE
-        if (hideDetails) stages.visibility = GONE
-        else current?.let { stages.bind(it, currentAccent) }
+        stepsHeader.visibility = GONE
+        scroller.visibility = GONE
+        stages.visibility = GONE
     }
 
     /** Keeps both task scrolling and code legibility when the keyboard shrinks the chat window. */
@@ -366,15 +363,7 @@ class InlineActivityView @JvmOverloads constructor(
         val color = ModeMotion.phaseColor(context, info.phase, currentAccent)
 
         // The title is what Jarvis is doing right now; settled turns get the calm outcome title.
-        val newTitle = when {
-            info.phase == ChecklistPhase.RUNNING && info.currentAction.isNotBlank() ->
-                if (info.currentAction.endsWith("…") || info.currentAction.endsWith(".")) {
-                    info.currentAction
-                } else {
-                    "${info.currentAction}…"
-                }
-            else -> kind.title(info.phase)
-        }
+        val newTitle = info.goal.ifBlank { kind.title(info.phase) }
         if (newTitle != lastTitle) {
             val first = lastTitle.isEmpty()
             lastTitle = newTitle
@@ -405,9 +394,12 @@ class InlineActivityView @JvmOverloads constructor(
         modeLabel.setTextColor(color)
 
         subtitle.text = buildString {
-            append(info.goal.ifBlank { info.text })
-            if (info.percent != null) append("  ·  ${info.percent}%")
-            else if (info.goal.isNotBlank() && info.total > 0) append("  ·  ${info.text}")
+            if (info.percent != null) append("${info.percent}%")
+            if (info.total > 0) {
+                if (isNotEmpty()) append("  ·  ")
+                append("${info.done} of ${info.total} steps")
+            }
+            if (isEmpty()) append(info.text)
         }
         subtitle.setTextColor(ChatThemeColors.textSecondary(context))
         subtitle.visibility = if (subtitle.text.isNullOrBlank()) GONE else VISIBLE
@@ -517,49 +509,9 @@ class InlineActivityView @JvmOverloads constructor(
     }
 
     private fun bindRows(rows: List<ChecklistRow>, info: ChecklistSummary) {
-        val ids = rows.map { it.id }
-        val oldIds = rowViews.keys.toList()
-        val setChanged = ids != oldIds
-        val shouldFollowNewStep = oldIds.isNotEmpty() && rows.size > oldIds.size && scroller.isNearBottom()
-        val statuses = rows.map { ActivityChecklist.subStatus(it, info.phase) }
-
-        if (setChanged) {
-            val retained = HashMap(rowViews)
-            list.removeAllViews()
-            rowViews.clear()
-            rows.forEachIndexed { index, row ->
-                val existing = retained.remove(row.id)
-                val child = existing ?: StepRowView(context)
-                child.bind(row, statuses[index], currentAccent, animateChange = existing != null)
-                rowViews[row.id] = child
-                list.addView(child, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-                if (existing == null && GlassMotion.animationsOn(this)) {
-                    child.alpha = 0f
-                    child.translationY = 4f * density
-                    child.animate().alpha(1f).translationY(0f)
-                        .setStartDelay(min(index * 36L, 180L))
-                        .setInterpolator(ModeMotion.emphasizedInterpolator())
-                        .setDuration(300L).start()
-                }
-            }
-            retained.values.forEach { it.release() }
-        } else {
-            rows.forEachIndexed { index, row ->
-                rowViews[row.id]?.bind(row, statuses[index], currentAccent, animateChange = true)
-            }
-        }
-
-        val hasRows = rows.isNotEmpty()
-        scroller.visibility = if (hasRows) VISIBLE else GONE
-        stepsHeader.visibility = if (hasRows) VISIBLE else GONE
-        stepsTitle.setTextColor(ChatThemeColors.textMuted(context))
-        stepsHint.setTextColor(ChatThemeColors.textMuted(context))
-        stepsHint.text = buildString {
-            append("${info.done}/${info.total}")
-            if (rows.any { it.detail.isNotBlank() }) append("  ·  TAP FOR DETAIL")
-        }
-        scroller.maxHeightPx = dp(if (compactWindow) 176 else 300)
-        if (shouldFollowNewStep) post { scroller.smoothScrollTo(0, list.bottom) }
+        // Intentionally not rendered here: written steps live under the pet.
+        stepsHeader.visibility = GONE
+        scroller.visibility = GONE
     }
 
     private fun bindCode(activity: TurnActivity) {

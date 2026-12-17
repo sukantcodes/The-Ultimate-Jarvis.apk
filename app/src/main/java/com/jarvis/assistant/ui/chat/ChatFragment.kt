@@ -1791,7 +1791,7 @@ class ChatFragment : Fragment() {
                         val showWelcome = turns.isEmpty()
                         binding.scrollChatWelcome.visibility = if (showWelcome) View.VISIBLE else View.GONE
                         binding.layoutChatWelcome.visibility = if (showWelcome) View.VISIBLE else View.GONE
-                        val pending = turns.lastOrNull()?.jarvisResponse.isNullOrBlank() || providerEngine.isBusy
+                        val pending = providerEngine.isBusy || (turns.isNotEmpty() && turns.last().jarvisResponse.isBlank())
                         if (!pending) {
                             binding.auroraFog.setWorking(false)
                             binding.mascotHeader.setExcited(false)
@@ -1884,9 +1884,11 @@ class ChatFragment : Fragment() {
         )
         val fogSoft = ColorUtils.setAlphaComponent(fogBase, 100)
         val fogClear = androidx.core.graphics.ColorUtils.setAlphaComponent(fogBase, 0)
+        val fadeTopSolid = ColorUtils.setAlphaComponent(ChatThemeColors.opaqueThemeBase(ctx), 242)
+        val fadeTopMid = ColorUtils.setAlphaComponent(ChatThemeColors.opaqueThemeBase(ctx), 150)
         b.viewChatFadeTop.background = android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(fogSoft, fogClear)
+            intArrayOf(fadeTopSolid, fadeTopMid, fogClear)
         )
         b.viewChatFadeBottom.background = android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,

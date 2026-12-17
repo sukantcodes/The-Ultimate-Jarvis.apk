@@ -29,6 +29,222 @@
     android:clipChildren="false"
     android:clipToPadding="false">
 
+    <!-- Soft fog BEHIND everything: above theme background only, below all
+         text/cards/composer. Full screen, strongest at bottom, blends up. -->
+    <com.jarvis.assistant.ui.chat.AuroraFogView
+        android:id="@+id/auroraFog"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:clickable="false"
+        android:focusable="false"
+        android:importantForAccessibility="no"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
+    <!-- ===================== CANVAS ===================== -->
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rvChatMessages"
+        android:layout_width="0dp"
+        app:layout_constraintWidth_max="@dimen/chat_content_max_width"
+        android:layout_height="0dp"
+        android:layout_marginStart="@dimen/chat_outer_pad_h"
+        android:layout_marginEnd="@dimen/chat_outer_pad_h"
+        android:clipToPadding="false"
+        android:clipChildren="true"
+        android:paddingTop="104dp"
+        android:paddingBottom="10dp"
+        android:overScrollMode="ifContentScrolls"
+        android:layout_marginTop="2dp"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toTopOf="@id/portForwardStrip"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
+    <View
+        android:id="@+id/viewChatFadeBottom"
+        android:layout_width="0dp"
+        android:layout_height="26dp"
+        android:clickable="false"
+        android:focusable="false"
+        android:importantForAccessibility="no"
+        app:layout_constraintBottom_toBottomOf="@id/rvChatMessages"
+        app:layout_constraintStart_toStartOf="@id/rvChatMessages"
+        app:layout_constraintEnd_toEndOf="@id/rvChatMessages" />
+
+    <ImageView
+        android:id="@+id/btnJumpToLatest"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:padding="10dp"
+        android:scaleType="centerInside"
+        android:visibility="gone"
+        android:alpha="0"
+        android:elevation="6dp"
+        android:background="@drawable/deck_context_chip"
+        android:src="@drawable/ic_chevron_down"
+        app:tint="?attr/themeTextSecondary"
+        android:contentDescription="Jump to latest message"
+        android:layout_marginBottom="10dp"
+        android:layout_marginEnd="10dp"
+        app:layout_constraintBottom_toBottomOf="@id/rvChatMessages"
+        app:layout_constraintEnd_toEndOf="@id/rvChatMessages" />
+
+    <com.jarvis.assistant.ui.chat.PortForwardStripView
+        android:id="@+id/portForwardStrip"
+        android:layout_width="0dp"
+        app:layout_constraintWidth_max="@dimen/chat_content_max_width"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/chat_outer_pad_h"
+        android:layout_marginEnd="@dimen/chat_outer_pad_h"
+        app:layout_constraintBottom_toTopOf="@id/cardInputContainer"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
+    <!-- ===================== WELCOME ===================== -->
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/scrollChatWelcome"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:fillViewport="true"
+        android:overScrollMode="ifContentScrolls"
+        android:scrollbars="none"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="@id/rvChatMessages"
+        app:layout_constraintStart_toStartOf="@id/rvChatMessages"
+        app:layout_constraintEnd_toEndOf="@id/rvChatMessages">
+
+        <com.jarvis.assistant.ui.chat.liquid.LiquidWelcomeLayout
+            android:id="@+id/layoutChatWelcome"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:paddingStart="18dp"
+            android:paddingEnd="18dp"
+            android:paddingTop="104dp"
+            android:paddingBottom="10dp">
+
+            <com.jarvis.assistant.ui.chat.JarvisMascotView
+                android:id="@+id/orbWelcome"
+                android:layout_width="104dp"
+                android:layout_height="104dp"
+                android:contentDescription="JARVIS" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:text="What should we build?"
+                android:textColor="?attr/themeTextPrimary"
+                android:textSize="23sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.0"
+                android:fontFamily="@font/jarvis_sans_semibold"
+                android:gravity="center" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:paddingStart="24dp"
+                android:paddingEnd="24dp"
+                android:text="Ask a question, trace a bug, write software, or hand off a build to a helper agent."
+                android:textColor="?attr/themeTextMuted"
+                android:textSize="13sp"
+                android:gravity="center"
+                android:lineSpacingExtra="3dp" />
+
+            <!-- Starters as a command menu, divided by hairlines -->
+            <LinearLayout
+                android:id="@+id/welcomeStarterMenu"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:layout_marginTop="22dp"
+                android:layout_marginStart="6dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/deck_welcome_row">
+
+                <TextView
+                    android:id="@+id/chipSuggestionExplain"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="52dp"
+                    android:gravity="center_vertical"
+                    android:drawablePadding="10dp"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="14dp"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="12dp"
+                    android:text="Explain a topic in simple steps"
+                    android:textColor="?attr/themeTextPrimary"
+                    android:textSize="14sp"
+                    android:clickable="true"
+                    android:foreground="?attr/selectableItemBackground"
+                    android:focusable="true" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="?attr/themeCardBorder"
+                    android:alpha="0.5" />
+
+                <TextView
+                    android:id="@+id/chipSuggestionWrite"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="52dp"
+                    android:gravity="center_vertical"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="14dp"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="12dp"
+                    android:text="Help me write or improve something"
+                    android:textColor="?attr/themeTextPrimary"
+                    android:textSize="14sp"
+                    android:clickable="true"
+                    android:foreground="?attr/selectableItemBackground"
+                    android:focusable="true" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="?attr/themeCardBorder"
+                    android:alpha="0.5" />
+
+                <TextView
+                    android:id="@+id/chipSuggestionAnalyze"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="52dp"
+                    android:gravity="center_vertical"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="14dp"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="12dp"
+                    android:text="Analyze a document or code file"
+                    android:textColor="?attr/themeTextPrimary"
+                    android:textSize="14sp"
+                    android:clickable="true"
+                    android:foreground="?attr/selectableItemBackground"
+                    android:focusable="true" />
+            </LinearLayout>
+        </com.jarvis.assistant.ui.chat.liquid.LiquidWelcomeLayout>
+    </androidx.core.widget.NestedScrollView>
+
+    <View
+        android:id="@+id/viewChatFadeTop"
+        android:layout_width="0dp"
+        android:layout_height="168dp"
+        android:clickable="false"
+        android:focusable="false"
+        android:importantForAccessibility="no"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
     <!-- ===================== MASTHEAD ===================== -->
     <LinearLayout
         android:id="@+id/layoutChatHeader"
@@ -88,6 +304,7 @@
 
                 <ImageButton
                     android:id="@+id/btnVoiceSpeaker"
+                    android:visibility="gone"
                     android:layout_width="44dp"
                     android:layout_height="44dp"
                     android:padding="10dp"
@@ -391,208 +608,6 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- ===================== CANVAS ===================== -->
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/rvChatMessages"
-        android:layout_width="0dp"
-        app:layout_constraintWidth_max="@dimen/chat_content_max_width"
-        android:layout_height="0dp"
-        android:layout_marginStart="@dimen/chat_outer_pad_h"
-        android:layout_marginEnd="@dimen/chat_outer_pad_h"
-        android:clipToPadding="true"
-        android:clipChildren="true"
-        android:paddingTop="10dp"
-        android:paddingBottom="10dp"
-        android:overScrollMode="ifContentScrolls"
-        android:layout_marginTop="2dp"
-        app:layout_constraintTop_toBottomOf="@id/layoutChatHeader"
-        app:layout_constraintBottom_toTopOf="@id/portForwardStrip"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
-
-    <View
-        android:id="@+id/viewChatFadeTop"
-        android:layout_width="0dp"
-        android:layout_height="26dp"
-        android:clickable="false"
-        android:focusable="false"
-        android:importantForAccessibility="no"
-        app:layout_constraintTop_toTopOf="@id/rvChatMessages"
-        app:layout_constraintStart_toStartOf="@id/rvChatMessages"
-        app:layout_constraintEnd_toEndOf="@id/rvChatMessages" />
-
-    <View
-        android:id="@+id/viewChatFadeBottom"
-        android:layout_width="0dp"
-        android:layout_height="26dp"
-        android:clickable="false"
-        android:focusable="false"
-        android:importantForAccessibility="no"
-        app:layout_constraintBottom_toBottomOf="@id/rvChatMessages"
-        app:layout_constraintStart_toStartOf="@id/rvChatMessages"
-        app:layout_constraintEnd_toEndOf="@id/rvChatMessages" />
-
-    <ImageView
-        android:id="@+id/btnJumpToLatest"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
-        android:padding="10dp"
-        android:scaleType="centerInside"
-        android:visibility="gone"
-        android:alpha="0"
-        android:elevation="6dp"
-        android:background="@drawable/deck_context_chip"
-        android:src="@drawable/ic_chevron_down"
-        app:tint="?attr/themeTextSecondary"
-        android:contentDescription="Jump to latest message"
-        android:layout_marginBottom="10dp"
-        android:layout_marginEnd="10dp"
-        app:layout_constraintBottom_toBottomOf="@id/rvChatMessages"
-        app:layout_constraintEnd_toEndOf="@id/rvChatMessages" />
-
-    <com.jarvis.assistant.ui.chat.PortForwardStripView
-        android:id="@+id/portForwardStrip"
-        android:layout_width="0dp"
-        app:layout_constraintWidth_max="@dimen/chat_content_max_width"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/chat_outer_pad_h"
-        android:layout_marginEnd="@dimen/chat_outer_pad_h"
-        app:layout_constraintBottom_toTopOf="@id/cardInputContainer"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
-
-    <!-- ===================== WELCOME ===================== -->
-    <androidx.core.widget.NestedScrollView
-        android:id="@+id/scrollChatWelcome"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:fillViewport="true"
-        android:overScrollMode="ifContentScrolls"
-        android:scrollbars="none"
-        app:layout_constraintTop_toTopOf="@id/rvChatMessages"
-        app:layout_constraintBottom_toBottomOf="@id/rvChatMessages"
-        app:layout_constraintStart_toStartOf="@id/rvChatMessages"
-        app:layout_constraintEnd_toEndOf="@id/rvChatMessages">
-
-        <com.jarvis.assistant.ui.chat.liquid.LiquidWelcomeLayout
-            android:id="@+id/layoutChatWelcome"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:gravity="center"
-            android:paddingStart="18dp"
-            android:paddingEnd="18dp"
-            android:paddingTop="10dp"
-            android:paddingBottom="10dp">
-
-            <com.jarvis.assistant.ui.chat.JarvisMascotView
-                android:id="@+id/orbWelcome"
-                android:layout_width="104dp"
-                android:layout_height="104dp"
-                android:contentDescription="JARVIS" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
-                android:text="What should we build?"
-                android:textColor="?attr/themeTextPrimary"
-                android:textSize="23sp"
-                android:textStyle="bold"
-                android:letterSpacing="0.0"
-                android:fontFamily="@font/jarvis_sans_semibold"
-                android:gravity="center" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:paddingStart="24dp"
-                android:paddingEnd="24dp"
-                android:text="Ask a question, trace a bug, write software, or hand off a build to a helper agent."
-                android:textColor="?attr/themeTextMuted"
-                android:textSize="13sp"
-                android:gravity="center"
-                android:lineSpacingExtra="3dp" />
-
-            <!-- Starters as a command menu, divided by hairlines -->
-            <LinearLayout
-                android:id="@+id/welcomeStarterMenu"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:layout_marginTop="22dp"
-                android:layout_marginStart="6dp"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/deck_welcome_row">
-
-                <TextView
-                    android:id="@+id/chipSuggestionExplain"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:minHeight="52dp"
-                    android:gravity="center_vertical"
-                    android:drawablePadding="10dp"
-                    android:paddingStart="4dp"
-                    android:paddingEnd="14dp"
-                    android:paddingTop="12dp"
-                    android:paddingBottom="12dp"
-                    android:text="Explain a topic in simple steps"
-                    android:textColor="?attr/themeTextPrimary"
-                    android:textSize="14sp"
-                    android:clickable="true"
-                    android:foreground="?attr/selectableItemBackground"
-                    android:focusable="true" />
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:background="?attr/themeCardBorder"
-                    android:alpha="0.5" />
-
-                <TextView
-                    android:id="@+id/chipSuggestionWrite"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:minHeight="52dp"
-                    android:gravity="center_vertical"
-                    android:paddingStart="4dp"
-                    android:paddingEnd="14dp"
-                    android:paddingTop="12dp"
-                    android:paddingBottom="12dp"
-                    android:text="Help me write or improve something"
-                    android:textColor="?attr/themeTextPrimary"
-                    android:textSize="14sp"
-                    android:clickable="true"
-                    android:foreground="?attr/selectableItemBackground"
-                    android:focusable="true" />
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:background="?attr/themeCardBorder"
-                    android:alpha="0.5" />
-
-                <TextView
-                    android:id="@+id/chipSuggestionAnalyze"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:minHeight="52dp"
-                    android:gravity="center_vertical"
-                    android:paddingStart="4dp"
-                    android:paddingEnd="14dp"
-                    android:paddingTop="12dp"
-                    android:paddingBottom="12dp"
-                    android:text="Analyze a document or code file"
-                    android:textColor="?attr/themeTextPrimary"
-                    android:textSize="14sp"
-                    android:clickable="true"
-                    android:foreground="?attr/selectableItemBackground"
-                    android:focusable="true" />
-            </LinearLayout>
-        </com.jarvis.assistant.ui.chat.liquid.LiquidWelcomeLayout>
-    </androidx.core.widget.NestedScrollView>
-
     <!-- Kept for the answering callback; a 0-size decorative slot, no visible aura. -->
     <com.jarvis.assistant.ui.chat.liquid.ComposerAuraRingView
         android:id="@+id/composerAuraRing"
@@ -607,17 +622,6 @@
         app:layout_constraintStart_toStartOf="@id/cardInputContainer"
         app:layout_constraintEnd_toEndOf="@id/cardInputContainer" />
 
-    <!-- Soft multicolour fog rising only from the typing box (never full screen) -->
-    <com.jarvis.assistant.ui.chat.AuroraFogView
-        android:id="@+id/auroraFog"
-        android:layout_width="0dp"
-        android:layout_height="440dp"
-        android:clickable="false"
-        android:focusable="false"
-        android:importantForAccessibility="no"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
 
     <!-- ===================== COMMAND DECK (composer) ===================== -->
     <LinearLayout
