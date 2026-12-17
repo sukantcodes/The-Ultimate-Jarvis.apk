@@ -1096,34 +1096,63 @@ class HomeFragment : Fragment() {
 
     private fun createTaskFallbackPanel() {
         val root = binding.root as? androidx.constraintlayout.widget.ConstraintLayout ?: return
-        val panel = android.widget.LinearLayout(requireContext()).apply {
+        val ctx = requireContext()
+        val accent = com.jarvis.assistant.ui.chat.ModeMotionKind.DEVELOP.accent(ctx)
+        val panel = android.widget.LinearLayout(ctx).apply {
             id = View.generateViewId()          // ConstraintSet.clone(root) throws for any child without an id
             orientation = android.widget.LinearLayout.VERTICAL
-            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            // One calm hairline card in live theme colours (zero static hex).
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(android.graphics.Color.rgb(12, 20, 35))
-                cornerRadius = dp(16).toFloat()
-                setStroke(dp(1), android.graphics.Color.rgb(34, 211, 238))
+                cornerRadius = dp(20).toFloat()
+                setColor(
+                    androidx.core.graphics.ColorUtils.setAlphaComponent(
+                        com.jarvis.assistant.ui.chat.ChatThemeColors.sheetSurfaceColor(ctx), 248
+                    )
+                )
+                setStroke(dp(1), com.jarvis.assistant.ui.chat.ChatThemeColors.cardBorder(ctx))
             }
             elevation = dp(8).toFloat()
             visibility = View.GONE
         }
-        panel.addView(android.widget.TextView(requireContext()).apply {
-            text = "JARVIS AGENT PROGRESS"
-            textSize = 11f
-            typeface = com.jarvis.assistant.util.JarvisFonts.bold
-            setTextColor(android.graphics.Color.rgb(103, 232, 249))
+        panel.addView(android.widget.TextView(ctx).apply {
+            text = "JARVIS  ·  AGENT"
+            textSize = 9.5f
+            letterSpacing = 0.16f
+            typeface = com.jarvis.assistant.util.JarvisFonts.semibold
+            setTextColor(accent)
         })
-        val details = android.widget.TextView(requireContext()).apply {
-            textSize = 12f
-            setTextColor(android.graphics.Color.WHITE)
-            maxLines = 4
-            setPadding(0, dp(5), 0, dp(2))
+        // Goal + current action + latest observation, kept in taskFallbackText.
+        val details = android.widget.TextView(ctx).apply {
+            textSize = 13f
+            setTextColor(com.jarvis.assistant.ui.chat.ChatThemeColors.textPrimary(ctx))
+            maxLines = 5
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setLineSpacing(dp(2).toFloat(), 1.08f)
         }
-        panel.addView(details)
-        panel.addView(android.widget.Button(requireContext()).apply {
+        panel.addView(details, android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        // Thin progress line, then the step checklist; both kept in the panel tag.
+        val flow = com.jarvis.assistant.ui.chat.ModeFlowStripView(ctx)
+        val checklist = android.widget.TextView(ctx).apply {
+            textSize = 12f
+            setTextColor(com.jarvis.assistant.ui.chat.ChatThemeColors.textSecondary(ctx))
+            maxLines = 5
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setLineSpacing(dp(3).toFloat(), 1.08f)
+        }
+        panel.tag = arrayOf(flow, checklist)
+        panel.addView(flow, android.widget.LinearLayout.LayoutParams(-1, dp(3)).apply { topMargin = dp(12) })
+        panel.addView(checklist, android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        panel.addView(android.widget.Button(ctx).apply {
             text = "Enable floating overlay"
             isAllCaps = false
+            textSize = 13f
+            setTextColor(accent)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(999).toFloat()
+                setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(accent, 22))
+                setStroke(dp(1), androidx.core.graphics.ColorUtils.setAlphaComponent(accent, 80))
+            }
             setOnClickListener {
                 try {
                     startActivity(android.content.Intent(
@@ -1134,7 +1163,7 @@ class HomeFragment : Fragment() {
                     android.widget.Toast.makeText(requireContext(), "Open Android Settings → Apps → JARVIS → Display over other apps.", android.widget.Toast.LENGTH_LONG).show()
                 }
             }
-        }, android.widget.LinearLayout.LayoutParams(-2, dp(44)))
+        }, android.widget.LinearLayout.LayoutParams(-2, dp(44)).apply { topMargin = dp(12) })
         val params = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(0, -2).apply {
             startToStart = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
             endToEnd = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
@@ -1151,14 +1180,93 @@ class HomeFragment : Fragment() {
     private fun renderTaskFallback(snapshot: com.jarvis.assistant.automation.agent.AgentTaskSnapshot?) {
         val panel = taskFallbackPanel ?: return
         val show = snapshot != null && !android.provider.Settings.canDrawOverlays(requireContext())
+        val wasShown = panel.visibility == View.VISIBLE
         panel.visibility = if (show) View.VISIBLE else View.GONE
         if (!show || snapshot == null) return
-        val activeStep = snapshot.steps.firstOrNull { it.stepId == snapshot.currentStepId }?.title ?: snapshot.currentStatus
-        val checklist = snapshot.steps.take(4).joinToString("\n") { step ->
-            val mark = if (step.status == com.jarvis.assistant.automation.agent.TaskStepStatus.COMPLETED) "✓" else "○"
-            "$mark ${step.title}"
+        if (!wasShown && com.jarvis.assistant.ui.chat.GlassMotion.animationsOn(panel)) {
+            panel.alpha = 0f
+            panel.translationY = -dp(8).toFloat()
+            panel.animate().alpha(1f).translationY(0f)
+                .setDuration(320L)
+                .setInterpolator(com.jarvis.assistant.ui.chat.ModeMotion.emphasizedInterpolator())
+                .start()
         }
-        taskFallbackText?.text = "${snapshot.originalGoal}\n${snapshot.progressPercentage}% · ${snapshot.currentStatus.replace('_', ' ')}\nCurrent: $activeStep\n$checklist"
+        val ctx = requireContext()
+        val kind = com.jarvis.assistant.ui.chat.ModeMotionKind.DEVELOP
+        val accent = kind.accent(ctx)
+        fun subOf(status: com.jarvis.assistant.automation.agent.TaskStepStatus) = when (status) {
+            com.jarvis.assistant.automation.agent.TaskStepStatus.PENDING,
+            com.jarvis.assistant.automation.agent.TaskStepStatus.READY ->
+                com.jarvis.assistant.ui.chat.StepSubStatus.PENDING
+            com.jarvis.assistant.automation.agent.TaskStepStatus.RUNNING ->
+                com.jarvis.assistant.ui.chat.StepSubStatus.RUNNING
+            com.jarvis.assistant.automation.agent.TaskStepStatus.VERIFYING ->
+                com.jarvis.assistant.ui.chat.StepSubStatus.VERIFYING
+            com.jarvis.assistant.automation.agent.TaskStepStatus.WAITING_FOR_UI ->
+                com.jarvis.assistant.ui.chat.StepSubStatus.WAITING
+            com.jarvis.assistant.automation.agent.TaskStepStatus.RECOVERING ->
+                com.jarvis.assistant.ui.chat.StepSubStatus.RECOVERING
+            com.jarvis.assistant.automation.agent.TaskStepStatus.COMPLETED ->
+                com.jarvis.assistant.ui.chat.StepSubStatus.DONE
+            com.jarvis.assistant.automation.agent.TaskStepStatus.BLOCKED,
+            com.jarvis.assistant.automation.agent.TaskStepStatus.FAILED,
+            com.jarvis.assistant.automation.agent.TaskStepStatus.CANCELLED ->
+                com.jarvis.assistant.ui.chat.StepSubStatus.FAILED
+        }
+        val activeIndex = snapshot.steps.indexOfFirst { it.stepId == snapshot.currentStepId }
+            .takeIf { it >= 0 }
+            ?: snapshot.steps.indexOfFirst { subOf(it.status).isLive }.coerceAtLeast(0)
+        val completed = snapshot.steps.count {
+            it.status == com.jarvis.assistant.automation.agent.TaskStepStatus.COMPLETED
+        }
+        val currentSub = snapshot.steps.getOrNull(activeIndex)?.let { subOf(it.status) }
+            ?: com.jarvis.assistant.ui.chat.StepSubStatus.PENDING
+        val phase = when {
+            snapshot.steps.isNotEmpty() && completed == snapshot.steps.size ->
+                com.jarvis.assistant.ui.chat.ChecklistPhase.DONE
+            currentSub == com.jarvis.assistant.ui.chat.StepSubStatus.FAILED ->
+                com.jarvis.assistant.ui.chat.ChecklistPhase.FAILED
+            currentSub == com.jarvis.assistant.ui.chat.StepSubStatus.WAITING ->
+                com.jarvis.assistant.ui.chat.ChecklistPhase.INTERRUPTED
+            else -> com.jarvis.assistant.ui.chat.ChecklistPhase.RUNNING
+        }
+        val views = panel.tag as? Array<*>
+        (views?.getOrNull(0) as? com.jarvis.assistant.ui.chat.ModeFlowStripView)?.bind(
+            kind,
+            com.jarvis.assistant.ui.chat.ModeMotion.phaseColor(ctx, phase, accent),
+            phase == com.jarvis.assistant.ui.chat.ChecklistPhase.RUNNING,
+            snapshot.progressPercentage.coerceIn(0, 100)
+        )
+        val activeStep = snapshot.steps.firstOrNull { it.stepId == snapshot.currentStepId }?.title
+            ?: snapshot.steps.getOrNull(activeIndex)?.title
+            ?: snapshot.currentStatus.replace('_', ' ')
+        val observation = snapshot.currentObservation?.takeIf { it.isNotBlank() }
+            ?: snapshot.lastAction?.takeIf { it.isNotBlank() }
+        taskFallbackText?.text = buildString {
+            append(snapshot.originalGoal.ifBlank { "Working on your task" })
+            append("\n").append(activeStep)
+            if (phase == com.jarvis.assistant.ui.chat.ChecklistPhase.RUNNING) append("…")
+            append("\n${snapshot.progressPercentage}%  ·  $completed of ${snapshot.steps.size} steps")
+            if (!observation.isNullOrBlank()) append("\n").append(observation)
+        }
+        // Step list around the live step: ticked and quiet when done, plainly marked when live.
+        val windowStart = (activeIndex - 2).coerceIn(0, maxOf(0, snapshot.steps.size - 5))
+        val checklistText = snapshot.steps.drop(windowStart).take(5).joinToString("\n") { step ->
+            val mark = when (subOf(step.status)) {
+                com.jarvis.assistant.ui.chat.StepSubStatus.DONE -> "✓"
+                com.jarvis.assistant.ui.chat.StepSubStatus.FAILED -> "✕"
+                com.jarvis.assistant.ui.chat.StepSubStatus.RUNNING -> "●"
+                com.jarvis.assistant.ui.chat.StepSubStatus.VERIFYING -> "◐"
+                com.jarvis.assistant.ui.chat.StepSubStatus.WAITING -> "❚❚"
+                com.jarvis.assistant.ui.chat.StepSubStatus.RECOVERING -> "↻"
+                com.jarvis.assistant.ui.chat.StepSubStatus.PENDING -> "○"
+            }
+            "$mark  ${step.title}"
+        }
+        (views?.getOrNull(1) as? android.widget.TextView)?.apply {
+            text = checklistText
+            visibility = if (checklistText.isBlank()) View.GONE else View.VISIBLE
+        }
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
