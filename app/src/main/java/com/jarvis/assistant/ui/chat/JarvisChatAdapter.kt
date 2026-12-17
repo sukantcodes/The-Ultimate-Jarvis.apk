@@ -453,7 +453,6 @@ class JarvisChatAdapter(
             binding.tvUserMessage.setLinkTextColor(com.jarvis.assistant.ui.chat.ChatThemeColors.accent(ctx))
             binding.tvUserAttachment.setTextColor(com.jarvis.assistant.ui.chat.ChatThemeColors.textPrimary(ctx))
 
-            binding.orbAssistant.setTextColor(com.jarvis.assistant.ui.chat.ChatThemeColors.accent(ctx))
 
             binding.tvAssistantName.setTextColor(ChatThemeColors.textSecondary(ctx))
             binding.tvAssistantTime.setTextColor(ChatThemeColors.textMuted(ctx))
@@ -483,6 +482,7 @@ class JarvisChatAdapter(
             streamingNow = false
             stopWritingGlint()
             binding.layoutThinking.visibility = View.GONE
+            binding.orbAssistant.setExcited(false)
             StreamFade.finish(binding.tvAssistantMessage)
             renderAssistantContent(turn, isStreaming = false)
             settleActions(turn)
@@ -504,6 +504,7 @@ class JarvisChatAdapter(
             val firstText = binding.layoutAssistantContainer.visibility != View.VISIBLE
             binding.layoutThinking.visibility = View.GONE
             streamingNow = true
+            binding.orbAssistant.setExcited(true)
             binding.root.removeCallbacks(onQuiet)
             binding.root.postDelayed(onQuiet, 1800L)
             renderAssistantContent(turn, isStreaming = true)
@@ -717,6 +718,7 @@ class JarvisChatAdapter(
             val activityShown = bindActivity(turn)
             val hasActivity = activityLookup?.invoke(turn.id) != null
             binding.layoutThinking.visibility = if (pending && !hasActivity) View.VISIBLE else View.GONE
+            binding.orbAssistant.setExcited(pending)
             if (pending && !hasActivity) {
                 binding.thinkingIndicator.startTimeMs = turn.timestamp
             }

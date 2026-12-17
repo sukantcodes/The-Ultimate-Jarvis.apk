@@ -122,18 +122,11 @@
             android:orientation="horizontal"
             android:gravity="center_vertical">
 
-            <TextView
+            <com.jarvis.assistant.ui.chat.JarvisMascotView
                 android:id="@+id/orbAssistant"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:gravity="center"
-                android:text="J"
-                android:textColor="?attr/themeAccent"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                android:fontFamily="@font/jarvis_sans_semibold"
-                android:background="@drawable/deck_emblem"
-                android:importantForAccessibility="no" />
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:contentDescription="JARVIS" />
 
             <TextView
                 android:id="@+id/tvAssistantName"

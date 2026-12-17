@@ -52,6 +52,10 @@ import java.io.FileOutputStream
 
 class ChatFragment : Fragment() {
 
+    private val stopTalkingRunnable = Runnable {
+        if (_binding != null) binding.mascotHeader.setTalking(false)
+    }
+
     private var _binding: FragmentChatBinding? = null
     private val binding get() = _binding!!
 
@@ -366,6 +370,14 @@ class ChatFragment : Fragment() {
             )
         }
         // Tapping into the composer tucks the dock away (keyboard will follow).
+        binding.etMessageInput.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) {
+                if (_binding == null) return
+                refreshComposerRing()
+            }
+        })
         binding.etMessageInput.setOnFocusChangeListener { _, hasFocus ->
             if (hasFocus) (activity as? MainActivity)?.hideDockForComposerInput()
         }
@@ -1708,8 +1720,19 @@ class ChatFragment : Fragment() {
         keyboard.showSoftInput(binding.etMessageInput, InputMethodManager.SHOW_IMPLICIT)
     }
 
+    /** Premium composer ring: bright while typing or a document is attached. */
+    private fun refreshComposerRing() {
+        val b = _binding ?: return
+        val active = !b.etMessageInput.text.isNullOrBlank() || selectedDocument != null
+        b.cardInputContainer.setBackgroundResource(
+            if (active) R.drawable.deck_composer_surface_active
+            else R.drawable.deck_composer_surface
+        )
+    }
+
     private fun updateAttachmentPreview() {
         val b = _binding ?: return
+        refreshComposerRing()
         val document = selectedDocument
         if (document == null) {
             b.layoutAttachmentPreview.visibility = View.GONE
@@ -1749,6 +1772,10 @@ class ChatFragment : Fragment() {
                         binding.scrollChatWelcome.visibility = if (showWelcome) View.VISIBLE else View.GONE
                         binding.layoutChatWelcome.visibility = if (showWelcome) View.VISIBLE else View.GONE
                         val pending = turns.lastOrNull()?.jarvisResponse.isNullOrBlank() || providerEngine.isBusy
+                        if (!pending) {
+                            binding.auroraFog.setIntensity(0f)
+                            binding.mascotHeader.setExcited(false)
+                        }
                         if (!pending && fileAnalysisJob == null && selectedDocument == null) {
                             setStopButtonVisible(false)
                             setSendEnabled(true)
@@ -1758,6 +1785,14 @@ class ChatFragment : Fragment() {
                             if (lastPendingTurnId != null) {
                                 finishedTurnId = lastPendingTurnId
                                 lastPendingTurnId = null
+                                // Genuine reply landed: fog calms, fox talks.
+                                binding.auroraFog.setIntensity(0f)
+                                binding.mascotHeader.setExcited(false)
+                                if (latestTurn != null && latestTurn.jarvisResponse.isNotBlank()) {
+                                    binding.mascotHeader.setTalking(true)
+                                    binding.mascotHeader.removeCallbacks(stopTalkingRunnable)
+                                    binding.mascotHeader.postDelayed(stopTalkingRunnable, 2800)
+                                }
                             }
                             if (latestTurn != null && latestTurn.id != lastAutoSpokenTurnId && latestTurn.jarvisResponse.isNotBlank()) {
                                 if (lastMessageOriginatedFromVoice || autoVoiceReplyEnabled) {
@@ -1773,6 +1808,8 @@ class ChatFragment : Fragment() {
                             }
                         } else if (pending) {
                             lastPendingTurnId = turns.lastOrNull()?.id
+                            binding.auroraFog.setIntensity(1f)
+                            binding.mascotHeader.setExcited(true)
                             setStopButtonVisible(true)
                             setSendEnabled(false)
                             setChatStatus("● THINKING", ChatStatusTone.ACTIVE)
@@ -1835,13 +1872,7 @@ class ChatFragment : Fragment() {
             android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
             intArrayOf(fogSoft, fogClear)
         )
-        b.orbWelcome.setTextColor(ChatThemeColors.accent(ctx))
-        b.orbWelcome.background = ChatThemeColors.circleDrawable(
-            context = ctx,
-            fillColor = ChatThemeColors.chipBg(ctx),
-            strokeColor = ChatThemeColors.cardBorder(ctx),
-            strokeWidthDp = 1f
-        )
+        b.auroraFog.refreshColors()
         val starterColor = ChatThemeColors.textPrimary(ctx)
         b.chipSuggestionExplain.setTextColor(starterColor)
         b.chipSuggestionWrite.setTextColor(starterColor)

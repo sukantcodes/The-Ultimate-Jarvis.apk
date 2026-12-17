@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Typing state: the gradient ring burns brighter (accent -> success sweep). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:top="5dp" android:left="1dp" android:right="1dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="29dp" />
+            <solid android:color="?attr/themeAccentLight" />
+        </shape>
+    </item>
+    <item android:bottom="4dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="28dp" />
+            <gradient android:type="linear" android:angle="0"
+                android:startColor="?attr/themeAccent"
+                android:centerColor="?attr/themeAccent2"
+                android:endColor="?attr/themeSuccess" />
+        </shape>
+    </item>
+    <item android:left="2dp" android:right="2dp" android:top="2dp" android:bottom="6dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="26dp" />
+            <gradient android:type="linear" android:angle="270"
+                android:startColor="?attr/themeCardGlassStart"
+                android:endColor="?attr/themeCardGlassEnd" />
+        </shape>
+    </item>
+    <item android:left="14dp" android:right="14dp" android:top="3dp" android:bottom="60dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="24dp" />
+            <gradient android:type="linear" android:angle="270"
+                android:startColor="?attr/themeGlassSpecular"
+                android:endColor="@android:color/transparent" />
+        </shape>
+    </item>
+</layer-list>
