@@ -638,17 +638,16 @@ class PetCircleView @JvmOverloads constructor(
         const val DEFAULT_SIZE_DP = 96f
 
         /**
-         * Pet height as a multiple of the circle diameter. 1.05 at the
-         * 96dp header size shows CHEST TO HEAD — ears near the top of
-         * the circle, whole head, shoulders/paws and chest filling
-         * its bottom — a touch larger in frame than the old 68dp
-         * medallion's 1.02x, with nothing important cut (crop checked
-         * against the real idle frame, 539x640).
+         * Pet view size as a multiple of the circle diameter: exactly
+         * 1.0, centred, because JarvisMascotView now frames every
+         * animated scene itself (per-scene focus + zoom) so the pet
+         * sits chest-to-head, exactly centred, in all 12 states.
+         * Any extra scale/offset here would push the face off-centre.
          */
-        private const val PET_SCALE = 1.18f
+        private const val PET_SCALE = 1.0f
 
         /** Pet top edge, as a fraction of the diameter from circle top. */
-        private const val PET_TOP_FRACTION = -0.04f
+        private const val PET_TOP_FRACTION = 0.0f
 
         private const val RING_SPEED_IDLE = 24f       // deg/s, 15s a turn
         private const val RING_SPEED_THINKING = 72f
