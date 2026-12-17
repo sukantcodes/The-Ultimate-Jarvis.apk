@@ -228,7 +228,9 @@ class TaskProgressOverlay(private val context: Context) {
     }
 
     private fun render(snapshot: AgentTaskSnapshot) {
-        mascot.setExcited(true)
+        // Pet animation follows the mode + what the agent is doing now.
+        val currentTitle = snapshot.steps.firstOrNull { it.stepId == snapshot.currentStepId }?.title
+        mascot.setTask(JarvisMascotView.taskFor(kind.key, currentTitle))
         liveChip.visibility = View.VISIBLE
         modeLabel.text = kind.label.uppercase()
         val accent = kind.accent(context)
@@ -260,7 +262,7 @@ class TaskProgressOverlay(private val context: Context) {
     }
 
     private fun renderIdle() {
-        mascot.setExcited(false)
+        mascot.setTask(JarvisMascotView.PetTask.IDLE)
         liveChip.visibility = View.GONE
         progressText.visibility = View.GONE
         modeLabel.text = kind.label.uppercase()
