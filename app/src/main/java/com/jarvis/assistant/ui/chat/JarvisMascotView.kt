@@ -5,8 +5,14 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.RectF
+import android.graphics.ImageDecoder
+import android.graphics.drawable.AnimatedImageDrawable
+import android.graphics.drawable.Drawable
+import android.os.Build
+import java.nio.ByteBuffer
 import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.Choreographer
@@ -14,34 +20,18 @@ import android.view.View
 import androidx.core.graphics.ColorUtils
 import com.jarvis.assistant.R
 import android.util.Base64
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Jarvis himself: a premium 3D-rendered plush panda, recreated in the
- * Muse style — his own character, animated like Muse's animal.
- *
- * Rendered frames flow into each other as ONE continuous animation,
- * never a photo slideshow or a scene change: the idle frame is always
- * drawn fully opaque underneath and every other pose melts in and out
- * over it with very long (900–1200ms) smoothstep crossfades, held for
- * seconds, while gentle procedural motion runs underneath on phase
- * accumulators. If a hand moves, it flows there — nothing ever cuts.
- *
- * Motion modes ([MotionMode], XML `app:motionMode`):
- *  - [MotionMode.FACE_ONLY] (pet circle): the body is ANCHORED inside
- *    the circle and does not travel, bob or sway. Only the face lives:
- *    eyes look here and there (a 1–2% micro-shift), blink, and
- *    expressions melt (happy / thinking / talking mouth).
- *  - [MotionMode.FLOW] (welcome, overlay): full-body continuous flow —
- *    breathing, bob, sway, tilt under slow pose melts. Idle behaviours
- *    (smile, wave, curious look) are rare (~every 16s) and melt slowly.
- *  - [MotionMode.SUBTLE] (small reply avatar): flow at half amplitude.
- *  - Working ([setExcited]): paw-on-chin melts into paws typing on a
- *    slow sine. Talking ([setTalking]): mouth melts in speech rhythm.
- *
- * Animates only while attached and visible; a single static idle
- * frame when system animations are off.
+ * Sukant's own pet, original scenes intact — NO background cutout.
+ * Outside the circle every state plays inside a premium rounded glass
+ * card (theme border, soft shadow, rounded clip); inside the top
+ * circle the same scenes show chest-to-head, exactly centred, face
+ * and expressions only. His videos play as 24fps animated WebP;
+ * other situations are full-quality scene renders with procedural
+ * motion and long crossfade melts between states — never a cut.
  */
 class JarvisMascotView @JvmOverloads constructor(
     context: Context,
@@ -64,7 +54,7 @@ class JarvisMascotView @JvmOverloads constructor(
     private var pawPhase = 0f
     private var mouthPhase = 0f
     private var energy = 0f // smoothed 0 idle .. 0.55 talking .. 1 working
-    /** How much of the panda is allowed to move. See class doc. */
+    /** How much of the pet is allowed to move. See class doc. */
     enum class MotionMode { FLOW, FACE_ONLY, SUBTLE }
 
     var motionMode: MotionMode = MotionMode.FLOW
@@ -83,6 +73,32 @@ class JarvisMascotView @JvmOverloads constructor(
             MotionMode.FLOW -> 1f
         }
 
+    /** Welcome surface: play Sukant's own animated-WebP wave loop. */
+    var useAnimatedScene: Boolean = false
+        set(value) { field = value; if (value) setTask(PetTask.WELCOME); invalidate() }
+
+    /** Distinct animation per task/state, inside the circle and outside. */
+    enum class PetTask {
+        IDLE, WELCOME, ASK, DEBUG, CODE, DEVELOP, SEARCH,
+        TALKING, LISTENING, HAPPY, ERROR, SLEEPING, WAVE
+    }
+
+    var task: PetTask = PetTask.IDLE
+        private set
+    private var prevTask: PetTask = PetTask.IDLE
+    private var taskMix = 1f // 0..1 crossfade prevTask -> task, eased in advance()
+
+    fun setTask(next: PetTask) {
+        if (next == task) return
+        prevTask = task
+        task = next
+        taskMix = 0f
+        excited = next in setOf(PetTask.ASK, PetTask.DEBUG, PetTask.CODE, PetTask.DEVELOP, PetTask.SEARCH)
+        talking = next == PetTask.TALKING
+        invalidate()
+    }
+
+    private val animCache = mutableMapOf<String, AnimatedImageDrawable?>()
     private var running = false
     private var excited = false
     private var talking = false
@@ -131,6 +147,7 @@ class JarvisMascotView @JvmOverloads constructor(
         // or talking is a flow, never a scene change.
         excitedBlend = approach(excitedBlend, if (excited) 1f else 0f, dt, 0.45f)
         talkingBlend = approach(talkingBlend, if (talking) 1f else 0f, dt, 0.45f)
+        taskMix = approach(taskMix, 1f, dt, 0.30f)
         // Eyes glide to their look target; in the circle this micro-
         // shift is the main motion, so it stays slow and smooth.
         gazeX = approach(gazeX, gazeTargetX, dt, if (faceOnly) 0.38f else 0.28f)
@@ -148,7 +165,7 @@ class JarvisMascotView @JvmOverloads constructor(
 
     /**
      * Strengthen a melting pose's alpha as its state blend completes, so
-     * a fully-working/talking panda is solid (not a transparent ghost of
+     * a fully-working/talking pet is solid (not a transparent ghost of
      * three frames) while the melt ratio between frames is preserved.
      */
     private fun boost(weight: Float, blend: Float): Float {
@@ -177,6 +194,9 @@ class JarvisMascotView @JvmOverloads constructor(
 
     /** Thinking/working: thoughtful, then paws typing, energetic. */
     fun setExcited(value: Boolean) {
+        if (value) {
+            if (!excited) setTask(PetTask.DEVELOP)
+        } else if (excited) setTask(PetTask.IDLE)
         excited = value
         if (value) talking = false
         invalidate()
@@ -184,6 +204,8 @@ class JarvisMascotView @JvmOverloads constructor(
 
     /** Talking: mouth in speech rhythm, head nods, paw gesturing. */
     fun setTalking(value: Boolean) {
+        if (value) setTask(PetTask.TALKING)
+        else if (talking) setTask(PetTask.IDLE)
         talking = value
         if (value) excited = false
         invalidate()
@@ -280,6 +302,7 @@ class JarvisMascotView @JvmOverloads constructor(
     }
 
     private fun stop() {
+        animCache.values.forEach { it?.stop() }
         running = false
         Choreographer.getInstance().removeFrameCallback(frameCallback)
     }
@@ -287,8 +310,95 @@ class JarvisMascotView @JvmOverloads constructor(
     private fun shadowColor(alpha: Int): Int =
         ColorUtils.setAlphaComponent(ChatThemeColors.textPrimary(context), alpha)
 
+    private fun animatedDrawable(name: String): AnimatedImageDrawable? {
+        if (Build.VERSION.SDK_INT < 28) return null
+        if (animCache.containsKey(name)) return animCache[name]
+        val made = runCatching {
+            val text = context.assets.open("mascot/$name.b64").bufferedReader().use { it.readText() }
+            val bytes = Base64.decode(text, Base64.DEFAULT)
+            val src = ImageDecoder.createSource(ByteBuffer.wrap(bytes))
+            (ImageDecoder.decodeDrawable(src) as? AnimatedImageDrawable)?.apply {
+                repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
+                callback = object : Drawable.Callback {
+                    override fun invalidateDrawable(who: Drawable) = invalidate()
+                    override fun scheduleDrawable(who: Drawable, what: Runnable, `when`: Long) =
+                        postDelayed(what, (`when` - android.os.SystemClock.uptimeMillis()).coerceAtLeast(0))
+                    override fun unscheduleDrawable(who: Drawable, what: Runnable) = removeCallbacks(what)
+                }
+            }
+        }.getOrNull()
+        animCache[name] = made
+        return made
+    }
+
+    /** 24fps original-scene animated-WebP loop for a task, or null for pose tasks. */
+    private fun taskAnimName(t: PetTask): String? = when (t) {
+        PetTask.WELCOME, PetTask.WAVE -> "pet_wave"
+        PetTask.IDLE -> "pet_idle"
+        PetTask.DEVELOP -> "pet_develop"
+        else -> null
+    }
+
+    private fun drawAnim(canvas: Canvas, anim: AnimatedImageDrawable, alpha: Float) {
+        if (alpha <= 0.01f) return
+        val iw = anim.intrinsicWidth.coerceAtLeast(1); val ih = anim.intrinsicHeight.coerceAtLeast(1)
+        // Cover-fill the card/circle with the original scene, centred.
+        val sc = max(width.toFloat() / iw, height.toFloat() / ih)
+        val dw = (iw * sc).toInt(); val dh = (ih * sc).toInt()
+        anim.setBounds((width - dw) / 2, (height - dh) / 2, (width + dw) / 2, (height + dh) / 2)
+        anim.alpha = (alpha.coerceIn(0f, 1f) * 255).toInt()
+        if (!anim.isRunning) anim.start()
+        anim.draw(canvas)
+        anim.alpha = 255
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        if (faceOnly) { onDrawContent(canvas); return }
+        // Premium rounded glass card around the original scene:
+        // soft shadow, rounded clip, theme-aware hairline border.
+        val density = resources.displayMetrics.density
+        val inset = 2f * density
+        val rect = RectF(inset, inset, width - inset, height - inset)
+        val radius = if (motionMode == MotionMode.SUBTLE) min(width, height) / 2f
+            else min(width, height) * 0.20f
+        paint.style = Paint.Style.FILL
+        paint.shader = null
+        paint.color = shadowColor(36)
+        canvas.drawRoundRect(RectF(rect.left, rect.top + 3f * density, rect.right, rect.bottom + 3f * density), radius, radius, paint)
+        canvas.save()
+        val path = Path().apply { addRoundRect(rect, radius, radius, Path.Direction.CW) }
+        canvas.clipPath(path)
+        onDrawContent(canvas)
+        canvas.restore()
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = density
+        paint.color = ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 200)
+        canvas.drawRoundRect(rect, radius, radius, paint)
+        paint.style = Paint.Style.FILL
+    }
+
+    private fun onDrawContent(canvas: Canvas) {
+        // Original-scene 24fps animated WebP (his videos, intact) for
+        // welcome/idle/develop in card AND circle; crossfades with the
+        // previous state's scene so transitions melt, never cut.
+        if (GlassMotion.animationsOn(this)) {
+            val cur = taskAnimName(task)?.let { animatedDrawable(it) }
+            val prev = if (taskMix < 0.99f) taskAnimName(prevTask)?.let { animatedDrawable(it) } else null
+            if (cur != null) {
+                val mix = smooth(taskMix)
+                if (prev != null && prev !== cur) drawAnim(canvas, prev, 1f - mix)
+                else if (mix < 0.99f) {
+                    val b = MascotBitmaps.get(context)
+                    val under = taskPose(b, prevTask) ?: b.idle
+                    paint.alpha = ((1f - mix) * 255).toInt()
+                    canvas.drawBitmap(under, null, RectF(0f, 0f, width.toFloat(), height.toFloat()), paint)
+                    paint.alpha = 255
+                }
+                drawAnim(canvas, cur, if (mix < 0.99f) mix else 1f)
+                return
+            }
+        }
         val size = min(width, height).toFloat()
         if (size <= 0f) return
         val bitmaps = MascotBitmaps.get(context)
@@ -302,13 +412,11 @@ class JarvisMascotView @JvmOverloads constructor(
             val pose = when (staticPose) {
                 "wave" -> bitmaps.wave
                 "happy" -> bitmaps.happy
-                else -> when {
-                    excited -> bitmaps.thinking
+                else -> taskPose(bitmaps, task) ?: when {
                     talking -> bitmaps.talking
                     else -> bitmaps.idle
                 }
             }
-            if (!faceOnly) drawShadow(canvas, cx, size, bob = 0f)
             // Face-only: anchored body, only a 1% eye-look micro-shift.
             val lookAmp = if (faceOnly) 0.008f else 0.018f
             val top = height / 2f - idleH / 2f + gazeY * size * lookAmp * 0.75f
@@ -345,15 +453,12 @@ class JarvisMascotView @JvmOverloads constructor(
         }.coerceIn(0f, 1f)
         val blinkWeight = blinkRaw * (1f - excitedBlend) * (1f - talkingBlend)
 
-        // Working: thoughtful paw-on-chin share, paws alternate typing.
-        val thinkingShare = 0.35f * (0.5f + 0.5f * sin(t * 0.7f))
-        val thinkingWeight = excitedBlend * thinkingShare
-        // Paws melt between the two typing frames on a sine, so each
-        // frame is always partly present — a flow, not a flip-book.
-        val pawCycle = 0.5f + 0.5f * sin(pawPhase)
-        val pawShare = excitedBlend * (1f - thinkingShare)
-        val excitedWeight = pawShare * (1f - pawCycle)
-        val working2Weight = pawShare * pawCycle
+        // Task pose melts in over ~0.9s (taskMix) while the previous
+        // task pose melts out: state changes flow, never cut. In the
+        // circle the same poses show chest-to-head, face/eyes only.
+        val mix = smooth(taskMix)
+        val curTaskPose = taskPose(bitmaps, task)
+        val prevTaskPose = if (mix < 0.99f) taskPose(bitmaps, prevTask) else null
 
         // Talking: mouth opens/closes irregularly, with natural pauses.
         val mouthCycle = (0.5f + 0.5f * sin(mouthPhase) * sin(t * 1.5f + 0.7f))
@@ -374,7 +479,8 @@ class JarvisMascotView @JvmOverloads constructor(
             phase < 14.9f -> 1f
             else -> smooth(1f - (phase - 14.9f) / 1.1f)
         }.coerceIn(0f, 1f)
-        val behaviour = behaviourRaw * (1f - excitedBlend) * (1f - talkingBlend)
+        val behaviour = behaviourRaw * (1f - excitedBlend) * (1f - talkingBlend) *
+            if (task == PetTask.IDLE || task == PetTask.WELCOME) 1f else 0f
         val oneShot = maxOf(waveOnceWeight, happyOnceWeight) *
             (1f - excitedBlend) * (1f - talkingBlend)
         val behaviourTotal = maxOf(behaviour, oneShot)
@@ -397,7 +503,7 @@ class JarvisMascotView @JvmOverloads constructor(
         // FACE_ONLY: bodyAmp is 0, so bob/squash/tilt/sway vanish and
         // the body stays anchored; only the gaze micro-shift below
         // (1–2% of the circle) plus expression melts move — the eyes
-        // look here and there, the panda does not travel.
+        // look here and there, the pet does not travel.
         val amp = bodyAmp
         var bob = (sin(breathPhase) * 0.75f + sin(breathPhase * 2f + 0.6f) * 0.25f) *
             size * (0.016f + energy * 0.016f) * amp
@@ -409,10 +515,22 @@ class JarvisMascotView @JvmOverloads constructor(
         val tilt = (sin(swayPhase * 2.2f) * (1.0f + energy * 1.2f) +
             talkingBlend * sin(mouthPhase * 0.62f) * 1.1f) * amp +
             gazeX * (if (faceOnly) 0.55f else 2.0f)
-        val sway = sin(swayPhase) * size * 0.010f * amp +
+        var sway = sin(swayPhase) * size * 0.010f * amp +
             gazeX * size * (if (faceOnly) 0.008f else 0.018f)
+        // Each task moves in its own rhythm (face-only: micro version).
+        val taskAmp = if (faceOnly) 0.25f else 1f
+        when (task) {
+            PetTask.DEBUG -> sway += sin(t * 1.35f) * size * 0.014f * taskAmp // magnifier scan
+            PetTask.SEARCH -> sway += sin(t * 0.85f) * size * 0.012f * taskAmp // looking around
+            PetTask.CODE -> bob += kotlin.math.abs(sin(pawPhase * 1.6f)) * size * 0.006f * taskAmp // typing
+            PetTask.DEVELOP -> bob += sin(pawPhase) * size * 0.005f * taskAmp // writing
+            PetTask.ASK -> bob += sin(t * 0.8f) * size * 0.004f * taskAmp // pondering
+            PetTask.LISTENING -> bob += sin(breathPhase * 1.4f) * size * 0.005f * taskAmp
+            PetTask.ERROR -> bob += size * 0.010f * taskAmp // droop
+            PetTask.SLEEPING -> bob += sin(breathPhase * 0.55f) * size * 0.008f * taskAmp
+            else -> Unit
+        }
 
-        if (!faceOnly) drawShadow(canvas, cx, size, bob)
         val top = height / 2f - idleH / 2f + bob
 
         canvas.save()
@@ -427,31 +545,35 @@ class JarvisMascotView @JvmOverloads constructor(
         drawPose(canvas, bitmaps.wave, boost(waveWeight, behaviourTotal), cx, size, sway, top, idleH)
         drawPose(canvas, bitmaps.look, boost(lookWeight, behaviourTotal), cx, size, sway, top, idleH)
         drawPose(canvas, bitmaps.jump, boost(jumpWeight, behaviourTotal), cx, size, sway, top, idleH)
-        drawPose(canvas, bitmaps.thinking, boost(thinkingWeight, excitedBlend), cx, size, sway, top, idleH)
-        drawPose(canvas, bitmaps.excited, boost(excitedWeight, excitedBlend), cx, size, sway, top, idleH)
-        drawPose(canvas, bitmaps.working2, boost(working2Weight, excitedBlend), cx, size, sway, top, idleH)
+        if (prevTaskPose != null && prevTaskPose !== curTaskPose)
+            drawPose(canvas, prevTaskPose, boost(1f - mix, 1f - mix), cx, size, sway, top, idleH)
+        if (curTaskPose != null) {
+            // Face exactly centred in the circle even for laptop/notebook poses.
+            val faceShift = if (faceOnly) when (task) {
+                PetTask.CODE -> -size * 0.045f
+                PetTask.DEVELOP -> -size * 0.055f
+                else -> 0f
+            } else 0f
+            drawPose(canvas, curTaskPose, boost(mix, mix), cx + faceShift, size, sway, top, idleH)
+        }
         drawPose(canvas, bitmaps.talking, boost(talkingWeight, talkingBlend), cx, size, sway, top, idleH)
         drawPose(canvas, bitmaps.talking2, boost(talking2Weight, talkingBlend), cx, size, sway, top, idleH)
         canvas.restore()
     }
 
-    private fun drawShadow(canvas: Canvas, cx: Float, size: Float, bob: Float) {
-        val shadowY = height / 2f + size * 0.47f
-        val shadowScale = (1f - (bob / size) * 1.5f).coerceIn(0.6f, 1.2f)
-        paint.style = Paint.Style.FILL
-        paint.shader = RadialGradient(
-            cx, shadowY, size * 0.34f * shadowScale,
-            intArrayOf(shadowColor(64), shadowColor(0)),
-            null, Shader.TileMode.CLAMP
-        )
-        canvas.drawOval(
-            RectF(
-                cx - size * 0.34f * shadowScale, shadowY - size * 0.04f,
-                cx + size * 0.34f * shadowScale, shadowY + size * 0.04f
-            ),
-            paint
-        )
-        paint.shader = null
+    /** Pose frame for a task/state; null = idle base / talking melts. */
+    private fun taskPose(b: MascotBitmaps.Set, t: PetTask): Bitmap? = when (t) {
+        PetTask.ASK -> b.thinking
+        PetTask.DEBUG -> b.debug
+        PetTask.CODE -> b.code
+        PetTask.DEVELOP -> b.develop
+        PetTask.SEARCH -> b.search
+        PetTask.LISTENING -> b.listening
+        PetTask.HAPPY -> b.happy
+        PetTask.ERROR -> b.error
+        PetTask.SLEEPING -> b.sleeping
+        PetTask.WELCOME, PetTask.WAVE -> b.wave
+        PetTask.IDLE, PetTask.TALKING -> null
     }
 
     private fun drawPose(
@@ -459,12 +581,13 @@ class JarvisMascotView @JvmOverloads constructor(
         cx: Float, size: Float, sway: Float, top: Float, referenceH: Float
     ) {
         if (weight <= 0.003f) return
-        val poseScale = min(size / bitmap.width, size / bitmap.height)
+        // Scene overscan so procedural motion never reveals a card edge.
+        val poseScale = max(width.toFloat() / bitmap.width, height.toFloat() / bitmap.height) * 1.07f
         val poseW = bitmap.width * poseScale
         val poseH = bitmap.height * poseScale
         val poseLeft = cx - poseW / 2f + sway
         // Bottom-align every frame so feet stay planted between poses.
-        val poseTop = top + (referenceH - poseH)
+        val poseTop = height / 2f - poseH / 2f + (top - (height / 2f - referenceH / 2f))
         paint.alpha = (weight.coerceIn(0f, 1f) * 255).toInt()
         canvas.drawBitmap(
             bitmap, null,
@@ -473,13 +596,41 @@ class JarvisMascotView @JvmOverloads constructor(
         paint.alpha = 255
     }
 
+    companion object {
+        /**
+         * Pick the pet animation for a work mode + what Jarvis is doing
+         * right now: searching/researching, writing files/code, or the
+         * mode's own animation (ask thinking, debug magnifier, code
+         * laptop, develop writing).
+         */
+        fun taskFor(modeKey: String?, activityLabel: String?): PetTask {
+            val label = activityLabel?.lowercase().orEmpty()
+            return when {
+                listOf("search", "research", "brows", "look up", "fetch", "web")
+                    .any { it in label } -> PetTask.SEARCH
+                listOf("writ", "creat", "edit", "code", "build", "compil", "file")
+                    .any { it in label } ->
+                    if (modeKey == "code") PetTask.CODE else PetTask.DEVELOP
+                else -> when (modeKey) {
+                    "ask" -> PetTask.ASK
+                    "debug" -> PetTask.DEBUG
+                    "code" -> PetTask.CODE
+                    else -> PetTask.DEVELOP
+                }
+            }
+        }
+    }
+
     /** Decoded once, shared by every mascot on screen. */
     private object MascotBitmaps {
         class Set(
             val idle: Bitmap, val blink: Bitmap, val happy: Bitmap,
             val wave: Bitmap, val look: Bitmap, val jump: Bitmap,
             val thinking: Bitmap, val excited: Bitmap, val working2: Bitmap,
-            val talking: Bitmap, val talking2: Bitmap
+            val talking: Bitmap, val talking2: Bitmap,
+            val debug: Bitmap, val search: Bitmap, val code: Bitmap,
+            val develop: Bitmap, val error: Bitmap, val listening: Bitmap,
+            val sleeping: Bitmap
         )
 
         @Volatile
@@ -510,7 +661,14 @@ class JarvisMascotView @JvmOverloads constructor(
                     decode("jarvis_mascot_excited"),
                     decode("jarvis_mascot_working2"),
                     decode("jarvis_mascot_talking"),
-                    decode("jarvis_mascot_talking2")
+                    decode("jarvis_mascot_talking2"),
+                    decode("jarvis_mascot_debug"),
+                    decode("jarvis_mascot_search"),
+                    decode("jarvis_mascot_code"),
+                    decode("jarvis_mascot_develop"),
+                    decode("jarvis_mascot_error"),
+                    decode("jarvis_mascot_listening"),
+                    decode("jarvis_mascot_sleeping")
                 )
                 cached = set
                 return set

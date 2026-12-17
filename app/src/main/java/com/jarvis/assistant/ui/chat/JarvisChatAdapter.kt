@@ -22,6 +22,7 @@ import com.jarvis.assistant.databinding.ItemNairaChatMessageBinding
 import com.jarvis.assistant.databinding.LayoutCodeArtifactCardBinding
 import com.jarvis.assistant.ui.chat.liquid.LiquidMotion
 import com.jarvis.assistant.ui.chat.dynamic.spokenText
+import com.jarvis.assistant.provider.currentActionLabel
 
 class JarvisChatAdapter(
     private val onEditUserMessage: ((String) -> Unit)? = null,
@@ -718,7 +719,12 @@ class JarvisChatAdapter(
             val activityShown = bindActivity(turn)
             val hasActivity = activityLookup?.invoke(turn.id) != null
             binding.layoutThinking.visibility = if (pending && !hasActivity) View.VISIBLE else View.GONE
-            binding.orbAssistant.setExcited(pending)
+            if (pending) {
+                val act = activityLookup?.invoke(turn.id)
+                binding.orbAssistant.setTask(
+                    JarvisMascotView.taskFor(act?.mode, act?.currentActionLabel())
+                )
+            } else binding.orbAssistant.setExcited(false)
             if (pending && !hasActivity) {
                 binding.thinkingIndicator.startTimeMs = turn.timestamp
             }

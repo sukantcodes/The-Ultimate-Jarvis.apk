@@ -402,6 +402,7 @@ class ChatFragment : Fragment() {
         // Flat welcome surfaces: keep the starter menu and emblem out of the global glass-card scanner.
         keepFlat(binding.welcomeStarterMenu)
         keepFlat(binding.orbWelcome)
+        binding.orbWelcome.useAnimatedScene = true
         binding.btnRemoveAttachment.onSafeClick {
             selectedDocument?.savedPath?.let { path -> runCatching { File(path).delete() } }
             selectedDocument = null
@@ -720,7 +721,7 @@ class ChatFragment : Fragment() {
             }
         }
 
-        val orbSizePx = ((if (metrics.compactWelcome) 72 else 96) * d).toInt()
+        val orbSizePx = ((if (metrics.compactWelcome) 120 else 156) * d).toInt()
         val orbLp = b.orbWelcome.layoutParams
         if (orbLp != null && (orbLp.width != orbSizePx || orbLp.height != orbSizePx)) {
             orbLp.width = orbSizePx
@@ -1871,7 +1872,9 @@ class ChatFragment : Fragment() {
                             lastPendingTurnId = turns.lastOrNull()?.id
                             binding.auroraFog.setWorking(true)
                             refreshComposerRing()
-                            binding.mascotHeader.setExcited(true)
+                            binding.mascotHeader.setTask(
+                                JarvisMascotView.taskFor(currentWorkMode().key, null)
+                            )
                             setStopButtonVisible(true)
                             setSendEnabled(false)
                             setChatStatus("● THINKING", ChatStatusTone.ACTIVE)
@@ -2485,6 +2488,9 @@ class ChatFragment : Fragment() {
             petStepsFinishingId = null
             petStepsSourceId = running.turnId
             b.petSteps.render(petStepsModel(running))
+            b.mascotHeader.setTask(
+                JarvisMascotView.taskFor(running.mode, running.currentActionLabel())
+            )
             return
         }
 
@@ -2514,6 +2520,10 @@ class ChatFragment : Fragment() {
     private fun finishPetSteps(sourceId: String, model: PetStepsView.Model) {
         val b = _binding ?: return
         b.petSteps.render(model)
+        b.mascotHeader.setTask(
+            if (model.status == PetStepsView.Status.FAILED) JarvisMascotView.PetTask.ERROR
+            else JarvisMascotView.PetTask.HAPPY
+        )
         if (petStepsFinishingId == sourceId) return
         petStepsFinishingId = sourceId
         petStepsCollapseJob?.cancel()
@@ -2522,6 +2532,7 @@ class ChatFragment : Fragment() {
             kotlinx.coroutines.delay(1_200L)
             if (_binding != null && petStepsFinishingId == sourceId) {
                 _binding?.petSteps?.collapse()
+                _binding?.mascotHeader?.setTask(JarvisMascotView.PetTask.IDLE)
                 petStepsSourceId = null
                 petStepsFinishingId = null
             }

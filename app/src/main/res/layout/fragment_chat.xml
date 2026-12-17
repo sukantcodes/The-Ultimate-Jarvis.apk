@@ -118,8 +118,8 @@
 
             <com.jarvis.assistant.ui.chat.JarvisMascotView
                 android:id="@+id/orbWelcome"
-                android:layout_width="104dp"
-                android:layout_height="104dp"
+                android:layout_width="156dp"
+                android:layout_height="156dp"
                 android:contentDescription="JARVIS" />
 
             <TextView

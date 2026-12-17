@@ -189,6 +189,26 @@ class PetCircleView @JvmOverloads constructor(
     /** Listening: looks straight at you, leans in, success ring pulses. */
     fun setListening(value: Boolean) = setMode(if (value) Mode.LISTENING else Mode.IDLE)
 
+    /**
+     * Every task/state animation inside the circle too, chest-to-head
+     * and exactly centred: thinking, coding, developing/writing,
+     * debugging, searching, talking, listening, happy, error,
+     * sleeping, idle, wave. Face/eyes + expression melts only.
+     */
+    fun setTask(task: JarvisMascotView.PetTask) {
+        mascotView.setTask(task)
+        setMode(when (task) {
+            JarvisMascotView.PetTask.TALKING -> Mode.TALKING
+            JarvisMascotView.PetTask.LISTENING -> Mode.LISTENING
+            JarvisMascotView.PetTask.IDLE, JarvisMascotView.PetTask.WELCOME,
+            JarvisMascotView.PetTask.WAVE, JarvisMascotView.PetTask.HAPPY,
+            JarvisMascotView.PetTask.ERROR, JarvisMascotView.PetTask.SLEEPING -> Mode.IDLE
+            else -> Mode.THINKING
+        })
+        // setMode forwards excited/talking; restore the exact task pose.
+        mascotView.setTask(task)
+    }
+
     /** A happy expression melt with a ring burst — task done. */
     fun celebrate() {
         mascotView.happyOnce()
@@ -625,10 +645,10 @@ class PetCircleView @JvmOverloads constructor(
          * medallion's 1.02x, with nothing important cut (crop checked
          * against the real idle frame, 539x640).
          */
-        private const val PET_SCALE = 1.05f
+        private const val PET_SCALE = 1.18f
 
         /** Pet top edge, as a fraction of the diameter from circle top. */
-        private const val PET_TOP_FRACTION = 0.0f
+        private const val PET_TOP_FRACTION = -0.04f
 
         private const val RING_SPEED_IDLE = 24f       // deg/s, 15s a turn
         private const val RING_SPEED_THINKING = 72f
