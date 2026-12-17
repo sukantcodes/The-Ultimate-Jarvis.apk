@@ -280,7 +280,8 @@ class ProviderChatEngine(
             if (isBusy) return SendOutcome.Busy
             val id = store.begin(displayText, null)
             _state.value = EngineState.Streaming(id, "Intelligent Prompt Engineer")
-            turnWork.begin(id)
+            turnWork.begin(id, goal = goalSummary(displayText))
+            turnWork.setPhase(id, "Engineering your prompt…")
             job = scope.launch {
                 try {
                     val history = store.completedTurns(excludingId = id)
@@ -492,7 +493,11 @@ class ProviderChatEngine(
         _state.value = EngineState.Streaming(id, provider.label)
         journal?.running(id)
         build.begin(id, provider.label, provider.modelId)
-        turnWork.begin(id, (turnMode[id] ?: modeProvider?.invoke() ?: ChatWorkMode.DEFAULT).key)
+        turnWork.begin(
+            id,
+            (turnMode[id] ?: modeProvider?.invoke() ?: ChatWorkMode.DEFAULT).key,
+            goal = goalSummary(resume?.prompt ?: store.userText(id) ?: text)
+        )
         job = scope.launch {
             val partial = StringBuilder()
             // Code and output already produced for this job (kept across a resume and across a failure).
@@ -672,7 +677,13 @@ class ProviderChatEngine(
                                 }
                                 loop.onHeartbeat = { snippet ->
                                     lastProgressAt.set(System.currentTimeMillis())
-                                    if (!snippet.isNullOrBlank()) _activity.tryEmit(snippet)
+                                    if (!snippet.isNullOrBlank()) {
+                                        _activity.tryEmit(snippet)
+                                        // A thinking snippet is what Jarvis is doing between tool steps; a
+                                        // tool-echo heartbeat ("Creating index.html…") is already the
+                                        // running step's label, so only thinking becomes the phase.
+                                        phaseFromThinking(snippet)?.let { turnWork.setPhase(id, it) }
+                                    }
                                 }
                                 build.requestSent()
 
@@ -690,6 +701,12 @@ class ProviderChatEngine(
                                             onActivity = { line ->
                                                 lastProgressAt.set(System.currentTimeMillis())
                                                 _activity.tryEmit(line)
+                                                // While a tool runs its step label is the current action; an
+                                                // activity line between steps ("Created index.html") becomes
+                                                // the phase until the next step or thought replaces it.
+                                                if (turnWork.get(id)?.steps?.none { it.state == StepState.RUNNING } == true) {
+                                                    phaseFromActivityLine(line)?.let { turnWork.setPhase(id, it) }
+                                                }
                                             },
                                             onStep = { step ->
                                                 val nowMs = System.currentTimeMillis()
@@ -818,6 +835,7 @@ class ProviderChatEngine(
                             } catch (e: ProviderException) {
                                 if (toolsRan == 0 && e.error.kind in setOf(ProviderErrorKind.BAD_REQUEST, ProviderErrorKind.UNSUPPORTED_FEATURE, ProviderErrorKind.INVALID_RESPONSE)) {
                                     _activity.tryEmit("Provider tool format unavailable; retrying as normal chat…")
+                                    turnWork.setPhase(id, "Retrying as normal chat…")
                                     toolLoopFailed = true
                                 } else {
                                     throw e
@@ -831,6 +849,7 @@ class ProviderChatEngine(
                             val fallbackActive = mode.usesTools && profiledBackend != null
                             val fallbackInstruction = if (fallbackActive) {
                                 _activity.tryEmit("Running capability-aware structured execution for ${active.modelId}…")
+                                turnWork.setPhase(id, "Planning the actions…")
                                 "\n\n" + StructuredFallbackExecutor.buildPromptInstruction(profiledBackend!!.specs())
                             } else ""
                             val craft = if (mode == ChatWorkMode.CODE || mode == ChatWorkMode.DEVELOP) CraftLibrary.forRequest(sentText[id] ?: text) else ""
@@ -841,7 +860,10 @@ class ProviderChatEngine(
                                         lastStreamActivity.set(System.currentTimeMillis())
                                         when (event) {
                                             is ChatEvent.Delta -> {
-                                                if (partial.isEmpty()) build.generating()
+                                                if (partial.isEmpty()) {
+                                                    build.generating()
+                                                    turnWork.setPhase(id, "Writing your answer…")
+                                                }
                                                 partial.append(event.text)
                                                 val now = System.nanoTime() / 1_000_000L
                                                 if (now - lastUi >= uiThrottleMs) {
@@ -885,10 +907,14 @@ class ProviderChatEngine(
                                 }
                             }
                             if (fallbackActive && partial.isNotBlank()) {
+                                turnWork.setPhase(id, "Working through the planned actions…")
                                 val execReport = StructuredFallbackExecutor.execute(partial.toString(), profiledBackend!!) { step ->
                                     journal?.recordStep(id, step)
                                     build.toolStep(step.toolName, step.target, isWriting = false)
                                     turnWork.onStep(id, step)
+                                    // The fallback only reports finished steps, so the phase carries the
+                                    // live progress ("Wrote index.html") until the next one lands.
+                                    turnWork.get(id)?.steps?.lastOrNull()?.let { turnWork.setPhase(id, it.humanLabel()) }
                                     if (!step.failed && step.codeOrOutput.isNotBlank() && step.toolName in STREAM_CODE_BLOCK_TOOLS) {
                                         val key = step.target
                                         executedBlocks[key] = "```${step.language}:${step.target}\n${step.codeOrOutput}\n```"
@@ -1075,6 +1101,56 @@ class ProviderChatEngine(
     private fun shownSoFar(partial: StringBuilder, blocks: Map<String, String>): String {
         val work = blocks.values.joinToString("\n\n")
         return if (work.isBlank() || partial.contains(work)) partial.toString() else if (partial.isBlank()) work else work + "\n\n" + partial
+    }
+
+    /** The user's request as a one-line summary of about 80 characters, for the live work surface. */
+    private fun goalSummary(raw: String): String {
+        val one = raw.replace(Regex("\\s+"), " ").trim()
+        return if (one.length <= 80) one else one.take(79).trimEnd() + "…"
+    }
+
+    /**
+     * A heartbeat thinking snippet ("Thinking: now the stylesheet") as a clean phase line, or null when
+     * the heartbeat is not a thought or the snippet is code/markup rather than words. Identical repeats
+     * are dropped by [WorkActivityStore.setPhase], so this never spams the UI.
+     */
+    private fun phaseFromThinking(snippet: String): String? {
+        if (!snippet.startsWith("Thinking:")) return null
+        val text = snippet.removePrefix("Thinking:")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .trimStart('#', '>', '*', '-', ' ')
+            .trim()
+        if (text.length < 3 || text.count { it.isLetter() } < 3) return null
+        if (text.startsWith("```") || text.startsWith("{") || text.startsWith("<")) return null
+        val capped = if (text.length <= 90) text else text.take(89).trimEnd() + "…"
+        return if (capped.endsWith("…") || capped.last() in ".!?") capped else capped + "…"
+    }
+
+    /**
+     * A tool-loop activity line as a clean phase line: the "Using write_file:" prefix goes, paths shrink
+     * to their file name ("Created projects/site/index.html" -> "Created index.html") and the line is
+     * capped. Null for a blank line.
+     */
+    private fun phaseFromActivityLine(line: String): String? {
+        // Lines that name the raw tool ("Reused verified write_file (index.html)", "make_directory
+        // finished") are said in plain words instead; the step list already shows which tool ran.
+        val plain = line
+            .replace(Regex("^Reused verified [a-z_]+ \\((.*)\\)$"), "Reused $1")
+            .replace(Regex("^Stopped repeat: [a-z_]+$"), "Stopped a repeated step")
+            .replace(Regex("^([a-z]+(?:_[a-z]+)+) finished$")) { match ->
+                match.groupValues[1].replace('_', ' ').replaceFirstChar { it.uppercase() } + " finished"
+            }
+        val withoutPrefix = plain.replace(Regex("^Using [a-z_]+:\\s*"), "")
+        val shortened = withoutPrefix.replace(Regex("[^\\s]*[/\\\\][^\\s]*")) { match ->
+            match.value.trimEnd('.', ',', ';', ')')
+                .substringAfterLast('/')
+                .substringAfterLast('\\')
+                .ifBlank { match.value }
+        }
+        val one = shortened.replace(Regex("\\s+"), " ").trim()
+        if (one.isBlank()) return null
+        return if (one.length <= 90) one else one.take(89).trimEnd() + "…"
     }
 
     private fun fail(id: String, partial: String, error: ProviderError) {
