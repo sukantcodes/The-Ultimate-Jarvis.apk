@@ -7,4 +7,5 @@
     <item name="tag_premium_composer_springs" type="id" />
     <item name="tag_premium_composer_focus" type="id" />
     <item name="tag_premium_composer_morph" type="id" />
+    <!-- tag ids for composer motion (see PremiumComposerMotion) -->
 </resources>
