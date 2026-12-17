@@ -29,6 +29,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.jarvis.assistant.JarvisApp
 import com.jarvis.assistant.R
+import com.jarvis.assistant.automation.agent.AgentTaskEngine
 import com.jarvis.assistant.background.JarvisConversationService
 import com.jarvis.assistant.databinding.FragmentChatBinding
 import com.jarvis.assistant.provider.AttachmentRef
@@ -37,6 +38,10 @@ import com.jarvis.assistant.provider.EngineState
 import com.jarvis.assistant.provider.ProviderRuntime
 import com.jarvis.assistant.provider.SendOutcome
 import com.jarvis.assistant.provider.TokenEstimator
+import com.jarvis.assistant.provider.currentActionLabel
+import com.jarvis.assistant.provider.fileName
+import com.jarvis.assistant.provider.filesTouched
+import com.jarvis.assistant.provider.humanLabel
 import com.jarvis.assistant.ui.chat.liquid.LiquidMotion
 import com.jarvis.assistant.ui.home.MainActivity
 import com.jarvis.assistant.ui.home.MainViewModel
@@ -101,6 +106,10 @@ class ChatFragment : Fragment() {
     private var imeCurrentlyVisible = false
     private var chatDockTucked = true
     private var chatOptionsExpanded = false
+    /** Pet header steps: which turn/agent task they currently narrate, and the pending graceful collapse. */
+    private var petStepsSourceId: String? = null
+    private var petStepsFinishingId: String? = null
+    private var petStepsCollapseJob: Job? = null
 
     private val speakingListener: (Boolean) -> Unit = { speaking ->
         activity?.runOnUiThread { updateSpeakerButtonVisual(speaking) }
@@ -451,6 +460,15 @@ class ChatFragment : Fragment() {
         binding.btnChatOptionsToggle.onSafeClick {
             setChatOptionsExpanded(!chatOptionsExpanded)
         }
+
+        // Header removed: long-press the pet for model/status options,
+        // tap is handled inside PetCircleView (wave/happy reaction).
+        binding.mascotHeader.setOnLongClickListener {
+            setChatOptionsExpanded(!chatOptionsExpanded)
+            true
+        }
+        listOf(binding.btnAttach, binding.btnVoiceInput, binding.btnSendMessage, binding.btnStopChat, binding.btnCamera)
+            .forEach { it.premiumTap() }
 
         binding.headerAskPill.onSafeClick {
             com.jarvis.assistant.ui.chat.capability.CapabilityHub.show(
@@ -1247,6 +1265,7 @@ class ChatFragment : Fragment() {
                     }
                 }
                 launch { observeInlineActivity() }
+                launch { observeAgentPetSteps() }
                 launch {
                     providerEngine.workProgress.collect { progress ->
                         val b = _binding ?: return@collect
@@ -1724,9 +1743,10 @@ class ChatFragment : Fragment() {
     private fun refreshComposerRing() {
         val b = _binding ?: return
         val active = !b.etMessageInput.text.isNullOrBlank() || selectedDocument != null
-        b.cardInputContainer.setBackgroundResource(
-            if (active) R.drawable.deck_composer_surface_active
-            else R.drawable.deck_composer_surface
+        b.cardInputContainer.animateComposerFocus(
+            active,
+            R.drawable.deck_composer_surface,
+            R.drawable.deck_composer_surface_active
         )
     }
 
@@ -1773,7 +1793,7 @@ class ChatFragment : Fragment() {
                         binding.layoutChatWelcome.visibility = if (showWelcome) View.VISIBLE else View.GONE
                         val pending = turns.lastOrNull()?.jarvisResponse.isNullOrBlank() || providerEngine.isBusy
                         if (!pending) {
-                            binding.auroraFog.setIntensity(0f)
+                            binding.auroraFog.setWorking(false)
                             binding.mascotHeader.setExcited(false)
                         }
                         if (!pending && fileAnalysisJob == null && selectedDocument == null) {
@@ -1786,7 +1806,7 @@ class ChatFragment : Fragment() {
                                 finishedTurnId = lastPendingTurnId
                                 lastPendingTurnId = null
                                 // Genuine reply landed: fog calms, fox talks.
-                                binding.auroraFog.setIntensity(0f)
+                                binding.auroraFog.setWorking(false)
                                 binding.mascotHeader.setExcited(false)
                                 if (latestTurn != null && latestTurn.jarvisResponse.isNotBlank()) {
                                     binding.mascotHeader.setTalking(true)
@@ -1808,7 +1828,7 @@ class ChatFragment : Fragment() {
                             }
                         } else if (pending) {
                             lastPendingTurnId = turns.lastOrNull()?.id
-                            binding.auroraFog.setIntensity(1f)
+                            binding.auroraFog.setWorking(true)
                             binding.mascotHeader.setExcited(true)
                             setStopButtonVisible(true)
                             setSendEnabled(false)
@@ -2075,6 +2095,7 @@ class ChatFragment : Fragment() {
         bar.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f).setDuration(320L)
             .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)).start()
         binding.voiceWaveView.start()
+        binding.mascotHeader.setListening(true)
         com.jarvis.assistant.ui.glass.DockPods.setGlow(binding.btnVoiceInput, true)
         binding.btnVoiceInput.imageTintList = ColorStateList.valueOf(accent)
         micPulse?.cancel()
@@ -2292,6 +2313,7 @@ class ChatFragment : Fragment() {
 
     private fun hideVoiceListening() {
         isVoiceListening = false
+        _binding?.mascotHeader?.setListening(false)
         micPulse?.cancel(); micPulse = null
         resumeWakeWordIfPaused()
         val b = _binding ?: return
@@ -2401,6 +2423,8 @@ class ChatFragment : Fragment() {
                 }
             }
             previous = now
+            // Written steps under the pet narrate the same live work.
+            updatePetSteps(now)
             // Task execution ignites the aurora bloom just like thinking/streaming does.
             val anyRunning = now.values.any { it.running }
             if (anyRunning) pulseAuroraOnSend()
@@ -2410,7 +2434,161 @@ class ChatFragment : Fragment() {
         }
     }
 
+    // ---------------------------------------------------- pet header steps
+
+    /** Agent-task fallback: when no chat turn is running, the pet steps narrate the agent task instead. */
+    private suspend fun observeAgentPetSteps() {
+        AgentTaskEngine.taskState.collect {
+            if (_binding == null) return@collect
+            updatePetSteps(providerEngine.turnWork.all.value)
+        }
+    }
+
+    /**
+     * Picks what the written steps under the pet say: the latest running turn,
+     * else a running agent task, else the just-finished work briefly
+     * ("Done" tick / soft failure / paused) before collapsing away.
+     */
+    private fun updatePetSteps(now: Map<String, com.jarvis.assistant.provider.TurnActivity>) {
+        val b = _binding ?: return
+        val running = now.values.filter { it.running }.maxByOrNull { it.startedAt }
+        if (running != null) {
+            petStepsCollapseJob?.cancel()
+            petStepsFinishingId = null
+            petStepsSourceId = running.turnId
+            b.petSteps.render(petStepsModel(running))
+            return
+        }
+
+        val agent = AgentTaskEngine.taskState.value
+        val agentTerminal = agent == null ||
+            agent.currentStatus in setOf("IDLE", "COMPLETED", "FAILED", "CANCELLED")
+        if (agent != null && !agentTerminal) {
+            petStepsCollapseJob?.cancel()
+            petStepsFinishingId = null
+            petStepsSourceId = agent.taskId
+            b.petSteps.render(petStepsModel(agent))
+            return
+        }
+
+        // Nothing running: show the finish of whatever the steps were narrating, then collapse.
+        val finishedTurn = now.values
+            .filter { !it.running && it.turnId == petStepsSourceId }
+            .maxByOrNull { it.endedAt }
+        when {
+            finishedTurn != null -> finishPetSteps(finishedTurn.turnId, petStepsModel(finishedTurn))
+            agent != null && agent.taskId == petStepsSourceId && agent.currentStatus != "IDLE" ->
+                finishPetSteps(agent.taskId, petStepsModel(agent))
+            petStepsFinishingId == null -> b.petSteps.collapse()
+        }
+    }
+
+    private fun finishPetSteps(sourceId: String, model: PetStepsView.Model) {
+        val b = _binding ?: return
+        b.petSteps.render(model)
+        if (petStepsFinishingId == sourceId) return
+        petStepsFinishingId = sourceId
+        petStepsCollapseJob?.cancel()
+        petStepsCollapseJob = viewLifecycleOwner.lifecycleScope.launch {
+            // Linger on the final tick briefly, then collapse gracefully.
+            kotlinx.coroutines.delay(1_200L)
+            if (_binding != null && petStepsFinishingId == sourceId) {
+                _binding?.petSteps?.collapse()
+                petStepsSourceId = null
+                petStepsFinishingId = null
+            }
+        }
+    }
+
+    private fun petStepsModel(activity: com.jarvis.assistant.provider.TurnActivity): PetStepsView.Model {
+        val completed = activity.steps
+            .filter { it.state == com.jarvis.assistant.provider.StepState.DONE }
+            .map { stepLabel(it) }
+            .fold(mutableListOf<String>()) { acc, label ->
+                if (acc.lastOrNull() != label) acc.add(label)
+                acc
+            }
+            .ifEmpty {
+                // Writes can land before a step settles; touched files still tick in.
+                activity.filesTouched().filter { it.isNotBlank() }.map { "Wrote $it" }
+            }
+        val runningStep = activity.steps.lastOrNull {
+            it.state == com.jarvis.assistant.provider.StepState.RUNNING
+        }
+        val failedStep = activity.steps.lastOrNull {
+            it.state == com.jarvis.assistant.provider.StepState.FAILED
+        }
+        val status = when {
+            activity.running -> PetStepsView.Status.RUNNING
+            activity.interrupted -> PetStepsView.Status.INTERRUPTED
+            activity.failed -> PetStepsView.Status.FAILED
+            else -> PetStepsView.Status.DONE
+        }
+        val current = when (status) {
+            PetStepsView.Status.RUNNING -> runningStep?.let { stepLabel(it) }
+                ?: activity.currentActionLabel().ifBlank { activity.phase }
+                    .ifBlank { activity.goal }
+                    .ifBlank { "Thinking" }
+            PetStepsView.Status.DONE -> "Done"
+            PetStepsView.Status.INTERRUPTED -> "Paused — can continue"
+            PetStepsView.Status.FAILED -> failedStep?.let { "Couldn't finish — ${stepLabel(it)}" }
+                ?: "Something went wrong"
+        }
+        return PetStepsView.Model(
+            completed = completed,
+            current = current,
+            percent = if (activity.running) activity.percent else -1,
+            status = status
+        )
+    }
+
+    private fun stepLabel(step: com.jarvis.assistant.provider.ActivityStep): String {
+        val label = step.humanLabel().trim()
+        val file = step.fileName()?.trim().orEmpty()
+        return when {
+            label.isEmpty() -> file.ifEmpty { "Working" }
+            file.isEmpty() || label.contains(file, ignoreCase = true) -> label
+            else -> "$label · $file"
+        }
+    }
+
+    private fun petStepsModel(
+        agent: com.jarvis.assistant.automation.agent.AgentTaskSnapshot
+    ): PetStepsView.Model {
+        val status = when (agent.currentStatus) {
+            "COMPLETED" -> PetStepsView.Status.DONE
+            "FAILED" -> PetStepsView.Status.FAILED
+            "CANCELLED", "PAUSED", "BLOCKED" -> PetStepsView.Status.INTERRUPTED
+            else -> PetStepsView.Status.RUNNING
+        }
+        val currentStep = agent.steps.firstOrNull {
+            it.status == com.jarvis.assistant.automation.agent.TaskStepStatus.RUNNING ||
+                it.status == com.jarvis.assistant.automation.agent.TaskStepStatus.VERIFYING ||
+                it.status == com.jarvis.assistant.automation.agent.TaskStepStatus.WAITING_FOR_UI
+        } ?: agent.steps.firstOrNull {
+            it.status == com.jarvis.assistant.automation.agent.TaskStepStatus.PENDING ||
+                it.status == com.jarvis.assistant.automation.agent.TaskStepStatus.READY
+        }
+        val current = when (status) {
+            PetStepsView.Status.RUNNING -> currentStep?.title?.takeIf { it.isNotBlank() }
+                ?: agent.currentObservation?.takeIf { it.isNotBlank() }
+                ?: "Working on it"
+            PetStepsView.Status.DONE -> "Done"
+            PetStepsView.Status.INTERRUPTED -> "Paused — can continue"
+            PetStepsView.Status.FAILED -> agent.failureReason?.takeIf { it.isNotBlank() }
+                ?: "Something went wrong"
+        }
+        return PetStepsView.Model(
+            completed = agent.completedSteps.filter { it.isNotBlank() },
+            current = current,
+            percent = if (status == PetStepsView.Status.RUNNING) agent.progressPercentage else -1,
+            status = status
+        )
+    }
+
     override fun onDestroyView() {
+        petStepsCollapseJob?.cancel()
+        petStepsCollapseJob = null
         jumpShown = false
         micPulse?.cancel(); micPulse = null
         cancelVoiceFinalize()
@@ -2423,6 +2601,7 @@ class ChatFragment : Fragment() {
         } catch (_: Exception) {}
         speechRecognizer = null
         isVoiceListening = false
+        _binding?.mascotHeader?.setListening(false)
         retrySnackbar?.dismiss()
         JarvisVoiceController.stopSpeaking()
         chatAdapter.release()
