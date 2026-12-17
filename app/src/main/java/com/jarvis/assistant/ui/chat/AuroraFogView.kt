@@ -55,14 +55,28 @@ class AuroraFogView @JvmOverloads constructor(
 
     fun refreshColors() {
         val accent = ChatThemeColors.accent(context)
-        blue = ChatThemeColors.attr(context, R.attr.themeAccent1, accent)
-        purple = ChatThemeColors.attr(context, R.attr.themeAccent2, ChatThemeColors.secondary(context))
-        pink = ChatThemeColors.error(context)
-        teal = hueRotate(accent, 70f)
-        green = ChatThemeColors.success(context)
-        amber = ChatThemeColors.warning(context)
         lightCanvas = ChatThemeColors.isLight(context)
+        blue = richen(ChatThemeColors.attr(context, R.attr.themeAccent1, accent))
+        purple = richen(ChatThemeColors.attr(context, R.attr.themeAccent2, ChatThemeColors.secondary(context)))
+        pink = richen(ChatThemeColors.error(context))
+        teal = richen(hueRotate(accent, 70f))
+        green = richen(ChatThemeColors.success(context))
+        amber = richen(ChatThemeColors.warning(context))
         if (presence > 0f) invalidate()
+    }
+
+    /**
+     * On a white canvas, theme pastels wash out to invisibility. Deepen and
+     * saturate fog colours on light themes so the mist reads as rich,
+     * premium colour; on dark themes keep the theme colour untouched.
+     */
+    private fun richen(color: Int): Int {
+        if (!lightCanvas) return color
+        val hsv = FloatArray(3)
+        Color.colorToHSV(color, hsv)
+        hsv[1] = (hsv[1] * 1.55f).coerceIn(0.55f, 0.92f)
+        hsv[2] = hsv[2].coerceIn(0.72f, 0.96f)
+        return Color.HSVToColor(hsv)
     }
 
     private fun hueRotate(color: Int, degrees: Float): Int {
@@ -222,7 +236,7 @@ class AuroraFogView @JvmOverloads constructor(
         val burn = 0.55f + intensity * 0.45f
         // Diffuse fog only: low alpha, huge soft clouds, no ribbons/rays/bands.
         // This view sits BEHIND all text, so readability is never traded away.
-        val baseAlpha = (if (lightCanvas) 44f else 60f) * fade * burn
+        val baseAlpha = (if (lightCanvas) 118f else 66f) * fade * burn
 
         // Gentle colour wash pooled at the bottom, blending to nothing by
         // mid-screen — fog rising from the composer and dissolving upward.
@@ -230,8 +244,8 @@ class AuroraFogView @JvmOverloads constructor(
         paint.shader = LinearGradient(
             0f, h, 0f, h * 0.35f,
             intArrayOf(
-                withAlpha(purple, (baseAlpha * 0.55f).toInt()),
-                withAlpha(blue, (baseAlpha * 0.28f).toInt()),
+                withAlpha(purple, (baseAlpha * 0.62f).toInt()),
+                withAlpha(blue, (baseAlpha * 0.34f).toInt()),
                 withAlpha(blue, 0)
             ),
             floatArrayOf(0f, 0.55f, 1f),
@@ -242,10 +256,10 @@ class AuroraFogView @JvmOverloads constructor(
 
         drawCloud(canvas, w, h, t, 0.14f, 11f, 0.00f, 1.05f, blue, baseAlpha)
         drawCloud(canvas, w, h, t, 0.86f, 13f, 0.37f, 1.00f, purple, baseAlpha)
-        drawCloud(canvas, w, h, t, 0.50f, 9f, 0.61f, 1.12f, pink, baseAlpha * 0.8f)
-        drawCloud(canvas, w, h, t, 0.28f, 15f, 0.18f, 0.92f, teal, baseAlpha * 0.6f)
-        drawCloud(canvas, w, h, t, 0.72f, 12f, 0.80f, 0.90f, green, baseAlpha * 0.5f)
-        drawCloud(canvas, w, h, t, 0.52f, 17f, 0.47f, 0.85f, amber, baseAlpha * 0.38f)
+        drawCloud(canvas, w, h, t, 0.50f, 9f, 0.61f, 1.12f, pink, baseAlpha * 0.95f)
+        drawCloud(canvas, w, h, t, 0.28f, 15f, 0.18f, 0.92f, teal, baseAlpha * 0.78f)
+        drawCloud(canvas, w, h, t, 0.72f, 12f, 0.80f, 0.90f, green, baseAlpha * 0.66f)
+        drawCloud(canvas, w, h, t, 0.52f, 17f, 0.47f, 0.85f, amber, baseAlpha * 0.52f)
     }
 
     /**
@@ -272,8 +286,8 @@ class AuroraFogView @JvmOverloads constructor(
             cx, cy, radius.coerceAtLeast(1f),
             intArrayOf(
                 withAlpha(color, a.toInt()),
-                withAlpha(color, (a * 0.45f).toInt()),
-                withAlpha(color, (a * 0.14f).toInt()),
+                withAlpha(color, (a * 0.58f).toInt()),
+                withAlpha(color, (a * 0.22f).toInt()),
                 withAlpha(color, 0)
             ),
             floatArrayOf(0f, 0.45f, 0.78f, 1f),

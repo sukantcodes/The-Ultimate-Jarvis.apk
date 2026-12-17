@@ -562,7 +562,7 @@ class PetCircleView @JvmOverloads constructor(
 
         // Listening: soft success pulses breathing inward from the ring.
         // Talking: a gentler accent pulse in speech rhythm.
-        if (running && (mode == Mode.LISTENING || mode == Mode.TALKING)) {
+        if (running && (mode == Mode.LISTENING || mode == Mode.TALKING || mode == Mode.THINKING)) {
             val phase = (elapsed * if (mode == Mode.LISTENING) 0.85f else 1.25f) % 1f
             pulsePaint.color = ColorUtils.setAlphaComponent(
                 if (mode == Mode.LISTENING) successColor else accentColor,
@@ -588,7 +588,7 @@ class PetCircleView @JvmOverloads constructor(
 
         // The gradient ring itself, slowly rotating; it breathes a
         // touch wider while talking / listening.
-        val breathe = if (running && (mode == Mode.TALKING || mode == Mode.LISTENING)) {
+        val breathe = if (running && mode != Mode.IDLE) {
             1f + 0.16f * (0.5f + 0.5f * sin(elapsed * 6.4f))
         } else 1f
         ringPaint.strokeWidth = ringW * breathe
