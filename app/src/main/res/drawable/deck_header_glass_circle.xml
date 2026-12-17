@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Soft glass disc behind the masthead keys (menu / speaker / plus) so they
+     stay readable while messages dissolve underneath them. Theme attributes
+     only (AGENTS.md rule 1: zero static hex): frosted glass fill, hairline
+     rim, and a specular pool along the top. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <item>
+        <shape android:shape="oval">
+            <gradient
+                android:type="linear"
+                android:angle="270"
+                android:startColor="?attr/themeCardGlassStart"
+                android:endColor="?attr/themeCardGlassEnd" />
+            <stroke
+                android:width="0.75dp"
+                android:color="?attr/themeCardBorder" />
+        </shape>
+    </item>
+
+    <item
+        android:left="7dp"
+        android:right="7dp"
+        android:top="3dp"
+        android:bottom="24dp">
+        <shape android:shape="oval">
+            <gradient
+                android:type="linear"
+                android:angle="270"
+                android:startColor="?attr/themeGlassSpecular"
+                android:endColor="@android:color/transparent" />
+        </shape>
+    </item>
+</layer-list>

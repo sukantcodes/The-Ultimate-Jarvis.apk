@@ -9,7 +9,7 @@
                   and opens the Capability Hub.
 
     CANVAS        the conversation. No ambient aurora; a flat themed field with
-                  soft top/bottom fades so messages dissolve at the edges.
+                  a true alpha fade at the top so messages dissolve into the fog.
 
     WELCOME       an orb, a one-line promise, and the three starters as a
                   numbered, hairline-divided command menu (not pill chips).
@@ -44,7 +44,7 @@
         app:layout_constraintEnd_toEndOf="parent" />
 
     <!-- ===================== CANVAS ===================== -->
-    <androidx.recyclerview.widget.RecyclerView
+    <com.jarvis.assistant.ui.chat.FadingTopRecyclerView
         android:id="@+id/rvChatMessages"
         android:layout_width="0dp"
         app:layout_constraintWidth_max="@dimen/chat_content_max_width"
@@ -53,8 +53,8 @@
         android:layout_marginEnd="@dimen/chat_outer_pad_h"
         android:clipToPadding="false"
         android:clipChildren="true"
-        android:paddingTop="104dp"
-        android:paddingBottom="10dp"
+        android:paddingTop="112dp"
+        android:paddingBottom="20dp"
         android:overScrollMode="ifContentScrolls"
         android:layout_marginTop="2dp"
         app:layout_constraintTop_toTopOf="parent"
@@ -62,22 +62,11 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 
-    <View
-        android:id="@+id/viewChatFadeBottom"
-        android:layout_width="0dp"
-        android:layout_height="26dp"
-        android:clickable="false"
-        android:focusable="false"
-        android:importantForAccessibility="no"
-        app:layout_constraintBottom_toBottomOf="@id/rvChatMessages"
-        app:layout_constraintStart_toStartOf="@id/rvChatMessages"
-        app:layout_constraintEnd_toEndOf="@id/rvChatMessages" />
-
     <ImageView
         android:id="@+id/btnJumpToLatest"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
-        android:padding="10dp"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:padding="12dp"
         android:scaleType="centerInside"
         android:visibility="gone"
         android:alpha="0"
@@ -86,8 +75,8 @@
         android:src="@drawable/ic_chevron_down"
         app:tint="?attr/themeTextSecondary"
         android:contentDescription="Jump to latest message"
-        android:layout_marginBottom="10dp"
-        android:layout_marginEnd="10dp"
+        android:layout_marginBottom="14dp"
+        android:layout_marginEnd="8dp"
         app:layout_constraintBottom_toBottomOf="@id/rvChatMessages"
         app:layout_constraintEnd_toEndOf="@id/rvChatMessages" />
 
@@ -103,11 +92,12 @@
         app:layout_constraintEnd_toEndOf="parent" />
 
     <!-- ===================== WELCOME ===================== -->
-    <androidx.core.widget.NestedScrollView
+    <com.jarvis.assistant.ui.chat.FadingTopNestedScrollView
         android:id="@+id/scrollChatWelcome"
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:fillViewport="true"
+        android:clipToPadding="false"
         android:overScrollMode="ifContentScrolls"
         android:scrollbars="none"
         app:layout_constraintTop_toTopOf="parent"
@@ -123,8 +113,8 @@
             android:gravity="center"
             android:paddingStart="18dp"
             android:paddingEnd="18dp"
-            android:paddingTop="104dp"
-            android:paddingBottom="10dp">
+            android:paddingTop="112dp"
+            android:paddingBottom="20dp">
 
             <com.jarvis.assistant.ui.chat.JarvisMascotView
                 android:id="@+id/orbWelcome"
@@ -232,18 +222,7 @@
                     android:focusable="true" />
             </LinearLayout>
         </com.jarvis.assistant.ui.chat.liquid.LiquidWelcomeLayout>
-    </androidx.core.widget.NestedScrollView>
-
-    <View
-        android:id="@+id/viewChatFadeTop"
-        android:layout_width="0dp"
-        android:layout_height="168dp"
-        android:clickable="false"
-        android:focusable="false"
-        android:importantForAccessibility="no"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
+    </com.jarvis.assistant.ui.chat.FadingTopNestedScrollView>
 
     <!-- ===================== MASTHEAD ===================== -->
     <LinearLayout
@@ -254,8 +233,8 @@
         android:background="@android:color/transparent"
         android:clipChildren="false"
         android:clipToPadding="false"
-        android:paddingTop="6dp"
-        android:paddingBottom="4dp"
+        android:paddingTop="2dp"
+        android:paddingBottom="2dp"
         app:layout_constraintWidth_max="@dimen/chat_content_max_width"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintStart_toStartOf="parent"
@@ -269,7 +248,7 @@
         <FrameLayout
             android:id="@+id/layoutChatHeaderRow"
             android:layout_width="match_parent"
-            android:layout_height="72dp"
+            android:layout_height="100dp"
             android:clipChildren="false"
             android:clipToPadding="false">
 
@@ -280,7 +259,7 @@
                 android:layout_gravity="start|center_vertical"
                 android:padding="10dp"
                 android:scaleType="centerInside"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:background="@drawable/deck_header_glass_circle"
                 android:src="@drawable/ic_menu"
                 app:tint="?attr/themeTextSecondary"
                 android:contentDescription="Open navigation" />
@@ -290,8 +269,8 @@
                  long-press = options. -->
             <com.jarvis.assistant.ui.chat.PetCircleView
                 android:id="@+id/mascotHeader"
-                android:layout_width="68dp"
-                android:layout_height="68dp"
+                android:layout_width="96dp"
+                android:layout_height="96dp"
                 android:layout_gravity="center"
                 android:contentDescription="JARVIS pet" />
 
@@ -309,7 +288,7 @@
                     android:layout_height="44dp"
                     android:padding="10dp"
                     android:scaleType="centerInside"
-                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:background="@drawable/deck_header_glass_circle"
                     android:src="@drawable/ic_cc_volume"
                     app:tint="?attr/themeTextSecondary"
                     android:contentDescription="Auto voice reply toggle" />
@@ -320,7 +299,7 @@
                     android:layout_height="44dp"
                     android:padding="10dp"
                     android:scaleType="centerInside"
-                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:background="@drawable/deck_header_glass_circle"
                     android:src="@drawable/ic_plus"
                     app:tint="?attr/themeTextPrimary"
                     android:contentDescription="Start new conversation" />
@@ -375,9 +354,10 @@
              PetStepsView animates its own height so nothing jumps. -->
         <com.jarvis.assistant.ui.chat.PetStepsView
             android:id="@+id/petSteps"
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="4dp"
             android:visibility="gone"
             android:contentDescription="Jarvis work steps" />
 
@@ -634,10 +614,10 @@
         android:clipToPadding="false"
         android:background="@drawable/deck_composer_surface"
         android:elevation="8dp"
-        android:paddingStart="14dp"
-        android:paddingEnd="12dp"
-        android:paddingTop="10dp"
-        android:paddingBottom="10dp"
+        android:paddingStart="12dp"
+        android:paddingEnd="10dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
         android:layout_marginStart="@dimen/chat_outer_pad_h"
         android:layout_marginEnd="@dimen/chat_outer_pad_h"
         android:layout_marginBottom="86dp"
@@ -697,8 +677,8 @@
                 android:id="@+id/layoutAttachmentPreview"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="42dp"
-                android:layout_marginTop="4dp"
+                android:minHeight="40dp"
+                android:layout_marginTop="2dp"
                 android:background="@drawable/deck_attachment_row"
                 android:gravity="center_vertical"
                 android:paddingStart="12dp"
@@ -755,8 +735,8 @@
 
                 <com.jarvis.assistant.ui.chat.VoiceWaveView
                     android:id="@+id/voiceWaveView"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
                     android:layout_marginEnd="8dp" />
 
                 <TextView
@@ -773,8 +753,8 @@
 
                 <ImageButton
                     android:id="@+id/btnVoiceStopAndSend"
-                    android:layout_width="42dp"
-                    android:layout_height="42dp"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
                     android:background="@drawable/deck_send_key"
                     android:src="@drawable/ic_cc_arrow_up"
                     app:tint="?attr/themeTextPrimary"
@@ -785,8 +765,8 @@
 
                 <ImageButton
                     android:id="@+id/btnVoiceCancel"
-                    android:layout_width="42dp"
-                    android:layout_height="42dp"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:src="@drawable/ic_close"
                     app:tint="?attr/themeTextSecondary"
@@ -802,17 +782,16 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
-                android:layout_marginTop="2dp"
                 android:paddingStart="2dp">
 
                 <View
                     android:id="@+id/composerAccentBar"
                     android:layout_width="2.5dp"
                     android:layout_height="match_parent"
-                    android:minHeight="22dp"
-                    android:layout_marginTop="8dp"
-                    android:layout_marginBottom="8dp"
-                    android:layout_marginEnd="10dp"
+                    android:minHeight="20dp"
+                    android:layout_marginTop="5dp"
+                    android:layout_marginBottom="5dp"
+                    android:layout_marginEnd="9dp"
                     android:alpha="0.85"
                     android:visibility="visible" />
 
@@ -824,8 +803,9 @@
                     android:hint="Ask JARVIS…"
                     android:textColorHint="?attr/themeTextMuted"
                     android:textColor="?attr/themeTextPrimary"
-                    android:textSize="16sp"
-                    android:lineSpacingExtra="2.5dp"
+                    android:textSize="15.5sp"
+                    android:lineSpacingExtra="2dp"
+                    android:includeFontPadding="false"
                     android:fontFamily="@font/jarvis_sans"
                     android:background="@null"
                     android:minLines="1"
@@ -834,8 +814,8 @@
                     android:imeOptions="actionSend"
                     android:paddingStart="0dp"
                     android:paddingEnd="4dp"
-                    android:paddingTop="6dp"
-                    android:paddingBottom="6dp" />
+                    android:paddingTop="3dp"
+                    android:paddingBottom="3dp" />
             </LinearLayout>
 
             <!-- Action rail: quiet keys on the left, one solid send disc on the right -->
@@ -846,13 +826,13 @@
                 android:gravity="center_vertical"
                 android:clipChildren="false"
                 android:clipToPadding="false"
-                android:layout_marginTop="4dp">
+                android:layout_marginTop="2dp">
 
                 <ImageButton
                     android:id="@+id/btnCamera"
                     android:layout_width="40dp"
                     android:layout_height="40dp"
-                    android:padding="10dp"
+                    android:padding="11dp"
                     android:scaleType="centerInside"
                     android:background="@drawable/deck_icon_key"
                     android:src="@drawable/ic_chat_camera"
@@ -863,7 +843,7 @@
                     android:id="@+id/btnAttach"
                     android:layout_width="40dp"
                     android:layout_height="40dp"
-                    android:padding="10dp"
+                    android:padding="11dp"
                     android:scaleType="centerInside"
                     android:background="@drawable/deck_icon_key"
                     android:src="@drawable/ic_chat_attach"
@@ -874,7 +854,7 @@
                     android:id="@+id/btnVoiceInput"
                     android:layout_width="40dp"
                     android:layout_height="40dp"
-                    android:padding="10dp"
+                    android:padding="11dp"
                     android:scaleType="centerInside"
                     android:background="@drawable/deck_icon_key"
                     android:src="@drawable/ic_chat_voice"
@@ -888,8 +868,8 @@
 
                 <ImageButton
                     android:id="@+id/btnStopChat"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
                     android:padding="11dp"
                     android:scaleType="centerInside"
                     android:background="@drawable/deck_send_key"
@@ -901,9 +881,9 @@
 
                 <ImageButton
                     android:id="@+id/btnSendMessage"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:padding="13dp"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:padding="12dp"
                     android:scaleType="centerInside"
                     android:background="@drawable/deck_send_key"
                     android:src="@drawable/ic_chat_send"
