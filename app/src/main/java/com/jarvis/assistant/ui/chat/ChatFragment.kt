@@ -1782,7 +1782,7 @@ class ChatFragment : Fragment() {
     /** Premium composer ring: bright while typing or a document is attached. */
     private fun refreshComposerRing() {
         val b = _binding ?: return
-        val active = !b.etMessageInput.text.isNullOrBlank() || selectedDocument != null
+        val active = !b.etMessageInput.text.isNullOrBlank() || selectedDocument != null || providerEngine.isBusy
         b.cardInputContainer.animateComposerFocus(
             active,
             R.drawable.deck_composer_surface,
@@ -1833,6 +1833,7 @@ class ChatFragment : Fragment() {
                         binding.layoutChatWelcome.visibility = if (showWelcome) View.VISIBLE else View.GONE
                         val pending = providerEngine.isBusy || (turns.isNotEmpty() && turns.last().jarvisResponse.isBlank())
                         if (!pending) {
+                            refreshComposerRing()
                             binding.auroraFog.setWorking(false)
                             binding.mascotHeader.setExcited(false)
                         }
@@ -1869,6 +1870,7 @@ class ChatFragment : Fragment() {
                         } else if (pending) {
                             lastPendingTurnId = turns.lastOrNull()?.id
                             binding.auroraFog.setWorking(true)
+                            refreshComposerRing()
                             binding.mascotHeader.setExcited(true)
                             setStopButtonVisible(true)
                             setSendEnabled(false)
