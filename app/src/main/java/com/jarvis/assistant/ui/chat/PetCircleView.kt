@@ -178,16 +178,25 @@ class PetCircleView @JvmOverloads constructor(
     // ------------------------------------------------------------------
 
     /** Thinking/working: thoughtful poses, gaze up and away, ring spins up. */
-    fun setThinking(value: Boolean) = setMode(if (value) Mode.THINKING else Mode.IDLE)
+    fun setThinking(value: Boolean) {
+        if (value) setTask(JarvisMascotView.PetTask.ASK)
+        else if (mascotView.task == JarvisMascotView.PetTask.ASK) setTask(JarvisMascotView.PetTask.IDLE)
+    }
 
     /** Drop-in alias for the old header mascot's setExcited. */
     fun setExcited(value: Boolean) = setThinking(value)
 
     /** Talking: speech-rhythm mouth, soft eye contact, ring pulses. */
-    fun setTalking(value: Boolean) = setMode(if (value) Mode.TALKING else Mode.IDLE)
+    fun setTalking(value: Boolean) {
+        if (value) setTask(JarvisMascotView.PetTask.TALKING)
+        else if (mascotView.task == JarvisMascotView.PetTask.TALKING) setTask(JarvisMascotView.PetTask.IDLE)
+    }
 
     /** Listening: looks straight at you, leans in, success ring pulses. */
-    fun setListening(value: Boolean) = setMode(if (value) Mode.LISTENING else Mode.IDLE)
+    fun setListening(value: Boolean) {
+        if (value) setTask(JarvisMascotView.PetTask.LISTENING)
+        else if (mascotView.task == JarvisMascotView.PetTask.LISTENING) setTask(JarvisMascotView.PetTask.IDLE)
+    }
 
     /**
      * Every task/state animation inside the circle too, chest-to-head
@@ -251,8 +260,9 @@ class PetCircleView @JvmOverloads constructor(
     private fun setMode(next: Mode) {
         if (mode == next) return
         mode = next
-        mascotView.setExcited(next == Mode.THINKING)
-        mascotView.setTalking(next == Mode.TALKING)
+        // Ring/gaze mode only: the exact task animation is owned by
+        // setTask(), never overridden here (listening must show the
+        // listening scene, debug the magnifier, and so on).
         // React at once: pick a fresh look for the new state.
         nextGazeAt = elapsed
         lastGazeIndex = -1
