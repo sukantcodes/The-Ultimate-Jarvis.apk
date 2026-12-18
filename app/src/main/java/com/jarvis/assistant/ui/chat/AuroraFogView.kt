@@ -60,7 +60,7 @@ class AuroraFogView @JvmOverloads constructor(
         // purple at full strength read as a flat wash over the chat.
         // Blended, it becomes soft premium mist in light and dark.
         val base = ChatThemeColors.opaqueThemeBase(context)
-        val mute = if (lightCanvas) 0.16f else 0.34f
+        val mute = if (lightCanvas) 0.45f else 0.42f
         fun soft(color: Int) = richen(
             androidx.core.graphics.ColorUtils.blendARGB(color, base, mute)
         )
@@ -82,7 +82,7 @@ class AuroraFogView @JvmOverloads constructor(
         if (!lightCanvas) return color
         val hsv = FloatArray(3)
         Color.colorToHSV(color, hsv)
-        hsv[1] = (hsv[1] * 1.28f).coerceIn(0.40f, 0.78f)
+        hsv[1] = (hsv[1] * 1.10f).coerceIn(0.18f, 0.45f)
         hsv[2] = hsv[2].coerceIn(0.78f, 0.97f)
         return Color.HSVToColor(hsv)
     }
@@ -246,7 +246,7 @@ class AuroraFogView @JvmOverloads constructor(
         // This view sits BEHIND all text, so readability is never traded away.
         // Softer than before in both themes — a premium mist behind the
         // content, never a flat purple wash over it.
-        val baseAlpha = (if (lightCanvas) 74f else 38f) * fade * burn
+        val baseAlpha = (if (lightCanvas) 34f else 24f) * fade * burn
 
         // Barely-there colour pool at the very bottom, gone well before
         // mid-screen — fog rising from the composer and dissolving up.
@@ -255,7 +255,7 @@ class AuroraFogView @JvmOverloads constructor(
         paint.shader = LinearGradient(
             0f, h, 0f, h * 0.52f,
             intArrayOf(
-                withAlpha(purple, (baseAlpha * 0.34f).toInt()),
+                withAlpha(purple, (baseAlpha * 0.18f).toInt()),
                 withAlpha(blue, (baseAlpha * 0.20f).toInt()),
                 withAlpha(pink, (baseAlpha * 0.10f).toInt()),
                 withAlpha(blue, 0)
@@ -289,9 +289,9 @@ class AuroraFogView @JvmOverloads constructor(
         val envelope = sin(cycle * Math.PI.toFloat()).coerceIn(0f, 1f)
         if (envelope <= 0.01f) return
         val cx = w * xFrac + w * 0.09f * sin(t * 0.13f + phase * 6.283f)
-        val cy = h * (1.10f - cycle * 0.88f)
+        val cy = h * (1.02f - cycle * 0.47f)
         val vertical = (cy / h).coerceIn(0f, 1f) // 1 at bottom, 0 at top
-        val radius = max(w, h) * radiusFrac * (0.92f + 0.42f * cycle)
+        val radius = max(w, h) * radiusFrac * 0.70f * (0.92f + 0.42f * cycle)
         // Stronger upward falloff: fog lives low, behind the composer
         // and latest reply, and is only a whisper higher up.
         val a = (alpha * envelope * (0.10f + 0.90f * vertical * vertical))

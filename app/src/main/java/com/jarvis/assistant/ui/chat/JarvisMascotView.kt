@@ -281,7 +281,7 @@ class JarvisMascotView @JvmOverloads constructor(
         excitedBlend = approach(excitedBlend, if (excited) 1f else 0f, dt, 0.45f)
         talkingBlend = approach(talkingBlend, if (talking) 1f else 0f, dt, 0.45f)
         releasePendingAtLoopBoundary()
-        taskMix = approach(taskMix, 1f, dt, 0.55f) // slow ~1.6s melt
+        taskMix = approach(taskMix, 1f, dt, 0.22f) // ~650ms melt, no ghosting
         if (taskMix > 0.99f) releaseBackSlot()
         gazeX = approach(gazeX, gazeTargetX, dt, if (faceOnly) 0.38f else 0.28f)
         gazeY = approach(gazeY, gazeTargetY, dt, if (faceOnly) 0.38f else 0.28f)
@@ -673,26 +673,24 @@ class JarvisMascotView @JvmOverloads constructor(
         val secondary = ChatThemeColors.secondary(context)
         val radius = diameter / 2f
 
-        val top = ColorUtils.blendARGB(
-            ChatThemeColors.sheetCardFillColor(context), accent, if (light) 0.12f else 0.20f
-        )
-        val mid = ChatThemeColors.sheetSurfaceColor(context)
-        val bottom = ColorUtils.blendARGB(
-            ChatThemeColors.opaqueThemeBase(context), secondary, 0.26f
-        )
+        // Preview-exact saturated accent glow (never sheet white:
+        // that painted an opaque white plate behind a white pet).
+        val top = ColorUtils.blendARGB(accent, android.graphics.Color.WHITE, 0.30f)
+        val mid = ColorUtils.blendARGB(accent, android.graphics.Color.WHITE, 0.45f)
+        val bottom = mid
         // Glow, not a plate: strongest behind the body, fading to
         // fully transparent by 70% of the radius so there is no
         // visible disc edge in either theme and the chat (or fog)
         // shows through around the pet.
         discPaint.shader = RadialGradient(
-            cx - radius * 0.10f, cy - radius * 0.14f, radius,
+            cx, cy - radius * 0.04f, radius,
             intArrayOf(
-                ColorUtils.setAlphaComponent(top, if (light) 196 else 168),
-                ColorUtils.setAlphaComponent(mid, if (light) 128 else 104),
-                ColorUtils.setAlphaComponent(bottom, if (light) 44 else 34),
+                ColorUtils.setAlphaComponent(top, if (light) 140 else 107),
+                ColorUtils.setAlphaComponent(mid, if (light) 71 else 46),
+                ColorUtils.setAlphaComponent(bottom, 0),
                 ColorUtils.setAlphaComponent(bottom, 0)
             ),
-            floatArrayOf(0f, 0.42f, 0.62f, 0.70f),
+            floatArrayOf(0f, 0.42f, 0.70f, 0.70f),
             Shader.TileMode.CLAMP
         )
         // Vignette shade gathering at the lower rim.
@@ -702,7 +700,7 @@ class JarvisMascotView @JvmOverloads constructor(
             intArrayOf(
                 ColorUtils.setAlphaComponent(shade, 0),
                 ColorUtils.setAlphaComponent(shade, 0),
-                ColorUtils.setAlphaComponent(shade, if (light) 16 else 30),
+                ColorUtils.setAlphaComponent(shade, if (light) 6 else 12),
                 ColorUtils.setAlphaComponent(shade, 0)
             ),
             floatArrayOf(0f, 0.60f, 0.78f, 0.92f),
@@ -712,7 +710,7 @@ class JarvisMascotView @JvmOverloads constructor(
         groundPaint.shader = RadialGradient(
             0f, 0f, 1f,
             intArrayOf(
-                ColorUtils.setAlphaComponent(shade, if (light) 72 else 118),
+                ColorUtils.setAlphaComponent(shade, if (light) 51 else 80),
                 ColorUtils.setAlphaComponent(shade, 0)
             ),
             floatArrayOf(0f, 1f),
@@ -722,9 +720,9 @@ class JarvisMascotView @JvmOverloads constructor(
             0f, 0f, 1f,
             intArrayOf(
                 ColorUtils.setAlphaComponent(
-                    ChatThemeColors.textPrimary(context), if (light) 54 else 78
+                    android.graphics.Color.WHITE, if (light) 20 else 28
                 ),
-                ColorUtils.setAlphaComponent(ChatThemeColors.textPrimary(context), 0)
+                ColorUtils.setAlphaComponent(android.graphics.Color.WHITE, 0)
             ),
             floatArrayOf(0f, 1f),
             Shader.TileMode.CLAMP
@@ -830,9 +828,9 @@ class JarvisMascotView @JvmOverloads constructor(
         if (drawable is BitmapDrawable && !slot.isLegacyStill) {
             paint.alpha = alpha.toInt().coerceIn(0, 255)
             paint.setShadowLayer(
-                radius * 0.06f, 0f, radius * 0.035f,
+                radius * 0.03f, 0f, radius * 0.02f,
                 ColorUtils.setAlphaComponent(
-                    ChatThemeColors.textPrimary(context), 110
+                    ChatThemeColors.textPrimary(context), 60
                 )
             )
             canvas.drawBitmap(
@@ -961,9 +959,9 @@ class JarvisMascotView @JvmOverloads constructor(
             "develop" -> Triple(1.10f, -0.056f, 0.60f)
             "search" -> Triple(1.095f, -0.035f, 0.67f)
             "sleeping" -> Triple(1.115f, -0.059f, 0.58f)
-            "debug" -> Triple(1.20f, -0.014f, 0.80f)
-            "wave" -> Triple(1.20f, 0f, 0.80f)
-            else -> Triple(1.20f, -0.007f, 0.80f)
+            "debug" -> Triple(1.28f, -0.014f, 0.84f)
+            "wave" -> Triple(1.28f, 0f, 0.84f)
+            else -> Triple(1.28f, -0.007f, 0.84f)
         }
 
         /**

@@ -128,8 +128,8 @@
             <com.jarvis.assistant.ui.chat.JarvisMascotView
                 android:id="@+id/orbAssistant"
                 app:motionMode="subtle"
-                android:layout_width="104dp"
-                android:layout_height="104dp"
+                android:layout_width="@dimen/pet_reply_size"
+                android:layout_height="@dimen/pet_reply_size"
                 android:contentDescription="JARVIS pet. Tap to say hello." />
 
             <TextView

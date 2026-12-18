@@ -53,7 +53,7 @@
         android:layout_marginEnd="@dimen/chat_outer_pad_h"
         android:clipToPadding="false"
         android:clipChildren="true"
-        android:paddingTop="164dp"
+        android:paddingTop="@dimen/chat_list_pad_top"
         android:paddingBottom="44dp"
         android:overScrollMode="ifContentScrolls"
         android:layout_marginTop="2dp"
@@ -253,7 +253,7 @@
         <FrameLayout
             android:id="@+id/layoutChatHeaderRow"
             android:layout_width="match_parent"
-            android:layout_height="148dp"
+            android:layout_height="@dimen/pet_header_row"
             android:clipChildren="false"
             android:clipToPadding="false">
 
@@ -275,8 +275,8 @@
                  to exact centre, long-press = options. -->
             <com.jarvis.assistant.ui.chat.PetCircleView
                 android:id="@+id/mascotHeader"
-                android:layout_width="140dp"
-                android:layout_height="140dp"
+                android:layout_width="@dimen/pet_top_size"
+                android:layout_height="@dimen/pet_top_size"
                 android:layout_gravity="center"
                 android:contentDescription="JARVIS pet" />
 
@@ -360,7 +360,7 @@
              PetStepsView animates its own height so nothing jumps. -->
         <com.jarvis.assistant.ui.chat.PetStepsView
             android:id="@+id/petSteps"
-            android:layout_width="wrap_content"
+            android:layout_width="@dimen/pet_steps_width"
             android:layout_height="wrap_content"
             android:layout_gravity="center_horizontal"
             android:layout_marginTop="4dp"
@@ -619,7 +619,7 @@
         android:clipChildren="false"
         android:clipToPadding="false"
         android:background="@drawable/deck_composer_surface"
-        android:elevation="8dp"
+        android:elevation="2dp"
         android:paddingStart="12dp"
         android:paddingEnd="10dp"
         android:paddingTop="6dp"

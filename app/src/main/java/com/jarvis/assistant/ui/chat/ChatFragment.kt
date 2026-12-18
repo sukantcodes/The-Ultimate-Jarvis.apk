@@ -1746,8 +1746,8 @@ class ChatFragment : Fragment() {
         val vignette = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(
-                ColorUtils.setAlphaComponent(dim, if (light) 64 else 104),
-                ColorUtils.setAlphaComponent(dim, if (light) 168 else 208)
+                ColorUtils.setAlphaComponent(dim, if (light) 150 else 190),
+                ColorUtils.setAlphaComponent(dim, if (light) 190 else 225)
             )
         ).apply {
             gradientType = GradientDrawable.RADIAL_GRADIENT

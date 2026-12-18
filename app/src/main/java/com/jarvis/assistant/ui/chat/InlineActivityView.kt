@@ -446,7 +446,7 @@ class InlineActivityView @JvmOverloads constructor(
                 ChatThemeColors.chipBg(context),
                 if (ChatThemeColors.isLight(context)) 150 else 110
             ),
-            ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 170),
+            ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 36),
             14f,
             1f
         )
@@ -472,7 +472,7 @@ class InlineActivityView @JvmOverloads constructor(
                 ChatThemeColors.sheetCardFillColor(context),
                 if (ChatThemeColors.isLight(context)) 175 else 140
             ),
-            ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 170),
+            ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 36),
             18f,
             1f
         )

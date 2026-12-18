@@ -116,9 +116,9 @@ class PetStepsView @JvmOverloads constructor(
         clipChildren = true
         clipToPadding = true
         accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
-        minimumWidth = dp(264f)
+        minimumWidth = dp(300f)
         setPadding(dp(16f), dp(11f), dp(16f), dp(12f))
-        elevation = dp(6f).toFloat()
+        elevation = dp(2f).toFloat()
 
         val header = LinearLayout(context).apply {
             orientation = HORIZONTAL
@@ -609,18 +609,16 @@ class PetStepsView @JvmOverloads constructor(
             GradientDrawable.Orientation.TL_BR,
             intArrayOf(
                 ColorUtils.setAlphaComponent(
-                    ColorUtils.blendARGB(ChatThemeColors.sheetCardFillColor(context), accent, 0.16f),
-                    if (light) 238 else 230),
+                    ChatThemeColors.sheetCardFillColor(context), 240),
                 ColorUtils.setAlphaComponent(
-                    ColorUtils.blendARGB(ChatThemeColors.sheetSurfaceColor(context), secondary, 0.18f),
-                    if (light) 238 else 230)
+                    ChatThemeColors.sheetCardFillColor(context), 240)
             )
         ).apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(26f).toFloat()
+            cornerRadius = dp(24f).toFloat()
             setStroke(
                 dp(1f).coerceAtLeast(1),
-                ColorUtils.setAlphaComponent(statusColor(status), if (light) 120 else 150)
+                ColorUtils.setAlphaComponent(ChatThemeColors.textPrimary(context), if (light) 26 else 36)
             )
         }
         divider.background = pillDrawable(

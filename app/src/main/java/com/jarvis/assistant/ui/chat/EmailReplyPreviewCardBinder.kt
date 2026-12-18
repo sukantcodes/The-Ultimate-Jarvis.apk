@@ -31,7 +31,7 @@ object EmailReplyPreviewCardBinder {
         ChatThemeColors.cardDrawable(
             context,
             ChatThemeColors.attr(context, com.jarvis.assistant.R.attr.themeCardBg),
-            androidx.core.graphics.ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 170),
+            androidx.core.graphics.ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 36),
             radiusDp,
             1f
         )

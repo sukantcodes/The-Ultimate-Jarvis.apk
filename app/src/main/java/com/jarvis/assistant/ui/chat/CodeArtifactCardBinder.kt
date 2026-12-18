@@ -59,7 +59,7 @@ object CodeArtifactCardBinder {
         binding.root.background = ChatThemeColors.cardDrawable(
             context,
             ChatThemeColors.attr(context, com.jarvis.assistant.R.attr.themeCardBg),
-            ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 170),
+            ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 36),
             14f,
             1f
         )

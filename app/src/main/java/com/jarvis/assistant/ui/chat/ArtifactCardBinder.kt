@@ -35,7 +35,7 @@ object ArtifactCardBinder {
         ChatThemeColors.cardDrawable(
             context,
             ChatThemeColors.attr(context, com.jarvis.assistant.R.attr.themeCardBg),
-            ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 170),
+            ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 36),
             radiusDp,
             1f
         )
@@ -250,7 +250,7 @@ object ArtifactCardBinder {
         cardView.background = ChatThemeColors.cardDrawable(
             ctx,
             ChatThemeColors.attr(ctx, com.jarvis.assistant.R.attr.themeCardBg),
-            ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(ctx), 170),
+            ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(ctx), 36),
             14f,
             1f
         )

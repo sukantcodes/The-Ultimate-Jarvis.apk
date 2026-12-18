@@ -445,9 +445,15 @@ class JarvisChatAdapter(
             binding.tvUserMessage.background =
                 com.jarvis.assistant.ui.chat.ChatThemeColors.cardDrawable(
                     ctx,
-                    com.jarvis.assistant.ui.chat.ChatThemeColors.attr(ctx, R.attr.themeCardBg),
-                    com.jarvis.assistant.ui.chat.ChatThemeColors.cardBorder(ctx),
-                    18f,
+                    androidx.core.graphics.ColorUtils.blendARGB(
+                        com.jarvis.assistant.ui.chat.ChatThemeColors.accent(ctx),
+                        if (com.jarvis.assistant.ui.chat.ChatThemeColors.isLight(ctx))
+                            android.graphics.Color.WHITE
+                        else com.jarvis.assistant.ui.chat.ChatThemeColors.opaqueThemeBase(ctx),
+                        0.85f
+                    ),
+                    android.graphics.Color.TRANSPARENT,
+                    20f,
                     1f
                 )
             binding.tvUserAttachment.background = binding.tvUserMessage.background
