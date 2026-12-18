@@ -175,6 +175,9 @@ class JarvisMascotView @JvmOverloads constructor(
      * returning home) but still fade-throughs smoothly.
      */
     fun setTask(next: PetTask, immediateTransition: Boolean = false) {
+        // Any explicit task claim cancels a pending one-shot
+        // restore, so wave/happy can never override working.
+        if (next != PetTask.WAVE && next != PetTask.HAPPY) oneShotToken++
         if (next == task) { pendingTask = null; return }
         val front = slots[frontSlot]
         // Queue while a fade-through is still running as well as
@@ -305,14 +308,17 @@ class JarvisMascotView @JvmOverloads constructor(
     // Ground shadow only. There is deliberately no disc, glow,
     // shade, specular or ring paint in this view at all.
     private val groundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isDither = true }
-    // Idle circular card only (alpha follows idleFraming; fully
-    // gone in every working/full-body state — no disc then).
-    private val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isDither = true }
-    private val cardBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        isDither = true
-        style = Paint.Style.STROKE
-    }
+    // No card/disc/glow/ring paint exists in any state (12220
+    // video: the faint idle disc is gone for good). The circle
+    // is an invisible clip only; outside it is transparent and
+    // the only grounding is the soft shadow under him.
     private val circleClipPath = Path()
+    /** Alpha-only DST_IN dissolve for the idle bust's lower rim. */
+    private val bustFadePaint = Paint().apply {
+        xfermode = android.graphics.PorterDuffXfermode(
+            android.graphics.PorterDuff.Mode.DST_IN
+        )
+    }
     private var groundShaderLight: Boolean? = null
     private var themeSignature: String? = null
 
@@ -466,11 +472,19 @@ class JarvisMascotView @JvmOverloads constructor(
         invalidate()
     }
 
+    private var oneShotToken = 0
+
     private fun oneShotTask(next: PetTask, holdMs: Long) {
         if (task == next) return
         val restore = task
+        val token = ++oneShotToken
         setTask(next)
-        postDelayed({ if (task == next) setTask(restore) }, holdMs)
+        postDelayed({
+            // Only restore if nothing else claimed the pet since:
+            // a stale restore overriding a working animation was
+            // a state-mismatch / ghost source.
+            if (token == oneShotToken && task == next) setTask(restore)
+        }, holdMs)
     }
 
     // ------------------------------------------------------------------
@@ -722,16 +736,44 @@ class JarvisMascotView @JvmOverloads constructor(
         // radius so the clip never touches them. The welcome
         // hero is unclipped and card-free: full body, transparent.
         val clipToCircle = circleCard && !fullBleed
-        if (clipToCircle) drawIdleCard(canvas, cx, cy, radius)
-        // Ground shadow only under full-body feet; it fades out
-        // as the idle bust (no feet) takes over.
-        if (idleFraming < 0.98f) drawGroundShadow(canvas, cx, cy, radius)
+        // Soft ground shadow only, in every state: under the
+        // full-body feet while working, under the bust rim at
+        // idle. No disc, glow, ring or border is ever painted.
+        drawGroundShadow(canvas, cx, cy, radius)
         if (clipToCircle) {
             canvas.save()
             circleClipPath.reset()
             circleClipPath.addCircle(cx, cy, radius, Path.Direction.CW)
             canvas.clipPath(circleClipPath)
-            drawPetSlots(canvas, cx, cy, radius)
+            if (idleFraming > 0.01f) {
+                // Idle half-body: he stands behind the circular
+                // card's lower edge — belly/legs dissolve into
+                // the rim instead of showing feet in the circle's
+                // bottom corners (which read as a small full
+                // body). Hands-to-head stays fully solid; the
+                // dissolve deepens with idleFraming and is gone
+                // in every full-body working state.
+                val layer = canvas.saveLayer(
+                    cx - radius, cy - radius, cx + radius, cy + radius, null
+                )
+                drawPetSlots(canvas, cx, cy, radius)
+                val fadeTop = cy + radius * (1.15f - 0.55f * idleFraming)
+                bustFadePaint.shader = android.graphics.LinearGradient(
+                    0f, fadeTop, 0f, cy + radius,
+                    intArrayOf(
+                        android.graphics.Color.argb(255, 0, 0, 0),
+                        android.graphics.Color.argb(0, 0, 0, 0)
+                    ),
+                    floatArrayOf(0f, 1f),
+                    android.graphics.Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(
+                    cx - radius, cy - radius, cx + radius, cy + radius, bustFadePaint
+                )
+                canvas.restoreToCount(layer)
+            } else {
+                drawPetSlots(canvas, cx, cy, radius)
+            }
             canvas.restore()
         } else {
             drawPetSlots(canvas, cx, cy, radius)
@@ -764,37 +806,6 @@ class JarvisMascotView @JvmOverloads constructor(
         )
     }
 
-    /**
-     * The idle circular card: a subtle theme surface disc whose
-     * alpha follows [idleFraming] — present only behind the
-     * half-body bust, fully gone while working (no disc/halo in
-     * full-body states, as Sukant rejected those). Colours are
-     * theme-derived only (AGENTS.md: zero static hex).
-     */
-    private fun drawIdleCard(canvas: Canvas, cx: Float, cy: Float, radius: Float) {
-        if (idleFraming <= 0.01f) return
-        val light = ChatThemeColors.isLight(context)
-        val base = ChatThemeColors.chipBg(context)
-        cardPaint.color = ColorUtils.setAlphaComponent(
-            base, ((if (light) 150f else 110f) * idleFraming).toInt().coerceIn(0, 255)
-        )
-        canvas.drawCircle(cx, cy, radius, cardPaint)
-        // Border under the pet: a stroke over him would slice
-        // across hands/belly where they meet the rim.
-        drawIdleCardBorder(canvas, cx, cy, radius)
-    }
-
-    private fun drawIdleCardBorder(canvas: Canvas, cx: Float, cy: Float, radius: Float) {
-        if (idleFraming <= 0.01f) return
-        val stroke = max(1f, radius * 0.012f)
-        cardBorderPaint.strokeWidth = stroke
-        cardBorderPaint.color = ColorUtils.setAlphaComponent(
-            ChatThemeColors.cardBorder(context),
-            (120f * idleFraming).toInt().coerceIn(0, 255)
-        )
-        canvas.drawCircle(cx, cy, radius - stroke / 2f, cardBorderPaint)
-    }
-
     /** Ellipse shadow under his feet; tightens as he breathes up. */
     private fun drawGroundShadow(canvas: Canvas, cx: Float, cy: Float, radius: Float) {
         val breath = sin(breathPhase) * bodyAmp
@@ -805,7 +816,7 @@ class JarvisMascotView @JvmOverloads constructor(
         // (wide scenes are shifted up, so their shadow rises too).
         val shadowFrac = slots[frontSlot]?.let { fitFor(it.stateName).third } ?: 0.80f
         val shadowCy = cy + radius * shadowFrac
-        groundPaint.alpha = ((1f - idleFraming) * 255f).toInt().coerceIn(0, 255)
+        groundPaint.alpha = ((1f - 0.45f * idleFraming) * 255f).toInt().coerceIn(0, 255)
         canvas.save()
         canvas.translate(shadowCx, shadowCy)
         canvas.scale(rx, ry)
@@ -839,8 +850,11 @@ class JarvisMascotView @JvmOverloads constructor(
         // another second character; alpha loops carry their own
         // blink/gaze, and the legacy still is only a static
         // fallback for a missing asset.
-        val backAlpha = 1f - smooth(taskMix / 0.55f)
-        val frontAlpha = smooth((taskMix - 0.45f) / 0.55f)
+        // Zero overlap: the old character is fully gone at the
+        // midpoint before the new one starts arriving, so two
+        // characters can never be visible together at any alpha.
+        val backAlpha = 1f - smooth(taskMix / 0.5f)
+        val frontAlpha = smooth((taskMix - 0.5f) / 0.5f)
         if (back != null && taskMix < 0.99f && backAlpha > 0.004f) {
             drawSlot(canvas, back, cx, cy, radius, backAlpha * 255f)
         }
@@ -875,7 +889,7 @@ class JarvisMascotView @JvmOverloads constructor(
         // Calmer procedural motion in the bust framing, where
         // hands/head sit near the rim and must never be cut.
         val frameCalm = 1f - 0.6f * idleFraming
-        val breathScale = 1f + sin(breathPhase) * 0.008f * bodyAmp *
+        val breathScale = 1f + sin(breathPhase) * 0.004f * bodyAmp *
             (1f + energy * 0.7f) * frameCalm
         val petW = slot.intrinsicW * scale * breathScale
         val petH = slot.intrinsicH * scale * breathScale
@@ -884,10 +898,18 @@ class JarvisMascotView @JvmOverloads constructor(
         // Kept tiny: normalised alpha already reaches 92% of the
         // radius, so parallax + bob + breathing together must stay
         // well inside the remaining margin — nothing ever clips.
-        val parallaxX = (gazeX * diameter * (if (faceOnly) 0.005f else 0.008f) +
-            sin(swayPhase) * diameter * 0.002f * bodyAmp) * frameCalm
-        val bob = (sin(breathPhase) * diameter * 0.003f * bodyAmp +
-            gazeY * diameter * 0.003f) * frameCalm
+        // Anchored exactly centred in every circular placement
+        // (top, reply-side, traveller): no parallax, sway or bob
+        // may displace him from the circle centre in any state,
+        // working included. Only the welcome hero (fullBleed,
+        // no circle) keeps the gentle depth drift.
+        val anchored = circleCard && !fullBleed
+        val parallaxX = if (anchored) 0f else
+            (gazeX * diameter * (if (faceOnly) 0.005f else 0.008f) +
+                sin(swayPhase) * diameter * 0.002f * bodyAmp) * frameCalm
+        val bob = if (anchored) 0f else
+            (sin(breathPhase) * diameter * 0.003f * bodyAmp +
+                gazeY * diameter * 0.003f) * frameCalm
         val left = cx - petW / 2f + parallaxX
         // Centre-anchor the canvas in the circle plus the state's
         // vertical shift and the idle-framing shift; body
@@ -938,7 +960,7 @@ class JarvisMascotView @JvmOverloads constructor(
         private const val PET_FIT = 1f
 
         /** Fade-through length: old fully out, then new fully in. */
-        private const val TRANSITION_MS = 520L
+        private const val TRANSITION_MS = 640L
 
         /**
          * Release a queued task this long before the loop
@@ -954,11 +976,23 @@ class JarvisMascotView @JvmOverloads constructor(
          */
         private const val MAX_PENDING_WAIT_MS = 750L
 
-        /** Idle bust zoom vs full-body fit (1.28 -> 1.47 canvas scale). */
-        private const val IDLE_FRAME_SCALE = 1.148f
+        /**
+         * Idle bust zoom vs full-body fit. Solved on the idle
+         * asset's measured extremes (head top y87, hands
+         * x125..452 / bottom ~y405, feet y490 on the 576
+         * canvas) for a total canvas scale of 1.37x diameter:
+         * head top 0.06D below the rim, hands complete and
+         * tangent-unclipped at the circle chord, belly/legs
+         * cut by the rim — a true hands-to-head half body
+         * standing and looking at the user. The previous
+         * 1.47x pushed the hands past the chord (rim-clipped,
+         * 12220 video) and dropped the head too low, so he
+         * read as a small full body inside a disc.
+         */
+        private const val IDLE_FRAME_SCALE = 1.181f
 
         /** Idle bust downward shift, fraction of diameter. */
-        private const val IDLE_FRAME_DY = 0.102f
+        private const val IDLE_FRAME_DY = 0.045f
 
         /** Assumed loop length when the asset reports none. */
         private const val DEFAULT_LOOP_MS = 2600L
@@ -999,13 +1033,18 @@ class JarvisMascotView @JvmOverloads constructor(
          * across states; the preview uses this exact table.
          */
         fun fitFor(state: String): Triple<Float, Float, Float> = when (state) {
-            "code" -> Triple(1.095f, -0.059f, 0.56f)
-            "develop" -> Triple(1.10f, -0.056f, 0.60f)
-            "search" -> Triple(1.095f, -0.035f, 0.67f)
-            "sleeping" -> Triple(1.115f, -0.059f, 0.58f)
-            "debug" -> Triple(1.28f, -0.014f, 0.84f)
-            "wave" -> Triple(1.28f, 0f, 0.84f)
-            else -> Triple(1.28f, -0.007f, 0.84f)
+            // Padded fits (12220 video: side pet clipped at the
+            // rim): every state's measured alpha union stays
+            // inside ~86% of the radius at motion extremes, so
+            // the full pet is always unclipped with a clear
+            // transparent margin in top and reply circles alike.
+            "code" -> Triple(1.02f, -0.059f, 0.56f)
+            "develop" -> Triple(1.025f, -0.056f, 0.60f)
+            "search" -> Triple(1.02f, -0.035f, 0.67f)
+            "sleeping" -> Triple(1.04f, -0.059f, 0.58f)
+            "debug" -> Triple(1.16f, -0.014f, 0.80f)
+            "wave" -> Triple(1.16f, 0f, 0.80f)
+            else -> Triple(1.16f, -0.007f, 0.80f)
         }
 
         /**

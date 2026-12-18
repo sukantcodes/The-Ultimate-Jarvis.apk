@@ -682,6 +682,11 @@ class ChatFragment : Fragment() {
      */
     private fun setupResponsiveLayout() {
         val root = binding.root
+        // The header (pet row + steps) is in normal layout flow
+        // above the message list, so its height is reserved
+        // structurally: steps growing pushes the list down in
+        // the layout itself, content never scrolls under the
+        // pet. No padding compensation needed here.
         applyResponsiveSizing(imeVisible = false)
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val bars = insets.getInsets(
@@ -724,14 +729,24 @@ class ChatFragment : Fragment() {
             // and dissolve. On welcome there is no top pet (the big
             // hero is the only pet), so the hero starts just below
             // the nav/plus row instead of under a second pet.
-            val listTopPx = resources.getDimensionPixelSize(
-                R.dimen.chat_list_pad_top
-            ) + residualPx
+            // Structural reserve: the header sits in layout flow
+            // above the list (fragment_chat.xml), so the list
+            // needs only a small breathing pad and a short fade
+            // at its own top boundary — content can never reach
+            // the pet/steps zone at all.
             val rv = binding.rvChatMessages
+            val listTopPx = (8f * d).toInt()
             if (rv.paddingTop != listTopPx) {
                 rv.setPadding(rv.paddingLeft, listTopPx, rv.paddingRight, rv.paddingBottom)
             }
-            val welcomeTopPx = (56f * d).toInt() + residualPx
+            if (kotlin.math.abs(rv.topFadeHeightDp - 30f) > 1f) {
+                rv.topFadeHeightDp = 30f
+            }
+            val welcomeFade = binding.scrollChatWelcome
+            if (kotlin.math.abs(welcomeFade.topFadeHeightDp - 24f) > 1f) {
+                welcomeFade.topFadeHeightDp = 24f
+            }
+            val welcomeTopPx = (4f * d).toInt()
             val welcome = binding.layoutChatWelcome
             if (welcome.paddingTop != welcomeTopPx) {
                 welcome.setPadding(welcome.paddingLeft, welcomeTopPx, welcome.paddingRight, welcome.paddingBottom)

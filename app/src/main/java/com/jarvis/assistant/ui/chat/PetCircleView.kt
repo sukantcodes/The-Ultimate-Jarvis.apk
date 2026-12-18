@@ -153,10 +153,10 @@ class PetCircleView @JvmOverloads constructor(
     // Public state API
     // ------------------------------------------------------------------
 
-    /** Thinking/working: thoughtful poses, gaze up and away, gaze up. */
+    /** Thinking/working: thoughtful poses, gaze up and away. */
     fun setThinking(value: Boolean) {
         if (value) setTask(JarvisMascotView.PetTask.ASK)
-        else if (mascotView.task == JarvisMascotView.PetTask.ASK) setTask(JarvisMascotView.PetTask.IDLE)
+        else if (mascotView.task in WORKING_TASKS) setTask(JarvisMascotView.PetTask.IDLE)
     }
 
     /** Drop-in alias for the old header mascot's setExcited. */
@@ -478,6 +478,12 @@ class PetCircleView @JvmOverloads constructor(
         // Gaze targets (x left..right, y up..down), picked without repeats.
         // Idle: mostly looking naturally at the user, occasional
         // gentle glance away, always returning to eye contact.
+        private val WORKING_TASKS = setOf(
+            JarvisMascotView.PetTask.ASK, JarvisMascotView.PetTask.DEBUG,
+            JarvisMascotView.PetTask.CODE, JarvisMascotView.PetTask.DEVELOP,
+            JarvisMascotView.PetTask.SEARCH
+        )
+
         private val IDLE_GAZES = arrayOf(
             floatArrayOf(0f, 0f), floatArrayOf(0f, 0f),
             floatArrayOf(-0.45f, -0.05f), floatArrayOf(0f, 0f),

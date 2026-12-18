@@ -116,9 +116,8 @@ class PetStepsView @JvmOverloads constructor(
         clipChildren = true
         clipToPadding = true
         accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
-        minimumWidth = dp(300f)
-        setPadding(dp(16f), dp(11f), dp(16f), dp(12f))
-        elevation = dp(2f).toFloat()
+        setPadding(dp(14f), dp(9f), dp(14f), dp(10f))
+        elevation = 0f
 
         val header = LinearLayout(context).apply {
             orientation = HORIZONTAL
@@ -586,14 +585,38 @@ class PetStepsView @JvmOverloads constructor(
 
     // ------------------------------------------------------------ animation
 
-    private fun measureTargetSize(): Pair<Int, Int> {
+    /**
+     * Slim centred deck width: never full-width (12220 video:
+     * measuring AT_MOST the parent and ending WRAP_CONTENT let
+     * the MATCH_PARENT children stretch the deck across the
+     * whole chat, overlapping messages). Capped at 300dp and
+     * 82% of the parent, and kept as an exact width forever.
+     */
+    private fun targetWidthPx(): Int {
         val parentWidth = (parent as? View)?.width ?: 0
-        if (parentWidth <= 0) return 0 to 0
+        val cap = dp(300f)
+        return if (parentWidth > 0) minOf(cap, (parentWidth * 0.82f).toInt()) else cap
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val cap = targetWidthPx()
+        val mode = MeasureSpec.getMode(widthMeasureSpec)
+        val size = MeasureSpec.getSize(widthMeasureSpec)
+        val widthSpec = when {
+            mode == MeasureSpec.EXACTLY -> MeasureSpec.makeMeasureSpec(minOf(size, cap), MeasureSpec.EXACTLY)
+            mode == MeasureSpec.AT_MOST -> MeasureSpec.makeMeasureSpec(minOf(size, cap), MeasureSpec.AT_MOST)
+            else -> MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST)
+        }
+        super.onMeasure(widthSpec, heightMeasureSpec)
+    }
+
+    private fun measureTargetSize(): Pair<Int, Int> {
+        val targetWidth = targetWidthPx()
         measure(
-            MeasureSpec.makeMeasureSpec(parentWidth, MeasureSpec.AT_MOST),
+            MeasureSpec.makeMeasureSpec(targetWidth, MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         )
-        return measuredWidth to measuredHeight
+        return targetWidth to measuredHeight
     }
 
     /**
@@ -609,16 +632,16 @@ class PetStepsView @JvmOverloads constructor(
             GradientDrawable.Orientation.TL_BR,
             intArrayOf(
                 ColorUtils.setAlphaComponent(
-                    ChatThemeColors.sheetCardFillColor(context), 240),
+                    ChatThemeColors.sheetCardFillColor(context), 205),
                 ColorUtils.setAlphaComponent(
-                    ChatThemeColors.sheetCardFillColor(context), 240)
+                    ChatThemeColors.sheetCardFillColor(context), 205)
             )
         ).apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(24f).toFloat()
+            cornerRadius = dp(20f).toFloat()
             setStroke(
                 dp(1f).coerceAtLeast(1),
-                ColorUtils.setAlphaComponent(ChatThemeColors.textPrimary(context), if (light) 26 else 36)
+                ColorUtils.setAlphaComponent(ChatThemeColors.textPrimary(context), if (light) 16 else 22)
             )
         }
         divider.background = pillDrawable(
@@ -639,7 +662,7 @@ class PetStepsView @JvmOverloads constructor(
         heightAnimator?.cancel()
         if (fromWidth == toWidth && fromHeight == toHeight && !fadeIn) {
             layoutParams = layoutParams.apply {
-                width = LayoutParams.WRAP_CONTENT
+                width = toWidth
                 height = LayoutParams.WRAP_CONTENT
             }
             alpha = 1f
@@ -665,7 +688,7 @@ class PetStepsView @JvmOverloads constructor(
                 override fun onAnimationEnd(animation: android.animation.Animator) {
                     if (!collapsing && visibility == VISIBLE) {
                         layoutParams = layoutParams.apply {
-                            width = LayoutParams.WRAP_CONTENT
+                            width = toWidth
                             height = LayoutParams.WRAP_CONTENT
                         }
                         alpha = 1f
@@ -685,7 +708,7 @@ class PetStepsView @JvmOverloads constructor(
         displayedPercent = -1
         indeterminateFraction = 0f
         layoutParams = layoutParams?.apply {
-            width = LayoutParams.WRAP_CONTENT
+            width = targetWidthPx()
             height = LayoutParams.WRAP_CONTENT
         }
         lines.removeAllViews()

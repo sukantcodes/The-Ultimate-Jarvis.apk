@@ -51,18 +51,22 @@ private class TopAlphaFade(context: Context) {
         }
         if (shaderHeightPx != fadePx) {
             shaderHeightPx = fadePx
-            // Alpha-only ramp with a soft shoulder: invisible at the top edge,
-            // most of the way back by two-thirds down, solid at the bottom of
-            // the fade so text under the pet header is fully readable.
+            // Strong alpha ramp (12220 video: chat text stayed
+            // readable behind the top pet): fully invisible
+            // through the whole pet zone (top ~55% of the fade),
+            // then a smooth dissolve to solid only below the
+            // header/steps reserve, so no text is ever readable
+            // behind or beside the pet and nothing pops in.
             maskPaint.shader = LinearGradient(
                 0f, 0f, 0f, fadePx,
                 intArrayOf(
                     Color.argb(0, 0, 0, 0),
-                    Color.argb(64, 0, 0, 0),
-                    Color.argb(178, 0, 0, 0),
+                    Color.argb(0, 0, 0, 0),
+                    Color.argb(70, 0, 0, 0),
+                    Color.argb(190, 0, 0, 0),
                     Color.argb(255, 0, 0, 0)
                 ),
-                floatArrayOf(0f, 0.35f, 0.7f, 1f),
+                floatArrayOf(0f, 0.3f, 0.62f, 0.85f, 1f),
                 Shader.TileMode.CLAMP
             )
         }
@@ -76,7 +80,7 @@ private class TopAlphaFade(context: Context) {
 
     companion object {
         /** Clears the centred 140dp pet before going solid; steps sit below. */
-        const val DEFAULT_FADE_DP = 160f
+        const val DEFAULT_FADE_DP = 30f
     }
 }
 

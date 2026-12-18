@@ -43,7 +43,13 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 
-    <!-- ===================== CANVAS ===================== -->
+    <!-- ===================== CANVAS =====================
+         STRUCTURAL HEADER (12220 main problem): the pet header
+         is in normal layout flow ABOVE this list and reserves
+         its full height (pet row + steps deck). The list starts
+         below it and can NEVER scroll under the pet or steps;
+         the alpha fade is only a soft dissolve at the list's
+         own top boundary. No overlay, no padding hacks. -->
     <com.jarvis.assistant.ui.chat.FadingTopRecyclerView
         android:id="@+id/rvChatMessages"
         android:layout_width="0dp"
@@ -51,13 +57,13 @@
         android:layout_height="0dp"
         android:layout_marginStart="@dimen/chat_outer_pad_h"
         android:layout_marginEnd="@dimen/chat_outer_pad_h"
-        android:clipToPadding="false"
+        android:clipToPadding="true"
         android:clipChildren="true"
-        android:paddingTop="@dimen/chat_list_pad_top"
+        android:paddingTop="8dp"
         android:paddingBottom="16dp"
         android:overScrollMode="ifContentScrolls"
         android:layout_marginTop="2dp"
-        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/layoutChatHeader"
         app:layout_constraintBottom_toTopOf="@id/portForwardStrip"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
@@ -100,7 +106,7 @@
         android:clipToPadding="false"
         android:overScrollMode="ifContentScrolls"
         android:scrollbars="none"
-        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/layoutChatHeader"
         app:layout_constraintBottom_toBottomOf="@id/rvChatMessages"
         app:layout_constraintStart_toStartOf="@id/rvChatMessages"
         app:layout_constraintEnd_toEndOf="@id/rvChatMessages">
@@ -113,7 +119,7 @@
             android:gravity="center"
             android:paddingStart="0dp"
             android:paddingEnd="0dp"
-            android:paddingTop="56dp"
+            android:paddingTop="4dp"
             android:paddingBottom="16dp">
 
             <!-- Welcome pet: FULL SCREEN, very large full body,
@@ -621,7 +627,7 @@
         android:clipChildren="false"
         android:clipToPadding="false"
         android:background="@drawable/deck_composer_surface"
-        android:elevation="2dp"
+        android:elevation="0dp"
         android:paddingStart="14dp"
         android:paddingEnd="8dp"
         android:paddingTop="2dp"

@@ -144,10 +144,12 @@ internal object ChatThemeColors {
     fun sheetCardFillColor(context: Context): Int {
         val base = sheetSurfaceColor(context)
         val light = isLight(context)
+        // Light, clean Muse-like cards: a whisper of lift over
+        // the canvas, never a heavy slab (12220 video).
         return if (light) {
-            ColorUtils.blendARGB(base, Color.WHITE, 0.72f)
+            ColorUtils.blendARGB(base, Color.WHITE, 0.45f)
         } else {
-            ColorUtils.blendARGB(base, Color.WHITE, 0.07f)
+            ColorUtils.blendARGB(base, Color.WHITE, 0.035f)
         }
     }
 
