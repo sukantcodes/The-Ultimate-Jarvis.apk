@@ -367,6 +367,12 @@ class ChatFragment : Fragment() {
         }
         binding.rvChatMessages.adapter = chatAdapter
         chatAdapter.onPetAvatarClick = { avatar -> startPetHiTravel(avatar) }
+        chatAdapter.onPetAvatarRecycled = { avatar ->
+            // Never land/return a clone on a recycled holder that
+            // now shows a different turn (wrong place = duplicate).
+            if (petHiSource === avatar) cancelPetHiTravel()
+            if (petTravelAvatar === avatar) removePetTravelClone()
+        }
         // Dynamic error/retry cards re-ask the same question in place; anything else keeps its local-only behaviour.
         chatAdapter.onRetryDynamic = { turn ->
             when (val outcome = providerEngine.retryCompleted(turn.id)) {
@@ -707,12 +713,14 @@ class ChatFragment : Fragment() {
             if (header.paddingTop != headerTopPx) {
                 header.setPadding(header.paddingLeft, headerTopPx, header.paddingRight, header.paddingBottom)
             }
-            // 164dp clears the 140dp top pet (148dp row + margins);
+            // @dimen/chat_list_pad_top clears the top pet row;
             // clipToPadding=false lets content scroll up under it
             // and dissolve. On welcome there is no top pet (the big
             // hero is the only pet), so the hero starts just below
             // the nav/plus row instead of under a second pet.
-            val listTopPx = (132f * d).toInt() + residualPx
+            val listTopPx = resources.getDimensionPixelSize(
+                R.dimen.chat_list_pad_top
+            ) + residualPx
             val rv = binding.rvChatMessages
             if (rv.paddingTop != listTopPx) {
                 rv.setPadding(rv.paddingLeft, listTopPx, rv.paddingRight, rv.paddingBottom)
@@ -1732,6 +1740,37 @@ class ChatFragment : Fragment() {
     }
 
     /**
+     * Tag + hide a pet that a travelling clone currently replaces.
+     * The adapter reads the tag on every bind, so a rebind can
+     * never resurrect the original under its clone (duplicate).
+     */
+    private fun setPetHiddenForClone(view: View, hidden: Boolean) {
+        view.setTag(R.id.orbAssistant, if (hidden) true else null)
+        view.animate().cancel()
+        view.alpha = if (hidden) 0f else 1f
+    }
+
+    /** The newest turn's big reply-side pet, if bound and shown. */
+    private fun findReplySidePet(): View? {
+        val b = _binding ?: return null
+        val last = chatAdapter.itemCount - 1
+        if (last < 0) return null
+        val holder = b.rvChatMessages.findViewHolderForAdapterPosition(last)
+            ?: return null
+        val avatar = holder.itemView.findViewById<View>(R.id.orbAssistant)
+            ?: return null
+        if (!avatar.isShown || avatar.width <= 0 || avatar.height <= 0) return null
+        // Must be on screen: travelling to an off-screen landing
+        // would fade the clone out where nobody can see the swap.
+        val bounds = petLayerBounds(avatar)
+        val layerH = b.petTravelLayer.height
+        if (layerH > 0 && (bounds[1] + avatar.height <= 0f || bounds[1] >= layerH)) {
+            return null
+        }
+        return avatar
+    }
+
+    /**
      * Soft dim vignette behind a traveller: theme-derived, darkest at
      * the edges, so the rest of the screen (welcome pet, header pet,
      * messages) melts back and only the travelling pet is in focus.
@@ -1805,7 +1844,9 @@ class ChatFragment : Fragment() {
      */
     private fun beginWelcomePetTravel() {
         val b = _binding ?: return
-        if (petTravelClone != null) return
+        // One clone at a time, ever: a second send / tap while a
+        // traveller exists must not spawn a duplicate pet.
+        if (petTravelClone != null || petHiClone != null) return
         if (b.scrollChatWelcome.visibility != View.VISIBLE) return
         if (!GlassMotion.animationsOn(b.orbWelcome)) return
         val welcome = b.orbWelcome
@@ -1832,7 +1873,11 @@ class ChatFragment : Fragment() {
         petTravelClone = clone
         petTravelPet = pet
         petTravelBackdrop = backdrop
+        petTravelAvatar = null
         petTravelRunning = false
+        // The reply-side pet this clone will land on must not
+        // appear beside the clone when its turn binds.
+        chatAdapter.hideReplyPetForTravel = true
         petTravelRetries = 0
         petTravelRetryScheduled = false
         // Crossfade, never a flash: backdrop dims in, circle melts in
@@ -1841,8 +1886,10 @@ class ChatFragment : Fragment() {
         clone.alpha = 1f
         welcome.animate().cancel()
         welcome.alpha = 0f
-        // Top pet stays hidden until the traveller lands on it:
-        // never two pets on screen at once.
+        // Top pet stays hidden while the traveller flies to the
+        // reply-side pet; it melts in only after landing (see
+        // removePetTravelClone), never flashing in as a duplicate
+        // beside the clone.
         b.mascotHeader.animate().cancel()
         b.mascotHeader.alpha = 0f
         // Safety: if no reply avatar ever appears, melt back to welcome
@@ -1863,13 +1910,14 @@ class ChatFragment : Fragment() {
         val b = _binding ?: return
         val clone = petTravelClone ?: return
         if (petTravelRunning) return
-        // One pet presence: welcome pet glides UP to become the
-        // top-centre pet (no reply-side duplicate to land on).
-        val avatar: View = b.mascotHeader
-        // The avatar lives inside the assistant container, which is GONE
-        // until thinking/activity/text shows: only travel to a shown,
-        // laid-out avatar, and keep retrying until it appears.
-        if (avatar.width <= 0 || avatar.height <= 0 || clone.width <= 0) {
+        // Welcome pet glides to the big REPLY-SIDE pet of the new
+        // turn and lands exactly on it (original spec). The top
+        // pet appears afterwards, without a duplicate flash.
+        val avatar = findReplySidePet()
+        // The reply pet lives inside the assistant container, which
+        // is GONE until thinking/activity/text shows: only travel
+        // to a shown, laid-out, on-screen pet, retrying until then.
+        if (avatar == null || clone.width <= 0) {
             // Only the scheduled chain burns the retry budget; the
             // collector also calls this on every list emission.
             if (petTravelRetries < 80 && !petTravelRetryScheduled) {
@@ -1884,23 +1932,17 @@ class ChatFragment : Fragment() {
         }
         petTravelRunning = true
         petTravelAvatar = avatar
-        val bounds = petLayerBounds(avatar)
+        // Landing pet hidden under the clone until the final
+        // crossfade; tagged so a rebind cannot resurrect it.
+        setPetHiddenForClone(avatar, true)
         val startX = clone.x; val startY = clone.y
         val startScaleX = clone.scaleX; val startScaleY = clone.scaleY
-        val endScaleX = avatar.width.toFloat() / clone.width.toFloat()
-        val endScaleY = avatar.height.toFloat() / clone.height.toFloat()
-        // Pivot is top-left: this puts the scaled visual bounds exactly
-        // over the avatar's bounds, centre and size alike.
-        val endX = bounds[0] + (avatar.width - clone.width * endScaleX) / 2f
-        val endY = bounds[1] + (avatar.height - clone.height * endScaleY) / 2f
         val lift = 24f * resources.displayMetrics.density
         val backdrop = petTravelBackdrop
         val backdropStartAlpha = backdrop?.alpha ?: 0f
         val cloneStartAlpha = clone.alpha
         clone.animate().cancel()
         backdrop?.animate()?.cancel()
-        avatar.animate().cancel()
-        avatar.alpha = 0f
         // Glide to the working task while travelling, like he hurries over.
         petTravelPet?.setTask(JarvisMascotView.taskFor(currentWorkMode().key, null))
         petTravelAnimator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
@@ -1908,6 +1950,15 @@ class ChatFragment : Fragment() {
             interpolator = android.view.animation.PathInterpolator(0.22f, 0.9f, 0.28f, 1f)
             addUpdateListener { anim ->
                 val t = anim.animatedValue as Float
+                // Recompute the landing bounds every frame: the
+                // list can shift while he flies (thinking deck,
+                // steps, keyboard), and the landing must still be
+                // EXACTLY on the reply-side pet, centre and size.
+                val bounds = petLayerBounds(avatar)
+                val endScaleX = avatar.width.toFloat() / clone.width.toFloat()
+                val endScaleY = avatar.height.toFloat() / clone.height.toFloat()
+                val endX = bounds[0] + (avatar.width - clone.width * endScaleX) / 2f
+                val endY = bounds[1] + (avatar.height - clone.height * endScaleY) / 2f
                 clone.x = startX + (endX - startX) * t
                 clone.y = startY + (endY - startY) * t -
                     (kotlin.math.sin(t * Math.PI).toFloat() * lift)
@@ -1952,8 +2003,21 @@ class ChatFragment : Fragment() {
         backdrop?.animate()?.cancel()
         (clone?.parent as? ViewGroup)?.removeView(clone)
         (backdrop?.parent as? ViewGroup)?.removeView(backdrop)
-        avatar?.alpha = 1f
-        _binding?.mascotHeader?.apply { animate().cancel(); if (!welcomeShowing) alpha = 1f }
+        chatAdapter.hideReplyPetForTravel = false
+        // Landing pet fully takes over from the clone (it already
+        // crossfaded in over the final stretch). If travel aborted
+        // before capturing it, restore whichever reply pet the
+        // hide-flag kept invisible.
+        avatar?.let { setPetHiddenForClone(it, false) }
+        if (avatar == null) findReplySidePet()?.let { setPetHiddenForClone(it, false) }
+        // Top pet melts in only now that the clone is gone: no
+        // instant pop beside a still-visible traveller.
+        _binding?.mascotHeader?.apply {
+            if (!welcomeShowing && visibility == View.VISIBLE && alpha < 1f) {
+                animate().cancel()
+                animate().alpha(1f).setDuration(350L).start()
+            }
+        }
         _binding?.orbWelcome?.apply { animate().cancel(); alpha = 1f }
     }
 
@@ -1962,13 +2026,15 @@ class ChatFragment : Fragment() {
     }
 
     /**
-     * Tap any pet circle (top header, reply, or welcome): a clone
-     * travels very smoothly to the EXACT centre of the window at a
-     * VERY BIG size — min(92% of width, 72% of height), at least
-     * 340dp where that fits — over a dim backdrop, waves "Hi!" for
-     * five seconds, then glides back to its exact place. The
-     * original crossfades out under the clone (no duplicate), and
-     * the backdrop hides every other pet meanwhile. Scrolling,
+     * Tap either pet circle (top, big reply-side, or welcome): a
+     * clone travels very smoothly to the EXACT centre of the
+     * window at a VERY BIG size — min(92% of width, 72% of
+     * height), at least 340dp where that fits — over a dim
+     * backdrop, waves "Hi!" immediately and for five seconds at
+     * the centre, then glides back to its exact place. The source
+     * pet is hidden (tagged, so rebinds keep it hidden) for the
+     * whole trip — no duplicate — and the backdrop hides every
+     * other pet meanwhile. Scrolling,
      * tapping the traveller or the backdrop sends him home early;
      * sending a message or leaving the screen cancels cleanly.
      */
@@ -1996,9 +2062,11 @@ class ChatFragment : Fragment() {
             minOf(layerWidth * 0.92f, layerHeight * 0.72f),
             340f * density
         )
-        val targetSize = minOf(desired, layerWidth * 0.94f, layerHeight * 0.76f)
-            .coerceAtLeast(startSize * 1.25f)
-        val targetPx = targetSize.toInt().coerceAtLeast(1)
+        val targetPx = minOf(desired, layerWidth * 0.94f, layerHeight * 0.76f)
+            .coerceAtLeast(startSize * 1.25f).toInt().coerceAtLeast(1)
+        // Centre maths uses the exact laid-out size, not the
+        // pre-rounding float, so he is dead-centre to the pixel.
+        val targetSize = targetPx.toFloat()
         // Exact centre of the WINDOW (visible display frame), mapped
         // into travel-layer coordinates — not an assumed layer centre,
         // so status/nav insets can never push him off-centre.
@@ -2033,14 +2101,17 @@ class ChatFragment : Fragment() {
         petHiSource = source
         petHiTargetSize = targetSize
         petHiReturning = false
-        // No duplicate: original melts out as the identical clone melts
-        // in over the same bounds, backdrop dimming everything else.
-        source.animate().cancel()
-        source.alpha = 0f
+        // No duplicate: source hidden under the identical clone
+        // over the same bounds, backdrop dimming everything else
+        // (including the other pet). settlePop first: the tap's
+        // pop spring must not resize the hidden source, or an
+        // early return would crossfade to a mismatched size.
+        (source as? PetCircleView)?.settlePop()
+        setPetHiddenForClone(source, true)
         clone.alpha = 1f
         backdrop.alpha = 1f
-        // "Hi!" shows immediately, not only after arrival.
-        label.animate().alpha(1f).setStartDelay(200L).setDuration(240L).start()
+        // "Hi!" shows immediately on tap, not only after arrival.
+        label.animate().alpha(1f).setDuration(160L).start()
         // Exact centre of the window, computed above.
         val endX = centreX - targetSize / 2f
         val endY = centreY - targetSize / 2f
@@ -2102,7 +2173,12 @@ class ChatFragment : Fragment() {
     private fun animatePetHi(
         clone: android.widget.FrameLayout, endX: Float, endY: Float,
         endScale: Float, durationMs: Long,
-        onUpdate: (Float) -> Unit = {}, onDone: () -> Unit
+        onUpdate: (Float) -> Unit = {},
+        // Live landing target (x, y, scale), recomputed per frame
+        // on the return trip so he lands exactly home even if the
+        // list moved while he was at the centre.
+        targetProvider: (() -> Triple<Float, Float, Float>)? = null,
+        onDone: () -> Unit
     ) {
         petHiAnimator?.cancel()
         val startX = clone.x; val startY = clone.y; val startScale = clone.scaleX
@@ -2112,10 +2188,12 @@ class ChatFragment : Fragment() {
             interpolator = android.view.animation.PathInterpolator(0.22f, 0.9f, 0.28f, 1f)
             addUpdateListener { anim ->
                 val t = anim.animatedValue as Float
-                clone.x = startX + (endX - startX) * t
-                clone.y = startY + (endY - startY) * t -
+                val (tx, ty, ts) = targetProvider?.invoke()
+                    ?: Triple(endX, endY, endScale)
+                clone.x = startX + (tx - startX) * t
+                clone.y = startY + (ty - startY) * t -
                     (kotlin.math.sin(t * Math.PI).toFloat() * lift)
-                val s = startScale + (endScale - startScale) * t
+                val s = startScale + (ts - startScale) * t
                 clone.scaleX = s; clone.scaleY = s
                 onUpdate(t)
             }
@@ -2149,21 +2227,27 @@ class ChatFragment : Fragment() {
                 .withEndAction { cleanupPetHi() }.start()
             return
         }
-        // Recompute the exact home bounds now (the list may have moved).
-        val bounds = petLayerBounds(source)
-        val size = maxOf(source.width, source.height).toFloat()
-        val endX = bounds[0] + (source.width - size) / 2f
-        val endY = bounds[1] + (source.height - size) / 2f
-        val endScale = size / petHiTargetSize.coerceAtLeast(1f)
-        source.animate().cancel()
-        source.alpha = 0f
+        // Exact home bounds, recomputed every frame (the list may
+        // still be moving); source stays hidden until the final
+        // crossfade, then takes over at exactly its own bounds.
+        (source as? PetCircleView)?.settlePop()
+        fun home(): Triple<Float, Float, Float> {
+            val bounds = petLayerBounds(source)
+            val size = maxOf(source.width, source.height).toFloat()
+            return Triple(
+                bounds[0] + (source.width - size) / 2f,
+                bounds[1] + (source.height - size) / 2f,
+                size / petHiTargetSize.coerceAtLeast(1f)
+            )
+        }
+        val (endX, endY, endScale) = home()
         animatePetHi(clone, endX, endY, endScale, 720L, onUpdate = { t ->
             if (t > 0.80f) {
                 val fade = (t - 0.80f) / 0.20f
                 clone.alpha = 1f - fade
                 source.alpha = fade
             }
-        }) {
+        }, targetProvider = { home() }) {
             cleanupPetHi()
         }
     }
@@ -2193,7 +2277,7 @@ class ChatFragment : Fragment() {
         (backdrop?.parent as? ViewGroup)?.removeView(backdrop)
         label?.animate()?.cancel()
         (label?.parent as? ViewGroup)?.removeView(label)
-        source?.let { it.animate().cancel(); it.alpha = 1f }
+        source?.let { setPetHiddenForClone(it, false) }
     }
 
     private fun cancelPetHiTravel() {
@@ -2353,12 +2437,15 @@ class ChatFragment : Fragment() {
     }
 
     /**
-     * Muse-like placement, one pet at a time: on welcome the big
-     * hero circle is the only pet, so the top medallion hides and
-     * its row shrinks to just the nav/plus keys at the very top.
-     * Once a conversation exists the 140dp top pet returns,
-     * centred, with the written steps below him. The first-send
-     * traveller covers the handover, so nothing jumps visibly.
+     * On welcome the big hero circle is the only pet, so the top
+     * medallion hides and its row shrinks to just the nav/plus
+     * keys at the very top. Once a conversation exists BOTH pets
+     * are present: the big top pet centred with the written steps
+     * below him, and the big reply-side pet beside the answer.
+     * On first send the welcome pet travels to the reply-side
+     * pet and lands exactly on it; the top pet stays hidden
+     * during that travel and melts in only after landing, so no
+     * clone ever duplicates a pet already on screen.
      */
     private fun setWelcomeHeader(showWelcome: Boolean) {
         if (welcomeShowing == showWelcome && _binding?.mascotHeader?.visibility ==
@@ -2368,7 +2455,8 @@ class ChatFragment : Fragment() {
         val b = _binding ?: return
         val d = resources.displayMetrics.density
         val row = b.layoutChatHeaderRow
-        val targetRowPx = ((if (showWelcome) 56f else 124f) * d).toInt()
+        val targetRowPx = if (showWelcome) (56f * d).toInt()
+            else resources.getDimensionPixelSize(R.dimen.pet_header_row)
         val lp = row.layoutParams
         if (lp != null && lp.height != targetRowPx) {
             lp.height = targetRowPx

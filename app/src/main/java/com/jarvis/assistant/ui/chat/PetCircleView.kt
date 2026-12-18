@@ -18,10 +18,11 @@ import kotlin.random.Random
  * circular medallion, centred at the top of the chat with the
  * written work steps below him. Outside the circle everything is
  * transparent — no card, no square scene, no border ring, no
- * expanding waves escaping the view (they clipped against parents
- * and overlapped the nav/plus keys and the steps). The soft glow,
- * 3D shading, alpha animation and the subtle contained working
- * ring live in [JarvisMascotView]; this view adds the gaze spring.
+ * disc, no glow, no halo plate, no expanding waves escaping the
+ * view (they clipped against parents and overlapped the nav/plus
+ * keys and the steps). The alpha animation lives in
+ * [JarvisMascotView]; this view adds the gaze spring. Used for
+ * BOTH the top-centre pet and the big reply-side pet.
  *
  * Life, all spring-driven so nothing ever snaps. The BODY IS ANCHORED
  * inside the circle — he does not bob, sway or travel around it. Only
@@ -31,10 +32,8 @@ import kotlin.random.Random
  *    natural pauses, via the mascot's FACE_ONLY motion mode. Thinking
  *    looks up and away, listening looks straight at you, talking
  *    keeps eye contact.
- *  - Ring: none here. While working, the mascot draws one subtle
- *    ring expanding inside the circle (0.80 -> 0.96 of the radius,
- *    behind the pet); idle, welcome, reply, talking and listening
- *    have no ring at all, so nothing is ever clipped or overlapped.
+ *  - Ring/disc/glow: none, in any state. The transparent alpha
+ *    pet stands directly on the chat background.
  *  - Touch: tap pops with a spring and he waves or smiles (a parent
  *    click listener still fires via [performClick]); long-press is left
  *    entirely to the parent for its menu.
@@ -45,9 +44,10 @@ import kotlin.random.Random
  * sits still in a calm static pose inside a still pet. Animation runs
  * only while attached and visible.
  *
- * Placement: give it a square size — 140dp is the big centred chat
- * header medallion, and the view IS the circle (no inner margin),
- * matching the welcome / reply / traveller geometry exactly. It
+ * Placement: give it a square size — the big centred chat header
+ * medallion (@dimen/pet_top_size) or the big reply-side pet
+ * (@dimen/pet_reply_size); the view IS the circle (no inner
+ * margin), matching the welcome / reply / traveller geometry. It
  * owns its own scaleX/scaleY (tap / celebrate pop, clamped gentle
  * so it never overlaps neighbours), so parents should not animate
  * those.
@@ -62,6 +62,9 @@ class PetCircleView @JvmOverloads constructor(
     val mascotView: JarvisMascotView = JarvisMascotView(context)
 
     private enum class Mode { IDLE, THINKING, TALKING, LISTENING }
+
+    /** Current pet task/state animation (top and reply pets alike). */
+    val task: JarvisMascotView.PetTask get() = mascotView.task
 
     private var mode = Mode.IDLE
     val isThinking: Boolean get() = mode == Mode.THINKING
@@ -206,6 +209,18 @@ class PetCircleView @JvmOverloads constructor(
 
     /** One happy smile and hop, without a tap. */
     fun happyOnce() = mascotView.happyOnce()
+
+    /**
+     * Cancel any tap-pop/press scale at once. The Hi-travel clone
+     * starts exactly over this view at scale 1; if the pop spring
+     * from the tap kept running under the hidden source, an early
+     * return would crossfade back to a differently-sized pet.
+     */
+    fun settlePop() {
+        popScale = 1f; popVel = 0f; pressScale = 1f; leanScale = 1f
+        scaleX = 1f; scaleY = 1f
+        mascotView.scaleX = 1f; mascotView.scaleY = 1f
+    }
 
     /** Re-read theme colours now (also done automatically on change). */
     fun refreshTheme() {
@@ -434,13 +449,13 @@ class PetCircleView @JvmOverloads constructor(
     }
 
     // ------------------------------------------------------------------
-    // Drawing: the mascot paints the glow + alpha pet; this view
-    // only clips him to the circle.
+    // Drawing: the mascot paints the transparent alpha pet only;
+    // no disc, glow, ring or clip is added here.
     // ------------------------------------------------------------------
 
     override fun dispatchDraw(canvas: Canvas) {
-        // No circular clip, no disc: transparent pet directly on
-        // the chat background (12208 halo/rim-cut fix).
+        // No circular clip, no disc, no glow: transparent pet
+        // directly on the chat background.
         super.dispatchDraw(canvas)
     }
 

@@ -6,7 +6,6 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.ImageDecoder
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
@@ -29,23 +28,19 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Sukant's pet, CIRCLE ONLY. The full alpha pet stands inside a soft
- * theme-glass circle disc; outside the circle the view is fully
- * transparent — no square video card, no rounded-rect scene, no
- * full-bleed rectangle, in any state or placement (welcome hero,
- * top medallion via [PetCircleView], reply avatar, overlay, the
- * travelling / "Hi!" clone).
+ * Sukant's pet, CIRCLE ONLY. The full alpha pet stands inside the
+ * circle; outside it the view is fully transparent — no square
+ * video card, no rounded-rect scene, no full-bleed rectangle, in
+ * any state or placement (welcome hero, top medallion and big
+ * reply-side pet via [PetCircleView], overlay, the travelling /
+ * "Hi!" clone).
  *
- * Depth (he must look 3D, not pasted): a soft radial glow pooled
- * behind him that fades fully transparent by ~70% of the circle
- * radius — no hard disc edge, no rim plate, the chat shows through
- * around him — plus a soft ground-shadow ellipse under his feet
- * that breathes with him, and parallax: the pet layer drifts a few
- * px with gaze / breathing while the glow stays put, so he floats
- * in the circle instead of being printed on it. While he works, one
- * subtle ring expands INSIDE the circle (0.80 -> 0.96 of the radius,
- * behind the pet, never clipped, never overlapping neighbours);
- * idle / welcome / reply / talking / listening have no ring at all.
+ * NO disc, NO glow, NO halo plate, NO ring is painted in any
+ * state: on the black theme every one of those rendered as a dark
+ * halo circle behind him. The transparent pet stands directly on
+ * the chat background. Depth comes only from a soft ground-shadow
+ * ellipse under his feet that breathes with him, plus parallax:
+ * the pet layer drifts a few px with gaze / breathing.
  *
  * Playback: alpha animated WebP via [AnimatedImageDrawable]
  * (ImageDecoder, API 28+), two slots crossfaded slowly and ONLY at
@@ -108,7 +103,7 @@ class JarvisMascotView @JvmOverloads constructor(
      * everywhere is what makes travel landings exact.
      */
     var discFraction: Float = 1f
-        set(value) { field = value.coerceIn(0.5f, 1f); shaderKey = 0; invalidate() }
+        set(value) { field = value.coerceIn(0.5f, 1f); invalidate() }
 
     /** Distinct animation per task/state, always inside the circle. */
     enum class PetTask {
@@ -129,8 +124,12 @@ class JarvisMascotView @JvmOverloads constructor(
         // loop is about to restart, then slow-crossfade. Still /
         // animations-off switches happen immediately.
         val front = slots[frontSlot]
-        if (running && front?.isAnimated == true && taskMix > 0.95f &&
-            loopRemainingMs(front) > LOOP_RELEASE_WINDOW_MS
+        // Queue while a crossfade is still melting as well as while
+        // the loop is mid-flight: applying immediately mid-melt
+        // discards the fading back slot in one frame (visible pop /
+        // ghost character), which is the glitch Sukant saw.
+        if (running && front?.isAnimated == true &&
+            (taskMix < 0.99f || loopRemainingMs(front) > LOOP_RELEASE_WINDOW_MS)
         ) {
             pendingTask = next
             return
@@ -140,6 +139,11 @@ class JarvisMascotView @JvmOverloads constructor(
 
     private fun applyTask(next: PetTask) {
         pendingTask = null
+        // Same underlying animation (WELCOME <-> WAVE share "wave"):
+        // never crossfade — syncSlots would load a SECOND copy of
+        // the same loop out of phase and melt between the two,
+        // showing a duplicated ghost pet.
+        val sameAnimation = stateName(next) == stateName(task)
         prevTask = task
         task = next
         idleSec = 0f
@@ -148,8 +152,9 @@ class JarvisMascotView @JvmOverloads constructor(
         )
         talking = next == PetTask.TALKING
         val animations = GlassMotion.animationsOn(this)
-        taskMix = if (animations && isAttachedToWindow) 0f else 1f
+        taskMix = if (animations && isAttachedToWindow && !sameAnimation) 0f else 1f
         syncSlots()
+        if (sameAnimation) releaseBackSlot()
         invalidate()
     }
 
@@ -223,16 +228,10 @@ class JarvisMascotView @JvmOverloads constructor(
         isDither = true
         isFilterBitmap = true
     }
-    private val discPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isDither = true }
-    private val shadePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isDither = true }
-    private val specularPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isDither = true }
+    // Ground shadow only. There is deliberately no disc, glow,
+    // shade, specular or ring paint in this view at all.
     private val groundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isDither = true }
-    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-    }
-    private val clipPath = Path()
-    private var shaderKey = 0
+    private var groundShaderLight: Boolean? = null
     private var themeSignature: String? = null
 
     private var drawablesPausedForVisibility = false
@@ -270,7 +269,7 @@ class JarvisMascotView @JvmOverloads constructor(
         elapsedSec += dt
         if (++frameCount % 30 == 0 && themeSignature != ChatThemeColors.signature()) {
             themeSignature = ChatThemeColors.signature()
-            shaderKey = 0
+            groundShaderLight = null
         }
         if (task == PetTask.IDLE && motionMode != MotionMode.SUBTLE) {
             idleSec += dt
@@ -342,8 +341,7 @@ class JarvisMascotView @JvmOverloads constructor(
 
     /**
      * Look toward ([x], [y]), each in -1..1. Eased internally into a
-     * parallax drift of the pet inside the glass (the disc stays put,
-     * the highlight counter-shifts), so callers may retarget freely.
+     * tiny parallax drift of the pet, so callers may retarget freely.
      */
     fun setGaze(x: Float, y: Float) {
         gazeTargetX = x.coerceIn(-1f, 1f)
@@ -384,7 +382,7 @@ class JarvisMascotView @JvmOverloads constructor(
         super.onAttachedToWindow()
         if (themeSignature != ChatThemeColors.signature()) {
             themeSignature = ChatThemeColors.signature()
-            shaderKey = 0
+            groundShaderLight = null
         }
         syncSlots()
         if (visibility == VISIBLE) start() else stopDrawables()
@@ -511,6 +509,7 @@ class JarvisMascotView @JvmOverloads constructor(
             frontSlot = 1 - frontSlot
             releaseSlot(slots[frontSlot])
             slots[frontSlot] = loadSlot(curName)
+            slots[frontSlot]?.startElapsedSec = elapsedSec
             slots[1 - frontSlot] = oldFront
             if (taskMix >= 0.99f) releaseBackSlot()
         }
@@ -522,7 +521,10 @@ class JarvisMascotView @JvmOverloads constructor(
                 slots[1 - frontSlot] = loadSlot(prevName)
             }
         }
-        slots[frontSlot]?.startElapsedSec = elapsedSec
+        // NOTE: do not restamp startElapsedSec here — syncSlots runs
+        // on attach/start too, and resetting the loop anchor made
+        // loopRemainingMs() wrong, releasing queued task changes
+        // mid-animation (another glitch source).
         if (running) startDrawables()
     }
 
@@ -602,8 +604,8 @@ class JarvisMascotView @JvmOverloads constructor(
     }
 
     // ------------------------------------------------------------------
-    // Drawing: glass disc, ground shadow, alpha pet, rim + specular.
-    // Nothing is painted outside the circle.
+    // Drawing: ground shadow + transparent alpha pet only.
+    // No disc/glow/halo/ring paint exists in this view.
     // ------------------------------------------------------------------
 
     override fun onDraw(canvas: Canvas) {
@@ -613,14 +615,14 @@ class JarvisMascotView @JvmOverloads constructor(
         val cx = width / 2f
         val cy = height / 2f
         val radius = diameter / 2f
-        ensureShaders(diameter, cx, cy)
+        ensureGroundShader()
         // NO disc, glow, ring, shade or specular plate at all:
         // on the black theme every one of those rendered as a dark
-        // halo circle behind him (12208 screenshot). The alpha pet
-        // stands directly on the chat background, transparent
-        // everywhere around him; only a soft ground shadow under
-        // his feet gives 3D presence. No circular clip either,
-        // so motion extremes can never be cut by a rim.
+        // halo circle behind him. The alpha pet stands directly on
+        // the chat background, transparent everywhere around him;
+        // only a soft ground shadow under his feet gives 3D
+        // presence. No circular clip either, so motion extremes
+        // can never be cut by a rim.
         drawGroundShadow(canvas, cx, cy, radius)
         drawPetSlots(canvas, cx, cy, radius)
     }
@@ -630,69 +632,11 @@ class JarvisMascotView @JvmOverloads constructor(
         // circle, and nothing else may paint outside it.
     }
 
-    /**
-     * One soft ring (plus a fainter echo) expanding from 0.80 to
-     * 0.96 of the circle radius while working. Fully contained:
-     * stroke included it never reaches the rim, so parents with
-     * clipChildren, neighbours and the steps below are never touched.
-     */
-    private fun drawWorkingRing(canvas: Canvas, cx: Float, cy: Float, radius: Float) {
-        val density = resources.displayMetrics.density
-        val accent = ChatThemeColors.accent(context)
-        for (i in 0..1) {
-            val phase = ((elapsedSec / 2.4f) + i * 0.5f) % 1f
-            val r = radius * (0.80f + 0.16f * phase)
-            rimPaint.shader = null
-            rimPaint.color = ColorUtils.setAlphaComponent(
-                accent, ((1f - phase) * if (i == 0) 96f else 54f).toInt().coerceIn(0, 255)
-            )
-            rimPaint.strokeWidth = max(1f, (2.2f - phase * 1.1f) * density)
-            canvas.drawCircle(cx, cy, r, rimPaint)
-        }
-    }
-
-    private fun ensureShaders(diameter: Float, cx: Float, cy: Float) {
-        val key = (diameter.toInt() * 31 + width) * 31 + height
-        if (shaderKey == key) return
-        shaderKey = key
+    /** Ground-shadow shader only (unit radial, scaled per draw). */
+    private fun ensureGroundShader() {
         val light = ChatThemeColors.isLight(context)
-        val accent = ChatThemeColors.accent(context)
-        val secondary = ChatThemeColors.secondary(context)
-        val radius = diameter / 2f
-
-        // Preview-exact saturated accent glow (never sheet white:
-        // that painted an opaque white plate behind a white pet).
-        val top = ColorUtils.blendARGB(accent, android.graphics.Color.WHITE, 0.30f)
-        val mid = ColorUtils.blendARGB(accent, android.graphics.Color.WHITE, 0.45f)
-        val bottom = mid
-        // Glow, not a plate: strongest behind the body, fading to
-        // fully transparent by 70% of the radius so there is no
-        // visible disc edge in either theme and the chat (or fog)
-        // shows through around the pet.
-        discPaint.shader = RadialGradient(
-            cx, cy - radius * 0.04f, radius,
-            intArrayOf(
-                ColorUtils.setAlphaComponent(top, if (light) 140 else 107),
-                ColorUtils.setAlphaComponent(mid, if (light) 71 else 46),
-                ColorUtils.setAlphaComponent(bottom, 0),
-                ColorUtils.setAlphaComponent(bottom, 0)
-            ),
-            floatArrayOf(0f, 0.42f, 0.70f, 0.70f),
-            Shader.TileMode.CLAMP
-        )
-        // Vignette shade gathering at the lower rim.
-        val shade = ChatThemeColors.textPrimary(context)
-        shadePaint.shader = RadialGradient(
-            cx, cy - radius * 0.30f, radius * 1.18f,
-            intArrayOf(
-                ColorUtils.setAlphaComponent(shade, 0),
-                ColorUtils.setAlphaComponent(shade, 0),
-                ColorUtils.setAlphaComponent(shade, if (light) 6 else 12),
-                ColorUtils.setAlphaComponent(shade, 0)
-            ),
-            floatArrayOf(0f, 0.60f, 0.78f, 0.92f),
-            Shader.TileMode.CLAMP
-        )
+        if (groundShaderLight == light) return
+        groundShaderLight = light
         // Ground shadow: always black, soft radial falloff.
         // Theme ink is white on dark themes and painted a grey
         // halo ellipse under him; black simply deepens the bg.
@@ -703,17 +647,6 @@ class JarvisMascotView @JvmOverloads constructor(
                     android.graphics.Color.BLACK, if (light) 42 else 90
                 ),
                 ColorUtils.setAlphaComponent(android.graphics.Color.BLACK, 0)
-            ),
-            floatArrayOf(0f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        specularPaint.shader = RadialGradient(
-            0f, 0f, 1f,
-            intArrayOf(
-                ColorUtils.setAlphaComponent(
-                    android.graphics.Color.WHITE, if (light) 20 else 28
-                ),
-                ColorUtils.setAlphaComponent(android.graphics.Color.WHITE, 0)
             ),
             floatArrayOf(0f, 1f),
             Shader.TileMode.CLAMP
@@ -738,18 +671,6 @@ class JarvisMascotView @JvmOverloads constructor(
         canvas.restore()
     }
 
-    /** Specular glass highlight, counter-shifting against the gaze. */
-    private fun drawSpecular(canvas: Canvas, cx: Float, cy: Float, radius: Float) {
-        val hx = cx - radius * 0.38f - gazeX * radius * 0.030f
-        val hy = cy - radius * 0.48f - gazeY * radius * 0.020f
-        canvas.save()
-        canvas.translate(hx, hy)
-        canvas.rotate(-24f)
-        canvas.scale(radius * 0.62f, radius * 0.34f)
-        canvas.drawCircle(0f, 0f, 1f, specularPaint)
-        canvas.restore()
-    }
-
     /**
      * The alpha pet, full body standing, filling the circle: fit
      * inside a [PET_FIT] box, feet planted near the ground shadow,
@@ -760,14 +681,12 @@ class JarvisMascotView @JvmOverloads constructor(
         val mix = smooth(taskMix)
         val back = slots[1 - frontSlot]
         val front = slots[frontSlot]
-        // True crossfade with no alpha dip and no flash: the old
-        // pose stays fully opaque underneath while the new pose
-        // melts in over it (never both semi-transparent, which let
-        // the background ghost through mid-change).
+        // True crossfade, back out as front in, released only at
+        // the loop boundary (see setTask): keeping the back pose
+        // fully opaque under a semi-transparent front showed two
+        // overlapping characters (the glitch Sukant saw), and a
+        // same-animation change never reaches here at all.
         if (back != null && mix < 0.99f) {
-            // Back pose fades OUT as front fades in: keeping it
-            // fully opaque under a semi-transparent front showed
-            // two overlapping characters (the glitch Sukant saw).
             drawSlot(canvas, back, cx, cy, radius, (1f - mix) * 255f)
         }
         if (front != null) {
@@ -794,8 +713,8 @@ class JarvisMascotView @JvmOverloads constructor(
             (1f + energy * 0.7f)
         val petW = slot.intrinsicW * scale * breathScale
         val petH = slot.intrinsicH * scale * breathScale
-        // Parallax: pet drifts with the gaze and a slow sway; the
-        // disc/highlight stay put, which is what reads as depth.
+        // Parallax: pet drifts with the gaze and a slow sway,
+        // which is what reads as depth (no disc/highlight paint).
         // Kept tiny: normalised alpha already reaches 92% of the
         // radius, so parallax + bob + breathing together must stay
         // well inside the remaining margin — nothing ever clips.

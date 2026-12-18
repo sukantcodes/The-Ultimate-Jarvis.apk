@@ -122,20 +122,20 @@
             android:orientation="horizontal"
             android:gravity="center_vertical">
 
-            <!-- Reply pet: big borderless circle beside every answer,
-                 full alpha pet inside, transparent outside.
-                 Tap = Hi travel to exact centre. -->
-            <!-- NO reply pet: one pet presence only (top centre,
-                 Muse-style). A second large pet beside every
-                 reply was the duplicate Sukant rejected. Kept
-                 gone/0dp so existing bindings stay valid. -->
-            <com.jarvis.assistant.ui.chat.JarvisMascotView
+            <!-- Reply-side pet: BIG borderless circle beside every
+                 answer (112dp phone / 128dp tablet), full alpha pet
+                 inside, transparent outside, no disc/glow. Same
+                 PetCircleView as the top pet: same state animation,
+                 gaze and tap = Hi travel to exact centre. This pet
+                 is part of the spec alongside the top pet — the
+                 duplicate Sukant rejected was clone duplication
+                 during tap/send/welcome travel, not this pet. -->
+            <com.jarvis.assistant.ui.chat.PetCircleView
                 android:id="@+id/orbAssistant"
-                app:motionMode="subtle"
-                android:visibility="gone"
-                android:layout_width="0dp"
-                android:layout_height="0dp"
-                android:contentDescription="JARVIS pet" />
+                android:layout_width="@dimen/pet_reply_size"
+                android:layout_height="@dimen/pet_reply_size"
+                android:layout_marginEnd="4dp"
+                android:contentDescription="JARVIS pet. Tap to say hello." />
 
             <TextView
                 android:id="@+id/tvAssistantName"
