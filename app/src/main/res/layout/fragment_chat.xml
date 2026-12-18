@@ -116,21 +116,23 @@
             android:paddingTop="56dp"
             android:paddingBottom="16dp">
 
-            <!-- Welcome pet: big circle only, transparent outside
-                 it, no duplicate top pet while he is here.
-                 ChatFragment sizes it responsively (~292dp,
-                 capped 300dp phone / 340dp tablet). Tap = Hi. -->
+            <!-- Welcome pet: FULL SCREEN, very large full body,
+                 transparent, no circle/card/square/disc, no
+                 duplicate top pet while he is here. ChatFragment
+                 sizes it responsively (~98% width / ~54% height,
+                 compact with keyboard); greeting + starters
+                 scroll below, composer stays fixed. Tap = Hi. -->
             <com.jarvis.assistant.ui.chat.JarvisMascotView
                 android:id="@+id/orbWelcome"
-                android:layout_width="292dp"
-                android:layout_height="292dp"
+                android:layout_width="360dp"
+                android:layout_height="360dp"
                 android:layout_gravity="center_horizontal"
                 android:contentDescription="JARVIS pet. Tap to say hello." />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
+                android:layout_marginTop="8dp"
                 android:text="What should we build?"
                 android:textColor="?attr/themeTextPrimary"
                 android:textSize="23sp"
@@ -157,7 +159,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:layout_marginTop="22dp"
+                android:layout_marginTop="14dp"
                 android:layout_marginStart="6dp"
                 android:layout_marginEnd="6dp"
                 android:background="@drawable/deck_welcome_row">

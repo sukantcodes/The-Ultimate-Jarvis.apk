@@ -122,9 +122,11 @@
             android:orientation="horizontal"
             android:gravity="center_vertical">
 
-            <!-- Reply-side pet: BIG borderless circle beside every
-                 answer (112dp phone / 128dp tablet), full alpha pet
-                 inside, transparent outside, no disc/glow. Same
+            <!-- Reply-side pet: BIG circle beside every answer
+                 (112dp phone / 128dp tablet): idle = half-body
+                 hands-to-head bust in the circular card, working
+                 = full body synced per task, transparent outside.
+                 Same
                  PetCircleView as the top pet: same state animation,
                  gaze and tap = Hi travel to exact centre. This pet
                  is part of the spec alongside the top pet — the

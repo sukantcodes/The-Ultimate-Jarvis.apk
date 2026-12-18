@@ -14,15 +14,16 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * JARVIS the pet, Muse-style: the FULL alpha pet standing inside a
- * circular medallion, centred at the top of the chat with the
- * written work steps below him. Outside the circle everything is
- * transparent — no card, no square scene, no border ring, no
- * disc, no glow, no halo plate, no expanding waves escaping the
- * view (they clipped against parents and overlapped the nav/plus
- * keys and the steps). The alpha animation lives in
- * [JarvisMascotView]; this view adds the gaze spring. Used for
- * BOTH the top-centre pet and the big reply-side pet.
+ * JARVIS the pet, Muse-style placement with Sukant's own pet:
+ * IDLE is the half-body bust (hands-to-head, standing, looking
+ * at the user / glancing here and there, blinking) inside a
+ * subtle circular card; WORKING and every other state is the
+ * FULL body with its synced task animation and no card/disc/
+ * glow/halo. Framing zooms smoothly between the two and state
+ * changes fade through — never two characters at once (all in
+ * [JarvisMascotView]; this view adds the gaze spring). Used for
+ * BOTH the top-centre pet (written steps below him) and the
+ * big reply-side pet.
  *
  * Life, all spring-driven so nothing ever snaps. The BODY IS ANCHORED
  * inside the circle — he does not bob, sway or travel around it. Only
@@ -133,9 +134,11 @@ class PetCircleView @JvmOverloads constructor(
         }
         clipToOutline = false
         elevation = 0f // borderless, no card shadow
-        // Full pet standing in the circle; the mascot fills this
-        // view exactly (view = circle), transparent outside.
+        // Mascot fills this view exactly (view = circle):
+        // idle half-body bust in the circular card, full body
+        // while working, transparent outside the circle.
         mascotView.motionMode = JarvisMascotView.MotionMode.FACE_ONLY
+        mascotView.circleCard = true
         mascotView.discFraction = 1f
         mascotView.isClickable = false
         mascotView.isFocusable = false
@@ -172,13 +175,15 @@ class PetCircleView @JvmOverloads constructor(
     }
 
     /**
-     * Every task/state alpha animation inside the circle too, full
-     * pet standing and exactly centred: thinking, coding,
-     * developing/writing, debugging, searching, talking, listening,
-     * happy, error, sleeping, idle, wave.
+     * Every task/state alpha animation inside the circle too,
+     * exactly centred: idle = half-body bust in the circular
+     * card; ask/debug/code/develop/search/talking/listening/
+     * happy/error/wave/sleeping = full body. Transitions fade
+     * through with a smooth framing zoom, never a ghost pair.
+     * [immediateTransition] is for the traveller clone only.
      */
-    fun setTask(task: JarvisMascotView.PetTask) {
-        mascotView.setTask(task)
+    fun setTask(task: JarvisMascotView.PetTask, immediateTransition: Boolean = false) {
+        mascotView.setTask(task, immediateTransition)
         setMode(when (task) {
             JarvisMascotView.PetTask.TALKING -> Mode.TALKING
             JarvisMascotView.PetTask.LISTENING -> Mode.LISTENING
@@ -187,8 +192,9 @@ class PetCircleView @JvmOverloads constructor(
             JarvisMascotView.PetTask.ERROR, JarvisMascotView.PetTask.SLEEPING -> Mode.IDLE
             else -> Mode.THINKING
         })
-        // setMode forwards excited/talking; restore the exact task pose.
-        mascotView.setTask(task)
+        // setMode only steers the gaze; re-assert the exact task
+        // (a no-op if already applied/queued — never a second slot).
+        mascotView.setTask(task, immediateTransition)
     }
 
     /** A happy expression melt with a gentle pop — task done. */

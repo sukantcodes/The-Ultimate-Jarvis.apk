@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.ImageDecoder
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
@@ -28,23 +29,33 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Sukant's pet, CIRCLE ONLY. The full alpha pet stands inside the
- * circle; outside it the view is fully transparent — no square
- * video card, no rounded-rect scene, no full-bleed rectangle, in
- * any state or placement (welcome hero, top medallion and big
- * reply-side pet via [PetCircleView], overlay, the travelling /
- * "Hi!" clone).
- *
- * NO disc, NO glow, NO halo plate, NO ring is painted in any
- * state: on the black theme every one of those rendered as a dark
- * halo circle behind him. The transparent pet stands directly on
- * the chat background. Depth comes only from a soft ground-shadow
- * ellipse under his feet that breathes with him, plus parallax:
- * the pet layer drifts a few px with gaze / breathing.
+ * Sukant's pet, Muse-style placement with his own pet (no Muse
+ * assets), per-state framing:
+ *  - IDLE inside a circular card (top pet, big reply-side pet,
+ *    overlay): HALF body only — hands-to-head fills the circle,
+ *    standing, looking at the user / glancing here and there,
+ *    blinking (the idle loop itself), belly cut by the circle's
+ *    bottom rim, no legs/feet, hands and head never cut.
+ *  - WORKING and every other state (ask/debug/code/develop/
+ *    search/talking/listening/happy/error/wave, and sleeping —
+ *    a wide scene with props, so it stays full body too): the
+ *    FULL body, synced animation per task, no card/disc/glow/
+ *    halo behind him, transparent on the chat background.
+ *  - WELCOME hero ([fullBleed]): full-screen, very large, full
+ *    body, transparent, no circle/card/square at all.
+ * Framing between half and full is one shared animated parameter
+ * (scale + vertical shift) applied to both playback slots, so
+ * entering/leaving idle is a smooth zoom, never a jump.
  *
  * Playback: alpha animated WebP via [AnimatedImageDrawable]
- * (ImageDecoder, API 28+), two slots crossfaded slowly and ONLY at
- * the current loop's boundary (never mid-animation). Asset naming
+ * (ImageDecoder, API 28+), two slots with a FADE-THROUGH
+ * transition: the old animation fades fully out in the first
+ * half while the new one is still invisible, then the new fades
+ * in — the two characters are never visible together (the old
+ * crossfade ghosted a second pet on top of the previous one).
+ * Changes are released at the loop boundary when it is near, or
+ * after a short bounded wait so the animation stays synced to
+ * the task instead of lagging a whole loop behind. Asset naming
  * (base64 text, decoded once and cached process-wide):
  *   mascot/pet_<state>.b64        animated alpha WebP bytes
  *                                 (pet_<state>.webp.b64 also accepted)
@@ -85,12 +96,31 @@ class JarvisMascotView @JvmOverloads constructor(
         }
 
     /**
-     * Legacy welcome flag, kept for call-site compatibility. There is
-     * no full-bleed scene any more: welcome is simply a very large
-     * circle (sized by the layout / ChatFragment), transparent outside.
+     * Welcome hero: full-screen, very large, FULL body, fully
+     * transparent — no circle clip, no card, no half-body idle
+     * framing, no square/disc. Sized by ChatFragment; the pet
+     * geometry still matches the circle placements exactly (same
+     * diameter maths) so the first-send traveller clone lands
+     * with no size step.
      */
     var fullBleed: Boolean = false
+        set(value) {
+            field = value
+            if (value) idleFraming = 0f
+            invalidate()
+        }
+
+    /**
+     * Circular-card placement (top / reply-side / overlay /
+     * traveller): idle shows the half-body bust inside a subtle
+     * theme circular card, clipped to the circle; every other
+     * state is full body with the card faded away.
+     */
+    var circleCard: Boolean = true
         set(value) { field = value; invalidate() }
+
+    /** Half-body idle framing applies only in the circular card. */
+    private val halfBodyIdle: Boolean get() = circleCard && !fullBleed
 
     /** Welcome surface: play the wave greeting loop. */
     var useAnimatedScene: Boolean = false
@@ -114,23 +144,55 @@ class JarvisMascotView @JvmOverloads constructor(
     var task: PetTask = PetTask.IDLE
         private set
     private var prevTask: PetTask = PetTask.IDLE
-    private var taskMix = 1f // 0..1 crossfade prevTask -> task, eased in advance()
+    private var taskMix = 1f // 0..1 fade-through prevTask -> task, advanced in advance()
     private var idleSec = 0f // long idle melts into sleeping
     private var pendingTask: PetTask? = null
+    private var pendingSinceSec = 0f
 
-    fun setTask(next: PetTask) {
+    /**
+     * 0 = full-body framing, 1 = idle half-body (hands-to-head)
+     * framing. One shared value for BOTH slots, eased in
+     * advance(), so a state change zooms smoothly between the
+     * bust and the full body instead of jumping, and the two
+     * slots can never sit at different sizes (ghost duplicate).
+     * Starts at the idle value: a freshly bound top/reply pet is
+     * already the bust, with no entrance zoom on every bind.
+     */
+    private var idleFraming = 1f
+    private val idleFramingTarget: Float
+        get() = if (task == PetTask.IDLE && halfBodyIdle) 1f else 0f
+
+    /**
+     * Switch the synced task animation. Normally the change is
+     * released at the current loop's boundary when that is near
+     * (pose-matched, never mid-pose), but the wait is bounded
+     * ([MAX_PENDING_WAIT_MS]) so the pet reacts to the task
+     * promptly instead of finishing a 4-5s loop first; either
+     * way the visible change is the fade-through in
+     * [drawPetSlots], never a sudden swap and never two
+     * characters at once. [immediateTransition] skips the queue
+     * (traveller clone greeting / hurrying to the reply pet /
+     * returning home) but still fade-throughs smoothly.
+     */
+    fun setTask(next: PetTask, immediateTransition: Boolean = false) {
         if (next == task) { pendingTask = null; return }
-        // Never change in the middle: queue until the current alpha
-        // loop is about to restart, then slow-crossfade. Still /
-        // animations-off switches happen immediately.
         val front = slots[frontSlot]
-        // Queue while a crossfade is still melting as well as while
-        // the loop is mid-flight: applying immediately mid-melt
-        // discards the fading back slot in one frame (visible pop /
-        // ghost character), which is the glitch Sukant saw.
-        if (running && front?.isAnimated == true &&
+        // Queue while a fade-through is still running as well as
+        // while the loop is mid-flight: applying mid-transition
+        // discards the fading back slot in one frame (visible
+        // pop / ghost character), which is the glitch Sukant saw.
+        if (!immediateTransition && running && front?.isAnimated == true &&
             (taskMix < 0.99f || loopRemainingMs(front) > LOOP_RELEASE_WINDOW_MS)
         ) {
+            if (pendingTask == null) pendingSinceSec = elapsedSec
+            pendingTask = next
+            return
+        }
+        if (taskMix < 0.99f && running && GlassMotion.animationsOn(this)) {
+            // Even an immediate request must not discard a slot
+            // that is still fading: finish this fade-through
+            // first (<= TRANSITION_MS), then apply.
+            if (pendingTask == null) pendingSinceSec = elapsedSec
             pendingTask = next
             return
         }
@@ -153,16 +215,28 @@ class JarvisMascotView @JvmOverloads constructor(
         talking = next == PetTask.TALKING
         val animations = GlassMotion.animationsOn(this)
         taskMix = if (animations && isAttachedToWindow && !sameAnimation) 0f else 1f
+        // Off-screen / animations-off: framing snaps with the
+        // task, so a recycled reply pet never zooms on bind.
+        if (!animations || !isAttachedToWindow) idleFraming = idleFramingTarget
         syncSlots()
         if (sameAnimation) releaseBackSlot()
         invalidate()
     }
 
-    /** At the loop boundary (or if playback stalled), release the queued task. */
+    /**
+     * Release the queued task at the loop boundary, or after the
+     * bounded wait so the animation stays synced to the task.
+     * Never while a fade-through is still running.
+     */
     private fun releasePendingAtLoopBoundary() {
         val next = pendingTask ?: return
+        if (taskMix < 0.99f) return
         val front = slots[frontSlot]
-        if (front?.isAnimated != true || loopRemainingMs(front) <= LOOP_RELEASE_WINDOW_MS) {
+        val waitedMs = ((elapsedSec - pendingSinceSec) * 1000f).toLong()
+        if (front?.isAnimated != true ||
+            loopRemainingMs(front) <= LOOP_RELEASE_WINDOW_MS ||
+            waitedMs >= MAX_PENDING_WAIT_MS
+        ) {
             applyTask(next)
         }
     }
@@ -231,6 +305,14 @@ class JarvisMascotView @JvmOverloads constructor(
     // Ground shadow only. There is deliberately no disc, glow,
     // shade, specular or ring paint in this view at all.
     private val groundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isDither = true }
+    // Idle circular card only (alpha follows idleFraming; fully
+    // gone in every working/full-body state — no disc then).
+    private val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isDither = true }
+    private val cardBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        isDither = true
+        style = Paint.Style.STROKE
+    }
+    private val circleClipPath = Path()
     private var groundShaderLight: Boolean? = null
     private var themeSignature: String? = null
 
@@ -246,6 +328,12 @@ class JarvisMascotView @JvmOverloads constructor(
                 if (!drawablesPausedForVisibility) {
                     drawablesPausedForVisibility = true
                     stopDrawables()
+                    // Settle off-screen: a fade-through or framing
+                    // zoom frozen mid-way would resume as a ghost
+                    // dip / size jump when scrolled back into view.
+                    taskMix = 1f
+                    releaseBackSlot()
+                    idleFraming = idleFramingTarget
                 }
                 lastFrameNanos = 0L
                 Choreographer.getInstance().postFrameCallback(this)
@@ -280,8 +368,19 @@ class JarvisMascotView @JvmOverloads constructor(
         excitedBlend = approach(excitedBlend, if (excited) 1f else 0f, dt, 0.45f)
         talkingBlend = approach(talkingBlend, if (talking) 1f else 0f, dt, 0.45f)
         releasePendingAtLoopBoundary()
-        taskMix = approach(taskMix, 1f, dt, 0.09f) // ~280ms melt; longer showed two characters ghosting
-        if (taskMix > 0.99f) releaseBackSlot()
+        // Linear fade-through clock (not an exponential approach,
+        // whose long tail kept both slots faintly visible): the
+        // old pet is fully gone by the midpoint, the new one
+        // fully arrived at the end. See drawPetSlots alphas.
+        if (taskMix < 1f) {
+            taskMix = min(1f, taskMix + dt * 1000f / TRANSITION_MS)
+            if (taskMix >= 0.99f) releaseBackSlot()
+        }
+        // Half-body <-> full-body zoom, synced with the fade.
+        idleFraming = approach(idleFraming, idleFramingTarget, dt, 0.15f)
+        if (kotlin.math.abs(idleFraming - idleFramingTarget) < 0.002f) {
+            idleFraming = idleFramingTarget
+        }
         gazeX = approach(gazeX, gazeTargetX, dt, if (faceOnly) 0.38f else 0.28f)
         gazeY = approach(gazeY, gazeTargetY, dt, if (faceOnly) 0.38f else 0.28f)
         breathPhase += dt * (1.7f + energy * 1.6f)
@@ -415,6 +514,7 @@ class JarvisMascotView @JvmOverloads constructor(
             stopDrawables()
             taskMix = 1f
             releaseBackSlot()
+            idleFraming = idleFramingTarget
             syncSlots()
             invalidate()
             return
@@ -616,15 +716,26 @@ class JarvisMascotView @JvmOverloads constructor(
         val cy = height / 2f
         val radius = diameter / 2f
         ensureGroundShader()
-        // NO disc, glow, ring, shade or specular plate at all:
-        // on the black theme every one of those rendered as a dark
-        // halo circle behind him. The alpha pet stands directly on
-        // the chat background, transparent everywhere around him;
-        // only a soft ground shadow under his feet gives 3D
-        // presence. No circular clip either, so motion extremes
-        // can never be cut by a rim.
-        drawGroundShadow(canvas, cx, cy, radius)
-        drawPetSlots(canvas, cx, cy, radius)
+        // Circular-card placements clip to the circle: that rim
+        // is what cuts the idle bust at the belly (no legs), and
+        // full-body states are normalised inside ~92% of the
+        // radius so the clip never touches them. The welcome
+        // hero is unclipped and card-free: full body, transparent.
+        val clipToCircle = circleCard && !fullBleed
+        if (clipToCircle) drawIdleCard(canvas, cx, cy, radius)
+        // Ground shadow only under full-body feet; it fades out
+        // as the idle bust (no feet) takes over.
+        if (idleFraming < 0.98f) drawGroundShadow(canvas, cx, cy, radius)
+        if (clipToCircle) {
+            canvas.save()
+            circleClipPath.reset()
+            circleClipPath.addCircle(cx, cy, radius, Path.Direction.CW)
+            canvas.clipPath(circleClipPath)
+            drawPetSlots(canvas, cx, cy, radius)
+            canvas.restore()
+        } else {
+            drawPetSlots(canvas, cx, cy, radius)
+        }
     }
 
     override fun dispatchDraw(canvas: Canvas) {
@@ -653,6 +764,37 @@ class JarvisMascotView @JvmOverloads constructor(
         )
     }
 
+    /**
+     * The idle circular card: a subtle theme surface disc whose
+     * alpha follows [idleFraming] — present only behind the
+     * half-body bust, fully gone while working (no disc/halo in
+     * full-body states, as Sukant rejected those). Colours are
+     * theme-derived only (AGENTS.md: zero static hex).
+     */
+    private fun drawIdleCard(canvas: Canvas, cx: Float, cy: Float, radius: Float) {
+        if (idleFraming <= 0.01f) return
+        val light = ChatThemeColors.isLight(context)
+        val base = ChatThemeColors.chipBg(context)
+        cardPaint.color = ColorUtils.setAlphaComponent(
+            base, ((if (light) 150f else 110f) * idleFraming).toInt().coerceIn(0, 255)
+        )
+        canvas.drawCircle(cx, cy, radius, cardPaint)
+        // Border under the pet: a stroke over him would slice
+        // across hands/belly where they meet the rim.
+        drawIdleCardBorder(canvas, cx, cy, radius)
+    }
+
+    private fun drawIdleCardBorder(canvas: Canvas, cx: Float, cy: Float, radius: Float) {
+        if (idleFraming <= 0.01f) return
+        val stroke = max(1f, radius * 0.012f)
+        cardBorderPaint.strokeWidth = stroke
+        cardBorderPaint.color = ColorUtils.setAlphaComponent(
+            ChatThemeColors.cardBorder(context),
+            (120f * idleFraming).toInt().coerceIn(0, 255)
+        )
+        canvas.drawCircle(cx, cy, radius - stroke / 2f, cardBorderPaint)
+    }
+
     /** Ellipse shadow under his feet; tightens as he breathes up. */
     private fun drawGroundShadow(canvas: Canvas, cx: Float, cy: Float, radius: Float) {
         val breath = sin(breathPhase) * bodyAmp
@@ -663,12 +805,14 @@ class JarvisMascotView @JvmOverloads constructor(
         // (wide scenes are shifted up, so their shadow rises too).
         val shadowFrac = slots[frontSlot]?.let { fitFor(it.stateName).third } ?: 0.80f
         val shadowCy = cy + radius * shadowFrac
+        groundPaint.alpha = ((1f - idleFraming) * 255f).toInt().coerceIn(0, 255)
         canvas.save()
         canvas.translate(shadowCx, shadowCy)
         canvas.scale(rx, ry)
         // Unit radial gradient scaled into an ellipse.
         canvas.drawCircle(0f, 0f, 1f, groundPaint)
         canvas.restore()
+        groundPaint.alpha = 255
     }
 
     /**
@@ -678,20 +822,30 @@ class JarvisMascotView @JvmOverloads constructor(
      * under the front slot on a state change.
      */
     private fun drawPetSlots(canvas: Canvas, cx: Float, cy: Float, radius: Float) {
-        val mix = smooth(taskMix)
         val back = slots[1 - frontSlot]
         val front = slots[frontSlot]
-        // True crossfade, back out as front in, released only at
-        // the loop boundary (see setTask): keeping the back pose
-        // fully opaque under a semi-transparent front showed two
-        // overlapping characters (the glitch Sukant saw), and a
-        // same-animation change never reaches here at all.
-        if (back != null && mix < 0.99f) {
-            drawSlot(canvas, back, cx, cy, radius, (1f - mix) * 255f)
+        // FADE-THROUGH, never a crossfade: the old animation
+        // fades out over the first 55% while the new one is
+        // still invisible, then the new fades in over the last
+        // 55%. In the small overlap both alphas are <3%, so two
+        // characters are NEVER visible together — a plain
+        // crossfade (and worse, an opaque back under a
+        // semi-transparent front) is exactly the second-pet
+        // ghost Sukant saw. The shared idleFraming zoom and the
+        // card/shadow continuity carry the eye through the dip,
+        // so it reads as one smooth melt, not a sudden swap.
+        // No legacy-pose overlays are drawn on top either: a
+        // blink/talking pose painted over the front slot was
+        // another second character; alpha loops carry their own
+        // blink/gaze, and the legacy still is only a static
+        // fallback for a missing asset.
+        val backAlpha = 1f - smooth(taskMix / 0.55f)
+        val frontAlpha = smooth((taskMix - 0.45f) / 0.55f)
+        if (back != null && taskMix < 0.99f && backAlpha > 0.004f) {
+            drawSlot(canvas, back, cx, cy, radius, backAlpha * 255f)
         }
-        if (front != null) {
-            drawSlot(canvas, front, cx, cy, radius, mix * 255f)
-            if (front.isLegacyStill) drawLegacyLife(canvas, cx, cy, radius, mix)
+        if (front != null && frontAlpha > 0.004f) {
+            drawSlot(canvas, front, cx, cy, radius, frontAlpha * 255f)
         }
     }
 
@@ -701,16 +855,28 @@ class JarvisMascotView @JvmOverloads constructor(
         // ~84% of the circle, wide scenes shifted up inside 92%
         // of the radius. Legacy opaque stills cover-fill instead.
         val (stateScale, stateDy, _) = fitFor(slot.stateName)
-        val box = diameter * PET_FIT * if (slot.isLegacyStill) 1f else stateScale
+        // Idle half-body framing (shared by both slots, eased):
+        // zoom in and shift down so hands-to-head fills the
+        // circle and the rim cuts the belly — measured on the
+        // idle asset (head top y87, hands x125..452 / bottom
+        // ~y405 on the 576 canvas, all animation extremes):
+        // scale 1.28 -> 1.47, dy -0.007 -> +0.095 keeps hands
+        // and head complete with margin and shows no legs.
+        val frameScale = 1f + (IDLE_FRAME_SCALE - 1f) * idleFraming
+        val box = diameter * PET_FIT *
+            (if (slot.isLegacyStill) 1f else stateScale) * frameScale
         // Alpha pet: fit inside, full body. Legacy opaque still
         // (interim): cover-fill so no square scene edges show.
         val scale = if (slot.isLegacyStill) {
-            max(diameter / slot.intrinsicW, diameter / slot.intrinsicH)
+            max(diameter / slot.intrinsicW, diameter / slot.intrinsicH) * frameScale
         } else {
             min(box / slot.intrinsicW, box / slot.intrinsicH)
         }
+        // Calmer procedural motion in the bust framing, where
+        // hands/head sit near the rim and must never be cut.
+        val frameCalm = 1f - 0.6f * idleFraming
         val breathScale = 1f + sin(breathPhase) * 0.008f * bodyAmp *
-            (1f + energy * 0.7f)
+            (1f + energy * 0.7f) * frameCalm
         val petW = slot.intrinsicW * scale * breathScale
         val petH = slot.intrinsicH * scale * breathScale
         // Parallax: pet drifts with the gaze and a slow sway,
@@ -718,14 +884,16 @@ class JarvisMascotView @JvmOverloads constructor(
         // Kept tiny: normalised alpha already reaches 92% of the
         // radius, so parallax + bob + breathing together must stay
         // well inside the remaining margin — nothing ever clips.
-        val parallaxX = gazeX * diameter * (if (faceOnly) 0.005f else 0.008f) +
-            sin(swayPhase) * diameter * 0.002f * bodyAmp
-        val bob = sin(breathPhase) * diameter * 0.003f * bodyAmp +
-            gazeY * diameter * 0.003f
+        val parallaxX = (gazeX * diameter * (if (faceOnly) 0.005f else 0.008f) +
+            sin(swayPhase) * diameter * 0.002f * bodyAmp) * frameCalm
+        val bob = (sin(breathPhase) * diameter * 0.003f * bodyAmp +
+            gazeY * diameter * 0.003f) * frameCalm
         val left = cx - petW / 2f + parallaxX
         // Centre-anchor the canvas in the circle plus the state's
-        // vertical shift; body height/centre consistent across 12.
-        val shiftY = if (slot.isLegacyStill) 0f else stateDy * diameter
+        // vertical shift and the idle-framing shift; body
+        // height/centre consistent across states.
+        val shiftY = (if (slot.isLegacyStill) 0f else stateDy * diameter) +
+            IDLE_FRAME_DY * diameter * idleFraming
         val bottom = cy + petH / 2f + bob + shiftY
         return RectF(left, bottom - petH, left + petW, bottom)
     }
@@ -765,71 +933,32 @@ class JarvisMascotView @JvmOverloads constructor(
         drawable.alpha = 255
     }
 
-    /**
-     * Interim life over a legacy opaque still (only until the alpha
-     * asset for this state lands): slow blink, expression melts and
-     * talking mouth, all inside the circle — the same beats the old
-     * engine had, minus the square scene.
-     */
-    private fun drawLegacyLife(
-        canvas: Canvas, cx: Float, cy: Float, radius: Float, mix: Float
-    ) {
-        if (!GlassMotion.animationsOn(this)) return
-        val t = elapsedSec
-        val blinkPhase = t % 4.8f
-        val blinkRaw = when {
-            blinkPhase < 0.38f -> smooth(blinkPhase / 0.38f)
-            blinkPhase < 0.58f -> 1f
-            blinkPhase < 1.12f -> smooth(1f - (blinkPhase - 0.58f) / 0.54f)
-            else -> 0f
-        }.coerceIn(0f, 1f)
-        val blinkWeight = blinkRaw * (1f - excitedBlend) * (1f - talkingBlend)
-        drawLegacyPose(canvas, "blink", blinkWeight * mix, cx, cy, radius)
-
-        val mouthCycle = (0.5f + 0.5f * sin(mouthPhase) * sin(t * 1.5f + 0.7f))
-            .coerceIn(0f, 1f)
-        drawLegacyPose(
-            canvas, "talking", talkingBlend * (1f - mouthCycle) * mix, cx, cy, radius
-        )
-        drawLegacyPose(
-            canvas, "talking2", talkingBlend * mouthCycle * mix, cx, cy, radius
-        )
-
-        // Rare idle behaviour: happy smile melts in and out slowly.
-        val phase = t % 16f
-        val behaviour = when {
-            phase < 12f -> 0f
-            phase < 13.1f -> smooth((phase - 12f) / 1.1f)
-            phase < 14.9f -> 1f
-            else -> smooth(1f - (phase - 14.9f) / 1.1f)
-        }.coerceIn(0f, 1f) * (1f - excitedBlend) * (1f - talkingBlend) *
-            if (task == PetTask.IDLE || task == PetTask.WELCOME) 1f else 0f
-        drawLegacyPose(canvas, "happy", behaviour * mix, cx, cy, radius)
-    }
-
-    private fun drawLegacyPose(
-        canvas: Canvas, pose: String, weight: Float,
-        cx: Float, cy: Float, radius: Float
-    ) {
-        if (weight <= 0.003f) return
-        val bitmap = PetAssets.legacyBitmap(context, pose) ?: return
-        val diameter = radius * 2f
-        val scale = max(diameter / bitmap.width, diameter / bitmap.height)
-        val w = bitmap.width * scale
-        val h = bitmap.height * scale
-        val left = cx - w / 2f + gazeX * diameter * 0.008f
-        val bottom = cy + h / 2f
-        paint.alpha = (weight.coerceIn(0f, 1f) * 255).toInt()
-        canvas.drawBitmap(bitmap, null, RectF(left, bottom - h, left + w, bottom), paint)
-        paint.alpha = 255
-    }
-
     companion object {
         /** Base canvas fit; per-state scale lives in [fitFor]. */
         private const val PET_FIT = 1f
 
-        /** Release a queued task this long before the loop restarts. */
-        private const val LOOP_RELEASE_WINDOW_MS = 1400L
+        /** Fade-through length: old fully out, then new fully in. */
+        private const val TRANSITION_MS = 520L
+
+        /**
+         * Release a queued task this long before the loop
+         * restarts, so the fade-through lands the new animation
+         * right at the boundary (pose-matched switch).
+         */
+        private const val LOOP_RELEASE_WINDOW_MS = 520L
+
+        /**
+         * Longest a task change may wait for a loop boundary
+         * before the fade-through starts anyway — the animation
+         * must stay synced to the task, not lag a whole loop.
+         */
+        private const val MAX_PENDING_WAIT_MS = 750L
+
+        /** Idle bust zoom vs full-body fit (1.28 -> 1.47 canvas scale). */
+        private const val IDLE_FRAME_SCALE = 1.148f
+
+        /** Idle bust downward shift, fraction of diameter. */
+        private const val IDLE_FRAME_DY = 0.102f
 
         /** Assumed loop length when the asset reports none. */
         private const val DEFAULT_LOOP_MS = 2600L
