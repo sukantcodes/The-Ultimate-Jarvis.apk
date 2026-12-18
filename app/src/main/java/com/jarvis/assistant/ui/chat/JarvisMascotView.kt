@@ -622,7 +622,7 @@ class JarvisMascotView @JvmOverloads constructor(
         canvas.save()
         clipPath.reset()
         clipPath.addCircle(cx, cy, radius, Path.Direction.CW)
-        canvas.clipPath(clip)
+        canvas.clipPath(clipPath)
 
         // Working only: a subtle ring expanding inside the circle,
         // behind the pet, contained so it can never clip or overlap.
