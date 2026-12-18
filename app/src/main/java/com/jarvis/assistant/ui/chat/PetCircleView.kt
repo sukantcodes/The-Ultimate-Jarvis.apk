@@ -115,7 +115,7 @@ class PetCircleView @JvmOverloads constructor(
 
     init {
         setWillNotDraw(false)
-        clipChildren = true
+        clipChildren = false
         clipToPadding = false
         isClickable = true
         isFocusable = true
@@ -245,8 +245,8 @@ class PetCircleView @JvmOverloads constructor(
             popVel += 0.35f
             startLoop()
         }
-        // Alternate the greeting so repeated taps stay alive.
-        if (tapCount % 3 == 2) mascotView.happyOnce() else mascotView.waveOnce()
+        // Parent starts Hi travel on this tap; greeting the
+        // source too showed a duplicate pet. Clone greets alone.
         tapCount++
         gazeTargetX = 0f
         gazeTargetY = 0f
@@ -439,19 +439,9 @@ class PetCircleView @JvmOverloads constructor(
     // ------------------------------------------------------------------
 
     override fun dispatchDraw(canvas: Canvas) {
-        val full = min(width, height).toFloat()
-        if (full <= 0f) return
-        val cx = width / 2f; val cy = height / 2f
-        // Pet clipped to the borderless circle, full body inside.
-        // No outward waves: the only ring is the mascot's subtle
-        // contained working ring, drawn inside this clip.
-        canvas.save()
-        val clip = android.graphics.Path().apply {
-            addCircle(cx, cy, full / 2f, android.graphics.Path.Direction.CW)
-        }
-        canvas.clipPath(clip)
+        // No circular clip, no disc: transparent pet directly on
+        // the chat background (12208 halo/rim-cut fix).
         super.dispatchDraw(canvas)
-        canvas.restore()
     }
 
     companion object {

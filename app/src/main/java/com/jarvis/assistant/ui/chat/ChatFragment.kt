@@ -712,12 +712,12 @@ class ChatFragment : Fragment() {
             // and dissolve. On welcome there is no top pet (the big
             // hero is the only pet), so the hero starts just below
             // the nav/plus row instead of under a second pet.
-            val listTopPx = (164f * d).toInt() + residualPx
+            val listTopPx = (132f * d).toInt() + residualPx
             val rv = binding.rvChatMessages
             if (rv.paddingTop != listTopPx) {
                 rv.setPadding(rv.paddingLeft, listTopPx, rv.paddingRight, rv.paddingBottom)
             }
-            val welcomeTopPx = (76f * d).toInt() + residualPx
+            val welcomeTopPx = (56f * d).toInt() + residualPx
             val welcome = binding.layoutChatWelcome
             if (welcome.paddingTop != welcomeTopPx) {
                 welcome.setPadding(welcome.paddingLeft, welcomeTopPx, welcome.paddingRight, welcome.paddingBottom)
@@ -1746,8 +1746,8 @@ class ChatFragment : Fragment() {
         val vignette = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(
-                ColorUtils.setAlphaComponent(dim, if (light) 150 else 190),
-                ColorUtils.setAlphaComponent(dim, if (light) 190 else 225)
+                ColorUtils.setAlphaComponent(dim, if (light) 225 else 244),
+                ColorUtils.setAlphaComponent(dim, if (light) 238 else 250)
             )
         ).apply {
             gradientType = GradientDrawable.RADIAL_GRADIENT
@@ -1837,10 +1837,14 @@ class ChatFragment : Fragment() {
         petTravelRetryScheduled = false
         // Crossfade, never a flash: backdrop dims in, circle melts in
         // over the welcome scene while the original melts out under it.
-        backdrop.animate().alpha(1f).setDuration(280L).start()
-        clone.animate().alpha(1f).setDuration(240L).start()
+        backdrop.alpha = 1f
+        clone.alpha = 1f
         welcome.animate().cancel()
-        welcome.animate().alpha(0f).setDuration(240L).start()
+        welcome.alpha = 0f
+        // Top pet stays hidden until the traveller lands on it:
+        // never two pets on screen at once.
+        b.mascotHeader.animate().cancel()
+        b.mascotHeader.alpha = 0f
         // Safety: if no reply avatar ever appears, melt back to welcome
         // (or simply away, if the conversation already replaced it).
         clone.postDelayed({
@@ -1859,14 +1863,13 @@ class ChatFragment : Fragment() {
         val b = _binding ?: return
         val clone = petTravelClone ?: return
         if (petTravelRunning) return
-        val holder = b.rvChatMessages.findViewHolderForAdapterPosition(0)
-        val avatar = holder?.itemView?.findViewById<View>(R.id.orbAssistant)
+        // One pet presence: welcome pet glides UP to become the
+        // top-centre pet (no reply-side duplicate to land on).
+        val avatar: View = b.mascotHeader
         // The avatar lives inside the assistant container, which is GONE
         // until thinking/activity/text shows: only travel to a shown,
         // laid-out avatar, and keep retrying until it appears.
-        if (avatar == null || avatar.width <= 0 || avatar.height <= 0 ||
-            !avatar.isShown || clone.width <= 0
-        ) {
+        if (avatar.width <= 0 || avatar.height <= 0 || clone.width <= 0) {
             // Only the scheduled chain burns the retry budget; the
             // collector also calls this on every list emission.
             if (petTravelRetries < 80 && !petTravelRetryScheduled) {
@@ -1950,6 +1953,7 @@ class ChatFragment : Fragment() {
         (clone?.parent as? ViewGroup)?.removeView(clone)
         (backdrop?.parent as? ViewGroup)?.removeView(backdrop)
         avatar?.alpha = 1f
+        _binding?.mascotHeader?.apply { animate().cancel(); if (!welcomeShowing) alpha = 1f }
         _binding?.orbWelcome?.apply { animate().cancel(); alpha = 1f }
     }
 
@@ -2032,9 +2036,11 @@ class ChatFragment : Fragment() {
         // No duplicate: original melts out as the identical clone melts
         // in over the same bounds, backdrop dimming everything else.
         source.animate().cancel()
-        source.animate().alpha(0f).setDuration(160L).start()
-        clone.animate().alpha(1f).setDuration(160L).start()
-        backdrop.animate().alpha(1f).setDuration(320L).start()
+        source.alpha = 0f
+        clone.alpha = 1f
+        backdrop.alpha = 1f
+        // "Hi!" shows immediately, not only after arrival.
+        label.animate().alpha(1f).setStartDelay(200L).setDuration(240L).start()
         // Exact centre of the window, computed above.
         val endX = centreX - targetSize / 2f
         val endY = centreY - targetSize / 2f
@@ -2362,7 +2368,7 @@ class ChatFragment : Fragment() {
         val b = _binding ?: return
         val d = resources.displayMetrics.density
         val row = b.layoutChatHeaderRow
-        val targetRowPx = ((if (showWelcome) 56f else 148f) * d).toInt()
+        val targetRowPx = ((if (showWelcome) 56f else 124f) * d).toInt()
         val lp = row.layoutParams
         if (lp != null && lp.height != targetRowPx) {
             lp.height = targetRowPx
@@ -2374,8 +2380,12 @@ class ChatFragment : Fragment() {
             b.mascotHeader.alpha = 0f
         } else {
             b.mascotHeader.visibility = View.VISIBLE
-            b.mascotHeader.alpha = 0f
-            b.mascotHeader.animate().alpha(1f).setDuration(420L).start()
+            if (petTravelClone != null) {
+                b.mascotHeader.alpha = 0f
+            } else {
+                b.mascotHeader.alpha = 0f
+                b.mascotHeader.animate().alpha(1f).setDuration(420L).start()
+            }
         }
     }
 

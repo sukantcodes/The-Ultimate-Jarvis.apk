@@ -281,7 +281,7 @@ class JarvisMascotView @JvmOverloads constructor(
         excitedBlend = approach(excitedBlend, if (excited) 1f else 0f, dt, 0.45f)
         talkingBlend = approach(talkingBlend, if (talking) 1f else 0f, dt, 0.45f)
         releasePendingAtLoopBoundary()
-        taskMix = approach(taskMix, 1f, dt, 0.22f) // ~650ms melt, no ghosting
+        taskMix = approach(taskMix, 1f, dt, 0.09f) // ~280ms melt; longer showed two characters ghosting
         if (taskMix > 0.99f) releaseBackSlot()
         gazeX = approach(gazeX, gazeTargetX, dt, if (faceOnly) 0.38f else 0.28f)
         gazeY = approach(gazeY, gazeTargetY, dt, if (faceOnly) 0.38f else 0.28f)
@@ -614,28 +614,15 @@ class JarvisMascotView @JvmOverloads constructor(
         val cy = height / 2f
         val radius = diameter / 2f
         ensureShaders(diameter, cx, cy)
-
-        // Soft glow pooled behind him, fully transparent by ~70% of
-        // the radius: no disc plate, no hard edge, chat shows through.
-        canvas.drawCircle(cx, cy, radius, discPaint)
-
-        canvas.save()
-        clipPath.reset()
-        clipPath.addCircle(cx, cy, radius, Path.Direction.CW)
-        canvas.clipPath(clipPath)
-
-        // Working only: a subtle ring expanding inside the circle,
-        // behind the pet, contained so it can never clip or overlap.
-        if (excited && GlassMotion.animationsOn(this)) {
-            drawWorkingRing(canvas, cx, cy, radius)
-        }
+        // NO disc, glow, ring, shade or specular plate at all:
+        // on the black theme every one of those rendered as a dark
+        // halo circle behind him (12208 screenshot). The alpha pet
+        // stands directly on the chat background, transparent
+        // everywhere around him; only a soft ground shadow under
+        // his feet gives 3D presence. No circular clip either,
+        // so motion extremes can never be cut by a rim.
         drawGroundShadow(canvas, cx, cy, radius)
         drawPetSlots(canvas, cx, cy, radius)
-
-        // Whisper of inner shade + specular for 3D depth.
-        canvas.drawCircle(cx, cy, radius, shadePaint)
-        drawSpecular(canvas, cx, cy, radius)
-        canvas.restore()
     }
 
     override fun dispatchDraw(canvas: Canvas) {
@@ -706,12 +693,16 @@ class JarvisMascotView @JvmOverloads constructor(
             floatArrayOf(0f, 0.60f, 0.78f, 0.92f),
             Shader.TileMode.CLAMP
         )
-        // Ground shadow: theme ink, soft radial falloff.
+        // Ground shadow: always black, soft radial falloff.
+        // Theme ink is white on dark themes and painted a grey
+        // halo ellipse under him; black simply deepens the bg.
         groundPaint.shader = RadialGradient(
             0f, 0f, 1f,
             intArrayOf(
-                ColorUtils.setAlphaComponent(shade, if (light) 51 else 80),
-                ColorUtils.setAlphaComponent(shade, 0)
+                ColorUtils.setAlphaComponent(
+                    android.graphics.Color.BLACK, if (light) 42 else 90
+                ),
+                ColorUtils.setAlphaComponent(android.graphics.Color.BLACK, 0)
             ),
             floatArrayOf(0f, 1f),
             Shader.TileMode.CLAMP
@@ -774,7 +765,10 @@ class JarvisMascotView @JvmOverloads constructor(
         // melts in over it (never both semi-transparent, which let
         // the background ghost through mid-change).
         if (back != null && mix < 0.99f) {
-            drawSlot(canvas, back, cx, cy, radius, 255f)
+            // Back pose fades OUT as front fades in: keeping it
+            // fully opaque under a semi-transparent front showed
+            // two overlapping characters (the glitch Sukant saw).
+            drawSlot(canvas, back, cx, cy, radius, (1f - mix) * 255f)
         }
         if (front != null) {
             drawSlot(canvas, front, cx, cy, radius, mix * 255f)
@@ -827,10 +821,12 @@ class JarvisMascotView @JvmOverloads constructor(
         // ellipse so we never double-draw the animation).
         if (drawable is BitmapDrawable && !slot.isLegacyStill) {
             paint.alpha = alpha.toInt().coerceIn(0, 255)
+            // Black shadow only: theme ink is white on dark and
+            // fringed his silhouette with a pale halo.
             paint.setShadowLayer(
                 radius * 0.03f, 0f, radius * 0.02f,
                 ColorUtils.setAlphaComponent(
-                    ChatThemeColors.textPrimary(context), 60
+                    android.graphics.Color.BLACK, 70
                 )
             )
             canvas.drawBitmap(

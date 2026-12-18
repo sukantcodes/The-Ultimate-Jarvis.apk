@@ -7,8 +7,8 @@
     android:orientation="vertical"
     android:clipChildren="true"
     android:clipToPadding="true"
-    android:paddingTop="8dp"
-    android:paddingBottom="16dp">
+    android:paddingTop="6dp"
+    android:paddingBottom="10dp">
 
     <!-- Your message: a compact flat slab on the right, capped so it never spans the page. -->
     <LinearLayout
@@ -118,26 +118,31 @@
             android:id="@+id/layoutAssistantHeader"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="10dp"
+            android:layout_marginBottom="4dp"
             android:orientation="horizontal"
             android:gravity="center_vertical">
 
             <!-- Reply pet: big borderless circle beside every answer,
                  full alpha pet inside, transparent outside.
                  Tap = Hi travel to exact centre. -->
+            <!-- NO reply pet: one pet presence only (top centre,
+                 Muse-style). A second large pet beside every
+                 reply was the duplicate Sukant rejected. Kept
+                 gone/0dp so existing bindings stay valid. -->
             <com.jarvis.assistant.ui.chat.JarvisMascotView
                 android:id="@+id/orbAssistant"
                 app:motionMode="subtle"
-                android:layout_width="@dimen/pet_reply_size"
-                android:layout_height="@dimen/pet_reply_size"
-                android:contentDescription="JARVIS pet. Tap to say hello." />
+                android:visibility="gone"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:contentDescription="JARVIS pet" />
 
             <TextView
                 android:id="@+id/tvAssistantName"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:layout_marginStart="10dp"
+                android:layout_marginStart="2dp"
                 android:text="@string/chat_label_jarvis"
                 android:textColor="?attr/themeTextSecondary"
                 android:textSize="15sp"
@@ -187,11 +192,10 @@
                 android:id="@+id/tvAssistantMessage"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:paddingStart="14dp"
+                android:paddingStart="2dp"
                 android:paddingTop="2dp"
                 android:paddingEnd="2dp"
                 android:paddingBottom="2dp"
-                android:background="@drawable/turn_jarvis_spine"
                 android:textColor="?attr/themeTextPrimary"
                 android:fontFamily="@font/jarvis_sans"
                 android:textSize="15.5sp"
