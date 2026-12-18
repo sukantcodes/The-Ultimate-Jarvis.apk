@@ -53,7 +53,7 @@
         android:layout_marginEnd="@dimen/chat_outer_pad_h"
         android:clipToPadding="false"
         android:clipChildren="true"
-        android:paddingTop="168dp"
+        android:paddingTop="164dp"
         android:paddingBottom="44dp"
         android:overScrollMode="ifContentScrolls"
         android:layout_marginTop="2dp"
@@ -113,14 +113,19 @@
             android:gravity="center"
             android:paddingStart="0dp"
             android:paddingEnd="0dp"
-            android:paddingTop="164dp"
+            android:paddingTop="76dp"
             android:paddingBottom="44dp">
 
+            <!-- Welcome pet: big circle only, transparent outside
+                 it, no duplicate top pet while he is here.
+                 ChatFragment sizes it responsively (~292dp,
+                 capped 300dp phone / 340dp tablet). Tap = Hi. -->
             <com.jarvis.assistant.ui.chat.JarvisMascotView
                 android:id="@+id/orbWelcome"
-                android:layout_width="match_parent"
-                android:layout_height="400dp"
-                android:contentDescription="JARVIS" />
+                android:layout_width="292dp"
+                android:layout_height="292dp"
+                android:layout_gravity="center_horizontal"
+                android:contentDescription="JARVIS pet. Tap to say hello." />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -248,7 +253,7 @@
         <FrameLayout
             android:id="@+id/layoutChatHeaderRow"
             android:layout_width="match_parent"
-            android:layout_height="152dp"
+            android:layout_height="148dp"
             android:clipChildren="false"
             android:clipToPadding="false">
 
@@ -264,13 +269,14 @@
                 app:tint="?attr/themeTextSecondary"
                 android:contentDescription="Open navigation" />
 
-            <!-- Muse-style pet medallion, centred: panda half-body in a
-                 circle, looking around, reacting. Tap = wave,
-                 long-press = options. -->
+            <!-- Muse-style pet medallion, centred at the top: full
+                 alpha pet standing in a big borderless circle,
+                 transparent outside, steps below. Tap = Hi travel
+                 to exact centre, long-press = options. -->
             <com.jarvis.assistant.ui.chat.PetCircleView
                 android:id="@+id/mascotHeader"
-                android:layout_width="148dp"
-                android:layout_height="148dp"
+                android:layout_width="140dp"
+                android:layout_height="140dp"
                 android:layout_gravity="center"
                 android:contentDescription="JARVIS pet" />
 
@@ -645,7 +651,7 @@
                 <TextView
                     android:id="@+id/tvComposerModeLabel"
                     android:layout_width="wrap_content"
-                    android:layout_height="40dp"
+                    android:layout_height="44dp"
                     android:minWidth="44dp"
                     android:gravity="center_vertical"
                     android:paddingStart="8dp"
@@ -669,7 +675,7 @@
                 <com.jarvis.assistant.ui.chat.WorkModeSwitcher
                     android:id="@+id/workModeSwitcher"
                     android:layout_width="wrap_content"
-                    android:layout_height="40dp" />
+                    android:layout_height="44dp" />
             </LinearLayout>
 
             <!-- Attachment preview -->
@@ -708,8 +714,8 @@
 
                 <ImageButton
                     android:id="@+id/btnRemoveAttachment"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
                     android:padding="11dp"
                     android:scaleType="centerInside"
                     android:background="?attr/selectableItemBackgroundBorderless"
@@ -735,8 +741,8 @@
 
                 <com.jarvis.assistant.ui.chat.VoiceWaveView
                     android:id="@+id/voiceWaveView"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
                     android:layout_marginEnd="8dp" />
 
                 <TextView
@@ -753,8 +759,8 @@
 
                 <ImageButton
                     android:id="@+id/btnVoiceStopAndSend"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
                     android:background="@drawable/deck_send_key"
                     android:src="@drawable/ic_cc_arrow_up"
                     app:tint="?attr/themeTextPrimary"
@@ -765,8 +771,8 @@
 
                 <ImageButton
                     android:id="@+id/btnVoiceCancel"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:src="@drawable/ic_close"
                     app:tint="?attr/themeTextSecondary"
@@ -830,8 +836,8 @@
 
                 <ImageButton
                     android:id="@+id/btnCamera"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
                     android:padding="11dp"
                     android:scaleType="centerInside"
                     android:background="@drawable/deck_icon_key"
@@ -841,8 +847,8 @@
 
                 <ImageButton
                     android:id="@+id/btnAttach"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
                     android:padding="11dp"
                     android:scaleType="centerInside"
                     android:background="@drawable/deck_icon_key"
@@ -852,8 +858,8 @@
 
                 <ImageButton
                     android:id="@+id/btnVoiceInput"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
                     android:padding="11dp"
                     android:scaleType="centerInside"
                     android:background="@drawable/deck_icon_key"
@@ -868,8 +874,8 @@
 
                 <ImageButton
                     android:id="@+id/btnStopChat"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
                     android:padding="11dp"
                     android:scaleType="centerInside"
                     android:background="@drawable/deck_send_key"
@@ -893,8 +899,9 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Shared-element travel layer: on first send the welcome pet glides
-         from its welcome card to the reply avatar beside the message. -->
+    <!-- Shared-element travel layer: on first send the welcome circle
+         glides to the reply circle; on tap a circle glides to the
+         exact window centre, very big, says Hi, and returns. -->
     <FrameLayout
         android:id="@+id/petTravelLayer"
         android:layout_width="0dp"

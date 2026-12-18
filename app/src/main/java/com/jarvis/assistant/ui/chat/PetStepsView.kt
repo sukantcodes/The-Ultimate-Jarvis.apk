@@ -10,6 +10,7 @@ import android.text.TextUtils
 import android.util.AttributeSet
 import android.view.Gravity
 import android.view.View
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -20,15 +21,17 @@ import com.jarvis.assistant.R
 import kotlin.math.roundToInt
 
 /**
- * Written work steps under the centred pet header, Muse-style: the last few
- * finished steps ticked and fading above one live current step
- * ("Writing index.html…") with a soft pulse dot and animated ellipsis.
+ * Premium live work-steps deck under the centred pet header.
  *
- * Simple and premium on purpose: centred small type on a soft glass pill
- * (so the words stay readable while messages dissolve underneath), theme
- * colours only (zero static hex), a thin progress hairline when a percent
- * is known, and size + alpha animation so the header never jumps as steps
- * change. Collapsing is graceful: size and alpha ease to gone, then GONE.
+ * Always reads as alive, even for a single "Planning" step with no
+ * known percent: a status header (pulsing dot + WORKING + a live
+ * percent chip, or an elapsed timer while the percent is unknown),
+ * finished steps ticked in filled success circles above the live
+ * current step, and an always-visible progress bar — determinate
+ * with a gradient fill when a percent is known, a smoothly sliding
+ * segment while it is not. Theme colours only (zero static hex),
+ * size + alpha animation so the header never jumps as steps change.
+ * Collapsing is graceful: size and alpha ease to gone, then GONE.
  */
 class PetStepsView @JvmOverloads constructor(
     context: Context,
@@ -40,7 +43,8 @@ class PetStepsView @JvmOverloads constructor(
 
     /**
      * One frame of header steps. [completed] is oldest-first; only the last
-     * three are drawn. [percent] is 0..100, or -1 when unknown (no hairline).
+     * three are drawn. [percent] is 0..100, or -1 when unknown (the bar
+     * slides indeterminately and the chip shows elapsed time instead).
      */
     data class Model(
         val completed: List<String>,
@@ -49,9 +53,26 @@ class PetStepsView @JvmOverloads constructor(
         val status: Status = Status.RUNNING
     )
 
+    // ---- persistent header: status dot + word + live chip ----
+    private val headerDot = View(context)
+    private val headerText = TextView(context).apply {
+        textSize = 11f
+        letterSpacing = 0.14f
+        includeFontPadding = false
+        typeface = font(R.font.jarvis_sans_semibold)
+    }
+    private val percentChip = TextView(context).apply {
+        textSize = 12.5f
+        includeFontPadding = false
+        gravity = Gravity.CENTER
+        typeface = font(R.font.jarvis_sans_semibold)
+        setPadding(dp(10f), dp(4f), dp(10f), dp(4f))
+    }
+    private val divider = View(context)
+
     private val lines = LinearLayout(context).apply {
         orientation = VERTICAL
-        gravity = Gravity.CENTER_HORIZONTAL
+        gravity = Gravity.START
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     }
 
@@ -59,25 +80,32 @@ class PetStepsView @JvmOverloads constructor(
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     }
     private val hairlineFill = View(context)
-    private var hairlineWidthPx: Int = dp(190f)
 
     private var currentModel: Model? = null
     private var currentLabel: TextView? = null
     private var currentBase: String = ""
     private var pulseDot: View? = null
     private var pulseAnimator: ObjectAnimator? = null
+    private var headerPulseAnimator: ObjectAnimator? = null
     private var heightAnimator: ValueAnimator? = null
     private var hairlineAnimator: ValueAnimator? = null
+    private var indeterminateAnimator: ValueAnimator? = null
+    private var indeterminateFraction = 0f
+    private var displayedPercent = -1
+    private var startedAtMs = 0L
+    private var lastHeaderStatus: Status? = null
     private var collapsing = false
 
     private val ellipsisHandler = Handler(Looper.getMainLooper())
     private var ellipsisTick = 0
     private val ellipsisRunnable = object : Runnable {
         override fun run() {
-            val label = currentLabel ?: return
-            if (currentModel?.status != Status.RUNNING || visibility != VISIBLE) return
+            val model = currentModel ?: return
+            if (model.status != Status.RUNNING || visibility != VISIBLE) return
             ellipsisTick = (ellipsisTick + 1) % ELLIPSIS_FRAMES.size
-            label.text = currentBase + ELLIPSIS_FRAMES[ellipsisTick]
+            currentLabel?.text = currentBase + ELLIPSIS_FRAMES[ellipsisTick]
+            // Live chip: elapsed time ticks while percent is unknown.
+            if (model.percent !in 0..100) percentChip.text = chipText(model)
             ellipsisHandler.postDelayed(this, ELLIPSIS_MS)
         }
     }
@@ -88,34 +116,52 @@ class PetStepsView @JvmOverloads constructor(
         clipChildren = true
         clipToPadding = true
         accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
-        setPadding(dp(20f), dp(12f), dp(20f), dp(13f))
-        elevation = dp(7f).toFloat()
-        refreshBackdrop()
+        minimumWidth = dp(264f)
+        setPadding(dp(16f), dp(11f), dp(16f), dp(12f))
+        elevation = dp(6f).toFloat()
 
+        val header = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
+        header.addView(headerDot, LayoutParams(dp(9f), dp(9f)).apply {
+            marginEnd = dp(8f)
+        })
+        header.addView(
+            headerText,
+            LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+        )
+        header.addView(
+            View(context),
+            LayoutParams(0, 1, 1f)
+        )
+        header.addView(
+            percentChip,
+            LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+        )
+        addView(header, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(divider, LayoutParams(LayoutParams.MATCH_PARENT, dp(1f).coerceAtLeast(1)).apply {
+            topMargin = dp(8f)
+            bottomMargin = dp(6f)
+        })
         addView(
             lines,
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
         )
 
-        hairlineTrack.background = pillDrawable(
-            ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 110)
-        )
-        hairlineFill.background = GradientDrawable(
-            GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(ChatThemeColors.accent(context), ChatThemeColors.secondary(context))
-        ).apply { shape = GradientDrawable.RECTANGLE; cornerRadius = dp(3f).toFloat() }
+        hairlineFill.background = progressDrawable(Status.RUNNING)
         hairlineTrack.addView(
             hairlineFill,
             FrameLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, Gravity.START or Gravity.CENTER_VERTICAL)
         )
-        hairlineTrack.visibility = GONE
         addView(
             hairlineTrack,
-            LayoutParams(hairlineWidthPx, dp(4f)).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                topMargin = dp(10f)
+            LayoutParams(LayoutParams.MATCH_PARENT, dp(6f)).apply {
+                topMargin = dp(9f)
             }
         )
+        refreshBackdrop(Status.RUNNING)
     }
 
     /** Draw [model], animating height/alpha from whatever is showing now. Null collapses. */
@@ -131,19 +177,26 @@ class PetStepsView @JvmOverloads constructor(
             previous.status == model.status
         currentModel = model
         collapsing = false
+        if (model.status == Status.RUNNING &&
+            (startedAtMs == 0L || previous?.status != Status.RUNNING)) {
+            startedAtMs = System.currentTimeMillis()
+        }
         contentDescription = buildContentDescription(model)
 
         if (sameWords) {
-            updateHairline(model.percent, animate = true)
+            // Percent / elapsed stay live even when the words don't change.
+            updateHeader(model)
+            updateHairline(model.percent, animate = true, status = model.status)
             return
         }
 
         val wasGone = visibility != VISIBLE
         val startHeight = if (wasGone) 0 else height
         val startWidth = if (wasGone) 0 else width
-        refreshBackdrop()
+        refreshBackdrop(model.status)
         rebuildLines(model)
-        updateHairline(model.percent, animate = !wasGone)
+        updateHeader(model)
+        updateHairline(model.percent, animate = !wasGone, status = model.status)
 
         visibility = VISIBLE
         val (targetWidth, targetHeight) = measureTargetSize()
@@ -170,6 +223,7 @@ class PetStepsView @JvmOverloads constructor(
     fun collapse() {
         stopEllipsis()
         stopPulse()
+        stopIndeterminate()
         currentModel = null
         currentLabel = null
         if (visibility != VISIBLE || collapsing) {
@@ -204,9 +258,80 @@ class PetStepsView @JvmOverloads constructor(
     override fun onDetachedFromWindow() {
         stopEllipsis()
         stopPulse()
+        stopIndeterminate()
         heightAnimator?.cancel()
         hairlineAnimator?.cancel()
         super.onDetachedFromWindow()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        // Track width changed: re-apply progress at the new width.
+        val model = currentModel ?: return
+        if (visibility == VISIBLE && w != oldw) {
+            updateHairline(model.percent, animate = false, status = model.status)
+        }
+    }
+
+    // ---------------------------------------------------------------- header
+
+    private fun statusColor(status: Status): Int = when (status) {
+        Status.RUNNING -> ChatThemeColors.accent(context)
+        Status.DONE -> ChatThemeColors.success(context)
+        Status.FAILED -> ChatThemeColors.error(context)
+        Status.INTERRUPTED -> ChatThemeColors.warning(context)
+    }
+
+    private fun updateHeader(model: Model) {
+        val color = statusColor(model.status)
+        headerText.text = when (model.status) {
+            Status.RUNNING -> "WORKING"
+            Status.DONE -> "COMPLETED"
+            Status.FAILED -> "NEEDS ATTENTION"
+            Status.INTERRUPTED -> "PAUSED"
+        }
+        headerText.setTextColor(color)
+        headerDot.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(color)
+        }
+        percentChip.text = chipText(model)
+        percentChip.setTextColor(color)
+        percentChip.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(20f).toFloat()
+            setColor(ColorUtils.setAlphaComponent(
+                color, if (ChatThemeColors.isLight(context)) 34 else 46))
+            setStroke(dp(1f).coerceAtLeast(1),
+                ColorUtils.setAlphaComponent(color, 90))
+        }
+        if (lastHeaderStatus == model.status && headerPulseAnimator != null) return
+        lastHeaderStatus = model.status
+        headerPulseAnimator?.cancel()
+        headerPulseAnimator = null
+        headerDot.alpha = 1f
+        if (model.status == Status.RUNNING && GlassMotion.animationsOn(this)) {
+            headerPulseAnimator = ObjectAnimator.ofFloat(headerDot, View.ALPHA, 1f, 0.3f).apply {
+                duration = PULSE_MS
+                repeatCount = ObjectAnimator.INFINITE
+                repeatMode = ObjectAnimator.REVERSE
+                interpolator = DecelerateInterpolator()
+                start()
+            }
+        }
+    }
+
+    /** Percent when known; live elapsed while running; tick when done. */
+    private fun chipText(model: Model): String = when {
+        model.percent in 0..100 -> "${model.percent}%"
+        model.status == Status.DONE -> "✓ 100%"
+        model.status == Status.FAILED -> "!"
+        model.status == Status.INTERRUPTED -> "Ⅱ"
+        startedAtMs > 0L -> {
+            val sec = ((System.currentTimeMillis() - startedAtMs) / 1000L).coerceAtLeast(0L)
+            "%d:%02d".format(sec / 60, sec % 60)
+        }
+        else -> "0:00"
     }
 
     // ---------------------------------------------------------------- lines
@@ -222,9 +347,9 @@ class PetStepsView @JvmOverloads constructor(
         done.forEachIndexed { index, label ->
             // Older steps fade further back; the newest tick stays legible.
             val fade = when (done.size - 1 - index) {
-                0 -> 0.78f
-                1 -> 0.58f
-                else -> 0.42f
+                0 -> 0.92f
+                1 -> 0.68f
+                else -> 0.48f
             }
             lines.addView(completedRow(label, fade))
         }
@@ -235,29 +360,37 @@ class PetStepsView @JvmOverloads constructor(
 
     private fun completedRow(label: String, fade: Float): View {
         val row = rowLayout()
+        // Filled success tick circle — unmistakably done at a glance.
         val tick = TextView(context).apply {
             text = "✓"
-            textSize = 12.5f
-            setTextColor(ChatThemeColors.success(context))
-            alpha = fade
+            textSize = 11f
+            gravity = Gravity.CENTER
             includeFontPadding = false
+            setTextColor(ChatThemeColors.sheetSurfaceColor(context))
+            typeface = font(R.font.jarvis_sans_semibold)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(ChatThemeColors.success(context))
+            }
         }
         val text = TextView(context).apply {
             text = label
-            textSize = 14.5f
+            textSize = 14f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(ChatThemeColors.textMuted(context))
-            alpha = fade
             includeFontPadding = false
             typeface = font(R.font.jarvis_sans)
         }
-        row.addView(tick, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-            marginEnd = dp(6f)
+        row.addView(tick, LayoutParams(dp(20f), dp(20f)).apply {
+            marginEnd = dp(10f)
+            gravity = Gravity.CENTER_VERTICAL
         })
-        row.addView(text, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        row.addView(text, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+            gravity = Gravity.CENTER_VERTICAL
+        })
         row.alpha = 0f
-        row.animate().alpha(1f).setDuration(FADE_MS).start()
+        row.animate().alpha(fade).setDuration(FADE_MS).start()
         return row
     }
 
@@ -271,36 +404,50 @@ class PetStepsView @JvmOverloads constructor(
         }
 
         if (glyph == null) {
-            val dot = View(context).apply {
+            // Live dot in a soft accent halo, pulsing scale + alpha,
+            // aligned with the tick circles above it.
+            val halo = FrameLayout(context).apply {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
-                    setColor(glyphColor)
+                    setColor(ColorUtils.setAlphaComponent(glyphColor, 44))
                 }
             }
+            val dot = View(context).apply {
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(glyphColor, ChatThemeColors.secondary(context))
+                ).apply { shape = GradientDrawable.OVAL }
+            }
             pulseDot = dot
-            row.addView(dot, LayoutParams(dp(9f), dp(9f)).apply {
-                marginEnd = dp(8f)
+            halo.addView(dot, FrameLayout.LayoutParams(dp(11f), dp(11f), Gravity.CENTER))
+            row.addView(halo, LayoutParams(dp(20f), dp(20f)).apply {
+                marginEnd = dp(10f)
                 gravity = Gravity.CENTER_VERTICAL
             })
             startPulse(dot)
         } else {
             val mark = TextView(context).apply {
                 text = glyph
-                textSize = 13f
-                setTextColor(glyphColor)
+                textSize = 11f
+                gravity = Gravity.CENTER
                 includeFontPadding = false
+                setTextColor(ChatThemeColors.sheetSurfaceColor(context))
                 typeface = font(R.font.jarvis_sans_semibold)
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(glyphColor)
+                }
             }
-            row.addView(mark, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-                marginEnd = dp(6f)
+            row.addView(mark, LayoutParams(dp(20f), dp(20f)).apply {
+                marginEnd = dp(10f)
+                gravity = Gravity.CENTER_VERTICAL
             })
         }
 
-        currentBase = model.current.trim().trimEnd('.', '…', ' ') +
-            if (model.percent in 0..100) "  ·  ${model.percent}%" else ""
+        currentBase = model.current.trim().trimEnd('.', '…', ' ')
         val label = TextView(context).apply {
             text = if (model.status == Status.RUNNING) currentBase + ELLIPSIS_FRAMES[0] else model.current.trim()
-            textSize = 14.5f
+            textSize = 15.5f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(textColor)
@@ -309,7 +456,9 @@ class PetStepsView @JvmOverloads constructor(
             typeface = font(R.font.jarvis_sans_medium)
         }
         currentLabel = label
-        row.addView(label, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        row.addView(label, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+            gravity = Gravity.CENTER_VERTICAL
+        })
 
         // New current step rises in softly instead of swapping hard.
         row.alpha = 0f
@@ -326,21 +475,68 @@ class PetStepsView @JvmOverloads constructor(
 
     private fun rowLayout(): LinearLayout = LinearLayout(context).apply {
         orientation = HORIZONTAL
-        gravity = Gravity.CENTER
+        gravity = Gravity.CENTER_VERTICAL
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         setPadding(0, dp(2.5f), 0, dp(2.5f))
     }
 
-    // ------------------------------------------------------------- hairline
+    // ------------------------------------------------------------- progress
 
-    private fun updateHairline(percent: Int, animate: Boolean) {
-        if (percent < 0) {
-            hairlineTrack.visibility = GONE
-            hairlineAnimator?.cancel()
-            return
+    private fun trackWidthPx(): Int {
+        val inner = width - paddingLeft - paddingRight
+        return if (inner > 0) inner else dp(264f)
+    }
+
+    private fun progressDrawable(status: Status): GradientDrawable {
+        val colors = when (status) {
+            Status.RUNNING -> intArrayOf(
+                ChatThemeColors.accent(context), ChatThemeColors.secondary(context))
+            Status.DONE -> intArrayOf(
+                ChatThemeColors.success(context), ChatThemeColors.accent(context))
+            Status.FAILED -> intArrayOf(
+                ChatThemeColors.error(context), ChatThemeColors.warning(context))
+            Status.INTERRUPTED -> intArrayOf(
+                ChatThemeColors.warning(context), ChatThemeColors.accent(context))
         }
+        return GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, colors).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(3f).toFloat()
+        }
+    }
+
+    /**
+     * The bar is ALWAYS visible: determinate gradient fill when a
+     * percent is known, a sliding segment while running without one,
+     * full on done/failed. Never a plain text-only pill again.
+     */
+    private fun updateHairline(percent: Int, animate: Boolean, status: Status) {
         hairlineTrack.visibility = VISIBLE
-        val target = (hairlineWidthPx * percent.coerceIn(0, 100) / 100f).roundToInt()
+        hairlineFill.background = progressDrawable(status)
+        displayedPercent = percent
+        val track = trackWidthPx()
+        when {
+            percent in 0..100 -> {
+                stopIndeterminate()
+                hairlineFill.translationX = 0f
+                animateFillWidth((track * percent / 100f).roundToInt(), animate)
+            }
+            status == Status.RUNNING -> {
+                hairlineAnimator?.cancel()
+                val seg = (track * 0.36f).roundToInt()
+                setHairlineWidth(seg)
+                applyIndeterminate()
+                startIndeterminate()
+            }
+            else -> {
+                stopIndeterminate()
+                hairlineFill.translationX = 0f
+                val fraction = if (status == Status.INTERRUPTED) 0.36f else 1f
+                animateFillWidth((track * fraction).roundToInt(), animate)
+            }
+        }
+    }
+
+    private fun animateFillWidth(target: Int, animate: Boolean) {
         val start = hairlineFill.layoutParams?.width ?: 0
         hairlineAnimator?.cancel()
         if (!animate || start == target) {
@@ -353,6 +549,33 @@ class PetStepsView @JvmOverloads constructor(
             addUpdateListener { setHairlineWidth(it.animatedValue as Int) }
             start()
         }
+    }
+
+    private fun startIndeterminate() {
+        if (indeterminateAnimator != null) return
+        if (!GlassMotion.animationsOn(this)) return
+        indeterminateAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = INDETERMINATE_MS
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            interpolator = AccelerateDecelerateInterpolator()
+            addUpdateListener {
+                indeterminateFraction = it.animatedValue as Float
+                applyIndeterminate()
+            }
+            start()
+        }
+    }
+
+    private fun applyIndeterminate() {
+        val track = trackWidthPx()
+        val seg = hairlineFill.layoutParams?.width ?: 0
+        hairlineFill.translationX = indeterminateFraction * (track - seg).coerceAtLeast(0)
+    }
+
+    private fun stopIndeterminate() {
+        indeterminateAnimator?.cancel()
+        indeterminateAnimator = null
     }
 
     private fun setHairlineWidth(widthPx: Int) {
@@ -374,11 +597,11 @@ class PetStepsView @JvmOverloads constructor(
     }
 
     /**
-     * Soft glass pill behind the words: near-opaque theme sheet fill with a
-     * hairline rim, refreshed per render so a theme change re-skins it.
-     * Readable over dissolving messages in light and dark alike.
+     * Premium glass deck behind the steps: near-opaque theme sheet
+     * gradient with an accent-tinted rim, refreshed per render so a
+     * theme change re-skins it. Readable over dissolving messages.
      */
-    private fun refreshBackdrop() {
+    private fun refreshBackdrop(status: Status) {
         val light = ChatThemeColors.isLight(context)
         val accent = ChatThemeColors.accent(context)
         val secondary = ChatThemeColors.secondary(context)
@@ -386,20 +609,26 @@ class PetStepsView @JvmOverloads constructor(
             GradientDrawable.Orientation.TL_BR,
             intArrayOf(
                 ColorUtils.setAlphaComponent(
-                    ColorUtils.blendARGB(ChatThemeColors.sheetCardFillColor(context), accent, 0.14f),
-                    if (light) 232 else 222),
+                    ColorUtils.blendARGB(ChatThemeColors.sheetCardFillColor(context), accent, 0.16f),
+                    if (light) 238 else 230),
                 ColorUtils.setAlphaComponent(
-                    ColorUtils.blendARGB(ChatThemeColors.sheetSurfaceColor(context), secondary, 0.16f),
-                    if (light) 232 else 222)
+                    ColorUtils.blendARGB(ChatThemeColors.sheetSurfaceColor(context), secondary, 0.18f),
+                    if (light) 238 else 230)
             )
         ).apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(24f).toFloat()
+            cornerRadius = dp(26f).toFloat()
             setStroke(
                 dp(1f).coerceAtLeast(1),
-                ColorUtils.setAlphaComponent(accent, if (light) 110 else 140)
+                ColorUtils.setAlphaComponent(statusColor(status), if (light) 120 else 150)
             )
         }
+        divider.background = pillDrawable(
+            ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 130)
+        )
+        hairlineTrack.background = pillDrawable(
+            ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 120)
+        )
     }
 
     private fun animateSize(
@@ -454,18 +683,23 @@ class PetStepsView @JvmOverloads constructor(
         collapsing = false
         visibility = GONE
         alpha = 1f
+        startedAtMs = 0L
+        displayedPercent = -1
+        indeterminateFraction = 0f
         layoutParams = layoutParams?.apply {
             width = LayoutParams.WRAP_CONTENT
             height = LayoutParams.WRAP_CONTENT
         }
         lines.removeAllViews()
-        hairlineTrack.visibility = GONE
+        lastHeaderStatus = null
+        hairlineFill.translationX = 0f
         setHairlineWidth(0)
         contentDescription = null
     }
 
     private fun startPulse(dot: View) {
         stopPulse()
+        if (!GlassMotion.animationsOn(this)) return
         pulseAnimator = ObjectAnimator.ofFloat(dot, View.ALPHA, 1f, 0.35f).apply {
             duration = PULSE_MS
             repeatCount = ObjectAnimator.INFINITE
@@ -478,7 +712,10 @@ class PetStepsView @JvmOverloads constructor(
     private fun stopPulse() {
         pulseAnimator?.cancel()
         pulseAnimator = null
+        headerPulseAnimator?.cancel()
+        headerPulseAnimator = null
         pulseDot?.alpha = 1f
+        headerDot.alpha = 1f
     }
 
     private fun stopEllipsis() {
@@ -489,13 +726,14 @@ class PetStepsView @JvmOverloads constructor(
 
     private fun buildContentDescription(model: Model): String {
         val parts = model.completed.filter { it.isNotBlank() }.takeLast(MAX_COMPLETED)
-            .map { "Done: $it" } + listOf(model.current.trim()).filter { it.isNotEmpty() }
+            .map { "Done: $it" } + listOf(model.current.trim()).filter { it.isNotEmpty() } +
+            if (model.percent in 0..100) listOf("${model.percent} percent") else emptyList()
         return parts.joinToString(". ")
     }
 
     private fun pillDrawable(color: Int): GradientDrawable = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
-        cornerRadius = dp(2f).toFloat()
+        cornerRadius = dp(3f).toFloat()
         setColor(color)
     }
 
@@ -514,6 +752,7 @@ class PetStepsView @JvmOverloads constructor(
         const val COLLAPSE_MS = 340L
         const val FADE_MS = 480L
         const val HAIRLINE_MS = 700L
+        const val INDETERMINATE_MS = 1350L
         const val PULSE_MS = 750L
         const val ELLIPSIS_MS = 450L
         val ELLIPSIS_FRAMES = listOf("", ".", "..", "…")

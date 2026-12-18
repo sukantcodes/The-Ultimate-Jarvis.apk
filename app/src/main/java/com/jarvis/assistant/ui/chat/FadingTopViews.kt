@@ -75,8 +75,8 @@ private class TopAlphaFade(context: Context) {
     }
 
     companion object {
-        /** Clears the centred pet (96dp) plus its steps pill before going solid. */
-        const val DEFAULT_FADE_DP = 148f
+        /** Clears the centred 140dp pet before going solid; steps sit below. */
+        const val DEFAULT_FADE_DP = 160f
     }
 }
 

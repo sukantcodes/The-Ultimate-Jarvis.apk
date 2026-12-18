@@ -56,12 +56,20 @@ class AuroraFogView @JvmOverloads constructor(
     fun refreshColors() {
         val accent = ChatThemeColors.accent(context)
         lightCanvas = ChatThemeColors.isLight(context)
-        blue = richen(ChatThemeColors.attr(context, R.attr.themeAccent1, accent))
-        purple = richen(ChatThemeColors.attr(context, R.attr.themeAccent2, ChatThemeColors.secondary(context)))
-        pink = richen(ChatThemeColors.error(context))
-        teal = richen(hueRotate(accent, 70f))
-        green = richen(ChatThemeColors.success(context))
-        amber = richen(ChatThemeColors.warning(context))
+        // Mute every fog colour toward the theme base first: raw theme
+        // purple at full strength read as a flat wash over the chat.
+        // Blended, it becomes soft premium mist in light and dark.
+        val base = ChatThemeColors.opaqueThemeBase(context)
+        val mute = if (lightCanvas) 0.16f else 0.34f
+        fun soft(color: Int) = richen(
+            androidx.core.graphics.ColorUtils.blendARGB(color, base, mute)
+        )
+        blue = soft(ChatThemeColors.attr(context, R.attr.themeAccent1, accent))
+        purple = soft(ChatThemeColors.attr(context, R.attr.themeAccent2, ChatThemeColors.secondary(context)))
+        pink = soft(ChatThemeColors.error(context))
+        teal = soft(hueRotate(accent, 70f))
+        green = soft(ChatThemeColors.success(context))
+        amber = soft(ChatThemeColors.warning(context))
         if (presence > 0f) invalidate()
     }
 
@@ -74,8 +82,8 @@ class AuroraFogView @JvmOverloads constructor(
         if (!lightCanvas) return color
         val hsv = FloatArray(3)
         Color.colorToHSV(color, hsv)
-        hsv[1] = (hsv[1] * 1.55f).coerceIn(0.55f, 0.92f)
-        hsv[2] = hsv[2].coerceIn(0.72f, 0.96f)
+        hsv[1] = (hsv[1] * 1.28f).coerceIn(0.40f, 0.78f)
+        hsv[2] = hsv[2].coerceIn(0.78f, 0.97f)
         return Color.HSVToColor(hsv)
     }
 
@@ -236,30 +244,34 @@ class AuroraFogView @JvmOverloads constructor(
         val burn = 0.55f + intensity * 0.45f
         // Diffuse fog only: low alpha, huge soft clouds, no ribbons/rays/bands.
         // This view sits BEHIND all text, so readability is never traded away.
-        val baseAlpha = (if (lightCanvas) 118f else 66f) * fade * burn
+        // Softer than before in both themes — a premium mist behind the
+        // content, never a flat purple wash over it.
+        val baseAlpha = (if (lightCanvas) 74f else 38f) * fade * burn
 
-        // Gentle colour wash pooled at the bottom, blending to nothing by
-        // mid-screen — fog rising from the composer and dissolving upward.
+        // Barely-there colour pool at the very bottom, gone well before
+        // mid-screen — fog rising from the composer and dissolving up.
+        // Uneven multi-colour stops keep it from reading as a flat band.
         paint.style = Paint.Style.FILL
         paint.shader = LinearGradient(
-            0f, h, 0f, h * 0.35f,
+            0f, h, 0f, h * 0.52f,
             intArrayOf(
-                withAlpha(purple, (baseAlpha * 0.62f).toInt()),
-                withAlpha(blue, (baseAlpha * 0.34f).toInt()),
+                withAlpha(purple, (baseAlpha * 0.34f).toInt()),
+                withAlpha(blue, (baseAlpha * 0.20f).toInt()),
+                withAlpha(pink, (baseAlpha * 0.10f).toInt()),
                 withAlpha(blue, 0)
             ),
-            floatArrayOf(0f, 0.55f, 1f),
+            floatArrayOf(0f, 0.42f, 0.74f, 1f),
             Shader.TileMode.CLAMP
         )
-        canvas.drawRect(0f, 0f, w, h, paint)
+        canvas.drawRect(0f, h * 0.52f, w, h, paint)
         paint.shader = null
 
-        drawCloud(canvas, w, h, t, 0.14f, 11f, 0.00f, 1.05f, blue, baseAlpha)
-        drawCloud(canvas, w, h, t, 0.86f, 13f, 0.37f, 1.00f, purple, baseAlpha)
-        drawCloud(canvas, w, h, t, 0.50f, 9f, 0.61f, 1.12f, pink, baseAlpha * 0.95f)
-        drawCloud(canvas, w, h, t, 0.28f, 15f, 0.18f, 0.92f, teal, baseAlpha * 0.78f)
-        drawCloud(canvas, w, h, t, 0.72f, 12f, 0.80f, 0.90f, green, baseAlpha * 0.66f)
-        drawCloud(canvas, w, h, t, 0.52f, 17f, 0.47f, 0.85f, amber, baseAlpha * 0.52f)
+        drawCloud(canvas, w, h, t, 0.12f, 13f, 0.00f, 0.95f, blue, baseAlpha * 0.92f)
+        drawCloud(canvas, w, h, t, 0.88f, 16f, 0.37f, 0.88f, purple, baseAlpha * 0.80f)
+        drawCloud(canvas, w, h, t, 0.50f, 11f, 0.61f, 1.00f, pink, baseAlpha * 0.68f)
+        drawCloud(canvas, w, h, t, 0.26f, 18f, 0.18f, 0.82f, teal, baseAlpha * 0.60f)
+        drawCloud(canvas, w, h, t, 0.74f, 14f, 0.80f, 0.80f, green, baseAlpha * 0.50f)
+        drawCloud(canvas, w, h, t, 0.54f, 20f, 0.47f, 0.74f, amber, baseAlpha * 0.38f)
     }
 
     /**
@@ -276,21 +288,24 @@ class AuroraFogView @JvmOverloads constructor(
         val cycle = ((t / cycleSec + phase) % 1f + 1f) % 1f
         val envelope = sin(cycle * Math.PI.toFloat()).coerceIn(0f, 1f)
         if (envelope <= 0.01f) return
-        val cx = w * xFrac + w * 0.05f * sin(t * 0.16f + phase * 6.283f)
-        val cy = h * (1.08f - cycle * 0.92f)
+        val cx = w * xFrac + w * 0.09f * sin(t * 0.13f + phase * 6.283f)
+        val cy = h * (1.10f - cycle * 0.88f)
         val vertical = (cy / h).coerceIn(0f, 1f) // 1 at bottom, 0 at top
-        val radius = max(w, h) * radiusFrac * (0.9f + 0.35f * cycle)
-        val a = (alpha * envelope * (0.25f + 0.75f * vertical)).coerceIn(0f, 255f)
+        val radius = max(w, h) * radiusFrac * (0.92f + 0.42f * cycle)
+        // Stronger upward falloff: fog lives low, behind the composer
+        // and latest reply, and is only a whisper higher up.
+        val a = (alpha * envelope * (0.10f + 0.90f * vertical * vertical))
+            .coerceIn(0f, 255f)
         paint.style = Paint.Style.FILL
         paint.shader = RadialGradient(
             cx, cy, radius.coerceAtLeast(1f),
             intArrayOf(
                 withAlpha(color, a.toInt()),
-                withAlpha(color, (a * 0.58f).toInt()),
-                withAlpha(color, (a * 0.22f).toInt()),
+                withAlpha(color, (a * 0.44f).toInt()),
+                withAlpha(color, (a * 0.15f).toInt()),
                 withAlpha(color, 0)
             ),
-            floatArrayOf(0f, 0.45f, 0.78f, 1f),
+            floatArrayOf(0f, 0.42f, 0.76f, 1f),
             Shader.TileMode.CLAMP
         )
         canvas.drawRect(0f, 0f, w, h, paint)

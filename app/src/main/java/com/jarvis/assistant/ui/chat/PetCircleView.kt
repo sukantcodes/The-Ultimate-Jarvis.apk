@@ -1,45 +1,40 @@
 package com.jarvis.assistant.ui.chat
 
 import android.content.Context
-import android.content.res.ColorStateList
 import android.graphics.Canvas
-import android.graphics.Matrix
 import android.graphics.Outline
-import android.graphics.Paint
-import android.graphics.RadialGradient
-import android.graphics.RectF
-import android.graphics.Shader
-import android.graphics.SweepGradient
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.RippleDrawable
 import android.util.AttributeSet
 import android.view.Choreographer
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
-import androidx.core.graphics.ColorUtils
-import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * JARVIS the pet, Muse-style: the plush panda living inside a circular
- * glass medallion — standing, upper half (ears, face, chest, glowing
- * heart) filling the circle, feet cropped by its lower edge.
+ * JARVIS the pet, Muse-style: the FULL alpha pet standing inside a
+ * circular medallion, centred at the top of the chat with the
+ * written work steps below him. Outside the circle everything is
+ * transparent — no card, no square scene, no border ring, no
+ * expanding waves escaping the view (they clipped against parents
+ * and overlapped the nav/plus keys and the steps). The soft glow,
+ * 3D shading, alpha animation and the subtle contained working
+ * ring live in [JarvisMascotView]; this view adds the gaze spring.
  *
  * Life, all spring-driven so nothing ever snaps. The BODY IS ANCHORED
  * inside the circle — he does not bob, sway or travel around it. Only
  * his face lives:
  *  - Eyes: he looks here and there while you work — left, right, up,
- *    back to you — a 1–2% micro-shift with natural pauses, plus soft
- *    blinks and expression melts (happy / thinking / talking mouth),
- *    via the mascot's FACE_ONLY motion mode. Thinking looks up and
- *    away, listening looks straight at you, talking keeps eye contact.
- *  - Ring: a theme-gradient ring (accent to secondary, success while
- *    listening) slowly rotating with a travelling shine bead; it spins
- *    faster while thinking and pulses while listening / talking.
+ *    back to you — a parallax micro-shift inside the glass with
+ *    natural pauses, via the mascot's FACE_ONLY motion mode. Thinking
+ *    looks up and away, listening looks straight at you, talking
+ *    keeps eye contact.
+ *  - Ring: none here. While working, the mascot draws one subtle
+ *    ring expanding inside the circle (0.80 -> 0.96 of the radius,
+ *    behind the pet); idle, welcome, reply, talking and listening
+ *    have no ring at all, so nothing is ever clipped or overlapped.
  *  - Touch: tap pops with a spring and he waves or smiles (a parent
  *    click listener still fires via [performClick]); long-press is left
  *    entirely to the parent for its menu.
@@ -47,12 +42,15 @@ import kotlin.random.Random
  * Colours come only from [ChatThemeColors] (zero static hex, per
  * AGENTS.md) and refresh when the theme signature changes. Motion
  * respects [GlassMotion.animationsOn]: with system animations off he
- * sits still in a calm static pose inside a still ring. Animation runs
+ * sits still in a calm static pose inside a still pet. Animation runs
  * only while attached and visible.
  *
- * Placement: give it a square size — 96dp is the chat header medallion,
- * 104–128dp suits a welcome hero. It owns its own scaleX/scaleY (tap /
- * celebrate pop), so parents should not animate those.
+ * Placement: give it a square size — 140dp is the big centred chat
+ * header medallion, and the view IS the circle (no inner margin),
+ * matching the welcome / reply / traveller geometry exactly. It
+ * owns its own scaleX/scaleY (tap / celebrate pop, clamped gentle
+ * so it never overlaps neighbours), so parents should not animate
+ * those.
  */
 class PetCircleView @JvmOverloads constructor(
     context: Context,
@@ -72,39 +70,12 @@ class PetCircleView @JvmOverloads constructor(
 
     private val density = resources.displayMetrics.density
 
-    // ---- Theme-derived paints (rebuilt when the signature changes) ----
-    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-    }
-    private val hairlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-    }
-    private val specularPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-    }
-    private val pulsePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-    }
-    private val beadPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var themeSignature: String? = null
-    private var shaderSize = 0
-    private var ringShader: SweepGradient? = null
-    private var ringMode: Mode? = null
-    private val ringMatrix = Matrix()
-    private var successColor = 0
-    private var accentColor = 0
 
     // ---- Motion state ----
     private var running = false
     private var lastFrameNanos = 0L
     private var elapsed = 0f
-    private var ringAngle = -35f
-    private var ringSpeed = RING_SPEED_IDLE
     private var frameCount = 0
 
     // Gaze spring: position + velocity chasing a wandering target.
@@ -122,8 +93,6 @@ class PetCircleView @JvmOverloads constructor(
     private var popVel = 0f
     private var pressScale = 1f
     private var leanScale = 1f
-    private var burstStart = -10f
-    private var beadAlpha = 150f // smoothed; never snaps between modes
     private var tapCount = 0
 
     private val frameCallback = object : Choreographer.FrameCallback {
@@ -150,8 +119,7 @@ class PetCircleView @JvmOverloads constructor(
         clipToPadding = false
         isClickable = true
         isFocusable = true
-        // Circular clip for the pet, glass and ripple alike; the oval
-        // outline also gives the medallion its soft elevation shadow.
+        // Oval outline for accessibility / shadow shape only.
         outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
                 val d = min(view.width, view.height)
@@ -160,10 +128,12 @@ class PetCircleView @JvmOverloads constructor(
                 outline.setOval(left, top, left + d, top + d)
             }
         }
-        clipToOutline = false // outward rings must escape the circle
+        clipToOutline = false
         elevation = 0f // borderless, no card shadow
-        // Anchored body, face-only life: eyes/expressions, no travel.
+        // Full pet standing in the circle; the mascot fills this
+        // view exactly (view = circle), transparent outside.
         mascotView.motionMode = JarvisMascotView.MotionMode.FACE_ONLY
+        mascotView.discFraction = 1f
         mascotView.isClickable = false
         mascotView.isFocusable = false
         addView(mascotView, LayoutParams(0, 0))
@@ -177,7 +147,7 @@ class PetCircleView @JvmOverloads constructor(
     // Public state API
     // ------------------------------------------------------------------
 
-    /** Thinking/working: thoughtful poses, gaze up and away, ring spins up. */
+    /** Thinking/working: thoughtful poses, gaze up and away, gaze up. */
     fun setThinking(value: Boolean) {
         if (value) setTask(JarvisMascotView.PetTask.ASK)
         else if (mascotView.task == JarvisMascotView.PetTask.ASK) setTask(JarvisMascotView.PetTask.IDLE)
@@ -186,23 +156,23 @@ class PetCircleView @JvmOverloads constructor(
     /** Drop-in alias for the old header mascot's setExcited. */
     fun setExcited(value: Boolean) = setThinking(value)
 
-    /** Talking: speech-rhythm mouth, soft eye contact, ring pulses. */
+    /** Talking: speech-rhythm mouth, soft eye contact, eye contact. */
     fun setTalking(value: Boolean) {
         if (value) setTask(JarvisMascotView.PetTask.TALKING)
         else if (mascotView.task == JarvisMascotView.PetTask.TALKING) setTask(JarvisMascotView.PetTask.IDLE)
     }
 
-    /** Listening: looks straight at you, leans in, success ring pulses. */
+    /** Listening: looks straight at you, leans in, eye contact. */
     fun setListening(value: Boolean) {
         if (value) setTask(JarvisMascotView.PetTask.LISTENING)
         else if (mascotView.task == JarvisMascotView.PetTask.LISTENING) setTask(JarvisMascotView.PetTask.IDLE)
     }
 
     /**
-     * Every task/state animation inside the circle too, chest-to-head
-     * and exactly centred: thinking, coding, developing/writing,
-     * debugging, searching, talking, listening, happy, error,
-     * sleeping, idle, wave. Face/eyes + expression melts only.
+     * Every task/state alpha animation inside the circle too, full
+     * pet standing and exactly centred: thinking, coding,
+     * developing/writing, debugging, searching, talking, listening,
+     * happy, error, sleeping, idle, wave.
      */
     fun setTask(task: JarvisMascotView.PetTask) {
         mascotView.setTask(task)
@@ -218,15 +188,14 @@ class PetCircleView @JvmOverloads constructor(
         mascotView.setTask(task)
     }
 
-    /** A happy expression melt with a ring burst — task done. */
+    /** A happy expression melt with a gentle pop — task done. */
     fun celebrate() {
         mascotView.happyOnce()
         gazeTargetX = 0f
         gazeTargetY = 0f
         nextGazeAt = elapsed + 1.6f
         if (GlassMotion.animationsOn(this)) {
-            popVel += 1.1f
-            burstStart = elapsed
+            popVel += 0.55f
             startLoop()
         }
         invalidate()
@@ -241,17 +210,14 @@ class PetCircleView @JvmOverloads constructor(
     /** Re-read theme colours now (also done automatically on change). */
     fun refreshTheme() {
         themeSignature = ChatThemeColors.signature()
-        shaderSize = 0
-        ringMode = null
-        accentColor = ChatThemeColors.accent(context)
-        successColor = ChatThemeColors.success(context)
+        mascotView.invalidate()
         invalidate()
     }
 
     private fun setMode(next: Mode) {
         if (mode == next) return
         mode = next
-        // Ring/gaze mode only: the exact task animation is owned by
+        // Gaze mode only: the exact task animation is owned by
         // setTask(), never overridden here (listening must show the
         // listening scene, debug the magnifier, and so on).
         // React at once: pick a fresh look for the new state.
@@ -273,7 +239,10 @@ class PetCircleView @JvmOverloads constructor(
 
     override fun performClick(): Boolean {
         if (GlassMotion.animationsOn(this)) {
-            popVel += 0.8f
+            // Gentle: the parent usually starts the Hi travel on
+            // this same tap, and the clone crossfades over this
+            // view — a big pop would visibly mismatch the clone.
+            popVel += 0.35f
             startLoop()
         }
         // Alternate the greeting so repeated taps stay alive.
@@ -292,7 +261,7 @@ class PetCircleView @JvmOverloads constructor(
     }
 
     // ------------------------------------------------------------------
-    // Layout: square medallion, pet scaled so his upper half fills it.
+    // Layout: square medallion, full pet fills the inner circle.
     // ------------------------------------------------------------------
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -314,15 +283,13 @@ class PetCircleView @JvmOverloads constructor(
             MeasureSpec.makeMeasureSpec(petSize, MeasureSpec.EXACTLY)
         )
         mascotView.layout(petLeft, petTop, petLeft + petSize, petTop + petSize)
-        // Turn around the face, not the cropped feet.
         mascotView.pivotX = petSize / 2f
-        mascotView.pivotY = d * 0.36f - petTop
+        mascotView.pivotY = petSize / 2f
         applyGaze()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        shaderSize = 0
         invalidateOutline()
     }
 
@@ -371,7 +338,7 @@ class PetCircleView @JvmOverloads constructor(
         Choreographer.getInstance().removeFrameCallback(frameCallback)
     }
 
-    /** Animations off / hidden: calm, centred, still ring. */
+    /** Animations off / hidden: calm, centred, still pet. */
     private fun settleStill() {
         gazeX = 0f; gazeY = 0f; gazeVelX = 0f; gazeVelY = 0f
         gazeTargetX = 0f; gazeTargetY = 0f
@@ -411,32 +378,18 @@ class PetCircleView @JvmOverloads constructor(
         }
         applyGaze()
 
-        // Ring rotation eases between state speeds.
-        val targetSpeed = when (mode) {
-            Mode.IDLE -> RING_SPEED_IDLE
-            Mode.THINKING -> RING_SPEED_THINKING
-            Mode.TALKING -> RING_SPEED_TALKING
-            Mode.LISTENING -> RING_SPEED_LISTENING
-        }
-        ringSpeed += (targetSpeed - ringSpeed) * min(1f, dt * 3f)
-        ringAngle = (ringAngle + ringSpeed * dt) % 360f
-
         // Pop spring (bouncier than the gaze) + press squash + lean-in.
         val popStiffness = 190f
         val popDamping = 2f * 0.42f * kotlin.math.sqrt(popStiffness)
         popVel += (popStiffness * (1f - popScale) - popDamping * popVel) * dt
-        popScale = (popScale + popVel * dt).coerceIn(0.86f, 1.20f)
-        val pressTarget = if (isPressed) 0.94f else 1f
+        // Clamped gentle: never grows into the nav/plus keys or
+        // the steps below, never shrinks away from the clone.
+        popScale = (popScale + popVel * dt).coerceIn(0.94f, 1.05f)
+        val pressTarget = if (isPressed) 0.97f else 1f
         pressScale += (pressTarget - pressScale) * min(1f, dt * 14f)
-        // No lean-in scale: the body stays anchored even listening;
-        // attention is shown by eye contact and the ring alone.
+        // No lean-in scale: attention is eye contact.
         val leanTarget = 1f
         leanScale += (leanTarget - leanScale) * min(1f, dt * 5f)
-        val beadTarget = when (mode) {
-            Mode.IDLE -> 150f; Mode.THINKING -> 235f
-            Mode.TALKING -> 200f; Mode.LISTENING -> 220f
-        }
-        beadAlpha += (beadTarget - beadAlpha) * min(1f, dt * 4f)
         scaleX = popScale * pressScale
         scaleY = popScale * pressScale
         mascotView.scaleX = leanScale
@@ -444,9 +397,8 @@ class PetCircleView @JvmOverloads constructor(
     }
 
     private fun applyGaze() {
-        // Anchored body: NO translation/rotation of the panda inside
-        // the circle. Only the gaze is forwarded; the mascot turns it
-        // into a 1–2% face micro-shift, blinks and expression melts.
+        // No translation/rotation of the pet inside the circle. Only
+        // the gaze is forwarded; the mascot turns it into parallax.
         val nod = if (mode == Mode.TALKING) sin(elapsed * 3.4f) * 0.05f else 0f
         mascotView.translationX = 0f
         mascotView.translationY = 0f
@@ -482,167 +434,35 @@ class PetCircleView @JvmOverloads constructor(
     }
 
     // ------------------------------------------------------------------
-    // Drawing: glass disc under the pet, gradient ring over him.
+    // Drawing: the mascot paints the glow + alpha pet; this view
+    // only clips him to the circle.
     // ------------------------------------------------------------------
-
-    private fun ensureShaders(d: Float, cx: Float, cy: Float) {
-        if (shaderSize == d.toInt() && ringMode == mode && ringShader != null) return
-        shaderSize = d.toInt()
-        ringMode = mode
-        val light = ChatThemeColors.isLight(context)
-        val accent = ChatThemeColors.accent(context)
-        val secondary = ChatThemeColors.secondary(context)
-        accentColor = accent
-        successColor = ChatThemeColors.success(context)
-
-        val top = ColorUtils.blendARGB(
-            ChatThemeColors.sheetCardFillColor(context), accent, if (light) 0.10f else 0.18f
-        )
-        val mid = ChatThemeColors.sheetSurfaceColor(context)
-        val bottom = ColorUtils.blendARGB(
-            ChatThemeColors.opaqueThemeBase(context), secondary, 0.22f
-        )
-        bgPaint.shader = RadialGradient(
-            cx, cy - d * 0.20f, d * 0.74f,
-            // Opaque glass inside the circle: messages dissolving behind the
-            // header must never show through the pet's disc.
-            intArrayOf(
-                ColorUtils.setAlphaComponent(top, 252),
-                ColorUtils.setAlphaComponent(mid, 252),
-                ColorUtils.setAlphaComponent(bottom, 255)
-            ),
-            floatArrayOf(0f, 0.55f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        glowPaint.shader = RadialGradient(
-            cx, cy + d * 0.44f, d * 0.56f,
-            intArrayOf(
-                ColorUtils.setAlphaComponent(accent, if (light) 56 else 76),
-                ColorUtils.setAlphaComponent(accent, 0)
-            ),
-            null,
-            Shader.TileMode.CLAMP
-        )
-        hairlinePaint.color = ColorUtils.setAlphaComponent(
-            ChatThemeColors.cardBorder(context), if (light) 150 else 110
-        )
-        hairlinePaint.strokeWidth = maxOf(1f, 0.75f * density)
-        specularPaint.color = ColorUtils.setAlphaComponent(
-            if (light) accent else ChatThemeColors.textPrimary(context),
-            if (light) 70 else 84
-        )
-        specularPaint.strokeWidth = maxOf(1.5f, 1.6f * density)
-
-        val ringA: Int
-        val ringB: Int
-        when (mode) {
-            Mode.LISTENING -> { ringA = successColor; ringB = accent }
-            Mode.TALKING -> { ringA = secondary; ringB = accent }
-            else -> { ringA = accent; ringB = secondary }
-        }
-        val shine = ColorUtils.blendARGB(ringA, ChatThemeColors.textPrimary(context), 0.35f)
-        ringShader = SweepGradient(
-            cx, cy,
-            intArrayOf(ringA, shine, ringB, ColorUtils.blendARGB(ringA, ringB, 0.5f), ringA),
-            floatArrayOf(0f, 0.18f, 0.48f, 0.78f, 1f)
-        )
-        ringPaint.shader = ringShader
-        beadPaint.color = shine
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val d = min(width, height).toFloat() * INNER_FRACTION
-        if (d <= 0f) return
-        val cx = width / 2f
-        val cy = height / 2f
-        ensureShaders(d, cx, cy)
-        val radius = d / 2f
-        canvas.drawCircle(cx, cy, radius, bgPaint)
-        canvas.drawCircle(cx, cy, radius, glowPaint)
-        // Fine inner hairline just inside the ring.
-        canvas.drawCircle(cx, cy, maxOf(0f, radius - ringWidth(d) - 1.5f * density), hairlinePaint)
-        // Glass specular arc along the top.
-        val specInset = ringWidth(d) + 3.5f * density
-        canvas.drawArc(
-            RectF(cx - radius + specInset, cy - radius + specInset,
-                cx + radius - specInset, cy + radius - specInset),
-            -155f, 130f, false, specularPaint
-        )
-    }
 
     override fun dispatchDraw(canvas: Canvas) {
         val full = min(width, height).toFloat()
         if (full <= 0f) return
-        val d = full * INNER_FRACTION
         val cx = width / 2f; val cy = height / 2f
-        val radius = d / 2f
-        ensureShaders(d, cx, cy)
-        // Pet clipped to the borderless inner circle, full view inside.
+        // Pet clipped to the borderless circle, full body inside.
+        // No outward waves: the only ring is the mascot's subtle
+        // contained working ring, drawn inside this clip.
         canvas.save()
         val clip = android.graphics.Path().apply {
-            addCircle(cx, cy, radius, android.graphics.Path.Direction.CW)
+            addCircle(cx, cy, full / 2f, android.graphics.Path.Direction.CW)
         }
         canvas.clipPath(clip)
         super.dispatchDraw(canvas)
         canvas.restore()
-        // Ring animation goes OUTSIDE: soft waves expand outward from
-        // the circle edge into the surrounding space and fade away.
-        if (running) {
-            val waves = when (mode) {
-                Mode.IDLE -> 1; Mode.THINKING -> 3
-                Mode.TALKING -> 2; Mode.LISTENING -> 2
-            }
-            val speed = when (mode) {
-                Mode.THINKING -> 0.55f; Mode.LISTENING -> 0.45f
-                Mode.TALKING -> 0.5f; Mode.IDLE -> 0.22f
-            }
-            for (i in 0 until waves) {
-                val phase = ((elapsed * speed) + i.toFloat() / waves) % 1f
-                val r = radius + phase * (full / 2f - radius - 2f * density)
-                pulsePaint.color = ColorUtils.setAlphaComponent(
-                    if (mode == Mode.LISTENING) successColor else accentColor,
-                    ((1f - phase) * if (mode == Mode.IDLE) 70f else 150f).toInt().coerceIn(0, 255)
-                )
-                pulsePaint.strokeWidth = maxOf(1.5f, (2.6f - phase * 1.4f) * density)
-                canvas.drawCircle(cx, cy, r, pulsePaint)
-            }
-            // Celebrate burst also expands outward.
-            val burstP = (elapsed - burstStart) / 0.8f
-            if (burstP in 0f..1f) {
-                pulsePaint.color = ColorUtils.setAlphaComponent(
-                    accentColor, ((1f - burstP) * 190f).toInt().coerceIn(0, 255))
-                pulsePaint.strokeWidth = maxOf(2f, 3f * density)
-                canvas.drawCircle(cx, cy,
-                    radius + burstP * (full / 2f - radius - 2f * density), pulsePaint)
-            }
-        }
     }
 
-    private fun ringWidth(d: Float): Float =
-        (d * 0.038f).coerceIn(2f * density, 3.6f * density)
-
     companion object {
-        /** Chat header size; welcome heroes can go 104–128dp. */
-        const val DEFAULT_SIZE_DP = 148f
-        private const val INNER_FRACTION = 0.84f
+        /** Big centred chat-header medallion. */
+        const val DEFAULT_SIZE_DP = 140f
 
-        /**
-         * Pet view size as a multiple of the circle diameter: exactly
-         * 1.0, centred, because JarvisMascotView now frames every
-         * animated scene itself (per-scene focus + zoom) so the pet
-         * sits chest-to-head, exactly centred, in all 12 states.
-         * Any extra scale/offset here would push the face off-centre.
-         */
+        /** The view is the circle: no inner margin, exact geometry. */
+        private const val INNER_FRACTION = 1f
+
+        /** Mascot fills the inner circle exactly, centred. */
         private const val PET_SCALE = 1.0f
-
-        /** Pet top edge, as a fraction of the diameter from circle top. */
-        private const val PET_TOP_FRACTION = 0.0f
-
-        private const val RING_SPEED_IDLE = 24f       // deg/s, 15s a turn
-        private const val RING_SPEED_THINKING = 72f
-        private const val RING_SPEED_TALKING = 38f
-        private const val RING_SPEED_LISTENING = 46f
 
         // Gaze targets (x left..right, y up..down), picked without repeats.
         // Idle: mostly looking naturally at the user, occasional

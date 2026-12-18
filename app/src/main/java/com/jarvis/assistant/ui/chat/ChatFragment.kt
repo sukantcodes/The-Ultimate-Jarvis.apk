@@ -110,16 +110,36 @@ class ChatFragment : Fragment() {
     private var petStepsSourceId: String? = null
     private var petStepsFinishingId: String? = null
     private var petStepsCollapseJob: Job? = null
-    /** First-send shared-element travel: welcome pet glides to the reply avatar. */
-    private var petTravelClone: JarvisMascotView? = null
+    /**
+     * Pet travellers. The travelling view is ALWAYS a plain FrameLayout
+     * wrapper, never the PetCircleView itself: PetCircleView owns its
+     * own scaleX/scaleY (its pop spring rewrites them every frame), so
+     * scaling it directly is silently overwritten and the traveller
+     * stays small and off-centre. The wrapper is laid out at the
+     * traveller's FINAL size and scaled down to the source, so the pet
+     * video surface is full-size and stays sharp while it grows.
+     */
+    private var petTravelClone: android.widget.FrameLayout? = null
+    private var petTravelPet: PetCircleView? = null
+    private var petTravelBackdrop: View? = null
+    private var petTravelAnimator: android.animation.ValueAnimator? = null
+    private var petTravelAvatar: View? = null
     private var petTravelRunning = false
     private var petTravelRetries = 0
+    private var petTravelRetryScheduled = false
     /** Tap-a-pet greeting: clone travels to centre, says hi, returns. */
-    private var petHiClone: PetCircleView? = null
+    private var petHiClone: android.widget.FrameLayout? = null
+    private var petHiPet: PetCircleView? = null
+    private var petHiBackdrop: View? = null
+    private var petHiLabel: android.widget.TextView? = null
     private var petHiSource: View? = null
+    private var petHiTargetSize = 0f
     private var petHiAnimator: android.animation.ValueAnimator? = null
     private var petHiReturn: Runnable? = null
+    private var petHiHappy: Runnable? = null
     private var petHiReturning = false
+    /** Welcome hero showing: top pet hides so he is never duplicated. */
+    private var welcomeShowing = true
 
     private val speakingListener: (Boolean) -> Unit = { speaking ->
         activity?.runOnUiThread { updateSpeakerButtonVisual(speaking) }
@@ -413,8 +433,10 @@ class ChatFragment : Fragment() {
         // Flat welcome surfaces: keep the starter menu and emblem out of the global glass-card scanner.
         keepFlat(binding.welcomeStarterMenu)
         keepFlat(binding.orbWelcome)
-        binding.orbWelcome.fullBleed = true
+        // Welcome = very large circle only, transparent outside it.
         binding.orbWelcome.useAnimatedScene = true
+        binding.orbWelcome.isClickable = true
+        binding.orbWelcome.setOnClickListener { startPetHiTravel(it) }
         binding.btnRemoveAttachment.onSafeClick {
             selectedDocument?.savedPath?.let { path -> runCatching { File(path).delete() } }
             selectedDocument = null
@@ -685,16 +707,20 @@ class ChatFragment : Fragment() {
             if (header.paddingTop != headerTopPx) {
                 header.setPadding(header.paddingLeft, headerTopPx, header.paddingRight, header.paddingBottom)
             }
-            // 112dp clears the 96dp pet (row 100dp + margins) with breathing room;
-            // clipToPadding=false lets content scroll up under it and dissolve.
-            val listTopPx = (168f * d).toInt() + residualPx
+            // 164dp clears the 140dp top pet (148dp row + margins);
+            // clipToPadding=false lets content scroll up under it
+            // and dissolve. On welcome there is no top pet (the big
+            // hero is the only pet), so the hero starts just below
+            // the nav/plus row instead of under a second pet.
+            val listTopPx = (164f * d).toInt() + residualPx
             val rv = binding.rvChatMessages
             if (rv.paddingTop != listTopPx) {
                 rv.setPadding(rv.paddingLeft, listTopPx, rv.paddingRight, rv.paddingBottom)
             }
+            val welcomeTopPx = (76f * d).toInt() + residualPx
             val welcome = binding.layoutChatWelcome
-            if (welcome.paddingTop != listTopPx) {
-                welcome.setPadding(welcome.paddingLeft, listTopPx, welcome.paddingRight, welcome.paddingBottom)
+            if (welcome.paddingTop != welcomeTopPx) {
+                welcome.setPadding(welcome.paddingLeft, welcomeTopPx, welcome.paddingRight, welcome.paddingBottom)
             }
         }
     }
@@ -734,16 +760,30 @@ class ChatFragment : Fragment() {
             }
         }
 
-        // Welcome pet uses the full screen width, tall and premium.
+        // Welcome pet: a big circle (~292dp), responsive — 82% of
+        // the screen width, capped 300dp on phones / 340dp on
+        // tablets, smaller when the window is compact (keyboard /
+        // short screen) so greeting, starters and composer still
+        // breathe. Body is baked at ~84% of the circle, so he
+        // reads large without the disc swallowing the screen.
+        // Transparent outside the circle.
         val screenW = resources.displayMetrics.widthPixels
+        val screenWDp = screenW / d
         val orbLp = b.orbWelcome.layoutParams
-        val orbH = ((if (metrics.compactWelcome) 320 else 400) * d).toInt()
-        if (orbLp != null && (orbLp.width != screenW || orbLp.height != orbH)) {
-            orbLp.width = screenW
-            orbLp.height = orbH
+        val capDp = when {
+            metrics.compactWelcome -> 248f
+            screenWDp >= 600f -> 340f
+            else -> 300f
+        }
+        val orbSize = minOf(
+            (screenW * 0.82f).toInt(),
+            (capDp * d).toInt()
+        ).coerceAtLeast(1)
+        if (orbLp != null && (orbLp.width != orbSize || orbLp.height != orbSize)) {
+            orbLp.width = orbSize
+            orbLp.height = orbSize
             b.orbWelcome.layoutParams = orbLp
         }
-        b.orbWelcome.fullBleed = true
 
         if (imeCurrentlyVisible != imeVisible) {
             imeCurrentlyVisible = imeVisible
@@ -1675,13 +1715,93 @@ class ChatFragment : Fragment() {
         }
     }
 
+    // ------------------------------------------------------------------
+    // Pet travel (first-send glide + tap-to-say-hi). Shared helpers first.
+    // ------------------------------------------------------------------
+
+    /** [view]'s bounds in petTravelLayer coordinates: left, top, width, height. */
+    private fun petLayerBounds(view: View): FloatArray {
+        val b = _binding
+        val layerLoc = IntArray(2)
+        (b?.petTravelLayer ?: view).getLocationOnScreen(layerLoc)
+        val loc = IntArray(2); view.getLocationOnScreen(loc)
+        return floatArrayOf(
+            (loc[0] - layerLoc[0]).toFloat(), (loc[1] - layerLoc[1]).toFloat(),
+            view.width.toFloat(), view.height.toFloat()
+        )
+    }
+
     /**
-     * First send from welcome: the outside-circle pet travels smoothly to
-     * the message side and fits into the reply avatar. A clone starts
-     * exactly over the welcome card (same task, animation playing, full
-     * quality), then glides with a spring ease and gentle arc to the real
-     * avatar position once the first turn is laid out, shrinking to fit
-     * and crossfading into the avatar — no cut, jump, or blur.
+     * Soft dim vignette behind a traveller: theme-derived, darkest at
+     * the edges, so the rest of the screen (welcome pet, header pet,
+     * messages) melts back and only the travelling pet is in focus.
+     * Fades in/out via its alpha; the gradient carries the dim level.
+     */
+    private fun makePetBackdrop(clickable: Boolean, onClick: () -> Unit): View {
+        val ctx = requireContext()
+        val light = ChatThemeColors.isLight(ctx)
+        val dim = if (light) ChatThemeColors.textPrimary(ctx)
+            else ChatThemeColors.opaqueThemeBase(ctx)
+        val span = maxOf(_binding?.root?.width ?: 0, _binding?.root?.height ?: 0).toFloat()
+        val vignette = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                ColorUtils.setAlphaComponent(dim, if (light) 64 else 104),
+                ColorUtils.setAlphaComponent(dim, if (light) 168 else 208)
+            )
+        ).apply {
+            gradientType = GradientDrawable.RADIAL_GRADIENT
+            gradientRadius = maxOf(span * 0.78f, 1f)
+            setGradientCenter(0.5f, 0.5f)
+        }
+        return View(ctx).apply {
+            background = vignette
+            alpha = 0f
+            isClickable = clickable
+            isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            if (clickable) setOnClickListener { onClick() }
+        }
+    }
+
+    /**
+     * A travelling pet: plain wrapper (scaled/translated by us) around
+     * a PetCircleView laid out at [sizePx], the traveller's final size.
+     * Pivot is the top-left corner, so with scale s the visual bounds
+     * are exactly (x, y, sizePx*s, sizePx*s) — landing maths stays exact.
+     */
+    private fun makePetTraveller(
+        sizePx: Int, task: JarvisMascotView.PetTask
+    ): Pair<android.widget.FrameLayout, PetCircleView> {
+        val pet = PetCircleView(requireContext()).apply {
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            setTask(task)
+        }
+        val wrapper = android.widget.FrameLayout(requireContext()).apply {
+            clipChildren = false
+            clipToPadding = false
+            pivotX = 0f; pivotY = 0f
+            elevation = 28f * resources.displayMetrics.density
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            layoutParams = android.widget.FrameLayout.LayoutParams(sizePx, sizePx)
+            addView(pet)
+        }
+        return wrapper to pet
+    }
+
+    /**
+     * First send from welcome: a circle clone exactly over the
+     * welcome circle (same centre, same diameter — the welcome pet
+     * already lives in a circle, transparent outside), the screen
+     * dims behind him, then he glides to the reply circle and lands
+     * exactly on it.
      */
     private fun beginWelcomePetTravel() {
         val b = _binding ?: return
@@ -1690,31 +1810,49 @@ class ChatFragment : Fragment() {
         if (!GlassMotion.animationsOn(b.orbWelcome)) return
         val welcome = b.orbWelcome
         if (welcome.width <= 0 || welcome.height <= 0) return
-        val rootLoc = IntArray(2); b.root.getLocationOnScreen(rootLoc)
-        val startLoc = IntArray(2); welcome.getLocationOnScreen(startLoc)
-        val clone = JarvisMascotView(requireContext()).apply {
-            useAnimatedScene = true
-            setTask(welcome.task)
-            pivotX = 0f; pivotY = 0f
-            elevation = 24f * resources.displayMetrics.density
-        }
-        val lp = android.widget.FrameLayout.LayoutParams(welcome.width, welcome.height)
-        clone.layoutParams = lp
-        clone.x = (startLoc[0] - rootLoc[0]).toFloat()
-        clone.y = (startLoc[1] - rootLoc[1]).toFloat()
+        val bounds = petLayerBounds(welcome)
+        val centreX = bounds[0] + bounds[2] / 2f
+        val centreY = bounds[1] + bounds[3] / 2f
+        // Clone matches the welcome circle diameter EXACTLY
+        // (view = circle in every placement, no inner fraction),
+        // so the crossfade has no shrink/grow step.
+        val cloneSize = minOf(welcome.width, welcome.height).coerceAtLeast(1)
+        val (clone, pet) = makePetTraveller(cloneSize, welcome.task)
+        pet.isClickable = false
+        pet.isFocusable = false
+        val backdrop = makePetBackdrop(clickable = false) {}
+        clone.alpha = 0f
+        clone.x = centreX - cloneSize / 2f
+        clone.y = centreY - cloneSize / 2f
+        b.petTravelLayer.addView(backdrop)
         b.petTravelLayer.addView(clone)
+        // Re-assert after attach: x/y are translations over a 0,0 layout.
+        clone.x = centreX - cloneSize / 2f
+        clone.y = centreY - cloneSize / 2f
         petTravelClone = clone
+        petTravelPet = pet
+        petTravelBackdrop = backdrop
         petTravelRunning = false
         petTravelRetries = 0
-        // Melt the welcome original out under the identical clone.
-        welcome.animate().alpha(0f).setDuration(160L).start()
-        // Safety: if no reply avatar ever appears, fade the traveller away.
+        petTravelRetryScheduled = false
+        // Crossfade, never a flash: backdrop dims in, circle melts in
+        // over the welcome scene while the original melts out under it.
+        backdrop.animate().alpha(1f).setDuration(280L).start()
+        clone.animate().alpha(1f).setDuration(240L).start()
+        welcome.animate().cancel()
+        welcome.animate().alpha(0f).setDuration(240L).start()
+        // Safety: if no reply avatar ever appears, melt back to welcome
+        // (or simply away, if the conversation already replaced it).
         clone.postDelayed({
             if (petTravelClone === clone && !petTravelRunning) {
+                if (_binding?.scrollChatWelcome?.visibility == View.VISIBLE) {
+                    _binding?.orbWelcome?.animate()?.alpha(1f)?.setDuration(300L)?.start()
+                }
+                backdrop.animate().alpha(0f).setDuration(300L).start()
                 clone.animate().alpha(0f).setDuration(300L)
                     .withEndAction { removePetTravelClone() }.start()
             }
-        }, 6000L)
+        }, 4000L)
     }
 
     private fun tryPetTravelToAvatar() {
@@ -1723,75 +1861,112 @@ class ChatFragment : Fragment() {
         if (petTravelRunning) return
         val holder = b.rvChatMessages.findViewHolderForAdapterPosition(0)
         val avatar = holder?.itemView?.findViewById<View>(R.id.orbAssistant)
-        if (avatar == null || avatar.width <= 0) {
-            if (++petTravelRetries <= 40) {
-                b.rvChatMessages.postDelayed({ tryPetTravelToAvatar() }, 50L)
+        // The avatar lives inside the assistant container, which is GONE
+        // until thinking/activity/text shows: only travel to a shown,
+        // laid-out avatar, and keep retrying until it appears.
+        if (avatar == null || avatar.width <= 0 || avatar.height <= 0 ||
+            !avatar.isShown || clone.width <= 0
+        ) {
+            // Only the scheduled chain burns the retry budget; the
+            // collector also calls this on every list emission.
+            if (petTravelRetries < 80 && !petTravelRetryScheduled) {
+                petTravelRetries++
+                petTravelRetryScheduled = true
+                b.rvChatMessages.postDelayed({
+                    petTravelRetryScheduled = false
+                    tryPetTravelToAvatar()
+                }, 50L)
             }
             return
         }
         petTravelRunning = true
-        val rootLoc = IntArray(2); b.root.getLocationOnScreen(rootLoc)
-        val targetLoc = IntArray(2); avatar.getLocationOnScreen(targetLoc)
+        petTravelAvatar = avatar
+        val bounds = petLayerBounds(avatar)
         val startX = clone.x; val startY = clone.y
-        val endX = (targetLoc[0] - rootLoc[0]).toFloat()
-        val endY = (targetLoc[1] - rootLoc[1]).toFloat()
-        val endScale = avatar.width.toFloat() / clone.width.toFloat()
-        val lift = 28f * resources.displayMetrics.density
+        val startScaleX = clone.scaleX; val startScaleY = clone.scaleY
+        val endScaleX = avatar.width.toFloat() / clone.width.toFloat()
+        val endScaleY = avatar.height.toFloat() / clone.height.toFloat()
+        // Pivot is top-left: this puts the scaled visual bounds exactly
+        // over the avatar's bounds, centre and size alike.
+        val endX = bounds[0] + (avatar.width - clone.width * endScaleX) / 2f
+        val endY = bounds[1] + (avatar.height - clone.height * endScaleY) / 2f
+        val lift = 24f * resources.displayMetrics.density
+        val backdrop = petTravelBackdrop
+        val backdropStartAlpha = backdrop?.alpha ?: 0f
+        val cloneStartAlpha = clone.alpha
+        clone.animate().cancel()
+        backdrop?.animate()?.cancel()
+        avatar.animate().cancel()
         avatar.alpha = 0f
         // Glide to the working task while travelling, like he hurries over.
-        clone.setTask(JarvisMascotView.taskFor(currentWorkMode().key, null))
-        val animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 720L
+        petTravelPet?.setTask(JarvisMascotView.taskFor(currentWorkMode().key, null))
+        petTravelAnimator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 900L
             interpolator = android.view.animation.PathInterpolator(0.22f, 0.9f, 0.28f, 1f)
             addUpdateListener { anim ->
                 val t = anim.animatedValue as Float
                 clone.x = startX + (endX - startX) * t
                 clone.y = startY + (endY - startY) * t -
                     (kotlin.math.sin(t * Math.PI).toFloat() * lift)
-                val s = 1f + (endScale - 1f) * t
-                clone.scaleX = s; clone.scaleY = s
-                if (t > 0.82f) {
-                    val fade = (t - 0.82f) / 0.18f
-                    clone.alpha = 1f - fade
-                    avatar.alpha = fade
+                clone.scaleX = startScaleX + (endScaleX - startScaleX) * t
+                clone.scaleY = startScaleY + (endScaleY - startScaleY) * t
+                backdrop?.alpha = backdropStartAlpha * (1f - t)
+                clone.alpha = when {
+                    t < 0.25f -> cloneStartAlpha + (1f - cloneStartAlpha) * (t / 0.25f)
+                    t > 0.82f -> 1f - (t - 0.82f) / 0.18f
+                    else -> 1f
                 }
+                if (t > 0.82f) avatar.alpha = (t - 0.82f) / 0.18f
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: android.animation.Animator) {
-                    avatar.alpha = 1f
-                    removePetTravelClone()
+                    if (petTravelClone === clone) removePetTravelClone()
                 }
                 override fun onAnimationCancel(animation: android.animation.Animator) {
-                    avatar.alpha = 1f
-                    removePetTravelClone()
+                    if (petTravelClone === clone) removePetTravelClone()
                 }
             })
+            start()
         }
-        animator.start()
     }
 
     private fun removePetTravelClone() {
-        val clone = petTravelClone ?: return
+        val clone = petTravelClone
+        val backdrop = petTravelBackdrop
+        val avatar = petTravelAvatar
+        // Null the fields first: cancelling the animator re-enters here
+        // through its listener, and must find nothing left to do.
         petTravelClone = null
+        petTravelPet = null
+        petTravelBackdrop = null
+        petTravelAvatar = null
         petTravelRunning = false
-        (clone.parent as? android.view.ViewGroup)?.removeView(clone)
+        petTravelRetries = 0
+        petTravelRetryScheduled = false
+        petTravelAnimator?.cancel()
+        petTravelAnimator = null
+        clone?.animate()?.cancel()
+        backdrop?.animate()?.cancel()
+        (clone?.parent as? ViewGroup)?.removeView(clone)
+        (backdrop?.parent as? ViewGroup)?.removeView(backdrop)
+        avatar?.alpha = 1f
+        _binding?.orbWelcome?.apply { animate().cancel(); alpha = 1f }
     }
 
     private fun resetWelcomePetTravel() {
         removePetTravelClone()
-        _binding?.orbWelcome?.apply { animate().cancel(); alpha = 1f }
     }
 
-
     /**
-     * Tap either pet circle (top header or beside a reply): a clone of
-     * the pet travels very smoothly to the middle of the screen at a
-     * greater size, waves like saying HI for five seconds, then glides
-     * back to its exact place. No cut or blur: the clone starts exactly
-     * over the tapped circle with the wave animation playing, the
-     * original melts out under it, and on return it crossfades back in.
-     * Scrolling or tapping the traveller sends him home early; sending
-     * a message or leaving the screen cancels cleanly.
+     * Tap any pet circle (top header, reply, or welcome): a clone
+     * travels very smoothly to the EXACT centre of the window at a
+     * VERY BIG size — min(92% of width, 72% of height), at least
+     * 340dp where that fits — over a dim backdrop, waves "Hi!" for
+     * five seconds, then glides back to its exact place. The
+     * original crossfades out under the clone (no duplicate), and
+     * the backdrop hides every other pet meanwhile. Scrolling,
+     * tapping the traveller or the backdrop sends him home early;
+     * sending a message or leaving the screen cancels cleanly.
      */
     private fun startPetHiTravel(source: View) {
         val b = _binding ?: return
@@ -1799,46 +1974,129 @@ class ChatFragment : Fragment() {
         if (source.width <= 0 || source.height <= 0 || !source.isAttachedToWindow) return
         if (!GlassMotion.animationsOn(source)) {
             (source as? JarvisMascotView)?.waveOnce()
+            (source as? PetCircleView)?.waveOnce()
             return
         }
-        val rootLoc = IntArray(2); b.root.getLocationOnScreen(rootLoc)
-        val startLoc = IntArray(2); source.getLocationOnScreen(startLoc)
-        val startSize = maxOf(source.width, source.height)
-        val clone = PetCircleView(requireContext()).apply {
-            pivotX = 0f; pivotY = 0f
-            elevation = 28f * resources.displayMetrics.density
-            setTask(JarvisMascotView.PetTask.WAVE)
-            setOnClickListener { returnPetHiTravel() }
-        }
-        clone.layoutParams = android.widget.FrameLayout.LayoutParams(startSize, startSize)
-        clone.x = (startLoc[0] - rootLoc[0]).toFloat() + (source.width - startSize) / 2f
-        clone.y = (startLoc[1] - rootLoc[1]).toFloat() + (source.height - startSize) / 2f
-        b.petTravelLayer.addView(clone)
+        val layer = b.petTravelLayer
+        val layerWidth = if (layer.width > 0) layer.width else b.root.width
+        val layerHeight = if (layer.height > 0) layer.height else b.root.height
+        if (layerWidth <= 0 || layerHeight <= 0) return
+        val density = resources.displayMetrics.density
+        val bounds = petLayerBounds(source)
+        val startSize = maxOf(source.width, source.height).toFloat()
+        // VERY BIG: min(92% width, 72% height), at least
+        // 340dp where that physically fits (94% width / 76% height
+        // hard caps, so the "Hi!" pill below him always stays
+        // inside the viewport too).
+        val desired = maxOf(
+            minOf(layerWidth * 0.92f, layerHeight * 0.72f),
+            340f * density
+        )
+        val targetSize = minOf(desired, layerWidth * 0.94f, layerHeight * 0.76f)
+            .coerceAtLeast(startSize * 1.25f)
+        val targetPx = targetSize.toInt().coerceAtLeast(1)
+        // Exact centre of the WINDOW (visible display frame), mapped
+        // into travel-layer coordinates — not an assumed layer centre,
+        // so status/nav insets can never push him off-centre.
+        val frame = android.graphics.Rect()
+        b.root.getWindowVisibleDisplayFrame(frame)
+        val layerLoc = IntArray(2)
+        layer.getLocationOnScreen(layerLoc)
+        val centreX = if (frame.width() > 0) frame.centerX() - layerLoc[0].toFloat()
+            else layerWidth / 2f
+        val centreY = if (frame.height() > 0) frame.centerY() - layerLoc[1].toFloat()
+            else layerHeight / 2f
+        val (clone, pet) = makePetTraveller(targetPx, JarvisMascotView.PetTask.WAVE)
+        pet.setOnClickListener { returnPetHiTravel() }
+        val backdrop = makePetBackdrop(clickable = true) { returnPetHiTravel() }
+        val label = makePetHiLabel(layerHeight, centreY, targetSize)
+        // Start exactly over the tapped pet: wrapper laid out at final
+        // size, scaled down so its visual bounds match the source.
+        val startScale = startSize / targetSize
+        clone.scaleX = startScale; clone.scaleY = startScale
+        clone.alpha = 0f
+        clone.x = bounds[0] + (source.width - startSize) / 2f
+        clone.y = bounds[1] + (source.height - startSize) / 2f
+        layer.addView(backdrop)
+        layer.addView(clone)
+        layer.addView(label)
+        clone.x = bounds[0] + (source.width - startSize) / 2f
+        clone.y = bounds[1] + (source.height - startSize) / 2f
         petHiClone = clone
+        petHiPet = pet
+        petHiBackdrop = backdrop
+        petHiLabel = label
         petHiSource = source
+        petHiTargetSize = targetSize
         petHiReturning = false
-        source.animate().alpha(0f).setDuration(180L).start()
-        val targetSize = minOf(b.root.width * 0.64f, 300f * resources.displayMetrics.density)
-        val endScale = targetSize / startSize
-        val endX = (b.root.width - targetSize) / 2f
-        val endY = (b.root.height - targetSize) / 2f
-        animatePetHi(clone, endX, endY, endScale, 780L) {
+        // No duplicate: original melts out as the identical clone melts
+        // in over the same bounds, backdrop dimming everything else.
+        source.animate().cancel()
+        source.animate().alpha(0f).setDuration(160L).start()
+        clone.animate().alpha(1f).setDuration(160L).start()
+        backdrop.animate().alpha(1f).setDuration(320L).start()
+        // Exact centre of the window, computed above.
+        val endX = centreX - targetSize / 2f
+        val endY = centreY - targetSize / 2f
+        animatePetHi(clone, endX, endY, 1f, 820L) {
             if (petHiClone !== clone || petHiReturning) return@animatePetHi
             // Say HI in the middle: wave, then happy, for five seconds.
-            clone.setTask(JarvisMascotView.PetTask.WAVE)
-            clone.postDelayed({
+            pet.setTask(JarvisMascotView.PetTask.WAVE)
+            label.animate().alpha(1f).setDuration(280L).start()
+            val happy = Runnable {
                 if (petHiClone === clone && !petHiReturning)
-                    clone.setTask(JarvisMascotView.PetTask.HAPPY)
-            }, 2600L)
+                    pet.setTask(JarvisMascotView.PetTask.HAPPY)
+            }
+            petHiHappy = happy
+            clone.postDelayed(happy, 2600L)
             val back = Runnable { returnPetHiTravel() }
             petHiReturn = back
             clone.postDelayed(back, 5000L)
         }
     }
 
+    /** The "Hi!" pill under the centred greeting pet. */
+    private fun makePetHiLabel(
+        layerHeight: Int, centreY: Float, targetSize: Float
+    ): android.widget.TextView {
+        val ctx = requireContext()
+        val density = resources.displayMetrics.density
+        val accent = ChatThemeColors.accent(ctx)
+        val pill = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 999f * density
+            setColor(accent)
+        }
+        return android.widget.TextView(ctx).apply {
+            text = "Hi!"
+            textSize = 22f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(ChatThemeColors.onAccent(ctx, accent))
+            background = pill
+            gravity = android.view.Gravity.CENTER
+            setPadding(
+                (22f * density).toInt(), (8f * density).toInt(),
+                (22f * density).toInt(), (10f * density).toInt()
+            )
+            alpha = 0f
+            elevation = 29f * density
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL
+            ).apply {
+                // Pill overlapping the circle's lower rim, always on screen.
+                topMargin = (centreY + targetSize / 2f - 18f * density).toInt()
+                    .coerceIn(0, (layerHeight - 60f * density).toInt().coerceAtLeast(0))
+            }
+        }
+    }
+
     private fun animatePetHi(
-        clone: PetCircleView, endX: Float, endY: Float, endScale: Float,
-        durationMs: Long, onDone: () -> Unit
+        clone: android.widget.FrameLayout, endX: Float, endY: Float,
+        endScale: Float, durationMs: Long,
+        onUpdate: (Float) -> Unit = {}, onDone: () -> Unit
     ) {
         petHiAnimator?.cancel()
         val startX = clone.x; val startY = clone.y; val startScale = clone.scaleX
@@ -1853,6 +2111,7 @@ class ChatFragment : Fragment() {
                     (kotlin.math.sin(t * Math.PI).toFloat() * lift)
                 val s = startScale + (endScale - startScale) * t
                 clone.scaleX = s; clone.scaleY = s
+                onUpdate(t)
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 private var cancelled = false
@@ -1867,44 +2126,68 @@ class ChatFragment : Fragment() {
 
     /** Glide the greeting pet back to its exact place and melt in. */
     private fun returnPetHiTravel() {
-        val b = _binding ?: return
         val clone = petHiClone ?: return
         if (petHiReturning) return
         petHiReturning = true
         petHiReturn?.let { clone.removeCallbacks(it) }
         petHiReturn = null
+        petHiHappy?.let { clone.removeCallbacks(it) }
+        petHiHappy = null
+        petHiLabel?.animate()?.alpha(0f)?.setDuration(240L)?.start()
+        petHiBackdrop?.animate()?.alpha(0f)?.setDuration(640L)?.start()
+        clone.animate().cancel()
+        clone.alpha = 1f
         val source = petHiSource
         if (source == null || !source.isAttachedToWindow || source.width <= 0) {
             clone.animate().alpha(0f).setDuration(320L)
                 .withEndAction { cleanupPetHi() }.start()
             return
         }
-        val rootLoc = IntArray(2); b.root.getLocationOnScreen(rootLoc)
-        val loc = IntArray(2); source.getLocationOnScreen(loc)
-        val size = maxOf(source.width, source.height)
-        val endX = (loc[0] - rootLoc[0]).toFloat() + (source.width - size) / 2f
-        val endY = (loc[1] - rootLoc[1]).toFloat() + (source.height - size) / 2f
-        val endScale = size.toFloat() / clone.width.toFloat()
-        animatePetHi(clone, endX, endY, endScale, 720L) {
-            source.animate().cancel()
-            source.alpha = 0f
-            source.animate().alpha(1f).setDuration(220L).start()
-            clone.animate().alpha(0f).setDuration(220L)
-                .withEndAction { cleanupPetHi() }.start()
+        // Recompute the exact home bounds now (the list may have moved).
+        val bounds = petLayerBounds(source)
+        val size = maxOf(source.width, source.height).toFloat()
+        val endX = bounds[0] + (source.width - size) / 2f
+        val endY = bounds[1] + (source.height - size) / 2f
+        val endScale = size / petHiTargetSize.coerceAtLeast(1f)
+        source.animate().cancel()
+        source.alpha = 0f
+        animatePetHi(clone, endX, endY, endScale, 720L, onUpdate = { t ->
+            if (t > 0.80f) {
+                val fade = (t - 0.80f) / 0.20f
+                clone.alpha = 1f - fade
+                source.alpha = fade
+            }
+        }) {
+            cleanupPetHi()
         }
     }
 
     private fun cleanupPetHi() {
-        petHiAnimator?.cancel(); petHiAnimator = null
-        petHiClone?.let { clone ->
-            petHiReturn?.let { clone.removeCallbacks(it) }
-            (clone.parent as? android.view.ViewGroup)?.removeView(clone)
-        }
-        petHiReturn = null
+        val clone = petHiClone
+        val backdrop = petHiBackdrop
+        val label = petHiLabel
+        val source = petHiSource
+        // Null the fields first so animator-cancel callbacks find the
+        // greeting already gone and cannot re-enter or reschedule it.
         petHiClone = null
-        petHiSource?.let { it.animate().cancel(); it.alpha = 1f }
+        petHiPet = null
+        petHiBackdrop = null
+        petHiLabel = null
         petHiSource = null
+        petHiReturn = null
+        petHiHappy = null
         petHiReturning = false
+        petHiAnimator?.cancel()
+        petHiAnimator = null
+        clone?.let {
+            it.animate().cancel()
+            (it.parent as? ViewGroup)?.removeView(it)
+        }
+        backdrop?.animate()?.cancel()
+        (backdrop?.parent as? ViewGroup)?.removeView(backdrop)
+        label?.animate()?.cancel()
+        (label?.parent as? ViewGroup)?.removeView(label)
+        source?.let { it.animate().cancel(); it.alpha = 1f }
     }
 
     private fun cancelPetHiTravel() {
@@ -2063,6 +2346,39 @@ class ChatFragment : Fragment() {
         }
     }
 
+    /**
+     * Muse-like placement, one pet at a time: on welcome the big
+     * hero circle is the only pet, so the top medallion hides and
+     * its row shrinks to just the nav/plus keys at the very top.
+     * Once a conversation exists the 140dp top pet returns,
+     * centred, with the written steps below him. The first-send
+     * traveller covers the handover, so nothing jumps visibly.
+     */
+    private fun setWelcomeHeader(showWelcome: Boolean) {
+        if (welcomeShowing == showWelcome && _binding?.mascotHeader?.visibility ==
+            (if (showWelcome) View.INVISIBLE else View.VISIBLE)
+        ) return
+        welcomeShowing = showWelcome
+        val b = _binding ?: return
+        val d = resources.displayMetrics.density
+        val row = b.layoutChatHeaderRow
+        val targetRowPx = ((if (showWelcome) 56f else 148f) * d).toInt()
+        val lp = row.layoutParams
+        if (lp != null && lp.height != targetRowPx) {
+            lp.height = targetRowPx
+            row.layoutParams = lp
+        }
+        b.mascotHeader.animate().cancel()
+        if (showWelcome) {
+            b.mascotHeader.visibility = View.INVISIBLE
+            b.mascotHeader.alpha = 0f
+        } else {
+            b.mascotHeader.visibility = View.VISIBLE
+            b.mascotHeader.alpha = 0f
+            b.mascotHeader.animate().alpha(1f).setDuration(420L).start()
+        }
+    }
+
     private fun observeChatTurns() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -2089,7 +2405,10 @@ class ChatFragment : Fragment() {
                         val showWelcome = turns.isEmpty()
                         binding.scrollChatWelcome.visibility = if (showWelcome) View.VISIBLE else View.GONE
                         binding.layoutChatWelcome.visibility = if (showWelcome) View.VISIBLE else View.GONE
-                        if (showWelcome) resetWelcomePetTravel()
+                        setWelcomeHeader(showWelcome)
+                        // Never kill a first-send traveller that is still waiting for
+                        // its reply avatar: empty-turn emissions race the send.
+                        if (showWelcome && petTravelClone == null) resetWelcomePetTravel()
                         val pending = providerEngine.isBusy || (turns.isNotEmpty() && turns.last().jarvisResponse.isBlank())
                         if (!pending) {
                             refreshComposerRing()

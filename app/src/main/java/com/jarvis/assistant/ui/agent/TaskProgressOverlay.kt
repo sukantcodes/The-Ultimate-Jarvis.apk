@@ -144,7 +144,8 @@ class TaskProgressOverlay(private val context: Context) {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        headerRow.addView(mascot, LinearLayout.LayoutParams(dp(38), dp(38)))
+        // Circle-only pet, transparent outside the disc.
+        headerRow.addView(mascot, LinearLayout.LayoutParams(dp(48), dp(48)))
         headerRow.addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(header, matchWrap())
