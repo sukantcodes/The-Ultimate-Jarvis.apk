@@ -579,7 +579,8 @@ class JarvisMascotView @JvmOverloads constructor(
     // ------------------------------------------------------------------
 
     private fun stateName(t: PetTask): String = when (t) {
-        PetTask.WELCOME, PetTask.WAVE -> "wave"
+        PetTask.WELCOME -> "welcome"
+        PetTask.WAVE -> "wave"
         PetTask.IDLE -> "idle"
         PetTask.ASK -> "ask"
         PetTask.DEBUG -> "debug"
@@ -704,6 +705,7 @@ class JarvisMascotView @JvmOverloads constructor(
 
     private fun taskForState(state: String): PetTask = when (state) {
         "wave" -> PetTask.WAVE
+        "welcome" -> PetTask.WELCOME
         "ask" -> PetTask.ASK
         "debug" -> PetTask.DEBUG
         "code" -> PetTask.CODE
@@ -1003,18 +1005,13 @@ class JarvisMascotView @JvmOverloads constructor(
          * end even before the first Animatable2 loop callback.
          */
         fun loopDurationMs(state: String): Long = when (state) {
-            // ask/code/develop/sleeping are baked ping-pong loops
-            // (forward+reverse) so the seam never jumps.
-            "ask" -> 3917L
-            "code" -> 4750L
-            "debug", "listening" -> 2416L
-            "develop" -> 4500L
-            "error" -> 2583L
-            "happy", "search" -> 5039L
-            "idle" -> 3750L
-            "sleeping" -> 3583L
-            "talking" -> 2166L
-            "wave" -> 4800L
+            // Sukant's own BG-removed videos, full original loops
+            // at 24fps: duration = frame count / 24.
+            "ask", "code", "error", "listening", "sleeping",
+            "talking" -> 6000L
+            "debug" -> 8000L
+            "develop", "idle", "welcome" -> 10000L
+            "happy", "search", "wave" -> 5000L
             else -> DEFAULT_LOOP_MS
         }
 
@@ -1022,12 +1019,13 @@ class JarvisMascotView @JvmOverloads constructor(
          * Per-state normalisation of the 576 alpha canvas onto the
          * circle: (canvas scale vs circle diameter, vertical shift
          * as a fraction of diameter, ground-shadow Y as a fraction
-         * of radius). Standing poses scale 1.20 so the body is
-         * ~84% of the circle (asset body is 403/576 = 70%) with
-         * every alpha pixel within ~92% of the radius and >=39px
-         * (576-scale) margins. Wide scenes (code/develop/search/
-         * sleeping) have props in the bottom corners already near
-         * the rim, so they scale ~1.10 and shift up: props stay
+         * of radius). Sukant's BG-removed assets: 640 canvas,
+         * alpha union normalised to 80% of canvas, centred.
+         * Standing poses scale 1.015 so the body is ~81% of the
+         * circle with clear transparent margin at motion
+         * extremes. Wide scenes (code/develop/search/sleeping)
+         * have props in the bottom corners already near
+         * the rim, so they scale ~0.89 and shift up: props stay
          * within 92% of the radius, margins >=35px, nothing clips
          * at motion extremes. Body centre/height stay consistent
          * across states; the preview uses this exact table.
@@ -1038,13 +1036,13 @@ class JarvisMascotView @JvmOverloads constructor(
             // inside ~86% of the radius at motion extremes, so
             // the full pet is always unclipped with a clear
             // transparent margin in top and reply circles alike.
-            "code" -> Triple(1.02f, -0.059f, 0.56f)
-            "develop" -> Triple(1.025f, -0.056f, 0.60f)
-            "search" -> Triple(1.02f, -0.035f, 0.67f)
-            "sleeping" -> Triple(1.04f, -0.059f, 0.58f)
-            "debug" -> Triple(1.16f, -0.014f, 0.80f)
-            "wave" -> Triple(1.16f, 0f, 0.80f)
-            else -> Triple(1.16f, -0.007f, 0.80f)
+            "code" -> Triple(0.893f, -0.059f, 0.56f)
+            "develop" -> Triple(0.897f, -0.056f, 0.60f)
+            "search" -> Triple(0.893f, -0.035f, 0.67f)
+            "sleeping" -> Triple(0.910f, -0.059f, 0.58f)
+            "debug" -> Triple(1.015f, -0.014f, 0.80f)
+            "wave" -> Triple(1.015f, 0f, 0.80f)
+            else -> Triple(1.015f, -0.007f, 0.80f)
         }
 
         /**
@@ -1077,7 +1075,7 @@ class JarvisMascotView @JvmOverloads constructor(
      * per-drawable) from the cached bytes.
      */
     private object PetAssets {
-        private const val MAX_CACHED_BYTES = 28 * 1024 * 1024
+        private const val MAX_CACHED_BYTES = 48 * 1024 * 1024
         private val bytesCache = LinkedHashMap<String, ByteArray>()
         private var bytesCached = 0
         private val stillCache = HashMap<String, Bitmap?>()
@@ -1092,15 +1090,24 @@ class JarvisMascotView @JvmOverloads constructor(
                 val assets = context.applicationContext.assets
                 fun read(asset: String): String =
                     assets.open(asset).bufferedReader().use { it.readText() }
-                // Oversize animations ship as two halves
-                // (<name>.part1.b64 + <name>.part2.b64) so every
-                // push batch stays under the connector size limit
-                // without dropping asset quality.
+                // Oversize animations ship split into numbered
+                // parts (<name>.part1.b64, .part2.b64, ...) so
+                // every push batch stays under the connector
+                // size limit without dropping asset quality.
                 // Parts first: a stale single file from an older
                 // release must never shadow the split asset.
                 val text = runCatching {
-                    read("mascot/$name.part1.b64") +
-                        read("mascot/$name.part2.b64")
+                    val sb = StringBuilder()
+                    var part = 1
+                    while (true) {
+                        val chunk = runCatching {
+                            read("mascot/$name.part$part.b64")
+                        }.getOrNull() ?: break
+                        sb.append(chunk)
+                        part++
+                    }
+                    check(sb.isNotEmpty()) { "no parts for $name" }
+                    sb.toString()
                 }.getOrElse { read("mascot/$name.b64") }
                 Base64.decode(text, Base64.DEFAULT)
             }.getOrNull() ?: return null
