@@ -38,7 +38,7 @@ class DancePlayerDialog private constructor(
         val tv = TextureView(context)
         root.addView(tv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
-        fun pill(label: String, gravity: Int): TextView = TextView(context).apply {
+        fun pill(label: String, align: Int): TextView = TextView(context).apply {
             text = label
             textSize = 15f
             gravity = Gravity.CENTER
@@ -51,7 +51,7 @@ class DancePlayerDialog private constructor(
                 setColor(ContextCompat.getColor(context, android.R.color.darker_gray))
                 alpha = 150
             }
-            val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, gravity)
+            val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, align)
             lp.setMargins((16 * d).toInt(), (40 * d).toInt(), (16 * d).toInt(), (40 * d).toInt())
             layoutParams = lp
         }
