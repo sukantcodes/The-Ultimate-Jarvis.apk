@@ -255,7 +255,7 @@
         android:layout_marginEnd="@dimen/chat_outer_pad_h"
         android:layout_marginTop="@dimen/chat_outer_pad_top">
 
-        <!-- Identity row: small pet medallion (72dp) dead-centre at the top of the
+        <!-- Identity row: pet medallion (100dp) dead-centre at the top of the
              screen (Muse-style), menu left, actions right. -->
         <FrameLayout
             android:id="@+id/layoutChatHeaderRow"
@@ -269,7 +269,7 @@
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:layout_gravity="start|center_vertical"
-                android:layout_marginBottom="12dp"
+                android:layout_marginBottom="4dp"
                 android:padding="12dp"
                 android:scaleType="centerInside"
                 android:background="@drawable/chat_header_circle"
@@ -289,34 +289,12 @@
                 android:layout_marginTop="2dp"
                 android:contentDescription="JARVIS pet" />
 
-            <!-- Name tag overlapping the foot of the pet circle. Its alpha and
-                 visibility mirror the pet's (ChatFragment.syncPetNameTag), so it
-                 is never shown while the big welcome pet stands in. -->
-            <TextView
-                android:id="@+id/tvPetName"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minHeight="24dp"
-                android:layout_gravity="center_horizontal|bottom"
-                android:gravity="center"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:paddingTop="2dp"
-                android:paddingBottom="2dp"
-                android:background="@drawable/chat_pet_name_pill"
-                android:text="JARVIS"
-                android:textColor="?attr/themeTextPrimary"
-                android:textSize="12.5sp"
-                android:textStyle="bold"
-                android:letterSpacing="0.0"
-                android:fontFamily="@font/jarvis_sans_semibold"
-                android:importantForAccessibility="no" />
 
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="end|center_vertical"
-                android:layout_marginBottom="12dp"
+                android:layout_marginBottom="4dp"
                 android:orientation="horizontal"
                 android:gravity="center_vertical">
 
@@ -395,15 +373,19 @@
             </LinearLayout>
         </FrameLayout>
 
-        <!-- Written work steps under the pet (Muse-style): finished steps
-             ticked/fading above the live current step. Gone when idle;
-             PetStepsView animates its own height so nothing jumps. -->
+        <!-- Written work steps attached directly to the pet card
+             (Muse-style, no JARVIS name tag): the -6dp top margin
+             tucks the steps card right against the foot of the pet
+             circle, so pet + steps read as one unit, no floating gap.
+             Finished steps ticked/fading above the live current step.
+             Gone when idle; PetStepsView animates its own height so
+             nothing jumps. -->
         <com.jarvis.assistant.ui.chat.PetStepsView
             android:id="@+id/petSteps"
             android:layout_width="@dimen/pet_steps_width"
             android:layout_height="wrap_content"
             android:layout_gravity="center_horizontal"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="-6dp"
             android:visibility="gone"
             android:contentDescription="Jarvis work steps" />
 

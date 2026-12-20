@@ -37,8 +37,9 @@ private class TopAlphaFade(context: Context) {
         }
 
     /**
-     * Top part of the fade (the header / pet zone) that stays at a faint, constant alpha instead
-     * of fully invisible, so a full-screen list blends softly behind the pet. 0 = the classic fade.
+     * Header / pet zone height that triggers blend mode: the dissolve then starts above the
+     * pet card — invisible at the status edge, fading behind the upper pet, solid by the
+     * pet's lower edge so the steps sit over solid messages. 0 = the classic short fade.
      */
     var topHoldDp: Float = 0f
         set(value) {
@@ -59,28 +60,33 @@ private class TopAlphaFade(context: Context) {
             drawContent(canvas)
             return
         }
-        if (shaderHeightPx != fadePx) {
-            shaderHeightPx = fadePx
+        val shaderKeyPx = fadePx + topHoldDp * density * 1000f
+        if (shaderHeightPx != shaderKeyPx) {
+            shaderHeightPx = shaderKeyPx
             // Strong alpha ramp (12220 video: chat text stayed
             // readable behind the top pet): fully invisible
             // through the whole pet zone (top ~55% of the fade),
             // then a smooth dissolve to solid only below the
             // header/steps reserve, so no text is ever readable
             // behind or beside the pet and nothing pops in.
-            val holdFraction = (topHoldDp * density / fadePx).coerceIn(0f, 0.95f)
-            maskPaint.shader = if (holdFraction > 0f) {
-                // Blend mode: faint through the pet zone, then a smooth rise to solid.
-                val rest = 1f - holdFraction
+            maskPaint.shader = if (topHoldDp > 0f) {
+                // Blend mode (Muse-style): fadePx is anchored to the
+                // pet row (ChatFragment.syncListTopToHeader), so the
+                // dissolve starts above the pet card, fades behind
+                // the pet, and is solid by the pet's lower edge /
+                // steps — identical idle and working, never stretched
+                // by the steps card growing. Stops match the preview
+                // mask ratios (solid at the pet's foot).
                 LinearGradient(
                     0f, 0f, 0f, fadePx,
                     intArrayOf(
-                        Color.argb(HOLD_ALPHA, 0, 0, 0),
-                        Color.argb(HOLD_ALPHA, 0, 0, 0),
-                        Color.argb(120, 0, 0, 0),
-                        Color.argb(215, 0, 0, 0),
+                        Color.argb(0, 0, 0, 0),
+                        Color.argb(90, 0, 0, 0),
+                        Color.argb(175, 0, 0, 0),
+                        Color.argb(235, 0, 0, 0),
                         Color.argb(255, 0, 0, 0)
                     ),
-                    floatArrayOf(0f, holdFraction, holdFraction + rest * 0.35f, holdFraction + rest * 0.7f, 1f),
+                    floatArrayOf(0f, 0.20f, 0.47f, 0.75f, 1f),
                     Shader.TileMode.CLAMP
                 )
             } else {
@@ -110,8 +116,6 @@ private class TopAlphaFade(context: Context) {
         /** Clears the centred 140dp pet before going solid; steps sit below. */
         const val DEFAULT_FADE_DP = 30f
 
-        /** Alpha (0-255) of messages scrolling behind the pet zone in blend mode. */
-        private const val HOLD_ALPHA = 46
     }
 }
 
@@ -131,7 +135,7 @@ class FadingTopRecyclerView @JvmOverloads constructor(
             invalidate()
         }
 
-    /** Faint-alpha zone at the very top (behind the header and pet); see [TopAlphaFade.topHoldDp]. */
+    /** Header-zone height that enables the top blend; see [TopAlphaFade.topHoldDp]. */
     var topHoldDp: Float
         get() = fade.topHoldDp
         set(value) {

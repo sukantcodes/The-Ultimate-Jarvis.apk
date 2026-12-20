@@ -5,9 +5,9 @@
     <dimen name="chat_outer_pad_top">8dp</dimen>
     <dimen name="chat_code_text">14sp</dimen>
     <integer name="chat_code_window_lines">14</integer>
-    <dimen name="pet_top_size">80dp</dimen>
-    <dimen name="pet_header_row">100dp</dimen>
+    <dimen name="pet_top_size">112dp</dimen>
+    <dimen name="pet_header_row">116dp</dimen>
     <dimen name="pet_reply_size">134dp</dimen>
     <dimen name="chat_list_pad_top">108dp</dimen>
-    <dimen name="pet_steps_width">260dp</dimen>
+    <dimen name="pet_steps_width">340dp</dimen>
 </resources>

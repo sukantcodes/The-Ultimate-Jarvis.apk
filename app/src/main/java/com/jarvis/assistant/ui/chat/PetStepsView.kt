@@ -12,6 +12,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -26,9 +27,11 @@ import kotlin.math.roundToInt
  * chip, no progress bar. Each step carries the emoji that fits it
  * (search, read, write, code, check...), finished steps sit muted
  * above the live current step with its animated ellipsis, and the
- * whole block hugs its text (capped 260dp). Theme colours only
- * (zero static hex); size + alpha animation so the header never
- * jumps as steps change; collapsing eases away, then GONE.
+ * whole block hugs its text (capped 320dp). Theme colours only
+ * (zero static hex). The card EMERGES from inside the pet circle
+ * above it (tucked behind the pet, scaled down toward the pet
+ * centre, easing down + out as it fades in) and collapses
+ * back INTO the pet when done — never a plain fade in place.
  */
 class PetStepsView @JvmOverloads constructor(
     context: Context,
@@ -85,6 +88,7 @@ class PetStepsView @JvmOverloads constructor(
     private var pulseAnimator: ObjectAnimator? = null
     private var headerPulseAnimator: ObjectAnimator? = null
     private var heightAnimator: ValueAnimator? = null
+    private var emergeAnimator: ValueAnimator? = null
     private var hairlineAnimator: ValueAnimator? = null
     private var indeterminateAnimator: ValueAnimator? = null
     private var indeterminateFraction = 0f
@@ -92,6 +96,9 @@ class PetStepsView @JvmOverloads constructor(
     private var startedAtMs = 0L
     private var lastHeaderStatus: Status? = null
     private var collapsing = false
+    /** Pet sync: 0 at rest, 1 at the gentle mid-emerge swell. */
+    var onPetSync: ((Float) -> Unit)? = null
+    private var motionGeneration = 0
 
     private val ellipsisHandler = Handler(Looper.getMainLooper())
     private var ellipsisTick = 0
@@ -113,7 +120,7 @@ class PetStepsView @JvmOverloads constructor(
         clipChildren = true
         clipToPadding = true
         accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
-        setPadding(dp(12f), dp(5f), dp(12f), dp(6f))
+        setPadding(dp(16f), dp(6f), dp(16f), dp(9f))
         elevation = 0f
 
         val header = LinearLayout(context).apply {
@@ -179,6 +186,7 @@ class PetStepsView @JvmOverloads constructor(
             previous.current == model.current &&
             previous.status == model.status
         currentModel = model
+        val collapsingBeforeRender = collapsing
         collapsing = false
         if (model.status == Status.RUNNING &&
             (startedAtMs == 0L || previous?.status != Status.RUNNING)) {
@@ -194,6 +202,7 @@ class PetStepsView @JvmOverloads constructor(
         }
 
         val wasGone = visibility != VISIBLE
+        val wasCollapsing = collapsingBeforeRender
         val startHeight = if (wasGone) 0 else height
         val startWidth = if (wasGone) 0 else width
         refreshBackdrop(model.status)
@@ -208,17 +217,23 @@ class PetStepsView @JvmOverloads constructor(
                 width = LayoutParams.WRAP_CONTENT
                 height = LayoutParams.WRAP_CONTENT
             }
+            resetTransform()
             alpha = 1f
             requestLayout()
             return
         }
-        if (wasGone) alpha = 0f
+        // Fresh appearance (or reversing a collapse into the pet):
+        // emerge from inside the pet circle. Step-to-step changes
+        // while already out keep the plain size ease, no re-emerge.
+        val emerge = wasGone || wasCollapsing || emergeAnimator?.isRunning == true
+        if (wasGone) tuckIntoPet(targetWidth)
         animateSize(
             fromWidth = if (wasGone) targetWidth else startWidth,
             toWidth = targetWidth,
             fromHeight = startHeight,
             toHeight = targetHeight,
-            fadeIn = wasGone
+            fadeIn = wasGone,
+            emerge = emerge
         )
     }
 
@@ -235,22 +250,49 @@ class PetStepsView @JvmOverloads constructor(
         }
         collapsing = true
         val startHeight = height
+        // Capture before cancelling: the emerge end-listener resets
+        // the transform, which would snap a mid-emerge card full-size.
+        val startScaleX = scaleX
+        val startScaleY = scaleY
+        val startTransY = translationY
+        val startAlpha = alpha
+        motionGeneration++
+        val generation = motionGeneration
         heightAnimator?.cancel()
-        if (startHeight <= 0) {
+        emergeAnimator?.cancel()
+        if (startHeight <= 0 || !GlassMotion.animationsOn(this)) {
             resetCollapsed()
             return
         }
+        // Collapse back INTO the pet: slide up behind the circle
+        // while shrinking toward its centre and fading, height
+        // easing shut alongside so the header never jumps.
+        pivotX = width / 2f
+        pivotY = 0f
+        translationZ = TUCKED_Z
         layoutParams = layoutParams.apply { height = startHeight }
-        heightAnimator = ValueAnimator.ofInt(startHeight, 0).apply {
+        setLayerType(LAYER_TYPE_HARDWARE, null)
+        heightAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = COLLAPSE_MS
-            interpolator = DecelerateInterpolator()
+            interpolator = COLLAPSE_EASING
             addUpdateListener { anim ->
-                val h = anim.animatedValue as Int
-                layoutParams = layoutParams.apply { height = h }
-                alpha = if (startHeight == 0) 0f else h.toFloat() / startHeight.toFloat()
+                val t = anim.animatedValue as Float
+                layoutParams = layoutParams.apply {
+                    height = (startHeight * (1f - t)).roundToInt()
+                }
+                scaleX = startScaleX + (TUCKED_SCALE_X - startScaleX) * t
+                scaleY = startScaleY + (TUCKED_SCALE_Y - startScaleY) * t
+                translationY = startTransY + (tuckedTranslationY() - startTransY) * t
+                // Alpha holds a touch longer than the shrink, then
+                // melts away — no sudden blink at either end.
+                alpha = startAlpha * (1f - smoothStep(0.12f, 0.96f, t))
+                onPetSync?.invoke(kotlin.math.sin(Math.PI * t).toFloat() * 0.6f)
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (generation != motionGeneration) return
+                    setLayerType(LAYER_TYPE_NONE, null)
+                    onPetSync?.invoke(0f)
                     if (collapsing) resetCollapsed()
                 }
             })
@@ -263,6 +305,7 @@ class PetStepsView @JvmOverloads constructor(
         stopPulse()
         stopIndeterminate()
         heightAnimator?.cancel()
+        emergeAnimator?.cancel()
         hairlineAnimator?.cancel()
         super.onDetachedFromWindow()
     }
@@ -354,40 +397,43 @@ class PetStepsView @JvmOverloads constructor(
                 1 -> 0.68f
                 else -> 0.48f
             }
-            lines.addView(completedRow(label, fade))
+            lines.addView(completedRow(label, fade, index))
         }
         if (model.current.isNotBlank()) {
             lines.addView(currentRow(model))
         }
     }
 
-    private fun completedRow(label: String, fade: Float): View {
+    private fun completedRow(label: String, fade: Float, index: Int = 0): View {
         val row = rowLayout()
         // Filled success tick circle — unmistakably done at a glance.
         val tick = TextView(context).apply {
             text = stepEmoji(label, Status.DONE)
-            textSize = 13f
+            textSize = 15f
             gravity = Gravity.CENTER
             includeFontPadding = false
         }
         val text = TextView(context).apply {
             text = label
-            textSize = 13f
+            textSize = 14.5f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(ChatThemeColors.textMuted(context))
             includeFontPadding = false
             typeface = font(R.font.jarvis_sans)
         }
-        row.addView(tick, LayoutParams(dp(22f), dp(20f)).apply {
-            marginEnd = dp(7f)
+        row.addView(tick, LayoutParams(dp(26f), dp(24f)).apply {
+            marginEnd = dp(9f)
             gravity = Gravity.CENTER_VERTICAL
         })
         row.addView(text, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
             gravity = Gravity.CENTER_VERTICAL
         })
         row.alpha = 0f
-        row.animate().alpha(fade).setDuration(FADE_MS).start()
+        row.translationY = dp(2f).toFloat()
+        row.animate().alpha(fade).translationY(0f).setDuration(FADE_MS)
+            .setStartDelay(index * ROW_STAGGER_MS)
+            .setInterpolator(EMERGE_EASING).start()
         return row
     }
 
@@ -402,13 +448,13 @@ class PetStepsView @JvmOverloads constructor(
         // softly so the line reads alive without a big pulsing deck.
         val mark = TextView(context).apply {
             text = stepEmoji(model.current, model.status)
-            textSize = 14f
+            textSize = 16f
             gravity = Gravity.CENTER
             includeFontPadding = false
         }
         pulseDot = mark
-        row.addView(mark, LayoutParams(dp(22f), dp(20f)).apply {
-            marginEnd = dp(7f)
+        row.addView(mark, LayoutParams(dp(26f), dp(24f)).apply {
+            marginEnd = dp(9f)
             gravity = Gravity.CENTER_VERTICAL
         })
         if (model.status == Status.RUNNING) startPulse(mark)
@@ -416,7 +462,7 @@ class PetStepsView @JvmOverloads constructor(
         currentBase = model.current.trim().trimEnd('.', '…', ' ')
         val label = TextView(context).apply {
             text = if (model.status == Status.RUNNING) currentBase + ELLIPSIS_FRAMES[0] else model.current.trim()
-            textSize = 13.5f
+            textSize = 15.5f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(textColor)
@@ -431,9 +477,10 @@ class PetStepsView @JvmOverloads constructor(
 
         // New current step rises in softly instead of swapping hard.
         row.alpha = 0f
-        row.translationY = dp(4f).toFloat()
+        row.translationY = dp(2f).toFloat()
         row.animate().alpha(1f).translationY(0f).setDuration(FADE_MS)
-            .setInterpolator(DecelerateInterpolator()).start()
+            .setStartDelay(ROW_STAGGER_MS * 2)
+            .setInterpolator(EMERGE_EASING).start()
 
         if (model.status == Status.RUNNING) {
             ellipsisTick = 0
@@ -446,7 +493,7 @@ class PetStepsView @JvmOverloads constructor(
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        setPadding(0, dp(1.5f), 0, dp(1.5f))
+        setPadding(0, dp(3f), 0, dp(3f))
     }
 
     // ------------------------------------------------------------- progress
@@ -557,14 +604,20 @@ class PetStepsView @JvmOverloads constructor(
 
     /**
      * Small centred block hugging its longest line, Muse-style:
-     * capped at 260dp and 78% of the parent, never full-width
+     * capped at the pet_steps_width dimen (320dp phone, 340dp
+     * tablet) and 88% of the screen, never full-width
      * (12220 video: MATCH_PARENT children stretched the old deck
      * across the whole chat, overlapping messages).
      */
     private fun targetWidthPx(): Int {
-        val parentWidth = (parent as? View)?.width ?: 0
-        val cap = dp(260f)
-        return if (parentWidth > 0) minOf(cap, (parentWidth * 0.78f).toInt()) else cap
+        // 88% of the SCREEN, like the preview (max-width:88% of
+        // the phone). 88% of the header was narrower than the
+        // preview on normal phones (header already has 18dp
+        // side margins), so steps would have ellipsised sooner
+        // in the app than in the preview Sukant approved.
+        val screenWidth = resources.displayMetrics.widthPixels
+        val cap = resources.getDimensionPixelSize(R.dimen.pet_steps_width)
+        return if (screenWidth > 0) minOf(cap, (screenWidth * 0.88f).toInt()) else cap
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -621,45 +674,122 @@ class PetStepsView @JvmOverloads constructor(
         )
     }
 
+    /** Tucked state: hidden up inside the pet circle. The steps top
+     *  sits at the pet's foot, so translating up by ~46dp puts the
+     *  card centre on the pet centre; scaling about the top-centre
+     *  pivot shrinks it into the circle; negative Z keeps it behind
+     *  the pet while it travels. */
+    private fun tuckedTranslationY(): Float = -dp(46f).toFloat()
+
+    private fun tuckIntoPet(targetWidth: Int) {
+        pivotX = targetWidth / 2f
+        pivotY = 0f
+        scaleX = TUCKED_SCALE_X
+        scaleY = TUCKED_SCALE_Y
+        translationY = tuckedTranslationY()
+        translationZ = TUCKED_Z
+        alpha = 0f
+    }
+
+    private fun resetTransform() {
+        scaleX = 1f
+        scaleY = 1f
+        translationY = 0f
+        translationZ = 0f
+    }
+
     private fun animateSize(
         fromWidth: Int,
         toWidth: Int,
         fromHeight: Int,
         toHeight: Int,
-        fadeIn: Boolean
+        fadeIn: Boolean,
+        emerge: Boolean = false
     ) {
+        // Capture before cancelling (emerge end-listener resets).
+        val startScaleX = scaleX
+        val startScaleY = scaleY
+        val startTransY = translationY
+        val startAlpha = alpha
+        // Bump before cancelling so the cancelled animator's end
+        // listener cannot snap the transform mid-flight.
+        motionGeneration++
+        val generation = motionGeneration
         heightAnimator?.cancel()
-        if (fromWidth == toWidth && fromHeight == toHeight && !fadeIn) {
+        emergeAnimator?.cancel()
+        if (!GlassMotion.animationsOn(this)) {
             layoutParams = layoutParams.apply {
                 width = toWidth
                 height = LayoutParams.WRAP_CONTENT
             }
+            resetTransform()
             alpha = 1f
             requestLayout()
             return
+        }
+        if (fromWidth == toWidth && fromHeight == toHeight && !fadeIn && !emerge) {
+            layoutParams = layoutParams.apply {
+                width = toWidth
+                height = LayoutParams.WRAP_CONTENT
+            }
+            resetTransform()
+            alpha = 1f
+            requestLayout()
+            return
+        }
+        // ONE animator drives height, width, scale, translation and
+        // alpha from the same eased progress, so nothing can drift
+        // out of sync (the old two-animator version ran height at
+        // 460ms Decelerate against a 620ms Overshoot spring — the
+        // overshoot past 1.0 plus the timing mismatch was the jerk
+        // Sukant felt). Ease-out-quint style curve: fast, soft
+        // start, long gentle landing, never past the target.
+        if (emerge) {
+            pivotX = toWidth / 2f
+            pivotY = 0f
+            translationZ = TUCKED_Z
         }
         layoutParams = layoutParams.apply {
             width = fromWidth
             height = fromHeight
         }
+        setLayerType(LAYER_TYPE_HARDWARE, null)
         heightAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = HEIGHT_MS
-            interpolator = DecelerateInterpolator()
+            duration = if (emerge) EMERGE_MS else HEIGHT_MS
+            interpolator = EMERGE_EASING
             addUpdateListener { anim ->
                 val t = anim.animatedValue as Float
                 layoutParams = layoutParams.apply {
-                    width = (fromWidth + (toWidth - fromWidth) * t).toInt()
-                    height = (fromHeight + (toHeight - fromHeight) * t).toInt()
+                    width = (fromWidth + (toWidth - fromWidth) * t).roundToInt()
+                    height = (fromHeight + (toHeight - fromHeight) * t).roundToInt()
                 }
-                if (fadeIn) alpha = t.coerceIn(0f, 1f)
+                if (emerge) {
+                    scaleX = startScaleX + (1f - startScaleX) * t
+                    scaleY = startScaleY + (1f - startScaleY) * t
+                    translationY = startTransY * (1f - t)
+                    // Fade in over the first ~60% with a soft
+                    // smoothstep — fully present before it lands,
+                    // never a hard pop at the start.
+                    alpha = startAlpha +
+                        (1f - startAlpha) * smoothStep(0.02f, 0.78f, t)
+                    // Pet swells a touch as the card leaves it,
+                    // settling back exactly as the card lands.
+                    onPetSync?.invoke(kotlin.math.sin(Math.PI * t).toFloat())
+                } else if (fadeIn) {
+                    alpha = smoothStep(0f, 0.7f, t)
+                }
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (generation != motionGeneration) return
+                    setLayerType(LAYER_TYPE_NONE, null)
+                    onPetSync?.invoke(0f)
                     if (!collapsing && visibility == VISIBLE) {
                         layoutParams = layoutParams.apply {
                             width = toWidth
                             height = LayoutParams.WRAP_CONTENT
                         }
+                        resetTransform()
                         alpha = 1f
                         requestLayout()
                     }
@@ -667,11 +797,23 @@ class PetStepsView @JvmOverloads constructor(
             })
             start()
         }
+        // Kept in sync for the mid-emerge / reversing checks in
+        // render() and collapse(); the motion itself is the single
+        // animator above.
+        emergeAnimator = if (emerge) heightAnimator else null
+    }
+
+    /** Soft 0..1 ramp between [edge0] and [edge1] (smoothstep). */
+    private fun smoothStep(edge0: Float, edge1: Float, x: Float): Float {
+        val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
     }
 
     private fun resetCollapsed() {
         collapsing = false
         visibility = GONE
+        emergeAnimator?.cancel()
+        resetTransform()
         alpha = 1f
         startedAtMs = 0L
         displayedPercent = -1
@@ -764,13 +906,22 @@ class PetStepsView @JvmOverloads constructor(
 
     private companion object {
         const val MAX_COMPLETED = 2
-        const val HEIGHT_MS = 460L
-        const val COLLAPSE_MS = 340L
-        const val FADE_MS = 480L
+        const val HEIGHT_MS = 540L
+        const val EMERGE_MS = 920L
+        const val COLLAPSE_MS = 700L
+        const val TUCKED_SCALE_X = 0.68f
+        const val TUCKED_SCALE_Y = 0.46f
+        const val TUCKED_Z = -2f
+        const val FADE_MS = 540L
+        const val ROW_STAGGER_MS = 80L
         const val HAIRLINE_MS = 700L
         const val INDETERMINATE_MS = 1350L
         const val PULSE_MS = 750L
         const val ELLIPSIS_MS = 450L
         val ELLIPSIS_FRAMES = listOf("", ".", "..", "…")
+        // Ease-out-quint feel: no overshoot, no jerk, long soft landing.
+        val EMERGE_EASING = PathInterpolator(0.16f, 1f, 0.3f, 1f)
+        // Gentle ease-in-out for melting back into the pet.
+        val COLLAPSE_EASING = PathInterpolator(0.45f, 0f, 0.55f, 1f)
     }
 }

@@ -55,8 +55,9 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 
-/** Height (dp) of the dissolve below the header where the full-screen list rises from faint to solid. */
-private const val BLEND_FADE_DP = 44f
+/** Extra dp below the header bottom where the top dissolve finishes solid. Kept tiny: the blend
+ * itself lives at the very top (behind the pet), not in a band below the header. */
+private const val BLEND_FADE_DP = 6f
 
 class ChatFragment : Fragment() {
 
@@ -510,7 +511,13 @@ class ChatFragment : Fragment() {
         // Header removed: long-press the pet for model/status options,
         // tap is handled inside PetCircleView (wave/happy reaction).
         binding.mascotHeader.setOnClickListener { startPetHiTravel(it) }
-        startPetNameTagSync()
+        // Steps emerge: pet swells a barely-there 2.5% in sync,
+        // settling back as the card lands (0 at rest both ends).
+        binding.petSteps.onPetSync = { swell ->
+            val scale = 1f + 0.025f * swell
+            _binding?.mascotHeader?.scaleX = scale
+            _binding?.mascotHeader?.scaleY = scale
+        }
         refreshComposerRing()
         binding.mascotHeader.setOnLongClickListener {
             setChatOptionsExpanded(!chatOptionsExpanded)
@@ -752,8 +759,9 @@ class ChatFragment : Fragment() {
      * The message list fills the whole screen and scrolls behind the pet header, so the chat
      * blends with the pet instead of stopping below the circle. The first message starts just
      * under the header (top padding follows the header's height, also when steps or the options
-     * panel expand), and the list's top fade stays faint behind the pet zone and rises to solid
-     * right below it.
+     * panel expand), and the dissolve starts above the pet card: invisible at the status edge,
+     * fading behind the upper pet and solid by the pet's lower edge / steps — Muse-style,
+     * never a faint band that only starts blending below the header.
      */
     private fun syncListTopToHeader() {
         val b = _binding ?: return
@@ -765,9 +773,17 @@ class ChatFragment : Fragment() {
         if (rv.paddingTop != listTopPx) {
             rv.setPadding(rv.paddingLeft, listTopPx, rv.paddingRight, rv.paddingBottom)
         }
-        val reserveDp = reservePx / d
-        if (kotlin.math.abs(rv.topHoldDp - reserveDp) > 1f) rv.topHoldDp = reserveDp
-        val fadeDp = reserveDp + BLEND_FADE_DP
+        // Blend is anchored to the PET ROW only, never the whole
+        // header: the header grows when steps emerge, and basing
+        // the fade on it stretched the gradient during the steps
+        // animation and made idle blend solid far higher than
+        // working blend (preview mismatch). Pet-row bottom is
+        // fixed, so idle and working dissolve identically,
+        // starting above the pet card and solid by its lower
+        // edge / the steps, exactly like the approved preview.
+        val petZoneDp = (b.layoutChatHeader.top + b.layoutChatHeaderRow.bottom) / d
+        if (kotlin.math.abs(rv.topHoldDp - petZoneDp) > 1f) rv.topHoldDp = petZoneDp
+        val fadeDp = petZoneDp + BLEND_FADE_DP
         if (kotlin.math.abs(rv.topFadeHeightDp - fadeDp) > 1f) rv.topFadeHeightDp = fadeDp
     }
 
@@ -1115,9 +1131,6 @@ class ChatFragment : Fragment() {
         b.layoutChatHeader.background = null
         b.btnChatMenu.imageTintList = ColorStateList.valueOf(ChatThemeColors.textSecondary(ctx))
         b.btnChatNew.setTextColor(ChatThemeColors.textPrimary(ctx))
-        b.tvPetName.setTextColor(ChatThemeColors.textPrimary(ctx))
-        b.mascotHeader.onTaskChanged = { task -> setPetStatus(petStatusFor(task)) }
-        renderPetTag()
         b.tvChatTitle.setTextColor(ChatThemeColors.textPrimary(ctx))
         b.tvChatSubtitle.setTextColor(ChatThemeColors.textMuted(ctx))
         b.tvChatTokens.setTextColor(ChatThemeColors.accent(ctx))
@@ -2061,83 +2074,6 @@ class ChatFragment : Fragment() {
             }
         }
         _binding?.orbWelcome?.apply { animate().cancel(); alpha = 1f }
-    }
-
-    /** Small second line under the pet's name ("is working"); null shows the name alone. */
-    private var petStatus: String? = null
-
-    private fun petStatusFor(task: JarvisMascotView.PetTask): String? = when (task) {
-        JarvisMascotView.PetTask.DEBUG, JarvisMascotView.PetTask.CODE,
-        JarvisMascotView.PetTask.DEVELOP, JarvisMascotView.PetTask.SEARCH -> "is working"
-        JarvisMascotView.PetTask.ASK -> "is responding"
-        JarvisMascotView.PetTask.TALKING -> "is speaking"
-        JarvisMascotView.PetTask.LISTENING -> "is listening"
-        else -> null
-    }
-
-    private fun setPetStatus(status: String?) {
-        if (status == petStatus) return
-        petStatus = status
-        renderPetTag()
-    }
-
-    /** Name in bold with the status in a smaller, softer line below it, in the pill. */
-    private fun renderPetTag() {
-        val b = _binding ?: return
-        val ctx = context ?: return
-        val tag = b.tvPetName
-        val name = (tag.getTag(R.id.tvPetName) as? String)
-            ?: tag.text.toString().substringBefore('\n').also { tag.setTag(R.id.tvPetName, it) }
-        val status = petStatus
-        if (status == null) {
-            tag.text = name
-            return
-        }
-        val text = android.text.SpannableStringBuilder(name).append('\n')
-        val start = text.length
-        text.append(status)
-        text.setSpan(android.text.style.RelativeSizeSpan(0.68f), start, text.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        text.setSpan(android.text.style.ForegroundColorSpan(ChatThemeColors.textSecondary(ctx)), start, text.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        text.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.NORMAL), start, text.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        tag.text = text
-    }
-
-    private var petNameSync: android.view.ViewTreeObserver.OnPreDrawListener? = null
-    private var petNameSyncObserver: android.view.ViewTreeObserver? = null
-
-    /**
-     * The "JARVIS" name tag under the masthead pet mirrors the pet's alpha and visibility every
-     * frame, so the several places that fade the pet (welcome, travel, hi-wave) never leave the tag
-     * floating on its own. Removed again in [stopPetNameTagSync].
-     */
-    private fun startPetNameTagSync() {
-        stopPetNameTagSync()
-        val b = _binding ?: return
-        val pet = b.mascotHeader
-        val tag = b.tvPetName
-        val listener = android.view.ViewTreeObserver.OnPreDrawListener {
-            if (tag.alpha != pet.alpha) tag.alpha = pet.alpha
-            if (tag.visibility != pet.visibility) tag.visibility = pet.visibility
-            true
-        }
-        tag.alpha = pet.alpha
-        tag.visibility = pet.visibility
-        val observer = pet.viewTreeObserver
-        observer.addOnPreDrawListener(listener)
-        petNameSync = listener
-        petNameSyncObserver = observer
-    }
-
-    private fun stopPetNameTagSync() {
-        val listener = petNameSync ?: return
-        val observer = petNameSyncObserver
-        if (observer != null && observer.isAlive) {
-            observer.removeOnPreDrawListener(listener)
-        } else {
-            _binding?.mascotHeader?.viewTreeObserver?.takeIf { it.isAlive }?.removeOnPreDrawListener(listener)
-        }
-        petNameSync = null
-        petNameSyncObserver = null
     }
 
     private fun resetWelcomePetTravel() {
@@ -3498,7 +3434,6 @@ class ChatFragment : Fragment() {
     }
 
     override fun onDestroyView() {
-        stopPetNameTagSync()
         petStepsCollapseJob?.cancel()
         petStepsCollapseJob = null
         removePetTravelClone()
