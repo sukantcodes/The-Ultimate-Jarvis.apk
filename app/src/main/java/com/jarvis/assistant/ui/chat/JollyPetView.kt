@@ -1,7 +1,6 @@
 package com.jarvis.assistant.ui.chat
 
 import android.content.Context
-import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
@@ -20,8 +19,9 @@ import kotlin.math.min
  * `res/raw` (`jolly_*.mp4`, light set on white, `*_dark` set on black).
  *
  * One state machine ([State]) decides which clip plays. The clip set follows
- * the app theme ([ChatThemeColors.isLight]); Taking Notes and Playing Music
- * only exist on white, so in a dark theme they use Working (dark).
+ * the app theme ([ChatThemeColors.isLight]); every state has a white and a
+ * black version (Taking Notes and Playing Music dark were keyed from the white
+ * ones onto pure black and the desk darkened to match the originals).
  * Waking and Milestone play once and then return to Idle, everything else
  * loops. Changing state fades the old clip out and the new one in (about
  * 300 ms in total), a state that is already playing is never restarted, and
@@ -30,11 +30,13 @@ import kotlin.math.min
  *
  * The view is a circle: [TextureView] clipped to an oval outline, so the
  * square clip background never shows. Videos are muted and carry no audio.
+ * Until the first frame is on screen (and whenever no player is available) the
+ * circle shows a small still of the Idle pose, so it is never empty.
  *
  * Hardware decoders are a shared resource, so only [MAX_PLAYERS] views may
- * hold a player at once ([enable] returns false beyond that and the owner
- * keeps its previous pet). A playback failure calls [onFailed] so the owner
- * can fall back instead of showing a blank circle.
+ * hold a player at once ([enable] returns false beyond that and the circle
+ * keeps showing the still). A playback failure calls [onFailed] and leaves the
+ * still in place.
  */
 class JollyPetView @JvmOverloads constructor(
     context: Context,
@@ -161,8 +163,14 @@ class JollyPetView @JvmOverloads constructor(
 
     private fun isDark(): Boolean = !ChatThemeColors.isLight(context)
 
+    private var posterDark: Boolean? = null
+
+    /** The still of the Idle pose for the current theme (also the "loading" picture). */
     private fun applyPlaceholderColor() {
-        setBackgroundColor(if (isDark()) Color.BLACK else Color.WHITE)
+        val dark = isDark()
+        if (posterDark == dark) return
+        posterDark = dark
+        setBackgroundResource(if (dark) R.drawable.jolly_poster_dark else R.drawable.jolly_poster_light)
     }
 
     private fun startPlayback() {
@@ -238,7 +246,8 @@ class JollyPetView @JvmOverloads constructor(
         val done = state
         state = State.IDLE
         onOneShotFinished?.invoke(done)
-        startPlayback()
+        // The callback may already have chosen the next clip (and started it).
+        if (state == State.IDLE) startPlayback()
     }
 
     private fun fail() {
@@ -309,12 +318,10 @@ class JollyPetView @JvmOverloads constructor(
 
     companion object {
         /** Hardware video decoders are limited: at most this many live players. */
-        const val MAX_PLAYERS = 3
+        const val MAX_PLAYERS = 4
 
         private const val FADE_OUT_MS = 120L
         private const val FADE_IN_MS = 180L
-        private const val PREFS = "jolly_pet"
-        private const val KEY_ENABLED = "enabled"
 
         private val budget = AtomicInteger(0)
 
@@ -326,35 +333,28 @@ class JollyPetView @JvmOverloads constructor(
             }
         }
 
-        /** Jolly replaces the previous pet unless switched off (default on). */
-        fun isEnabled(context: Context): Boolean =
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, true)
-
-        fun setEnabled(context: Context, enabled: Boolean) {
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit().putBoolean(KEY_ENABLED, enabled).apply()
-        }
-
         /** App situation (the pet's existing task) to the Jolly clip. */
         fun stateFor(task: JarvisMascotView.PetTask): State = when (task) {
             JarvisMascotView.PetTask.WELCOME, JarvisMascotView.PetTask.WAVE -> State.WAKING
             JarvisMascotView.PetTask.ASK, JarvisMascotView.PetTask.DEBUG,
             JarvisMascotView.PetTask.SEARCH -> State.WORKING
             JarvisMascotView.PetTask.CODE, JarvisMascotView.PetTask.DEVELOP -> State.MAKING
+            JarvisMascotView.PetTask.NOTES -> State.TAKING_NOTES
+            JarvisMascotView.PetTask.MUSIC -> State.PLAYING_MUSIC
             JarvisMascotView.PetTask.HAPPY -> State.MILESTONE
             JarvisMascotView.PetTask.IDLE, JarvisMascotView.PetTask.SLEEPING,
             JarvisMascotView.PetTask.ERROR, JarvisMascotView.PetTask.TALKING,
             JarvisMascotView.PetTask.LISTENING -> State.IDLE
         }
 
-        /** Raw clip for a state; no dark Taking Notes / Playing Music exist, so Working (dark) stands in. */
+        /** Raw clip for a state in the white or the black set. */
         internal fun resFor(state: State, dark: Boolean): Int = when (state) {
             State.IDLE -> if (dark) R.raw.jolly_idle_dark else R.raw.jolly_idle
             State.WAKING -> if (dark) R.raw.jolly_waking_dark else R.raw.jolly_waking
             State.WORKING -> if (dark) R.raw.jolly_working_dark else R.raw.jolly_working
             State.MAKING -> if (dark) R.raw.jolly_making_dark else R.raw.jolly_making
-            State.TAKING_NOTES -> if (dark) R.raw.jolly_working_dark else R.raw.jolly_taking_notes
-            State.PLAYING_MUSIC -> if (dark) R.raw.jolly_working_dark else R.raw.jolly_playing_music
+            State.TAKING_NOTES -> if (dark) R.raw.jolly_taking_notes_dark else R.raw.jolly_taking_notes
+            State.PLAYING_MUSIC -> if (dark) R.raw.jolly_playing_music_dark else R.raw.jolly_playing_music
             State.MILESTONE -> if (dark) R.raw.jolly_milestone_dark else R.raw.jolly_milestone
         }
     }

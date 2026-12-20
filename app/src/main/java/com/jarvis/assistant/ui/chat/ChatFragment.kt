@@ -439,10 +439,8 @@ class ChatFragment : Fragment() {
         // Flat welcome surfaces: keep the starter menu and emblem out of the global glass-card scanner.
         keepFlat(binding.welcomeStarterMenu)
         keepFlat(binding.orbWelcome)
-        // Welcome = FULL-SCREEN pet: very large, full body,
-        // transparent, no circle/card/square/disc. FACE_ONLY
-        // matches the traveller clone's motion exactly, so the
-        // first-send swap has no breathing-size step.
+        // Welcome pet: Jolly's waking clip in a circle (the old full-bleed /
+        // motion settings are kept as harmless no-ops on the shell view).
         binding.orbWelcome.fullBleed = true
         binding.orbWelcome.motionMode =
             JarvisMascotView.MotionMode.FACE_ONLY
@@ -822,21 +820,18 @@ class ChatFragment : Fragment() {
             }
         }
 
-        // Welcome pet: FULL SCREEN — very large full body,
-        // transparent, no circle/disc. ~98% of the screen width
-        // and up to ~54% of its height (capped on tablets so
-        // the greeting stays on screen); the greeting/starters
-        // scroll below him and the composer stays fixed and
-        // usable. Compact (keyboard / short screen) shrinks him
-        // so greeting + composer breathe with the IME open.
+        // Welcome pet: Jolly in a circle. The clips are 480x480, so the circle
+        // is capped (150 / 200 / 260 dp) to stay sharp; the greeting/starters
+        // sit below it and the composer stays fixed and usable. Compact
+        // (keyboard / short screen) shrinks it so everything breathes.
         val screenW = resources.displayMetrics.widthPixels
         val screenH = resources.displayMetrics.heightPixels
         val screenWDp = screenW / d
         val orbLp = b.orbWelcome.layoutParams
         val capDp = when {
-            metrics.compactWelcome -> 252f
-            screenWDp >= 600f -> 560f
-            else -> 430f
+            metrics.compactWelcome -> 150f
+            screenWDp >= 600f -> 260f
+            else -> 200f
         }
         val orbSize = minOf(
             (screenW * if (metrics.compactWelcome) 0.86f else 0.98f).toInt(),
