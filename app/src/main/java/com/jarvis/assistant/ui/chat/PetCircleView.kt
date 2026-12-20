@@ -197,9 +197,6 @@ class PetCircleView @JvmOverloads constructor(
             JarvisMascotView.PetTask.FLIP -> Mode.IDLE
             else -> Mode.THINKING
         })
-        // setMode only steers the gaze; re-assert the exact task
-        // (a no-op if already applied/queued — never a second slot).
-        mascotView.setTask(task, immediateTransition)
     }
 
     /** A happy expression melt with a gentle pop — task done. */

@@ -189,29 +189,36 @@ class JarvisMascotView @JvmOverloads constructor(
     companion object {
         /**
          * Pick the pet animation for a work mode + what Jarvis is doing right
-         * now: searching, playing audio, taking notes, writing files/code, or
-         * the mode's own animation.
+         * now (the live step label, e.g. "Searching the web", "Writing index.html",
+         * "Saving to memory", "Writing your answer..."):
+         * searching / reading / answering = Working, writing code or files =
+         * Making, notes or memory = Taking Notes, audio = Playing Music,
+         * several agents = Pair, otherwise the mode's own animation.
          */
         fun taskFor(modeKey: String?, activityLabel: String?): PetTask {
             val label = activityLabel?.lowercase().orEmpty()
+            fun has(vararg words: String) = words.any { it in label }
+            val byMode = when (modeKey) {
+                "ask" -> PetTask.ASK
+                "debug" -> PetTask.DEBUG
+                "code" -> PetTask.CODE
+                else -> PetTask.DEVELOP
+            }
             return when {
-                listOf("search", "research", "brows", "look up", "fetch", "web")
-                    .any { it in label } -> PetTask.SEARCH
-                listOf("collab", "teamwork", "parallel", "subagent", "sub-agent", "multi-agent", "two agents")
-                    .any { it in label } -> PetTask.PAIR
-                listOf("music", "song", "audio", "playlist", "podcast")
-                    .any { it in label } -> PetTask.MUSIC
-                listOf("note", "summar", "memo", "minutes", "journal")
-                    .any { it in label } -> PetTask.NOTES
-                listOf("writ", "creat", "edit", "code", "build", "compil", "file")
-                    .any { it in label } ->
+                // Streaming the reply itself is answering, not building something.
+                has("your answer") -> byMode
+                has("memory") && has("sav", "remember", "stor") -> PetTask.NOTES
+                has("search", "research", "brows", "look up", "lookup", "fetch", "the web", "online") ->
+                    PetTask.SEARCH
+                has("collab", "teamwork", "parallel", "subagent", "sub-agent", "multi-agent", "two agents") ->
+                    PetTask.PAIR
+                has("music", "song", "audio", "playlist", "podcast") -> PetTask.MUSIC
+                // Reading a file or page is working through it, whatever its name says.
+                label.startsWith("read") -> if (modeKey == "debug") PetTask.DEBUG else PetTask.ASK
+                has("note", "summar", "memo", "minutes", "journal") -> PetTask.NOTES
+                has("writ", "creat", "edit", "code", "build", "compil", "file", "generat", "draft", "design") ->
                     if (modeKey == "code") PetTask.CODE else PetTask.DEVELOP
-                else -> when (modeKey) {
-                    "ask" -> PetTask.ASK
-                    "debug" -> PetTask.DEBUG
-                    "code" -> PetTask.CODE
-                    else -> PetTask.DEVELOP
-                }
+                else -> byMode
             }
         }
     }

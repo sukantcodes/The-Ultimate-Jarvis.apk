@@ -28,6 +28,7 @@ class DancePlayerDialog private constructor(
 ) : Dialog(context, android.R.style.Theme_Black_NoTitleBar_Fullscreen) {
 
     private var player: MediaPlayer? = null
+    private var surface: Surface? = null
     private var muted = false
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
@@ -69,7 +70,11 @@ class DancePlayerDialog private constructor(
         setContentView(root)
 
         tv.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-            override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) = begin(Surface(st))
+            override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
+                val s = Surface(st)
+                surface = s
+                begin(s)
+            }
             override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) = Unit
             override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
                 stop()
@@ -101,12 +106,16 @@ class DancePlayerDialog private constructor(
     }
 
     private fun stop() {
-        val mp = player ?: return
+        val mp = player
         player = null
-        runCatching { mp.setOnCompletionListener(null) }
-        runCatching { mp.setOnErrorListener(null) }
-        runCatching { mp.reset() }
-        runCatching { mp.release() }
+        if (mp != null) {
+            runCatching { mp.setOnCompletionListener(null) }
+            runCatching { mp.setOnErrorListener(null) }
+            runCatching { mp.reset() }
+            runCatching { mp.release() }
+        }
+        surface?.release()
+        surface = null
     }
 
     companion object {
@@ -118,10 +127,11 @@ class DancePlayerDialog private constructor(
         /** Dance that fits the words (or the season) in [hint]. */
         fun clipFor(hint: String?): Int {
             val t = hint?.lowercase().orEmpty()
-            fun has(vararg w: String) = w.any { it in t }
+            // Whole words only: "win" must not fire on "window", "dil" not on "dilemma".
+            fun has(vararg w: String) = w.any { Regex("\\b" + Regex.escape(it) + "\\b").containsMatchIn(t) }
             return when {
                 has("love", "like", "valentine", "dil", "pyaar", "pyar") -> R.raw.pet_dance_cupid
-                has("workout", "exercise", "gym", "motivat") -> R.raw.pet_dance_training
+                has("workout", "exercise", "gym", "motivation", "motivate") -> R.raw.pet_dance_training
                 has("halloween", "spooky", "october") ||
                     Calendar.getInstance().get(Calendar.MONTH) == Calendar.OCTOBER -> R.raw.pet_dance_halloween
                 has("music", "party", "song", "gana") -> R.raw.pet_dance_mi_chico
