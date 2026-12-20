@@ -55,6 +55,9 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 
+/** Height (dp) of the dissolve below the header where the full-screen list rises from faint to solid. */
+private const val BLEND_FADE_DP = 44f
+
 class ChatFragment : Fragment() {
 
     private val stopTalkingRunnable = Runnable {
@@ -381,6 +384,9 @@ class ChatFragment : Fragment() {
             }
         }
         LiquidMotion.headerIn(binding.layoutChatHeader)
+        binding.layoutChatHeader.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom != oldBottom || top != oldTop) syncListTopToHeader()
+        }
         setupInlineActivity()
         setupResponsiveLayout()
 
@@ -736,14 +742,7 @@ class ChatFragment : Fragment() {
             // needs only a small breathing pad and a short fade
             // at its own top boundary — content can never reach
             // the pet/steps zone at all.
-            val rv = binding.rvChatMessages
-            val listTopPx = (8f * d).toInt()
-            if (rv.paddingTop != listTopPx) {
-                rv.setPadding(rv.paddingLeft, listTopPx, rv.paddingRight, rv.paddingBottom)
-            }
-            if (kotlin.math.abs(rv.topFadeHeightDp - 30f) > 1f) {
-                rv.topFadeHeightDp = 30f
-            }
+            syncListTopToHeader()
             val welcomeFade = binding.scrollChatWelcome
             if (kotlin.math.abs(welcomeFade.topFadeHeightDp - 24f) > 1f) {
                 welcomeFade.topFadeHeightDp = 24f
@@ -754,6 +753,29 @@ class ChatFragment : Fragment() {
                 welcome.setPadding(welcome.paddingLeft, welcomeTopPx, welcome.paddingRight, welcome.paddingBottom)
             }
         }
+    }
+
+    /**
+     * The message list fills the whole screen and scrolls behind the pet header, so the chat
+     * blends with the pet instead of stopping below the circle. The first message starts just
+     * under the header (top padding follows the header's height, also when steps or the options
+     * panel expand), and the list's top fade stays faint behind the pet zone and rises to solid
+     * right below it.
+     */
+    private fun syncListTopToHeader() {
+        val b = _binding ?: return
+        val d = resources.displayMetrics.density
+        val reservePx = b.layoutChatHeader.bottom
+        if (reservePx <= 0) return
+        val rv = b.rvChatMessages
+        val listTopPx = reservePx + (8f * d).toInt()
+        if (rv.paddingTop != listTopPx) {
+            rv.setPadding(rv.paddingLeft, listTopPx, rv.paddingRight, rv.paddingBottom)
+        }
+        val reserveDp = reservePx / d
+        if (kotlin.math.abs(rv.topHoldDp - reserveDp) > 1f) rv.topHoldDp = reserveDp
+        val fadeDp = reserveDp + BLEND_FADE_DP
+        if (kotlin.math.abs(rv.topFadeHeightDp - fadeDp) > 1f) rv.topFadeHeightDp = fadeDp
     }
 
     private fun applyResponsiveSizing(imeVisible: Boolean) {
