@@ -65,7 +65,6 @@ class PetCircleView @JvmOverloads constructor(
     /** Jolly video pet; replaces [mascotView] on screen while it holds a player slot. */
     private val jolly: JollyPetView = JollyPetView(context)
     private var lastTask: JarvisMascotView.PetTask = JarvisMascotView.PetTask.IDLE
-    private var showingJolly = false
 
     /** Fired on every [setTask]; the chat header uses it for the "is working" status line. */
     var onTaskChanged: ((JarvisMascotView.PetTask) -> Unit)? = null
@@ -196,7 +195,7 @@ class PetCircleView @JvmOverloads constructor(
     fun setTask(task: JarvisMascotView.PetTask, immediateTransition: Boolean = false) {
         lastTask = task
         onTaskChanged?.invoke(task)
-        if (jolly.isActive) routeDisplay(JollyPetView.stateFor(task))
+        if (jolly.isActive) jolly.setState(JollyPetView.stateFor(task))
         mascotView.setTask(task, immediateTransition)
         setMode(when (task) {
             JarvisMascotView.PetTask.TALKING -> Mode.TALKING
@@ -214,7 +213,7 @@ class PetCircleView @JvmOverloads constructor(
     /** A happy expression melt with a gentle pop — task done. */
     fun celebrate() {
         mascotView.happyOnce()
-        if (jolly.isActive) routeDisplay(JollyPetView.State.MILESTONE)
+        if (jolly.isActive) jolly.setState(JollyPetView.State.MILESTONE)
         gazeTargetX = 0f
         gazeTargetY = 0f
         nextGazeAt = elapsed + 1.6f
@@ -231,7 +230,7 @@ class PetCircleView @JvmOverloads constructor(
     /** One happy smile and hop, without a tap. */
     fun happyOnce() {
         mascotView.happyOnce()
-        if (jolly.isActive) routeDisplay(JollyPetView.State.MILESTONE)
+        if (jolly.isActive) jolly.setState(JollyPetView.State.MILESTONE)
     }
 
     /**
@@ -239,7 +238,7 @@ class PetCircleView @JvmOverloads constructor(
      * Jolly pet is showing; does nothing otherwise.
      */
     fun setJollyState(state: JollyPetView.State) {
-        if (jolly.isActive) routeDisplay(state)
+        if (jolly.isActive) jolly.setState(state)
     }
 
     /**
@@ -315,53 +314,14 @@ class PetCircleView @JvmOverloads constructor(
     /** Show Jolly in place of the panda when enabled and a player slot is free. */
     private fun engageJolly() {
         if (!JollyPetView.isEnabled(context)) return
-        val initial = JollyPetView.stateFor(lastTask)
-        if (!jolly.enable(initial ?: JollyPetView.State.IDLE)) return
-        routeDisplay(initial, immediate = true)
-    }
-
-    /**
-     * Decide who is on screen: a Jolly clip when [state] is not null, otherwise the original
-     * panda animation for that task (Sleeping, Web Search, ...). The two crossfade over
-     * 160 ms; the panda keeps tracking the task underneath so the swap is instant.
-     */
-    private fun routeDisplay(state: JollyPetView.State?, immediate: Boolean = false) {
-        jolly.animate().cancel()
-        val animate = !immediate && GlassMotion.animationsOn(this)
-        if (state == null) {
-            showingJolly = false
-            mascotView.visibility = VISIBLE
-            if (animate && jolly.visibility == VISIBLE) {
-                jolly.animate().alpha(0f).setDuration(CROSSFADE_MS).withEndAction {
-                    if (!showingJolly) jolly.visibility = INVISIBLE
-                }.start()
-            } else {
-                jolly.alpha = 0f
-                jolly.visibility = INVISIBLE
-            }
-        } else {
-            val wasShowing = showingJolly && jolly.visibility == VISIBLE
-            showingJolly = true
-            jolly.setState(state)
-            jolly.visibility = VISIBLE
-            if (animate && !wasShowing) {
-                jolly.alpha = 0f
-                jolly.animate().alpha(1f).setDuration(CROSSFADE_MS).withEndAction {
-                    if (showingJolly) mascotView.visibility = INVISIBLE
-                }.start()
-            } else {
-                jolly.alpha = 1f
-                mascotView.visibility = INVISIBLE
-            }
-        }
+        if (!jolly.enable(JollyPetView.stateFor(lastTask))) return
+        jolly.visibility = VISIBLE
+        mascotView.visibility = INVISIBLE
     }
 
     /** Give the player slot back and bring the panda back (detach, failure, switch off). */
     private fun releaseJolly() {
-        jolly.animate().cancel()
-        showingJolly = false
         jolly.disable()
-        jolly.alpha = 1f
         jolly.visibility = GONE
         mascotView.visibility = VISIBLE
     }
@@ -556,9 +516,6 @@ class PetCircleView @JvmOverloads constructor(
     companion object {
         /** Big centred chat-header medallion. */
         const val DEFAULT_SIZE_DP = 140f
-
-        /** Jolly / panda crossfade. */
-        private const val CROSSFADE_MS = 160L
 
         /** The view is the circle: no inner margin, exact geometry. */
         private const val INNER_FRACTION = 1f

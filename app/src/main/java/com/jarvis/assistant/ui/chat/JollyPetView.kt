@@ -335,20 +335,16 @@ class JollyPetView @JvmOverloads constructor(
                 .edit().putBoolean(KEY_ENABLED, enabled).apply()
         }
 
-        /**
-         * App situation (the pet's existing task) to the Jolly clip, or null when Jolly has no
-         * clip for it (Sleeping, Web Search, Debug, Error, Talking, Listening): the owner then
-         * keeps showing the original panda animation for that task.
-         */
-        fun stateFor(task: JarvisMascotView.PetTask): State? = when (task) {
+        /** App situation (the pet's existing task) to the Jolly clip. */
+        fun stateFor(task: JarvisMascotView.PetTask): State = when (task) {
             JarvisMascotView.PetTask.WELCOME, JarvisMascotView.PetTask.WAVE -> State.WAKING
-            JarvisMascotView.PetTask.ASK -> State.WORKING
+            JarvisMascotView.PetTask.ASK, JarvisMascotView.PetTask.DEBUG,
+            JarvisMascotView.PetTask.SEARCH -> State.WORKING
             JarvisMascotView.PetTask.CODE, JarvisMascotView.PetTask.DEVELOP -> State.MAKING
             JarvisMascotView.PetTask.HAPPY -> State.MILESTONE
-            JarvisMascotView.PetTask.IDLE -> State.IDLE
-            JarvisMascotView.PetTask.SLEEPING, JarvisMascotView.PetTask.SEARCH,
-            JarvisMascotView.PetTask.DEBUG, JarvisMascotView.PetTask.ERROR,
-            JarvisMascotView.PetTask.TALKING, JarvisMascotView.PetTask.LISTENING -> null
+            JarvisMascotView.PetTask.IDLE, JarvisMascotView.PetTask.SLEEPING,
+            JarvisMascotView.PetTask.ERROR, JarvisMascotView.PetTask.TALKING,
+            JarvisMascotView.PetTask.LISTENING -> State.IDLE
         }
 
         /** Raw clip for a state; no dark Taking Notes / Playing Music exist, so Working (dark) stands in. */
