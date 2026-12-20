@@ -1,0 +1,173 @@
+============================================================
+BUTTY SKILLS — EXECUTE KAISE KAREIN + BACKEND GUIDE
+Madhav ke liye, simple bhasha me
+============================================================
+
+PEHLE SABSE ZAROORI BAAT
+------------------------------------------------------------
+Skill file (.md) khud koi program nahi hai. Ye ek "recipe book"
+hai — isme likha hota hai ki kaam kaise karna hai, step by step.
+Recipe ko khana banane ke liye cook (AI agent) + kitchen (backend)
++ saaman (tools/APIs) chahiye. Sirf .md file rakhne se kuch
+execute nahi hoga.
+
+============================================================
+1. POORA SYSTEM — 6 HISSE
+============================================================
+
+[User] -> [AI Agent / Dimaag] -> [Skill chunta hai]
+              |                        |
+              v                        v
+        [Memory]                 [Tools / Haath]
+        (yaadein)                - Browser
+                                 - Terminal / Code chalana
+                                 - File padhna-likhna
+                                 - Internet search
+                                 - Connectors (Instagram, Gmail...)
+                                 - Phone/PC control
+              |
+              v
+        [Backend Server] — sab kuch yahi chalata hai
+        - Database (user data, memory, chat)
+        - File storage
+        - Scheduler (reminder, roz ke kaam)
+        - Surakshit tijori (passwords/API keys)
+        - Approval system (kharidne/bhejne se pehle poochna)
+
+============================================================
+2. SKILL EXECUTE HONE KA FLOW (step by step)
+============================================================
+
+Step 1: User bolta hai — "Mere insta account ko check karo"
+Step 2: Agent samajhta hai ye kaam kis skill/connector ka hai.
+Step 3: Agent us skill ki SKILL.md file padhta hai.
+Step 4: Skill me likhe steps follow karta hai — kaunsi command
+        chalani hai, kaunse flags, kya dhyaan rakhna hai.
+Step 5: Tool asal kaam karta hai (API call, browser, file).
+Step 6: Result check hota hai — sahi aaya ya error?
+Step 7: Agent user ko simple bhasha me jawab deta hai.
+Step 8: Zaroori baat memory me save ho jati hai.
+
+Matlab: Skill = "kaise karna hai", Tool = "asal me karna",
+Agent = "samajhna aur decide karna".
+
+============================================================
+3. BACKEND ME KYA-KYA HONA CHAHIYE
+============================================================
+
+A. AI MODEL (dimaag)
+   - Ek bada language model jo Hindi/Hinglish/English samjhe,
+     tool call kar sake, lambi baat yaad rakh sake.
+   - Model ke bina skill file sirf kagaz hai.
+
+B. AGENT RUNTIME (chalane wala)
+   - User ki baat sunna, sahi skill chunna
+   - Skill file padhkar steps follow karna
+   - Ek saath kai kaam (background me) chalana
+   - Galti ho to rukna, user ko sach batana, jhoothi
+     "ho gaya" wali baat kabhi nahi
+
+C. TOOLS (haath)
+   - Terminal/code chalane ki jagah (sandbox computer)
+   - Browser (website kholna, form bharna)
+   - File system (banana, padhna, zip, download)
+   - Internet search
+   - Photo/video banana-edit karna
+
+D. CONNECTORS (bahar ke accounts)
+   - Har service ke liye alag connection: Instagram, Gmail,
+     Calendar, Drive, Spotify, shopping, flight, hotel...
+   - Login surakshit tareeke se (OAuth / Accounts Center),
+     password kabhi chat me nahi, kabhi file me nahi
+   - Har connector ki apni guide file (CONNECTOR.md) hoti hai:
+     kaunsi command, kaunsi limit, error aaye to kya
+
+E. MEMORY + DATABASE
+   - User ki pasand, project, purani baatein save
+   - Chat history, files, banayi hui cheezein
+   - Har user ka data alag aur private
+
+F. SCHEDULER (samay par kaam)
+   - Reminder, roz subah ki report, link expire karna
+   - Kaam fail ho to dobara try / user ko batana
+
+G. SURAKSHA (sabse zaroori)
+   - API keys/password ek surakshit tijori (vault) me,
+     agent ko bhi asal key dikhai nahi deti
+   - Kharidna, message bhejna, delete karna — pehle user ki
+     permission (approval button)
+   - Har kaam ki limit: ek baar me kitna, kitni speed se
+     (jaise Instagram unfollow wali baat — zyada tez = ban risk)
+
+============================================================
+4. HAR SKILL KO KYA CHAHIYE (examples)
+============================================================
+
+- Shopping skill      -> product search API + daam check +
+                         kharidne se pehle approval + payment
+- Flight booking      -> flight search API + sahi date/daam
+                         verify + booking approval
+- Email skill         -> Gmail connector + bhejne se pehle
+                         user ko draft dikhana
+- Documents skill     -> file banana (PDF/Word/Excel) +
+                         download link
+- Instagram           -> Instagram connector + rate limit ka
+                         dhyaan + post se pehle approval
+- Podcast             -> research + script + awaaz banana +
+                         audio file
+- Reminder/scheduling -> scheduler + time zone sahi rakhna
+- App/website banana  -> code chalane ka sandbox + build tools
+                         (jaise TYPO ka APK bana)
+
+Rule: Jis skill ke peeche tool/API nahi, wo skill kaam nahi
+karegi — agent ko sach bolna chahiye, nakli result nahi banana.
+
+============================================================
+5. BUG-FREE RAKHNE KE RULES (jo main follow karta hoon)
+============================================================
+
+1. Pehle check, phir kaam — account connected hai? File hai?
+   Daam/date sahi hai? Guess kabhi nahi.
+2. Ek kaam pehle chhota test, phir bada batch.
+   (Jaise unfollow: pehle 1, phir aage — rukne par pata chala
+   sirf 1 hua tha.)
+3. Error aaye to wahi rukna — baar-baar try karke account
+   block nahi karwana. Rate limit (429) = turant stop.
+4. Result verify karna — "ho gaya" tabhi bolna jab asal me
+   check ho jaye (file bani? size? install hua?).
+5. Ulta-seedha kaam (delete, kharidna, bhejna) pehle permission.
+6. Har version ka record — kya badla, kab badla, purana
+   wapas la sakte hain ya nahi.
+7. User ki asal test sabse upar — mere check pass hone ka
+   matlab ye nahi ki phone par bhi perfect hoga. Sach batana.
+8. Secret cheezein kabhi bahar nahi — key, password, private
+   file (jaise TYPO ka code generator) kabhi share nahi.
+9. Limit ke andar rehna — har service ki roz ki limit hoti
+   hai; usse zyada = account band hone ka risk.
+10. Kaam adhoora rahe to saaf bolna — kya hua, kya bacha,
+    aage kya chahiye.
+
+============================================================
+6. AGAR TUM APNA SYSTEM BANANA CHAHO (Jarvis ke liye)
+============================================================
+
+Chhoti shuruaat ka sahi order:
+1. Ek AI model API lo (dimaag).
+2. Ek chhota backend banao (server + database) jahan chat,
+   memory aur files save hon.
+3. 3-4 tools jodo: internet search, file banana, browser,
+   reminder.
+4. Ek-ek connector jodo (pehle wo jo sabse zyada chahiye).
+5. Har kaam ke liye skill file likho — simple steps, limits,
+   error par kya karna hai.
+6. Approval system lagao — kharidna/bhejna/delete se pehle
+   user se poochna.
+7. Test karo asal phone par, galti mile to skill file sudharo.
+
+Yaad rakho: Skill files aasan hissa hain. Asal mehnat backend,
+tools, connectors aur suraksha me hai — wahi system ko
+bug-free aur bharosemand banata hai.
+
+============================================================
+— Butty, Madhav ke liye
+============================================================

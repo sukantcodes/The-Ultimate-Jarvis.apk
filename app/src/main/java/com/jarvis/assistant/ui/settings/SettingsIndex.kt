@@ -11,6 +11,7 @@ object SettingsIndex {
     }
 
     val entries: List<Entry> = listOf(
+        Entry("Agent Core", "System prompt, connector guides, built-in tools aur memory", "AI & Models", com.jarvis.assistant.agentcore.AgentCoreActivity::class.java, null, "agent core system prompt connector guides tools memory approval instagram gmail"),
         Entry("API & Email Skill Hub", "Gemini API key, Flash/Pro intelligence model, Gmail OAuth, Optional APIs & Sunday Auto-Report", "AI & Models", ApiSkillHubActivity::class.java, null, "api email skill hub gmail oauth gemini webhook search github elevenlabs sunday weekly report reply mode"),
         Entry("Cloudflare FLUX Image Engine", "Account ID, API Token, FLUX.1 schnell / FLUX.2 dev & klein, connection verification", "AI & Models", CloudflareFluxActivity::class.java, null, "cloudflare flux image generation schnell dev klein workers ai proxy"),
         Entry("Gmail Integration & Reports", "Connect Gmail OAuth 2.0, confirmation reply mode & Sunday 9 AM reports", "AI & Models", ApiSkillHubActivity::class.java, "cardGmailOAuth", "gmail email oauth disconnect reauthorize pdf report sunday schedule"),

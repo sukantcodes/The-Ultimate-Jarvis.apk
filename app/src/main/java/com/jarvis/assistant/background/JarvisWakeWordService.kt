@@ -495,6 +495,20 @@ class JarvisWakeWordService : Service() {
             return
         }
 
+        // Agent Core voice commands (tools/connectors/memory) — work in background via this service.
+        // Approval tools ask aloud first and execute only after a spoken haan/yes.
+        val agentCoreReply = com.jarvis.assistant.agentcore.VoiceCommandRouter.tryHandle(this, command)
+        if (agentCoreReply != null) {
+            com.jarvis.assistant.voice.JarvisVoiceController.speakTurnResponse(
+                context = this,
+                turnId = "agentcore_${System.currentTimeMillis()}",
+                userPrompt = command,
+                fullResponse = agentCoreReply
+            )
+            scheduleRestart(RESTART_DELAY_AFTER_COMMAND_MS) { startWakeWordListening() }
+            return
+        }
+
         // Conversational voice command: activate live voice session and deliver the spoken prompt directly to Gemini
         val intent = Intent(this, JarvisConversationService::class.java).apply {
             action = JarvisConversationService.ACTION_START_CONVERSATION

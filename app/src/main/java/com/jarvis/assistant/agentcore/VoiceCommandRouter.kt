@@ -1,0 +1,149 @@
+package com.jarvis.assistant.agentcore
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.os.Build
+import androidx.core.app.NotificationCompat
+
+/**
+ * Voice control for Agent Core, routed from the existing background wake-word
+ * service (JarvisWakeWordService) so commands work with the app in background:
+ * wake phrase -> command -> this router -> tool -> spoken reply + notification.
+ *
+ * Approval tools (open_url, share_text) never run on the first command: the
+ * router asks aloud and only executes after the user says haan/yes as the
+ * next command. "Nahi/no" cancels. Pending approvals expire after 60 seconds.
+ */
+object VoiceCommandRouter {
+
+    private data class Pending(val tool: String, val input: String, val expiresAt: Long)
+
+    @Volatile private var pending: Pending? = null
+
+    /** Returns the spoken reply when the command was handled, or null to fall through to the normal conversation flow. */
+    fun tryHandle(context: Context, rawCommand: String): String? {
+        BuiltInTools.registerAll()
+        val command = rawCommand.trim()
+        val lower = command.lowercase()
+
+        pending?.let { p ->
+            if (System.currentTimeMillis() > p.expiresAt) {
+                pending = null
+            } else if (isYes(lower)) {
+                pending = null
+                return executeAndNotify(context, p.tool, p.input, approved = true)
+            } else if (isNo(lower)) {
+                pending = null
+                return "Theek hai, cancel kar diya."
+            }
+        }
+
+        // Date / time
+        if (containsAny(lower, "time kya", "samay", "kitne baje", "what time", "date kya", "aaj ki date", "today's date")) {
+            return executeAndNotify(context, "date_time", "", approved = false)
+        }
+
+        // Recall before remember ("kya yaad hai" contains "yaad")
+        if (containsAny(lower, "kya yaad", "yaad hai kya", "recall", "what do you remember")) {
+            return executeAndNotify(context, "recall", "", approved = false)
+        }
+
+        // Remember
+        extractAfter(command, lower, listOf("yaad rakho", "yaad rakhna", "remember that", "remember"))?.let { note ->
+            if (note.isNotBlank()) return executeAndNotify(context, "remember", note, approved = false)
+        }
+
+        // Calculator: "calculate 45*12", "hisaab karo 1250 ka 18 percent" (percent handled simply), or bare expression
+        extractAfter(command, lower, listOf("calculate", "hisaab karo", "hisab karo", "compute"))?.let { expr ->
+            val cleaned = expr.replace("percent", "/100").replace("%", "/100")
+                .filter { it.isDigit() || it in "+-*/().^ " }
+            if (cleaned.any { it.isDigit() }) {
+                return executeAndNotify(context, "calculator", cleaned.trim(), approved = false)
+            }
+        }
+
+        // Connector guide: "instagram connector guide", "gmail connector"
+        if (lower.contains("connector") || lower.contains("guide")) {
+            val name = lower.replace("connector", "").replace("guide", "")
+                .replace("khol", "").replace("open", "").replace("batao", "").trim()
+            if (name.isNotEmpty()) {
+                val match = ConnectorRegistry.search(context, name.replace(' ', '_')).firstOrNull()
+                    ?: ConnectorRegistry.search(context, name).firstOrNull()
+                if (match != null) {
+                    val doc = ConnectorRegistry.readDoc(context, match)
+                    notify(context, "${match.title} connector guide", doc.lineSequence().take(12).joinToString("\n"))
+                    return "${match.title} ki guide notification me bhej di hai. Account tabhi chalega jab official tareeke se connected ho."
+                }
+                return "Is naam ka connector nahi mila. Agent Core screen me saari guides hain."
+            }
+        }
+
+        // Approval tools: ask first, execute only after voice confirmation
+        extractAfter(command, lower, listOf("open url", "website kholo", "link kholo", "open"))?.let { target ->
+            val url = target.split(' ').firstOrNull { it.startsWith("http") }
+            if (url != null) {
+                pending = Pending("open_url", url, System.currentTimeMillis() + 60_000)
+                return "Kya main ye link browser me kholun? Haan ya nahi bolo."
+            }
+        }
+        extractAfter(command, lower, listOf("share karo", "share kar do", "share"))?.let { text ->
+            if (text.isNotBlank()) {
+                pending = Pending("share_text", text, System.currentTimeMillis() + 60_000)
+                return "Kya main ye text share karun? Haan ya nahi bolo."
+            }
+        }
+
+        return null
+    }
+
+    private fun executeAndNotify(context: Context, tool: String, input: String, approved: Boolean): String {
+        return when (val result = ToolRegistry.execute(context, tool, input, approved)) {
+            is ToolResult.Ok -> {
+                notify(context, "Jarvis · $tool", result.output)
+                result.output
+            }
+            is ToolResult.Failed -> result.error.userMessage
+        }
+    }
+
+    private fun notify(context: Context, title: String, body: String) {
+        runCatching {
+            val mgr = context.getSystemService(NotificationManager::class.java) ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                mgr.createNotificationChannel(
+                    NotificationChannel(CHANNEL, "Jarvis Agent Core", NotificationManager.IMPORTANCE_DEFAULT)
+                )
+            }
+            val notification = NotificationCompat.Builder(context, CHANNEL)
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle(title)
+                .setContentText(body.lineSequence().firstOrNull().orEmpty())
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body.take(2000)))
+                .setAutoCancel(true)
+                .build()
+            mgr.notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), notification)
+        }
+    }
+
+    private fun containsAny(text: String, vararg needles: String): Boolean =
+        needles.any { text.contains(it) }
+
+    private fun isYes(lower: String): Boolean =
+        lower in setOf("haan", "ha", "yes", "ok", "okay", "kar do", "kardo", "theek hai") ||
+            lower.startsWith("haan") || lower.startsWith("yes")
+
+    private fun isNo(lower: String): Boolean =
+        lower in setOf("nahi", "na", "no", "cancel", "mat karo", "rehne do") ||
+            lower.startsWith("nahi") || lower.startsWith("no ")
+
+    private fun extractAfter(command: String, lower: String, triggers: List<String>): String? {
+        for (trigger in triggers) {
+            val idx = lower.indexOf(trigger)
+            if (idx >= 0) return command.substring(idx + trigger.length).trim().trimStart(':', '-', ' ')
+        }
+        return null
+    }
+
+    private const val CHANNEL = "agent_core"
+}

@@ -1,0 +1,333 @@
+================================================================
+FINAL GUIDE — ZIP WALI SAARI SKILLS APNE ACCOUNT/APP ME
+ERROR-FREE INTEGRATE KARNE KE LIYE
+Madhav ke liye | Butty dwara banaya gaya
+================================================================
+
+IS GUIDE KA MATLAB
+----------------------------------------------------------------
+Tumhare paas Butty-All-Skills.zip hai (59 system skills + 4 custom
+skills). Ye guide batati hai unhe apne app/account (Jarvis) me
+step-by-step, bina error ke, kaise jodna hai.
+
+SABSE PEHLE YE SAMJHO
+----------------------------------------------------------------
+Skill file = recipe (kaise karna hai)
+Tool/API   = asal kaam karne wala haath
+AI Agent   = cook (samajhta hai, decide karta hai)
+Backend    = kitchen (server, database, suraksha)
+
+Sirf skill files copy karne se kuch nahi chalega. Neeche ka
+poora setup chahiye. Order ulta mat karna — yahi sabse badi
+galti hoti hai.
+
+================================================================
+PHASE 0 — TAIYAARI (1 din)
+================================================================
+[ ] 1. ZIP extract karo. Har skill ek folder hai, andar SKILL.md.
+[ ] 2. List banao: kaunsi skill pehle chahiye, kaunsi baad me.
+       Sab ek saath mat jodo — yahi error ki jad hai.
+[ ] 3. Teen group banao:
+       GROUP A (bina account ke chalein): documents, shopping
+         search, image search, translation, podcast script,
+         financial planning, workout planning, goals
+       GROUP B (account chahiye): email, calendar, Instagram,
+         Spotify, Drive/Docs, health data
+       GROUP C (paise/booking): flight, hotel, restaurant,
+         groceries, food order, tickets — sabse last me,
+         kyunki inme approval + payment lagta hai
+[ ] 4. Ek test account banao — asal account par pehle din
+       experiment kabhi nahi.
+
+================================================================
+PHASE 1 — BACKEND KHADA KARO (sabse zaroori hissa)
+================================================================
+[ ] 1. SERVER: Ek backend server (cloud par) jo 24x7 chale.
+       Isi par agent, scheduler aur database chalega.
+[ ] 2. AI MODEL API: Ek bade model ki API key lo. Key server ke
+       andar surakshit jagah (secret/vault) me rakho.
+       RULE: Key kabhi app ke code me, kabhi chat me, kabhi
+       GitHub par nahi. Ek key leak = poora account khatre me.
+[ ] 3. DATABASE: User, chat history, memory, files, settings —
+       sab save karne ke liye. Har user ka data alag.
+[ ] 4. FILE STORAGE: Banayi hui files (PDF, photo, video, APK)
+       rakhne aur download link dene ke liye.
+       Link par expiry lagao — hamesha ke liye khula link nahi.
+[ ] 5. SCHEDULER: Reminder, roz ke kaam, link expire karna —
+       samay par chalane wala system. Time zone hamesha user
+       ka (Asia/Kolkata) rakho, server ka nahi.
+[ ] 6. SANDBOX COMPUTER: Code chalana, website banana, file
+       convert karna — ye sab ek alag surakshit computer/
+       container me ho, main server par nahi.
+[ ] 7. BROWSER: Website kholne/form bharne ke liye alag browser
+       setup, taaki login session surakshit rahe.
+
+Backend ready hue bina skill jodna = bina neev ke ghar.
+
+================================================================
+PHASE 2 — AGENT (DIMAAG) JODO
+================================================================
+[ ] 1. Agent ko sikhao: user ki baat padho -> sahi skill chuno
+       -> uski SKILL.md padho -> steps follow karo -> tool
+       chalao -> result check karo -> simple jawab do.
+[ ] 2. Skill chunne ka rule saaf rakho: ek kaam = ek skill.
+       Do skill takraayein to pehle user se poochho, guess nahi.
+[ ] 3. Memory jodo: user ki pasand, project, purane faisle
+       save hon, taaki wo dobara na bataye.
+[ ] 4. Bhasha rule: user jis bhasha me bole (Hindi/Hinglish/
+       English), jawab usi me.
+[ ] 5. Sach bolne ka rule code me likho: tool fail ho to
+       "fail hua" bolo, nakli result kabhi mat banao.
+       "Ho gaya" tabhi, jab verify ho jaye.
+
+================================================================
+PHASE 3 — TOOLS JODO (EK-EK KARKE)
+================================================================
+Har tool jodne ke baad test karo, phir agla jodo.
+[ ] Internet search        -> koi sawal poochh kar test
+[ ] File banana/padhna     -> ek PDF banakar download test
+[ ] Code chalana (sandbox) -> chhota program chala kar test
+[ ] Browser                -> ek website khol kar test
+[ ] Photo banana/edit      -> ek photo banakar test
+[ ] Awaaz (voice note)     -> ek voice note bhej kar test
+[ ] Reminder/scheduler     -> 2 minute baad ka reminder test
+
+Har tool ke liye likho: kitni der me jawab aana chahiye,
+fail ho to user ko kya dikhana hai, dobara try kab karna hai.
+
+================================================================
+PHASE 4 — CONNECTORS (ACCOUNTS) JODO
+================================================================
+[ ] 1. Har service ka official login tareeka use karo
+       (OAuth / Accounts Center). Password maangna kabhi nahi.
+[ ] 2. Sirf utni permission lo jitni chahiye. "Sab kuch"
+       wali permission = sabse bada risk.
+[ ] 3. Har connector ki guide file banao: kaunsi command,
+       kaunsi limit, error aaye to kya karna hai.
+[ ] 4. RATE LIMIT KA RULE (sabse zaroori):
+       - Har service ki roz/ghante ki limit hoti hai.
+       - Limit (429 error) aaye to TURANT ruk jao.
+       - Baar-baar try = account block/ban.
+       - Bada kaam (jaise 7,696 unfollow) hamesha chhote
+         batch me, roz thoda-thoda. Ek din me sab kabhi nahi.
+[ ] 5. Pehle test account se jodo, phir asal account.
+
+================================================================
+PHASE 5 — SKILLS EK-EK KARKE CHALU KARO
+================================================================
+Order ye rakho:
+[ ] Pehle GROUP A (bina account wali) — documents, search,
+    translation, planning. Ye sabse safe hain.
+[ ] Phir GROUP B (account wali) — email, calendar, Instagram.
+    Pehle sirf PADHNA chalu karo, bhejna/post karna baad me.
+[ ] Sabse last GROUP C (paise/booking wali).
+
+Har skill chalu karne se pehle 5 test lazmi:
+[ ] 1. Normal kaam sahi hota hai?
+[ ] 2. Galat/adhuri jaankari par agent poochhta hai ya guess
+       karta hai? (Poochhna chahiye.)
+[ ] 3. Internet/API band ho to saaf error aata hai?
+[ ] 4. Bada kaam ho to limit par rukta hai?
+[ ] 5. User "ruk jao" bole to turant rukta hai, aur jo ho
+       chuka hai wo sach-sach batata hai?
+
+Ek skill ke 5 test pass = tabhi agli skill.
+
+================================================================
+PHASE 6 — APPROVAL SYSTEM (PAISE AUR BHEJNE SE PEHLE)
+================================================================
+Ye cheezein bina user ke "Haan" ke kabhi nahi honi chahiye:
+[ ] Kuch kharidna / booking karna / payment
+[ ] Kisi ko message/email bhejna
+[ ] Post/story publish karna
+[ ] Kuch delete karna
+[ ] Account ki setting badalna (bio, photo, follow/unfollow
+    bada batch)
+
+Approval screen par saaf dikhao: kya hoga, kitna paisa lagega,
+kisko jayega. User mana kare to kaam wahi ruk jaye.
+
+================================================================
+PHASE 7 — ERROR-FREE RAKHNE KE 10 GOLDEN RULES
+================================================================
+1.  Pehle check, phir kaam. Guess kabhi nahi.
+2.  Chhota test pehle, bada batch baad me.
+3.  Error/rate-limit = turant stop, zor-zabardasti nahi.
+4.  Result verify karke hi "ho gaya" bolo.
+5.  Secret (key/password/private file) kabhi bahar nahi —
+    na chat me, na code me, na link me.
+6.  Har kaam ka record rakho: kya hua, kab hua, fail kyun hua.
+7.  Purana version hamesha bacha kar rakho — naya kharab ho
+    to wapas ja sakte ho.
+8.  User ki asal phone-test hi final sach hai. Server par
+    pass hona kaafi nahi.
+9.  Ek baar me ek badlaav. Sab ek saath badla to error kahan
+    se aaya, pata hi nahi chalega.
+10. Adhoora kaam chhupao mat — kya hua, kya bacha, saaf bolo.
+
+================================================================
+PHASE 8 — LIVE KARNE SE PEHLE FINAL CHECKLIST
+================================================================
+[ ] Saari keys vault me hain, code/chat me kahin nahi
+[ ] Test account par saare main kaam chal rahe hain
+[ ] Approval system har paise/bhejne wale kaam par hai
+[ ] Rate limit par rukna test ho gaya hai
+[ ] "Ruk jao" bolne par kaam rukta hai
+[ ] Backup hai — data khoye to wapas aa sakta hai
+[ ] Error aane par user ko simple bhasha me samajh aata hai
+[ ] Asal phone par test ho gaya hai (sirf computer par nahi)
+
+Sab tick = tab live karo. Ek bhi bacha = pehle wo poora karo.
+
+================================================================
+SACHHI BAAT (aakhir me)
+================================================================
+Skill files aasan hissa hain — wo tumhare paas aa gayi hain.
+Asal mehnat backend, tools, connectors aur suraksha me hai.
+Jaldi me sab ek saath jodoge to error aayenge aur account
+block hone ka risk hoga. Dheere-dheere, ek-ek karke, test
+karke jodoge to system bug-free aur bharosemand banega —
+bilkul waise jaise TYPO ko humne step-by-step banaya.
+
+Koi phase atke to Butty se poochho — main wahi se aage
+badha dunga.
+================================================================
+— Butty, Madhav ke liye | Final Guide
+================================================================
+
+================================================================
+PHASE 9 — TOOLS KAISE INTEGRATE KAREIN AUR KAISE CALL KAREIN
+(BILKUL ERROR-FREE TAREEKA)
+================================================================
+
+PEHLE SAMJHO: TOOL KYA HOTA HAI
+----------------------------------------------------------------
+Tool ek chhota program/function hai jo ek kaam karta hai —
+jaise "internet search karo", "file banao", "Instagram profile
+lao". Agent khud ye kaam nahi kar sakta, wo tool ko CALL karta
+hai (bulata hai), tool kaam karke result wapas deta hai.
+
+Agent -> Tool ko call (naam + jaankari) -> Tool kaam karta hai
+      -> Result ya Error wapas -> Agent user ko jawab deta hai
+
+----------------------------------------------------------------
+9.1 HAR TOOL KO PEHLE "REGISTER" KARO (pehchan banao)
+----------------------------------------------------------------
+Har tool ke liye ye 5 cheezein likhna lazmi hai:
+[ ] 1. NAAM — saaf aur chhota, jaise: search_web, make_pdf,
+       instagram_profile, send_email
+[ ] 2. KAAM — ek line me: ye tool kya karta hai, kab use hoga
+[ ] 3. INPUT — tool ko kya-kya chahiye, kaunsi cheez lazmi hai,
+       kaunsi optional. Har input ka type likho (text, number,
+       date, file) aur limit (jaise text max 500 akshar).
+[ ] 4. OUTPUT — tool kya wapas dega, kis format me. Hamesha
+       ek hi format rakho, taaki agent confuse na ho.
+[ ] 5. LIMIT AUR KHATRA — kitni baar chal sakta hai, paisa
+       lagta hai kya, approval chahiye kya, ulta ho sakta
+       hai kya (delete jaisa kaam wapas nahi aata).
+
+Ye 5 cheezein likhe bina tool jodna = error pakka.
+
+----------------------------------------------------------------
+9.2 TOOL CALL KARNE KA SAHI TAREEKA (har baar yahi order)
+----------------------------------------------------------------
+Step 1: CHECK PEHLE — Tool chalane se pehle dekho:
+        - Account connected hai? (Instagram/Gmail)
+        - Input poora aur sahi hai? Date, naam, number check.
+        - Permission chahiye to user se pehle poochho.
+        Adhoori jaankari par tool mat chalao — pehle user se
+        poochho. Guess karke call karna sabse badi galti hai.
+
+Step 2: EK BAAR ME EK CALL — Ek saath 10 tool mat chalao.
+        Pehle ek, result dekho, phir agla. Jo kaam ek dusre
+        par nirbhar nahi, sirf wahi saath chal sakte hain.
+
+Step 3: TIME LIMIT LAGAO — Har tool ko bolo: "itne second me
+        jawab do". Jawab na aaye to ruk jao aur user ko batao.
+        Bina limit ke tool atka rahega, poora system rukega.
+
+Step 4: RESULT VERIFY KARO — Tool ne "ho gaya" bola, iska
+        matlab ye nahi ki sach me ho gaya. Check karo:
+        - File bani? Size kitna hai? Khulti hai?
+        - Post gaya? Link mila?
+        - Daam/date wahi hai jo user ne manga tha?
+        Verify hue bina user ko "ho gaya" kabhi mat bolo.
+
+Step 5: RECORD RAKHO — Har call ka chhota record: kab chala,
+        kya input gaya, kya result aaya, fail kyun hua.
+        Secret (key/password) record me kabhi mat likho.
+
+----------------------------------------------------------------
+9.3 ERROR AAYE TO KYA KARNA HAI (ye sabse zaroori hissa hai)
+----------------------------------------------------------------
+Error 4 type ke hote hain, har ek ka ilaaj alag hai:
+
+TYPE 1: INPUT GALAT (date galat, naam adhoora, file nahi mili)
+  Ilaaj: Tool dobara mat chalao. User se sahi jaankari poochho.
+
+TYPE 2: ACCOUNT/LOGIN PROBLEM (connected nahi, permission nahi)
+  Ilaaj: User ko connect karne ka link do. Khud password
+  kabhi mat maango, kabhi mat ghusao.
+
+TYPE 3: RATE LIMIT / BLOCK (429 error, "try again later")
+  Ilaaj: TURANT RUK JAO. Dobara try karna = account ban.
+  User ko sach batao: "limit lag gayi, kal phir hoga."
+  (Instagram unfollow wali baat yaad rakho.)
+
+TYPE 4: SERVER/NETWORK FAIL (timeout, 500 error)
+  Ilaaj: Ek baar thodi der ruk kar dobara try kar sakte ho —
+  lekin sirf PADHNE wale kaam me (search, profile dekhna).
+  LIKHNE wale kaam me (post, payment, bhejna) dobara try
+  KABHI mat karo bina check kiye — ho sakta hai pehli baar
+  me hi ho gaya ho, dobara karne se double post/double
+  payment ho jayega. Pehle check karo hua ya nahi, phir
+  faisla lo.
+
+GOLDEN RULE: Error chhupana sabse bada error hai. User ko
+simple bhasha me batao kya hua aur aage kya hoga.
+
+----------------------------------------------------------------
+9.4 BADA KAAM = CHHOTE BATCH (batch wala rule)
+----------------------------------------------------------------
+[ ] 100 se zyada wala kaam ek saath kabhi nahi.
+[ ] Pehle 1 par test, phir 10, phir batch.
+[ ] Har batch ke baad gin kar batao: kitna hua, kitna bacha.
+[ ] Beech me user "ruk jao" bole to turant ruko aur gin kar
+    sach batao kitna ho chuka tha.
+[ ] Roz ki limit ka hisaab rakho — limit khatm to kaam kal.
+
+----------------------------------------------------------------
+9.5 TOOL INTEGRATE KARNE KI CHECKLIST (har naye tool par)
+----------------------------------------------------------------
+[ ] Naam, kaam, input, output, limit — 5 cheezein likhi hain
+[ ] Galat input par tool saaf error deta hai, crash nahi hota
+[ ] Time limit lagi hai
+[ ] Result verify karne ka tareeka hai
+[ ] Error par user ko simple message jata hai
+[ ] Secret key vault me hai, code me nahi
+[ ] Test account par chal gaya hai
+[ ] Approval chahiye to approval screen jud gayi hai
+[ ] Record (log) ban raha hai, secret usme nahi hai
+
+9 ke 9 tick = tool live karne layak hai.
+
+----------------------------------------------------------------
+9.6 EK ASAL EXAMPLE — INSTAGRAM PROFILE CHECK
+----------------------------------------------------------------
+User: "Mere insta account ko check karo"
+1. Agent skill chunta hai: Instagram connector.
+2. Check: account connected hai? Haan, @___itz__sukanta__.
+3. Call 1: instagram_profile -> followers/following/posts aaye.
+4. Call 2: instagram_posts (limit 6) -> recent reels aayi.
+5. Call 3: instagram_notifications -> naye reply aaye.
+6. Verify: teeno result sahi format me aaye.
+7. Jawab: simple Hinglish me summary.
+Agar beech me 429 (limit) aata, to wahi ruk kar user ko
+batana tha — zor lagakar dobara try nahi karna tha.
+
+Yahi tareeka har tool par lagega: check -> call -> verify ->
+jawab. Error aaye to type pehchano, sahi ilaaj karo, sach bolo.
+
+================================================================
+— Phase 9 khatm | Poori Final Guide ab complete hai
+================================================================
