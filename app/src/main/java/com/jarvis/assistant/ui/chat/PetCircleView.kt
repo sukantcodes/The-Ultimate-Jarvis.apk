@@ -62,6 +62,10 @@ class PetCircleView @JvmOverloads constructor(
     /** The panda inside the circle; exposed for advanced wiring. */
     val mascotView: JarvisMascotView = JarvisMascotView(context)
 
+    /** Jolly video pet; replaces [mascotView] on screen while it holds a player slot. */
+    private val jolly: JollyPetView = JollyPetView(context)
+    private var lastTask: JarvisMascotView.PetTask = JarvisMascotView.PetTask.IDLE
+
     private enum class Mode { IDLE, THINKING, TALKING, LISTENING }
 
     /** Current pet task/state animation (top and reply pets alike). */
@@ -143,6 +147,9 @@ class PetCircleView @JvmOverloads constructor(
         mascotView.isClickable = false
         mascotView.isFocusable = false
         addView(mascotView, LayoutParams(0, 0))
+        jolly.visibility = GONE
+        jolly.onFailed = { post { releaseJolly() } }
+        addView(jolly, LayoutParams(0, 0))
         if (contentDescription.isNullOrEmpty()) {
             contentDescription = "JARVIS pet. Tap to say hello."
         }
@@ -183,6 +190,8 @@ class PetCircleView @JvmOverloads constructor(
      * [immediateTransition] is for the traveller clone only.
      */
     fun setTask(task: JarvisMascotView.PetTask, immediateTransition: Boolean = false) {
+        lastTask = task
+        if (jolly.isActive) jolly.setState(JollyPetView.stateFor(task))
         mascotView.setTask(task, immediateTransition)
         setMode(when (task) {
             JarvisMascotView.PetTask.TALKING -> Mode.TALKING
@@ -200,6 +209,7 @@ class PetCircleView @JvmOverloads constructor(
     /** A happy expression melt with a gentle pop — task done. */
     fun celebrate() {
         mascotView.happyOnce()
+        if (jolly.isActive) jolly.setState(JollyPetView.State.MILESTONE)
         gazeTargetX = 0f
         gazeTargetY = 0f
         nextGazeAt = elapsed + 1.6f
@@ -214,7 +224,18 @@ class PetCircleView @JvmOverloads constructor(
     fun waveOnce() = mascotView.waveOnce()
 
     /** One happy smile and hop, without a tap. */
-    fun happyOnce() = mascotView.happyOnce()
+    fun happyOnce() {
+        mascotView.happyOnce()
+        if (jolly.isActive) jolly.setState(JollyPetView.State.MILESTONE)
+    }
+
+    /**
+     * Play a specific Jolly clip (Taking Notes, Playing Music, ...) when the
+     * Jolly pet is showing; does nothing otherwise.
+     */
+    fun setJollyState(state: JollyPetView.State) {
+        if (jolly.isActive) jolly.setState(state)
+    }
 
     /**
      * Cancel any tap-pop/press scale at once. The Hi-travel clone
@@ -231,6 +252,7 @@ class PetCircleView @JvmOverloads constructor(
     /** Re-read theme colours now (also done automatically on change). */
     fun refreshTheme() {
         themeSignature = ChatThemeColors.signature()
+        jolly.onThemeChanged()
         mascotView.invalidate()
         invalidate()
     }
@@ -285,6 +307,21 @@ class PetCircleView @JvmOverloads constructor(
     // Layout: square medallion, full pet fills the inner circle.
     // ------------------------------------------------------------------
 
+    /** Show Jolly in place of the panda when enabled and a player slot is free. */
+    private fun engageJolly() {
+        if (!JollyPetView.isEnabled(context)) return
+        if (!jolly.enable(JollyPetView.stateFor(lastTask))) return
+        jolly.visibility = VISIBLE
+        mascotView.visibility = INVISIBLE
+    }
+
+    /** Give the player slot back and bring the panda back (detach, failure, switch off). */
+    private fun releaseJolly() {
+        jolly.disable()
+        jolly.visibility = GONE
+        mascotView.visibility = VISIBLE
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val desired = (DEFAULT_SIZE_DP * density).toInt()
         val w = resolveSize(desired, widthMeasureSpec)
@@ -304,6 +341,11 @@ class PetCircleView @JvmOverloads constructor(
             MeasureSpec.makeMeasureSpec(petSize, MeasureSpec.EXACTLY)
         )
         mascotView.layout(petLeft, petTop, petLeft + petSize, petTop + petSize)
+        jolly.measure(
+            MeasureSpec.makeMeasureSpec(petSize, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(petSize, MeasureSpec.EXACTLY)
+        )
+        jolly.layout(petLeft, petTop, petLeft + petSize, petTop + petSize)
         mascotView.pivotX = petSize / 2f
         mascotView.pivotY = petSize / 2f
         applyGaze()
@@ -321,10 +363,12 @@ class PetCircleView @JvmOverloads constructor(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         if (themeSignature != ChatThemeColors.signature()) refreshTheme()
+        engageJolly()
         if (visibility == VISIBLE) startLoop() else settleStill()
     }
 
     override fun onDetachedFromWindow() {
+        releaseJolly()
         stopLoop()
         super.onDetachedFromWindow()
     }
