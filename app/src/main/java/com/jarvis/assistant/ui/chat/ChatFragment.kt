@@ -113,6 +113,13 @@ class ChatFragment : Fragment() {
     private var imeCurrentlyVisible = false
     private var chatDockTucked = true
     private var chatOptionsExpanded = false
+
+    /** Back closes the options card first (enabled only while it is open). */
+    private val optionsBackCallback = object : androidx.activity.OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            setChatOptionsExpanded(false)
+        }
+    }
     /** Pet header steps: which turn/agent task they currently narrate, and the pending graceful collapse. */
     private var petStepsSourceId: String? = null
     private var petStepsFinishingId: String? = null
@@ -532,9 +539,14 @@ class ChatFragment : Fragment() {
         }
         refreshComposerRing()
         binding.mascotHeader.setOnLongClickListener {
+            it.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
             setChatOptionsExpanded(!chatOptionsExpanded)
             true
         }
+        binding.viewChatOptionsScrim.setOnClickListener { setChatOptionsExpanded(false) }
+        binding.btnChatOptionsClose.setOnClickListener { setChatOptionsExpanded(false) }
+        androidx.core.view.ViewCompat.setAccessibilityPaneTitle(binding.layoutChatOptionsPanel, "Chat options")
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, optionsBackCallback)
         listOf(binding.btnAttach, binding.btnVoiceInput, binding.btnSendMessage, binding.btnStopChat, binding.btnCamera)
             .forEach { it.premiumTap() }
 
@@ -864,74 +876,99 @@ class ChatFragment : Fragment() {
         }
     }
 
-    /** Collapses the whole header card completely; the single arrow reveals it with a smooth spring. */
+    /**
+     * Long-press the pet: a floating options card (status, tokens, HUD, model) eases in under
+     * the pet over a soft scrim, and eases out again. It overlays the chat, so nothing behind it
+     * moves; Back, the X and a tap outside all close it.
+     */
     private fun setChatOptionsExpanded(expanded: Boolean) {
         val b = _binding ?: return
         chatOptionsExpanded = expanded
-        val row = b.layoutChatOptionsPanel
+        optionsBackCallback.isEnabled = expanded
+        val panel = b.layoutChatOptionsPanel
+        val scrim = b.viewChatOptionsScrim
         val arrow = b.btnChatOptionsToggle
         arrow.contentDescription = if (expanded) "Hide chat status, tokens, telemetry and AI model options" else "Show chat status, tokens, telemetry and AI model options"
         runCatching {
             val tint = if (expanded) ChatThemeColors.textPrimary(arrow.context) else ChatThemeColors.textSecondary(arrow.context)
             arrow.imageTintList = ColorStateList.valueOf(tint)
         }
-        if (expanded) buildModelChips()
-        val animate = GlassMotion.animationsOn(arrow) && arrow.isAttachedToWindow
-        if (!animate) {
-            row.visibility = if (expanded) View.VISIBLE else View.GONE
-            arrow.rotation = if (expanded) 180f else 0f
-            arrow.alpha = if (expanded) 1f else 0.72f
-            return
-        }
+        arrow.rotation = if (expanded) 180f else 0f
+        arrow.alpha = if (expanded) 1f else 0.72f
+        styleOptionsCard()
+        if (expanded) buildModelChips(scrollToSelected = true)
+        panel.animate().cancel()
+        scrim.animate().cancel()
+        val d = resources.displayMetrics.density
+        val animate = GlassMotion.animationsOn(panel) && panel.isAttachedToWindow
         val spring = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
-        arrow.animate().rotation(if (expanded) 180f else 0f).alpha(if (expanded) 1f else 0.72f)
-            .setDuration(280L).setInterpolator(spring).start()
         if (expanded) {
-            row.visibility = View.VISIBLE
-            row.measure(
-                View.MeasureSpec.makeMeasureSpec(row.width.coerceAtLeast(1), View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-            )
-            val targetH = row.measuredHeight.coerceAtLeast(1)
-            val lp = row.layoutParams
-            lp.height = 0
-            row.layoutParams = lp
-            row.alpha = 0f
-            row.translationY = -6f * resources.displayMetrics.density
-            row.requestLayout()
-            row.animate().alpha(1f).translationY(0f).setDuration(320L).setInterpolator(spring).start()
-            row.post {
-                if (!chatOptionsExpanded) return@post
-                val p = row.layoutParams
-                p.height = targetH
-                row.layoutParams = p
-                row.requestLayout()
+            panel.visibility = View.VISIBLE
+            scrim.visibility = View.VISIBLE
+            if (!animate) {
+                panel.alpha = 1f; panel.translationY = 0f; panel.scaleX = 1f; panel.scaleY = 1f
+                scrim.alpha = 1f
+                return
             }
-            row.postDelayed({
-                if (!chatOptionsExpanded) return@postDelayed
-                val p = row.layoutParams
-                p.height = ViewGroup.LayoutParams.WRAP_CONTENT
-                row.layoutParams = p
-                row.requestLayout()
-            }, 380L)
+            // Grows out of the pet: pivot at the top centre, just under the circle.
+            panel.pivotX = resources.displayMetrics.widthPixels / 2f
+            panel.pivotY = 0f
+            panel.alpha = 0f
+            panel.translationY = -14f * d
+            panel.scaleX = 0.94f
+            panel.scaleY = 0.94f
+            scrim.alpha = 0f
+            panel.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
+                .setDuration(300L).setInterpolator(spring).start()
+            scrim.animate().alpha(1f).setDuration(240L).start()
         } else {
-            row.animate().alpha(0f).translationY(-6f * resources.displayMetrics.density).setDuration(200L).setInterpolator(spring)
-                .withEndAction {
-                    if (_binding != null && !chatOptionsExpanded) {
-                        row.visibility = View.GONE
-                        row.alpha = 1f
-                        row.translationY = 0f
-                        row.layoutParams.height = ViewGroup.LayoutParams.WRAP_CONTENT
-                    }
-                }.start()
+            val finish = {
+                if (_binding != null && !chatOptionsExpanded) {
+                    panel.visibility = View.GONE
+                    scrim.visibility = View.GONE
+                    panel.alpha = 1f; panel.translationY = 0f; panel.scaleX = 1f; panel.scaleY = 1f
+                    scrim.alpha = 1f
+                }
+            }
+            if (!animate) {
+                finish()
+                return
+            }
+            panel.animate().alpha(0f).translationY(-10f * d).scaleX(0.96f).scaleY(0.96f)
+                .setDuration(190L).setInterpolator(spring).withEndAction { finish() }.start()
+            scrim.animate().alpha(0f).setDuration(170L).start()
         }
     }
 
+    /** Premium card skin: solid theme sheet, soft rim, themed scrim; refreshed with the theme. */
+    private fun styleOptionsCard() {
+        val b = _binding ?: return
+        val ctx = context ?: return
+        val fill = ColorUtils.setAlphaComponent(ChatThemeColors.sheetCardFillColor(ctx), 255)
+        b.layoutChatOptionsPanel.background = ChatThemeColors.cardDrawable(
+            context = ctx,
+            fillColor = fill,
+            strokeColor = ChatThemeColors.cardBorder(ctx),
+            cornerRadiusDp = 26f,
+            strokeWidthDp = 1f
+        )
+        b.viewChatOptionsScrim.setBackgroundColor(
+            ColorUtils.setAlphaComponent(android.graphics.Color.BLACK, if (ChatThemeColors.isLight(ctx)) 48 else 96)
+        )
+        b.tvChatOptionsTitle.setTextColor(ChatThemeColors.textPrimary(ctx))
+        b.tvChatOptionsStatusLabel.setTextColor(ChatThemeColors.textMuted(ctx))
+        b.tvChatModelLabel.setTextColor(ChatThemeColors.textMuted(ctx))
+        b.btnChatOptionsClose.imageTintList = ColorStateList.valueOf(ChatThemeColors.textMuted(ctx))
+    }
+
     /** Builds the AI model chips inside the revealed header panel from the best available source. */
-    private fun buildModelChips() {
+    private fun buildModelChips(scrollToSelected: Boolean = false) {
         val b = _binding ?: return
         val ctx = context ?: return
         val container = b.layoutChatModelChips
+        // Rebuilding must not throw the row back to the start after picking a chip on the right.
+        val keepScrollX = b.scrollChatModels.scrollX
+        var selectedChip: View? = null
         container.removeAllViews()
         val route = ProviderRuntime.routing(ctx).get(com.jarvis.assistant.provider.WorkCategory.CHAT)
         val active = providerManager.activeProfile()
@@ -950,12 +987,15 @@ class ChatFragment : Fragment() {
             if (clean.isBlank()) continue
             val selected = clean.equals(currentId, ignoreCase = true)
             val chip = android.widget.TextView(ctx).apply {
-                text = clean
+                text = if (selected) "\u2713  $clean" else clean
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
-                textSize = 11.5f
+                maxWidth = (240f * d).toInt()
+                textSize = 12f
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
-                setPadding((12f * d).toInt(), (7f * d).toInt(), (12f * d).toInt(), (7f * d).toInt())
+                minHeight = (36f * d).toInt()
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding((14f * d).toInt(), (8f * d).toInt(), (14f * d).toInt(), (8f * d).toInt())
                 val lp = android.widget.LinearLayout.LayoutParams(
                     android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
                     android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -972,12 +1012,24 @@ class ChatFragment : Fragment() {
                     context = ctx,
                     fillColor = if (selected) ChatThemeColors.chipBg(ctx) else android.graphics.Color.TRANSPARENT,
                     strokeColor = if (selected) ChatThemeColors.accent(ctx) else ChatThemeColors.cardBorder(ctx),
-                    cornerRadiusDp = 14f,
+                    cornerRadiusDp = 18f,
                     strokeWidthDp = if (selected) 1.4f else 1f
                 )
-                setOnClickListener { selectChatModel(clean) }
+                setOnClickListener {
+                    it.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                    selectChatModel(clean)
+                }
             }
+            if (selected) selectedChip = chip
             container.addView(chip)
+        }
+        b.scrollChatModels.post {
+            val sel = selectedChip
+            if (scrollToSelected && sel != null) {
+                b.scrollChatModels.scrollTo((sel.left - (24f * d).toInt()).coerceAtLeast(0), 0)
+            } else {
+                b.scrollChatModels.scrollTo(keepScrollX, 0)
+            }
         }
         b.tvChatModelLabel.setTextColor(ChatThemeColors.textMuted(ctx))
         b.tvChatModelLabel.text = if (active != null) "MODEL · ${active.displayName.uppercase()}" else "MODEL · GEMINI"
@@ -2726,8 +2778,13 @@ class ChatFragment : Fragment() {
         b.btnChatOptionsToggle.rotation = if (chatOptionsExpanded) 180f else 0f
         b.btnChatOptionsToggle.alpha = if (chatOptionsExpanded) 1f else 0.72f
         b.layoutChatOptionsPanel.visibility = if (chatOptionsExpanded) View.VISIBLE else View.GONE
+        b.viewChatOptionsScrim.visibility = if (chatOptionsExpanded) View.VISIBLE else View.GONE
         b.layoutChatOptionsPanel.alpha = 1f
         b.layoutChatOptionsPanel.translationY = 0f
+        b.layoutChatOptionsPanel.scaleX = 1f
+        b.layoutChatOptionsPanel.scaleY = 1f
+        b.viewChatOptionsScrim.alpha = 1f
+        styleOptionsCard()
         if (chatOptionsExpanded) buildModelChips()
         updateAskPill()
         chatAdapter.refreshTheme()

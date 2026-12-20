@@ -449,168 +449,6 @@
                 android:contentDescription="Show chat status, tokens and telemetry options" />
         </LinearLayout>
 
-        <!-- Status / telemetry deck (revealed) -->
-        <LinearLayout
-            android:id="@+id/layoutChatOptionsPanel"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:visibility="gone"
-            android:layout_marginTop="8dp"
-            android:clipChildren="false"
-            android:clipToPadding="false">
-
-            <HorizontalScrollView
-                android:id="@+id/scrollChatOptions"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:clipChildren="false"
-                android:clipToPadding="false"
-                android:overScrollMode="never"
-                android:scrollbars="none">
-
-                <LinearLayout
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:clipChildren="false"
-                    android:clipToPadding="false"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:id="@+id/tvChatStatus"
-                        android:layout_width="wrap_content"
-                        android:layout_height="34dp"
-                        android:minWidth="44dp"
-                        android:gravity="center"
-                        android:paddingStart="12dp"
-                        android:paddingEnd="12dp"
-                        android:layout_marginEnd="6dp"
-                        android:maxLines="1"
-                        android:background="@drawable/deck_context_chip"
-                        android:text="● READY"
-                        android:textColor="?attr/themeSuccess"
-                        android:textSize="11sp"
-                        android:textStyle="bold"
-                        android:letterSpacing="0.06" />
-
-                    <TextView
-                        android:id="@+id/tvChatTokens"
-                        android:layout_width="wrap_content"
-                        android:layout_height="34dp"
-                        android:minWidth="44dp"
-                        android:gravity="center"
-                        android:paddingStart="12dp"
-                        android:paddingEnd="12dp"
-                        android:layout_marginEnd="6dp"
-                        android:maxLines="1"
-                        android:background="@drawable/deck_context_chip"
-                        android:text="⚡ 0 TOKENS"
-                        android:textColor="?attr/themeAccent"
-                        android:textSize="11sp"
-                        android:textStyle="bold"
-                        android:letterSpacing="0.04"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:contentDescription="Live used tokens in this conversation" />
-
-                    <TextView
-                        android:id="@+id/tvHardwareTelemetry"
-                        android:layout_width="wrap_content"
-                        android:layout_height="34dp"
-                        android:minWidth="44dp"
-                        android:gravity="center"
-                        android:paddingStart="12dp"
-                        android:paddingEnd="12dp"
-                        android:layout_marginEnd="6dp"
-                        android:maxLines="1"
-                        android:background="@drawable/deck_context_chip"
-                        android:text="⚡ HUD"
-                        android:textColor="?attr/themeAccent"
-                        android:textSize="11sp"
-                        android:textStyle="bold"
-                        android:letterSpacing="0.04"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:contentDescription="Open Iron-Man Cybernetic Hardware Telemetry HUD" />
-
-                    <LinearLayout
-                        android:id="@+id/layoutWorkProgress"
-                        android:layout_width="wrap_content"
-                        android:layout_height="34dp"
-                        android:minWidth="44dp"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:background="@drawable/deck_context_chip"
-                        android:paddingStart="12dp"
-                        android:paddingEnd="12dp"
-                        android:visibility="gone">
-
-                        <ProgressBar
-                            android:id="@+id/pbWorkProgress"
-                            style="?android:attr/progressBarStyleHorizontal"
-                            android:layout_width="38dp"
-                            android:layout_height="4dp"
-                            android:max="100"
-                            android:progress="0"
-                            android:progressTint="?attr/themeAccent" />
-
-                        <TextView
-                            android:id="@+id/tvWorkProgressPercent"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="6dp"
-                            android:text="0%"
-                            android:maxLines="1"
-                            android:textColor="?attr/themeAccent"
-                            android:textSize="11sp"
-                            android:textStyle="bold"
-                            android:letterSpacing="0.03" />
-                    </LinearLayout>
-                </LinearLayout>
-            </HorizontalScrollView>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:layout_marginTop="8dp"
-                android:clipChildren="false"
-                android:clipToPadding="false">
-
-                <TextView
-                    android:id="@+id/tvChatModelLabel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:maxLines="1"
-                    android:textColor="?attr/themeTextMuted"
-                    android:textSize="10.5sp"
-                    android:textStyle="bold"
-                    android:letterSpacing="0.12"
-                    android:fontFamily="@font/jarvis_mono"
-                    android:text="MODEL" />
-
-                <HorizontalScrollView
-                    android:id="@+id/scrollChatModels"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_marginStart="8dp"
-                    android:clipChildren="false"
-                    android:clipToPadding="false"
-                    android:overScrollMode="never"
-                    android:scrollbars="none">
-
-                    <LinearLayout
-                        android:id="@+id/layoutChatModelChips"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical" />
-                </HorizontalScrollView>
-            </LinearLayout>
-        </LinearLayout>
     </LinearLayout>
 
     <!-- Kept for the answering callback; a 0-size decorative slot, no visible aura. -->
@@ -957,5 +795,238 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
+
+
+    <!-- ===================== CHAT OPTIONS =====================
+         Long-press the pet: a floating card under the pet (status, tokens, HUD, model).
+         It overlays the chat instead of pushing it around, closes from the X, from a tap
+         outside, or from Back. -->
+    <View
+        android:id="@+id/viewChatOptionsScrim"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone"
+        android:clickable="true"
+        android:focusable="false"
+        android:importantForAccessibility="no"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
+    <LinearLayout
+        android:id="@+id/layoutChatOptionsPanel"
+        android:layout_width="0dp"
+        app:layout_constraintWidth_max="@dimen/chat_content_max_width"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone"
+        android:elevation="16dp"
+        android:clickable="true"
+        android:focusable="false"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="18dp"
+        android:layout_marginStart="@dimen/chat_outer_pad_h"
+        android:layout_marginEnd="@dimen/chat_outer_pad_h"
+        android:layout_marginTop="6dp"
+        app:layout_constraintTop_toBottomOf="@id/layoutChatHeader"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/tvChatOptionsTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Chat options"
+                android:maxLines="1"
+                android:textColor="?attr/themeTextPrimary"
+                android:textSize="16sp"
+                android:fontFamily="@font/jarvis_sans_semibold" />
+
+            <ImageButton
+                android:id="@+id/btnChatOptionsClose"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:padding="9dp"
+                android:scaleType="centerInside"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:src="@drawable/ic_close"
+                app:tint="?attr/themeTextMuted"
+                android:contentDescription="Close chat options" />
+        </LinearLayout>
+
+        <View
+            android:id="@+id/viewChatOptionsDivider"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="14dp"
+            android:background="?attr/themeCardBorder" />
+
+        <TextView
+            android:id="@+id/tvChatOptionsStatusLabel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:text="STATUS"
+            android:maxLines="1"
+            android:textColor="?attr/themeTextMuted"
+            android:textSize="10.5sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.12"
+            android:fontFamily="@font/jarvis_mono" />
+
+            <HorizontalScrollView
+                android:id="@+id/scrollChatOptions"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:overScrollMode="never"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/tvChatStatus"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:minWidth="44dp"
+                        android:gravity="center"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:layout_marginEnd="6dp"
+                        android:maxLines="1"
+                        android:background="@drawable/deck_context_chip"
+                        android:text="● READY"
+                        android:textColor="?attr/themeSuccess"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:letterSpacing="0.06" />
+
+                    <TextView
+                        android:id="@+id/tvChatTokens"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:minWidth="44dp"
+                        android:gravity="center"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:layout_marginEnd="6dp"
+                        android:maxLines="1"
+                        android:background="@drawable/deck_context_chip"
+                        android:text="⚡ 0 TOKENS"
+                        android:textColor="?attr/themeAccent"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:letterSpacing="0.04"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:contentDescription="Live used tokens in this conversation" />
+
+                    <TextView
+                        android:id="@+id/tvHardwareTelemetry"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:minWidth="44dp"
+                        android:gravity="center"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:layout_marginEnd="6dp"
+                        android:maxLines="1"
+                        android:background="@drawable/deck_context_chip"
+                        android:text="⚡ HUD"
+                        android:textColor="?attr/themeAccent"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:letterSpacing="0.04"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:contentDescription="Open Iron-Man Cybernetic Hardware Telemetry HUD" />
+
+                    <LinearLayout
+                        android:id="@+id/layoutWorkProgress"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:minWidth="44dp"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:background="@drawable/deck_context_chip"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:visibility="gone">
+
+                        <ProgressBar
+                            android:id="@+id/pbWorkProgress"
+                            style="?android:attr/progressBarStyleHorizontal"
+                            android:layout_width="38dp"
+                            android:layout_height="4dp"
+                            android:max="100"
+                            android:progress="0"
+                            android:progressTint="?attr/themeAccent" />
+
+                        <TextView
+                            android:id="@+id/tvWorkProgressPercent"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:text="0%"
+                            android:maxLines="1"
+                            android:textColor="?attr/themeAccent"
+                            android:textSize="11sp"
+                            android:textStyle="bold"
+                            android:letterSpacing="0.03" />
+                    </LinearLayout>
+                </LinearLayout>
+            </HorizontalScrollView>
+
+        <TextView
+            android:id="@+id/tvChatModelLabel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:text="MODEL"
+            android:maxLines="1"
+            android:textColor="?attr/themeTextMuted"
+            android:textSize="10.5sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.12"
+            android:fontFamily="@font/jarvis_mono" />
+
+        <HorizontalScrollView
+            android:id="@+id/scrollChatModels"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:overScrollMode="never"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/layoutChatModelChips"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical" />
+        </HorizontalScrollView>
+    </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>
