@@ -41,8 +41,7 @@ object CodeArtifactCardBinder {
         binding.tvToggleTagText.animate().cancel()
         binding.tvWritingStatus.animate().cancel()
         binding.btnToggleMiniTerminal.animate().cancel()
-        binding.btnCardCopy.animate().cancel()
-        binding.btnCardExpand.animate().cancel()
+        binding.btnCardMore.animate().cancel()
     }
 
     fun bind(
@@ -59,19 +58,19 @@ object CodeArtifactCardBinder {
         binding.root.background = ChatThemeColors.cardDrawable(
             context,
             ChatThemeColors.attr(context, com.jarvis.assistant.R.attr.themeCardBg),
-            ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 36),
-            14f,
+            ChatThemeColors.cardBorder(context),
+            20f,
             1f
         )
         binding.layoutMiniTerminal.background = ChatThemeColors.cardDrawable(
             context,
             ColorUtils.setAlphaComponent(ChatThemeColors.textPrimary(context), 8),
-            ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 120),
-            12f,
+            ChatThemeColors.cardBorder(context),
+            16f,
             1f
         )
 
-        val actionViews = listOf(binding.btnToggleMiniTerminal, binding.btnCardCopy, binding.btnCardExpand)
+        val actionViews = listOf(binding.btnToggleMiniTerminal, binding.btnCardMore)
         val sig = ChatThemeColors.signature()
         for (v in actionViews) {
             if (GlassMode.plain()) {
@@ -105,8 +104,7 @@ object CodeArtifactCardBinder {
         binding.tvCardLanguage.text = displayTitle
         binding.tvCardLanguage.setTextColor(ChatThemeColors.textPrimary(context))
         binding.tvToggleTagText.setTextColor(ChatThemeColors.textMuted(context))
-        binding.btnCardCopy.imageTintList = ColorStateList.valueOf(ChatThemeColors.textMuted(context))
-        binding.btnCardExpand.setTextColor(ChatThemeColors.accent(context))
+        binding.btnCardMore.setTextColor(ChatThemeColors.textMuted(context))
 
         val palette = CodeSyntaxHighlighter.themePalette(context)
         val headerBg = ColorUtils.blendARGB(palette.bgColor, Color.BLACK, 0.25f)
@@ -278,11 +276,12 @@ object CodeArtifactCardBinder {
         }
         updateToggleText(targetTerminalVisible, animate = animateChevron)
 
-        binding.btnCardExpand.setOnClickListener {
+        // Secondary actions moved behind the header ⋯ menu; handlers unchanged.
+        fun openFullscreen() {
             CodeViewerBottomSheet.show(context, baseLang, code, isWriting)
         }
 
-        binding.btnCardCopy.setOnClickListener {
+        fun copyCode() {
             try {
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 clipboard.setPrimaryClip(ClipData.newPlainText("$displayTitle code", code))
@@ -291,5 +290,31 @@ object CodeArtifactCardBinder {
                 Toast.makeText(context, "Couldn't copy code", Toast.LENGTH_SHORT).show()
             }
         }
+
+        binding.btnCardMore.setOnClickListener { anchor ->
+            showCardMenu(
+                anchor,
+                listOf(
+                    CardMenuItem("Copy code") { copyCode() },
+                    CardMenuItem("Open fullscreen viewer") { openFullscreen() }
+                )
+            )
+        }
+    }
+
+    /** One entry in a card's ⋯ overflow menu. */
+    private data class CardMenuItem(val title: String, val enabled: Boolean = true, val action: () -> Unit)
+
+    /** Muse-style card overflow: secondary actions behind ⋯, same handlers as the old buttons. */
+    private fun showCardMenu(anchor: View, items: List<CardMenuItem>) {
+        val menu = android.widget.PopupMenu(anchor.context, anchor, android.view.Gravity.END)
+        items.forEachIndexed { index, item ->
+            menu.menu.add(android.view.Menu.NONE, index, index, item.title).isEnabled = item.enabled
+        }
+        menu.setOnMenuItemClickListener { chosen ->
+            items.getOrNull(chosen.itemId)?.takeIf { it.enabled }?.action?.invoke()
+            true
+        }
+        menu.show()
     }
 }

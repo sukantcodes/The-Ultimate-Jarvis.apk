@@ -21,17 +21,14 @@ import com.jarvis.assistant.R
 import kotlin.math.roundToInt
 
 /**
- * Premium live work-steps deck under the centred pet header.
- *
- * Always reads as alive, even for a single "Planning" step with no
- * known percent: a status header (pulsing dot + WORKING + a live
- * percent chip, or an elapsed timer while the percent is unknown),
- * finished steps ticked in filled success circles above the live
- * current step, and an always-visible progress bar — determinate
- * with a gradient fill when a percent is known, a smoothly sliding
- * segment while it is not. Theme colours only (zero static hex),
- * size + alpha animation so the header never jumps as steps change.
- * Collapsing is graceful: size and alpha ease to gone, then GONE.
+ * Live work steps under the centred pet, Muse-style: small, clean,
+ * centred emoji lines — no big deck, no WORKING header, no percent
+ * chip, no progress bar. Each step carries the emoji that fits it
+ * (search, read, write, code, check...), finished steps sit muted
+ * above the live current step with its animated ellipsis, and the
+ * whole block hugs its text (capped 260dp). Theme colours only
+ * (zero static hex); size + alpha animation so the header never
+ * jumps as steps change; collapsing eases away, then GONE.
  */
 class PetStepsView @JvmOverloads constructor(
     context: Context,
@@ -116,7 +113,7 @@ class PetStepsView @JvmOverloads constructor(
         clipChildren = true
         clipToPadding = true
         accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
-        setPadding(dp(14f), dp(9f), dp(14f), dp(10f))
+        setPadding(dp(12f), dp(5f), dp(12f), dp(6f))
         elevation = 0f
 
         val header = LinearLayout(context).apply {
@@ -160,6 +157,13 @@ class PetStepsView @JvmOverloads constructor(
                 topMargin = dp(9f)
             }
         )
+        // Muse-style: the written steps ARE the display. The old deck
+        // chrome (WORKING header, percent chip, divider, progress bar)
+        // stays built for state bookkeeping but is never shown; the
+        // percentage still lives in the essentials bar below.
+        header.visibility = View.GONE
+        divider.visibility = View.GONE
+        hairlineTrack.visibility = View.GONE
         refreshBackdrop(Status.RUNNING)
     }
 
@@ -298,7 +302,7 @@ class PetStepsView @JvmOverloads constructor(
         percentChip.setTextColor(color)
         percentChip.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(20f).toFloat()
+            cornerRadius = dp(16f).toFloat()
             setColor(ColorUtils.setAlphaComponent(
                 color, if (ChatThemeColors.isLight(context)) 34 else 46))
             setStroke(dp(1f).coerceAtLeast(1),
@@ -361,28 +365,22 @@ class PetStepsView @JvmOverloads constructor(
         val row = rowLayout()
         // Filled success tick circle — unmistakably done at a glance.
         val tick = TextView(context).apply {
-            text = "✓"
-            textSize = 11f
+            text = stepEmoji(label, Status.DONE)
+            textSize = 13f
             gravity = Gravity.CENTER
             includeFontPadding = false
-            setTextColor(ChatThemeColors.sheetSurfaceColor(context))
-            typeface = font(R.font.jarvis_sans_semibold)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(ChatThemeColors.success(context))
-            }
         }
         val text = TextView(context).apply {
             text = label
-            textSize = 14f
+            textSize = 13f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(ChatThemeColors.textMuted(context))
             includeFontPadding = false
             typeface = font(R.font.jarvis_sans)
         }
-        row.addView(tick, LayoutParams(dp(20f), dp(20f)).apply {
-            marginEnd = dp(10f)
+        row.addView(tick, LayoutParams(dp(22f), dp(20f)).apply {
+            marginEnd = dp(7f)
             gravity = Gravity.CENTER_VERTICAL
         })
         row.addView(text, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -395,58 +393,30 @@ class PetStepsView @JvmOverloads constructor(
 
     private fun currentRow(model: Model): View {
         val row = rowLayout()
-        val (glyph, glyphColor, textColor) = when (model.status) {
-            Status.RUNNING -> Triple(null, ChatThemeColors.accent(context), ChatThemeColors.textPrimary(context))
-            Status.DONE -> Triple("✓", ChatThemeColors.success(context), ChatThemeColors.textPrimary(context))
-            Status.FAILED -> Triple("!", ChatThemeColors.error(context), ChatThemeColors.error(context))
-            Status.INTERRUPTED -> Triple("Ⅱ", ChatThemeColors.warning(context), ChatThemeColors.textSecondary(context))
+        val textColor = when (model.status) {
+            Status.RUNNING, Status.DONE -> ChatThemeColors.textPrimary(context)
+            Status.FAILED -> ChatThemeColors.error(context)
+            Status.INTERRUPTED -> ChatThemeColors.textSecondary(context)
         }
-
-        if (glyph == null) {
-            // Live dot in a soft accent halo, pulsing scale + alpha,
-            // aligned with the tick circles above it.
-            val halo = FrameLayout(context).apply {
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(ColorUtils.setAlphaComponent(glyphColor, 44))
-                }
-            }
-            val dot = View(context).apply {
-                background = GradientDrawable(
-                    GradientDrawable.Orientation.TL_BR,
-                    intArrayOf(glyphColor, ChatThemeColors.secondary(context))
-                ).apply { shape = GradientDrawable.OVAL }
-            }
-            pulseDot = dot
-            halo.addView(dot, FrameLayout.LayoutParams(dp(11f), dp(11f), Gravity.CENTER))
-            row.addView(halo, LayoutParams(dp(20f), dp(20f)).apply {
-                marginEnd = dp(10f)
-                gravity = Gravity.CENTER_VERTICAL
-            })
-            startPulse(dot)
-        } else {
-            val mark = TextView(context).apply {
-                text = glyph
-                textSize = 11f
-                gravity = Gravity.CENTER
-                includeFontPadding = false
-                setTextColor(ChatThemeColors.sheetSurfaceColor(context))
-                typeface = font(R.font.jarvis_sans_semibold)
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(glyphColor)
-                }
-            }
-            row.addView(mark, LayoutParams(dp(20f), dp(20f)).apply {
-                marginEnd = dp(10f)
-                gravity = Gravity.CENTER_VERTICAL
-            })
+        // The step's own emoji, Muse-style; while running it breathes
+        // softly so the line reads alive without a big pulsing deck.
+        val mark = TextView(context).apply {
+            text = stepEmoji(model.current, model.status)
+            textSize = 14f
+            gravity = Gravity.CENTER
+            includeFontPadding = false
         }
+        pulseDot = mark
+        row.addView(mark, LayoutParams(dp(22f), dp(20f)).apply {
+            marginEnd = dp(7f)
+            gravity = Gravity.CENTER_VERTICAL
+        })
+        if (model.status == Status.RUNNING) startPulse(mark)
 
         currentBase = model.current.trim().trimEnd('.', '…', ' ')
         val label = TextView(context).apply {
             text = if (model.status == Status.RUNNING) currentBase + ELLIPSIS_FRAMES[0] else model.current.trim()
-            textSize = 15.5f
+            textSize = 13.5f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(textColor)
@@ -476,7 +446,7 @@ class PetStepsView @JvmOverloads constructor(
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        setPadding(0, dp(2.5f), 0, dp(2.5f))
+        setPadding(0, dp(1.5f), 0, dp(1.5f))
     }
 
     // ------------------------------------------------------------- progress
@@ -509,7 +479,7 @@ class PetStepsView @JvmOverloads constructor(
      * full on done/failed. Never a plain text-only pill again.
      */
     private fun updateHairline(percent: Int, animate: Boolean, status: Status) {
-        hairlineTrack.visibility = VISIBLE
+        hairlineTrack.visibility = View.GONE
         hairlineFill.background = progressDrawable(status)
         displayedPercent = percent
         val track = trackWidthPx()
@@ -586,16 +556,15 @@ class PetStepsView @JvmOverloads constructor(
     // ------------------------------------------------------------ animation
 
     /**
-     * Slim centred deck width: never full-width (12220 video:
-     * measuring AT_MOST the parent and ending WRAP_CONTENT let
-     * the MATCH_PARENT children stretch the deck across the
-     * whole chat, overlapping messages). Capped at 300dp and
-     * 82% of the parent, and kept as an exact width forever.
+     * Small centred block hugging its longest line, Muse-style:
+     * capped at 260dp and 78% of the parent, never full-width
+     * (12220 video: MATCH_PARENT children stretched the old deck
+     * across the whole chat, overlapping messages).
      */
     private fun targetWidthPx(): Int {
         val parentWidth = (parent as? View)?.width ?: 0
-        val cap = dp(300f)
-        return if (parentWidth > 0) minOf(cap, (parentWidth * 0.82f).toInt()) else cap
+        val cap = dp(260f)
+        return if (parentWidth > 0) minOf(cap, (parentWidth * 0.78f).toInt()) else cap
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -611,12 +580,12 @@ class PetStepsView @JvmOverloads constructor(
     }
 
     private fun measureTargetSize(): Pair<Int, Int> {
-        val targetWidth = targetWidthPx()
+        val cap = targetWidthPx()
         measure(
-            MeasureSpec.makeMeasureSpec(targetWidth, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST),
             MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         )
-        return targetWidth to measuredHeight
+        return measuredWidth.coerceAtMost(cap) to measuredHeight
     }
 
     /**
@@ -632,13 +601,13 @@ class PetStepsView @JvmOverloads constructor(
             GradientDrawable.Orientation.TL_BR,
             intArrayOf(
                 ColorUtils.setAlphaComponent(
-                    ChatThemeColors.sheetCardFillColor(context), 205),
+                    ChatThemeColors.sheetCardFillColor(context), 150),
                 ColorUtils.setAlphaComponent(
-                    ChatThemeColors.sheetCardFillColor(context), 205)
+                    ChatThemeColors.sheetCardFillColor(context), 150)
             )
         ).apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(20f).toFloat()
+            cornerRadius = dp(16f).toFloat()
             setStroke(
                 dp(1f).coerceAtLeast(1),
                 ColorUtils.setAlphaComponent(ChatThemeColors.textPrimary(context), if (light) 16 else 22)
@@ -767,8 +736,34 @@ class PetStepsView @JvmOverloads constructor(
     private fun dp(value: Float): Int =
         (value * resources.displayMetrics.density).roundToInt()
 
+    /** The emoji that fits a step, the way Muse marks its steps. */
+    private fun stepEmoji(label: String, status: Status): String {
+        val t = label.lowercase()
+        return when {
+            status == Status.FAILED -> "⚠️"
+            status == Status.INTERRUPTED -> "⏸️"
+            status == Status.DONE && (t == "done" || t.startsWith("done")) -> "🎉"
+            listOf("search", "dhundh", "find", "look up", "research", "brows").any { t.contains(it) } -> "🔍"
+            listOf("read", "padh", "open", "dekho", "review").any { t.contains(it) } -> "📖"
+            listOf("writ", "likh", "draft", "creat", "banaya", "bana").any { t.contains(it) } -> "✍️"
+            listOf("code", "kotlin", "python", "script", "compile", "build").any { t.contains(it) } -> "💻"
+            listOf("fix", "theek", "repair", "debug", "error").any { t.contains(it) } -> "🛠️"
+            listOf("check", "test", "verif", "audit", "jaanch").any { t.contains(it) } -> "🧪"
+            listOf("image", "photo", "poster", "draw", "tasveer").any { t.contains(it) } -> "🎨"
+            listOf("email", "mail", "message bhej", "send").any { t.contains(it) } -> "📧"
+            listOf("file", ".kt", ".html", ".css", ".js", ".md", ".xml", ".json").any { t.contains(it) } -> "📁"
+            listOf("push", "deploy", "release", "publish", "upload").any { t.contains(it) } -> "🚀"
+            listOf("save", "download", "store").any { t.contains(it) } -> "💾"
+            listOf("delet", "remove", "hata").any { t.contains(it) } -> "🗑️"
+            listOf("plan", "think", "soch", "samajh", "analy").any { t.contains(it) } -> "🧠"
+            listOf("wait", "ruko", "pause").any { t.contains(it) } -> "⏳"
+            status == Status.DONE -> "✅"
+            else -> "✨"
+        }
+    }
+
     private companion object {
-        const val MAX_COMPLETED = 3
+        const val MAX_COMPLETED = 2
         const val HEIGHT_MS = 460L
         const val COLLAPSE_MS = 340L
         const val FADE_MS = 480L

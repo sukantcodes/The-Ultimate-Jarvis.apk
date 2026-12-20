@@ -37,11 +37,7 @@ class JarvisChatAdapter(
     /** Dynamic-response retry hook: re-asks [ChatTurn] in place; returns false when it could not start. Null = unsupported. */
     var onRetryDynamic: ((ChatTurn) -> Boolean)? = null,
     /** Fired whenever any visible turn is thinking or streaming; drives the aurora bloom. */
-    var onAnsweringStateChanged: ((Boolean) -> Unit)? = null,
-    /** Tap on the big reply-side pet circle: travel to centre and say hi. */
-    var onPetAvatarClick: ((android.view.View) -> Unit)? = null,
-    /** Reply-side pet's holder was recycled: any travel clone using it must end. */
-    var onPetAvatarRecycled: ((android.view.View) -> Unit)? = null
+    var onAnsweringStateChanged: ((Boolean) -> Unit)? = null
 ) : ListAdapter<ChatTurn, JarvisChatAdapter.MessageViewHolder>(DiffCallback) {
 
     private var speechEngine: TextToSpeech? = null
@@ -225,14 +221,6 @@ class JarvisChatAdapter(
     /** The theme accent used to colour the activity block. */
     var activityAccent: () -> Int = { 0 }
 
-    /**
-     * First-send welcome travel in flight: the newest reply-side pet
-     * stays invisible until the travelling clone lands exactly on it,
-     * so the clone and its landing pet are never both on screen
-     * (the duplicate Sukant rejected). Set by ChatFragment before
-     * the turn is created, cleared when the clone is removed.
-     */
-    var hideReplyPetForTravel: Boolean = false
 
     /** Reports whether the soft keyboard is currently open so output windows adapt dynamically. */
     var isImeOpen: () -> Boolean = { false }
@@ -305,6 +293,29 @@ class JarvisChatAdapter(
     /** Turns whose reaction already popped in, so it only animates once per message. */
     private val reactedTurnIds = HashSet<String>()
 
+    /**
+     * Chosen reaction per turn (stable across re-binds) plus the most
+     * recent emojis used, so fresh messages keep getting fresh emojis
+     * instead of the same fixed one for the same kind of message.
+     */
+    private val reactionByTurn = LinkedHashMap<String, String?>()
+    private val recentReactions = ArrayDeque<String>()
+
+    private fun reactionFor(turn: ChatTurn): String? {
+        if (reactionByTurn.containsKey(turn.id)) return reactionByTurn[turn.id]
+        val emoji = MessageReactions.pick(turn.userTranscript, turn.id, recentReactions)
+        reactionByTurn[turn.id] = emoji
+        if (reactionByTurn.size > 240) {
+            val eldest = reactionByTurn.keys.firstOrNull()
+            if (eldest != null) reactionByTurn.remove(eldest)
+        }
+        if (emoji != null) {
+            recentReactions.addLast(emoji)
+            while (recentReactions.size > 8) recentReactions.removeFirst()
+        }
+        return emoji
+    }
+
     inner class MessageViewHolder(
         private val binding: ItemNairaChatMessageBinding
     ) : RecyclerView.ViewHolder(binding.root) {
@@ -332,7 +343,12 @@ class JarvisChatAdapter(
             val userSidePx = (ChatOutputWindowSizer.userOppositeMarginDp(screenWidthDp) * d).toInt()
             // Answers are borderless/full-width: no opposite margin, no pane padding.
             // Only the user prompt keeps its boxed inset (layoutUserContainer marginStart).
-            val userMaxPx = (effectiveW * metrics.userBubbleMaxWidthFraction).toInt().coerceAtLeast(180)
+            val outerPadPx = runCatching { res.getDimensionPixelSize(R.dimen.chat_outer_pad_h) }.getOrDefault(0)
+            val availablePx = (effectiveW - 2 * outerPadPx - userSidePx).coerceAtLeast((120 * d).toInt())
+            val userMaxPx = minOf(
+                (effectiveW * metrics.userBubbleMaxWidthFraction).toInt(),
+                availablePx
+            ).coerceAtLeast((120 * d).toInt())
             binding.tvUserMessage.maxWidth = userMaxPx
             binding.tvUserAttachment.maxWidth = userMaxPx
             (binding.layoutUserContainer.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
@@ -351,6 +367,7 @@ class JarvisChatAdapter(
         private val markdown = IncrementalMarkdown()
         private var boundTurn: ChatTurn? = null
         private var streamingNow = false
+        private var reactionRunnable: Runnable? = null
         private val pendingActionReveals = ArrayList<Runnable>()
 
         private fun stopWritingGlint() {
@@ -365,12 +382,9 @@ class JarvisChatAdapter(
         fun recycle() {
             // A Hi/welcome clone must never land on / return to a
             // recycled holder now showing a different turn.
-            onPetAvatarRecycled?.invoke(binding.orbAssistant)
-            binding.orbAssistant.setTag(R.id.orbAssistant, null)
-            binding.orbAssistant.animate().cancel()
-            binding.orbAssistant.alpha = 1f
-            binding.orbAssistant.settlePop()
             binding.root.removeCallbacks(onQuiet)
+            reactionRunnable?.let { binding.tvUserReaction.removeCallbacks(it) }
+            reactionRunnable = null
             cancelPendingActionReveals()
             stopWritingGlint()
             StreamFade.finish(binding.tvAssistantMessage)
@@ -452,12 +466,6 @@ class JarvisChatAdapter(
             val ctx = binding.root.context
             val isThisTurnSpeaking = speaking && speakingTurnId == turn.id
             val tint = if (isThisTurnSpeaking) ChatThemeColors.accent(ctx) else ChatThemeColors.textMuted(ctx)
-            // Reply-side pet talks while this turn is read aloud.
-            if (isThisTurnSpeaking) {
-                binding.orbAssistant.setTask(JarvisMascotView.PetTask.TALKING)
-            } else if (binding.orbAssistant.task == JarvisMascotView.PetTask.TALKING) {
-                binding.orbAssistant.setTask(JarvisMascotView.PetTask.IDLE)
-            }
             binding.btnAssistantPlay.setImageResource(if (isThisTurnSpeaking) R.drawable.ic_cc_stop else R.drawable.ic_cc_volume)
             binding.btnAssistantPlay.imageTintList = ColorStateList.valueOf(tint)
             com.jarvis.assistant.ui.glass.DockPods.setGlow(binding.btnAssistantPlay, isThisTurnSpeaking)
@@ -480,34 +488,41 @@ class JarvisChatAdapter(
                         0.85f
                     ),
                     android.graphics.Color.TRANSPARENT,
-                    26f,
+                    20f,
                     1f
                 )
-            binding.tvUserAttachment.background = binding.tvUserMessage.background
+            // Separate drawable instance: sharing one background between two
+            // views makes them fight over bounds/state.
+            binding.tvUserAttachment.background =
+                com.jarvis.assistant.ui.chat.ChatThemeColors.cardDrawable(
+                    ctx,
+                    androidx.core.graphics.ColorUtils.blendARGB(
+                        com.jarvis.assistant.ui.chat.ChatThemeColors.accent(ctx),
+                        if (com.jarvis.assistant.ui.chat.ChatThemeColors.isLight(ctx))
+                            android.graphics.Color.WHITE
+                        else com.jarvis.assistant.ui.chat.ChatThemeColors.opaqueThemeBase(ctx),
+                        0.85f
+                    ),
+                    android.graphics.Color.TRANSPARENT,
+                    20f,
+                    1f
+                )
             binding.tvUserReaction.background = com.jarvis.assistant.ui.chat.ChatThemeColors.circleDrawable(
                 ctx,
                 com.jarvis.assistant.ui.chat.ChatThemeColors.opaqueThemeBase(ctx),
                 com.jarvis.assistant.ui.chat.ChatThemeColors.cardBorder(ctx),
                 1f
             )
-            // JARVIS reply: a soft rounded card behind the text only; pictures, files and code
-            // cards below it keep their own surfaces.
-            binding.tvAssistantMessage.background =
-                com.jarvis.assistant.ui.chat.ChatThemeColors.cardDrawable(
-                    ctx,
-                    ChatThemeColors.attr(ctx, R.attr.themeCardBg),
-                    android.graphics.Color.TRANSPARENT,
-                    28f,
-                    1f
-                )
+            // JARVIS reply: plain full-width text, Muse-style — no card
+            // behind the prose. Pictures, files and code cards below it
+            // keep their own 20dp surfaces.
+            binding.tvAssistantMessage.background = null
 
             binding.tvUserMessage.setTextColor(com.jarvis.assistant.ui.chat.ChatThemeColors.textPrimary(ctx))
             binding.tvUserMessage.setLinkTextColor(com.jarvis.assistant.ui.chat.ChatThemeColors.accent(ctx))
             binding.tvUserAttachment.setTextColor(com.jarvis.assistant.ui.chat.ChatThemeColors.textPrimary(ctx))
 
 
-            binding.tvAssistantName.setTextColor(ChatThemeColors.textSecondary(ctx))
-            binding.tvAssistantTime.setTextColor(ChatThemeColors.textMuted(ctx))
             binding.tvTurnStamp.setTextColor(ChatThemeColors.textMuted(ctx))
             binding.tvAssistantMessage.setTextColor(ChatThemeColors.textPrimary(ctx))
 
@@ -537,11 +552,6 @@ class JarvisChatAdapter(
             binding.layoutThinking.visibility = View.GONE
             // Explicit state: setExcited(false) only reset ASK and
             // left CODE/TALKING/etc. running on a finished reply.
-            binding.orbAssistant.setTask(
-                if (speaking && speakingTurnId == turn.id)
-                    JarvisMascotView.PetTask.TALKING
-                else JarvisMascotView.PetTask.IDLE
-            )
             StreamFade.finish(binding.tvAssistantMessage)
             renderAssistantContent(turn, isStreaming = false)
             settleActions(turn)
@@ -563,7 +573,6 @@ class JarvisChatAdapter(
             val firstText = binding.layoutAssistantContainer.visibility != View.VISIBLE
             binding.layoutThinking.visibility = View.GONE
             streamingNow = true
-            binding.orbAssistant.setTask(JarvisMascotView.PetTask.TALKING)
             binding.root.removeCallbacks(onQuiet)
             binding.root.postDelayed(onQuiet, 1800L)
             renderAssistantContent(turn, isStreaming = true)
@@ -582,12 +591,6 @@ class JarvisChatAdapter(
             }
             binding.inlineActivity.applyWindowSizing(isImeOpen())
             binding.inlineActivity.bind(activity, activityAccent())
-            // Side pet mirrors the top pet's work animation.
-            if (activity.running) {
-                binding.orbAssistant.setTask(
-                    JarvisMascotView.taskFor(activity.mode, activity.currentActionLabel())
-                )
-            }
             if (binding.inlineActivity.visibility == View.VISIBLE) binding.layoutThinking.visibility = View.GONE
             syncGlass()
             return binding.inlineActivity.visibility == View.VISIBLE
@@ -622,7 +625,7 @@ class JarvisChatAdapter(
                 return
             }
             binding.layoutAssistantContainer.visibility = View.VISIBLE
-            binding.tvAssistantMessage.setLineSpacing(0f, 1.16f)
+            binding.tvAssistantMessage.setLineSpacing(0f, 1.32f)
 
             val (withoutSpecs, promptSpec) = com.jarvis.assistant.provider.EngineeredPromptSpec.extract(turn.jarvisResponse)
             try {
@@ -772,12 +775,18 @@ class JarvisChatAdapter(
         }
 
         /**
-         * Jarvis's emoji reaction on your message (a wave for a hello, a heart for thanks, ...).
-         * It appears once Jarvis has started answering and pops in a single time per message.
+         * Jarvis's emoji reaction on your message, Muse-style: the emoji
+         * fits the message, and it is NEVER instant — it pops onto the
+         * bubble's bottom-right corner after a natural reading pause
+         * (MessageReactions.delayMs, about 1.5-3.4s, varied per message)
+         * while Jarvis is already working on the answer. Old/history
+         * messages whose moment has passed show it settled, no pop.
          */
         private fun bindReaction(turn: ChatTurn, pending: Boolean) {
             val badge = binding.tvUserReaction
-            val emoji = MessageReactions.pick(turn.userTranscript)
+            reactionRunnable?.let { badge.removeCallbacks(it) }
+            reactionRunnable = null
+            val emoji = reactionFor(turn)
             val show = emoji != null && (pending || turn.jarvisResponse.isNotBlank())
             badge.animate().cancel()
             if (!show) {
@@ -788,17 +797,42 @@ class JarvisChatAdapter(
             }
             badge.text = emoji
             badge.contentDescription = "Jarvis reacted with " + emoji
-            badge.visibility = View.VISIBLE
-            val firstTime = reactedTurnIds.add(turn.id)
-            if (firstTime && GlassMotion.animationsOn(badge)) {
-                badge.scaleX = 0f
-                badge.scaleY = 0f
-                badge.animate().scaleX(1f).scaleY(1f).setDuration(340L)
-                    .setInterpolator(android.view.animation.OvershootInterpolator(2.4f)).start()
-            } else {
+            if (reactedTurnIds.contains(turn.id)) {
+                badge.visibility = View.VISIBLE
                 badge.scaleX = 1f
                 badge.scaleY = 1f
+                return
             }
+            val ageMs = System.currentTimeMillis() - turn.timestamp
+            val remainingMs = MessageReactions.delayMs(turn.id, turn.userTranscript) - ageMs
+            if (remainingMs <= 0L) {
+                // The moment already passed (history / fast answer): settled.
+                reactedTurnIds.add(turn.id)
+                badge.visibility = View.VISIBLE
+                badge.scaleX = 1f
+                badge.scaleY = 1f
+                return
+            }
+            badge.visibility = View.GONE
+            val turnId = turn.id
+            val runnable = Runnable {
+                if (boundTurn?.id != turnId) return@Runnable
+                reactedTurnIds.add(turnId)
+                badge.visibility = View.VISIBLE
+                if (GlassMotion.animationsOn(badge)) {
+                    badge.scaleX = 0f
+                    badge.scaleY = 0f
+                    badge.alpha = 0f
+                    badge.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(360L)
+                        .setInterpolator(android.view.animation.OvershootInterpolator(2.4f)).start()
+                } else {
+                    badge.scaleX = 1f
+                    badge.scaleY = 1f
+                    badge.alpha = 1f
+                }
+            }
+            reactionRunnable = runnable
+            badge.postDelayed(runnable, remainingMs)
         }
 
         fun bind(turn: ChatTurn) {
@@ -807,33 +841,12 @@ class JarvisChatAdapter(
             applyMessageTheme()
             applyResponsiveWindowSizing()
             binding.tvTurnStamp.text = ChatAdapter.chatStamp(turn.timestamp)
-            binding.orbAssistant.isClickable = true
-            binding.orbAssistant.isFocusable = true
-            binding.orbAssistant.setOnClickListener { onPetAvatarClick?.invoke(it) }
             val isLast = bindingAdapterPosition == itemCount - 1
             val pending = turn.jarvisResponse.isBlank() && turn.userTranscript.isNotBlank() &&
                 isLast && System.currentTimeMillis() - turn.timestamp < 180_000L
-            // Never duplicate a travelling clone: stay invisible
-            // while tagged hidden by ChatFragment (Hi source /
-            // welcome landing pet), and while the first-send
-            // welcome clone is still travelling to this newest pet.
-            val hiddenForClone = binding.orbAssistant.getTag(R.id.orbAssistant) == true ||
-                (hideReplyPetForTravel && isLast)
-            binding.orbAssistant.animate().cancel()
-            binding.orbAssistant.alpha = if (hiddenForClone) 0f else 1f
             val activityShown = bindActivity(turn)
             val hasActivity = activityLookup?.invoke(turn.id) != null
             binding.layoutThinking.visibility = if (pending && !hasActivity) View.VISIBLE else View.GONE
-            if (pending) {
-                val act = activityLookup?.invoke(turn.id)
-                binding.orbAssistant.setTask(
-                    JarvisMascotView.taskFor(act?.mode, act?.currentActionLabel())
-                )
-            } else if (speaking && speakingTurnId == turn.id) {
-                binding.orbAssistant.setTask(JarvisMascotView.PetTask.TALKING)
-            } else {
-                binding.orbAssistant.setTask(JarvisMascotView.PetTask.IDLE)
-            }
             if (pending && !hasActivity) {
                 binding.thinkingIndicator.startTimeMs = turn.timestamp
             }

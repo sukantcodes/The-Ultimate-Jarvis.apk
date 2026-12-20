@@ -255,7 +255,7 @@
         android:layout_marginEnd="@dimen/chat_outer_pad_h"
         android:layout_marginTop="@dimen/chat_outer_pad_top">
 
-        <!-- Identity row: pet medallion dead-centre at the top of the
+        <!-- Identity row: small pet medallion (72dp) dead-centre at the top of the
              screen (Muse-style), menu left, actions right. -->
         <FrameLayout
             android:id="@+id/layoutChatHeaderRow"
@@ -269,6 +269,7 @@
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:layout_gravity="start|center_vertical"
+                android:layout_marginBottom="12dp"
                 android:padding="12dp"
                 android:scaleType="centerInside"
                 android:background="@drawable/chat_header_circle"
@@ -284,7 +285,8 @@
                 android:id="@+id/mascotHeader"
                 android:layout_width="@dimen/pet_top_size"
                 android:layout_height="@dimen/pet_top_size"
-                android:layout_gravity="center"
+                android:layout_gravity="center_horizontal|top"
+                android:layout_marginTop="2dp"
                 android:contentDescription="JARVIS pet" />
 
             <!-- Name tag overlapping the foot of the pet circle. Its alpha and
@@ -294,17 +296,17 @@
                 android:id="@+id/tvPetName"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:minHeight="34dp"
+                android:minHeight="24dp"
                 android:layout_gravity="center_horizontal|bottom"
                 android:gravity="center"
-                android:paddingStart="18dp"
-                android:paddingEnd="18dp"
-                android:paddingTop="3dp"
-                android:paddingBottom="3dp"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
                 android:background="@drawable/chat_pet_name_pill"
                 android:text="JARVIS"
                 android:textColor="?attr/themeTextPrimary"
-                android:textSize="17sp"
+                android:textSize="12.5sp"
                 android:textStyle="bold"
                 android:letterSpacing="0.0"
                 android:fontFamily="@font/jarvis_sans_semibold"
@@ -314,6 +316,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="end|center_vertical"
+                android:layout_marginBottom="12dp"
                 android:orientation="horizontal"
                 android:gravity="center_vertical">
 
@@ -941,6 +944,22 @@
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>
+
+    <!-- Premium mic ripple: expanding rings + breathing glow centred
+         on the mic key while listening. Transparent, never clickable. -->
+    <com.jarvis.assistant.ui.chat.MicRippleView
+        android:id="@+id/micRipple"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:clickable="false"
+        android:focusable="false"
+        android:visibility="invisible"
+        android:elevation="18dp"
+        android:importantForAccessibility="no"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
 
     <!-- Shared-element travel layer: on first send the welcome circle
          glides to the reply circle; on tap a circle glides to the

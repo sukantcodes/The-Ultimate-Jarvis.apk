@@ -1,21 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Dynamic response inner panel: quiet inset surface for code, tables, charts and nested data. -->
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item>
-        <shape android:shape="rectangle">
-            <solid android:color="?attr/themeCardBg" />
-            <corners android:radius="18dp" />
-            <stroke android:width="1dp" android:color="?attr/themeCardBorder" />
-        </shape>
-    </item>
-    <item android:top="1dp" android:bottom="1dp" android:left="1dp" android:right="1dp">
-        <shape android:shape="rectangle">
-            <gradient
-                android:type="linear"
-                android:angle="270"
-                android:startColor="#22FFFFFF"
-                android:endColor="#00FFFFFF" />
-            <corners android:radius="17dp" />
-        </shape>
-    </item>
-</layer-list>
+<!-- Inner panel inside reply cards: flat, 16dp radius, hairline border. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="?attr/themeCardBg" />
+    <corners android:radius="16dp" />
+    <stroke android:width="1dp" android:color="?attr/themeCardBorder" />
+</shape>

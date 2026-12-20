@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tag key: pet hidden under a travelling clone. Defined here so it
+         survives removal of the old side-pet view id. -->
+    <item name="pet_hidden_for_clone" type="id" />
+</resources>

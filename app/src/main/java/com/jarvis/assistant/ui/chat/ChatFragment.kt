@@ -369,13 +369,6 @@ class ChatFragment : Fragment() {
             updateJumpButton()
         }
         binding.rvChatMessages.adapter = chatAdapter
-        chatAdapter.onPetAvatarClick = { avatar -> startPetHiTravel(avatar) }
-        chatAdapter.onPetAvatarRecycled = { avatar ->
-            // Never land/return a clone on a recycled holder that
-            // now shows a different turn (wrong place = duplicate).
-            if (petHiSource === avatar) cancelPetHiTravel()
-            if (petTravelAvatar === avatar) removePetTravelClone()
-        }
         // Dynamic error/retry cards re-ask the same question in place; anything else keeps its local-only behaviour.
         chatAdapter.onRetryDynamic = { turn ->
             when (val outcome = providerEngine.retryCompleted(turn.id)) {
@@ -1795,28 +1788,16 @@ class ChatFragment : Fragment() {
      * never resurrect the original under its clone (duplicate).
      */
     private fun setPetHiddenForClone(view: View, hidden: Boolean) {
-        view.setTag(R.id.orbAssistant, if (hidden) true else null)
+        view.setTag(R.id.pet_hidden_for_clone, if (hidden) true else null)
         view.animate().cancel()
         view.alpha = if (hidden) 0f else 1f
     }
 
-    /** The newest turn's big reply-side pet, if bound and shown. */
-    private fun findReplySidePet(): View? {
-        val b = _binding ?: return null
-        val last = chatAdapter.itemCount - 1
-        if (last < 0) return null
-        val holder = b.rvChatMessages.findViewHolderForAdapterPosition(last)
-            ?: return null
-        val avatar = holder.itemView.findViewById<View>(R.id.orbAssistant)
-            ?: return null
-        if (!avatar.isShown || avatar.width <= 0 || avatar.height <= 0) return null
-        // Must be on screen: travelling to an off-screen landing
-        // would fade the clone out where nobody can see the swap.
-        val bounds = petLayerBounds(avatar)
-        val layerH = b.petTravelLayer.height
-        if (layerH > 0 && (bounds[1] + avatar.height <= 0f || bounds[1] >= layerH)) {
-            return null
-        }
+    /** Landing target for the welcome traveller: the top pet circle
+     *  (side pet removed 2026-12-20 at Sukant's request). */
+    private fun findWelcomeTravelTarget(): View? {
+        val avatar = _binding?.mascotHeader ?: return null
+        if (avatar.width <= 0 || avatar.height <= 0) return null
         return avatar
     }
 
@@ -1928,7 +1909,6 @@ class ChatFragment : Fragment() {
         petTravelRunning = false
         // The reply-side pet this clone will land on must not
         // appear beside the clone when its turn binds.
-        chatAdapter.hideReplyPetForTravel = true
         petTravelRetries = 0
         petTravelRetryScheduled = false
         // Aligned single-frame swap (identical task/framing/size):
@@ -1965,7 +1945,7 @@ class ChatFragment : Fragment() {
         // Welcome pet glides to the big REPLY-SIDE pet of the new
         // turn and lands exactly on it (original spec). The top
         // pet appears afterwards, without a duplicate flash.
-        val avatar = findReplySidePet()
+        val avatar = findWelcomeTravelTarget()
         // The reply pet lives inside the assistant container, which
         // is GONE until thinking/activity/text shows: only travel
         // to a shown, laid-out, on-screen pet, retrying until then.
@@ -2066,13 +2046,12 @@ class ChatFragment : Fragment() {
         backdrop?.animate()?.cancel()
         (clone?.parent as? ViewGroup)?.removeView(clone)
         (backdrop?.parent as? ViewGroup)?.removeView(backdrop)
-        chatAdapter.hideReplyPetForTravel = false
         // Landing pet fully takes over from the clone (it already
         // crossfaded in over the final stretch). If travel aborted
         // before capturing it, restore whichever reply pet the
         // hide-flag kept invisible.
         avatar?.let { setPetHiddenForClone(it, false) }
-        if (avatar == null) findReplySidePet()?.let { setPetHiddenForClone(it, false) }
+        if (avatar == null) findWelcomeTravelTarget()?.let { setPetHiddenForClone(it, false) }
         // Top pet melts in only now that the clone is gone: no
         // instant pop beside a still-visible traveller.
         _binding?.mascotHeader?.apply {
@@ -2632,7 +2611,7 @@ class ChatFragment : Fragment() {
         val b = _binding ?: return
         val d = resources.displayMetrics.density
         val row = b.layoutChatHeaderRow
-        val targetRowPx = if (showWelcome) (56f * d).toInt()
+        val targetRowPx = if (showWelcome) (68f * d).toInt()
             else resources.getDimensionPixelSize(R.dimen.pet_header_row)
         val lp = row.layoutParams
         if (lp != null && lp.height != targetRowPx) {
@@ -2979,13 +2958,34 @@ class ChatFragment : Fragment() {
             .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)).start()
         binding.voiceWaveView.start()
         binding.mascotHeader.setListening(true)
+        // Premium mic moment: ripple rings bloom from the mic key, the
+        // composer pill lifts a touch with an accent rim, and the mic
+        // itself squashes then springs into its listening disc.
+        val animateMic = GlassMotion.animationsOn(binding.btnVoiceInput)
+        if (animateMic) {
+            binding.micRipple.setAccent(accent)
+            binding.micRipple.post {
+                if (_binding != null && isVoiceListening) {
+                    binding.micRipple.centreOn(binding.btnVoiceInput)
+                    binding.micRipple.start()
+                }
+            }
+            binding.cardInputContainer.animate().cancel()
+            binding.cardInputContainer.animate().translationY(-4f * d).scaleX(1.012f).scaleY(1.012f)
+                .setDuration(420L)
+                .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)).start()
+            binding.btnVoiceInput.animate().cancel()
+            binding.btnVoiceInput.scaleX = 0.82f; binding.btnVoiceInput.scaleY = 0.82f
+            binding.btnVoiceInput.animate().scaleX(1.14f).scaleY(1.14f).setDuration(380L)
+                .setInterpolator(android.view.animation.OvershootInterpolator(2.2f)).start()
+        }
         com.jarvis.assistant.ui.glass.DockPods.setGlow(binding.btnVoiceInput, true)
         binding.btnVoiceInput.imageTintList = ColorStateList.valueOf(accent)
         micPulse?.cancel()
         micPulse = android.animation.ObjectAnimator.ofPropertyValuesHolder(
             binding.btnVoiceInput,
-            android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.12f),
-            android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.12f)
+            android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 1.14f, 1.22f),
+            android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 1.14f, 1.22f)
         ).apply {
             duration = 650L
             repeatMode = android.animation.ValueAnimator.REVERSE
@@ -3015,6 +3015,7 @@ class ChatFragment : Fragment() {
                 override fun onRmsChanged(rmsdB: Float) {
                     if (_binding == null) return
                     binding.voiceWaveView.updateRms(rmsdB)
+                    binding.micRipple.updateRms(rmsdB)
                 }
 
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
@@ -3154,6 +3155,7 @@ class ChatFragment : Fragment() {
         binding.btnVoiceInput.scaleX = 1f
         binding.btnVoiceInput.scaleY = 1f
         binding.tvVoiceTranscript.text = "✨ Polishing…"
+        binding.micRipple.setPolishing()
         val app = requireContext().applicationContext
         viewLifecycleOwner.lifecycleScope.launch {
             val polished = try {
@@ -3201,8 +3203,11 @@ class ChatFragment : Fragment() {
         resumeWakeWordIfPaused()
         val b = _binding ?: return
         val ctx = context ?: return
-        b.btnVoiceInput.scaleX = 1f
-        b.btnVoiceInput.scaleY = 1f
+        // Mic scale is sprung back below; only snap when animations off.
+        if (!GlassMotion.animationsOn(b.btnVoiceInput)) {
+            b.btnVoiceInput.scaleX = 1f
+            b.btnVoiceInput.scaleY = 1f
+        }
         val bar = b.layoutVoiceListening
         if (bar.visibility == View.VISIBLE && GlassMotion.animationsOn(bar)) {
             val d = resources.displayMetrics.density
@@ -3218,6 +3223,19 @@ class ChatFragment : Fragment() {
             bar.visibility = View.GONE
         }
         b.voiceWaveView.stop()
+        b.micRipple.stop()
+        if (GlassMotion.animationsOn(b.cardInputContainer)) {
+            b.cardInputContainer.animate().cancel()
+            b.cardInputContainer.animate().translationY(0f).scaleX(1f).scaleY(1f)
+                .setDuration(320L)
+                .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)).start()
+            b.btnVoiceInput.animate().cancel()
+            b.btnVoiceInput.animate().scaleX(1f).scaleY(1f).setDuration(300L)
+                .setInterpolator(android.view.animation.OvershootInterpolator(1.6f)).start()
+        } else {
+            b.cardInputContainer.translationY = 0f
+            b.cardInputContainer.scaleX = 1f; b.cardInputContainer.scaleY = 1f
+        }
         com.jarvis.assistant.ui.glass.DockPods.setGlow(b.btnVoiceInput, false)
         b.btnVoiceInput.imageTintList = ColorStateList.valueOf(ChatThemeColors.textSecondary(ctx))
     }

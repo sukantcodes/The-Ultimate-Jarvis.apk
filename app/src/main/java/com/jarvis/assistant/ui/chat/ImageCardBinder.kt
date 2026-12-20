@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Outline
-import android.graphics.Typeface
 import android.text.TextUtils
 import android.util.LruCache
 import android.util.TypedValue
@@ -12,6 +11,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -21,7 +21,7 @@ import java.io.File
 import java.util.concurrent.Executors
 
 /**
- * Draws the pictures of an answer straight inside the chat, with Download, Share and Edit under each one.
+ * Draws the pictures of an answer straight inside the chat, with Save, Share and Edit in each card's ⋯ menu.
  * Tapping the picture opens it full screen. Colours come from the current theme.
  */
 object ImageCardBinder {
@@ -30,7 +30,7 @@ object ImageCardBinder {
         ChatThemeColors.cardDrawable(
             context,
             ChatThemeColors.attr(context, com.jarvis.assistant.R.attr.themeCardBg),
-            androidx.core.graphics.ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 36),
+            ChatThemeColors.cardBorder(context),
             radiusDp,
             1f
         )
@@ -63,26 +63,11 @@ object ImageCardBinder {
         else grid(container, refs, onOpen)
     }
 
-    /** Several pictures: a two-column gallery. Tap opens one; every tile saves; one button saves them all. */
+    /** Several pictures: a two-column gallery. Tap opens one; each tile's ⋯ saves it; header ⋯ saves them all. */
     private fun grid(container: LinearLayout, refs: List<ChatImageRef>, onOpen: (ChatImageRef) -> Unit) {
         val context = container.context
         val d = context.resources.displayMetrics.density
         fun dp(v: Float) = (v * d).toInt()
-        val accent = ChatThemeColors.accent(context)
-        fun label(value: String, onClick: () -> Unit) = TextView(context).apply {
-            text = value
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            setTypeface(com.jarvis.assistant.util.JarvisFonts.bold, Typeface.BOLD)
-            setTextColor(accent)
-            gravity = Gravity.CENTER
-            minHeight = dp(44f)
-            minimumWidth = dp(44f)
-            background = flatSurface(context, 14f)
-            isClickable = true
-            isFocusable = true
-            LiquidMotion.pressFeel(this)
-            setOnClickListener { onClick() }
-        }
         fun save(files: List<File>) {
             val app = context.applicationContext
             loader.execute {
@@ -90,6 +75,12 @@ object ImageCardBinder {
                 container.post { Toast.makeText(app, "Saved $saved of ${files.size} to Pictures/JARVIS", Toast.LENGTH_SHORT).show() }
             }
         }
+        container.addView(
+            header(context, "Images", "${refs.size} pictures") {
+                listOf(CardMenuItem("Save all ${refs.size} pictures") { save(refs.map { File(it.path) }) })
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10f) }
+        )
         refs.chunked(2).forEach { pair ->
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -101,29 +92,35 @@ object ImageCardBinder {
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i == 0) marginEnd = dp(8f) }
                 }
                 pair.getOrNull(i)?.let { ref ->
+                    val frame = FrameLayout(context).apply {
+                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(136f))
+                    }
                     val image = ImageView(context).apply {
                         scaleType = ImageView.ScaleType.CENTER_CROP
-                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(136f))
-                        background = flatSurface(context, 14f)
+                        layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                        background = flatSurface(context, 16f)
                         contentDescription = ref.caption.ifBlank { "Picture" }
                         clipToOutline = true
                         outlineProvider = object : ViewOutlineProvider() {
-                            override fun getOutline(view: View, outline: Outline) { outline.setRoundRect(0, 0, view.width, view.height, 14f * d) }
+                            override fun getOutline(view: View, outline: Outline) { outline.setRoundRect(0, 0, view.width, view.height, 16f * d) }
                         }
                         tag = ref.path
                         LiquidMotion.pressFeel(this)
                         setOnClickListener { onOpen(ref) }
                     }
-                    cell.addView(image)
+                    frame.addView(image)
+                    frame.addView(moreButton(context, onImage = true) { anchor ->
+                        showCardMenu(anchor, listOf(CardMenuItem("Save") { save(listOf(File(ref.path))) }))
+                    }, FrameLayout.LayoutParams(dp(44f), dp(44f), Gravity.TOP or Gravity.END).apply {
+                        topMargin = dp(6f); marginEnd = dp(6f)
+                    })
+                    cell.addView(frame)
                     load(image, ref.path, context.resources.displayMetrics.widthPixels.coerceAtMost(1400) / 2)
-                    cell.addView(label("⬇  Save") { save(listOf(File(ref.path))) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4f) })
                 }
                 row.addView(cell)
             }
             container.addView(row)
         }
-        container.addView(label("⬇  Save all ${refs.size} pictures") { save(refs.map { File(it.path) }) },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10f) })
     }
 
     private fun card(
@@ -136,7 +133,6 @@ object ImageCardBinder {
         val d = context.resources.displayMetrics.density
         fun dp(v: Float) = (v * d).toInt()
         val file = File(ref.path)
-        val accent = ChatThemeColors.accent(context)
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10f) }
@@ -147,57 +143,135 @@ object ImageCardBinder {
             maxHeight = dp(420f)
             minimumHeight = dp(160f)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            background = flatSurface(context, 28f)
+            background = flatSurface(context, 20f)
             setPadding(dp(10f), dp(10f), dp(10f), dp(10f))
             contentDescription = ref.caption.ifBlank { "Picture made by Jarvis" }
             clipToOutline = true
             outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: Outline) { outline.setRoundRect(0, 0, view.width, view.height, 28f * d) }
+                override fun getOutline(view: View, outline: Outline) { outline.setRoundRect(0, 0, view.width, view.height, 20f * d) }
             }
             tag = ref.path
             LiquidMotion.pressFeel(this)
             setOnClickListener { onOpen(ref) }
         }
+        // Header: icon + title + subtitle + ⋯. Tapping the picture still opens
+        // it full screen; Save/Share/Edit/Regenerate move into the menu.
+        root.addView(
+            header(context, "Image", ref.caption.ifBlank { file.name }) {
+                val items = mutableListOf(
+                    CardMenuItem("Save") {
+                        if (ImageExporter.saveToGallery(context, file) != null) Toast.makeText(context, "Saved to Pictures/JARVIS Gallery", Toast.LENGTH_SHORT).show()
+                        else Toast.makeText(context, "Couldn't save this picture", Toast.LENGTH_SHORT).show()
+                    },
+                    CardMenuItem("Share") {
+                        if (!ImageExporter.share(context, file)) Toast.makeText(context, "Couldn't share this picture", Toast.LENGTH_SHORT).show()
+                    },
+                    CardMenuItem("Edit") { onEdit(ref) }
+                )
+                if (onRegenerate != null) items += CardMenuItem("Regenerate") { onRegenerate(ref) }
+                items
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8f) }
+        )
         root.addView(image)
         load(image, ref.path, (context.resources.displayMetrics.widthPixels).coerceAtMost(1400))
 
+        return root
+    }
+
+    /** Muse-style card header: type badge + title + subtitle + ⋯ overflow. */
+    private fun header(
+        context: Context,
+        title: String,
+        subtitle: String,
+        menuItems: () -> List<CardMenuItem>
+    ): View {
+        val d = context.resources.displayMetrics.density
+        fun dp(v: Float) = (v * d).toInt()
+        val accent = ChatThemeColors.accent(context)
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8f) }
+            gravity = Gravity.CENTER_VERTICAL
         }
-        fun button(label: String, onClick: (View) -> Unit) = TextView(context).apply {
-            text = label
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            setTypeface(com.jarvis.assistant.util.JarvisFonts.bold, Typeface.BOLD)
+        row.addView(TextView(context).apply {
+            text = "IMG"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = com.jarvis.assistant.util.JarvisFonts.bold
             setTextColor(accent)
+            gravity = Gravity.CENTER
+            minWidth = dp(46f)
+            setPadding(dp(10f), dp(6f), dp(10f), dp(6f))
+            background = flatSurface(context, 12f)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(10f) }
+        })
+        val col = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        col.addView(TextView(context).apply {
+            text = title
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
+            typeface = com.jarvis.assistant.util.JarvisFonts.bold
+            setTextColor(ChatThemeColors.textPrimary(context))
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
+        })
+        col.addView(TextView(context).apply {
+            text = subtitle
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(ChatThemeColors.textSecondary(context))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        row.addView(col)
+        row.addView(moreButton(context, onImage = false) { anchor -> showCardMenu(anchor, menuItems()) })
+        return row
+    }
+
+    /** The ⋯ button itself; [onImage] adds a dark scrim so it stays readable over a picture. */
+    private fun moreButton(context: Context, onImage: Boolean, onClick: (View) -> Unit): TextView {
+        val d = context.resources.displayMetrics.density
+        fun dp(v: Float) = (v * d).toInt()
+        return TextView(context).apply {
+            text = "⋯"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            typeface = com.jarvis.assistant.util.JarvisFonts.bold
             gravity = Gravity.CENTER
-            minHeight = dp(48f)
-            minimumWidth = dp(48f)
-            setPadding(dp(4f), 0, dp(4f), 0)
-            background = flatSurface(context, 14f)
-            LiquidMotion.pressFeel(this)
+            minWidth = dp(44f)
+            minHeight = dp(44f)
+            contentDescription = "More actions"
             isClickable = true
             isFocusable = true
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6f) }
-            setOnClickListener(onClick)
+            if (onImage) {
+                setTextColor(android.graphics.Color.WHITE)
+                background = ChatThemeColors.pillDrawable(
+                    context,
+                    android.graphics.Color.argb(140, 0, 0, 0),
+                    strokeColor = android.graphics.Color.argb(60, 255, 255, 255),
+                    cornerRadiusDp = 22f
+                )
+            } else {
+                setTextColor(ChatThemeColors.textSecondary(context))
+            }
+            LiquidMotion.pressFeel(this)
+            setOnClickListener { onClick(this) }
         }
-        row.addView(button("⬇ Save") {
-            if (ImageExporter.saveToGallery(context, file) != null) Toast.makeText(context, "Saved to Pictures/JARVIS Gallery", Toast.LENGTH_SHORT).show()
-            else Toast.makeText(context, "Couldn't save this picture", Toast.LENGTH_SHORT).show()
-        })
-        row.addView(button("↗ Share") {
-            if (!ImageExporter.share(context, file)) Toast.makeText(context, "Couldn't share this picture", Toast.LENGTH_SHORT).show()
-        })
-        row.addView(button("✎ Edit") { onEdit(ref) }.apply {
-            if (onRegenerate == null) (layoutParams as LinearLayout.LayoutParams).marginEnd = 0
-        })
-        if (onRegenerate != null) {
-            row.addView(button("↻ Regen") { onRegenerate(ref) }.also { (it.layoutParams as LinearLayout.LayoutParams).marginEnd = 0 })
+    }
+
+    /** One entry in a card's ⋯ overflow menu. */
+    private data class CardMenuItem(val title: String, val enabled: Boolean = true, val action: () -> Unit)
+
+    /** Muse-style card overflow: secondary actions behind ⋯, same handlers as the old buttons. */
+    private fun showCardMenu(anchor: View, items: List<CardMenuItem>) {
+        val menu = android.widget.PopupMenu(anchor.context, anchor, Gravity.END)
+        items.forEachIndexed { index, item ->
+            menu.menu.add(android.view.Menu.NONE, index, index, item.title).isEnabled = item.enabled
         }
-        root.addView(row)
-        return root
+        menu.setOnMenuItemClickListener { chosen ->
+            items.getOrNull(chosen.itemId)?.takeIf { it.enabled }?.action?.invoke()
+            true
+        }
+        menu.show()
     }
 
     private fun load(view: ImageView, path: String, targetWidth: Int) {

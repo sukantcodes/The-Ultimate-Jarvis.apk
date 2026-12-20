@@ -52,7 +52,7 @@
                 android:ellipsize="end"
                 android:text="CODE"
                 android:textColor="?attr/themeTextPrimary"
-                android:textSize="14sp"
+                android:textSize="15sp"
                 android:fontFamily="@font/jarvis_sans_medium" />
 
             <TextView
@@ -97,28 +97,19 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <ImageView
-            android:id="@+id/btnCardCopy"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:padding="13dp"
-            android:scaleType="centerInside"
-            android:src="@drawable/ic_cc_copy"
-            app:tint="?attr/themeTextMuted"
-            android:contentDescription="Copy code"
-            android:clickable="true"
-            android:focusable="true" />
-
+        <!-- Secondary actions (Copy, fullscreen viewer) live in this overflow menu. -->
         <TextView
-            android:id="@+id/btnCardExpand"
+            android:id="@+id/btnCardMore"
             android:layout_width="44dp"
             android:layout_height="44dp"
+            android:minWidth="44dp"
+            android:minHeight="44dp"
             android:gravity="center"
-            android:text="↗"
-            android:textColor="?attr/themeAccent"
-            android:textSize="16sp"
+            android:text="⋯"
+            android:textColor="?attr/themeTextMuted"
+            android:textSize="20sp"
             android:textStyle="bold"
-            android:contentDescription="Open fullscreen viewer"
+            android:contentDescription="More actions"
             android:clickable="true"
             android:focusable="true" />
     </LinearLayout>

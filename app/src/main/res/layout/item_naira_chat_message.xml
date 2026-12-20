@@ -28,7 +28,7 @@
         android:id="@+id/layoutUserContainer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="52dp"
+        android:layout_marginStart="64dp"
         android:layout_marginBottom="8dp"
         android:orientation="vertical"
         android:visibility="gone">
@@ -69,7 +69,7 @@
             android:background="@drawable/turn_user_bubble"
             android:textColor="?attr/themeTextPrimary"
             android:fontFamily="@font/jarvis_sans"
-            android:textSize="16.5sp"
+            android:textSize="16sp"
             android:lineSpacingExtra="3.5dp"
             android:breakStrategy="high_quality"
             android:hyphenationFrequency="none"
@@ -140,56 +140,6 @@
         android:clipToPadding="true"
         android:visibility="gone">
 
-        <!-- Header row: Orb + Name on left | subtle Turn Timestamp in top-right corner -->
-        <LinearLayout
-            android:id="@+id/layoutAssistantHeader"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="4dp"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
-
-            <!-- Reply-side pet: BIG circle beside every answer
-                 (112dp phone / 128dp tablet): idle = half-body
-                 hands-to-head bust in the circular card, working
-                 = full body synced per task, transparent outside.
-                 Same
-                 PetCircleView as the top pet: same state animation,
-                 gaze and tap = Hi travel to exact centre. This pet
-                 is part of the spec alongside the top pet — the
-                 duplicate Sukant rejected was clone duplication
-                 during tap/send/welcome travel, not this pet. -->
-            <com.jarvis.assistant.ui.chat.PetCircleView
-                android:id="@+id/orbAssistant"
-                android:layout_width="@dimen/pet_reply_size"
-                android:layout_height="@dimen/pet_reply_size"
-                android:layout_marginEnd="4dp"
-                android:contentDescription="JARVIS pet. Tap to say hello." />
-
-            <TextView
-                android:id="@+id/tvAssistantName"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="2dp"
-                android:text="@string/chat_label_jarvis"
-                android:textColor="?attr/themeTextSecondary"
-                android:textSize="15sp"
-                android:fontFamily="@font/jarvis_sans_medium"
-                android:letterSpacing="0.06"
-                android:alpha="0.88" />
-
-            <TextView
-                android:id="@+id/tvAssistantTime"
-                android:visibility="gone"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textColor="?attr/themeTextMuted"
-                android:textSize="10.5sp"
-                android:fontFamily="@font/jarvis_mono"
-                android:alpha="0.82" />
-        </LinearLayout>
-
         <!-- Gemini 4 Carbon Neural Thinking Deck -->
         <FrameLayout
             android:id="@+id/layoutThinking"
@@ -222,16 +172,16 @@
                 android:id="@+id/tvAssistantMessage"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:paddingStart="22dp"
-                android:paddingTop="16dp"
-                android:paddingEnd="22dp"
-                android:paddingBottom="16dp"
+                android:paddingStart="2dp"
+                android:paddingTop="4dp"
+                android:paddingEnd="2dp"
+                android:paddingBottom="4dp"
                 android:textColor="?attr/themeTextPrimary"
                 android:fontFamily="@font/jarvis_sans"
-                android:textSize="16.5sp"
+                android:textSize="16sp"
                 android:letterSpacing="0.004"
                 android:includeFontPadding="true"
-                android:lineSpacingMultiplier="1.22"
+                android:lineSpacingMultiplier="1.32"
                 android:breakStrategy="high_quality"
                 android:hyphenationFrequency="none"
                 android:textIsSelectable="true" />

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.net.Uri
@@ -38,7 +39,7 @@ import com.jarvis.assistant.util.ThemeManager
  * Spacing is real leading ([GapSpan], [ReadingRhythmSpan]) instead of inserted blank lines, so what the reader sees is
  * airy while what they copy stays clean. Rules under headings and `---` are drawn hairlines ([DividerSpan]) instead of
  * box-drawing characters that never line up. Inline code sits in a rounded chip that hugs the glyphs ([CodeChipSpan]),
- * and a fenced block is one slab with rounded ends and an accent edge ([CodeSlabSpan]).
+ * and a fenced block is one slab with 16dp rounded corners and an accent edge ([CodeSlabSpan]).
  *
  * Every colour is taken from the active theme through [AnswerPalette] and [ThemeManager]: the semantic `{red:…}` tags
  * keep their hue but take their saturation and lightness from the theme, so nothing is a hardcoded ARGB constant.
@@ -178,6 +179,7 @@ object MarkdownRenderer {
                             railGlow = ColorUtils.setAlphaComponent(accent, 44),
                             railWidthPx = dp(3, density).toFloat(),
                             padVerticalPx = dp(9, density).toFloat(),
+                            cornerRadiusPx = dp(16, density).toFloat(),
                             spanStart = s,
                             spanEnd = e
                         ),
@@ -677,6 +679,12 @@ object MarkdownRenderer {
     /**
      * One continuous slab behind a fenced code block: a soft full-bleed tint spanning every line with a bright accent
      * rail down the left edge, fading into a glow so the block reads as an editorial insert, not a box.
+     *
+     * [LineBackgroundSpan] paints one line at a time, so the 16dp rounding is applied per line segment: the first
+     * line rounds only its top corners, the last line only its bottom corners (a one-line block rounds all four),
+     * and middle lines stay square so the segments join into one slab with no seams or notches. The fill is drawn
+     * as that rounded path, and the glow and rail are clipped to the same path, so neither can poke a square
+     * corner past the slab's rounded ends.
      */
     private class CodeSlabSpan(
         private val fill: Int,
@@ -684,11 +692,13 @@ object MarkdownRenderer {
         private val railGlow: Int,
         private val railWidthPx: Float,
         private val padVerticalPx: Float,
+        private val cornerRadiusPx: Float,
         private val spanStart: Int,
         private val spanEnd: Int
     ) : LineBackgroundSpan {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val rect = RectF()
+        private val path = Path()
 
         override fun drawBackground(
             canvas: Canvas,
@@ -707,20 +717,38 @@ object MarkdownRenderer {
             val isLast = end >= spanEnd
             val t = if (isFirst) top - padVerticalPx else top.toFloat()
             val b = if (isLast) bottom + padVerticalPx else bottom.toFloat()
+            val topRadius = if (isFirst) cornerRadiusPx else 0f
+            val bottomRadius = if (isLast) cornerRadiusPx else 0f
+
+            rect.set(left.toFloat(), t, right.toFloat(), b)
+            path.reset()
+            path.addRoundRect(
+                rect,
+                floatArrayOf(
+                    topRadius, topRadius, topRadius, topRadius,
+                    bottomRadius, bottomRadius, bottomRadius, bottomRadius
+                ),
+                Path.Direction.CW
+            )
 
             paint.style = Paint.Style.FILL
             paint.color = fill
-            rect.set(left.toFloat(), t, right.toFloat(), b)
-            canvas.drawRect(rect, paint)
+            canvas.drawPath(path, paint)
+
+            // Clip the edge accents to the slab outline so the glow and rail follow
+            // the rounded corners instead of overpainting them square.
+            canvas.save()
+            canvas.clipPath(path)
 
             paint.color = railGlow
             rect.set(left.toFloat(), t, left + railWidthPx * 4f, b)
             canvas.drawRect(rect, paint)
 
             paint.color = rail
-            val r = railWidthPx / 2f
             rect.set(left.toFloat(), t, left + railWidthPx, b)
-            canvas.drawRoundRect(rect, r, r, paint)
+            canvas.drawRect(rect, paint)
+
+            canvas.restore()
         }
     }
 

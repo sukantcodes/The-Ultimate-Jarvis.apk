@@ -2,13 +2,13 @@
 <resources>
     <!-- Phones: content fills width cleanly with slim edge margins. Larger screens override to keep a crisp reading column. -->
     <dimen name="chat_content_max_width">2000dp</dimen>
-    <dimen name="chat_outer_pad_h">6dp</dimen>
+    <dimen name="chat_outer_pad_h">18dp</dimen>
     <dimen name="chat_outer_pad_top">4dp</dimen>
     <dimen name="chat_code_text">11.5sp</dimen>
     <integer name="chat_code_window_lines">7</integer>
-    <dimen name="pet_top_size">124dp</dimen>
-    <dimen name="pet_header_row">132dp</dimen>
+    <dimen name="pet_top_size">72dp</dimen>
+    <dimen name="pet_header_row">92dp</dimen>
     <dimen name="pet_reply_size">118dp</dimen>
-    <dimen name="chat_list_pad_top">140dp</dimen>
-    <dimen name="pet_steps_width">300dp</dimen>
+    <dimen name="chat_list_pad_top">100dp</dimen>
+    <dimen name="pet_steps_width">260dp</dimen>
 </resources>

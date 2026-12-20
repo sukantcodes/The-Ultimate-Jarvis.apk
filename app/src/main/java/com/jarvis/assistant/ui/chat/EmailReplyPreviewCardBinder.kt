@@ -31,7 +31,7 @@ object EmailReplyPreviewCardBinder {
         ChatThemeColors.cardDrawable(
             context,
             ChatThemeColors.attr(context, com.jarvis.assistant.R.attr.themeCardBg),
-            androidx.core.graphics.ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 36),
+            ChatThemeColors.cardBorder(context),
             radiusDp,
             1f
         )
@@ -82,20 +82,19 @@ object EmailReplyPreviewCardBinder {
             ctx,
             ChatThemeColors.attr(ctx, com.jarvis.assistant.R.attr.themeCardBg),
             ColorUtils.setAlphaComponent(cardTone, 120),
-            14f,
+            20f,
             1f
         )
 
+        val emailIcon = cardView.findViewById<TextView>(R.id.tvEmailIcon)
         val statusBadge = cardView.findViewById<TextView>(R.id.tvEmailStatusBadge)
-        val openThreadBtn = cardView.findViewById<TextView>(R.id.btnEmailOpenThread)
+        val btnMore = cardView.findViewById<TextView>(R.id.btnEmailMore)
         val toTv = cardView.findViewById<TextView>(R.id.tvEmailTo)
         val subjectTv = cardView.findViewById<TextView>(R.id.tvEmailSubject)
         val bodyTv = cardView.findViewById<TextView>(R.id.tvEmailBody)
         val statusDetailTv = cardView.findViewById<TextView>(R.id.tvEmailStatusDetail)
         val btnRow = cardView.findViewById<View>(R.id.layoutEmailButtons)
         val btnSend = cardView.findViewById<TextView>(R.id.btnEmailSend)
-        val btnDraft = cardView.findViewById<TextView>(R.id.btnEmailSaveDraft)
-        val btnCancel = cardView.findViewById<TextView>(R.id.btnEmailCancel)
 
         val (badgeLabel, badgeColor) = when (action.status) {
             EmailActionStatus.PENDING_APPROVAL -> "EMAIL REPLY PREVIEW • AWAITING APPROVAL" to accent
@@ -111,9 +110,12 @@ object EmailReplyPreviewCardBinder {
         statusBadge.setTextColor(badgeColor)
         statusBadge.background = badgeBg(ctx, badgeColor, 34)
 
-        openThreadBtn.setTextColor(accent)
-        LiquidMotion.pressFeel(openThreadBtn)
-        openThreadBtn.setOnClickListener {
+        emailIcon.setTextColor(accent)
+        emailIcon.background = badgeBg(ctx, accent, 34)
+        btnMore.setTextColor(textSecondary)
+        LiquidMotion.pressFeel(btnMore)
+
+        fun openThread() {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(action.threadUrl)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
@@ -129,7 +131,7 @@ object EmailReplyPreviewCardBinder {
 
         bodyTv.text = action.body
         bodyTv.setTextColor(textPrimary)
-        bodyTv.background = flatSurface(ctx, 12f)
+        bodyTv.background = flatSurface(ctx, 16f)
 
         statusDetailTv.text = action.statusMessage.ifBlank {
             when (action.status) {
@@ -154,22 +156,20 @@ object EmailReplyPreviewCardBinder {
         btnSend.setTextColor(accent)
         btnSend.text = if (action.status == EmailActionStatus.FAILED) "Retry Send" else "Send"
         btnSend.isEnabled = canInteract
+        btnSend.alpha = if (canInteract) 1f else 0.5f
         LiquidMotion.pressFeel(btnSend)
 
-        btnDraft.background = badgeBg(ctx, accent, 22)
-        btnDraft.setTextColor(textPrimary)
-        btnDraft.isEnabled = canInteract
-        LiquidMotion.pressFeel(btnDraft)
-
-        btnCancel.background = badgeBg(ctx, textSecondary, 22)
-        btnCancel.setTextColor(textSecondary)
-        btnCancel.isEnabled = canInteract
-        LiquidMotion.pressFeel(btnCancel)
-
-        btnSend.setOnClickListener {
+        // Once any action is tapped the others lock out, exactly as the old
+        // three buttons disabling each other did; the menu reads this live.
+        var actionsEnabled = canInteract
+        fun lockActions() {
+            actionsEnabled = false
             btnSend.isEnabled = false
-            btnDraft.isEnabled = false
-            btnCancel.isEnabled = false
+            btnSend.alpha = 0.5f
+        }
+
+        fun sendReply() {
+            lockActions()
             scope.launch {
                 val res = EmailActionCoordinator(ctx.applicationContext).approveAndSendAction(action.actionId)
                 val msg = when (res) {
@@ -180,10 +180,8 @@ object EmailReplyPreviewCardBinder {
             }
         }
 
-        btnDraft.setOnClickListener {
-            btnSend.isEnabled = false
-            btnDraft.isEnabled = false
-            btnCancel.isEnabled = false
+        fun saveDraft() {
+            lockActions()
             scope.launch {
                 val res = EmailActionCoordinator(ctx.applicationContext).saveActionAsDraft(action.actionId)
                 val msg = when (res) {
@@ -194,10 +192,8 @@ object EmailReplyPreviewCardBinder {
             }
         }
 
-        btnCancel.setOnClickListener {
-            btnSend.isEnabled = false
-            btnDraft.isEnabled = false
-            btnCancel.isEnabled = false
+        fun cancelReply() {
+            lockActions()
             scope.launch {
                 val res = EmailActionCoordinator(ctx.applicationContext).cancelPendingAction(action.actionId)
                 val msg = when (res) {
@@ -207,6 +203,36 @@ object EmailReplyPreviewCardBinder {
                 Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
             }
         }
+
+        // Send stays visible as the primary approval action; the rest move
+        // behind the header ⋯ menu with their handlers unchanged.
+        btnSend.setOnClickListener { sendReply() }
+        btnMore.setOnClickListener { anchor ->
+            val items = mutableListOf(CardMenuItem("Open thread") { openThread() })
+            // Draft/Cancel only while the reply is still actionable, mirroring
+            // the old button row hiding once sent / saved / cancelled.
+            if (btnRow.visibility == View.VISIBLE) {
+                items += CardMenuItem("Save draft", enabled = actionsEnabled) { saveDraft() }
+                items += CardMenuItem("Cancel reply", enabled = actionsEnabled) { cancelReply() }
+            }
+            showCardMenu(anchor, items)
+        }
+    }
+
+    /** One entry in a card's ⋯ overflow menu. */
+    private data class CardMenuItem(val title: String, val enabled: Boolean = true, val action: () -> Unit)
+
+    /** Muse-style card overflow: secondary actions behind ⋯, same handlers as the old buttons. */
+    private fun showCardMenu(anchor: View, items: List<CardMenuItem>) {
+        val menu = android.widget.PopupMenu(anchor.context, anchor, android.view.Gravity.END)
+        items.forEachIndexed { index, item ->
+            menu.menu.add(android.view.Menu.NONE, index, index, item.title).isEnabled = item.enabled
+        }
+        menu.setOnMenuItemClickListener { chosen ->
+            items.getOrNull(chosen.itemId)?.takeIf { it.enabled }?.action?.invoke()
+            true
+        }
+        menu.show()
     }
 
     private fun badgeBg(ctx: android.content.Context, color: Int, alpha: Int) =

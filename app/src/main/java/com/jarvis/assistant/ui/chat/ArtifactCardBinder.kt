@@ -35,7 +35,7 @@ object ArtifactCardBinder {
         ChatThemeColors.cardDrawable(
             context,
             ChatThemeColors.attr(context, com.jarvis.assistant.R.attr.themeCardBg),
-            ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 36),
+            ChatThemeColors.cardBorder(context),
             radiusDp,
             1f
         )
@@ -79,8 +79,8 @@ object ArtifactCardBinder {
         val row = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = flatSurface(ctx, 14f)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = flatSurface(ctx, 20f)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -88,6 +88,20 @@ object ArtifactCardBinder {
             isClickable = true
             isFocusable = true
         }
+        row.addView(TextView(ctx).apply {
+            text = if (artifacts.size == 1) artifacts[0].displayTypeBadge() else "${artifacts.size}"
+            setTextColor(accent)
+            textSize = 11f
+            typeface = com.jarvis.assistant.util.JarvisFonts.bold
+            gravity = android.view.Gravity.CENTER
+            minWidth = dp(46)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            background = badgeBg(ctx, accent, 36)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(10) }
+        })
         val col = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -169,7 +183,7 @@ object ArtifactCardBinder {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = flatSurface(ctx, 14f)
+            background = flatSurface(ctx, 20f)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -250,8 +264,8 @@ object ArtifactCardBinder {
         cardView.background = ChatThemeColors.cardDrawable(
             ctx,
             ChatThemeColors.attr(ctx, com.jarvis.assistant.R.attr.themeCardBg),
-            ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(ctx), 36),
-            14f,
+            ChatThemeColors.cardBorder(ctx),
+            20f,
             1f
         )
 
@@ -260,8 +274,7 @@ object ArtifactCardBinder {
         val metaTv = cardView.findViewById<TextView>(R.id.tvArtifactMeta)
         val statusTv = cardView.findViewById<TextView>(R.id.tvArtifactStatus)
         val btnOpen = cardView.findViewById<TextView>(R.id.btnArtifactOpen)
-        val btnDownload = cardView.findViewById<TextView>(R.id.btnArtifactDownload)
-        val btnShare = cardView.findViewById<TextView>(R.id.btnArtifactShare)
+        val btnMore = cardView.findViewById<TextView>(R.id.btnArtifactMore)
 
         val internalExists = File(artifact.internalPath).isFile
         val isMissing = artifact.fileMissing || (!internalExists && artifact.downloadedUri.isNullOrBlank())
@@ -297,28 +310,16 @@ object ArtifactCardBinder {
             }
         }
 
-        // Dynamic button styling (zero hardcoded colors)
+        // Dynamic button styling (zero hardcoded colors). Open stays visible
+        // as the primary action; Download/Share move behind the header ⋯ menu.
         btnOpen.background = badgeBg(ctx, accent, 34)
         btnOpen.setTextColor(accent)
+        btnOpen.isEnabled = !isMissing
+        btnOpen.alpha = if (isMissing) 0.5f else 1f
         LiquidMotion.pressFeel(btnOpen)
 
-        val dlColor = if (artifact.savedToDownloads) success else textPrimary
-        btnDownload.background = badgeBg(
-            ctx,
-            if (artifact.savedToDownloads) success else accent,
-            if (artifact.savedToDownloads) 36 else 22
-        )
-        btnDownload.setTextColor(dlColor)
-        btnDownload.text = if (artifact.savedToDownloads) "Saved ✓" else "Download"
-        LiquidMotion.pressFeel(btnDownload)
-
-        btnShare.background = badgeBg(ctx, textSecondary, 22)
-        btnShare.setTextColor(textSecondary)
-        LiquidMotion.pressFeel(btnShare)
-
-        btnOpen.isEnabled = !isMissing
-        btnDownload.isEnabled = internalExists
-        btnShare.isEnabled = !isMissing
+        btnMore.setTextColor(textSecondary)
+        LiquidMotion.pressFeel(btnMore)
 
         btnOpen.setOnClickListener {
             when (val res = ArtifactOpener.openArtifact(ctx, artifact)) {
@@ -328,11 +329,22 @@ object ArtifactCardBinder {
             }
         }
 
-        btnDownload.setOnClickListener {
-            btnDownload.isEnabled = false
-            btnDownload.text = "Saving…"
+        // Live state for the menu, mirroring the old Download button's
+        // text/enabled changes (menu is rebuilt on every ⋯ tap).
+        var savedToDownloads = artifact.savedToDownloads
+        var downloading = false
+
+        fun download() {
+            downloading = true
+            val priorStatusVisibility = statusTv.visibility
+            val priorStatusText = statusTv.text
+            val priorStatusColor = statusTv.currentTextColor
+            statusTv.visibility = View.VISIBLE
+            statusTv.text = "Saving…"
+            statusTv.setTextColor(textSecondary)
             scope.launch {
                 val res = ArtifactDownloader.saveToDownloads(ctx, artifact)
+                downloading = false
                 when (res) {
                     is ArtifactDownloader.Outcome.Saved -> {
                         val updated = withContext(Dispatchers.IO) {
@@ -342,10 +354,7 @@ object ArtifactCardBinder {
                             UniversalArtifactRegistry.get(ctx).upsertArtifacts(listOf(updatedArt))
                             updatedArt
                         }
-                        btnDownload.text = "Saved ✓"
-                        btnDownload.setTextColor(success)
-                        btnDownload.background = badgeBg(ctx, success, 36)
-                        btnDownload.isEnabled = true
+                        savedToDownloads = true
                         statusTv.visibility = View.VISIBLE
                         statusTv.text = "✓ Saved to ${res.displayLocation}"
                         statusTv.setTextColor(success)
@@ -354,8 +363,9 @@ object ArtifactCardBinder {
                         val keep = updated
                     }
                     is ArtifactDownloader.Outcome.Failed -> {
-                        btnDownload.text = if (artifact.savedToDownloads) "Saved ✓" else "Download"
-                        btnDownload.isEnabled = true
+                        statusTv.visibility = priorStatusVisibility
+                        statusTv.text = priorStatusText
+                        statusTv.setTextColor(priorStatusColor)
                         if (res.needsLegacyStoragePermission) {
                             onNeedLegacyStoragePermission?.invoke()
                         }
@@ -365,12 +375,37 @@ object ArtifactCardBinder {
             }
         }
 
-        btnShare.setOnClickListener {
-            shareArtifact(ctx, artifact)
+        btnMore.setOnClickListener { anchor ->
+            showCardMenu(
+                anchor,
+                listOf(
+                    CardMenuItem(
+                        if (savedToDownloads) "Saved ✓" else "Download",
+                        enabled = internalExists && !downloading
+                    ) { download() },
+                    CardMenuItem("Share", enabled = !isMissing) { shareArtifact(ctx, artifact) }
+                )
+            )
         }
 
         // PDFs made by the PDF intelligence system get their title, style, page count and a Change Style button.
         PdfCardExtras.attach(cardView, turnId, artifact)
+    }
+
+    /** One entry in a card's ⋯ overflow menu. */
+    private data class CardMenuItem(val title: String, val enabled: Boolean = true, val action: () -> Unit)
+
+    /** Muse-style card overflow: secondary actions behind ⋯, same handlers as the old buttons. */
+    private fun showCardMenu(anchor: View, items: List<CardMenuItem>) {
+        val menu = android.widget.PopupMenu(anchor.context, anchor, android.view.Gravity.END)
+        items.forEachIndexed { index, item ->
+            menu.menu.add(android.view.Menu.NONE, index, index, item.title).isEnabled = item.enabled
+        }
+        menu.setOnMenuItemClickListener { chosen ->
+            items.getOrNull(chosen.itemId)?.takeIf { it.enabled }?.action?.invoke()
+            true
+        }
+        menu.show()
     }
 
     private fun badgeBg(ctx: Context, color: Int, alpha: Int) = ChatThemeColors.pillDrawable(

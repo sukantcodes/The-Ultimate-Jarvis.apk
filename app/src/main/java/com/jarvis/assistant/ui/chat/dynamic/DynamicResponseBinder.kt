@@ -230,8 +230,8 @@ object DynamicResponseBinder {
         val light = ChatThemeColors.isLight(ctx)
         fun dp(v: Int) = (v * ctx.resources.displayMetrics.density).toInt()
         fun cardBg(): Drawable = try { ContextCompat.getDrawable(ctx, R.drawable.bg_dyn_card) ?: roundedPanel(accent) } catch (_: Throwable) { roundedPanel(accent) }
-        fun panelBg(): Drawable = try { ContextCompat.getDrawable(ctx, R.drawable.bg_dyn_panel) ?: roundedPanel(accent, dp(18).toFloat()) } catch (_: Throwable) { roundedPanel(accent, dp(18).toFloat()) }
-        fun roundedPanel(color: Int, radiusPx: Float = dp(24).toFloat()): GradientDrawable = GradientDrawable().apply {
+        fun panelBg(): Drawable = try { ContextCompat.getDrawable(ctx, R.drawable.bg_dyn_panel) ?: roundedPanel(accent, dp(16).toFloat()) } catch (_: Throwable) { roundedPanel(accent, dp(16).toFloat()) }
+        fun roundedPanel(color: Int, radiusPx: Float = dp(20).toFloat()): GradientDrawable = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE; cornerRadius = radiusPx
             setColor(if (light) ColorUtils.setAlphaComponent(Color.WHITE, 236) else ColorUtils.setAlphaComponent(0xFF1E2436.toInt(), 238))
             setStroke(dp(1), ColorUtils.setAlphaComponent(color, 92))
@@ -985,7 +985,7 @@ object DynamicResponseBinder {
         val icon = when (v) { "warning","warn","caution" -> "ic_dyn_warn"; "error","danger" -> "ic_dyn_error"; "success" -> "ic_dyn_quiz"; "tip" -> "ic_dyn_bolt"; "key_takeaway" -> "ic_dyn_star"; "important" -> "ic_dyn_info"; else -> "ic_dyn_info" }
         val col = shellTyped(ctx, c, icon, d.text("title")?.takeIf { it.isNotBlank() }, color)
         col.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE; cornerRadius = c.dp(24).toFloat()
+            shape = GradientDrawable.RECTANGLE; cornerRadius = c.dp(20).toFloat()
             setColor(ColorUtils.setAlphaComponent(color, if (c.light) 28 else 38))
             setStroke(c.dp(1), ColorUtils.setAlphaComponent(color, 150))
         }
@@ -1051,7 +1051,7 @@ object DynamicResponseBinder {
         setLineSpacing(0f, 1.25f); includeFontPadding = false
         breakStrategy = android.text.Layout.BREAK_STRATEGY_HIGH_QUALITY
         hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
-        background = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE; cornerRadius = c.dp(14).toFloat(); setColor(ColorUtils.setAlphaComponent(color, 26)); setStroke(c.dp(1), ColorUtils.setAlphaComponent(color, 90)) }
+        background = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE; cornerRadius = c.dp(16).toFloat(); setColor(ColorUtils.setAlphaComponent(color, 26)); setStroke(c.dp(1), ColorUtils.setAlphaComponent(color, 90)) }
     }
 
     private fun flowchartView(ctx: Context, c: Chrome, pal: AnswerPalette.Palette, d: JsonObject, architecture: Boolean): View {

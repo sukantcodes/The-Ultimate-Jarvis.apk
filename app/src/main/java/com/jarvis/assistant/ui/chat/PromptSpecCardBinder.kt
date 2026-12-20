@@ -22,7 +22,7 @@ import com.jarvis.assistant.util.JarvisFonts
 /**
  * Distinct, interactive Liquid Glass card for Feature 9 (Intelligent Prompt Engineer).
  * Displays structured requirements, clarifying quick-answer options, edited spec,
- * and actions: Review/Edit, Copy, Regenerate, and Approve & Execute.
+ * and actions: Review/Edit, Copy, Regenerate (in the header ⋯ menu), and Approve & Execute.
  */
 object PromptSpecCardBinder {
     /** A flat card surface: theme card fill, hairline rim. No glass, no gradient. */
@@ -30,7 +30,7 @@ object PromptSpecCardBinder {
         ChatThemeColors.cardDrawable(
             context,
             ChatThemeColors.attr(context, com.jarvis.assistant.R.attr.themeCardBg),
-            androidx.core.graphics.ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(context), 36),
+            ChatThemeColors.cardBorder(context),
             radiusDp,
             1f
         )
@@ -68,8 +68,8 @@ object PromptSpecCardBinder {
 
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            background = flatSurface(ctx, 18f)
-            setPadding(dp(14f), dp(14f), dp(14f), dp(14f))
+            background = flatSurface(ctx, 20f)
+            setPadding(dp(16f), dp(16f), dp(16f), dp(16f))
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10f) }
         }
 
@@ -88,6 +88,25 @@ object PromptSpecCardBinder {
             setPadding(dp(10f), dp(4f), dp(10f), dp(4f))
         }
         topRow.addView(badge)
+        topRow.addView(View(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+        })
+        // Secondary actions (Edit, Copy, Regenerate) live behind this ⋯;
+        // its click listener is wired below, once the handlers exist.
+        val btnMore = TextView(ctx).apply {
+            text = "⋯"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            typeface = JarvisFonts.bold
+            setTextColor(textSecondary)
+            gravity = Gravity.CENTER
+            minWidth = dp(44f)
+            minHeight = dp(44f)
+            contentDescription = "More actions"
+            isClickable = true
+            isFocusable = true
+            LiquidMotion.pressFeel(this)
+        }
+        topRow.addView(btnMore)
         card.addView(topRow)
 
         if (spec.assumptions.isNotEmpty()) {
@@ -107,7 +126,7 @@ object PromptSpecCardBinder {
                 ctx,
                 ColorUtils.setAlphaComponent(textPrimary, 14),
                 border,
-                14f,
+                16f,
                 1f
             )
             setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
@@ -185,28 +204,9 @@ object PromptSpecCardBinder {
         }
         card.addView(promptScroll, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10f) })
 
-        // Action Bar: Copy | Edit | Regen | Approve & Execute (all >= 48dp height)
-        val actionsTop = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10f) }
-        }
-        fun smallAction(label: String, onClick: () -> Unit) = TextView(ctx).apply {
-            text = label
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            typeface = JarvisFonts.bold
-            setTextColor(accent)
-            gravity = Gravity.CENTER
-            minHeight = dp(48f)
-            minimumWidth = dp(48f)
-            background = flatSurface(ctx, 14f)
-            LiquidMotion.pressFeel(this)
-            isClickable = true
-            isFocusable = true
-            layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6f) }
-            setOnClickListener { onClick() }
-        }
-
-        actionsTop.addView(smallAction("✎ Edit") {
+        // Edit / Copy / Regenerate move behind the header ⋯ menu with their
+        // handlers unchanged; Approve & Execute stays visible below.
+        fun editSpec() {
             PremiumDialog.input(
                 ctx,
                 "EDIT PROMPT SPEC",
@@ -219,16 +219,24 @@ object PromptSpecCardBinder {
                 answers.clear()
                 promptPreview.text = edited
             }
-        })
-        actionsTop.addView(smallAction("⎘ Copy") {
+        }
+
+        fun copySpec() {
             val cb = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cb.setPrimaryClip(ClipData.newPlainText("Engineered Prompt", promptPreview.text.toString()))
             Toast.makeText(ctx, "Copied enhanced prompt", Toast.LENGTH_SHORT).show()
-        })
-        actionsTop.addView(smallAction("↻ Regen") {
-            onRegenerate(spec)
-        }.also { (it.layoutParams as LinearLayout.LayoutParams).marginEnd = 0 })
-        card.addView(actionsTop)
+        }
+
+        btnMore.setOnClickListener { anchor ->
+            showCardMenu(
+                anchor,
+                listOf(
+                    CardMenuItem("Edit") { editSpec() },
+                    CardMenuItem("Copy") { copySpec() },
+                    CardMenuItem("Regenerate") { onRegenerate(spec) }
+                )
+            )
+        }
 
         val approveBtn = TextView(ctx).apply {
             text = "✓ Approve & Execute (${spec.domain.targetEngineLabel})"
@@ -250,5 +258,21 @@ object PromptSpecCardBinder {
         }
         card.addView(approveBtn)
         container.addView(card)
+    }
+
+    /** One entry in a card's ⋯ overflow menu. */
+    private data class CardMenuItem(val title: String, val enabled: Boolean = true, val action: () -> Unit)
+
+    /** Muse-style card overflow: secondary actions behind ⋯, same handlers as the old buttons. */
+    private fun showCardMenu(anchor: View, items: List<CardMenuItem>) {
+        val menu = android.widget.PopupMenu(anchor.context, anchor, Gravity.END)
+        items.forEachIndexed { index, item ->
+            menu.menu.add(android.view.Menu.NONE, index, index, item.title).isEnabled = item.enabled
+        }
+        menu.setOnMenuItemClickListener { chosen ->
+            items.getOrNull(chosen.itemId)?.takeIf { it.enabled }?.action?.invoke()
+            true
+        }
+        menu.show()
     }
 }
