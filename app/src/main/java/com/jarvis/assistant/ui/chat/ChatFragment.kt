@@ -511,6 +511,8 @@ class ChatFragment : Fragment() {
         // Header removed: long-press the pet for model/status options,
         // tap is handled inside PetCircleView (wave/happy reaction).
         binding.mascotHeader.setOnClickListener { startPetHiTravel(it) }
+        startPetNameTagSync()
+        refreshComposerRing()
         binding.mascotHeader.setOnLongClickListener {
             setChatOptionsExpanded(!chatOptionsExpanded)
             true
@@ -1097,7 +1099,8 @@ class ChatFragment : Fragment() {
         val ctx = context ?: return
         b.layoutChatHeader.background = null
         b.btnChatMenu.imageTintList = ColorStateList.valueOf(ChatThemeColors.textSecondary(ctx))
-        b.btnChatNew.imageTintList = ColorStateList.valueOf(ChatThemeColors.textPrimary(ctx))
+        b.btnChatNew.setTextColor(ChatThemeColors.textPrimary(ctx))
+        b.tvPetName.setTextColor(ChatThemeColors.textPrimary(ctx))
         b.tvChatTitle.setTextColor(ChatThemeColors.textPrimary(ctx))
         b.tvChatSubtitle.setTextColor(ChatThemeColors.textMuted(ctx))
         b.tvChatTokens.setTextColor(ChatThemeColors.accent(ctx))
@@ -2057,6 +2060,44 @@ class ChatFragment : Fragment() {
         _binding?.orbWelcome?.apply { animate().cancel(); alpha = 1f }
     }
 
+    private var petNameSync: android.view.ViewTreeObserver.OnPreDrawListener? = null
+    private var petNameSyncObserver: android.view.ViewTreeObserver? = null
+
+    /**
+     * The "JARVIS" name tag under the masthead pet mirrors the pet's alpha and visibility every
+     * frame, so the several places that fade the pet (welcome, travel, hi-wave) never leave the tag
+     * floating on its own. Removed again in [stopPetNameTagSync].
+     */
+    private fun startPetNameTagSync() {
+        stopPetNameTagSync()
+        val b = _binding ?: return
+        val pet = b.mascotHeader
+        val tag = b.tvPetName
+        val listener = android.view.ViewTreeObserver.OnPreDrawListener {
+            if (tag.alpha != pet.alpha) tag.alpha = pet.alpha
+            if (tag.visibility != pet.visibility) tag.visibility = pet.visibility
+            true
+        }
+        tag.alpha = pet.alpha
+        tag.visibility = pet.visibility
+        val observer = pet.viewTreeObserver
+        observer.addOnPreDrawListener(listener)
+        petNameSync = listener
+        petNameSyncObserver = observer
+    }
+
+    private fun stopPetNameTagSync() {
+        val listener = petNameSync ?: return
+        val observer = petNameSyncObserver
+        if (observer != null && observer.isAlive) {
+            observer.removeOnPreDrawListener(listener)
+        } else {
+            _binding?.mascotHeader?.viewTreeObserver?.takeIf { it.isAlive }?.removeOnPreDrawListener(listener)
+        }
+        petNameSync = null
+        petNameSyncObserver = null
+    }
+
     private fun resetWelcomePetTravel() {
         removePetTravelClone()
     }
@@ -2483,7 +2524,10 @@ class ChatFragment : Fragment() {
     /** Premium composer ring: bright while typing or a document is attached. */
     private fun refreshComposerRing() {
         val b = _binding ?: return
-        val active = !b.etMessageInput.text.isNullOrBlank() || selectedDocument != null || providerEngine.isBusy
+        val hasContent = !b.etMessageInput.text.isNullOrBlank() || selectedDocument != null
+        val active = hasContent || providerEngine.isBusy
+        // The pill shows the mic alone while empty; the send key joins it once there is something to send.
+        b.btnSendMessage.visibility = if (hasContent) View.VISIBLE else View.GONE
         b.cardInputContainer.animateComposerFocus(
             active,
             R.drawable.deck_composer_surface,
@@ -3373,6 +3417,7 @@ class ChatFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        stopPetNameTagSync()
         petStepsCollapseJob?.cancel()
         petStepsCollapseJob = null
         removePetTravelClone()

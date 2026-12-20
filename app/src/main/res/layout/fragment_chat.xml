@@ -93,7 +93,7 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="@dimen/chat_outer_pad_h"
         android:layout_marginEnd="@dimen/chat_outer_pad_h"
-        app:layout_constraintBottom_toTopOf="@id/cardInputContainer"
+        app:layout_constraintBottom_toTopOf="@id/composerRail"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 
@@ -267,14 +267,14 @@
 
             <ImageButton
                 android:id="@+id/btnChatMenu"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:layout_gravity="start|center_vertical"
-                android:padding="10dp"
+                android:padding="12dp"
                 android:scaleType="centerInside"
-                android:background="@drawable/deck_header_glass_circle"
-                android:src="@drawable/ic_menu"
-                app:tint="?attr/themeTextSecondary"
+                android:background="@drawable/chat_header_circle"
+                android:src="@drawable/ic_chat_menu_two"
+                app:tint="?attr/themeTextPrimary"
                 android:contentDescription="Open navigation" />
 
             <!-- Muse-style pet medallion, centred at the top: full
@@ -287,6 +287,26 @@
                 android:layout_height="@dimen/pet_top_size"
                 android:layout_gravity="center"
                 android:contentDescription="JARVIS pet" />
+
+            <!-- Name tag overlapping the foot of the pet circle. Its alpha and
+                 visibility mirror the pet's (ChatFragment.syncPetNameTag), so it
+                 is never shown while the big welcome pet stands in. -->
+            <TextView
+                android:id="@+id/tvPetName"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:layout_gravity="center_horizontal|bottom"
+                android:gravity="center"
+                android:paddingStart="18dp"
+                android:paddingEnd="18dp"
+                android:background="@drawable/chat_pet_name_pill"
+                android:text="JARVIS"
+                android:textColor="?attr/themeTextPrimary"
+                android:textSize="17sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.0"
+                android:fontFamily="@font/jarvis_sans_semibold"
+                android:importantForAccessibility="no" />
 
             <LinearLayout
                 android:layout_width="wrap_content"
@@ -307,15 +327,22 @@
                     app:tint="?attr/themeTextSecondary"
                     android:contentDescription="Auto voice reply toggle" />
 
-                <ImageButton
+                <TextView
                     android:id="@+id/btnChatNew"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
-                    android:padding="10dp"
-                    android:scaleType="centerInside"
-                    android:background="@drawable/deck_header_glass_circle"
-                    android:src="@drawable/ic_plus"
-                    app:tint="?attr/themeTextPrimary"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:minWidth="48dp"
+                    android:gravity="center"
+                    android:paddingStart="22dp"
+                    android:paddingEnd="22dp"
+                    android:background="@drawable/chat_header_pill"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:text="New"
+                    android:textColor="?attr/themeTextPrimary"
+                    android:textSize="18sp"
+                    android:letterSpacing="0.0"
+                    android:fontFamily="@font/jarvis_sans_medium"
                     android:contentDescription="Start new conversation" />
             </LinearLayout>
 
@@ -617,7 +644,60 @@
         app:layout_constraintEnd_toEndOf="@id/cardInputContainer" />
 
 
-    <!-- ===================== COMMAND DECK (composer) ===================== -->
+    <!-- ===================== MODE RAIL =====================
+         Capabilities door + Ask/Debug/Code/Develop switcher. It sits just
+         above the pill so the pill itself stays as clean as the reference. -->
+    <LinearLayout
+        android:id="@+id/composerRail"
+        android:layout_width="0dp"
+        app:layout_constraintWidth_max="@dimen/chat_content_max_width"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:layout_marginStart="@dimen/chat_outer_pad_h"
+        android:layout_marginEnd="@dimen/chat_outer_pad_h"
+        android:layout_marginBottom="2dp"
+        android:paddingStart="12dp"
+        android:paddingEnd="4dp"
+        app:layout_constraintBottom_toTopOf="@id/cardInputContainer"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <TextView
+            android:id="@+id/tvComposerModeLabel"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:minWidth="44dp"
+            android:gravity="center_vertical"
+            android:paddingEnd="10dp"
+            android:text="Capabilities"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:letterSpacing="0.02"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:textColor="?attr/themeTextMuted"
+            android:clickable="true"
+            android:focusable="true"
+            android:contentDescription="Open the JARVIS capability hub" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <com.jarvis.assistant.ui.chat.WorkModeSwitcher
+            android:id="@+id/workModeSwitcher"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp" />
+    </LinearLayout>
+
+    <!-- ===================== COMPOSER (pill) =====================
+         [ + ]  Message ............  [camera] [mic] [send]
+         Send only appears once there is something to send; the stop key
+         takes the same slot while JARVIS is answering. -->
     <LinearLayout
         android:id="@+id/cardInputContainer"
         android:layout_width="0dp"
@@ -628,10 +708,10 @@
         android:clipToPadding="false"
         android:background="@drawable/deck_composer_surface"
         android:elevation="0dp"
-        android:paddingStart="14dp"
+        android:paddingStart="8dp"
         android:paddingEnd="8dp"
-        android:paddingTop="2dp"
-        android:paddingBottom="4dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
         android:layout_marginStart="@dimen/chat_outer_pad_h"
         android:layout_marginEnd="@dimen/chat_outer_pad_h"
         android:layout_marginBottom="86dp"
@@ -647,45 +727,6 @@
             android:clipChildren="false"
             android:clipToPadding="false">
 
-            <!-- Context rail: capability chip | mode switcher -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:clipChildren="false"
-                android:clipToPadding="false"
-                android:gravity="center_vertical">
-
-                <TextView
-                    android:id="@+id/tvComposerModeLabel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="36dp"
-                    android:minWidth="44dp"
-                    android:gravity="center_vertical"
-                    android:paddingStart="8dp"
-                    android:paddingEnd="10dp"
-                    android:text="Capabilities"
-                    android:maxLines="1"
-                    android:ellipsize="end"
-                    android:letterSpacing="0.02"
-                    android:textSize="12sp"
-                    android:textStyle="bold"
-                    android:textColor="?attr/themeTextMuted"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:contentDescription="Open the JARVIS capability hub" />
-
-                <View
-                    android:layout_width="0dp"
-                    android:layout_height="1dp"
-                    android:layout_weight="1" />
-
-                <com.jarvis.assistant.ui.chat.WorkModeSwitcher
-                    android:id="@+id/workModeSwitcher"
-                    android:layout_width="wrap_content"
-                    android:layout_height="36dp" />
-            </LinearLayout>
-
             <!-- Attachment preview -->
             <LinearLayout
                 android:id="@+id/layoutAttachmentPreview"
@@ -693,6 +734,7 @@
                 android:layout_height="wrap_content"
                 android:minHeight="40dp"
                 android:layout_marginTop="2dp"
+                android:layout_marginBottom="4dp"
                 android:background="@drawable/deck_attachment_row"
                 android:gravity="center_vertical"
                 android:paddingStart="12dp"
@@ -744,7 +786,8 @@
                 android:paddingEnd="6dp"
                 android:paddingTop="5dp"
                 android:paddingBottom="5dp"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="2dp"
+                android:layout_marginBottom="4dp"
                 android:visibility="gone">
 
                 <com.jarvis.assistant.ui.chat.VoiceWaveView
@@ -790,13 +833,26 @@
                     android:contentDescription="Cancel voice recording" />
             </LinearLayout>
 
-            <!-- Input line -->
+            <!-- The pill row: + | input | camera | mic | stop | send -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:minHeight="48dp"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
-                android:paddingStart="2dp">
+                android:clipChildren="false"
+                android:clipToPadding="false">
+
+                <ImageButton
+                    android:id="@+id/btnAttach"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:padding="10dp"
+                    android:scaleType="centerInside"
+                    android:background="@drawable/deck_icon_key"
+                    android:src="@drawable/ic_plus"
+                    app:tint="?attr/themeTextPrimary"
+                    android:contentDescription="Attach a file" />
 
                 <View
                     android:id="@+id/composerAccentBar"
@@ -814,10 +870,11 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:hint="Ask JARVIS…"
+                    android:layout_marginStart="6dp"
+                    android:hint="Message"
                     android:textColorHint="?attr/themeTextMuted"
                     android:textColor="?attr/themeTextPrimary"
-                    android:textSize="15.5sp"
+                    android:textSize="17sp"
                     android:lineSpacingExtra="2dp"
                     android:includeFontPadding="false"
                     android:fontFamily="@font/jarvis_sans"
@@ -828,19 +885,8 @@
                     android:imeOptions="actionSend"
                     android:paddingStart="0dp"
                     android:paddingEnd="4dp"
-                    android:paddingTop="3dp"
-                    android:paddingBottom="3dp" />
-            </LinearLayout>
-
-            <!-- Action rail: quiet keys on the left, one solid send disc on the right -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:clipChildren="false"
-                android:clipToPadding="false"
-                android:layout_marginTop="2dp">
+                    android:paddingTop="8dp"
+                    android:paddingBottom="8dp" />
 
                 <ImageButton
                     android:id="@+id/btnCamera"
@@ -854,31 +900,15 @@
                     android:contentDescription="Take a photo with camera" />
 
                 <ImageButton
-                    android:id="@+id/btnAttach"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
-                    android:padding="11dp"
-                    android:scaleType="centerInside"
-                    android:background="@drawable/deck_icon_key"
-                    android:src="@drawable/ic_chat_attach"
-                    app:tint="?attr/themeTextSecondary"
-                    android:contentDescription="Attach a file" />
-
-                <ImageButton
                     android:id="@+id/btnVoiceInput"
                     android:layout_width="44dp"
                     android:layout_height="44dp"
-                    android:padding="11dp"
+                    android:padding="10dp"
                     android:scaleType="centerInside"
                     android:background="@drawable/deck_icon_key"
                     android:src="@drawable/ic_chat_voice"
-                    app:tint="?attr/themeTextSecondary"
+                    app:tint="?attr/themeTextPrimary"
                     android:contentDescription="Voice to text input" />
-
-                <View
-                    android:layout_width="0dp"
-                    android:layout_height="1dp"
-                    android:layout_weight="1" />
 
                 <ImageButton
                     android:id="@+id/btnStopChat"
@@ -889,7 +919,7 @@
                     android:background="@drawable/deck_send_key"
                     android:src="@drawable/ic_chat_stop"
                     app:tint="?attr/themeTextPrimary"
-                    android:layout_marginEnd="8dp"
+                    android:layout_marginStart="2dp"
                     android:visibility="gone"
                     android:contentDescription="Stop JARVIS response" />
 
@@ -902,6 +932,8 @@
                     android:background="@drawable/deck_send_key"
                     android:src="@drawable/ic_chat_send"
                     app:tint="?attr/themeTextPrimary"
+                    android:layout_marginStart="2dp"
+                    android:visibility="gone"
                     android:contentDescription="Send message" />
             </LinearLayout>
         </LinearLayout>

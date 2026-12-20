@@ -37,8 +37,11 @@ class ChatAdapter : ListAdapter<ChatTurn, ChatAdapter.ChatViewHolder>(DiffCallba
 
         fun bind(turn: ChatTurn, animate: Boolean) {
             val ctx = binding.root.context
-            binding.tvTimestamp.text = turn.formattedTime
+            binding.tvTimestamp.text = chatStamp(turn.timestamp)
             binding.tvUserTranscript.text = turn.userTranscript
+            // A turn with no spoken/typed request (e.g. a proactive reply) shows only the reply bubble.
+            binding.boxUserMessage.visibility =
+                if (turn.userTranscript.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
             binding.tvJarvisResponse.text = MarkdownRenderer.render(
                 turn.jarvisResponse,
                 binding.root.resources.displayMetrics.density,
@@ -55,6 +58,12 @@ class ChatAdapter : ListAdapter<ChatTurn, ChatAdapter.ChatViewHolder>(DiffCallba
     }
 
     companion object DiffCallback : DiffUtil.ItemCallback<ChatTurn>() {
+        /** The centred time stamp over a turn, e.g. "12:18 pm". */
+        internal fun chatStamp(timestampMillis: Long): String =
+            java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault())
+                .format(java.util.Date(timestampMillis))
+                .lowercase(java.util.Locale.getDefault())
+
         override fun areItemsTheSame(oldItem: ChatTurn, newItem: ChatTurn): Boolean =
             oldItem.id == newItem.id
 
