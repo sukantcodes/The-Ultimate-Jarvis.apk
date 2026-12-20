@@ -59,6 +59,9 @@ import java.io.FileOutputStream
  * itself lives at the very top (behind the pet), not in a band below the header. */
 private const val BLEND_FADE_DP = 6f
 
+/** How long the circle stays lowered and enlarged on completion (the Milestone clip is about 5 s). */
+private const val COMPLETION_LIFT_MS = 5_000L
+
 class ChatFragment : Fragment() {
 
     private val stopTalkingRunnable = Runnable {
@@ -525,9 +528,7 @@ class ChatFragment : Fragment() {
         // Steps emerge: pet swells a barely-there 2.5% in sync,
         // settling back as the card lands (0 at rest both ends).
         binding.petSteps.onPetSync = { swell ->
-            val scale = 1f + 0.025f * swell
-            _binding?.mascotHeader?.scaleX = scale
-            _binding?.mascotHeader?.scaleY = scale
+            _binding?.mascotHeader?.setSwell(1f + 0.025f * swell)
         }
         refreshComposerRing()
         binding.mascotHeader.setOnLongClickListener {
@@ -3309,6 +3310,7 @@ class ChatFragment : Fragment() {
             petStepsCollapseJob?.cancel()
             petStepsFinishingId = null
             petStepsSourceId = running.turnId
+            b.mascotHeader.endCompletionLift()
             b.petSteps.render(petStepsModel(running))
             b.mascotHeader.setTask(
                 JarvisMascotView.taskFor(running.mode, running.currentActionLabel())
@@ -3323,6 +3325,7 @@ class ChatFragment : Fragment() {
             petStepsCollapseJob?.cancel()
             petStepsFinishingId = null
             petStepsSourceId = agent.taskId
+            b.mascotHeader.endCompletionLift()
             b.petSteps.render(petStepsModel(agent))
             val agentStep = agent.steps.firstOrNull { it.stepId == agent.currentStepId }?.title
             b.mascotHeader.setTask(JarvisMascotView.taskFor("develop", agentStep))
@@ -3350,6 +3353,10 @@ class ChatFragment : Fragment() {
         )
         if (petStepsFinishingId == sourceId) return
         petStepsFinishingId = sourceId
+        // Task complete: while the Milestone plays, the circle eases down and grows a little.
+        if (model.status == PetStepsView.Status.DONE) {
+            b.mascotHeader.playCompletionLift(COMPLETION_LIFT_MS)
+        }
         petStepsCollapseJob?.cancel()
         petStepsCollapseJob = viewLifecycleOwner.lifecycleScope.launch {
             // Linger on the final tick briefly, then collapse gracefully.

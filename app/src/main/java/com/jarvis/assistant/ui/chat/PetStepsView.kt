@@ -3,10 +3,13 @@ package com.jarvis.assistant.ui.chat
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.os.Handler
 import android.os.Looper
-import android.text.TextUtils
 import android.util.AttributeSet
 import android.view.Gravity
 import android.view.View
@@ -107,7 +110,7 @@ class PetStepsView @JvmOverloads constructor(
             val model = currentModel ?: return
             if (model.status != Status.RUNNING || visibility != VISIBLE) return
             ellipsisTick = (ellipsisTick + 1) % ELLIPSIS_FRAMES.size
-            currentLabel?.text = currentBase + ELLIPSIS_FRAMES[ellipsisTick]
+            currentLabel?.text = runningText(currentBase, ellipsisTick)
             // Live chip: elapsed time ticks while percent is unknown.
             if (model.percent !in 0..100) percentChip.text = chipText(model)
             ellipsisHandler.postDelayed(this, ELLIPSIS_MS)
@@ -416,18 +419,21 @@ class PetStepsView @JvmOverloads constructor(
         val text = TextView(context).apply {
             text = label
             textSize = 14.5f
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+            setSingleLine(false)
+            maxLines = Int.MAX_VALUE
+            ellipsize = null
+            hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
             setTextColor(ChatThemeColors.textMuted(context))
             includeFontPadding = false
             typeface = font(R.font.jarvis_sans)
         }
         row.addView(tick, LayoutParams(dp(26f), dp(24f)).apply {
             marginEnd = dp(9f)
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.TOP
         })
         row.addView(text, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.TOP
+            topMargin = dp(2f)
         })
         row.alpha = 0f
         row.translationY = dp(2f).toFloat()
@@ -455,16 +461,19 @@ class PetStepsView @JvmOverloads constructor(
         pulseDot = mark
         row.addView(mark, LayoutParams(dp(26f), dp(24f)).apply {
             marginEnd = dp(9f)
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.TOP
         })
         if (model.status == Status.RUNNING) startPulse(mark)
 
         currentBase = model.current.trim().trimEnd('.', '…', ' ')
         val label = TextView(context).apply {
-            text = if (model.status == Status.RUNNING) currentBase + ELLIPSIS_FRAMES[0] else model.current.trim()
+            text = if (model.status == Status.RUNNING) runningText(currentBase, 0) else model.current.trim()
             textSize = 15.5f
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+            // Full text, wrapped: a long step is never cut off with "...".
+            setSingleLine(false)
+            maxLines = Int.MAX_VALUE
+            ellipsize = null
+            hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
             setTextColor(textColor)
             includeFontPadding = false
             letterSpacing = 0.01f
@@ -472,7 +481,8 @@ class PetStepsView @JvmOverloads constructor(
         }
         currentLabel = label
         row.addView(label, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.TOP
+            topMargin = dp(2f)
         })
 
         // New current step rises in softly instead of swapping hard.
@@ -489,9 +499,27 @@ class PetStepsView @JvmOverloads constructor(
         return row
     }
 
+    /**
+     * The running step with its animated dots. The dots are always laid out (the not-yet-shown
+     * ones are transparent), so the text never re-wraps and the card height never jumps while
+     * the ellipsis animates.
+     */
+    private fun runningText(base: String, tick: Int): CharSequence {
+        val full = "$base..."
+        val text = SpannableString(full)
+        val shown = tick.coerceIn(0, 3)
+        if (shown < 3) {
+            text.setSpan(
+                ForegroundColorSpan(Color.TRANSPARENT),
+                base.length + shown, full.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+        }
+        return text
+    }
+
     private fun rowLayout(): LinearLayout = LinearLayout(context).apply {
         orientation = HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
+        gravity = Gravity.TOP
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         setPadding(0, dp(3f), 0, dp(3f))
     }
@@ -654,9 +682,9 @@ class PetStepsView @JvmOverloads constructor(
             GradientDrawable.Orientation.TL_BR,
             intArrayOf(
                 ColorUtils.setAlphaComponent(
-                    ChatThemeColors.sheetCardFillColor(context), 150),
+                    ChatThemeColors.sheetCardFillColor(context), 255),
                 ColorUtils.setAlphaComponent(
-                    ChatThemeColors.sheetCardFillColor(context), 150)
+                    ChatThemeColors.sheetCardFillColor(context), 255)
             )
         ).apply {
             shape = GradientDrawable.RECTANGLE

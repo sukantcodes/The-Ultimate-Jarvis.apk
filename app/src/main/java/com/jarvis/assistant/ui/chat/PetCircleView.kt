@@ -1,5 +1,6 @@
 package com.jarvis.assistant.ui.chat
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Outline
@@ -97,6 +98,11 @@ class PetCircleView @JvmOverloads constructor(
 
     // Whole-medallion pop spring (tap / celebrate) and press squash.
     private var popScale = 1f
+
+    // Completion lift: while the Milestone plays the circle eases down and grows a little.
+    private var liftProgress = 0f
+    private var liftAnimator: ValueAnimator? = null
+    private var swell = 1f
     private var popVel = 0f
     private var pressScale = 1f
     private var leanScale = 1f
@@ -234,8 +240,87 @@ class PetCircleView @JvmOverloads constructor(
      */
     fun settlePop() {
         popScale = 1f; popVel = 0f; pressScale = 1f; leanScale = 1f
+        cancelLiftNow()
         scaleX = 1f; scaleY = 1f
         mascotView.scaleX = 1f; mascotView.scaleY = 1f
+    }
+
+    /** The steps card swelling the pet slightly as it emerges (1 = rest). */
+    fun setSwell(scale: Float) {
+        swell = scale
+        applyScale()
+    }
+
+    private fun applyScale() {
+        val s = popScale * pressScale * (1f + LIFT_SCALE_GAIN * liftProgress) * swell
+        scaleX = s
+        scaleY = s
+    }
+
+    private fun applyLift() {
+        translationY = LIFT_DY_DP * resources.displayMetrics.density * liftProgress
+        applyScale()
+        // Above the steps card (a sibling drawn after this row) while it is lowered over it.
+        (parent as? View)?.translationZ =
+            if (liftProgress > 0.001f) LIFT_Z_DP * resources.displayMetrics.density else 0f
+    }
+
+    /**
+     * Task complete: for [totalMs] (the Milestone clip) the circle is dragged smoothly a little
+     * downward and grown a touch, then eases back. Starts again from wherever it is.
+     */
+    fun playCompletionLift(totalMs: Long) {
+        if (!GlassMotion.animationsOn(this)) return
+        liftAnimator?.apply { removeAllUpdateListeners(); cancel() }
+        val total = totalMs.coerceAtLeast((LIFT_IN_MS + LIFT_OUT_MS + 400f).toLong()).toFloat()
+        val from = liftProgress
+        liftAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = total.toLong()
+            interpolator = android.view.animation.LinearInterpolator()
+            addUpdateListener {
+                val ms = it.animatedFraction * total
+                liftProgress = when {
+                    ms < LIFT_IN_MS -> from + (1f - from) * smooth(ms / LIFT_IN_MS)
+                    ms > total - LIFT_OUT_MS -> smooth((total - ms) / LIFT_OUT_MS)
+                    else -> 1f
+                }
+                applyLift()
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    liftProgress = 0f
+                    applyLift()
+                }
+            })
+            start()
+        }
+    }
+
+    /** New work starts: ease the circle back up and down to its normal size. */
+    fun endCompletionLift() {
+        if (liftProgress <= 0.001f && liftAnimator?.isRunning != true) return
+        liftAnimator?.apply { removeAllListeners(); removeAllUpdateListeners(); cancel() }
+        val from = liftProgress
+        liftAnimator = ValueAnimator.ofFloat(from, 0f).apply {
+            duration = (LIFT_OUT_MS * from).toLong().coerceAtLeast(220L)
+            interpolator = android.view.animation.DecelerateInterpolator()
+            addUpdateListener { liftProgress = it.animatedValue as Float; applyLift() }
+            start()
+        }
+    }
+
+    private fun cancelLiftNow() {
+        liftAnimator?.apply { removeAllListeners(); removeAllUpdateListeners(); cancel() }
+        liftAnimator = null
+        if (liftProgress != 0f) {
+            liftProgress = 0f
+            applyLift()
+        }
+    }
+
+    private fun smooth(t: Float): Float {
+        val x = t.coerceIn(0f, 1f)
+        return x * x * (3f - 2f * x)
     }
 
     /** Re-read theme colours now (also done automatically on change). */
@@ -375,6 +460,7 @@ class PetCircleView @JvmOverloads constructor(
         gazeX = 0f; gazeY = 0f; gazeVelX = 0f; gazeVelY = 0f
         gazeTargetX = 0f; gazeTargetY = 0f
         popScale = 1f; popVel = 0f; pressScale = 1f; leanScale = 1f
+        cancelLiftNow()
         scaleX = 1f; scaleY = 1f
         mascotView.scaleX = 1f; mascotView.scaleY = 1f
         mascotView.rotation = 0f
@@ -422,8 +508,7 @@ class PetCircleView @JvmOverloads constructor(
         // No lean-in scale: attention is eye contact.
         val leanTarget = 1f
         leanScale += (leanTarget - leanScale) * min(1f, dt * 5f)
-        scaleX = popScale * pressScale
-        scaleY = popScale * pressScale
+        applyScale()
         mascotView.scaleX = leanScale
         mascotView.scaleY = leanScale
     }
@@ -479,6 +564,13 @@ class PetCircleView @JvmOverloads constructor(
     companion object {
         /** Big centred chat-header medallion. */
         const val DEFAULT_SIZE_DP = 140f
+
+        /** Completion lift: how far down (dp) and how much bigger the circle gets. */
+        private const val LIFT_DY_DP = 24f
+        private const val LIFT_SCALE_GAIN = 0.18f
+        private const val LIFT_Z_DP = 8f
+        private const val LIFT_IN_MS = 520f
+        private const val LIFT_OUT_MS = 700f
 
         /** The view is the circle: no inner margin, exact geometry. */
         private const val INNER_FRACTION = 1f
