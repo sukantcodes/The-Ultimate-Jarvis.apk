@@ -147,11 +147,12 @@ object ImageCardBinder {
             maxHeight = dp(420f)
             minimumHeight = dp(160f)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            background = flatSurface(context, 16f)
+            background = flatSurface(context, 28f)
+            setPadding(dp(10f), dp(10f), dp(10f), dp(10f))
             contentDescription = ref.caption.ifBlank { "Picture made by Jarvis" }
             clipToOutline = true
             outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: Outline) { outline.setRoundRect(0, 0, view.width, view.height, 16f * d) }
+                override fun getOutline(view: View, outline: Outline) { outline.setRoundRect(0, 0, view.width, view.height, 28f * d) }
             }
             tag = ref.path
             LiquidMotion.pressFeel(this)

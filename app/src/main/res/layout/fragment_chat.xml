@@ -695,7 +695,7 @@
     </LinearLayout>
 
     <!-- ===================== COMPOSER (pill) =====================
-         [ + ]  Message ............  [camera] [mic] [send]
+         [ + ]  Message ............  [mic] [send]
          Send only appears once there is something to send; the stop key
          takes the same slot while JARVIS is answering. -->
     <LinearLayout
@@ -833,7 +833,7 @@
                     android:contentDescription="Cancel voice recording" />
             </LinearLayout>
 
-            <!-- The pill row: + | input | camera | mic | stop | send -->
+            <!-- The pill row: + | input | mic | stop | send (camera lives in the + menu; its key stays wired but hidden) -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -897,6 +897,7 @@
                     android:background="@drawable/deck_icon_key"
                     android:src="@drawable/ic_chat_camera"
                     app:tint="?attr/themeTextSecondary"
+                    android:visibility="gone"
                     android:contentDescription="Take a photo with camera" />
 
                 <ImageButton

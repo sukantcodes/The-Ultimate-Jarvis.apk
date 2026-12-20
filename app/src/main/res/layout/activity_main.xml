@@ -37,13 +37,21 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintHorizontal_bias="0.5" />
 
+    <!-- Five even slots across the bottom: four tabs in the first 80%, the voice sphere in the last 20%. -->
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/dockGuide"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.8" />
+
     <!-- Crystal Liquid Glass Floating Navigation Capsule (Icon-Only Crystal Dock) -->
     <com.jarvis.assistant.ui.glass.LiquidGlassLayout
         android:id="@+id/bottomDock"
         android:layout_width="0dp"
         android:layout_height="64dp"
-        android:layout_marginStart="16dp"
-        android:layout_marginEnd="12dp"
+        android:layout_marginStart="8dp"
+        android:layout_marginEnd="0dp"
         android:layout_marginBottom="18dp"
         android:clipChildren="false"
         android:clipToPadding="false"
@@ -60,7 +68,7 @@
         app:lgVeil="0.025"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toStartOf="@id/micDock">
+        app:layout_constraintEnd_toStartOf="@id/dockGuide">
 
     <com.jarvis.assistant.ui.glass.GlassBubbleView
         android:id="@+id/dockBubble"
@@ -270,7 +278,7 @@
         android:id="@+id/micDock"
         android:layout_width="64dp"
         android:layout_height="64dp"
-        android:layout_marginEnd="16dp"
+        android:layout_marginEnd="0dp"
         android:layout_marginBottom="18dp"
         android:clipChildren="false"
         android:clipToPadding="false"
@@ -286,6 +294,7 @@
         app:lgBezel="32"
         app:lgVeil="0.015"
         app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toEndOf="@id/dockGuide"
         app:layout_constraintEnd_toEndOf="parent">
 
         <FrameLayout

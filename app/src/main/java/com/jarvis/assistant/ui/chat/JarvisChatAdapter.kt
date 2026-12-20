@@ -477,10 +477,20 @@ class JarvisChatAdapter(
                         0.85f
                     ),
                     android.graphics.Color.TRANSPARENT,
-                    20f,
+                    26f,
                     1f
                 )
             binding.tvUserAttachment.background = binding.tvUserMessage.background
+            // JARVIS reply: a soft rounded card behind the text only; pictures, files and code
+            // cards below it keep their own surfaces.
+            binding.tvAssistantMessage.background =
+                com.jarvis.assistant.ui.chat.ChatThemeColors.cardDrawable(
+                    ctx,
+                    ChatThemeColors.attr(ctx, R.attr.themeCardBg),
+                    android.graphics.Color.TRANSPARENT,
+                    28f,
+                    1f
+                )
 
             binding.tvUserMessage.setTextColor(com.jarvis.assistant.ui.chat.ChatThemeColors.textPrimary(ctx))
             binding.tvUserMessage.setLinkTextColor(com.jarvis.assistant.ui.chat.ChatThemeColors.accent(ctx))
@@ -489,6 +499,7 @@ class JarvisChatAdapter(
 
             binding.tvAssistantName.setTextColor(ChatThemeColors.textSecondary(ctx))
             binding.tvAssistantTime.setTextColor(ChatThemeColors.textMuted(ctx))
+            binding.tvTurnStamp.setTextColor(ChatThemeColors.textMuted(ctx))
             binding.tvAssistantMessage.setTextColor(ChatThemeColors.textPrimary(ctx))
 
             val mutedTint = ColorStateList.valueOf(ChatThemeColors.textMuted(ctx))
@@ -509,7 +520,7 @@ class JarvisChatAdapter(
 
         fun applyStreamFinished(turn: ChatTurn) {
             boundTurn = turn
-            binding.tvAssistantTime.text = turn.formattedTime.take(5)
+            binding.tvTurnStamp.text = ChatAdapter.chatStamp(turn.timestamp)
             binding.root.removeCallbacks(onQuiet)
             val wasStreaming = streamingNow
             streamingNow = false
@@ -531,7 +542,7 @@ class JarvisChatAdapter(
 
         fun bindResponseUpdate(turn: ChatTurn) {
             boundTurn = turn
-            binding.tvAssistantTime.text = turn.formattedTime.take(5)
+            binding.tvTurnStamp.text = ChatAdapter.chatStamp(turn.timestamp)
             val hasStructuredContent = turn.jarvisResponse.isNotBlank() ||
                 turn.resolvedFileArtifacts.isNotEmpty() ||
                 turn.resolvedEmailActions.isNotEmpty()
@@ -756,7 +767,7 @@ class JarvisChatAdapter(
             val context = binding.root.context
             applyMessageTheme()
             applyResponsiveWindowSizing()
-            binding.tvAssistantTime.text = turn.formattedTime.take(5)
+            binding.tvTurnStamp.text = ChatAdapter.chatStamp(turn.timestamp)
             binding.orbAssistant.isClickable = true
             binding.orbAssistant.isFocusable = true
             binding.orbAssistant.setOnClickListener { onPetAvatarClick?.invoke(it) }
