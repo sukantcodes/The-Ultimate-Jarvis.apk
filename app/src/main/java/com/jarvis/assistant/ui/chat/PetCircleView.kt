@@ -193,7 +193,8 @@ class PetCircleView @JvmOverloads constructor(
             JarvisMascotView.PetTask.LISTENING -> Mode.LISTENING
             JarvisMascotView.PetTask.IDLE, JarvisMascotView.PetTask.WELCOME,
             JarvisMascotView.PetTask.WAVE, JarvisMascotView.PetTask.HAPPY,
-            JarvisMascotView.PetTask.ERROR, JarvisMascotView.PetTask.SLEEPING -> Mode.IDLE
+            JarvisMascotView.PetTask.ERROR, JarvisMascotView.PetTask.SLEEPING,
+            JarvisMascotView.PetTask.FLIP -> Mode.IDLE
             else -> Mode.THINKING
         })
         // setMode only steers the gaze; re-assert the exact task
@@ -213,6 +214,9 @@ class PetCircleView @JvmOverloads constructor(
         }
         invalidate()
     }
+
+    /** One flip (tap reaction). */
+    fun flipOnce() = mascotView.flipOnce()
 
     /** One friendly wave, without a tap. */
     fun waveOnce() = mascotView.waveOnce()
@@ -492,7 +496,7 @@ class PetCircleView @JvmOverloads constructor(
             JarvisMascotView.PetTask.ASK, JarvisMascotView.PetTask.DEBUG,
             JarvisMascotView.PetTask.CODE, JarvisMascotView.PetTask.DEVELOP,
             JarvisMascotView.PetTask.SEARCH, JarvisMascotView.PetTask.NOTES,
-            JarvisMascotView.PetTask.MUSIC
+            JarvisMascotView.PetTask.MUSIC, JarvisMascotView.PetTask.PAIR
         )
 
         private val IDLE_GAZES = arrayOf(

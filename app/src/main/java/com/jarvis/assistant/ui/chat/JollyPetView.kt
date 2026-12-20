@@ -45,10 +45,14 @@ class JollyPetView @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
     enum class State {
-        IDLE, WAKING, WORKING, MAKING, TAKING_NOTES, PLAYING_MUSIC, MILESTONE;
+        IDLE, WAKING, WORKING, MAKING, TAKING_NOTES, PLAYING_MUSIC, MILESTONE,
+        /** Pet flips once (tap). */
+        FLIP,
+        /** Two pets working together (loops). */
+        PAIR;
 
         /** Played once, then the pet returns to [IDLE]. */
-        val oneShot: Boolean get() = this == WAKING || this == MILESTONE
+        val oneShot: Boolean get() = this == WAKING || this == MILESTONE || this == FLIP
     }
 
     /** Called after a one-shot state (Waking / Milestone) finished and Idle took over. */
@@ -342,6 +346,8 @@ class JollyPetView @JvmOverloads constructor(
             JarvisMascotView.PetTask.NOTES -> State.TAKING_NOTES
             JarvisMascotView.PetTask.MUSIC -> State.PLAYING_MUSIC
             JarvisMascotView.PetTask.HAPPY -> State.MILESTONE
+            JarvisMascotView.PetTask.FLIP -> State.FLIP
+            JarvisMascotView.PetTask.PAIR -> State.PAIR
             JarvisMascotView.PetTask.IDLE, JarvisMascotView.PetTask.SLEEPING,
             JarvisMascotView.PetTask.ERROR, JarvisMascotView.PetTask.TALKING,
             JarvisMascotView.PetTask.LISTENING -> State.IDLE
@@ -356,6 +362,8 @@ class JollyPetView @JvmOverloads constructor(
             State.TAKING_NOTES -> if (dark) R.raw.jolly_taking_notes_dark else R.raw.jolly_taking_notes
             State.PLAYING_MUSIC -> if (dark) R.raw.jolly_playing_music_dark else R.raw.jolly_playing_music
             State.MILESTONE -> if (dark) R.raw.jolly_milestone_dark else R.raw.jolly_milestone
+            State.FLIP -> if (dark) R.raw.pet_flip_dark else R.raw.pet_flip_light
+            State.PAIR -> if (dark) R.raw.pet_pair_dark else R.raw.pet_pair_light
         }
     }
 }

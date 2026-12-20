@@ -508,7 +508,20 @@ class ChatFragment : Fragment() {
 
         // Header removed: long-press the pet for model/status options,
         // tap is handled inside PetCircleView (wave/happy reaction).
-        binding.mascotHeader.setOnClickListener { startPetHiTravel(it) }
+        // Tap = Hi, a quick second tap = flip, a third = a dance (with sound).
+        binding.mascotHeader.setOnClickListener {
+            val now = android.os.SystemClock.uptimeMillis()
+            petTapCount = if (now - lastPetTapAt <= 1500L) petTapCount + 1 else 1
+            lastPetTapAt = now
+            when {
+                petTapCount >= 3 -> {
+                    petTapCount = 0
+                    DancePlayerDialog.show(requireContext(), null)
+                }
+                petTapCount == 2 -> binding.mascotHeader.flipOnce()
+                else -> startPetHiTravel(it)
+            }
+        }
         // Steps emerge: pet swells a barely-there 2.5% in sync,
         // settling back as the card lands (0 at rest both ends).
         binding.petSteps.onPetSync = { swell ->
@@ -2371,6 +2384,11 @@ class ChatFragment : Fragment() {
 
     private fun sendMessage() {
         val text = binding.etMessageInput.text?.toString()?.trim().orEmpty()
+        if (selectedDocument == null && DancePlayerDialog.isDanceRequest(text)) {
+            binding.etMessageInput.text?.clear()
+            DancePlayerDialog.show(requireContext(), text)
+            return
+        }
         stickToBottom = true
         val willSendToProvider = text.isNotBlank() || selectedDocument != null
         if (willSendToProvider) cancelPetHiTravel()
@@ -2795,6 +2813,9 @@ class ChatFragment : Fragment() {
     }
 
     private val MAX_AUTO_RESUMES = 40
+    private var petTapCount = 0
+    private var lastPetTapAt = 0L
+
     private val PUBLIC_LINK_ASK = Regex("(?i)(\\b(public|shareable|sharable)\\b.{0,40}\\b(link|url)\\b)|(\\b(port.?forward|tunnel|expose)\\b)|(\\b(link|url)\\b.{0,30}\\b(share|anyone|public)\\b)")
     private var wakePausedForMic = false
     private var lastPartialText = ""

@@ -56,7 +56,7 @@ class JarvisMascotView @JvmOverloads constructor(
     enum class PetTask {
         IDLE, WELCOME, ASK, DEBUG, CODE, DEVELOP, SEARCH,
         TALKING, LISTENING, HAPPY, ERROR, SLEEPING, WAVE,
-        NOTES, MUSIC
+        NOTES, MUSIC, FLIP, PAIR
     }
 
     var task: PetTask = PetTask.IDLE
@@ -134,6 +134,9 @@ class JarvisMascotView @JvmOverloads constructor(
     /** One happy moment (Milestone), then back to whatever the pet was doing. */
     fun happyOnce() = jolly.setState(JollyPetView.State.MILESTONE)
 
+    /** One flip (Flip clip), then back to whatever the pet was doing. */
+    fun flipOnce() = jolly.setState(JollyPetView.State.FLIP)
+
     /** Re-pick the white/black clip set after a theme change. */
     fun refreshTheme() = jolly.onThemeChanged()
 
@@ -194,6 +197,8 @@ class JarvisMascotView @JvmOverloads constructor(
             return when {
                 listOf("search", "research", "brows", "look up", "fetch", "web")
                     .any { it in label } -> PetTask.SEARCH
+                listOf("collab", "teamwork", "parallel", "subagent", "sub-agent", "multi-agent", "two agents")
+                    .any { it in label } -> PetTask.PAIR
                 listOf("music", "song", "audio", "playlist", "podcast")
                     .any { it in label } -> PetTask.MUSIC
                 listOf("note", "summar", "memo", "minutes", "journal")
