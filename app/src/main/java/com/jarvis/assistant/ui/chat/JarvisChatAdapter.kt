@@ -302,6 +302,9 @@ class JarvisChatAdapter(
         }
     }
 
+    /** Turns whose reaction already popped in, so it only animates once per message. */
+    private val reactedTurnIds = HashSet<String>()
+
     inner class MessageViewHolder(
         private val binding: ItemNairaChatMessageBinding
     ) : RecyclerView.ViewHolder(binding.root) {
@@ -481,6 +484,12 @@ class JarvisChatAdapter(
                     1f
                 )
             binding.tvUserAttachment.background = binding.tvUserMessage.background
+            binding.tvUserReaction.background = com.jarvis.assistant.ui.chat.ChatThemeColors.circleDrawable(
+                ctx,
+                com.jarvis.assistant.ui.chat.ChatThemeColors.opaqueThemeBase(ctx),
+                com.jarvis.assistant.ui.chat.ChatThemeColors.cardBorder(ctx),
+                1f
+            )
             // JARVIS reply: a soft rounded card behind the text only; pictures, files and code
             // cards below it keep their own surfaces.
             binding.tvAssistantMessage.background =
@@ -762,6 +771,36 @@ class JarvisChatAdapter(
             bindSpeakButton(turn)
         }
 
+        /**
+         * Jarvis's emoji reaction on your message (a wave for a hello, a heart for thanks, ...).
+         * It appears once Jarvis has started answering and pops in a single time per message.
+         */
+        private fun bindReaction(turn: ChatTurn, pending: Boolean) {
+            val badge = binding.tvUserReaction
+            val emoji = MessageReactions.pick(turn.userTranscript)
+            val show = emoji != null && (pending || turn.jarvisResponse.isNotBlank())
+            badge.animate().cancel()
+            if (!show) {
+                badge.visibility = View.GONE
+                badge.scaleX = 1f
+                badge.scaleY = 1f
+                return
+            }
+            badge.text = emoji
+            badge.contentDescription = "Jarvis reacted with " + emoji
+            badge.visibility = View.VISIBLE
+            val firstTime = reactedTurnIds.add(turn.id)
+            if (firstTime && GlassMotion.animationsOn(badge)) {
+                badge.scaleX = 0f
+                badge.scaleY = 0f
+                badge.animate().scaleX(1f).scaleY(1f).setDuration(340L)
+                    .setInterpolator(android.view.animation.OvershootInterpolator(2.4f)).start()
+            } else {
+                badge.scaleX = 1f
+                badge.scaleY = 1f
+            }
+        }
+
         fun bind(turn: ChatTurn) {
             boundTurn = turn
             val context = binding.root.context
@@ -816,6 +855,7 @@ class JarvisChatAdapter(
             } else {
                 binding.layoutUserContainer.visibility = View.GONE
             }
+            bindReaction(turn, pending)
 
             renderAssistantContent(turn, isStreaming = false)
             try { settleActions(turn) } catch (_: Throwable) { }

@@ -66,6 +66,9 @@ class PetCircleView @JvmOverloads constructor(
     private val jolly: JollyPetView = JollyPetView(context)
     private var lastTask: JarvisMascotView.PetTask = JarvisMascotView.PetTask.IDLE
 
+    /** Fired on every [setTask]; the chat header uses it for the "is working" status line. */
+    var onTaskChanged: ((JarvisMascotView.PetTask) -> Unit)? = null
+
     private enum class Mode { IDLE, THINKING, TALKING, LISTENING }
 
     /** Current pet task/state animation (top and reply pets alike). */
@@ -191,6 +194,7 @@ class PetCircleView @JvmOverloads constructor(
      */
     fun setTask(task: JarvisMascotView.PetTask, immediateTransition: Boolean = false) {
         lastTask = task
+        onTaskChanged?.invoke(task)
         if (jolly.isActive) jolly.setState(JollyPetView.stateFor(task))
         mascotView.setTask(task, immediateTransition)
         setMode(when (task) {

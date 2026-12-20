@@ -1101,6 +1101,8 @@ class ChatFragment : Fragment() {
         b.btnChatMenu.imageTintList = ColorStateList.valueOf(ChatThemeColors.textSecondary(ctx))
         b.btnChatNew.setTextColor(ChatThemeColors.textPrimary(ctx))
         b.tvPetName.setTextColor(ChatThemeColors.textPrimary(ctx))
+        b.mascotHeader.onTaskChanged = { task -> setPetStatus(petStatusFor(task)) }
+        renderPetTag()
         b.tvChatTitle.setTextColor(ChatThemeColors.textPrimary(ctx))
         b.tvChatSubtitle.setTextColor(ChatThemeColors.textMuted(ctx))
         b.tvChatTokens.setTextColor(ChatThemeColors.accent(ctx))
@@ -2058,6 +2060,45 @@ class ChatFragment : Fragment() {
             }
         }
         _binding?.orbWelcome?.apply { animate().cancel(); alpha = 1f }
+    }
+
+    /** Small second line under the pet's name ("is working"); null shows the name alone. */
+    private var petStatus: String? = null
+
+    private fun petStatusFor(task: JarvisMascotView.PetTask): String? = when (task) {
+        JarvisMascotView.PetTask.DEBUG, JarvisMascotView.PetTask.CODE,
+        JarvisMascotView.PetTask.DEVELOP, JarvisMascotView.PetTask.SEARCH -> "is working"
+        JarvisMascotView.PetTask.ASK -> "is responding"
+        JarvisMascotView.PetTask.TALKING -> "is speaking"
+        JarvisMascotView.PetTask.LISTENING -> "is listening"
+        else -> null
+    }
+
+    private fun setPetStatus(status: String?) {
+        if (status == petStatus) return
+        petStatus = status
+        renderPetTag()
+    }
+
+    /** Name in bold with the status in a smaller, softer line below it, in the pill. */
+    private fun renderPetTag() {
+        val b = _binding ?: return
+        val ctx = context ?: return
+        val tag = b.tvPetName
+        val name = (tag.getTag(R.id.tvPetName) as? String)
+            ?: tag.text.toString().substringBefore('\n').also { tag.setTag(R.id.tvPetName, it) }
+        val status = petStatus
+        if (status == null) {
+            tag.text = name
+            return
+        }
+        val text = android.text.SpannableStringBuilder(name).append('\n')
+        val start = text.length
+        text.append(status)
+        text.setSpan(android.text.style.RelativeSizeSpan(0.68f), start, text.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        text.setSpan(android.text.style.ForegroundColorSpan(ChatThemeColors.textSecondary(ctx)), start, text.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        text.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.NORMAL), start, text.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        tag.text = text
     }
 
     private var petNameSync: android.view.ViewTreeObserver.OnPreDrawListener? = null
