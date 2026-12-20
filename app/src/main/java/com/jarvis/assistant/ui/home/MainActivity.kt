@@ -554,14 +554,15 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
             if (AuthManager.isSignedIn && !accessCheckInProgress &&
                 System.currentTimeMillis() - lastAccessCheckMs >= 30_000L) {
                 accessCheckInProgress = true
-                binding.rootMainLayout.visibility = View.INVISIBLE
+                // The screen stays visible while the owner check runs. Hiding it made the whole app go black every time
+                // you came back from another screen, until the network answered. Only a refusal hides it.
                 val allowed = com.jarvis.assistant.owner.DeviceTelemetry.isAccessAllowed()
                 accessCheckInProgress = false
                 if (isFinishing || isDestroyed) return@launch
                 if (allowed) {
                     lastAccessCheckMs = System.currentTimeMillis()
-                    binding.rootMainLayout.visibility = View.VISIBLE
                 } else {
+                    binding.rootMainLayout.visibility = View.INVISIBLE
                     com.jarvis.assistant.background.WakeKeepAlive.setEnabled(this@MainActivity, false)
                     stopService(Intent(this@MainActivity, JarvisConversationService::class.java))
                     MaterialAlertDialogBuilder(this@MainActivity, com.jarvis.assistant.R.style.ThemeOverlay_Jarvis_MaterialDialog)

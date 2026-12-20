@@ -73,8 +73,21 @@ object PersonaMode {
     }
 
     /** The theme key the app should wear right now: Ultron's amber while he talks, else the key the user picked. */
-    fun effectiveThemeKey(ctx: Context): String =
-        if (current(ctx) == Persona.ULTRON) ULTRON_THEME_KEY else previousTheme(ctx)
+    fun effectiveThemeKey(ctx: Context): String {
+        val picked = try { com.jarvis.assistant.JarvisApp.instance.preferences.appTheme } catch (_: Throwable) { null }
+        return chooseThemeKey(current(ctx) == Persona.ULTRON, picked, previousTheme(ctx))
+    }
+
+    /**
+     * Which theme the app wears. While Ultron talks it is his amber theme; otherwise it is the theme the person picked in
+     * Settings. The remembered "previous theme" is only a fallback for a leftover Ultron value, never the answer on its own:
+     * using it directly is what made every newly chosen colour look unchanged, even after a restart.
+     */
+    fun chooseThemeKey(ultronActive: Boolean, picked: String?, previous: String): String = when {
+        ultronActive -> ULTRON_THEME_KEY
+        picked.isNullOrBlank() || picked == ULTRON_THEME_KEY -> previous
+        else -> picked
+    }
 
     /** The theme the user had picked before Ultron took the screen. */
     fun previousTheme(ctx: Context): String = prefs(ctx).getString(KEY_PREVIOUS_THEME, null) ?: "clean_dark"

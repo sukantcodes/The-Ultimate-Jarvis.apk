@@ -161,6 +161,42 @@ object ThemeManager {
         return if (value.data != 0) value.data else fallback
     }
 
+    private val appliedSignature = java.util.WeakHashMap<Activity, String>()
+
+    /** Everything that changes how a screen looks: the theme, custom colours, font and the look switches. */
+    fun appearanceSignature(): String = try {
+        val p = JarvisApp.instance.preferences
+        "${com.jarvis.assistant.persona.PersonaMode.effectiveThemeKey(JarvisApp.instance)}|${p.customThemeSignature}|${p.appFont}|" +
+            "${p.coloredText}|${p.liquidGlassEnabled}|${p.crystalBackground}"
+    } catch (_: Throwable) { "" }
+
+    /**
+     * Only the screen where the colour was picked used to refresh; screens below it in the back stack kept the old colours
+     * until they were closed and reopened. Now every screen checks, when it comes back to the front, whether it still matches.
+     */
+    fun installFollower(app: android.app.Application) {
+        app.registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
+            override fun onActivityResumed(activity: Activity) {
+                // These already compare and refresh themselves.
+                if (activity is com.jarvis.assistant.ui.home.MainActivity ||
+                    activity is com.jarvis.assistant.ui.studyboard.StudyBoardActivity ||
+                    activity is com.jarvis.assistant.ui.studyboard.StudyHistoryActivity) return
+                val stamped = appliedSignature[activity] ?: return
+                val now = appearanceSignature()
+                if (now.isNotEmpty() && now != stamped) {
+                    appliedSignature[activity] = now
+                    activity.recreate()
+                }
+            }
+            override fun onActivityCreated(activity: Activity, savedInstanceState: android.os.Bundle?) {}
+            override fun onActivityStarted(activity: Activity) {}
+            override fun onActivityPaused(activity: Activity) {}
+            override fun onActivityStopped(activity: Activity) {}
+            override fun onActivitySaveInstanceState(activity: Activity, outState: android.os.Bundle) {}
+            override fun onActivityDestroyed(activity: Activity) { appliedSignature.remove(activity) }
+        })
+    }
+
     fun applyTheme(activity: Activity) {
         if (activity is JarvisOwnsTheme) return
         val prefs = try { JarvisApp.instance.preferences } catch (_: Exception) { null }
@@ -209,6 +245,8 @@ object ThemeManager {
             applyPreferredRefreshRate(activity)
             return
         }
+        // Remember what this screen was themed with, so it can refresh itself if the colours change while it is in the back stack.
+        appliedSignature[activity] = appearanceSignature()
         if (themeKey == "crystal") {
             // Transparent theme: ONE drawable on the window paints the chosen 4K Daydream scene (or lets the phone wallpaper show
             // through), with the dim and blur the person picked. It also owns the window's wallpaper flag and system blur.
