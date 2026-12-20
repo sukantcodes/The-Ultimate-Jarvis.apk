@@ -9,6 +9,7 @@ import com.jarvis.assistant.tools.ToolContext
 import com.jarvis.assistant.tools.ToolParam
 import com.jarvis.assistant.tools.ToolResult
 import com.jarvis.assistant.tools.ToolSpec
+import com.jarvis.assistant.tools.files.AtomicFiles
 import com.jarvis.assistant.tools.files.DocumentTools
 import com.jarvis.assistant.ui.presentation.PresentationStudioActivity
 import java.io.File
@@ -54,6 +55,7 @@ class PresentationTools(private val appContext: Context) {
 
         override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {
             val topic = args.str("topic").orEmpty()
+            if (topic.isBlank()) return ToolResult.Error("topic is required (it names the presentation file).")
             var content = args.str("content").orEmpty()
             if (content.split(Regex("(?m)^\\s*---+\\s*$")).count { it.isNotBlank() } < 2) {
                 return ToolResult.Error("Write the slides yourself in 'content': real text about the topic, slides separated by a line '---', the first line of each slide as its title. Then call create_presentation again.")
@@ -134,21 +136,45 @@ class PresentationTools(private val appContext: Context) {
             val id = args.str("deck_id")?.trim().orEmpty()
             val deck = aiEngine(ctx).loadDraft(id) ?: return ToolResult.Error("Presentation draft '$id' not found.")
             val fmt = args.str("format")?.lowercase(Locale.ROOT) ?: "pptx"
+            // An unknown format must fail loudly, not "export" nothing and report success.
+            if (fmt !in setOf("pptx", "pdf", "both"))
+                return ToolResult.Error("Unknown format \"$fmt\". Use pptx, pdf, or both.")
             val outDir = File(ctx.workspace.root, "presentations").apply { mkdirs() }
             val artifacts = mutableListOf<ToolArtifact>()
             val notes = mutableListOf<String>()
 
+            // Each export is written to a unique temp file and renamed into place only when
+            // complete and non-empty, so a failed export keeps the previous file intact.
+            fun exportAtomically(target: File, write: (File) -> Unit): String? {
+                val tmp = AtomicFiles.uniqueTempSibling(target, "." + target.extension + ".tmp")
+                return try {
+                    write(tmp)
+                    if (!tmp.isFile || tmp.length() == 0L) { tmp.delete(); "the exporter produced no file" }
+                    else { AtomicFiles.moveReplace(tmp, target); null }
+                } catch (e: Exception) {
+                    tmp.delete()
+                    e.message ?: e.javaClass.simpleName
+                }
+            }
+
             if (fmt == "pptx" || fmt == "both") {
                 val f = File(outDir, "${deck.id}.pptx")
-                val rpt = PresentationPptxExporter.exportToFile(deck, f)
+                var report: PptxExportReport? = null
+                val error = exportAtomically(f) { tmp -> report = PresentationPptxExporter.exportToFile(deck, tmp) }
+                if (error != null) return ToolResult.Error("PPTX export failed: $error. Any previous ${f.name} is unchanged.")
                 artifacts += ToolArtifact(ctx.workspace.relative(f), f.name, MIME_PPTX)
-                notes += rpt.compatibilityNotes
+                notes += report?.compatibilityNotes.orEmpty()
             }
             if (fmt == "pdf" || fmt == "both") {
                 val f = File(outDir, "${deck.id}.pdf")
-                PresentationPdfExporter.exportToFile(deck, f)
+                val error = exportAtomically(f) { tmp -> PresentationPdfExporter.exportToFile(deck, tmp) }
+                if (error != null) return ToolResult.Error(
+                    "PDF export failed: $error. Any previous ${f.name} is unchanged." +
+                        if (artifacts.isNotEmpty()) " The PPTX was exported." else ""
+                )
                 artifacts += ToolArtifact(ctx.workspace.relative(f), f.name, MIME_PDF)
             }
+            if (artifacts.isEmpty()) return ToolResult.Error("Nothing was exported.")
             return ToolResult.Ok(
                 "Exported '${deck.title}' (${artifacts.joinToString { it.name }}).\n" + notes.joinToString("\n"),
                 artifacts

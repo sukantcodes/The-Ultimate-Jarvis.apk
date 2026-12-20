@@ -11,9 +11,20 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
-/** Large builds need many steps; this is a safety net against a confused model, not a limit on real work. */
-const val DEFAULT_MAX_ROUNDS = 100_000
+/** Large builds need many steps, but the cap must be reachable: 120 model rounds is far beyond a real build. */
+const val DEFAULT_MAX_ROUNDS = 120
+
+/** Default total tool calls per turn when the task profile does not set a tighter budget. */
+const val DEFAULT_MAX_TOOL_CALLS = 500
+
+/** Most calls accepted from a single model round; the rest are refused with an error to the model. */
+const val MAX_CALLS_PER_ROUND = 32
+
+/** Wall-clock cap for one tool-loop turn with no user-chosen time budget. */
+const val MAX_LOOP_WALL_MS = 2 * 60 * 60_000L
 
 /** One tool round writes whole files while the model thinks, so it may legitimately take several minutes. */
 const val TOOL_ROUND_TIMEOUT_MS = 600_000L
@@ -49,12 +60,19 @@ abstract class ToolChatLoop @JvmOverloads constructor(
     protected val backend: ToolBackend,
     private val maxRounds: Int = DEFAULT_MAX_ROUNDS,
     private val maxResultChars: Int = 32_000,
-    private val maxToolCalls: Int = Int.MAX_VALUE
+    private val maxToolCalls: Int = DEFAULT_MAX_TOOL_CALLS
 ) {
     protected abstract suspend fun round(request: ChatRequest, state: Any?, results: List<Pair<ToolCall, String>>): Round
     protected abstract fun newState(request: ChatRequest): Any?
     /** [truncated] is true when the provider cut the answer off at its own output limit, so the work is not complete. */
-    protected class Round(val text: String, val calls: List<ToolCall>, val state: Any?, val truncated: Boolean = false)
+    protected class Round(
+        val text: String,
+        val calls: List<ToolCall>,
+        val state: Any?,
+        val truncated: Boolean = false,
+        /** Provider safety/content block reason; the turn paused unfinished, never a success. */
+        val blockedReason: String? = null
+    )
 
     /** Adds a reminder as a user message for the next round. Returns false when this protocol can not. */
     protected open fun injectNudge(state: Any?, text: String): Boolean = false
@@ -96,33 +114,36 @@ abstract class ToolChatLoop @JvmOverloads constructor(
         var total = 0
         val seen = HashMap<String, Int>()
         val collected = StringBuilder()
-        // Pictures the tools made. They are added to the end of the answer so they appear in the chat by themselves.
         val pictures = LinkedHashMap<String, String>()
         val producedArtifacts = LinkedHashMap<String, ToolArtifact>()
         var wrapUpWarned = false
         var finalGraceTriggered = false
         var nudges = 0
+        val loopStartedAt = System.currentTimeMillis()
         for (n in 1..maxRounds) {
             currentCoroutineContext().ensureActive()
             val hardDeadline = deadlineMs
             val nowPre = System.currentTimeMillis()
             if (hardDeadline != null && finalGraceTriggered && nowPre >= hardDeadline + 35_000L) {
+                return ToolChatResult(withPictures(collected.toString(), pictures), total, n - 1, null, producedArtifacts.values.toList(), ledger)
+            }
+            // Sane wall-clock cap when the user picked no time budget: a confused model must not
+            // burn tokens/battery for hours. A user-chosen deadline above governs instead.
+            if (hardDeadline == null && nowPre - loopStartedAt > MAX_LOOP_WALL_MS) {
                 return ToolChatResult(
-                    withPictures(collected.toString(), pictures),
-                    total,
-                    n - 1,
-                    null,
-                    producedArtifacts.values.toList(),
-                    ledger
+                    withPictures(collected.toString(), pictures), total, n - 1,
+                    "I reached the overall time limit for one task (${MAX_LOOP_WALL_MS / 60_000L} minutes) and paused safely so your progress is kept.",
+                    producedArtifacts.values.toList(), ledger
                 )
             }
             pulse(null)
-            // No automatic retry: if a round fails the work stops and the owner decides whether to retry.
-            val r: Round = round(request, state, results)
+            // Heartbeat while the model thinks: a legitimate long round (up to the round timeout)
+            // must not look like a stall to the watchdog. The ticker is capped, so a truly hung
+            // round still goes quiet and the watchdog can pause it.
+            val r: Round = withHeartbeat { round(request, state, results) }
             pulse(null)
             state = r.state
-            // A model that only promises work ("I'm creating it...") gets one firm reminder instead of ending the turn.
-            if (r.calls.isEmpty() && !r.truncated &&
+            if (r.calls.isEmpty() && !r.truncated && r.blockedReason == null &&
                 com.jarvis.assistant.agent.NarratedNotActed.shouldNudge(r.text, total, nudges) &&
                 injectNudge(state, com.jarvis.assistant.agent.NarratedNotActed.NUDGE)
             ) {
@@ -134,199 +155,222 @@ abstract class ToolChatLoop @JvmOverloads constructor(
                 if (collected.isNotEmpty()) collected.append("\n\n")
                 collected.append(r.text.trim())
             }
+            // A safety/content block mid-task is NOT success: keep the work, say why, offer resume
+            // (the engine turns stoppedEarly into a Continue offer). Calls in a blocked round do not run.
+            if (r.blockedReason != null) {
+                return ToolChatResult(
+                    withPictures(collected.toString(), pictures), total, n,
+                    "The provider stopped this task (${r.blockedReason}), so the work is not finished. Everything done so far is kept.",
+                    producedArtifacts.values.toList(), ledger
+                )
+            }
             if (r.truncated) {
                 return ToolChatResult(
-                    withPictures(collected.toString(), pictures),
-                    total,
-                    n,
+                    withPictures(collected.toString(), pictures), total, n,
                     "The model's answer was cut off by the provider's output limit, so the work is not finished.",
-                    producedArtifacts.values.toList(),
-                    ledger
+                    producedArtifacts.values.toList(), ledger
                 )
             }
             if (r.calls.isEmpty()) {
                 return ToolChatResult(withPictures(collected.toString(), pictures), total, n, null, producedArtifacts.values.toList(), ledger)
             }
-            val out = ArrayList<Pair<ToolCall, String>>()
-            val roundCalls = r.calls.map { it.copy(source = source) }
-            // Like Claude Code: independent read-only calls requested together run at the same time. Results are still
-            // handed back in the original order, and anything that changes state keeps running one after another.
-            val prefetched = HashMap<String, kotlinx.coroutines.Deferred<ToolResult>>()
-            // This job is a child of the caller, so it MUST be finished when the round ends (finally below), or the caller waits forever.
+
+            // Normalise ONCE at entry: aliases (rm -> delete_path, search_web -> web_search) are
+            // resolved before dedup, ledger, budget, parallel-safety and every other guard below,
+            // so no guard can be bypassed (or wrongly triggered) by a raw alias name.
+            val specsByName = backend.specs().associateBy { it.name }
+            val roundCalls = r.calls.map {
+                com.jarvis.assistant.agent.ToolCallRepair.repair(it.copy(source = source), specsByName.values.toList())
+            }
+
+            // ---- Plan the whole round before executing anything. ----
+            // Budget, repeat guard, within-round dedup, validation and the ledger all decide here;
+            // only a planned Execute call may be prefetched. A call after a state-changing call in
+            // the same round defers its ledger decision until its turn, so it sees the new state.
+            class Plan(
+                val call: ToolCall,
+                val target: String,
+                val content: String,
+                val lang: String,
+                var pre: PreExecutionDecision?,
+                val deferredLedger: Boolean,
+                val immediateText: String?,
+                val immediateFailed: Boolean,
+                val immediateStatus: OpStatus?,
+                val duplicateOf: Int
+            )
+            val plans = ArrayList<Plan>()
+            val firstPlanByKey = HashMap<String, Int>()
+            var earlierChanging = false
+            var budgetExhausted = false
+            for ((index, c) in roundCalls.withIndex()) {
+                val target = targetOf(c)
+                val content = contentOf(c)
+                val lang = langOf(c, target)
+                var immediate: String? = null
+                var immediateFailed = true
+                var immediateStatus: OpStatus? = OpStatus.FAILED
+                var duplicateOf = -1
+                if (index >= MAX_CALLS_PER_ROUND || total >= maxToolCalls) {
+                    budgetExhausted = true
+                    immediate = "Error: the tool-call budget for this task was reached ($maxToolCalls tool calls, max $MAX_CALLS_PER_ROUND per round); this call was not executed."
+                } else {
+                    total++
+                    val key = c.name + "\u0000" + c.args.toString()
+                    val times = (seen[key] ?: 0) + 1
+                    seen[key] = times
+                    val firstIdx = firstPlanByKey[key]
+                    when {
+                        times > 2 -> immediate =
+                            "Error: this exact call was already made $times times with the same arguments. Do not repeat it; answer with what you have or try something different."
+                        firstIdx != null -> duplicateOf = firstIdx
+                        else -> {
+                            val spec = specsByName[c.name]
+                            val problems = when {
+                                spec == null -> listOf(
+                                    "there is no tool named \"${c.name}\". Closest tools: " +
+                                        com.jarvis.assistant.agent.ToolCallRepair.suggestions(c.name, specsByName.keys).joinToString(", ")
+                                )
+                                else -> com.jarvis.assistant.agent.ToolCallRepair.validate(spec, c.args)
+                            }
+                            if (problems.isNotEmpty()) {
+                                immediate = "Error: invalid call to ${c.name}: ${problems.joinToString("; ")}. Fix the arguments and call again; nothing was executed."
+                            } else if (deadlineMs != null && System.currentTimeMillis() >= deadlineMs!! && c.name in READ_OR_SEARCH_TOOLS) {
+                                immediate = "STRICT TIME BUDGET REACHED: Skipped exploratory call '${c.name}'. Immediately finalize any remaining deliverable with write_file/create_document/deliver_file/preview_start and present the finished result now."
+                                immediateFailed = false
+                                immediateStatus = OpStatus.SKIPPED
+                            }
+                        }
+                    }
+                    if (immediate == null && duplicateOf < 0) firstPlanByKey[key] = index
+                }
+                val deferred = immediate == null && duplicateOf < 0 && earlierChanging
+                val pre = if (immediate == null && duplicateOf < 0 && !deferred) {
+                    ledger.beforeExecute(c.name, c.args, target)
+                } else null
+                plans += Plan(c, target, content, lang, pre, deferred, immediate, immediateFailed, immediateStatus, duplicateOf)
+                if (immediate == null && duplicateOf < 0 && c.name in changingTools) earlierChanging = true
+            }
+
+            // ---- Prefetch only planned, validated, deduped, ledger-cleared parallel-safe calls. ----
+            // Keyed by plan index, never by provider call id (ids repeat within/across rounds).
+            val prefetched = HashMap<Int, kotlinx.coroutines.Deferred<ToolResult>>()
             var prefetchJob: kotlinx.coroutines.CompletableJob? = null
-            if (roundCalls.size > 1) {
+            if (plans.size > 1) {
                 val ctx = currentCoroutineContext()
                 val job = kotlinx.coroutines.SupervisorJob(ctx[kotlinx.coroutines.Job])
                 prefetchJob = job
                 val scope = kotlinx.coroutines.CoroutineScope(ctx.minusKey(kotlinx.coroutines.Job) + kotlinx.coroutines.Dispatchers.IO + job)
-                // Workers that were each given their own files can write side by side; overlapping ones wait their turn.
-                val parallelWorkers = roundCalls.filter { it.name == "agent_worker" }.let { ws ->
+                // Plan index, not provider call id, identifies a worker (ids can repeat).
+                val parallelWorkers = plans.withIndex().filter { it.value.call.name == "agent_worker" }.let { ws ->
                     if (ws.size < 2) emptySet<String>() else com.jarvis.assistant.agent.PathClaims.parallelIds(
                         ws.map { w ->
-                            w.id to (w.args.getAsJsonArray("files")?.mapNotNull { runCatching { it.asString }.getOrNull() }.orEmpty())
+                            w.index.toString() to (w.value.call.args.getAsJsonArray("files")?.mapNotNull { runCatching { it.asString }.getOrNull() }.orEmpty())
                         }
                     )
                 }
-                for (pc in roundCalls) {
-                    // Once a strict time budget has run out, exploratory reads are skipped, so they must not be started early either.
-                    val pastDeadline = deadlineMs?.let { System.currentTimeMillis() >= it } == true
-                    if (!pastDeadline && (pc.name in PARALLEL_SAFE_TOOLS || pc.id in parallelWorkers) && pc.id.isNotBlank() && !prefetched.containsKey(pc.id)) {
-                        prefetched[pc.id] = scope.async { backend.execute(pc) }
+                for ((index, plan) in plans.withIndex()) {
+                    val c = plan.call
+                    if (plan.pre is PreExecutionDecision.Execute &&
+                        (c.name in PARALLEL_SAFE_TOOLS || index.toString() in parallelWorkers)
+                    ) {
+                        prefetched[index] = scope.async { backend.execute(c) }
                     }
                 }
             }
+
+            val out = ArrayList<Pair<ToolCall, String>>()
             try {
-            for (c in roundCalls) {
-                currentCoroutineContext().ensureActive()
-                if (total >= maxToolCalls) {
-                    return ToolChatResult(
-                        withPictures(collected.toString(), pictures),
-                        total,
-                        n,
-                        "I reached the tool-call budget for this kind of task ($maxToolCalls tool calls) and stopped safely so your progress is kept.",
-                        producedArtifacts.values.toList(),
-                        ledger
-                    )
-                }
-                val key = c.name + c.args.toString()
-                val times = (seen[key] ?: 0) + 1
-                seen[key] = times
-                total++
-                if (times > 2) {
-                    out += c to "Error: this exact call was already made $times times with the same arguments. Do not repeat it; answer with what you have or try something different."
-                    continue
-                }
-
-                val target = when (c.name) {
-                    "write_file", "append_file", "read_file", "edit_file", "delete_path", "create_document", "edit_document", "review_document", "read_document", "create_presentation" ->
-                        c.args.get("path")?.takeIf { it.isJsonPrimitive }?.asString ?: "file"
-                    "project_create", "project_check", "preview_start" ->
-                        c.args.get("name")?.takeIf { it.isJsonPrimitive }?.asString ?: c.name
-                    "todo_write" -> "Plan"
-                    "terminal_run" -> c.args.get("command")?.takeIf { it.isJsonPrimitive }?.asString ?: "terminal"
-                    "make_directory" -> c.args.get("path")?.takeIf { it.isJsonPrimitive }?.asString ?: "folder"
-                    "search_web", "web_search" -> c.args.get("query")?.takeIf { it.isJsonPrimitive }?.asString ?: "web search"
-                    else -> c.name
-                }
-                val content = when (c.name) {
-                    "write_file", "append_file", "create_document" ->
-                        c.args.get("content")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
-                    "edit_file" ->
-                        c.args.get("replacement")?.takeIf { it.isJsonPrimitive }?.asString
-                            ?: c.args.get("new_text")?.takeIf { it.isJsonPrimitive }?.asString
-                            ?: c.args.get("content")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
-                    "todo_write" -> com.jarvis.assistant.agent.TodoBoard.render(
-                        com.jarvis.assistant.agent.TodoBoard.parse(
-                            c.args.getAsJsonArray("todos")?.mapNotNull { runCatching { it.asString }.getOrNull() }.orEmpty()
-                        )
-                    )
-                    "agent_explore" -> "Helper agent: " + (c.args.get("task")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty().take(200))
-                    "terminal_run" -> "$ $target"
-                    "search_web", "web_search" -> "Searching: $target…"
-                    "read_file" -> "Reading $target…"
-                    else -> ""
-                }
-                val lang = when (c.name) {
-                    "todo_write" -> "todo"
-                    "terminal_run" -> "terminal"
-                    "search_web", "web_search" -> "search"
-                    "read_file" -> "read"
-                    "edit_file" -> target.substringAfterLast('.', "edit").takeIf { it.isNotBlank() } ?: "edit"
-                    else -> target.substringAfterLast('.', "code")
-                }
-
-                val pre = ledger.beforeExecute(c.name, c.args, target)
-                when (pre) {
-                    is PreExecutionDecision.ReuseCached -> {
-                        val caption = (c.args.get("prompt") ?: c.args.get("instruction"))?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
-                        pre.record.cachedArtifacts.forEach { art ->
-                            producedArtifacts[art.path] = art
-                            if (art.mime.startsWith("image/")) pictures[art.path] = caption
+                for ((index, plan) in plans.withIndex()) {
+                    currentCoroutineContext().ensureActive()
+                    val c = plan.call
+                    if (plan.immediateText != null) {
+                        onStep(LiveToolStep(c.name, plan.target, plan.lang, plan.immediateText, isWriting = false, n, maxRounds, failed = plan.immediateFailed, opStatus = plan.immediateStatus))
+                        if (plan.immediateFailed) onActivity("${c.name} not run")
+                        out += c to clip(plan.immediateText)
+                        continue
+                    }
+                    if (plan.duplicateOf >= 0) {
+                        val firstText = out.getOrNull(plan.duplicateOf)?.second
+                            ?: "Error: duplicate call was not executed."
+                        onStep(LiveToolStep(c.name, plan.target, plan.lang, firstText, isWriting = false, n, maxRounds, failed = false, opStatus = OpStatus.SKIPPED))
+                        onActivity("Reused duplicate ${c.name} (${plan.target})")
+                        out += c to firstText
+                        continue
+                    }
+                    val pre = plan.pre ?: ledger.beforeExecute(c.name, c.args, plan.target).also { plan.pre = it }
+                    when (pre) {
+                        is PreExecutionDecision.ReuseCached -> {
+                            val caption = (c.args.get("prompt") ?: c.args.get("instruction"))?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString.orEmpty()
+                            pre.record.cachedArtifacts.forEach { art ->
+                                producedArtifacts[art.path] = art
+                                if (art.mime.startsWith("image/")) pictures[art.path] = caption
+                            }
+                            onStep(LiveToolStep(c.name, plan.target, plan.lang, pre.message, isWriting = false, n, maxRounds, failed = false, opStatus = OpStatus.SKIPPED))
+                            onActivity("Reused verified ${c.name} (${plan.target})")
+                            out += c to clip(pre.message)
+                            continue
                         }
-                        onStep(LiveToolStep(c.name, target, lang, pre.message, isWriting = false, n, maxRounds, failed = false, opStatus = OpStatus.SKIPPED))
-                        onActivity("Reused verified ${c.name} ($target)")
-                        out += c to clip(pre.message)
-                        continue
+                        is PreExecutionDecision.BlockRepeat -> {
+                            onStep(LiveToolStep(c.name, plan.target, plan.lang, pre.reason, isWriting = false, n, maxRounds, failed = true, opStatus = OpStatus.FAILED))
+                            onActivity("Stopped repeat: ${c.name}")
+                            out += c to clip("Error: ${pre.reason}")
+                            continue
+                        }
+                        is PreExecutionDecision.Execute -> Unit
                     }
-                    is PreExecutionDecision.BlockRepeat -> {
-                        onStep(LiveToolStep(c.name, target, lang, pre.reason, isWriting = false, n, maxRounds, failed = true, opStatus = OpStatus.FAILED))
-                        onActivity("Stopped repeat: ${c.name}")
-                        out += c to clip("Error: ${pre.reason}")
-                        continue
-                    }
-                    is PreExecutionDecision.Execute -> Unit
-                }
 
-                onStep(LiveToolStep(c.name, target, lang, content, isWriting = true, n, maxRounds, opStatus = pre.status))
-                val activityStart = when (c.name) {
-                    "write_file" -> "Creating $target…"
-                    "create_document" -> "Generating $target…"
-                    "edit_document" -> "Editing $target…"
-                    "review_document" -> "Checking $target for mistakes…"
-                    "append_file" -> "Adding to $target…"
-                    "edit_file" -> "Editing $target…"
-                    "project_check" -> "Checking $target…"
-                    "preview_start" -> "Starting preview for $target…"
-                    "terminal_run" -> "Terminal: $target…"
-                    "search_web", "web_search" -> "Searching web: $target…"
-                    "todo_write" -> "Updating the plan…"
-                    "agent_explore" -> "Helper agent is researching…"
-                    "read_file" -> "Reading $target…"
-                    else -> "Using ${c.name}…"
-                }
-                val activityLabel = if (c.name == "write_file") "Using write_file: Creating $target…" else activityStart
-                onActivity(activityLabel)
-                pulse(activityLabel)
+                    onStep(LiveToolStep(c.name, plan.target, plan.lang, plan.content, isWriting = true, n, maxRounds, opStatus = pre.status))
+                    val activityStart = activityStartOf(c, plan.target)
+                    val activityLabel = if (c.name == "write_file") "Using write_file: Creating ${plan.target}…" else activityStart
+                    onActivity(activityLabel)
+                    pulse(activityLabel)
 
-                val res = if (deadlineMs != null && System.currentTimeMillis() >= deadlineMs!! && c.name in READ_OR_SEARCH_TOOLS) {
-                    ToolResult.Ok("STRICT TIME BUDGET REACHED: Skipped exploratory call '${c.name}'. Immediately finalize any remaining deliverable with write_file/create_document/deliver_file/preview_start and present the finished result now.")
-                } else {
-                    try {
-                        prefetched[c.id]?.await() ?: backend.execute(c)
+                    val res = try {
+                        withHeartbeat { prefetched[index]?.await() ?: backend.execute(c) }
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        ToolResult.Error("${e.javaClass.simpleName}: ${e.message?.take(120)}")
+                        ToolResult.Error("${e.javaClass.simpleName}: ${e.message?.take(300)}")
+                    }
+                    ledger.recordOutcome(pre.opKey, c.name, plan.target, res)
+                    pulse(null)
+                    if (res is ToolResult.Ok) {
+                        val caption = (c.args.get("prompt") ?: c.args.get("instruction"))?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString.orEmpty()
+                        res.artifacts.forEach { art ->
+                            producedArtifacts[art.path] = art
+                            if (art.mime.startsWith("image/")) pictures[art.path] = caption
+                        }
+                    }
+                    val finalOutput = when (c.name) {
+                        "todo_write" -> plan.content
+                        "agent_explore" -> res.text
+                        "terminal_run" -> "$ ${plan.target}\n${res.text}"
+                        "web_search" -> "Query: ${plan.target}\n\n${res.text}"
+                        "read_file" -> res.text
+                        "edit_file" -> if (plan.content.isNotBlank()) plan.content else res.text
+                        "create_document" -> if (plan.content.isNotBlank() && plan.content.length <= 24_000) plan.content else res.text
+                        else -> plan.content
+                    }
+                    onStep(LiveToolStep(c.name, plan.target, plan.lang, finalOutput, isWriting = false, n, maxRounds, failed = !res.isOk, opStatus = if (res.isOk) OpStatus.COMPLETED else OpStatus.FAILED))
+                    // A failed/refused tool must never report a "done" activity line.
+                    onActivity(if (res.isOk) activityDoneOf(c, plan.target) else "${c.name} failed: ${plan.target}")
+                    out += c to clip(res.text)
+                    // After a state change, re-reading is legitimate again; but the changing call
+                    // itself keeps its repeat count, so write/read/write/read cannot loop forever.
+                    if (res.isOk && c.name in changingTools) {
+                        seen.keys.removeAll { key -> key.substringBefore('\u0000') in READ_OR_SEARCH_TOOLS || key.substringBefore('\u0000') in PARALLEL_SAFE_TOOLS }
                     }
                 }
-                ledger.recordOutcome(pre.opKey, c.name, target, res)
-                pulse(null)
-                if (res is ToolResult.Ok) {
-                    val caption = (c.args.get("prompt") ?: c.args.get("instruction"))?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
-                    res.artifacts.forEach { art ->
-                        producedArtifacts[art.path] = art
-                        if (art.mime.startsWith("image/")) pictures[art.path] = caption
-                    }
-                }
-
-                val finalOutput = when (c.name) {
-                    "todo_write" -> content
-                    "agent_explore" -> res.text
-                    "terminal_run" -> "$ $target\n${res.text}"
-                    "search_web", "web_search" -> "Query: $target\n\n${res.text}"
-                    "read_file" -> res.text
-                    "edit_file" -> if (content.isNotBlank()) content else res.text
-                    "create_document" -> if (content.isNotBlank() && content.length <= 24_000) content else res.text
-                    else -> content
-                }
-                onStep(LiveToolStep(c.name, target, lang, finalOutput, isWriting = false, n, maxRounds, failed = !res.isOk, opStatus = if (res.isOk) OpStatus.COMPLETED else OpStatus.FAILED))
-                val activityDone = when (c.name) {
-                    "write_file", "create_document" -> "Created $target"
-                    "edit_file", "edit_document" -> "Updated $target"
-                    "review_document" -> "Checked $target"
-                    "project_check" -> "Checked $target"
-                    "terminal_run" -> "Finished: $target"
-                    "search_web", "web_search" -> "Retrieved: $target"
-                    "todo_write" -> "Plan updated"
-                    "agent_explore" -> "Helper agent finished"
-                    "read_file" -> "Read: $target"
-                    else -> "${c.name} finished"
-                }
-                onActivity(activityDone)
-
-                out += c to clip(res.text)
-                // Reading or running the same thing again is fine once something was changed in between.
-                if (res.isOk && c.name in changingTools) seen.clear()
+            } finally {
+                prefetchJob?.cancel()
+            }
+            if (budgetExhausted) {
+                return ToolChatResult(
+                    withPictures(collected.toString(), pictures), total, n,
+                    "I reached the tool-call budget for this kind of task ($maxToolCalls tool calls) and stopped safely so your progress is kept.",
+                    producedArtifacts.values.toList(), ledger
+                )
             }
             val timerTarget = deadlineMs
             val budgetMin = budgetMinutes
@@ -360,8 +404,6 @@ abstract class ToolChatLoop @JvmOverloads constructor(
                 }
             }
             results = out
-            // A public link that is ready needs no second model round (several seconds of waiting for the model to repeat it):
-            // the tool's own answer already holds the link and when it closes, so that is the reply.
             val only = out.singleOrNull()
             if (only != null && only.first.name == "port_forward_start" &&
                 (only.second.startsWith("Public link ready") || only.second.contains("already has a public link"))
@@ -370,11 +412,92 @@ abstract class ToolChatLoop @JvmOverloads constructor(
                 collected.append(only.second.trim())
                 return ToolChatResult(withPictures(collected.toString(), pictures), total, n, null, producedArtifacts.values.toList(), ledger)
             }
-            } finally {
-                prefetchJob?.cancel()
-            }
         }
         return ToolChatResult(withPictures(collected.toString(), pictures), total, maxRounds, "Completed up to round limit ($maxRounds steps). All generated code and files are saved in the workspace.", producedArtifacts.values.toList(), ledger)
+    }
+
+    /** Pulses the heartbeat every 15s while [block] runs, capped so a hung phase still goes quiet. */
+    private suspend fun <T> withHeartbeat(block: suspend () -> T): T = kotlinx.coroutines.coroutineScope {
+        val ticker = launch {
+            val capAt = System.currentTimeMillis() + TOOL_ROUND_TIMEOUT_MS + 60_000L
+            while (isActive && System.currentTimeMillis() < capAt) {
+                delay(15_000L)
+                pulse(null)
+            }
+        }
+        try {
+            block()
+        } finally {
+            ticker.cancel()
+        }
+    }
+
+    private fun stringArg(c: ToolCall, key: String): String? =
+        c.args.get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
+
+    private fun targetOf(c: ToolCall): String = when (c.name) {
+        "write_file", "append_file", "read_file", "edit_file", "delete_path", "create_document", "edit_document", "review_document", "read_document", "create_presentation" ->
+            stringArg(c, "path") ?: "file"
+        "project_create", "project_check", "preview_start" -> stringArg(c, "name") ?: c.name
+        "todo_write" -> "Plan"
+        "terminal_run" -> stringArg(c, "command") ?: "terminal"
+        "make_directory" -> stringArg(c, "path") ?: "folder"
+        "web_search" -> stringArg(c, "query") ?: "web search"
+        else -> c.name
+    }
+
+    private fun contentOf(c: ToolCall): String = when (c.name) {
+        "write_file", "append_file", "create_document" -> stringArg(c, "content").orEmpty()
+        "edit_file" -> stringArg(c, "replacement") ?: stringArg(c, "new_text") ?: stringArg(c, "content").orEmpty()
+        "todo_write" -> com.jarvis.assistant.agent.TodoBoard.render(
+            com.jarvis.assistant.agent.TodoBoard.parse(
+                c.args.getAsJsonArray("todos")?.mapNotNull { runCatching { it.asString }.getOrNull() }.orEmpty()
+            )
+        )
+        "agent_explore" -> "Helper agent: " + stringArg(c, "task").orEmpty().take(200)
+        "terminal_run" -> "$ ${targetOf(c)}"
+        "web_search" -> "Searching: ${targetOf(c)}…"
+        "read_file" -> "Reading ${targetOf(c)}…"
+        else -> ""
+    }
+
+    private fun langOf(c: ToolCall, target: String): String = when (c.name) {
+        "todo_write" -> "todo"
+        "terminal_run" -> "terminal"
+        "web_search" -> "search"
+        "read_file" -> "read"
+        "edit_file" -> target.substringAfterLast('.', "edit").takeIf { it.isNotBlank() } ?: "edit"
+        else -> target.substringAfterLast('.', "code")
+    }
+
+    private fun activityStartOf(c: ToolCall, target: String): String = when (c.name) {
+        "write_file" -> "Creating $target…"
+        "create_document" -> "Generating $target…"
+        "edit_document" -> "Editing $target…"
+        "review_document" -> "Checking $target for mistakes…"
+        "append_file" -> "Adding to $target…"
+        "edit_file" -> "Editing $target…"
+        "project_check" -> "Checking $target…"
+        "preview_start" -> "Starting preview for $target…"
+        "terminal_run" -> "Terminal: $target…"
+        "web_search" -> "Searching web: $target…"
+        "todo_write" -> "Updating the plan…"
+        "agent_explore" -> "Helper agent is researching…"
+        "read_file" -> "Reading $target…"
+        else -> "Using ${c.name}…"
+    }
+
+    private fun activityDoneOf(c: ToolCall, target: String): String = when (c.name) {
+        "write_file", "create_document" -> "Created $target"
+        "edit_file", "edit_document" -> "Updated $target"
+        "review_document" -> "Checked $target"
+        "project_check" -> "Checked $target"
+        "terminal_run" -> "Finished: $target"
+        "web_search" -> "Retrieved: $target"
+        "todo_write" -> "Plan updated"
+        "agent_explore" -> "Helper agent finished"
+        "read_file" -> "Read: $target"
+        else -> "${c.name} finished"
     }
 
     /** [text] followed by one picture line for every picture the tools made. */
@@ -394,7 +517,7 @@ abstract class ToolChatLoop @JvmOverloads constructor(
         "agent_explore", "agent_review"
     )
 
-    private val READ_OR_SEARCH_TOOLS = setOf("read_file", "search_web", "web_search", "search_document", "list_files", "find_files", "grep", "browser_get_text", "fetch_url")
+    private val READ_OR_SEARCH_TOOLS = setOf("read_file", "web_search", "search_document", "list_files", "search_files", "browser_get_text", "web_fetch")
 
     private fun clip(s: String) = if (s.length <= maxResultChars) s else s.take(maxResultChars) + "\n… (${s.length - maxResultChars} more characters were not sent to the model)"
 
@@ -411,7 +534,7 @@ class OpenAiToolLoop @JvmOverloads constructor(
     backend: ToolBackend,
     maxRounds: Int = DEFAULT_MAX_ROUNDS,
     maxResultChars: Int = 32_000,
-    maxToolCalls: Int = Int.MAX_VALUE
+    maxToolCalls: Int = DEFAULT_MAX_TOOL_CALLS
 ) : ToolChatLoop(backend, maxRounds, maxResultChars, maxToolCalls) {
     private class State(val messages: JsonArray)
 
@@ -486,14 +609,28 @@ class OpenAiToolLoop @JvmOverloads constructor(
         report(TokenUsageParser.openAi(root))
         val msg = root.getAsJsonArrayOrNull("choices")?.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject?.getAsJsonObjectOrNull("message")
             ?: throw ProviderException(ProviderErrors.invalidResponse("The answer had no choices."))
-        val content = msg.get("content")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
-        val reasoning = msg.get("reasoning_content")?.takeIf { it.isJsonPrimitive }?.asString
-            ?: msg.get("reasoning")?.takeIf { it.isJsonPrimitive }?.asString
+        fun strField(o: JsonObject, key: String): String? =
+            o.get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
+        val content = strField(msg, "content").orEmpty()
+        val reasoning = strField(msg, "reasoning_content") ?: strField(msg, "reasoning")
+        val refusal = strField(msg, "refusal")
         if (!reasoning.isNullOrBlank()) {
             val snippet = reasoning.trim().lineSequence().lastOrNull().orEmpty().take(90)
             if (snippet.isNotEmpty()) pulse("Thinking: $snippet")
         }
+        // Normalise names at entry and echo the canonical names back, so the tool results the
+        // provider sees next round match the assistant turn it is shown.
         val calls = ToolSchemas.parseOpenAiCalls(msg, "custom-api")
+            .map { com.jarvis.assistant.agent.ToolCallRepair.repair(it, backend.specs()) }
+        msg.getAsJsonArrayOrNull("tool_calls")?.let { arr ->
+            arr.forEachIndexed { i, e ->
+                val fn = e.takeIf { it.isJsonObject }?.asJsonObject?.getAsJsonObjectOrNull("function")
+                if (fn != null && i < calls.size) fn.addProperty("name", calls[i].name)
+            }
+        }
+        msg.getAsJsonObjectOrNull("function_call")?.let { fn ->
+            calls.firstOrNull()?.let { fn.addProperty("name", it.name) }
+        }
         val effectiveContent = if (content.isBlank() && calls.isEmpty() && !reasoning.isNullOrBlank()) reasoning else content
         // Echo the assistant turn (including tool_calls and reasoning_content when present) back to the provider.
         st.messages.add(JsonObject().apply {
@@ -504,10 +641,15 @@ class OpenAiToolLoop @JvmOverloads constructor(
             msg.get("tool_calls")?.let { add("tool_calls", it) }
             msg.get("function_call")?.let { add("function_call", it) }
         })
+        val finishReason = root.getAsJsonArrayOrNull("choices")?.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject?.stringOrNull("finish_reason")
+        val blocked = when {
+            finishReason == "content_filter" -> "the provider's content filter blocked the answer (content_filter)"
+            !refusal.isNullOrBlank() -> "the model refused to continue: ${refusal.take(200)}"
+            else -> null
+        }
         // Silence is only an error as the very first answer. After tools have run it just means the model is done.
-        if (effectiveContent.isBlank() && calls.isEmpty() && results.isEmpty()) throw ProviderException(ProviderErrors.invalidResponse("The model returned an empty answer."))
-        val cutOff = root.getAsJsonArrayOrNull("choices")?.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject?.stringOrNull("finish_reason") == "length"
-        return Round(effectiveContent, calls, st, truncated = cutOff)
+        if (effectiveContent.isBlank() && calls.isEmpty() && results.isEmpty() && blocked == null) throw ProviderException(ProviderErrors.invalidResponse("The model returned an empty answer."))
+        return Round(effectiveContent, calls, st, truncated = finishReason == "length", blockedReason = blocked)
     }
 
     /** Trims bulky tool outputs older than the most recent 10 messages if total context exceeds 140k chars. */
@@ -533,7 +675,7 @@ class GeminiToolLoop @JvmOverloads constructor(
     backend: ToolBackend,
     maxRounds: Int = DEFAULT_MAX_ROUNDS,
     maxResultChars: Int = 32_000,
-    maxToolCalls: Int = Int.MAX_VALUE
+    maxToolCalls: Int = DEFAULT_MAX_TOOL_CALLS
 ) : ToolChatLoop(backend, maxRounds, maxResultChars, maxToolCalls) {
     private class State(val contents: JsonArray)
 
@@ -635,12 +777,14 @@ class GeminiToolLoop @JvmOverloads constructor(
         if (!resp.isSuccessful) throw ProviderException(ProviderErrors.fromHttp(resp.code, resp.body, secretOf(p), ErrorContext.CHAT, resp.headers.entries.firstOrNull { it.key.equals("retry-after", true) }?.value))
         val root = parseObject(resp.body) ?: throw ProviderException(ProviderErrors.invalidResponse("Expected a JSON answer."))
         report(TokenUsageParser.gemini(root))
-        val content = root.getAsJsonArrayOrNull("candidates")?.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject?.getAsJsonObjectOrNull("content")
+        val candidate = root.getAsJsonArrayOrNull("candidates")?.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject
+        val content = candidate?.getAsJsonObjectOrNull("content")
         val parts = content?.getAsJsonArrayOrNull("parts") ?: JsonArray()
         val text = StringBuilder(); val fcs = JsonArray()
         for (part in parts) {
             val o = part.takeIf { it.isJsonObject }?.asJsonObject ?: continue
-            if (o.has("text") && !(o.get("thought")?.asBoolean ?: false)) text.append(o.get("text").asString)
+            val partText = o.get("text")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
+            if (partText != null && o.get("thought")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean != true) text.append(partText)
             o.getAsJsonObjectOrNull("functionCall")?.let { fc ->
                 val sig = o.get("thoughtSignature")?.takeIf { it.isJsonPrimitive }?.asString
                 if (sig != null && !fc.has("thoughtSignature")) {
@@ -653,10 +797,27 @@ class GeminiToolLoop @JvmOverloads constructor(
             }
         }
         val calls = ToolSchemas.parseGeminiCalls(fcs, "gemini-chat")
-        if (text.isBlank() && calls.isEmpty() && results.isEmpty()) throw ProviderException(ProviderErrors.invalidResponse("The model returned no answer (it may have been blocked)."))
+            .map { com.jarvis.assistant.agent.ToolCallRepair.repair(it, backend.specs()) }
+        // Echo canonical names in the model's own turn so functionResponse names match next round.
+        var callIndex = 0
+        content?.getAsJsonArrayOrNull("parts")?.forEach { part ->
+            val fc = part.takeIf { it.isJsonObject }?.asJsonObject?.getAsJsonObjectOrNull("functionCall")
+            if (fc != null && callIndex < calls.size) {
+                fc.addProperty("name", calls[callIndex].name)
+                callIndex++
+            }
+        }
+        val finishReason = candidate?.stringOrNull("finishReason")
+        val blockReason = root.getAsJsonObjectOrNull("promptFeedback")?.stringOrNull("blockReason")
+        val blocked = when {
+            !blockReason.isNullOrBlank() -> "the provider blocked the request ($blockReason)"
+            finishReason != null && finishReason !in setOf("STOP", "MAX_TOKENS", "FINISH_REASON_UNSPECIFIED") ->
+                "the provider stopped the answer ($finishReason)"
+            else -> null
+        }
+        if (text.isBlank() && calls.isEmpty() && results.isEmpty() && blocked == null) throw ProviderException(ProviderErrors.invalidResponse("The model returned no answer (it may have been blocked)."))
         // Keep the model's own turn (including its function calls) in the conversation.
         content?.let { st.contents.add(it) }
-        val cutOff = root.getAsJsonArrayOrNull("candidates")?.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject?.stringOrNull("finishReason") == "MAX_TOKENS"
-        return Round(text.toString(), calls, st, truncated = cutOff)
+        return Round(text.toString(), calls, st, truncated = finishReason == "MAX_TOKENS", blockedReason = blocked)
     }
 }

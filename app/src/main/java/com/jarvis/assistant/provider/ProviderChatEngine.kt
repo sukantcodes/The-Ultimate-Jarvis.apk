@@ -459,8 +459,16 @@ class ProviderChatEngine(
         }
     }
 
+    /** Long tools poll this flag between steps; coroutine cancellation alone cannot stop a blocking tool. */
+    private fun requestToolsCancel() {
+        runCatching {
+            com.jarvis.assistant.tools.ToolRuntime.get(com.jarvis.assistant.JarvisApp.instance).executor.requestCancel()
+        }
+    }
+
     /** Stops the answer in progress. What already arrived is kept. */
     fun cancel() {
+        requestToolsCancel()
         job?.cancel()
         publishProgress(LiveWorkProgress(isWorking = false, percent = 0, actionText = "Stopped"))
     }
@@ -517,8 +525,14 @@ class ProviderChatEngine(
             val mode = turnMode[id] ?: ChatWorkMode.DEFAULT
             val modeText = "\n\n" + mode.instruction + "\n\n" + dynamicUiDirective(mode)
             /** Ask mode never shows code, whatever the model writes. */
-            fun shown(raw: String) = if (mode == ChatWorkMode.ASK)
-                com.jarvis.assistant.ui.chat.dynamic.DynamicResponseParser.filterCodeFamilyFromRaw(AskModeGuard.strip(raw)) else raw
+            fun shown(raw: String): String {
+                // Raw structured-action JSON is machinery, not answer text: strip complete and
+                // still-streaming unclosed blocks before anything is shown or stored.
+                val withoutActions = StructuredFallbackExecutor.stripActionBlocks(raw)
+                return if (mode == ChatWorkMode.ASK)
+                    com.jarvis.assistant.ui.chat.dynamic.DynamicResponseParser.filterCodeFamilyFromRaw(AskModeGuard.strip(withoutActions))
+                else withoutActions
+            }
             try {
                 val tokenMode = tokenModeProvider?.invoke() ?: TokenMode.HIGH
                 val effectivePromptText = sentText[id] ?: text
@@ -762,6 +776,9 @@ class ProviderChatEngine(
                                         while (isActive && runTask.isActive) {
                                             delay(2_000L)
                                             val now = System.currentTimeMillis()
+                                            // The loop heartbeats during model rounds and tool runs
+                                            // (capped), so this stall limit only fires when progress
+                                            // truly stops, not during a legitimate long round.
                                             val reason = when {
                                                 now - started > effectiveTimeoutMs ->
                                                     "Reached final completion grace limit after ${effectiveTimeoutMs / 60_000L} minutes."
@@ -771,6 +788,7 @@ class ProviderChatEngine(
                                             }
                                             if (reason != null) {
                                                 softStopReason.compareAndSet(null, reason)
+                                                requestToolsCancel()
                                                 runTask.cancel(CancellationException("jarvis-local-soft-stop"))
                                                 break
                                             }
@@ -844,8 +862,6 @@ class ProviderChatEngine(
                         }
                         if (backend == null || toolLoopFailed) {
                             build.requestSent()
-                            val lastStreamActivity = AtomicLong(System.currentTimeMillis())
-                            val streamSoftStop = AtomicReference<String?>(null)
                             val fallbackActive = mode.usesTools && profiledBackend != null
                             val fallbackInstruction = if (fallbackActive) {
                                 _activity.tryEmit("Running capability-aware structured execution for ${active.modelId}…")
@@ -854,97 +870,192 @@ class ProviderChatEngine(
                             } else ""
                             val craft = if (mode == ChatWorkMode.CODE || mode == ChatWorkMode.DEVELOP) CraftLibrary.forRequest(sentText[id] ?: text) else ""
                             val streamSys = sys0 + modeText + taskProfile.directive + craft + fallbackInstruction
-                            coroutineScope {
-                                val collectJob = launch {
-                                    client.stream(ChatRequest(active, streamSys, messages, maxTokens = active.maxTokens ?: tokenMode.maxTokens)).collect { event ->
-                                        lastStreamActivity.set(System.currentTimeMillis())
-                                        when (event) {
-                                            is ChatEvent.Delta -> {
-                                                if (partial.isEmpty()) {
-                                                    build.generating()
-                                                    turnWork.setPhase(id, "Writing your answer…")
+                            var streamMessages = messages
+                            var streamBlocked: String? = null
+                            var streamPausedReason: String? = null
+                            var correctionAttempt = 0
+                            // One correction round: malformed structured actions are sent back to the
+                            // model with the exact failure, instead of silently showing "finished".
+                            while (true) {
+                                val lastStreamActivity = AtomicLong(System.currentTimeMillis())
+                                val streamSoftStop = AtomicReference<String?>(null)
+                                val streamedToolCalls = ArrayList<com.jarvis.assistant.tools.ToolCall>()
+                                coroutineScope {
+                                    val collectJob = launch {
+                                        client.stream(ChatRequest(active, streamSys, streamMessages, maxTokens = active.maxTokens ?: tokenMode.maxTokens)).collect { event ->
+                                            lastStreamActivity.set(System.currentTimeMillis())
+                                            when (event) {
+                                                is ChatEvent.Delta -> {
+                                                    if (partial.isEmpty()) {
+                                                        build.generating()
+                                                        turnWork.setPhase(id, "Writing your answer…")
+                                                    }
+                                                    partial.append(event.text)
+                                                    val now = System.nanoTime() / 1_000_000L
+                                                    if (now - lastUi >= uiThrottleMs) {
+                                                        lastUi = now
+                                                        store.updatePartial(id, shown(partial.toString()))
+                                                    }
                                                 }
-                                                partial.append(event.text)
-                                                val now = System.nanoTime() / 1_000_000L
-                                                if (now - lastUi >= uiThrottleMs) {
-                                                    lastUi = now
-                                                    store.updatePartial(id, shown(partial.toString()))
+                                                is ChatEvent.ToolCalls -> streamedToolCalls += event.calls
+                                                is ChatEvent.Blocked -> streamBlocked = event.reason
+                                                is ChatEvent.Usage -> {
+                                                    usageRecorded = true
+                                                    ChatTokenLedger.record(event.usage)
                                                 }
+                                                ChatEvent.Done -> Unit
                                             }
-                                            is ChatEvent.Usage -> {
-                                                usageRecorded = true
-                                                ChatTokenLedger.record(event.usage)
+                                        }
+                                    }
+                                    val watchdog = launch {
+                                        // Stall limit must exceed the streaming transport timeout, or a
+                                        // legitimately thinking model is killed as "stopped streaming".
+                                        val effectiveStallMs = maxOf(taskProfile.stallMs, 150_000L)
+                                        while (isActive && collectJob.isActive) {
+                                            delay(2_000L)
+                                            if (System.currentTimeMillis() - lastStreamActivity.get() > effectiveStallMs) {
+                                                val msg = "${active.name} stopped streaming for ${effectiveStallMs / 1000L} seconds."
+                                                streamSoftStop.compareAndSet(null, msg)
+                                                collectJob.cancel(CancellationException("stream-stall-stop"))
+                                                break
                                             }
-                                            ChatEvent.Done -> Unit
                                         }
                                     }
-                                }
-                                val watchdog = launch {
-                                    while (isActive && collectJob.isActive) {
-                                        delay(2_000L)
-                                        if (System.currentTimeMillis() - lastStreamActivity.get() > taskProfile.stallMs) {
-                                            val msg = "${active.name} stopped streaming for ${taskProfile.stallMs / 1000L} seconds."
-                                            streamSoftStop.compareAndSet(null, msg)
-                                            collectJob.cancel(CancellationException("stream-stall-stop"))
-                                            break
-                                        }
+                                    try {
+                                        collectJob.join()
+                                    } catch (e: CancellationException) {
+                                        if (streamSoftStop.get() != null) {
+                                            val kept = StructuredFallbackExecutor.stripActionBlocks(partial.toString())
+                                            if (kept.isNotEmpty() || streamedToolCalls.isNotEmpty()) {
+                                                partial.setLength(0)
+                                                partial.append(kept)
+                                                if (kept.isNotEmpty()) partial.append("\n\n")
+                                                partial.append(streamSoftStop.get())
+                                                streamPausedReason = streamSoftStop.get()
+                                            } else {
+                                                throw ProviderException(ProviderError(ProviderErrorKind.TIMEOUT, streamSoftStop.get()!!))
+                                            }
+                                        } else throw e
+                                    } finally {
+                                        watchdog.cancel()
                                     }
                                 }
-                                try {
-                                    collectJob.join()
-                                } catch (e: CancellationException) {
-                                    if (streamSoftStop.get() != null) {
-                                        val kept = partial.toString().trim()
-                                        if (kept.isNotEmpty()) {
-                                            partial.setLength(0)
-                                            partial.append(kept).append("\n\n").append(streamSoftStop.get())
-                                        } else {
-                                            throw ProviderException(ProviderError(ProviderErrorKind.TIMEOUT, streamSoftStop.get()!!))
-                                        }
-                                    } else throw e
-                                } finally {
-                                    watchdog.cancel()
-                                }
-                            }
-                            if (fallbackActive && partial.isNotBlank()) {
-                                turnWork.setPhase(id, "Working through the planned actions…")
-                                val execReport = StructuredFallbackExecutor.execute(partial.toString(), profiledBackend!!) { step ->
-                                    journal?.recordStep(id, step)
-                                    build.toolStep(step.toolName, step.target, isWriting = false)
-                                    turnWork.onStep(id, step)
-                                    // The fallback only reports finished steps, so the phase carries the
-                                    // live progress ("Wrote index.html") until the next one lands.
-                                    turnWork.get(id)?.steps?.lastOrNull()?.let { turnWork.setPhase(id, it.humanLabel()) }
-                                    if (!step.failed && step.codeOrOutput.isNotBlank() && step.toolName in STREAM_CODE_BLOCK_TOOLS) {
-                                        val key = step.target
-                                        executedBlocks[key] = "```${step.language}:${step.target}\n${step.codeOrOutput}\n```"
-                                        journal?.recordBlocks(id, executedBlocks)
-                                    }
-                                }
-                                if (execReport.parsedCalls > 0) {
-                                    toolsRan += execReport.succeeded
-                                    touchedFiles.addAll(execReport.touchedFiles)
-                                    collectedToolArtifacts.addAll(execReport.artifacts)
-                                    val cleaned = execReport.cleanedResponseText
+                                // Native tool calls requested while streaming are executed through the
+                                // same permission-checked backend, never ignored. When they exist they
+                                // are authoritative, so structured actions in the text are stripped
+                                // rather than also run (which would duplicate the work).
+                                var nativeFailed = false
+                                if (streamedToolCalls.isNotEmpty()) {
+                                    val cleanedText = StructuredFallbackExecutor.stripActionBlocks(partial.toString())
                                     partial.setLength(0)
-                                    val blockOut = executedBlocks.values.joinToString("\n\n")
-                                    if (blockOut.isNotBlank()) {
-                                        partial.append(blockOut)
-                                        if (cleaned.isNotBlank()) partial.append("\n\n").append(cleaned)
-                                    } else if (cleaned.isNotBlank()) {
-                                        partial.append(cleaned)
-                                    }
-                                    if (execReport.summaryLines.isNotEmpty()) {
-                                        partial.append("\n\nExecuted actions (${execReport.succeeded}/${execReport.parsedCalls}):\n- ")
-                                        partial.append(execReport.summaryLines.joinToString("\n- "))
-                                    }
-                                    if (execReport.failedMessages.isNotEmpty()) {
-                                        partial.append("\n\nAction errors:\n- ")
-                                        partial.append(execReport.failedMessages.joinToString("\n- "))
+                                    partial.append(cleanedText)
+                                    val backendForStream = profiledBackend
+                                    if (backendForStream == null) {
+                                        nativeFailed = true
+                                        partial.append("\n\nThe model requested tool calls (${streamedToolCalls.joinToString(", ") { it.name }}), but tools are not available in this mode, so they were not executed.")
+                                    } else {
+                                        turnWork.setPhase(id, "Working through the requested tools…")
+                                        val summaries = ArrayList<String>()
+                                        for (rawCall in streamedToolCalls) {
+                                            val call = com.jarvis.assistant.agent.ToolCallRepair.repair(
+                                                rawCall.copy(source = "chat-task-$id"), backendForStream.specs()
+                                            )
+                                            val res = try {
+                                                backendForStream.execute(call)
+                                            } catch (e: CancellationException) {
+                                                throw e
+                                            } catch (e: Exception) {
+                                                com.jarvis.assistant.tools.ToolResult.Error("${e.javaClass.simpleName}: ${e.message?.take(300)}")
+                                            }
+                                            if (res.isOk) {
+                                                toolsRan++
+                                                if (res is com.jarvis.assistant.tools.ToolResult.Ok) collectedToolArtifacts.addAll(res.artifacts)
+                                            } else nativeFailed = true
+                                            summaries += "${call.name}: ${res.text.take(300)}"
+                                        }
+                                        partial.append("\n\nTool results:\n- ").append(summaries.joinToString("\n- "))
                                     }
                                 }
+                                var malformed: List<String> = emptyList()
+                                if (streamedToolCalls.isEmpty() && fallbackActive && partial.isNotBlank()) {
+                                    turnWork.setPhase(id, "Working through the planned actions…")
+                                    val execReport = StructuredFallbackExecutor.execute(partial.toString(), profiledBackend!!) { step ->
+                                        journal?.recordStep(id, step)
+                                        build.toolStep(step.toolName, step.target, isWriting = false)
+                                        turnWork.onStep(id, step)
+                                        turnWork.get(id)?.steps?.lastOrNull()?.let { turnWork.setPhase(id, it.humanLabel()) }
+                                        if (!step.failed && step.codeOrOutput.isNotBlank() && step.toolName in STREAM_CODE_BLOCK_TOOLS) {
+                                            val key = step.target
+                                            executedBlocks[key] = "```${step.language}:${step.target}\n${step.codeOrOutput}\n```"
+                                            journal?.recordBlocks(id, executedBlocks)
+                                        }
+                                    }
+                                    malformed = execReport.malformedMessages
+                                    if (execReport.parsedCalls > 0) {
+                                        toolsRan += execReport.succeeded
+                                        touchedFiles.addAll(execReport.touchedFiles)
+                                        collectedToolArtifacts.addAll(execReport.artifacts)
+                                        val cleaned = execReport.cleanedResponseText
+                                        partial.setLength(0)
+                                        val blockOut = executedBlocks.values.joinToString("\n\n")
+                                        if (blockOut.isNotBlank()) {
+                                            partial.append(blockOut)
+                                            if (cleaned.isNotBlank()) partial.append("\n\n").append(cleaned)
+                                        } else if (cleaned.isNotBlank()) {
+                                            partial.append(cleaned)
+                                        }
+                                        if (execReport.summaryLines.isNotEmpty()) {
+                                            partial.append("\n\nExecuted actions (${execReport.succeeded}/${execReport.parsedCalls}):\n- ")
+                                            partial.append(execReport.summaryLines.joinToString("\n- "))
+                                        }
+                                        if (execReport.failedMessages.isNotEmpty()) {
+                                            partial.append("\n\nAction errors:\n- ")
+                                            partial.append(execReport.failedMessages.joinToString("\n- "))
+                                        }
+                                        if (execReport.failedMessages.isNotEmpty() && malformed.isEmpty()) {
+                                            streamPausedReason = "Some planned actions failed (${execReport.failedMessages.first().take(160)}), so the work is not finished."
+                                        }
+                                    }
+                                }
+                                if (nativeFailed && streamPausedReason == null) {
+                                    streamPausedReason = "A requested tool call could not be completed, so the work is not finished."
+                                }
+                                if (malformed.isNotEmpty() && correctionAttempt < 1 && streamBlocked == null) {
+                                    correctionAttempt++
+                                    _activity.tryEmit("An action was malformed; asking the model to fix it…")
+                                    turnWork.setPhase(id, "Fixing a malformed action…")
+                                    streamMessages = messages + listOf(
+                                        ChatMessage(ChatRole.ASSISTANT, StructuredFallbackExecutor.stripActionBlocks(partial.toString()).take(4_000)),
+                                        ChatMessage(
+                                            ChatRole.USER,
+                                            "Some of your structured actions were NOT executed because they were malformed:\n- " +
+                                                malformed.joinToString("\n- ") +
+                                                "\nRe-emit only the missing actions as complete <jarvis_action>{\"tool\":\"...\",\"args\":{...}}</jarvis_action> blocks with valid JSON and correct argument types. Do not repeat actions that already succeeded."
+                                        )
+                                    )
+                                    partial.setLength(0)
+                                    continue
+                                }
+                                if (malformed.isNotEmpty()) {
+                                    streamPausedReason = "Some planned actions were malformed and were not executed (${malformed.first().take(160)}), so the work is not finished."
+                                }
+                                break
                             }
-                            if (mode == ChatWorkMode.DEVELOP && (
+                            // Safety block / failed actions mid-task: paused with a reason and a
+                            // resume offer, never reported as Done/finished.
+                            val pausedReason = streamBlocked?.let {
+                                "The provider stopped this task ($it), so the work is not finished. Everything done so far is kept."
+                            } ?: streamPausedReason
+                            if (pausedReason != null) {
+                                if (!partial.contains(pausedReason)) {
+                                    if (partial.isNotBlank()) partial.append("\n\n")
+                                    partial.append(pausedReason).append(" Say \"continue\" to carry on from here.")
+                                }
+                                journal?.recordBlocks(id, executedBlocks)
+                                journal?.interrupted(id, pausedReason)
+                                _resumeOffer.value = ResumeOffer(pausedReason)
+                            }
+                            if (pausedReason == null && mode == ChatWorkMode.DEVELOP && (
                                 touchedFiles.any { it.endsWith(".html", ignoreCase = true) || it.endsWith(".htm", ignoreCase = true) } ||
                                     collectedToolArtifacts.any { it.name.endsWith(".html", ignoreCase = true) }
                                 )
@@ -954,8 +1065,12 @@ class ProviderChatEngine(
                             openFinishedDocument(collectedToolArtifacts)
                             lease?.let { pool?.reportSuccess(it.keyId) }
                             val titleDone = text.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(64).orEmpty().ifBlank { "JARVIS Task" }
-                            publishProgress(LiveWorkProgress(isWorking = false, percent = 100, actionText = "Done", target = collectedToolArtifacts.firstOrNull()?.name ?: "", taskTitle = titleDone))
-                            journal?.finished(id)
+                            if (pausedReason == null) {
+                                publishProgress(LiveWorkProgress(isWorking = false, percent = 100, actionText = "Done", target = collectedToolArtifacts.firstOrNull()?.name ?: "", taskTitle = titleDone))
+                                journal?.finished(id)
+                            } else {
+                                publishProgress(LiveWorkProgress(isWorking = false, percent = 0, actionText = "Paused", taskTitle = titleDone))
+                            }
                             break
                         }
                     } catch (e: ProviderException) {
@@ -963,9 +1078,19 @@ class ProviderChatEngine(
                         if (used != null && pool != null) {
                             val failure = pool.reportFailure(used.keyId, e.error)
                             tried += used.keyId
-                            if (failure.rotates && tried.size < MAX_KEY_ATTEMPTS) {
+                            // Rotating restarts the whole turn from the original messages. That is only
+                            // safe before anything happened: once a tool ran or text streamed, a replay
+                            // would repeat side effects (append, email, WhatsApp) and duplicate the answer.
+                            val nothingHappenedYet = toolsRan == 0 && partial.isBlank()
+                            if (failure.rotates && tried.size < MAX_KEY_ATTEMPTS && nothingHappenedYet) {
                                 previousLabel = used.label
                                 continue
+                            }
+                            if (failure.rotates && !nothingHappenedYet) {
+                                // Keep the work and offer Continue instead of silently replaying it.
+                                journal?.recordBlocks(id, executedBlocks)
+                                journal?.interrupted(id, "The API key hit its limit after some work was already done, so I stopped instead of repeating it.")
+                                _resumeOffer.value = ResumeOffer("The API key hit its limit part-way. Say \"continue\" to carry on from here without repeating finished work.")
                             }
                         }
                         throw e

@@ -2,6 +2,7 @@ package com.jarvis.assistant.pdfintel
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.jarvis.assistant.tools.files.AtomicFiles
 import java.io.File
 import java.security.MessageDigest
 
@@ -38,9 +39,7 @@ class PdfDocumentStore(context: Context, private val catalog: PdfCatalog) {
 
     fun save(pdf: File, saved: PdfSavedDocument) {
         val f = File(dir, hash(pdf) + ".json")
-        val tmp = File(dir, f.name + ".tmp")
-        tmp.writeText(PdfSavedDocumentCodec.toJson(saved))
-        if (!tmp.renameTo(f)) { f.writeText(tmp.readText()); tmp.delete() }
+        AtomicFiles.writeTextAtomically(f, PdfSavedDocumentCodec.toJson(saved))
     }
 
     fun find(pdf: File): PdfSavedDocument? {

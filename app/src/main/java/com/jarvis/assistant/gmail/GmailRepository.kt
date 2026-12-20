@@ -23,12 +23,14 @@ class GmailRepository(
     private val tokenProvider: suspend (forceRefresh: Boolean) -> GmailAuthManager.TokenOutcome,
     private val onUnauthorizedToken: suspend (String) -> Unit = {}
 ) {
-    private val sendMutex = Mutex()
-    private val recentSends = ConcurrentHashMap<String, RecentSendEntry>()
-
     private data class RecentSendEntry(
         val sentAtMs: Long,
         val result: GmailSendResult
+    )
+
+    private data class RecentDraftEntry(
+        val createdAtMs: Long,
+        val result: GmailDraftResult
     )
 
     suspend fun searchThreads(
@@ -105,13 +107,33 @@ class GmailRepository(
             return@withContext Result.failure(GmailOperationException(GmailError.BadRequest("Reply body cannot be empty.")))
         }
 
-        val dedupeKey = idempotencyKey?.trim()?.takeIf { it.isNotEmpty() }
-            ?: computeSendFingerprint(cleanThreadId, cleanTo, cleanSubject, cleanBody)
+        // Dedupe on BOTH keys: the caller's idempotency key (when it is stable across retries) and a content
+        // fingerprint. Checking only the caller key never fired in practice, because the coordinator mints a
+        // fresh random actionId per attempt; checking only the fingerprint would miss a retried action whose
+        // body was edited. The cache/mutex are process-wide (companion), because a new repository is created
+        // per tool call — per-instance state could never see the previous send.
+        val fingerprint = computeSendFingerprint(cleanThreadId, cleanTo, cleanSubject, cleanBody)
+        val dedupeKeys = listOfNotNull(idempotencyKey?.trim()?.takeIf { it.isNotEmpty() }, fingerprint).distinct()
+
+        // Never reply to ourselves: when the thread's latest message is the user's own, recipient derivation
+        // upstream can resolve "to" back to the user's address. Fail open if the profile lookup fails.
+        val ownEmail = getProfile().getOrNull()?.emailAddress?.trim()?.lowercase(Locale.ROOT)
+        val recipientEmail = GmailEvidenceExtractor.extractEmailAddress(cleanTo).ifBlank { cleanTo }
+            .trim().lowercase(Locale.ROOT)
+        if (!ownEmail.isNullOrBlank() && recipientEmail == ownEmail) {
+            return@withContext Result.failure(
+                GmailOperationException(
+                    GmailError.BadRequest("Refusing to send a reply to your own address ($ownEmail). The thread's latest message appears to be yours; reply to the other participant instead.")
+                )
+            )
+        }
 
         sendMutex.withLock {
             pruneOldSends()
-            recentSends[dedupeKey]?.let { prev ->
-                return@withContext Result.success(prev.result.copy(deduplicated = true))
+            for (key in dedupeKeys) {
+                recentSends[key]?.let { prev ->
+                    return@withContext Result.success(prev.result.copy(deduplicated = true))
+                }
             }
 
             // Fill missing In-Reply-To / References automatically from thread metadata if caller omitted it.
@@ -134,7 +156,7 @@ class GmailRepository(
                 isReply = true
             )
             val encoded = GmailThreadParser.encodeBase64Url(rawBytes)
-            val sent = withAuthorizedRetry { token, _ ->
+            val sent = withAuthorizedRetry(idempotent = false) { token, _ ->
                 apiService.sendMessage(
                     accessToken = token,
                     rawRfc2822Base64Url = encoded,
@@ -142,7 +164,8 @@ class GmailRepository(
                 )
             }
             sent.onSuccess { res ->
-                recentSends[dedupeKey] = RecentSendEntry(System.currentTimeMillis(), res)
+                val entry = RecentSendEntry(System.currentTimeMillis(), res)
+                for (key in dedupeKeys) recentSends[key] = entry
             }
             sent
         }
@@ -167,31 +190,45 @@ class GmailRepository(
             return@withContext Result.failure(GmailOperationException(GmailError.BadRequest("Draft body cannot be empty.")))
         }
 
-        var resolvedReplyTo = inReplyToMessageId?.trim()?.takeIf { it.isNotEmpty() }
-        var resolvedRefs = references?.trim()?.takeIf { it.isNotEmpty() }
-        if (cleanThreadId != null && resolvedReplyTo == null) {
-            getThread(cleanThreadId).getOrNull()?.let { thread ->
-                val targetMsg = thread.latestIncomingMessage ?: thread.messages.lastOrNull()
-                resolvedReplyTo = targetMsg?.rfcMessageId
-                if (resolvedRefs == null) resolvedRefs = targetMsg?.references
+        // Same duplicate protection as sending: an identical draft created again within the dedupe window
+        // (model retry, replayed turn) returns the first draft instead of piling up copies in Drafts.
+        val fingerprint = "draft:" + computeSendFingerprint(cleanThreadId.orEmpty(), cleanTo, cleanSubject, cleanBody)
+        sendMutex.withLock {
+            pruneOldSends()
+            recentDrafts[fingerprint]?.let { prev ->
+                return@withContext Result.success(prev.result)
             }
-        }
 
-        val rawBytes = GmailThreadParser.buildRfc2822Message(
-            to = cleanTo,
-            subject = cleanSubject,
-            body = cleanBody,
-            inReplyToMessageId = resolvedReplyTo,
-            references = resolvedRefs,
-            isReply = cleanThreadId != null
-        )
-        val encoded = GmailThreadParser.encodeBase64Url(rawBytes)
-        withAuthorizedRetry { token, _ ->
-            apiService.createDraft(
-                accessToken = token,
-                rawRfc2822Base64Url = encoded,
-                threadId = cleanThreadId
+            var resolvedReplyTo = inReplyToMessageId?.trim()?.takeIf { it.isNotEmpty() }
+            var resolvedRefs = references?.trim()?.takeIf { it.isNotEmpty() }
+            if (cleanThreadId != null && resolvedReplyTo == null) {
+                getThread(cleanThreadId).getOrNull()?.let { thread ->
+                    val targetMsg = thread.latestIncomingMessage ?: thread.messages.lastOrNull()
+                    resolvedReplyTo = targetMsg?.rfcMessageId
+                    if (resolvedRefs == null) resolvedRefs = targetMsg?.references
+                }
+            }
+
+            val rawBytes = GmailThreadParser.buildRfc2822Message(
+                to = cleanTo,
+                subject = cleanSubject,
+                body = cleanBody,
+                inReplyToMessageId = resolvedReplyTo,
+                references = resolvedRefs,
+                isReply = cleanThreadId != null
             )
+            val encoded = GmailThreadParser.encodeBase64Url(rawBytes)
+            val created = withAuthorizedRetry(idempotent = false) { token, _ ->
+                apiService.createDraft(
+                    accessToken = token,
+                    rawRfc2822Base64Url = encoded,
+                    threadId = cleanThreadId
+                )
+            }
+            created.onSuccess { res ->
+                recentDrafts[fingerprint] = RecentDraftEntry(System.currentTimeMillis(), res)
+            }
+            created
         }
     }
 
@@ -223,7 +260,14 @@ class GmailRepository(
         apiService.getProfile(token)
     }
 
+    /**
+     * Retries only failures that prove the request was not acted on: 401 (rejected before processing) and
+     * 429 (rate-limited, not processed). A 5xx on a non-idempotent call (send/draft) is ambiguous — Gmail may
+     * have accepted it and only the answer failed — so it is returned to the caller instead of replayed,
+     * which would duplicate the email/draft. Idempotent calls (reads, label modify) may retry 5xx.
+     */
     private suspend fun <T> withAuthorizedRetry(
+        idempotent: Boolean = true,
         block: suspend (accessToken: String, accountEmail: String) -> Result<T>
     ): Result<T> = withContext(Dispatchers.IO) {
         var forceRefresh = false
@@ -260,7 +304,7 @@ class GmailRepository(
                     rateAttempt++
                     delay((err.retryAfterSeconds * 1_000L).coerceIn(500L, 12_000L))
                 }
-                err is GmailError.ServerError && rateAttempt < MAX_TRANSIENT_RETRIES -> {
+                err is GmailError.ServerError && idempotent && rateAttempt < MAX_TRANSIENT_RETRIES -> {
                     rateAttempt++
                     delay(800L * rateAttempt)
                 }
@@ -284,11 +328,26 @@ class GmailRepository(
                 it.remove()
             }
         }
+        val dit = recentDrafts.entries.iterator()
+        while (dit.hasNext()) {
+            val entry = dit.next()
+            if (nowMs - entry.value.createdAtMs > DEDUPE_WINDOW_MS) {
+                dit.remove()
+            }
+        }
     }
 
     companion object {
         private const val MAX_TRANSIENT_RETRIES = 2
         private const val DEDUPE_WINDOW_MS = 5 * 60 * 1000L
+
+        // Process-wide on purpose: fromContext() and the tool/coordinator providers create a fresh
+        // GmailRepository per call, so instance fields would reset the dedupe cache every time and
+        // duplicate protection would never see the previous send. The mutex also serializes sends
+        // across instances, so an in-flight duplicate waits and then hits the cache.
+        private val sendMutex = Mutex()
+        private val recentSends = ConcurrentHashMap<String, RecentSendEntry>()
+        private val recentDrafts = ConcurrentHashMap<String, RecentDraftEntry>()
 
         fun fromContext(context: android.content.Context): GmailRepository {
             val auth = GmailAuthManager(context.applicationContext)

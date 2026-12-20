@@ -128,12 +128,12 @@ object PhoneActionTools {
         ) { a ->
             val pct = a.int("percentage")
             ToolResult.Ok(when (a.str("action").lowercase(Locale.ROOT)) {
-                "set" -> if (pct != null) phone().setVolumePercent(pct.coerceIn(0, 100)) else "Say what volume percentage to set."
+                "set" -> if (pct != null) phone().setVolumePercent(pct.coerceIn(0, 100)) else return@PhoneTool ToolResult.Error("Volume action \"set\" needs a percentage from 0 to 100.")
                 "increase" -> phone().adjustVolume(true)
                 "decrease" -> phone().adjustVolume(false)
                 "mute" -> phone().muteVolume(true)
                 "unmute" -> phone().muteVolume(false)
-                else -> "Volume unchanged."
+                else -> return@PhoneTool ToolResult.Error("Unknown volume action \"${a.str("action")}\". Use set, increase, decrease, mute or unmute.")
             })
         },
         PhoneTool(
@@ -144,10 +144,10 @@ object PhoneActionTools {
         ) { a ->
             val pct = a.int("percentage")
             ToolResult.Ok(when (a.str("action").lowercase(Locale.ROOT)) {
-                "set" -> if (pct != null) phone().setBrightnessPercent(pct.coerceIn(0, 100)) else "Say what brightness percentage to set."
+                "set" -> if (pct != null) phone().setBrightnessPercent(pct.coerceIn(0, 100)) else return@PhoneTool ToolResult.Error("Brightness action \"set\" needs a percentage from 0 to 100.")
                 "increase" -> phone().adjustBrightness(true)
                 "decrease" -> phone().adjustBrightness(false)
-                else -> "Brightness unchanged."
+                else -> return@PhoneTool ToolResult.Error("Unknown brightness action \"${a.str("action")}\". Use set, increase or decrease.")
             })
         },
         PhoneTool(
@@ -270,13 +270,28 @@ object PhoneActionTools {
             val input = try { JSONObject(args.toString()) } catch (_: Exception) { JSONObject() }
             return try {
                 val result = withContext(Dispatchers.IO) { runner(spec.name, input, lastUserText) }
-                ToolResult.Ok(result.toString().take(12_000))
+                // Bridged voice tools report failure inside the JSON (success:false / error /
+                // status:failed). That must be a failed step, never a Done one.
+                val failure = bridgedFailure(result)
+                if (failure != null) ToolResult.Error(failure) else ToolResult.Ok(result.toString().take(12_000))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 ToolResult.Error(e.message ?: e.javaClass.simpleName)
             }
         }
+    }
+
+    /** Why a bridged result is really a failure, or null when it succeeded. */
+    private fun bridgedFailure(result: JSONObject): String? {
+        val message = listOf("message", "error", "reason", "detail")
+            .firstNotNullOfOrNull { k -> result.optString(k).trim().takeIf { it.isNotEmpty() && it != "null" } }
+        val status = result.optString("status").trim().lowercase(Locale.ROOT)
+        val failed = (result.has("success") && !result.optBoolean("success", true)) ||
+            (result.has("ok") && !result.optBoolean("ok", true)) ||
+            status in setOf("failed", "failure", "error", "denied", "cancelled", "canceled") ||
+            (result.has("error") && result.optString("error").isNotBlank() && result.optString("error") != "null")
+        return if (failed) message ?: "The action did not succeed." else null
     }
 
     private fun bridged(

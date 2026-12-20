@@ -14,17 +14,17 @@ package com.jarvis.assistant.provider
 private val FILE_TOOLS = setOf(
     "write_file", "edit_file", "append_file", "read_file",
     "create_document", "edit_document", "read_document", "review_document",
-    "create_presentation", "create_styled_pdf", "generate_pdf_report", "restyle_pdf",
-    "delete_path", "move_path", "deliver_file",
-    "github_read_file", "github_put_file", "github_delete_file"
+    "create_presentation", "export_presentation", "create_styled_pdf", "generate_pdf_report", "restyle_pdf",
+    "delete_path", "move_path", "deliver_file", "create_archive", "inspect_archive",
+    "github_read_file", "github_put_file", "github_delete_file", "github_download_repo", "github_download_release_asset"
 )
 
 /** File steps that create or change a file, so the file counts as touched by this turn. */
 private val FILE_WRITE_LABEL_TOOLS = setOf(
     "write_file", "edit_file", "append_file",
-    "create_document", "edit_document", "create_presentation",
-    "create_styled_pdf", "generate_pdf_report", "restyle_pdf",
-    "github_put_file"
+    "create_document", "edit_document", "create_presentation", "export_presentation",
+    "create_styled_pdf", "generate_pdf_report", "restyle_pdf", "create_archive", "move_path",
+    "github_put_file", "github_download_repo", "github_download_release_asset"
 )
 
 /** Tools whose target is a command, query or name rather than a path, so it is never a file name. */
@@ -57,11 +57,20 @@ private fun ActivityStep.baseName(): String? {
  */
 fun ActivityStep.fileName(): String? {
     if (toolName in NON_FILE_TARGET_TOOLS) return null
-    val base = baseName() ?: return null
+    val base = baseName() ?: responseFileName() ?: return null
     if (toolName in FILE_TOOLS) return base
     // An unknown tool only counts when the target really looks like a file path, not a sentence.
     val raw = target.trim()
-    return base.takeIf { raw.contains('/') && it.contains('.') && !it.contains(' ') }
+    return base.takeIf { (raw.contains('/') || responseFileName() != null) && it.contains('.') && !it.contains(' ') }
+}
+
+private val RESPONSE_FILE = Regex("[A-Za-z0-9_][A-Za-z0-9_./-]*\\.(?:pdf|pptx|docx|xlsx|odt|ods|odp|zip|html?|md|txt|csv|json|png|jpe?g|svg)", RegexOption.IGNORE_CASE)
+
+/** File named in the tool result ("Created presentations/deck.pptx …"), when the target was only the tool name. */
+private fun ActivityStep.responseFileName(): String? {
+    if (toolName !in FILE_TOOLS) return null
+    val found = RESPONSE_FILE.find(response.orEmpty())?.value ?: return null
+    return found.substringAfterLast('/').takeIf { it.isNotEmpty() && it !in PLACEHOLDER_TARGETS }
 }
 
 /** True when this step reads, writes, edits or otherwise acts on one file or path. */
@@ -120,13 +129,84 @@ private val VERBS = mapOf(
     "memory_save" to Verb("Saving to memory", "Saved to memory", "save to memory"),
     "memory_search" to Verb("Searching memory", "Searched memory", "search memory"),
     "memory_list" to Verb("Reading memory", "Read memory", "read memory"),
-    "memory_delete" to Verb("Deleting from memory", "Deleted from memory", "delete from memory")
+    "memory_delete" to Verb("Deleting from memory", "Deleted from memory", "delete from memory"),
+    "export_presentation" to Verb("Exporting presentation", "Exported presentation", "export presentation"),
+    "open_presentation_studio" to Verb("Opening Presentation Studio", "Opened Presentation Studio", "open Presentation Studio"),
+    "github_list_repos" to Verb("Listing repositories", "Listed repositories", "list repositories"),
+    "github_repo_info" to Verb("Reading repository info", "Read repository info", "read repository info"),
+    "github_list_branches" to Verb("Listing branches", "Listed branches", "list branches"),
+    "github_create_branch" to Verb("Creating branch", "Created branch", "create branch"),
+    "github_list_commits" to Verb("Listing commits", "Listed commits", "list commits"),
+    "github_compare" to Verb("Comparing versions", "Compared versions", "compare versions"),
+    "github_list_issues" to Verb("Listing issues", "Listed issues", "list issues"),
+    "github_list_prs" to Verb("Listing pull requests", "Listed pull requests", "list pull requests"),
+    "github_create_pr" to Verb("Creating pull request", "Created pull request", "create pull request"),
+    "github_get_pr_diff" to Verb("Reading pull request changes", "Read pull request changes", "read pull request changes"),
+    "github_actions_runs" to Verb("Checking build runs", "Checked build runs", "check build runs"),
+    "github_status" to Verb("Checking GitHub status", "Checked GitHub status", "check GitHub status"),
+    "github_search_repos" to Verb("Searching repositories", "Searched repositories", "search repositories"),
+    "github_clone_repo" to Verb("Downloading repository", "Downloaded repository", "download repository"),
+    "github_download_repo" to Verb("Downloading repository", "Downloaded repository", "download repository"),
+    "github_release_assets" to Verb("Listing release files", "Listed release files", "list release files"),
+    "github_download_release_asset" to Verb("Downloading release file", "Downloaded release file", "download release file"),
+    "browser_open" to Verb("Opening page", "Opened page", "open page"),
+    "browser_inspect" to Verb("Inspecting page", "Inspected page", "inspect page"),
+    "browser_action" to Verb("Using the page", "Used the page", "use the page"),
+    "browser_eval" to Verb("Running page script", "Ran page script", "run page script"),
+    "browser_screenshot" to Verb("Taking screenshot", "Took screenshot", "take screenshot"),
+    "browser_tabs" to Verb("Listing browser tabs", "Listed browser tabs", "list browser tabs"),
+    "browser_close_tab" to Verb("Closing browser tab", "Closed browser tab", "close browser tab"),
+    "phone_open_app" to Verb("Opening app", "Opened app", "open app"),
+    "phone_open_website" to Verb("Opening website", "Opened website", "open website"),
+    "phone_search_in_app" to Verb("Searching in app", "Searched in app", "search in app"),
+    "phone_set_volume" to Verb("Setting volume", "Set volume", "set volume"),
+    "phone_set_brightness" to Verb("Setting brightness", "Set brightness", "set brightness"),
+    "phone_flashlight" to Verb("Switching flashlight", "Switched flashlight", "switch flashlight"),
+    "phone_media_control" to Verb("Controlling media", "Controlled media", "control media"),
+    "phone_device_status" to Verb("Reading phone status", "Read phone status", "read phone status"),
+    "phone_open_settings_page" to Verb("Opening settings", "Opened settings", "open settings"),
+    "phone_inspect_screen" to Verb("Reading the screen", "Read the screen", "read the screen"),
+    "phone_call" to Verb("Calling", "Called", "call"),
+    "phone_send_whatsapp" to Verb("Sending WhatsApp message", "Sent WhatsApp message", "send WhatsApp message"),
+    "uf_search_files" to Verb("Searching files", "Searched files", "search files"),
+    "uf_find_duplicates" to Verb("Finding duplicate files", "Found duplicate files", "find duplicate files"),
+    "uf_storage_analysis" to Verb("Analyzing storage", "Analyzed storage", "analyze storage"),
+    "uf_preview_organize" to Verb("Previewing file organization", "Previewed file organization", "preview file organization"),
+    "uf_apply_organize" to Verb("Organizing files", "Organized files", "organize files"),
+    "uf_prepare_whatsapp_share" to Verb("Preparing WhatsApp share", "Prepared WhatsApp share", "prepare WhatsApp share"),
+    "uf_open_hub" to Verb("Opening Files hub", "Opened Files hub", "open Files hub"),
+    "task_plan" to Verb("Planning the task", "Planned the task", "plan the task"),
+    "task_run" to Verb("Running the task", "Ran the task", "run the task"),
+    "task_update" to Verb("Updating the task", "Updated the task", "update the task"),
+    "task_status" to Verb("Checking task status", "Checked task status", "check task status"),
+    "task_cancel" to Verb("Cancelling the task", "Cancelled the task", "cancel the task"),
+    "skill_list" to Verb("Listing skills", "Listed skills", "list skills"),
+    "skill_inspect_repo" to Verb("Inspecting skill", "Inspected skill", "inspect skill"),
+    "skill_install" to Verb("Installing skill", "Installed skill", "install skill"),
+    "skill_remove" to Verb("Removing skill", "Removed skill", "remove skill"),
+    "project_export" to Verb("Exporting project", "Exported project", "export project"),
+    "project_snapshot" to Verb("Saving project snapshot", "Saved project snapshot", "save project snapshot"),
+    "project_restore" to Verb("Restoring project", "Restored project", "restore project"),
+    "preview_status" to Verb("Checking preview", "Checked preview", "check preview"),
+    "preview_stop" to Verb("Stopping preview", "Stopped preview", "stop preview"),
+    "terminal_read" to Verb("Reading terminal", "Read terminal", "read terminal"),
+    "terminal_sessions" to Verb("Listing terminal sessions", "Listed terminal sessions", "list terminal sessions"),
+    "terminal_stop" to Verb("Stopping terminal", "Stopped terminal", "stop terminal"),
+    "terminal_environment" to Verb("Checking terminal environment", "Checked terminal environment", "check terminal environment"),
+    "process_list" to Verb("Listing processes", "Listed processes", "list processes"),
+    "process_kill" to Verb("Stopping process", "Stopped process", "stop process"),
+    "port_forward_start" to Verb("Starting port forward", "Started port forward", "start port forward"),
+    "port_forward_stop" to Verb("Stopping port forward", "Stopped port forward", "stop port forward"),
+    "port_forward_status" to Verb("Checking port forward", "Checked port forward", "check port forward"),
+    "port_forward_detect" to Verb("Detecting ports", "Detected ports", "detect ports"),
+    "web_citations" to Verb("Listing sources", "Listed sources", "list sources")
 )
 
 /** What a file step is called when its file name is unknown. */
 private fun ActivityStep.genericObject(): String = when (toolName) {
     "create_document", "edit_document", "read_document", "review_document" -> "document"
-    "create_presentation" -> "presentation"
+    "create_presentation", "export_presentation" -> "presentation"
+    "create_archive", "inspect_archive" -> "archive"
     "create_styled_pdf", "generate_pdf_report", "restyle_pdf" -> "PDF"
     else -> "file"
 }
@@ -169,11 +249,18 @@ private fun ActivityStep.labelObject(): String = when {
 fun ActivityStep.humanLabel(): String {
     val verb = VERBS[toolName]
     val obj = labelObject()
+    // A skipped (cached/reused) step did not run this turn: never word it as if it did
+    // ("Searched the web" for a search that never happened).
+    if (opStatus == OpStatus.SKIPPED && state != StepState.FAILED && state != StepState.INTERRUPTED) {
+        val what = verb?.infinitive ?: toolName.replace('_', ' ')
+        return "Skipped " + what + obj + " (reused earlier result)"
+    }
     if (verb == null) {
         val words = toolName.replace('_', ' ').trim().replace(WHITESPACE, " ")
         val human = if (words.isEmpty()) "Working" else words.replaceFirstChar { it.uppercase() }
         return when (state) {
             StepState.FAILED -> "Couldn't " + human.replaceFirstChar { it.lowercase() } + obj
+            StepState.INTERRUPTED -> "Stopped during " + human.replaceFirstChar { it.lowercase() } + obj
             StepState.RUNNING, StepState.DONE -> human + obj
         }
     }
@@ -181,6 +268,7 @@ fun ActivityStep.humanLabel(): String {
         StepState.RUNNING -> verb.present + obj
         StepState.DONE -> verb.done + obj
         StepState.FAILED -> "Couldn't " + verb.infinitive + obj
+        StepState.INTERRUPTED -> "Stopped while " + verb.present.replaceFirstChar { it.lowercase() } + obj
     }
 }
 
@@ -219,7 +307,10 @@ fun TurnActivity.filesTouched(): List<String> {
     val names = LinkedHashSet<String>()
     for (step in steps) {
         if (step.toolName !in FILE_WRITE_LABEL_TOOLS) continue
-        if (step.state == StepState.FAILED) continue
+        // Only a write that really completed (or is running right now) counts: failed,
+        // interrupted and skipped/cached steps produced no file this turn.
+        if (step.state == StepState.FAILED || step.state == StepState.INTERRUPTED) continue
+        if (step.opStatus == OpStatus.SKIPPED || step.opStatus == OpStatus.FAILED) continue
         step.fileName()?.let { names += it }
     }
     return names.toList()

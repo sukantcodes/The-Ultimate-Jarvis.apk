@@ -204,6 +204,10 @@ class GmailApiService(
             } else {
                 Result.failure(GmailOperationException(GmailErrorHandler.fromHttpResponse(response)))
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // Stop/timeout must actually stop: never turn cancellation into a normal failure result that
+            // callers (or retries) can mistake for "not sent" and replay.
+            throw e
         } catch (t: Throwable) {
             Result.failure(GmailOperationException(GmailErrorHandler.fromThrowable(t), t))
         }

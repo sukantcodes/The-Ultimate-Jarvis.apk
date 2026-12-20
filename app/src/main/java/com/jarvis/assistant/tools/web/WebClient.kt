@@ -16,9 +16,14 @@ data class WebPage(val url: String, val status: Int, val contentType: String, va
 class WebClient(private val transport: HttpTransport, private val guard: UrlGuard = UrlGuard(), private val maxRedirects: Int = 5, private val maxChars: Int = 200_000) {
     suspend fun fetch(url: String, timeoutMs: Long = 20_000): WebPage {
         var current = guard.check(url); var hops = 0
+        // timeoutMs is the budget for the whole fetch, redirects included — each hop only gets what is left,
+        // so a redirect chain can not stretch a 20 s fetch into minutes.
+        val deadlineMs = System.currentTimeMillis() + timeoutMs
         while (true) {
+            val remainingMs = deadlineMs - System.currentTimeMillis()
+            if (remainingMs <= 0L) throw WebException(WebException.Kind.NETWORK, "The site did not answer within ${timeoutMs / 1000} seconds.")
             val resp = try {
-                transport.execute(HttpRequestSpec("GET", current.toString(), mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android) JarvisAssistant/1.0", "Accept" to "text/html,application/xhtml+xml,text/plain,application/json;q=0.9,*/*;q=0.5"), null, timeoutMs))
+                transport.execute(HttpRequestSpec("GET", current.toString(), mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android) JarvisAssistant/1.0", "Accept" to "text/html,application/xhtml+xml,text/plain,application/json;q=0.9,*/*;q=0.5"), null, remainingMs))
             } catch (e: TransportException) { throw WebException(WebException.Kind.NETWORK, "The site could not be reached (${e.kind.name.lowercase()}).") }
             if (resp.code in 300..399) {
                 val loc = resp.headers.entries.firstOrNull { it.key.equals("location", true) }?.value ?: throw WebException(WebException.Kind.HTTP, "The site redirected without saying where.")

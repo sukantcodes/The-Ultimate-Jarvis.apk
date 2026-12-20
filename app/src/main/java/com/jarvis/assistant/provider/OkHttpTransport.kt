@@ -67,13 +67,35 @@ class OkHttpTransport(base: OkHttpClient = OkHttpClient()) : HttpTransport {
         return builder.method(spec.method.uppercase(), body).build()
     }
 
-    private fun clientFor(spec: HttpRequestSpec): OkHttpClient = client.newBuilder()
-        // No overall call limit: a long answer or a long build must never be cut off while data is still arriving.
-        // The read limit only fires when the provider goes silent for that long.
-        .callTimeout(0L, TimeUnit.MILLISECONDS)
-        .connectTimeout(30_000L, TimeUnit.MILLISECONDS)
-        .readTimeout(maxOf(spec.timeoutMs, 180_000L), TimeUnit.MILLISECONDS)
-        .build()
+    /**
+     * [HttpRequestSpec.timeoutMs] is the caller's real budget and is honoured as written: a caller asking for
+     * 20 s (web_fetch, search, Gmail) gets 20 s, never a hidden 180 s floor. For a one-shot [execute] it is the
+     * overall call limit. For [streamLines] there is no overall limit (a long streamed answer must not be cut
+     * while data is still arriving); there timeoutMs is the silence limit — how long the provider may say
+     * nothing before the stream is abandoned. Chat callers pass 180-240 s for that, so streaming is unchanged.
+     */
+    private fun clientFor(spec: HttpRequestSpec, streaming: Boolean = false): OkHttpClient {
+        val budgetMs = spec.timeoutMs.coerceAtLeast(1_000L)
+        return client.newBuilder()
+            .callTimeout(if (streaming) 0L else budgetMs, TimeUnit.MILLISECONDS)
+            .connectTimeout(minOf(30_000L, budgetMs), TimeUnit.MILLISECONDS)
+            .readTimeout(budgetMs, TimeUnit.MILLISECONDS)
+            .writeTimeout(budgetMs, TimeUnit.MILLISECONDS)
+            // OkHttp's own connection-failure retry can also replay a request; only allow it when replay is safe.
+            .retryOnConnectionFailure(isSafeToReplay(spec))
+            .build()
+    }
+
+    /**
+     * A request may be sent again automatically only when sending it twice has the same effect as once:
+     * safe/idempotent read methods, or any method carrying an explicit Idempotency-Key the server dedupes on.
+     * POST/PUT/PATCH/DELETE without such a key are never blindly retried — a timeout can mean the server
+     * already acted (email sent, file written, generation billed) and only the answer was lost.
+     */
+    private fun isSafeToReplay(spec: HttpRequestSpec): Boolean {
+        if (spec.method.uppercase() in setOf("GET", "HEAD", "OPTIONS")) return true
+        return spec.headers.keys.any { it.equals("Idempotency-Key", ignoreCase = true) }
+    }
 
     private fun map(e: IOException): TransportException = when (e) {
         is TransportException -> e
@@ -86,20 +108,30 @@ class OkHttpTransport(base: OkHttpClient = OkHttpClient()) : HttpTransport {
     }
 
     override suspend fun execute(request: HttpRequestSpec): HttpResponse {
+        // Non-idempotent requests get exactly one attempt (see isSafeToReplay): retrying a timed-out POST
+        // could send the email / write / order twice. The caller decides whether to try again.
+        val maxAttempts = if (isSafeToReplay(request)) 3 else 1
+        // timeoutMs bounds the whole execute() call, retries included: each attempt only gets the time left,
+        // so 3 attempts can not turn a 20 s budget into 60 s.
+        val deadlineMs = System.currentTimeMillis() + request.timeoutMs.coerceAtLeast(1_000L)
         var lastError: Throwable? = null
-        for (attempt in 1..3) {
+        for (attempt in 1..maxAttempts) {
+            val remainingMs = deadlineMs - System.currentTimeMillis()
+            if (remainingMs <= 0L) {
+                throw TransportException(TransportFailure.TIMEOUT, "The provider did not answer in time.")
+            }
             try {
-                return executeOnce(request)
+                return executeOnce(request.copy(timeoutMs = remainingMs))
             } catch (e: TransportException) {
                 lastError = e
-                if (e.kind in setOf(TransportFailure.TIMEOUT, TransportFailure.UNREACHABLE) && attempt < 3) {
+                if (e.kind in setOf(TransportFailure.TIMEOUT, TransportFailure.UNREACHABLE) && attempt < maxAttempts) {
                     kotlinx.coroutines.delay(1000L * attempt)
                     continue
                 }
                 throw e
             }
         }
-        throw lastError as? TransportException ?: TransportException(TransportFailure.UNREACHABLE, "Connection failed after 3 retries.")
+        throw lastError as? TransportException ?: TransportException(TransportFailure.UNREACHABLE, "Connection failed after $maxAttempts attempt(s).")
     }
 
     private suspend fun executeOnce(request: HttpRequestSpec): HttpResponse {
@@ -138,7 +170,7 @@ class OkHttpTransport(base: OkHttpClient = OkHttpClient()) : HttpTransport {
     }
 
     override fun streamLines(request: HttpRequestSpec): Flow<String> = flow {
-        val call = clientFor(request).newCall(build(request))
+        val call = clientFor(request, streaming = true).newCall(build(request))
         try {
             val response = try { call.execute() } catch (e: IOException) { throw map(e) }
             response.use { r ->

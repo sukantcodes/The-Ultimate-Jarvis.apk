@@ -15,8 +15,7 @@ internal object DocumentSource {
         if (file.extension.lowercase() !in designed) return
         runCatching {
             val target = sidecar(file)
-            target.parentFile?.mkdirs()
-            target.writeText(content, Charsets.UTF_8)
+            AtomicFiles.writeTextAtomically(target, content, Charsets.UTF_8)
         }
     }
 

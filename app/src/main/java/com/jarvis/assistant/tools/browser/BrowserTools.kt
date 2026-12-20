@@ -16,6 +16,7 @@ import com.jarvis.assistant.tools.ToolSpec
 import com.jarvis.assistant.tools.web.WebException
 import com.jarvis.assistant.ui.browser.ChromiumBrowserActivity
 import java.io.File
+import kotlinx.coroutines.CancellationException
 
 private fun JsonObject.str(name: String): String? =
     get(name)?.takeIf { it.isJsonPrimitive }?.asString?.trim()?.takeIf { it.isNotEmpty() }
@@ -105,6 +106,8 @@ class BrowserTools(private val appContext: Context) {
                 ToolResult.Ok(engine.formatInspectionSummary(report), artifacts)
             } catch (e: WebException) {
                 ToolResult.Error(e.message ?: "Blocked/invalid URL")
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 ToolResult.Error("Chromium open failed: ${e.message}")
             }
@@ -140,9 +143,13 @@ class BrowserTools(private val appContext: Context) {
                     profileName = tab?.profile ?: "default",
                     viewport = viewport,
                     captureScreenshot = false,
-                    screenshotOutDir = outDir
+                    screenshotOutDir = outDir,
+                    // Inspect the page as it stands; only an explicit different URL navigates.
+                    navigate = tab == null || targetUrl != tab.url
                 )
                 ToolResult.Ok(engine.formatInspectionSummary(report, includeDomText = false))
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 ToolResult.Error("Browser inspection failed: ${e.message}")
             }
@@ -180,9 +187,13 @@ class BrowserTools(private val appContext: Context) {
                     profileName = tab?.profile ?: "default",
                     viewport = BrowserViewport.parse(tab?.viewport),
                     captureScreenshot = false,
-                    evalJs = script
+                    evalJs = script,
+                    // Run in the live page (form/SPA state intact) unless a different URL was given.
+                    navigate = tab == null || url != tab.url
                 )
                 ToolResult.Ok(engine.formatInspectionSummary(report, includeDomText = false))
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 ToolResult.Error("JS eval failed: ${e.message}")
             }
@@ -273,12 +284,17 @@ class BrowserTools(private val appContext: Context) {
                     viewport = BrowserViewport.parse(tab.viewport),
                     captureScreenshot = true,
                     evalJs = js,
-                    screenshotOutDir = outDir
+                    screenshotOutDir = outDir,
+                    // Never reload before acting: that wiped typed form values and SPA state, so a
+                    // later submit sent an empty form. Act on the live page as the last call left it.
+                    navigate = false
                 )
                 val artifacts = listOfNotNull(report.screenshotFile?.takeIf { it.isFile }?.let { f ->
                     ToolArtifact(ctx.workspace.relative(f), f.name, "image/png")
                 })
                 ToolResult.Ok(engine.formatInspectionSummary(report, includeDomText = false), artifacts)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 ToolResult.Error("Browser action failed: ${e.message}")
             }
@@ -314,7 +330,8 @@ class BrowserTools(private val appContext: Context) {
                     profileName = tab?.profile ?: "default",
                     viewport = viewport,
                     captureScreenshot = true,
-                    screenshotOutDir = outDir
+                    screenshotOutDir = outDir,
+                    navigate = tab == null || url != tab.url
                 )
                 val file = report.screenshotFile
                 if (file == null || !file.isFile) {
@@ -324,6 +341,8 @@ class BrowserTools(private val appContext: Context) {
                     "Captured ${viewport.label} (${viewport.widthPx}x${viewport.heightPx}) screenshot of ${report.finalUrl} -> ${file.name}",
                     listOf(ToolArtifact(ctx.workspace.relative(file), file.name, "image/png"))
                 )
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 ToolResult.Error("Screenshot capture failed: ${e.message}")
             }
@@ -387,6 +406,7 @@ class BrowserTools(private val appContext: Context) {
             val id = args.str("tab_id")?.trim().orEmpty()
             if (id.isBlank()) return ToolResult.Error("Missing 'tab_id'.")
             return if (engine.sessionStore.closeTab(id)) {
+                engine.closeLiveTab(id)
                 ToolResult.Ok("Closed Chromium tab $id.")
             } else {
                 ToolResult.Error("Tab '$id' was not found.")

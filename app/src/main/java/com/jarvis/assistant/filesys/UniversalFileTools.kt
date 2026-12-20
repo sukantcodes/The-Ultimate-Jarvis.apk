@@ -102,7 +102,10 @@ class UniversalFileTools(private val appContext: Context) {
 
         override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {
             ctx.progress("Scanning file sizes & SHA-256 hashes…")
-            val catFilter = args.str("category")?.uppercase()?.let { runCatching { FileCategory.valueOf(it) }.getOrNull() }
+            val categoryArg = args.str("category")?.trim()?.takeIf { it.isNotEmpty() }
+            val catFilter = categoryArg?.uppercase()?.let { runCatching { FileCategory.valueOf(it) }.getOrNull() }
+            if (categoryArg != null && catFilter == null)
+                return ToolResult.Error("Unknown category \"$categoryArg\". Use PHOTO, SCREENSHOT, PDF, APK, VIDEO or DOCUMENT.")
             val allGroups = manager.findDuplicates()
             val groups = if (catFilter != null) {
                 allGroups.filter { grp -> grp.entries.any { it.category == catFilter } }
@@ -168,7 +171,7 @@ class UniversalFileTools(private val appContext: Context) {
 
         override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {
             val preset = runCatching { OrganizePreset.valueOf(args.str("preset")?.trim()?.uppercase().orEmpty()) }
-                .getOrElse { OrganizePreset.ORGANIZE_DOWNLOADS }
+                .getOrNull() ?: return ToolResult.Error("Unknown preset \"${args.str("preset") ?: ""}\". Use ORGANIZE_DOWNLOADS, SORT_VIDEOS_BY_DATE or SEPARATE_SCREENSHOTS.")
             ctx.progress("Building organization preview…")
             if (manager.cachedEntries().isEmpty()) manager.refreshIndex()
             val plan = manager.previewOrganize(preset)
@@ -202,7 +205,7 @@ class UniversalFileTools(private val appContext: Context) {
 
         override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {
             val preset = runCatching { OrganizePreset.valueOf(args.str("preset")?.trim()?.uppercase().orEmpty()) }
-                .getOrElse { OrganizePreset.ORGANIZE_DOWNLOADS }
+                .getOrNull() ?: return ToolResult.Error("Unknown preset \"${args.str("preset") ?: ""}\". Use ORGANIZE_DOWNLOADS, SORT_VIDEOS_BY_DATE or SEPARATE_SCREENSHOTS.")
             if (manager.cachedEntries().isEmpty()) manager.refreshIndex()
             val plan = manager.previewOrganize(preset)
             if (plan.items.isEmpty()) return ToolResult.Ok("No files needed moving for ${preset.label}.")
@@ -223,10 +226,13 @@ class UniversalFileTools(private val appContext: Context) {
 
             ctx.progress("Applying ${plan.items.size} verified file moves…")
             val result = manager.executeOrganizePlan(plan)
-            return ToolResult.Ok(
-                "Organization completed: ${result.succeeded} moved, ${result.failed} failed.\n" +
-                    result.movedFiles.take(12).joinToString("\n")
-            )
+            val detail = buildString {
+                append("Organization: ${result.succeeded} moved, ${result.failed} failed.")
+                if (result.movedFiles.isNotEmpty()) append("\n").append(result.movedFiles.take(12).joinToString("\n"))
+                if (result.errors.isNotEmpty()) append("\nFailures:\n").append(result.errors.take(12).joinToString("\n"))
+            }
+            // Nothing moved = failure, not a Done step; partial success says so plainly.
+            return if (result.succeeded == 0 && result.failed > 0) ToolResult.Error(detail) else ToolResult.Ok(detail)
         }
     }
 

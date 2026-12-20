@@ -51,11 +51,18 @@ object ToolSchemas {
     fun parseOpenAiCalls(message: JsonObject, source: String): List<ToolCall> {
         val arr = message.get("tool_calls")?.takeIf { it.isJsonArray }?.asJsonArray
         if (arr != null) {
-            val list = arr.mapNotNull { e ->
-                val o = e.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
-                val fn = o.get("function")?.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
-                val name = fn.get("name")?.takeIf { it.isJsonPrimitive }?.asString ?: return@mapNotNull null
-                ToolCall(o.get("id")?.takeIf { it.isJsonPrimitive }?.asString ?: "call_${System.nanoTime()}", name, argsOf(fn.get("arguments")), source)
+            // A malformed entry is kept as a synthetic call so the model gets an error result for
+            // that tool_call_id; dropping it would make the next request invalid (unanswered call).
+            val list = arr.map { e ->
+                val o = e.takeIf { it.isJsonObject }?.asJsonObject
+                val fn = o?.get("function")?.takeIf { it.isJsonObject }?.asJsonObject
+                val name = fn?.get("name")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
+                ToolCall(
+                    o?.get("id")?.takeIf { it.isJsonPrimitive }?.asString ?: "call_${System.nanoTime()}",
+                    name ?: MALFORMED_CALL_NAME,
+                    if (name == null) malformedArgs() else argsOf(fn?.get("arguments")),
+                    source
+                )
             }
             if (list.isNotEmpty()) return list
         }
@@ -70,25 +77,38 @@ object ToolSchemas {
     }
 
     /** Reads `functionCall` parts (generateContent) or a Live API `toolCall.functionCalls` list. */
-    fun parseGeminiCalls(functionCalls: JsonArray, source: String): List<ToolCall> = functionCalls.mapNotNull { e ->
-        val o = e.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
-        val name = o.get("name")?.takeIf { it.isJsonPrimitive }?.asString ?: return@mapNotNull null
-        val sig = o.get("thoughtSignature")?.takeIf { it.isJsonPrimitive }?.asString
+    fun parseGeminiCalls(functionCalls: JsonArray, source: String): List<ToolCall> = functionCalls.map { e ->
+        val o = e.takeIf { it.isJsonObject }?.asJsonObject
+        val name = o?.get("name")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
+        val sig = o?.get("thoughtSignature")?.takeIf { it.isJsonPrimitive }?.asString
         ToolCall(
-            id = o.get("id")?.takeIf { it.isJsonPrimitive }?.asString ?: "gcall_${System.nanoTime()}",
-            name = name,
-            args = argsOf(o.get("args")),
+            id = o?.get("id")?.takeIf { it.isJsonPrimitive }?.asString ?: "gcall_${System.nanoTime()}",
+            name = name ?: MALFORMED_CALL_NAME,
+            args = if (name == null) malformedArgs() else argsOf(o?.get("args")),
             source = source,
             thoughtSignature = sig
         )
     }
 
+    const val MALFORMED_CALL_NAME = "__malformed_tool_call__"
+
+    private fun malformedArgs(): JsonObject = JsonObject().apply {
+        addProperty(com.jarvis.assistant.agent.ToolCallRepair.MALFORMED_ARGS_KEY, true)
+    }
+
+    /**
+     * Arguments that are present but not a JSON object are marked malformed instead of becoming
+     * empty args: executing with invented empty arguments can do the wrong thing silently, while
+     * the marker makes validation return a correctable error to the model.
+     */
     private fun argsOf(e: JsonElement?): JsonObject = try {
         when {
             e == null || e.isJsonNull -> JsonObject()
             e.isJsonObject -> e.asJsonObject
-            e.isJsonPrimitive -> JsonParser.parseString(e.asString).takeIf { it.isJsonObject }?.asJsonObject ?: JsonObject()
-            else -> JsonObject()
+            e.isJsonPrimitive && e.asJsonPrimitive.isString && e.asString.isBlank() -> JsonObject()
+            e.isJsonPrimitive && e.asJsonPrimitive.isString ->
+                JsonParser.parseString(e.asString).takeIf { it.isJsonObject }?.asJsonObject ?: malformedArgs()
+            else -> malformedArgs()
         }
-    } catch (ex: Exception) { JsonObject() }
+    } catch (ex: Exception) { malformedArgs() }
 }

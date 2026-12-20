@@ -58,7 +58,9 @@ object GmailThreadParser {
         val latestSnippet = messages.lastOrNull()?.snippet
             ?: root.str("snippet")?.let { decodeHtmlEntities(it) }.orEmpty()
         val hasUnread = allLabels.contains("UNREAD") || messages.any { it.isUnread }
-        val latestIncoming = messages.lastOrNull { !it.isFromUser } ?: messages.lastOrNull()
+        // Truly incoming or null. Falling back to the last message here made "latest incoming" the user's
+        // own message on self-only threads, and reply recipient derivation then addressed the user.
+        val latestIncoming = messages.lastOrNull { !it.isFromUser }
         return GmailThread(
             threadId = threadId,
             subject = threadSubject,

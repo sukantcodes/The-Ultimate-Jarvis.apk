@@ -160,17 +160,14 @@ object ActivityChecklist {
     }
 
     /**
-     * A step is ACTIVE only while its job is still running. A step left RUNNING inside a finished job settles the same
-     * way the store settles it on finish: failed when the job failed or was interrupted, done otherwise.
+     * A step is ACTIVE only while its job is still running. A step left RUNNING (or INTERRUPTED)
+     * inside a finished job never reported success, so it is FAILED, never DONE.
      */
     private fun markOf(activity: TurnActivity, step: ActivityStep): ChecklistMark = when (step.state) {
-        StepState.DONE -> ChecklistMark.DONE
-        StepState.FAILED -> ChecklistMark.FAILED
-        StepState.RUNNING -> when {
-            activity.running -> ChecklistMark.ACTIVE
-            activity.failed || activity.interrupted -> ChecklistMark.FAILED
-            else -> ChecklistMark.DONE
-        }
+        StepState.DONE -> if (step.opStatus == OpStatus.FAILED) ChecklistMark.FAILED else ChecklistMark.DONE
+        StepState.FAILED, StepState.INTERRUPTED -> ChecklistMark.FAILED
+        // Still RUNNING inside a finished job means it never reported success: failed, not done.
+        StepState.RUNNING -> if (activity.running) ChecklistMark.ACTIVE else ChecklistMark.FAILED
     }
 
     private fun clean(raw: String): String {

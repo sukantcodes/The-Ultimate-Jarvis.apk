@@ -11,6 +11,7 @@ import com.jarvis.assistant.tools.ToolResult
 import com.jarvis.assistant.tools.ToolSpec
 import com.jarvis.assistant.tools.builtin.bool
 import com.jarvis.assistant.tools.builtin.str
+import com.jarvis.assistant.tools.files.AtomicFiles
 import com.jarvis.assistant.tools.files.DocumentExtractor
 import com.jarvis.assistant.tools.files.ExtractOptions
 import kotlinx.coroutines.CancellationException
@@ -119,12 +120,15 @@ class CreateStyledPdf(private val app: Context) : Tool {
         val out = ctx.workspace.resolve(rel)
         if (out.exists() && args.bool("overwrite") != true) return ToolResult.Error("$rel already exists. Pass overwrite=true to replace it.")
         out.parentFile?.mkdirs()
+        // Render into a unique temp beside the target. The previous PDF (when overwriting)
+        // is replaced only after a successful render; failure/cancel deletes only the temp.
+        val tmpOut = AtomicFiles.uniqueTempSibling(out, ".render.tmp.pdf")
 
         val job = PdfJob(
             request = request, sourceText = sourceText, hasSource = hasSource, questions = questions, mode = mode, manualStyleId = manualStyle,
             pageSize = args.str("page_size")?.takeIf { it.isNotBlank() } ?: settings.pageSize,
             landscape = args.bool("landscape") ?: settings.landscape, medium = settings.medium.takeIf { it != PdfMedium.HYBRID },
-            fidelity = fidelity, watermark = true, title = title, output = out, recentStyles = PdfStyleHistory(app).recent(),
+            fidelity = fidelity, watermark = true, title = title, output = tmpOut, recentStyles = PdfStyleHistory(app).recent(),
             // Only a request too vague to classify at all (no source, no style named) gets one short question.
             askClarification = !hasSource && styleArg == null,
         )
@@ -132,16 +136,30 @@ class CreateStyledPdf(private val app: Context) : Tool {
 
         val outcome = try {
             StyledPdfTools.cancellable(ctx) { pipeline.run(job) { ctx.progress("${it.stage.label}…") } }
-        } catch (e: CancellationException) { return ToolResult.Error("Stopped. No PDF was delivered.") }
+        } catch (e: CancellationException) {
+            tmpOut.delete()
+            return ToolResult.Error("Stopped. No PDF was delivered" + if (out.exists()) "; the previous $rel is unchanged." else ".")
+        }
         return when (outcome) {
             is PdfOutcome.Done -> {
-                withContext(Dispatchers.IO) { runtime.store(app).save(out, outcome.saved) }
-                PdfStyleHistory(app).record(outcome.styleId)
-                ToolResult.Ok(StyledPdfTools.summary(outcome, rel), listOf(ToolArtifact(out.path, out.name, "application/pdf")))
+                val moved = withContext(Dispatchers.IO) {
+                    runCatching {
+                        check(tmpOut.isFile && tmpOut.length() > 0L) { "the renderer produced no PDF" }
+                        AtomicFiles.moveReplace(tmpOut, out)
+                        runtime.store(app).save(out, outcome.saved)
+                    }
+                }
+                if (moved.isFailure) {
+                    tmpOut.delete()
+                    ToolResult.Error("The PDF rendered but saving it to $rel failed: ${moved.exceptionOrNull()?.message}.")
+                } else {
+                    PdfStyleHistory(app).record(outcome.styleId)
+                    ToolResult.Ok(StyledPdfTools.summary(outcome, rel), listOf(ToolArtifact(out.path, out.name, "application/pdf")))
+                }
             }
-            is PdfOutcome.NeedsClarification -> ToolResult.Ok(outcome.question)
-            is PdfOutcome.Failed -> { out.delete(); StyledPdfTools.failure(outcome) }
-            PdfOutcome.Cancelled -> { out.delete(); ToolResult.Error("Stopped. No PDF was delivered.") }
+            is PdfOutcome.NeedsClarification -> { tmpOut.delete(); ToolResult.Ok(outcome.question) }
+            is PdfOutcome.Failed -> { tmpOut.delete(); StyledPdfTools.failure(outcome) }
+            PdfOutcome.Cancelled -> { tmpOut.delete(); ToolResult.Error("Stopped. No PDF was delivered" + if (out.exists()) "; the previous $rel is unchanged." else ".") }
         }
     }
 }

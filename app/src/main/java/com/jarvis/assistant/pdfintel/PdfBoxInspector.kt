@@ -4,6 +4,7 @@ import android.content.Context
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import com.jarvis.assistant.tools.files.AtomicFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -35,14 +36,21 @@ class PdfBoxInspector(context: Context) : PdfInspector {
 object PdfMetadataWriter {
     fun write(context: Context, file: File, plan: PdfDocumentPlan) {
         PDFBoxResourceLoader.init(context.applicationContext)
-        PDDocument.load(file).use { doc ->
-            doc.documentInformation = doc.documentInformation.apply {
-                title = plan.metadata.title; author = plan.metadata.author; subject = plan.metadata.subject
-                keywords = plan.metadata.keywords.joinToString(", "); creator = "JARVIS"; producer = "JARVIS PDF Intelligence"
+        // Unique temp per write (parallel finalizers must not share one), renamed over the
+        // PDF only after the document is closed; on any failure the original is untouched.
+        val tmp = AtomicFiles.uniqueTempSibling(file, ".meta.tmp.pdf")
+        try {
+            PDDocument.load(file).use { doc ->
+                doc.documentInformation = doc.documentInformation.apply {
+                    title = plan.metadata.title; author = plan.metadata.author; subject = plan.metadata.subject
+                    keywords = plan.metadata.keywords.joinToString(", "); creator = "JARVIS"; producer = "JARVIS PDF Intelligence"
+                }
+                doc.save(tmp)
             }
-            val tmp = File(file.parentFile, file.name + ".tmp")
-            doc.save(tmp)
-            if (!tmp.renameTo(file)) { file.writeBytes(tmp.readBytes()); tmp.delete() }
+            AtomicFiles.moveReplace(tmp, file)
+        } catch (e: Throwable) {
+            tmp.delete()
+            throw e
         }
     }
 }

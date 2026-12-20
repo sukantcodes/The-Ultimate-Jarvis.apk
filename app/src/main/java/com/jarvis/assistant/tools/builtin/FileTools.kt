@@ -2,7 +2,9 @@ package com.jarvis.assistant.tools.builtin
 
 import com.google.gson.JsonObject
 import com.jarvis.assistant.tools.*
+import com.jarvis.assistant.tools.files.AtomicFiles
 import java.io.File
+import java.io.IOException
 
 internal fun JsonObject.str(name: String): String? = get(name)?.takeIf { it.isJsonPrimitive }?.asString
 internal fun JsonObject.int(name: String): Int? = get(name)?.takeIf { it.isJsonPrimitive }?.let { runCatching { it.asInt }.getOrNull() }
@@ -11,6 +13,10 @@ internal fun JsonObject.bool(name: String): Boolean? = get(name)?.takeIf { it.is
 /** Largest file the read/search tools will load, so a huge file can not exhaust memory. */
 private const val MAX_READ_BYTES = 2_000_000L
 private val PROTECTED_NAMES = setOf(".git", ".jarvis")
+
+/** True when any path segment is protected (.git/.jarvis), not just the final name. */
+private fun isProtected(f: File): Boolean =
+    f.path.replace('\\', '/').split('/').any { it in PROTECTED_NAMES }
 
 object FileTools {
     fun all(): List<Tool> = listOf(ListFiles, ReadFile, WriteFile, EditFile, AppendFile, MakeDirectory, MovePath, DeletePath, SearchFiles)
@@ -28,10 +34,23 @@ object FileTools {
             val dir = ctx.workspace.resolve(args.str("path") ?: ".")
             if (!dir.isDirectory) return ToolResult.Error("Not a folder: ${args.str("path") ?: "."}")
             val recursive = args.bool("recursive") == true
-            val items = (if (recursive) dir.walkTopDown().drop(1).filter { !it.name.startsWith(".git") } else dir.listFiles()?.asSequence() ?: emptySequence())
-                .sortedBy { it.path }.take(500).toList()
+            // Bounded during the walk (not after walking the whole tree): stop at 501 entries
+            // and never descend into .git/.jarvis, so a huge tree cannot freeze the turn.
+            val found = ArrayList<File>()
+            if (recursive) {
+                dir.walkTopDown()
+                    .onEnter { it == dir || it.name !in PROTECTED_NAMES }
+                    .drop(1)
+                    .takeWhile { found.size <= 500 }
+                    .forEach { found += it }
+            } else {
+                dir.listFiles()?.take(501)?.let { found += it }
+            }
+            val truncated = found.size > 500
+            val items = found.take(500).sortedBy { it.path }
             if (items.isEmpty()) return ToolResult.Ok("(empty)")
-            return ToolResult.Ok(items.joinToString("\n") { f -> ctx.workspace.relative(f) + if (f.isDirectory) "/" else "  (${f.length()} bytes)" })
+            val body = items.joinToString("\n") { f -> ctx.workspace.relative(f) + if (f.isDirectory) "/" else "  (${f.length()} bytes)" }
+            return ToolResult.Ok(if (truncated) "$body\n… (more entries not shown; list a sub-folder)" else body)
         }
     }
 
@@ -62,13 +81,14 @@ object FileTools {
             val f = ctx.workspace.resolve(args.str("path")!!)
             if (f == ctx.workspace.root || f.isDirectory) return ToolResult.Error("That path is a folder.")
             if (f.exists() && args.bool("overwrite") != true) return ToolResult.Error("${args.str("path")} already exists. Set overwrite to true to replace it.")
-            if (f.name in PROTECTED_NAMES) return ToolResult.Error("${f.name} is protected.")
+            if (isProtected(f)) return ToolResult.Error("${f.name} is protected.")
             val content = args.str("content")!!
             if (f.path.startsWith(ctx.workspace.root.path) && ctx.workspace.sizeOf() + content.length > MAX_WORKSPACE_BYTES) {
                 return ToolResult.Error("The workspace is full. Delete something first.")
             }
-            f.parentFile?.mkdirs()
-            f.writeText(if (f.extension.lowercase() in setOf("html", "htm")) com.jarvis.assistant.tools.files.JarvisMark.markHtml(content) else content)
+            val toWrite = if (f.extension.lowercase() in setOf("html", "htm")) com.jarvis.assistant.tools.files.JarvisMark.markHtml(content) else content
+            try { AtomicFiles.writeTextAtomically(f, toWrite) }
+            catch (e: IOException) { return ToolResult.Error("Could not write ${args.str("path")}: ${e.message}. The previous file, if any, is unchanged.") }
             com.jarvis.assistant.agent.FileReadTracker.markKnown(f)
             return ToolResult.Ok("Wrote ${ctx.workspace.relative(f)} (${f.length()} bytes).", listOf(ToolArtifact(f.path, f.name, mimeOf(f.name))))
         }
@@ -135,7 +155,8 @@ object FileTools {
             if (f.path.startsWith(ctx.workspace.root.path) && ctx.workspace.sizeOf() + (updated.length - raw.length).coerceAtLeast(0) > MAX_WORKSPACE_BYTES) {
                 return ToolResult.Error("The workspace is full. Delete something first.")
             }
-            f.writeText(updated)
+            try { AtomicFiles.writeTextAtomically(f, updated) }
+            catch (e: IOException) { return ToolResult.Error("Could not edit ${ctx.workspace.relative(f)}: ${e.message}. The file is unchanged.") }
             com.jarvis.assistant.agent.FileReadTracker.markKnown(f)
             val totalLines = updated.count { it == '\n' } + 1
             return ToolResult.Ok(
@@ -151,7 +172,17 @@ object FileTools {
         override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {
             val f = ctx.workspace.resolve(args.str("path")!!)
             if (f.isDirectory) return ToolResult.Error("That path is a folder.")
-            f.parentFile?.mkdirs(); f.appendText(args.str("content")!!)
+            if (isProtected(f)) return ToolResult.Error("${f.name} is protected.")
+            val addition = args.str("content")!!
+            val before = if (f.isFile) f.length() else 0L
+            try {
+                f.parentFile?.mkdirs()
+                java.io.FileOutputStream(f, true).use { out ->
+                    out.write(addition.toByteArray(Charsets.UTF_8)); out.flush(); out.fd.sync()
+                }
+            } catch (e: IOException) { return ToolResult.Error("Could not append to ${args.str("path")}: ${e.message}") }
+            if (!f.isFile || f.length() != before + addition.toByteArray(Charsets.UTF_8).size)
+                return ToolResult.Error("Append to ${args.str("path")} could not be verified; check the file before retrying.")
             com.jarvis.assistant.agent.FileReadTracker.markKnown(f)
             return ToolResult.Ok("Appended to ${ctx.workspace.relative(f)}.")
         }
@@ -176,8 +207,29 @@ object FileTools {
             if (from == ctx.workspace.root) return ToolResult.Error("The workspace itself can not be moved.")
             if (from.parent == null) return ToolResult.Error("The root folder can not be moved.")
             if (to.exists()) return ToolResult.Error("${args.str("to")} already exists. Delete it first, or choose another name.")
+            if (isProtected(to)) return ToolResult.Error("${to.name} is protected.")
             to.parentFile?.mkdirs()
-            return if (from.renameTo(to)) ToolResult.Ok("Moved to ${ctx.workspace.relative(to)}.") else ToolResult.Error("The move failed.")
+            if (from.renameTo(to)) return ToolResult.Ok("Moved to ${ctx.workspace.relative(to)}.")
+            // Cross-filesystem (workspace <-> /sdcard): rename cannot do it. Copy to a unique
+            // temp beside the destination, rename that into place, and only then delete the
+            // source, so a failed copy leaves the original exactly where it was.
+            return try {
+                if (from.isDirectory) {
+                    val staging = AtomicFiles.uniqueTempSibling(to, ".move-tmp")
+                    staging.delete()
+                    from.copyRecursively(staging, overwrite = false)
+                    AtomicFiles.moveReplace(staging, to)
+                } else {
+                    val staging = AtomicFiles.uniqueTempSibling(to, ".move-tmp")
+                    from.inputStream().use { input -> java.io.FileOutputStream(staging).use { out -> input.copyTo(out); out.flush(); out.fd.sync() } }
+                    if (staging.length() != from.length()) { staging.delete(); throw IOException("copy size mismatch") }
+                    AtomicFiles.moveReplace(staging, to)
+                }
+                if (!from.deleteRecursively()) ToolResult.Ok("Copied to ${ctx.workspace.relative(to)}, but the original could not be deleted.")
+                else ToolResult.Ok("Moved to ${ctx.workspace.relative(to)}.")
+            } catch (e: Exception) {
+                ToolResult.Error("The move failed: ${e.message}. The original is unchanged.")
+            }
         }
     }
 
@@ -205,12 +257,27 @@ object FileTools {
             val q = args.str("query")!!.lowercase()
             if (q.isBlank()) return ToolResult.Error("Give something to search for.")
             val hits = ArrayList<String>()
-            for (f in root.walkTopDown().filter { it.isFile && it.length() <= MAX_READ_BYTES && !it.path.contains("/.git/") }) {
-                if (ctx.cancelled || hits.size >= 100) break
-                if (!isText(f)) continue
-                f.useLines { lines -> lines.forEachIndexed { i, line -> if (hits.size < 100 && line.lowercase().contains(q)) hits += "${ctx.workspace.relative(f)}:${i + 1}: ${line.trim().take(200)}" } }
+            var visited = 0
+            var skippedUnreadable = 0
+            var truncated = false
+            // One unreadable file must not fail the whole search, and the walk is bounded.
+            for (f in root.walkTopDown().onEnter { it == root || it.name !in PROTECTED_NAMES }) {
+                if (ctx.cancelled) { truncated = true; break }
+                if (hits.size >= 100) { truncated = true; break }
+                if (!f.isFile || f.length() > MAX_READ_BYTES) continue
+                if (++visited > 20_000) { truncated = true; break }
+                try {
+                    if (!isText(f)) continue
+                    f.useLines { lines -> lines.forEachIndexed { i, line -> if (hits.size < 100 && line.lowercase().contains(q)) hits += "${ctx.workspace.relative(f)}:${i + 1}: ${line.trim().take(200)}" } }
+                } catch (e: Exception) {
+                    skippedUnreadable++
+                }
             }
-            return ToolResult.Ok(if (hits.isEmpty()) "No matches." else hits.joinToString("\n"))
+            val notes = buildString {
+                if (skippedUnreadable > 0) append("\n($skippedUnreadable unreadable file(s) skipped)")
+                if (truncated) append("\n(search stopped early; results may be incomplete)")
+            }
+            return ToolResult.Ok((if (hits.isEmpty()) "No matches." else hits.joinToString("\n")) + notes)
         }
     }
 

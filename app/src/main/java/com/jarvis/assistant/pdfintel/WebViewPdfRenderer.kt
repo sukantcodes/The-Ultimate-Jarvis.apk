@@ -32,16 +32,20 @@ class WebViewPdfRenderer(context: Context) : PdfRenderer {
         suspendCancellableCoroutine { cont ->
             var web: WebView? = null
             var finished = false
+            // Per-render token: finishing one render must only cancel ITS callbacks.
+            // removeCallbacksAndMessages(null) on the shared main handler used to cancel a
+            // parallel render's timeout and readiness polls, hanging it forever.
+            val token = Any()
             fun finish(block: () -> Unit) {
                 if (finished) return
                 finished = true
-                main.removeCallbacksAndMessages(null)
+                main.removeCallbacksAndMessages(token)
                 web?.let { w -> runCatching { w.stopLoading(); w.loadUrl("about:blank"); w.destroy() } }
                 web = null
                 if (cont.isActive) block()
             }
-            cont.invokeOnCancellation { main.post { finish { } } }
-            main.post {
+            cont.invokeOnCancellation { main.postAtTime({ finish { } }, token, android.os.SystemClock.uptimeMillis()) }
+            main.postAtTime({
                 try {
                     val (pxW, pxH) = pagePixels(options)
                     val w = WebView(app)
@@ -59,19 +63,21 @@ class WebViewPdfRenderer(context: Context) : PdfRenderer {
                     w.measure(android.view.View.MeasureSpec.makeMeasureSpec(pxW, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(pxH, android.view.View.MeasureSpec.EXACTLY))
                     w.layout(0, 0, pxW, pxH)
                     w.webViewClient = object : WebViewClient() {
-                        override fun onPageFinished(view: WebView, url: String?) { waitUntilReady(view, System.currentTimeMillis() + READY_TIMEOUT_MS) { ready -> afterReady(view, ready, options, title, out, ::finish, cont) } }
+                        override fun onPageFinished(view: WebView, url: String?) { if (!finished) waitUntilReady(view, token, { finished }, System.currentTimeMillis() + READY_TIMEOUT_MS) { ready -> if (!finished) afterReady(view, ready, options, title, out, ::finish, cont) } }
                     }
                     w.loadDataWithBaseURL("file:///android_asset/pdf_styles/", html, "text/html", "UTF-8", null)
                 } catch (e: Throwable) { finish { cont.resumeWithException(e) } }
-            }
-            main.postDelayed({ finish { cont.resumeWithException(IllegalStateException("The page did not finish loading in time.")) } }, TOTAL_TIMEOUT_MS)
+            }, token, android.os.SystemClock.uptimeMillis())
+            main.postDelayed({ finish { cont.resumeWithException(IllegalStateException("The page did not finish loading in time.")) } }, token, TOTAL_TIMEOUT_MS)
         }
 
-    private fun waitUntilReady(view: WebView, deadline: Long, done: (Boolean) -> Unit) {
+    private fun waitUntilReady(view: WebView, token: Any, isFinished: () -> Boolean, deadline: Long, done: (Boolean) -> Unit) {
+        if (isFinished()) return
         view.evaluateJavascript("window.__jarvisReady === true") { r ->
+            if (isFinished()) return@evaluateJavascript
             if (r == "true") done(true)
             else if (System.currentTimeMillis() > deadline) done(false)
-            else main.postDelayed({ waitUntilReady(view, deadline, done) }, 100)
+            else main.postDelayed({ waitUntilReady(view, token, isFinished, deadline, done) }, token, 100)
         }
     }
 

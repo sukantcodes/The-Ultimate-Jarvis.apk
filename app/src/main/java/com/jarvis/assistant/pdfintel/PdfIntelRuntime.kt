@@ -4,6 +4,7 @@ import android.content.Context
 import com.jarvis.assistant.JarvisApp
 import com.jarvis.assistant.provider.ChatResolution
 import com.jarvis.assistant.provider.ProviderRuntime
+import com.jarvis.assistant.tools.files.AtomicFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -47,11 +48,18 @@ object PdfIntelRuntime {
         val store = store(context)
         val saved = withContext(Dispatchers.IO) { store.find(pdf) }
             ?: return PdfOutcome.Failed(PdfStage.SELECTING_DESIGN, "This PDF's content was not saved, so its style can't be changed. Ask Jarvis to create it again.", false)
-        val tmp = File(pdf.parentFile, pdf.nameWithoutExtension + ".restyle.tmp.pdf")
-        val outcome = pipeline(context).restyle(saved, styleId, tmp, onStage)
+        // Unique temp per restyle: parallel restyles of the same PDF cannot clobber each other.
+        val tmp = AtomicFiles.uniqueTempSibling(pdf, ".restyle.tmp.pdf")
+        val outcome = try {
+            pipeline(context).restyle(saved, styleId, tmp, onStage)
+        } catch (e: Throwable) {
+            tmp.delete()
+            throw e
+        }
         if (outcome is PdfOutcome.Done) {
             withContext(Dispatchers.IO) {
-                if (!tmp.renameTo(pdf)) { pdf.writeBytes(tmp.readBytes()); tmp.delete() }
+                // Rename over the old PDF; never copy over it (that truncates the good file first).
+                AtomicFiles.moveReplace(tmp, pdf)
                 store.save(pdf, outcome.saved)
             }
             return outcome.copy(file = pdf)

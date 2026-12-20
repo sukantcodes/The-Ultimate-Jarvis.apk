@@ -31,15 +31,21 @@ import com.jarvis.assistant.tools.web.InjectionScanner
 import com.jarvis.assistant.tools.web.UntrustedContent
 import com.jarvis.assistant.tools.web.UrlGuard
 import com.jarvis.assistant.tools.web.WebException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.FileOutputStream
 import java.net.URI
+import java.util.Collections
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 enum class BrowserViewport(val label: String, val widthPx: Int, val heightPx: Int) {
     MOBILE("mobile", 375, 812),
@@ -402,8 +408,13 @@ class UniversalChromiumEngine(
 
     /**
      * Opens [url] in a tab/profile, waits for DOM + scripts + async network activity to settle,
-     * runs optional [evalJs] or [domActionJs], inspects DOM/overflow/console/network, and optionally
-     * captures a PNG screenshot to [screenshotOutDir].
+     * runs optional [evalJs], inspects DOM/overflow/console/network, and optionally captures a PNG
+     * screenshot to [screenshotOutDir].
+     *
+     * The tab's WebView stays alive between calls. With [navigate] = false (inspect/eval/action/screenshot
+     * on the page already open) the live page is reused as-is — no reload — so typed form values, scroll
+     * position and SPA state survive from one tool call to the next. Only an explicit open (or a first
+     * load, or a profile change) navigates. If no live page exists yet (app restart), it loads [url] once.
      */
     suspend fun openAndInspect(
         url: String,
@@ -414,7 +425,8 @@ class UniversalChromiumEngine(
         allowLocalPreview: Boolean = true,
         evalJs: String? = null,
         waitMsAfterLoad: Long = 650L,
-        screenshotOutDir: File = File(baseDir, "screenshots")
+        screenshotOutDir: File = File(baseDir, "screenshots"),
+        navigate: Boolean = true
     ): BrowserInspectionReport {
         val checkedUri = BrowserPolicy.validateUrl(url, allowLocalPreview = allowLocalPreview)
         val cleanUrl = checkedUri.toString()
@@ -430,7 +442,8 @@ class UniversalChromiumEngine(
                 captureScreenshot = captureScreenshot,
                 evalJs = evalJs,
                 waitMsAfterLoad = waitMsAfterLoad,
-                screenshotOutDir = screenshotOutDir
+                screenshotOutDir = screenshotOutDir,
+                navigate = navigate
             )
         } else {
             runHttpFallbackInspection(tab, cleanUrl, viewport, evalJs)
@@ -439,6 +452,55 @@ class UniversalChromiumEngine(
         appendTelemetry(tab.id, report.consoleEvents, report.networkEvents)
         sessionStore.recordInspection(tab.id, report)
         return report
+    }
+
+    /** One in-flight embedded-browser operation. [finished] flips exactly once: report, timeout or cancel. */
+    private class BrowserOp(
+        val tab: BrowserTabState,
+        val profile: BrowserProfile,
+        val url: String,
+        val viewport: BrowserViewport,
+        val captureScreenshot: Boolean,
+        val evalJs: String?,
+        val waitMsAfterLoad: Long,
+        val screenshotOutDir: File
+    ) {
+        val deferred = CompletableDeferred<BrowserInspectionReport>()
+        val finished = AtomicBoolean(false)
+        val inspectorStarted = AtomicBoolean(false)
+        @Volatile var awaitingLoad: Boolean = false
+        val consoleEvents: MutableList<BrowserConsoleEvent> =
+            Collections.synchronizedList(mutableListOf())
+        val networkEvents: MutableList<BrowserNetworkEvent> =
+            Collections.synchronizedList(mutableListOf())
+    }
+
+    /** A tab's live WebView, kept between tool calls so page state is not thrown away per action. */
+    private class LiveTab(val webView: WebView, val profileName: String) {
+        @Volatile var loadedUrl: String? = null
+        @Volatile var currentOp: BrowserOp? = null
+        @Volatile var lastUsedMs: Long = System.currentTimeMillis()
+    }
+
+    private val liveTabs = ConcurrentHashMap<String, LiveTab>()
+    private val browserMutex = Mutex()
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    /** Destroys the tab's live WebView (tab closed). Safe to call for a tab that has none. */
+    fun closeLiveTab(tabId: String) {
+        val live = liveTabs.remove(tabId) ?: return
+        live.currentOp?.finished?.set(true)
+        live.currentOp = null
+        mainHandler.post { destroyLive(live) }
+    }
+
+    private fun destroyLive(live: LiveTab) {
+        runCatching {
+            live.webView.stopLoading()
+            live.webView.removeJavascriptInterface("JarvisChromiumBridge")
+            live.webView.webChromeClient = null
+            live.webView.destroy()
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -450,296 +512,403 @@ class UniversalChromiumEngine(
         captureScreenshot: Boolean,
         evalJs: String?,
         waitMsAfterLoad: Long,
-        screenshotOutDir: File
-    ): BrowserInspectionReport {
-        val deferred = CompletableDeferred<BrowserInspectionReport>()
-        val mainHandler = Handler(Looper.getMainLooper())
+        screenshotOutDir: File,
+        navigate: Boolean
+    ): BrowserInspectionReport = browserMutex.withLock {
+        val op = BrowserOp(tab, profile, url, viewport, captureScreenshot, evalJs, waitMsAfterLoad, screenshotOutDir)
         mainHandler.post {
             try {
-                val consoleEvents = mutableListOf<BrowserConsoleEvent>()
-                val networkEvents = mutableListOf<BrowserNetworkEvent>()
-                var completed = false
-
-                runCatching {
-                    val cm = CookieManager.getInstance()
-                    cm.setAcceptCookie(profile.persistCookies)
-                }
-
-                val webView = WebView(appContext).apply {
-                    settings.javaScriptEnabled = profile.javascriptEnabled
-                    settings.domStorageEnabled = profile.domStorageEnabled
-                    settings.allowFileAccess = false
-                    settings.allowContentAccess = false
-                    settings.useWideViewPort = true
-                    settings.loadWithOverviewMode = true
-                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                    profile.customUserAgent?.takeIf { it.isNotBlank() }?.let {
-                        settings.userAgentString = it
-                    }
-                    layout(0, 0, viewport.widthPx, viewport.heightPx)
-                }
-
-                val bridge = object {
-                    @JavascriptInterface
-                    fun reportInspection(jsonPayload: String) {
-                        if (completed) return
-                        completed = true
-                        try {
-                            val root = JsonParser.parseString(jsonPayload).asJsonObject
-                            val finalUrl = root.get("finalUrl")?.takeIf { !it.isJsonNull }?.asString ?: url
-                            val title = root.get("title")?.takeIf { !it.isJsonNull }?.asString.orEmpty()
-                            val overflow = root.get("overflowPx")?.takeIf { !it.isJsonNull }?.asInt
-                            val webgl = root.get("webgl")?.takeIf { !it.isJsonNull }?.asBoolean
-                            val textExcerpt = root.get("text")?.takeIf { !it.isJsonNull }?.asString.orEmpty()
-                            val evalOut = root.get("evalResult")?.takeIf { !it.isJsonNull }?.asString
-
-                            root.getAsJsonArray("jsErrors")?.forEach { el ->
-                                el.takeIf { it.isJsonPrimitive }?.asString?.let { msg ->
-                                    consoleEvents += BrowserConsoleEvent("ERROR", msg, "window/console")
-                                }
-                            }
-                            root.getAsJsonArray("netEvents")?.forEach { el ->
-                                val o = el.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
-                                networkEvents += BrowserNetworkEvent(
-                                    method = o.get("method")?.asString ?: "GET",
-                                    url = o.get("url")?.asString.orEmpty(),
-                                    statusCode = o.get("status")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt,
-                                    ok = o.get("ok")?.asBoolean == true,
-                                    error = o.get("error")?.takeIf { !it.isJsonNull }?.asString
-                                )
-                            }
-                            val interactive = root.getAsJsonArray("interactive")?.mapNotNull { el ->
-                                val o = el.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
-                                DomElementSummary(
-                                    tag = o.get("tag")?.asString.orEmpty(),
-                                    selector = o.get("selector")?.asString.orEmpty(),
-                                    text = o.get("text")?.asString.orEmpty(),
-                                    type = o.get("type")?.asString.orEmpty()
-                                )
-                            }.orEmpty()
-
-                            var shotFile: File? = null
-                            if (captureScreenshot) {
-                                runCatching {
-                                    screenshotOutDir.mkdirs()
-                                    val bmp = Bitmap.createBitmap(viewport.widthPx, viewport.heightPx, Bitmap.Config.ARGB_8888)
-                                    val canvas = Canvas(bmp)
-                                    webView.draw(canvas)
-                                    val file = File(screenshotOutDir, "${tab.id}_${viewport.label}_${System.currentTimeMillis()}.png")
-                                    FileOutputStream(file).use { fos -> bmp.compress(Bitmap.CompressFormat.PNG, 92, fos) }
-                                    bmp.recycle()
-                                    shotFile = file
-                                }
-                            }
-
-                            val secWarnings = InjectionScanner.scan(textExcerpt)
-                            webView.destroy()
-                            deferred.complete(
-                                BrowserInspectionReport(
-                                    tabId = tab.id,
-                                    profile = profile.name,
-                                    requestedUrl = url,
-                                    finalUrl = finalUrl,
-                                    title = title,
-                                    viewport = viewport,
-                                    usedLiveWebView = true,
-                                    webGlSupported = webgl,
-                                    horizontalOverflowPx = overflow,
-                                    domTextExcerpt = textExcerpt.take(8_000),
-                                    interactiveElements = interactive,
-                                    consoleEvents = consoleEvents.distinctBy { "${it.level}:${it.message}" },
-                                    networkEvents = networkEvents,
-                                    screenshotFile = shotFile,
-                                    evalResult = evalOut,
-                                    securityWarnings = secWarnings
-                                )
-                            )
-                        } catch (t: Throwable) {
-                            webView.destroy()
-                            deferred.complete(
-                                BrowserInspectionReport(
-                                    tabId = tab.id,
-                                    profile = profile.name,
-                                    requestedUrl = url,
-                                    finalUrl = url,
-                                    title = "",
-                                    viewport = viewport,
-                                    usedLiveWebView = true,
-                                    webGlSupported = null,
-                                    horizontalOverflowPx = null,
-                                    domTextExcerpt = "",
-                                    interactiveElements = emptyList(),
-                                    consoleEvents = consoleEvents + BrowserConsoleEvent("ERROR", t.message ?: "Inspection parse error"),
-                                    networkEvents = networkEvents,
-                                    screenshotFile = null
-                                )
-                            )
-                        }
-                    }
-                }
-
-                webView.addJavascriptInterface(bridge, "JarvisChromiumBridge")
-                webView.webChromeClient = object : WebChromeClient() {
-                    override fun onConsoleMessage(msg: ConsoleMessage): Boolean {
-                        consoleEvents += BrowserConsoleEvent(
-                            level = msg.messageLevel().name,
-                            message = msg.message(),
-                            source = msg.sourceId().orEmpty(),
-                            line = msg.lineNumber()
-                        )
-                        return super.onConsoleMessage(msg)
-                    }
-                }
-                webView.webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                        val nextUrl = request?.url?.toString().orEmpty()
-                        return try {
-                            BrowserPolicy.validateUrl(nextUrl, allowLocalPreview = true)
-                            false
-                        } catch (_: WebException) {
-                            consoleEvents += BrowserConsoleEvent("WARNING", "Blocked unsafe redirect: $nextUrl")
-                            true
-                        }
-                    }
-
-                    override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
-                        networkEvents += BrowserNetworkEvent(
-                            method = request?.method ?: "GET",
-                            url = request?.url?.toString().orEmpty(),
-                            statusCode = null,
-                            ok = false,
-                            error = error?.description?.toString()
-                        )
-                    }
-
-                    override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, errorResponse: WebResourceResponse?) {
-                        networkEvents += BrowserNetworkEvent(
-                            method = request?.method ?: "GET",
-                            url = request?.url?.toString().orEmpty(),
-                            statusCode = errorResponse?.statusCode,
-                            ok = false,
-                            error = errorResponse?.reasonPhrase
-                        )
-                    }
-
-                    override fun onPageFinished(view: WebView?, finishedUrl: String?) {
-                        val safeUserJsJson = Gson().toJson(evalJs.orEmpty())
-                        val inspectorJs = """
-                            (function(){
-                              if (window.__jarvisInspected) return;
-                              window.__jarvisInspected = true;
-                              const jsErrors = [];
-                              const netEvents = [];
-                              const origErr = console.error;
-                              console.error = function(){
-                                jsErrors.push(Array.from(arguments).join(' '));
-                                return origErr.apply(console, arguments);
-                              };
-                              window.addEventListener('error', function(e){
-                                jsErrors.push((e.message || 'script error') + (e.filename ? ' @ ' + e.filename : ''));
-                              });
-                              if (window.fetch) {
-                                const origFetch = window.fetch;
-                                window.fetch = function(res, init){
-                                  const method = (init && init.method) || 'GET';
-                                  const u = typeof res === 'string' ? res : (res && res.url) || '';
-                                  return origFetch.apply(this, arguments).then(function(r){
-                                    netEvents.push({method: method, url: u, status: r.status, ok: r.ok});
-                                    return r;
-                                  }).catch(function(err){
-                                    netEvents.push({method: method, url: u, status: null, ok: false, error: String(err)});
-                                    throw err;
-                                  });
-                                };
-                              }
-                              const userScript = $safeUserJsJson;
-                              let evalOut = null;
-                              if (userScript && userScript.trim().length > 0) {
-                                try {
-                                  const res = (0, eval)(userScript);
-                                  evalOut = typeof res === 'string' ? res : JSON.stringify(res);
-                                } catch (e) {
-                                  evalOut = 'JS Error: ' + (e && e.message ? e.message : String(e));
-                                  jsErrors.push(evalOut);
-                                }
-                              }
-                              setTimeout(function(){
-                                try {
-                                  const overflow = Math.max(0, (document.documentElement.scrollWidth || 0) - (window.innerWidth || 0));
-                                  let webgl = false;
-                                  try {
-                                    const cv = document.createElement('canvas');
-                                    webgl = !!(cv.getContext('webgl2') || cv.getContext('webgl'));
-                                  } catch (_) {}
-                                  const interactive = [];
-                                  const els = document.querySelectorAll('a,button,input,select,textarea,[role="button"]');
-                                  for (let i = 0; i < els.length && interactive.length < 30; i++) {
-                                    const el = els[i];
-                                    const tag = (el.tagName || '').toLowerCase();
-                                    const idPart = el.id ? '#' + el.id : '';
-                                    const namePart = el.getAttribute('name') ? '[name="' + el.getAttribute('name') + '"]' : '';
-                                    const ariaPart = el.getAttribute('aria-label') ? '[aria-label="' + el.getAttribute('aria-label') + '"]' : '';
-                                    const selector = tag + idPart + namePart + ariaPart;
-                                    const txt = (el.innerText || el.value || el.getAttribute('placeholder') || el.getAttribute('aria-label') || '').trim().slice(0, 70);
-                                    interactive.push({ tag: tag, selector: selector, text: txt, type: el.type || '' });
-                                  }
-                                  const bodyText = ((document.body && document.body.innerText) || '').replace(/\s+\n/g, '\n').slice(0, 8000);
-                                  JarvisChromiumBridge.reportInspection(JSON.stringify({
-                                    finalUrl: window.location.href,
-                                    title: document.title || '',
-                                    overflowPx: overflow,
-                                    webgl: webgl,
-                                    text: bodyText,
-                                    interactive: interactive,
-                                    jsErrors: jsErrors,
-                                    netEvents: netEvents,
-                                    evalResult: evalOut
-                                  }));
-                                } catch (err) {
-                                  JarvisChromiumBridge.reportInspection(JSON.stringify({
-                                    finalUrl: window.location.href,
-                                    title: document.title || '',
-                                    overflowPx: null,
-                                    webgl: null,
-                                    text: '',
-                                    interactive: [],
-                                    jsErrors: [String(err)],
-                                    netEvents: netEvents,
-                                    evalResult: evalOut
-                                  }));
-                                }
-                              }, ${waitMsAfterLoad.coerceIn(150L, 4_000L)});
-                            })();
-                        """.trimIndent()
-                        view?.evaluateJavascript(inspectorJs, null)
-                    }
-                }
-                webView.loadUrl(url)
+                startOp(op, navigate)
             } catch (t: Throwable) {
-                deferred.complete(
-                    BrowserInspectionReport(
-                        tabId = tab.id,
-                        profile = profile.name,
-                        requestedUrl = url,
-                        finalUrl = url,
-                        title = "",
-                        viewport = viewport,
-                        usedLiveWebView = false,
-                        webGlSupported = null,
-                        horizontalOverflowPx = null,
-                        domTextExcerpt = "",
-                        interactiveElements = emptyList(),
-                        consoleEvents = listOf(BrowserConsoleEvent("ERROR", t.message ?: "WebView init error")),
-                        networkEvents = emptyList(),
-                        screenshotFile = null
+                if (op.finished.compareAndSet(false, true)) {
+                    op.deferred.complete(
+                        BrowserInspectionReport(
+                            tabId = tab.id,
+                            profile = profile.name,
+                            requestedUrl = url,
+                            finalUrl = url,
+                            title = "",
+                            viewport = viewport,
+                            usedLiveWebView = false,
+                            webGlSupported = null,
+                            horizontalOverflowPx = null,
+                            domTextExcerpt = "",
+                            interactiveElements = emptyList(),
+                            consoleEvents = listOf(BrowserConsoleEvent("ERROR", t.message ?: "WebView init error")),
+                            networkEvents = emptyList(),
+                            screenshotFile = null
+                        )
+                    )
+                }
+            }
+        }
+        val report = try {
+            withTimeoutOrNull(EMBEDDED_TIMEOUT_MS) { op.deferred.await() }
+        } catch (e: CancellationException) {
+            // Stop pressed / executor timeout: cancel the op so its script can not run late, stop the load,
+            // and let cancellation propagate instead of returning a fake result.
+            cancelOp(op)
+            throw e
+        }
+        if (report != null) return@withLock report
+        // Timed out. Mark the op finished BEFORE anything else: a page that finishes loading afterwards
+        // finds no live op and must not evaluate the (possibly click/submit) script late. stopLoading
+        // also keeps the retained WebView from leaking a load nobody is waiting for.
+        cancelOp(op)
+        val warning = if (evalJs.isNullOrBlank()) {
+            "Live Chromium WebView timed out after ${EMBEDDED_TIMEOUT_MS / 1000}s; HTTP snapshot returned instead. The tab page was left as-is."
+        } else {
+            "Live Chromium WebView timed out after ${EMBEDDED_TIMEOUT_MS / 1000}s; HTTP snapshot returned instead. " +
+                "The script/action may already have executed on the page — inspect the tab before retrying; do not blindly repeat a click or submit."
+        }
+        runHttpFallbackInspection(tab, url, viewport, evalJs).copy(
+            consoleEvents = listOf(BrowserConsoleEvent("WARNING", warning))
+        )
+    }
+
+    private fun cancelOp(op: BrowserOp) {
+        if (!op.finished.compareAndSet(false, true)) return
+        val live = liveTabs[op.tab.id]
+        mainHandler.post {
+            if (live != null && live.currentOp === op) {
+                live.currentOp = null
+                runCatching { live.webView.stopLoading() }
+                // A load that never finished leaves the page state unknown: force the next op to reload
+                // rather than act on a half-loaded page. A timed-out eval on a loaded page keeps its state.
+                if (op.awaitingLoad) live.loadedUrl = null
+            }
+        }
+    }
+
+    /** Runs on the main thread: reuse the tab's live page when allowed, otherwise navigate. */
+    private fun startOp(op: BrowserOp, navigate: Boolean) {
+        if (op.finished.get()) return
+        runCatching {
+            val cm = CookieManager.getInstance()
+            cm.setAcceptCookie(op.profile.persistCookies)
+        }
+        var live = liveTabs[op.tab.id]
+        if (live != null && live.profileName != op.profile.name) {
+            liveTabs.remove(op.tab.id)
+            destroyLive(live)
+            live = null
+        }
+        if (live == null) {
+            live = createLiveTab(op)
+            liveTabs[op.tab.id] = live
+            evictLiveTabs(keepTabId = op.tab.id)
+        }
+        live.lastUsedMs = System.currentTimeMillis()
+        live.currentOp = op
+        live.webView.layout(0, 0, op.viewport.widthPx, op.viewport.heightPx)
+        if (!navigate && live.loadedUrl != null) {
+            // Act on the page exactly as the previous call left it: form values and SPA state intact.
+            op.awaitingLoad = false
+            runInspector(live, op)
+        } else {
+            op.awaitingLoad = true
+            live.loadedUrl = null
+            live.webView.loadUrl(op.url)
+        }
+    }
+
+    private fun evictLiveTabs(keepTabId: String) {
+        while (liveTabs.size > MAX_LIVE_TABS) {
+            val victim = liveTabs.entries
+                .filter { it.key != keepTabId && it.value.currentOp == null }
+                .minByOrNull { it.value.lastUsedMs } ?: return
+            liveTabs.remove(victim.key)
+            destroyLive(victim.value)
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun createLiveTab(op: BrowserOp): LiveTab {
+        val profile = op.profile
+        lateinit var live: LiveTab
+        val webView = WebView(appContext).apply {
+            settings.javaScriptEnabled = profile.javascriptEnabled
+            settings.domStorageEnabled = profile.domStorageEnabled
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = true
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            profile.customUserAgent?.takeIf { it.isNotBlank() }?.let {
+                settings.userAgentString = it
+            }
+            layout(0, 0, op.viewport.widthPx, op.viewport.heightPx)
+        }
+        live = LiveTab(webView, profile.name)
+
+        val bridge = object {
+            @JavascriptInterface
+            fun reportInspection(jsonPayload: String) {
+                val current = live.currentOp ?: return
+                if (!current.finished.compareAndSet(false, true)) return
+                if (live.currentOp === current) live.currentOp = null
+                live.lastUsedMs = System.currentTimeMillis()
+                try {
+                    val root = JsonParser.parseString(jsonPayload).asJsonObject
+                    val finalUrl = root.get("finalUrl")?.takeIf { !it.isJsonNull }?.asString ?: current.url
+                    live.loadedUrl = finalUrl
+                    val title = root.get("title")?.takeIf { !it.isJsonNull }?.asString.orEmpty()
+                    val overflow = root.get("overflowPx")?.takeIf { !it.isJsonNull }?.asInt
+                    val webgl = root.get("webgl")?.takeIf { !it.isJsonNull }?.asBoolean
+                    val textExcerpt = root.get("text")?.takeIf { !it.isJsonNull }?.asString.orEmpty()
+                    val evalOut = root.get("evalResult")?.takeIf { !it.isJsonNull }?.asString
+
+                    root.getAsJsonArray("jsErrors")?.forEach { el ->
+                        el.takeIf { it.isJsonPrimitive }?.asString?.let { msg ->
+                            current.consoleEvents += BrowserConsoleEvent("ERROR", msg, "window/console")
+                        }
+                    }
+                    root.getAsJsonArray("netEvents")?.forEach { el ->
+                        val o = el.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
+                        current.networkEvents += BrowserNetworkEvent(
+                            method = o.get("method")?.asString ?: "GET",
+                            url = o.get("url")?.asString.orEmpty(),
+                            statusCode = o.get("status")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt,
+                            ok = o.get("ok")?.asBoolean == true,
+                            error = o.get("error")?.takeIf { !it.isJsonNull }?.asString
+                        )
+                    }
+                    val interactive = root.getAsJsonArray("interactive")?.mapNotNull { el ->
+                        val o = el.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+                        DomElementSummary(
+                            tag = o.get("tag")?.asString.orEmpty(),
+                            selector = o.get("selector")?.asString.orEmpty(),
+                            text = o.get("text")?.asString.orEmpty(),
+                            type = o.get("type")?.asString.orEmpty()
+                        )
+                    }.orEmpty()
+
+                    var shotFile: File? = null
+                    if (current.captureScreenshot) {
+                        runCatching {
+                            current.screenshotOutDir.mkdirs()
+                            val bmp = Bitmap.createBitmap(current.viewport.widthPx, current.viewport.heightPx, Bitmap.Config.ARGB_8888)
+                            val canvas = Canvas(bmp)
+                            webView.draw(canvas)
+                            val file = File(current.screenshotOutDir, "${current.tab.id}_${current.viewport.label}_${System.currentTimeMillis()}.png")
+                            FileOutputStream(file).use { fos -> bmp.compress(Bitmap.CompressFormat.PNG, 92, fos) }
+                            bmp.recycle()
+                            shotFile = file
+                        }
+                    }
+
+                    val secWarnings = InjectionScanner.scan(textExcerpt)
+                    current.deferred.complete(
+                        BrowserInspectionReport(
+                            tabId = current.tab.id,
+                            profile = current.profile.name,
+                            requestedUrl = current.url,
+                            finalUrl = finalUrl,
+                            title = title,
+                            viewport = current.viewport,
+                            usedLiveWebView = true,
+                            webGlSupported = webgl,
+                            horizontalOverflowPx = overflow,
+                            domTextExcerpt = textExcerpt.take(8_000),
+                            interactiveElements = interactive,
+                            consoleEvents = synchronized(current.consoleEvents) { current.consoleEvents.toList() }.distinctBy { "${it.level}:${it.message}" },
+                            networkEvents = synchronized(current.networkEvents) { current.networkEvents.toList() },
+                            screenshotFile = shotFile,
+                            evalResult = evalOut,
+                            securityWarnings = secWarnings
+                        )
+                    )
+                } catch (t: Throwable) {
+                    current.deferred.complete(
+                        BrowserInspectionReport(
+                            tabId = current.tab.id,
+                            profile = current.profile.name,
+                            requestedUrl = current.url,
+                            finalUrl = live.loadedUrl ?: current.url,
+                            title = "",
+                            viewport = current.viewport,
+                            usedLiveWebView = true,
+                            webGlSupported = null,
+                            horizontalOverflowPx = null,
+                            domTextExcerpt = "",
+                            interactiveElements = emptyList(),
+                            consoleEvents = synchronized(current.consoleEvents) { current.consoleEvents.toList() } +
+                                BrowserConsoleEvent("ERROR", t.message ?: "Inspection parse error"),
+                            networkEvents = synchronized(current.networkEvents) { current.networkEvents.toList() },
+                            screenshotFile = null
+                        )
+                    )
+                }
+            }
+        }
+
+        webView.addJavascriptInterface(bridge, "JarvisChromiumBridge")
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(msg: ConsoleMessage): Boolean {
+                live.currentOp?.takeIf { !it.finished.get() }?.consoleEvents?.add(
+                    BrowserConsoleEvent(
+                        level = msg.messageLevel().name,
+                        message = msg.message(),
+                        source = msg.sourceId().orEmpty(),
+                        line = msg.lineNumber()
+                    )
+                )
+                return super.onConsoleMessage(msg)
+            }
+        }
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val nextUrl = request?.url?.toString().orEmpty()
+                return try {
+                    BrowserPolicy.validateUrl(nextUrl, allowLocalPreview = true)
+                    false
+                } catch (_: WebException) {
+                    live.currentOp?.consoleEvents?.add(BrowserConsoleEvent("WARNING", "Blocked unsafe redirect: $nextUrl"))
+                    true
+                }
+            }
+
+            override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+                live.currentOp?.takeIf { !it.finished.get() }?.networkEvents?.add(
+                    BrowserNetworkEvent(
+                        method = request?.method ?: "GET",
+                        url = request?.url?.toString().orEmpty(),
+                        statusCode = null,
+                        ok = false,
+                        error = error?.description?.toString()
                     )
                 )
             }
+
+            override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, errorResponse: WebResourceResponse?) {
+                live.currentOp?.takeIf { !it.finished.get() }?.networkEvents?.add(
+                    BrowserNetworkEvent(
+                        method = request?.method ?: "GET",
+                        url = request?.url?.toString().orEmpty(),
+                        statusCode = errorResponse?.statusCode,
+                        ok = false,
+                        error = errorResponse?.reasonPhrase
+                    )
+                )
+            }
+
+            override fun onPageFinished(view: WebView?, finishedUrl: String?) {
+                if (!finishedUrl.isNullOrBlank()) live.loadedUrl = finishedUrl
+                // Only an op still waiting for this load may evaluate its script. If the op timed out or
+                // was cancelled, currentOp is gone/finished and nothing runs late on the page.
+                val current = live.currentOp ?: return
+                if (current.finished.get() || !current.awaitingLoad) return
+                runInspector(live, current)
+            }
         }
-        return withTimeoutOrNull(18_000L) { deferred.await() }
-            ?: runHttpFallbackInspection(tab, url, viewport, evalJs).copy(
-                consoleEvents = listOf(BrowserConsoleEvent("WARNING", "Live Chromium WebView timed out after 18s; HTTP snapshot returned instead."))
-            )
+        return live
+    }
+
+    private fun runInspector(live: LiveTab, op: BrowserOp) {
+        if (op.finished.get()) return
+        if (!op.inspectorStarted.compareAndSet(false, true)) return
+        op.awaitingLoad = false
+        live.webView.evaluateJavascript(inspectorJs(op), null)
+    }
+
+    private fun inspectorJs(op: BrowserOp): String {
+        val safeUserJsJson = Gson().toJson(op.evalJs.orEmpty())
+        val waitMsAfterLoad = op.waitMsAfterLoad
+        return """
+            (function(){
+  
+  
+              // The page now stays alive between tool calls, so hooks are installed once and report
+              // into per-operation arrays that are reset here — re-wrapping fetch/console on every
+              // action would stack wrappers and duplicate events.
+              window.__jarvisJsErrors = [];
+              window.__jarvisNetEvents = [];
+              const jsErrors = window.__jarvisJsErrors;
+              const netEvents = window.__jarvisNetEvents;
+              if (!window.__jarvisHooksInstalled) {
+                window.__jarvisHooksInstalled = true;
+                const origErr = console.error;
+                console.error = function(){
+                  if (window.__jarvisJsErrors) window.__jarvisJsErrors.push(Array.from(arguments).join(' '));
+                  return origErr.apply(console, arguments);
+                };
+                window.addEventListener('error', function(e){
+                  if (window.__jarvisJsErrors) window.__jarvisJsErrors.push((e.message || 'script error') + (e.filename ? ' @ ' + e.filename : ''));
+                });
+                if (window.fetch) {
+                  const origFetch = window.fetch;
+                  window.fetch = function(res, init){
+                    const method = (init && init.method) || 'GET';
+                    const u = typeof res === 'string' ? res : (res && res.url) || '';
+                    return origFetch.apply(this, arguments).then(function(r){
+                      if (window.__jarvisNetEvents) window.__jarvisNetEvents.push({method: method, url: u, status: r.status, ok: r.ok});
+                      return r;
+                    }).catch(function(err){
+                      if (window.__jarvisNetEvents) window.__jarvisNetEvents.push({method: method, url: u, status: null, ok: false, error: String(err)});
+                      throw err;
+                    });
+                  };
+                }
+              }
+              const userScript = $safeUserJsJson;
+              let evalOut = null;
+              if (userScript && userScript.trim().length > 0) {
+                try {
+                  const res = (0, eval)(userScript);
+                  evalOut = typeof res === 'string' ? res : JSON.stringify(res);
+                } catch (e) {
+                  evalOut = 'JS Error: ' + (e && e.message ? e.message : String(e));
+                  jsErrors.push(evalOut);
+                }
+              }
+              setTimeout(function(){
+                try {
+                  const overflow = Math.max(0, (document.documentElement.scrollWidth || 0) - (window.innerWidth || 0));
+                  let webgl = false;
+                  try {
+                    const cv = document.createElement('canvas');
+                    webgl = !!(cv.getContext('webgl2') || cv.getContext('webgl'));
+                  } catch (_) {}
+                  const interactive = [];
+                  const els = document.querySelectorAll('a,button,input,select,textarea,[role="button"]');
+                  for (let i = 0; i < els.length && interactive.length < 30; i++) {
+                    const el = els[i];
+                    const tag = (el.tagName || '').toLowerCase();
+                    const idPart = el.id ? '#' + el.id : '';
+                    const namePart = el.getAttribute('name') ? '[name="' + el.getAttribute('name') + '"]' : '';
+                    const ariaPart = el.getAttribute('aria-label') ? '[aria-label="' + el.getAttribute('aria-label') + '"]' : '';
+                    const selector = tag + idPart + namePart + ariaPart;
+                    const txt = (el.innerText || el.value || el.getAttribute('placeholder') || el.getAttribute('aria-label') || '').trim().slice(0, 70);
+                    interactive.push({ tag: tag, selector: selector, text: txt, type: el.type || '' });
+                  }
+                  const bodyText = ((document.body && document.body.innerText) || '').replace(/\s+\n/g, '\n').slice(0, 8000);
+                  JarvisChromiumBridge.reportInspection(JSON.stringify({
+                    finalUrl: window.location.href,
+                    title: document.title || '',
+                    overflowPx: overflow,
+                    webgl: webgl,
+                    text: bodyText,
+                    interactive: interactive,
+                    jsErrors: jsErrors,
+                    netEvents: netEvents,
+                    evalResult: evalOut
+                  }));
+                } catch (err) {
+                  JarvisChromiumBridge.reportInspection(JSON.stringify({
+                    finalUrl: window.location.href,
+                    title: document.title || '',
+                    overflowPx: null,
+                    webgl: null,
+                    text: '',
+                    interactive: [],
+                    jsErrors: [String(err)],
+                    netEvents: netEvents,
+                    evalResult: evalOut
+                  }));
+                }
+              }, ${waitMsAfterLoad.coerceIn(150L, 4_000L)});
+            })();
+        """.trimIndent()
     }
 
     private suspend fun runHttpFallbackInspection(
@@ -841,6 +1010,8 @@ class UniversalChromiumEngine(
     }.trim()
 
     companion object {
+        private const val EMBEDDED_TIMEOUT_MS = 18_000L
+        private const val MAX_LIVE_TABS = 4
         const val MOBILE_CHROME_UA =
             "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
 

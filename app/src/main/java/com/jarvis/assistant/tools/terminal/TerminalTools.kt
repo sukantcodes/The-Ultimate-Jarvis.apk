@@ -8,6 +8,8 @@ private fun JsonObject.i(n: String): Int? = get(n)?.takeIf { it.isJsonPrimitive 
 private fun JsonObject.b(n: String): Boolean? = get(n)?.takeIf { it.isJsonPrimitive }?.let { runCatching { it.asBoolean }.getOrNull() }
 
 object TerminalTools {
+    /** Largest timeout_seconds terminal_run accepts; keep spec text, clamping and executor cap in sync. */
+    const val MAX_TIMEOUT_SECONDS = 900
     fun all(m: TerminalManager): List<Tool> = listOf(
         TerminalRun(m), TerminalRead(m), TerminalStop(m), TerminalSessions(m), TerminalEnvironmentTool(m), ProcessList(m), ProcessKill(m)
     ) + TerminalAdminTools.all(m)
@@ -19,10 +21,19 @@ object TerminalTools {
             listOf(
                 ToolParam("command", required = true, description = "The shell command line."),
                 ToolParam("session", description = "Terminal session name (default \"main\"). Use separate sessions for parallel work."),
-                ToolParam("timeout_seconds", "integer", "Stop the command after this long (default 60, at most 900)."),
+                ToolParam("timeout_seconds", "integer", "Stop the command after this long (default 60, at most 900). The command is killed at exactly this limit and the result says so."),
                 ToolParam("background", "boolean", "Start it and return immediately.")
             ), Risk.EXECUTE, "terminal"
         )
+
+        /**
+         * Executor backstop only. It must sit ABOVE the largest timeout_seconds the tool accepts (900 s),
+         * otherwise the executor's 120 s default silently overrode the argument: a command asked to run
+         * 300 s was cut at 120 s and the timeout message quoted the wrong number. The session itself
+         * enforces timeout_seconds and kills the command there; the extra 15 s is grace for that kill and
+         * result reporting. Background commands return immediately and are unaffected.
+         */
+        override val timeoutMs: Long get() = TerminalTools.MAX_TIMEOUT_SECONDS * 1000L + 15_000L
 
         private fun verdict(args: JsonObject) = m.guard.classify(args.s("command").orEmpty())
 
@@ -53,7 +64,7 @@ object TerminalTools {
                 session.startBackground(command)?.let { return ToolResult.Error(it) }
                 return ToolResult.Ok("Started in the background in session \"${session.id}\" (pid ${session.runningPid ?: "unknown"}). Use terminal_read to see output and terminal_stop to stop it.")
             }
-            val timeout = ((args.i("timeout_seconds") ?: 60).coerceIn(1, 900)) * 1000L
+            val timeout = ((args.i("timeout_seconds") ?: 60).coerceIn(1, TerminalTools.MAX_TIMEOUT_SECONDS)) * 1000L
             var last = 0L
             val r = session.run(command, timeout) { chunk ->
                 val now = System.currentTimeMillis()

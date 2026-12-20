@@ -92,7 +92,8 @@ object LocalTaskIntelligence {
                 lenses = lenses,
                 timeoutMs = if (mode == ChatWorkMode.CODE) 4 * 60_000L else 3 * 60_000L,
                 maxToolCalls = 0,
-                stallMs = 95_000L,
+                // Above the streaming transport timeout, so a thinking model is not called stalled.
+                stallMs = 180_000L,
                 directive = composeConversationalDirective(mode, lenses)
             )
         }
@@ -107,13 +108,16 @@ object LocalTaskIntelligence {
             else -> TaskTier.STANDARD
         }
 
+        // Sane, reachable caps per tier (was: 6 hours and unlimited tool calls for every tier, so a
+        // confused model could burn tokens/battery indefinitely). A user-chosen build time (time
+        // cards) still extends the watchdog deadline in the engine; hitting a cap pauses with a
+        // resume offer instead of losing work. Stall limits sit above a legitimate model round,
+        // and the loop heartbeats during rounds/tools, so long thinking is not a "stall".
         val (timeoutMs, maxToolCalls, stallMs) = when (tier) {
-            // No tool-call cap and a very long time budget: work runs until it is finished. A user-chosen
-            // build time (time cards) is passed to the model separately; stalls are still caught and auto-resumed.
-            TaskTier.CONVERSATIONAL -> Triple(6 * 60 * 60_000L, Int.MAX_VALUE, 180_000L)
-            TaskTier.SIMPLE -> Triple(6 * 60 * 60_000L, Int.MAX_VALUE, 180_000L)
-            TaskTier.STANDARD -> Triple(6 * 60 * 60_000L, Int.MAX_VALUE, 240_000L)
-            TaskTier.COMPLEX -> Triple(6 * 60 * 60_000L, Int.MAX_VALUE, 300_000L)
+            TaskTier.CONVERSATIONAL -> Triple(20 * 60_000L, 60, 240_000L)
+            TaskTier.SIMPLE -> Triple(30 * 60_000L, 80, 240_000L)
+            TaskTier.STANDARD -> Triple(60 * 60_000L, 250, 300_000L)
+            TaskTier.COMPLEX -> Triple(120 * 60_000L, 500, 360_000L)
         }
 
         return TaskExecutionProfile(

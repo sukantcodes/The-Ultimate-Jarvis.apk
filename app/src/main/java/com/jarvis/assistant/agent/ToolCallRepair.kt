@@ -85,6 +85,11 @@ object ToolCallRepair {
 
     fun normalizeArgs(spec: ToolSpec, args: JsonObject): JsonObject {
         val out = args.deepCopy()
+        // An explicit null for an optional argument means "not supplied"; for a required one it is
+        // left in place so validation can report it instead of treating it as a real value.
+        for (param in spec.params) {
+            if (!param.required && out.get(param.name)?.isJsonNull == true) out.remove(param.name)
+        }
         for (p in spec.params) {
             if (!out.has(p.name)) {
                 val keys = out.keySet().toList()
@@ -95,6 +100,12 @@ object ToolCallRepair {
             }
             val v = out.get(p.name) ?: continue
             coerce(p.type, v)?.let { out.add(p.name, it) }
+            // Enum values are canonicalised only on an unambiguous case-insensitive match.
+            val ev = out.get(p.name)
+            if (p.enumValues.isNotEmpty() && ev != null && ev.isJsonPrimitive && ev.asJsonPrimitive.isString) {
+                val hits = p.enumValues.filter { it.equals(ev.asString.trim(), ignoreCase = true) }
+                if (hits.size == 1) out.addProperty(p.name, hits[0])
+            }
         }
         return out
     }
@@ -103,7 +114,10 @@ object ToolCallRepair {
         if (v.isJsonNull) return null
         val text = if (v.isJsonPrimitive) v.asString.trim() else null
         return when (type) {
-            "integer" -> if (text != null && v.asJsonPrimitive.isString) text.toDoubleOrNull()?.let { com.google.gson.JsonPrimitive(it.toLong()) } else null
+            // Only a whole number written as text is coerced. "3.9" must NOT silently become 3:
+            // it stays as-is and validation reports it to the model.
+            "integer" -> if (text != null && v.asJsonPrimitive.isString) text.toLongOrNull()?.let { com.google.gson.JsonPrimitive(it) } else null
+            "number" -> if (text != null && v.asJsonPrimitive.isString) text.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { com.google.gson.JsonPrimitive(it) } else null
             "boolean" -> if (text != null && v.asJsonPrimitive.isString) when (text.lowercase()) {
                 "true", "yes", "1" -> com.google.gson.JsonPrimitive(true)
                 "false", "no", "0" -> com.google.gson.JsonPrimitive(false)
@@ -116,12 +130,83 @@ object ToolCallRepair {
                     val parts = if (text.contains('\n')) text.lines() else listOf(text)
                     parts.map { it.trim() }.filter { it.isNotEmpty() }.forEach { add(it) }
                 }
-                else -> JsonArray().apply { add(v) }
+                // Wrapping an object into a one-item array would invent a value the model never sent.
+                else -> null
             }
             "object" -> if (text != null && text.startsWith("{")) runCatching { JsonParser.parseString(text) }.getOrNull()?.takeIf { it.isJsonObject } else null
-            else -> if (!v.isJsonPrimitive) com.google.gson.JsonPrimitive(v.toString()) else if (v.asJsonPrimitive.isString) null else com.google.gson.JsonPrimitive(v.asString)
+            // string: a number/boolean is unambiguous, but an object/array must never be silently
+            // stringified into e.g. file content; validation reports the type mismatch instead.
+            else -> if (!v.isJsonPrimitive) null else if (v.asJsonPrimitive.isString) null else com.google.gson.JsonPrimitive(v.asString)
         }
     }
+
+    /**
+     * Type/enum/null/range validation against the declared spec, run after [normalizeArgs].
+     * Returns human-readable errors for the model; empty means the call may execute. Unknown extra
+     * arguments are not rejected here: some handlers legitimately read undeclared optional args,
+     * and rejecting them would break working calls (documented limit).
+     */
+    fun validate(spec: ToolSpec, args: JsonObject): List<String> {
+        val errors = ArrayList<String>()
+        if (args.has(MALFORMED_ARGS_KEY)) {
+            errors += "the tool arguments were not valid JSON, so nothing was executed; re-send the call with a valid JSON object of arguments"
+            return errors
+        }
+        for (p in spec.params) {
+            val v = args.get(p.name)
+            if (v == null || v.isJsonNull) {
+                if (p.required) errors += "missing required argument \"${p.name}\" (${p.type})"
+                continue
+            }
+            val prim = if (v.isJsonPrimitive) v.asJsonPrimitive else null
+            when (p.type) {
+                "string" -> if (prim == null || !prim.isString) errors += "argument \"${p.name}\" must be a string, got ${kindOf(v)}"
+                "boolean" -> if (prim == null || !prim.isBoolean) errors += "argument \"${p.name}\" must be true or false, got ${kindOf(v)}"
+                "integer" -> {
+                    val n = prim?.takeIf { it.isNumber }?.let { runCatching { it.asBigDecimal }.getOrNull() }
+                    if (n == null || n.stripTrailingZeros().scale() > 0) {
+                        errors += "argument \"${p.name}\" must be a whole number, got ${kindOf(v)}"
+                    } else {
+                        val value = runCatching { n.longValueExact() }.getOrNull()
+                        if (value == null) errors += "argument \"${p.name}\" is out of range"
+                        else rangeError(p.name, value)?.let { errors += it }
+                    }
+                }
+                "number" -> if (prim == null || !prim.isNumber || !prim.asDouble.isFinite()) errors += "argument \"${p.name}\" must be a number, got ${kindOf(v)}"
+                "array" -> if (!v.isJsonArray) errors += "argument \"${p.name}\" must be an array, got ${kindOf(v)}"
+                "object" -> if (!v.isJsonObject) errors += "argument \"${p.name}\" must be an object, got ${kindOf(v)}"
+                else -> Unit // Unknown declared type: do not invent a rule that could block a working tool.
+            }
+            if (p.enumValues.isNotEmpty() && prim != null && prim.isString && prim.asString !in p.enumValues) {
+                errors += "argument \"${p.name}\" must be one of ${p.enumValues.joinToString(", ")}, got \"${prim.asString.take(60)}\""
+            }
+        }
+        return errors
+    }
+
+    private fun kindOf(v: JsonElement): String = when {
+        v.isJsonNull -> "null"
+        v.isJsonArray -> "an array"
+        v.isJsonObject -> "an object"
+        v.asJsonPrimitive.isString -> "the string \"${v.asString.take(60)}\""
+        v.asJsonPrimitive.isBoolean -> "a boolean"
+        else -> "the number ${v.asString.take(60)}"
+    }
+
+    private fun rangeError(name: String, value: Long): String? = when {
+        name == "port" && value !in 1..65535 -> "argument \"port\" must be between 1 and 65535, got $value"
+        name == "timeout_seconds" && value !in 1..3600 -> "argument \"timeout_seconds\" must be between 1 and 3600, got $value"
+        name in setOf("page", "per_page", "limit", "count", "max_results", "max_messages", "max_threads") && value !in 1..100_000 ->
+            "argument \"$name\" must be between 1 and 100000, got $value"
+        name.startsWith("max_") && value !in 1..10_000_000 -> "argument \"$name\" must be between 1 and 10000000, got $value"
+        name in setOf("minutes", "last_minutes") && value !in 0..10_080 -> "argument \"$name\" must be between 0 and 10080, got $value"
+        // Counts/sizes/ids are never negative; seed/step may legitimately be.
+        value < 0 && name !in setOf("seed", "step", "offset") -> "argument \"$name\" must not be negative, got $value"
+        else -> null
+    }
+
+    /** Sentinel arg set by the parsers when the provider sent arguments that were not a JSON object. */
+    const val MALFORMED_ARGS_KEY = "__jarvis_malformed_args"
 
     internal fun distance(a: String, b: String): Int {
         if (a == b) return 0

@@ -19,6 +19,10 @@ class ChatMessage(val role: ChatRole, val text: String, val attachments: List<Ch
 
 sealed class ChatEvent {
     class Delta(val text: String) : ChatEvent()
+    /** Native tool calls the model requested while streaming; never silently dropped. */
+    class ToolCalls(val calls: List<com.jarvis.assistant.tools.ToolCall>) : ChatEvent()
+    /** Provider safety/content block; the turn is unfinished, not a success. */
+    class Blocked(val reason: String) : ChatEvent()
     /** The provider's own token count for the request. Sent once, just before [Done], when the provider reports it. */
     class Usage(val usage: TokenUsage) : ChatEvent()
     object Done : ChatEvent()
@@ -55,7 +59,12 @@ class ChatRequest(
     val thinking: Thinking = Thinking.DEFAULT
 )
 
-class ChatCompletion(val text: String, val hadToolCall: Boolean, val usage: TokenUsage? = null)
+class ChatCompletion(
+    val text: String,
+    val hadToolCall: Boolean,
+    val usage: TokenUsage? = null,
+    val toolCalls: List<com.jarvis.assistant.tools.ToolCall> = emptyList()
+)
 
 /** One implementation per wire protocol. Neither knows about screens or services. */
 interface ChatProviderClient {
@@ -208,10 +217,15 @@ class OpenAiChatClient(private val transport: HttpTransport) : ChatProviderClien
         } ?: choice?.let { contentText(it.get("text")) } ?: directText.orEmpty()
 
         val hadTool = message?.getAsJsonArrayOrNull("tool_calls")?.size()?.let { it > 0 } == true
+        val finishReason = choice?.stringOrNull("finish_reason")
+        if (finishReason == "content_filter") {
+            throw ProviderException(ProviderError(ProviderErrorKind.BAD_REQUEST, "The provider's content filter blocked the answer (content_filter)."))
+        }
         if (text.isBlank() && !hadTool) {
             throw ProviderException(ProviderErrors.invalidResponse("The model returned an empty answer."))
         }
-        return ChatCompletion(text, hadTool, TokenUsageParser.openAi(root))
+        val calls = message?.let { com.jarvis.assistant.tools.ToolSchemas.parseOpenAiCalls(it, "custom-api-stream") }.orEmpty()
+        return ChatCompletion(text, hadTool, TokenUsageParser.openAi(root), calls)
     }
 
     override fun stream(request: ChatRequest): Flow<ChatEvent> = flow {
@@ -222,6 +236,9 @@ class OpenAiChatClient(private val transport: HttpTransport) : ChatProviderClien
         var tokenParam = "max_tokens"
         var includeUsage = true
         var usage: TokenUsage? = null
+        // Streamed tool_calls arrive as fragments keyed by index; accumulate, never ignore them.
+        val streamedCalls = sortedMapOf<Int, Array<String>>() // index -> [id, name, arguments]
+        var blockedReason: String? = null
         while (true) {
             try {
                 transport.streamLines(spec(request, true, tokenParam, includeUsage)).collect { line ->
@@ -247,6 +264,18 @@ class OpenAiChatClient(private val transport: HttpTransport) : ChatProviderClien
                         contentText(it.get("reasoning_content")).ifEmpty { contentText(it.get("reasoning")) }
                     }.orEmpty()
                     if (reasoningPiece.isNotEmpty() && reasoningBuf.length < 200_000) reasoningBuf.append(reasoningPiece)
+                    if (choice?.stringOrNull("finish_reason") == "content_filter") {
+                        blockedReason = "the provider's content filter blocked the answer (content_filter)"
+                    }
+                    delta?.getAsJsonArrayOrNull("tool_calls")?.forEach { e ->
+                        val o = e.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
+                        val idx = o.get("index")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt ?: streamedCalls.size
+                        val slot = streamedCalls.getOrPut(idx) { arrayOf("", "", "") }
+                        o.stringOrNull("id")?.let { if (it.isNotBlank()) slot[0] = it }
+                        val fn = o.getAsJsonObjectOrNull("function")
+                        fn?.stringOrNull("name")?.let { if (it.isNotBlank()) slot[1] += it }
+                        fn?.stringOrNull("arguments")?.let { slot[2] += it }
+                    }
                     val piece = delta?.let { contentText(it.get("content")) }
                         ?: choice?.let { contentText(it.get("text")) }.orEmpty()
                     if (piece.isNotEmpty()) {
@@ -277,6 +306,25 @@ class OpenAiChatClient(private val transport: HttpTransport) : ChatProviderClien
             }
         }
         usage?.let { emit(ChatEvent.Usage(it)) }
+        if (streamedCalls.isNotEmpty()) {
+            val calls = streamedCalls.values.map { (id, name, arguments) ->
+                val msg = JsonObject().apply {
+                    add("tool_calls", JsonArray().apply {
+                        add(JsonObject().apply {
+                            addProperty("id", id.ifBlank { "call_${System.nanoTime()}" })
+                            add("function", JsonObject().apply {
+                                addProperty("name", name)
+                                addProperty("arguments", arguments)
+                            })
+                        })
+                    })
+                }
+                com.jarvis.assistant.tools.ToolSchemas.parseOpenAiCalls(msg, "custom-api-stream").first()
+            }
+            emit(ChatEvent.ToolCalls(calls))
+            emitted = true
+        }
+        blockedReason?.let { emit(ChatEvent.Blocked(it)); emitted = true }
         if (!emitted) {
             // Some gateways ignore stream=true and return one JSON document.
             val whole = rawOther.toString().takeIf { it.isNotBlank() }
@@ -284,6 +332,7 @@ class OpenAiChatClient(private val transport: HttpTransport) : ChatProviderClien
                 val completion = parseCompletion(whole)
                 completion.usage?.let { emit(ChatEvent.Usage(it)) }
                 if (completion.text.isNotEmpty()) emit(ChatEvent.Delta(completion.text))
+                if (completion.toolCalls.isNotEmpty()) emit(ChatEvent.ToolCalls(completion.toolCalls))
                 emit(ChatEvent.Done)
                 return@flow
             }
@@ -381,8 +430,10 @@ class GeminiChatClient(private val transport: HttpTransport) : ChatProviderClien
         if (!response.isSuccessful) throw ProviderException(ProviderErrors.fromHttp(response.code, response.body, secret, ErrorContext.CHAT, response.headers.entries.firstOrNull { it.key.equals("retry-after", true) }?.value))
         val root = parseObject(response.body) ?: throw ProviderException(ProviderErrors.invalidResponse("Expected a JSON answer."))
         val (text, tool) = extract(root)
-        if (text.isBlank() && !tool) throw ProviderException(blockedOrEmpty(root))
-        return ChatCompletion(text, tool, TokenUsageParser.gemini(root))
+        val blocked = blockedOrEmpty(root)
+        if (blocked.kind == ProviderErrorKind.BAD_REQUEST) throw ProviderException(blocked)
+        if (text.isBlank() && !tool) throw ProviderException(blocked)
+        return ChatCompletion(text, tool, TokenUsageParser.gemini(root), extractCalls(root))
     }
 
     override fun stream(request: ChatRequest): Flow<ChatEvent> = flow {
@@ -390,6 +441,7 @@ class GeminiChatClient(private val transport: HttpTransport) : ChatProviderClien
         var emitted = false
         var lastBlock: ProviderError? = null
         var usage: TokenUsage? = null
+        val streamedCalls = ArrayList<com.jarvis.assistant.tools.ToolCall>()
         try {
             transport.streamLines(spec(request, true)).collect { line ->
                 val trimmed = line.trim()
@@ -402,12 +454,13 @@ class GeminiChatClient(private val transport: HttpTransport) : ChatProviderClien
                 }
                 TokenUsageParser.gemini(obj)?.let { usage = it }
                 val (text, _) = extract(obj)
+                streamedCalls += extractCalls(obj)
                 if (text.isNotEmpty()) {
                     emitted = true
                     emit(ChatEvent.Delta(text))
-                } else {
-                    lastBlock = blockedOrEmpty(obj).takeIf { it.kind == ProviderErrorKind.BAD_REQUEST } ?: lastBlock
                 }
+                // A safety block after partial text is still a block, not a finished answer.
+                lastBlock = blockedOrEmpty(obj).takeIf { it.kind == ProviderErrorKind.BAD_REQUEST } ?: lastBlock
             }
         } catch (e: HttpStatusException) {
             throw ProviderException(ProviderErrors.fromHttp(e.code, e.body, secret, ErrorContext.CHAT, e.retryAfter))
@@ -415,7 +468,15 @@ class GeminiChatClient(private val transport: HttpTransport) : ChatProviderClien
             throw if (emitted) interrupted() else ProviderException(ProviderErrors.fromTransport(e))
         }
         usage?.let { emit(ChatEvent.Usage(it)) }
-        if (!emitted) throw ProviderException(lastBlock ?: ProviderErrors.invalidResponse("The model returned an empty answer."))
+        if (streamedCalls.isNotEmpty()) {
+            emit(ChatEvent.ToolCalls(streamedCalls))
+            emitted = true
+        }
+        lastBlock?.let {
+            emit(ChatEvent.Blocked(it.message))
+            emitted = true
+        }
+        if (!emitted) throw ProviderException(ProviderErrors.invalidResponse("The model returned an empty answer."))
         emit(ChatEvent.Done)
     }
 
@@ -434,6 +495,27 @@ class GeminiChatClient(private val transport: HttpTransport) : ChatProviderClien
             if (o.has("functionCall")) tool = true
         }
         return sb.toString() to tool
+    }
+
+    /** Native functionCall parts as executable calls (streaming must not drop them). */
+    private fun extractCalls(root: JsonObject): List<com.jarvis.assistant.tools.ToolCall> {
+        val candidate = root.getAsJsonArrayOrNull("candidates")?.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject
+            ?: return emptyList()
+        val parts = candidate.getAsJsonObjectOrNull("content")?.getAsJsonArrayOrNull("parts") ?: return emptyList()
+        val fcs = JsonArray()
+        for (part in parts) {
+            val o = part.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+            if (o.boolOrNull("thought") == true) continue
+            o.getAsJsonObjectOrNull("functionCall")?.let { fc ->
+                val sig = o.stringOrNull("thoughtSignature")
+                if (sig != null && !fc.has("thoughtSignature")) {
+                    val copy = fc.deepCopy()
+                    copy.addProperty("thoughtSignature", sig)
+                    fcs.add(copy)
+                } else fcs.add(fc)
+            }
+        }
+        return com.jarvis.assistant.tools.ToolSchemas.parseGeminiCalls(fcs, "gemini-stream")
     }
 
     private fun blockedOrEmpty(root: JsonObject): ProviderError {

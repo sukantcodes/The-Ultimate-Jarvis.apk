@@ -9,6 +9,9 @@ import java.io.File
 
 /** Document tools shared by every provider (Custom API, Gemini). They only touch the workspace. */
 object DocumentTools {
+    /** Archives are assembled in memory; these caps keep a huge folder from exhausting it. */
+    private const val MAX_ARCHIVE_BYTES = 128L * 1024 * 1024
+    private const val MAX_ARCHIVE_FILES = 2_000
     private val extractor = DocumentExtractor()
     private val generator = DocumentGenerator(extractor)
 
@@ -44,6 +47,8 @@ object DocumentTools {
         catch (e: ExtractionFailedException) { ToolResult.Error(e.message ?: "Could not read the file") }
         catch (e: GenerationException) { ToolResult.Error(e.message ?: "Could not create the file") }
         catch (e: IllegalArgumentException) { ToolResult.Error(e.message ?: "Invalid arguments") }
+        catch (e: java.io.IOException) { ToolResult.Error(e.message ?: "File error") }
+        catch (e: SecurityException) { ToolResult.Error(e.message ?: "Not allowed") }
 
     object ReadDocument : Tool {
         override val spec = ToolSpec("read_document", "Read a document (PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, ODG, CSV, JSON, HTML, ZIP, code, text) as text. If it is too long, pass a query to get the most relevant parts; the result always says what was left out.",
@@ -85,6 +90,7 @@ object DocumentTools {
         override suspend fun run(args: JsonObject, ctx: ToolContext) = guard {
             val f = ctx.workspace.resolve(args.str("path") ?: throw IllegalArgumentException("path is required"))
             if (!f.isFile) return@guard ToolResult.Error("No such file")
+            if (f.length() > MAX_ARCHIVE_BYTES) return@guard ToolResult.Error("The archive is ${f.length() / (1024 * 1024)} MB, too large to inspect in memory (limit ${MAX_ARCHIVE_BYTES / (1024 * 1024)} MB).")
             val idx = SafeZip.index(f.readBytes(), ExtractionLimits())
             idx.refusal?.let { return@guard ToolResult.Error(it) }
             ToolResult.Ok(idx.warnings.joinToString("") { "Note: $it\n" } + idx.entries.joinToString("\n") { "${it.name} (${it.size} bytes)" + (it.problem?.let { p -> " [unsafe: $p]" } ?: "") })
@@ -114,7 +120,8 @@ object DocumentTools {
             } else emptyMap()
             val missing = DocImages.references(content).size - images.size
             val g = generator.create(f.name, content, images)
-            f.parentFile?.mkdirs(); f.writeBytes(g.bytes)
+            // Atomic: a crash/timeout mid-write keeps the previous document, never half a file.
+            AtomicFiles.writeBytesAtomically(f, g.bytes)
             DocumentSource.save(f, content)
             val pictureNote = if (missing > 0 && f.extension.lowercase() in setOf("pdf", "docx", "pptx")) " $missing picture(s) could not be fetched and were left out; do not retry." else ""
             return ToolResult.Ok("$verb $rel (${g.bytes.size} bytes). " + g.notes.joinToString(" ") + pictureNote, listOf(ToolArtifact(f.path, f.name, g.mime)))
@@ -164,11 +171,27 @@ object DocumentTools {
         override suspend fun run(args: JsonObject, ctx: ToolContext) = guard {
             val out = ctx.workspace.resolve(args.str("output") ?: throw IllegalArgumentException("output is required"))
             if (out.exists()) return@guard ToolResult.Error("${args.str("output")} already exists.")
-            val paths = args.getAsJsonArray("paths")?.map { it.asString } ?: throw IllegalArgumentException("paths is required")
+            val paths = args.getAsJsonArray("paths")?.mapNotNull { e -> e.takeIf { it.isJsonPrimitive }?.asString }
+                ?: throw IllegalArgumentException("paths is required")
+            if (paths.isEmpty()) return@guard ToolResult.Error("paths is empty; nothing to archive.")
+            // The archive is built in memory, so cap it before reading: total size and file
+            // count are checked from file lengths first, never after loading everything.
+            val sources = ArrayList<File>()
+            for (p in paths) {
+                val f = ctx.workspace.resolve(p)
+                when {
+                    f.isDirectory -> f.walkTopDown().onEnter { it.name !in setOf(".git", ".jarvis") }.filter { it.isFile }.forEach { sources += it }
+                    f.isFile -> sources += f
+                    else -> return@guard ToolResult.Error("No such file: $p")
+                }
+                if (sources.size > MAX_ARCHIVE_FILES) return@guard ToolResult.Error("Too many files to archive at once (limit $MAX_ARCHIVE_FILES). Archive a smaller set.")
+            }
+            val totalBytes = sources.sumOf { it.length() }
+            if (totalBytes > MAX_ARCHIVE_BYTES) return@guard ToolResult.Error("Those files total ${totalBytes / (1024 * 1024)} MB, too large to archive in memory (limit ${MAX_ARCHIVE_BYTES / (1024 * 1024)} MB). Archive them in parts.")
             val files = LinkedHashMap<String, ByteArray>()
-            for (p in paths) { val f = ctx.workspace.resolve(p); if (f.isDirectory) f.walkTopDown().filter { it.isFile }.forEach { files[ctx.workspace.relative(it)] = it.readBytes() } else if (f.isFile) files[ctx.workspace.relative(f)] = f.readBytes() else return@guard ToolResult.Error("No such file: $p") }
+            for (f in sources) files[ctx.workspace.relative(f)] = f.readBytes()
             val g = generator.zip(out.name, files)
-            out.writeBytes(g.bytes)
+            AtomicFiles.writeBytesAtomically(out, g.bytes)
             ToolResult.Ok("Created ${args.str("output")} with ${files.size} files.", listOf(ToolArtifact(out.path, out.name, g.mime)))
         }
     }

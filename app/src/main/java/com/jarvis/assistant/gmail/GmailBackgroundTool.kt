@@ -33,7 +33,7 @@ class GmailBackgroundTool(
     inner class SearchGmailTool : Tool {
         override val spec = ToolSpec(
             name = "search_gmail",
-            description = "Search the user's Gmail threads using standard Gmail query syntax (e.g. 'is:unread newer_than:7d', 'from:bank', 'subscription OR invoice'). Returns thread IDs, snippets, and direct Gmail links.",
+            description = "Search the user's Gmail threads using standard Gmail query syntax (e.g. 'is:unread newer_than:7d', 'from:bank', 'subscription OR invoice'). Returns thread IDs, snippets, and direct Gmail links. If the result contains next_page_cursor, pass that value as page_token to fetch the next page.",
             params = listOf(
                 ToolParam("query", "string", "Gmail search query (e.g., 'is:unread newer_than:7d', 'in:inbox').", required = true),
                 ToolParam("max_results", "integer", "Max threads to return (1-100, default 25)."),
@@ -57,7 +57,10 @@ class GmailBackgroundTool(
             return res.fold(
                 onSuccess = { found ->
                     if (found.threads.isEmpty()) {
-                        ToolResult.Ok("No Gmail threads matched query \"$query\".")
+                        val cursorLine = found.nextPageToken?.takeIf { it.isNotBlank() }
+                            ?.let { "\nnext_page_cursor=$it\nMore results may exist. Call search_gmail again with page_token set to the next_page_cursor value above." }
+                            .orEmpty()
+                        ToolResult.Ok("No Gmail threads matched query \"$query\".$cursorLine")
                     } else {
                         val sb = StringBuilder()
                         sb.appendLine("Found ${found.threads.size} Gmail thread(s) (estimate: ${found.resultSizeEstimate}):")
@@ -68,7 +71,13 @@ class GmailBackgroundTool(
                                 sb.appendLine("   " + GmailThreadParser.wrapUntrustedEmailContent(cleanSnippet, "snippet:${t.threadId}"))
                             }
                         }
-                        found.nextPageToken?.let { sb.appendLine("next_page_token=$it") }
+                        // Label is "next_page_cursor", not "next_page_token": the tool-output secret
+                        // redactor masks anything shaped like token=<value>, which used to eat the real
+                        // page token before the model saw it and made pagination impossible.
+                        found.nextPageToken?.takeIf { it.isNotBlank() }?.let { cursor ->
+                            sb.appendLine("next_page_cursor=$cursor")
+                            sb.appendLine("More results exist. To fetch the next page, call search_gmail again with the same query and page_token set to the next_page_cursor value above.")
+                        }
                         ToolResult.Ok(sb.toString().trim())
                     }
                 },
@@ -170,15 +179,31 @@ class GmailBackgroundTool(
                 if (refs.isNullOrBlank()) refs = numbered.referencesHeader
             }
 
-            if (to.isBlank() || subject.isBlank() || inReplyTo.isNullOrBlank()) {
-                repositoryProvider().getThread(resolvedThreadId).getOrNull()?.let { thread ->
-                    val target = thread.latestIncomingMessage ?: thread.messages.lastOrNull()
-                    if (to.isBlank() && target != null) {
-                        to = GmailEvidenceExtractor.extractEmailAddress(target.from).ifBlank { target.from }
+            // Always look at the thread when possible: the recipient must be the other participant, never
+            // the user. Deriving "to" from the latest message replies to yourself whenever your own message
+            // is last, so only the latest *incoming* message may supply the recipient, and a resolved "to"
+            // that matches one of the user's own addresses in the thread is refused outright.
+            val thread = repositoryProvider().getThread(resolvedThreadId).getOrNull()
+            if (thread != null) {
+                val target = thread.latestIncomingMessage?.takeIf { !it.isFromUser }
+                if (to.isBlank()) {
+                    if (target == null) {
+                        return ToolResult.Error("Thread $resolvedThreadId has no incoming message to reply to (its messages are all from you), so there is no recipient other than yourself. Pass an explicit 'to' if you meant to write to someone else.")
                     }
-                    if (subject.isBlank()) subject = thread.subject
-                    if (inReplyTo.isNullOrBlank()) inReplyTo = target?.rfcMessageId
-                    if (refs.isNullOrBlank()) refs = target?.references
+                    to = GmailEvidenceExtractor.extractEmailAddress(target.from).ifBlank { target.from }
+                }
+                if (subject.isBlank()) subject = thread.subject
+                if (inReplyTo.isNullOrBlank()) inReplyTo = target?.rfcMessageId
+                    ?: thread.messages.lastOrNull()?.rfcMessageId
+                if (refs.isNullOrBlank()) refs = target?.references
+                    ?: thread.messages.lastOrNull()?.references
+
+                val ownAddresses = thread.messages.filter { it.isFromUser }
+                    .map { GmailEvidenceExtractor.extractEmailAddress(it.from).ifBlank { it.from }.trim().lowercase() }
+                    .filter { it.contains("@") }.toSet()
+                val recipient = GmailEvidenceExtractor.extractEmailAddress(to).ifBlank { to }.trim().lowercase()
+                if (recipient in ownAddresses) {
+                    return ToolResult.Error("Refusing to reply to your own address ($recipient) on thread $resolvedThreadId. Reply to the other participant instead.")
                 }
             }
 

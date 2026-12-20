@@ -3,13 +3,17 @@ package com.jarvis.assistant.tools
 import com.google.gson.JsonObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import java.util.concurrent.ConcurrentHashMap
+import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Runs a tool call requested by any AI provider (custom API or Gemini). The provider only asks; this class
- * validates, applies the permission policy, runs the tool, redacts secrets and writes the audit log. A call whose
- * id was already executed returns its first result instead of running twice.
+ * validates, applies the permission policy, runs the tool, redacts secrets and writes the audit log. An exact
+ * repeat of a call (same source, id, tool and arguments) returns its first result instead of running twice;
+ * a reused id with different arguments is a different call and always runs.
  */
 class ToolExecutor(
     private val registry: ToolRegistry,
@@ -20,33 +24,61 @@ class ToolExecutor(
     private val workspace: Workspace,
     private val defaultTimeoutMs: Long = 120_000L
 ) {
-    private val done = ConcurrentHashMap<String, ToolResult>()
+    // Bounded, access-ordered: providers reuse ids like "call_0"/"fallback_1" across turns, so the key must
+    // carry the full call identity, and the cache must never grow without limit.
+    private val done = object : LinkedHashMap<String, ToolResult>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ToolResult>) = size > MAX_CACHED_RESULTS
+    }
     @Volatile var onProgress: (String) -> Unit = {}
-    @Volatile var cancelled: Boolean = false
+    /**
+     * Bumped by the engine on Stop/watchdog pause. Each call captures the generation it started in, so a
+     * later turn can never un-cancel a blocking tool from an earlier, stopped turn.
+     */
+    @Volatile var cancelGeneration: Long = 0L
+        private set
+    fun requestCancel() { cancelGeneration++ }
 
-    suspend fun execute(call: ToolCall, timeoutMs: Long = defaultTimeoutMs): ToolResult {
-        done[call.id]?.let { return it }
+    private fun cacheKey(call: ToolCall): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest("${call.source}\u0000${call.id}\u0000${call.name}\u0000${call.args}".toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    suspend fun execute(rawCall: ToolCall, timeoutMs: Long = defaultTimeoutMs): ToolResult {
+        // Repair/normalise ONCE, at entry, before the cache key and every guard: an alias such as
+        // "rm" must be seen as delete_path by dedup, permissions and audit alike, never bypass them.
+        val call = com.jarvis.assistant.agent.ToolCallRepair.repair(rawCall, registry.specs())
+        val key = cacheKey(call)
+        synchronized(done) { done[key] }?.let { return it }
         val result = run(call, timeoutMs)
         // Only remember real outcomes: a denied call can be asked again and approved.
-        if (result !is ToolResult.Denied) done[call.id] = result
+        if (result !is ToolResult.Denied) synchronized(done) { done[key] = result }
         return result
     }
 
-    private suspend fun run(raw: ToolCall, timeoutMs: Long): ToolResult {
-        // Weak models mangle names and arguments; fix them toward what the registered tool declares before anything else.
-        val call = com.jarvis.assistant.agent.ToolCallRepair.repair(raw, registry.specs())
+    private suspend fun run(call: ToolCall, timeoutMs: Long): ToolResult {
+        // [call] is already repaired by execute(); do not repair again here.
         val tool = registry.get(call.name)
             ?: return ToolResult.Error(
                 "There is no tool named \"${call.name}\". Closest tools: " +
                     com.jarvis.assistant.agent.ToolCallRepair.suggestions(call.name, registry.specs().map { it.name }).joinToString(", ") + "."
             ).also { audit.record(call.name, call.source, Risk.READ, "n/a", "unknown tool", "error") }
         val spec = tool.spec
-        val missing = spec.params.filter { it.required && !call.args.has(it.name) }.map { it.name }
-        if (missing.isNotEmpty()) return ToolResult.Error("Missing required argument(s): ${missing.joinToString()}.")
+        // Full type/enum/null/range validation: a wrong-typed value is reported to the model so it
+        // can correct the call, never silently coerced into a different value and executed.
+        val problems = com.jarvis.assistant.agent.ToolCallRepair.validate(spec, call.args)
+        if (problems.isNotEmpty()) {
+            return ToolResult.Error("Invalid call to ${spec.name}: ${problems.joinToString("; ")}. Fix the arguments and call again; nothing was executed.")
+                .also { audit.record(spec.name, call.source, spec.risk, "n/a", "invalid arguments", "error") }
+        }
+        // Per-call flag: a timeout marks only this call cancelled; Stop bumps the generation for all live calls.
+        val callCancelled = AtomicBoolean(false)
+        val startGeneration = cancelGeneration
         val ctx = object : ToolContext {
             override val workspace: Workspace = this@ToolExecutor.workspace
             override fun progress(message: String) = onProgress(redactor.redact(message))
-            override val cancelled: Boolean get() = this@ToolExecutor.cancelled
+            override val cancelled: Boolean
+                get() = this@ToolExecutor.cancelGeneration != startGeneration || callCancelled.get()
         }
         val summary = try { tool.describe(call.args) } catch (e: Exception) { spec.description }
         val destructive = try { tool.isDestructive(call.args, ctx) } catch (e: Exception) { true }
@@ -85,10 +117,17 @@ class ToolExecutor(
             else -> "allowed (policy)"
         }
 
+        if (ctx.cancelled) return deny(call, effectiveRisk, summary, "Stopped before this action ran.")
+        val effectiveTimeoutMs = tool.timeoutMs ?: timeoutMs
         val result = try {
-            withTimeout(tool.timeoutMs ?: timeoutMs) { tool.run(call.args, ctx) }
+            // Tools do file/network/process work: never on the caller's (Main) thread, or the UI freezes
+            // and even the Stop button cannot be processed. Confirmation above stays on the caller thread.
+            withTimeout(effectiveTimeoutMs) {
+                withContext(Dispatchers.IO) { tool.run(call.args, ctx) }
+            }
         } catch (e: TimeoutCancellationException) {
-            ToolResult.Error("The tool took longer than ${timeoutMs / 1000} seconds and was stopped.")
+            callCancelled.set(true)
+            ToolResult.Error("The tool took longer than ${effectiveTimeoutMs / 1000} seconds and was stopped.")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Workspace.PathRejected) {
@@ -112,5 +151,5 @@ class ToolExecutor(
         return ToolResult.Denied(reason)
     }
 
-    companion object { const val MAX_OUTPUT = 60_000 }
+    companion object { const val MAX_OUTPUT = 60_000; const val MAX_CACHED_RESULTS = 128 }
 }
