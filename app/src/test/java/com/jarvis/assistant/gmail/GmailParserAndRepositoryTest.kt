@@ -149,6 +149,7 @@ class GmailParserAndRepositoryTest {
         assertTrue(req2.path!!.contains("pageToken=p2"))
 
         // 2. Reply to email: builds RFC 2822 UTF-8 base64url + deduplicates identical second send
+        queue.add(MockResponse().setResponseCode(200).setBody("""{"emailAddress":"user@gmail.com"}""")) // getProfile self-reply check
         queue.add(MockResponse().setResponseCode(200).setBody("""{"id":"sent_m1","threadId":"t1","labelIds":["SENT"]}"""))
         val send1 = repo.replyToEmail(
             threadId = "t1",
@@ -160,7 +161,7 @@ class GmailParserAndRepositoryTest {
         assertFalse(send1.deduplicated)
         assertEquals("sent_m1", send1.messageId)
 
-        val sendReq = recordedRequests[3]
+        val sendReq = recordedRequests[4] // after GET profile at [3]
         val sendBodyJson = JsonParser.parseString(sendReq.body.readUtf8()).asJsonObject
         val decodedRaw = GmailThreadParser.decodeBase64Url(sendBodyJson.get("raw").asString)
         assertFalse(decodedRaw.contains("\r\nBcc: evil@attacker.com"))
@@ -169,7 +170,9 @@ class GmailParserAndRepositoryTest {
         assertTrue(decodedRaw.contains("MIME-Version: 1.0"))
         assertTrue(decodedRaw.contains("Content-Type: text/plain; charset=UTF-8"))
 
-        // Duplicate send with same content returns deduplicated=true without hitting server again
+        // Duplicate send with same content returns deduplicated=true without hitting the send endpoint again
+        // (the self-reply profile check still runs first)
+        queue.add(MockResponse().setResponseCode(200).setBody("""{"emailAddress":"user@gmail.com"}"""))
         val send2 = repo.replyToEmail(
             threadId = "t1",
             to = "alice@example.com\r\nBcc: evil@attacker.com",
