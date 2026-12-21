@@ -177,7 +177,7 @@ class ToolLayerTest {
 
     @Test fun unknown_tools_and_missing_arguments_are_reported() {
         assertTrue(call("rm_rf", "{}").text.contains("no tool named"))
-        assertTrue(call("read_file", "{}").text.contains("Missing required"))
+        assertTrue(call("read_file", "{}").text.contains("missing required argument \"path\""))
     }
 
     @Test fun a_repeated_call_id_does_not_run_twice() {
@@ -266,7 +266,7 @@ class ToolLayerTest {
         val msg = JsonParser.parseString("""{"tool_calls":[{"id":"c1","type":"function","function":{"name":"read_file","arguments":"{\"path\":\"a.txt\"}"}},{"function":{"name":"x","arguments":"not json"}}]}""").asJsonObject
         val calls = ToolSchemas.parseOpenAiCalls(msg, "custom:x")
         assertEquals("read_file", calls[0].name); assertEquals("a.txt", calls[0].args.get("path").asString)
-        assertEquals(0, calls[1].args.size())
+        assertTrue(calls[1].args.has(com.jarvis.assistant.agent.ToolCallRepair.MALFORMED_ARGS_KEY))
         val g = ToolSchemas.parseGeminiCalls(JsonParser.parseString("""[{"id":"g1","name":"read_file","args":{"path":"b.txt"}}]""").asJsonArray, "gemini-voice")
         assertEquals("b.txt", g[0].args.get("path").asString); assertEquals("gemini-voice", g[0].source)
     }

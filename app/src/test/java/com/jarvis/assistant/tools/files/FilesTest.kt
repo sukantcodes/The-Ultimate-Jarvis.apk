@@ -141,7 +141,9 @@ class FilesTest {
         assertTrue(DocumentTools.CreateArchive.run(args("""{"output":"z.zip","paths":["out"]}"""), ctx).isOk)
         assertTrue(DocumentTools.InspectArchive.run(args("""{"path":"z.zip"}"""), ctx).text.contains("out/r.docx"))
         assertFalse(DocumentTools.ReadDocument.run(args("""{"path":"nope.pdf"}"""), ctx).isOk)
-        try { DocumentTools.ReadDocument.run(args("""{"path":"../../etc/passwd"}"""), ctx); fail() } catch (e: Exception) {}
+        val escape = DocumentTools.ReadDocument.run(args("""{"path":"../../etc/passwd"}"""), ctx)
+        assertFalse(escape.text, escape.isOk)
+        assertTrue(escape.text.contains("leaves the workspace"))
     }
 }
 

@@ -205,8 +205,9 @@ class ChatClientsTest {
     @Test fun gemini_blocked_prompt_is_explained() {
         val t = FakeTransport()
         t.stream(FakeTransport.StreamRule({ true }, listOf("""data: {"promptFeedback":{"blockReason":"SAFETY"}}""")))
-        val e = errorOf { collect(t, ChatRequest(Fixtures.resolved(protocol = ProviderProtocol.GEMINI), "", listOf(user("hi"))), gemini = true) }
-        assertTrue(e.message.contains("SAFETY"))
+        val events = collect(t, ChatRequest(Fixtures.resolved(protocol = ProviderProtocol.GEMINI), "", listOf(user("hi"))), gemini = true)
+        val blocked = events.filterIsInstance<ChatEvent.Blocked>().single()
+        assertTrue(blocked.reason.contains("SAFETY"))
     }
 
     @Test fun gemini_complete_reads_text_and_function_calls() {

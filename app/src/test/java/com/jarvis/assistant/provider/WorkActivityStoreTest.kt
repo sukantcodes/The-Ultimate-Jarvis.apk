@@ -53,13 +53,15 @@ class WorkActivityStoreTest {
         assertEquals(StepState.DONE, s.state)
     }
 
-    @Test fun a_new_step_closes_one_left_running() {
+    @Test fun a_new_step_does_not_close_one_left_running() {
         store.begin("t1")
         store.onStep("t1", start("read_file", "a.txt"))
         store.onStep("t1", start("read_file", "b.txt"))
         val steps = store.get("t1")!!.steps
         assertEquals(2, steps.size)
-        assertEquals(StepState.DONE, steps[0].state)
+        // Parallel steps are real: a step that never reported completion is
+        // not silently promoted to DONE when the next one starts.
+        assertEquals(StepState.RUNNING, steps[0].state)
         assertEquals(StepState.RUNNING, steps[1].state)
     }
 

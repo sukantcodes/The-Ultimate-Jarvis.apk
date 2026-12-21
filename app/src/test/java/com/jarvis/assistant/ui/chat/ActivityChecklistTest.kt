@@ -44,8 +44,10 @@ class ActivityChecklistTest {
         assertEquals(ChecklistMark.ACTIVE, ActivityChecklist.rows(running(step("one"))).single().mark)
     }
 
-    @Test fun unfinished_step_settles_done_when_a_clean_turn_ends() {
-        assertEquals(ChecklistMark.DONE, ActivityChecklist.rows(ended(step("one"))).single().mark)
+    @Test fun unfinished_step_settles_failed_when_a_clean_turn_ends() {
+        // A step that never reported success is FAILED, never DONE, even when
+        // the turn itself ended cleanly.
+        assertEquals(ChecklistMark.FAILED, ActivityChecklist.rows(ended(step("one"))).single().mark)
     }
 
     @Test fun unfinished_step_settles_failed_when_the_turn_fails() {

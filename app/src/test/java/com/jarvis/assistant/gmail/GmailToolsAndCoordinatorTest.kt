@@ -136,9 +136,11 @@ class GmailToolsAndCoordinatorTest {
             addProperty("body", "Thursday 3 PM works perfectly. Thank you!")
             addProperty("explicit_send_confirmed", true)
         }
+        // Staging verifies the thread with one read-only GET (self-reply guard); zero sends.
+        queue.add(MockResponse().setResponseCode(200).setBody("""{"id":"th_recruiter_1","messages":[{"id":"m_hr1","threadId":"th_recruiter_1","payload":{"headers":[{"name":"From","value":"Priya HR <priya@company.com>"},{"name":"Subject","value":"Interview Slot Confirmation"},{"name":"Message-ID","value":"<hr1@company.com>"}]}}]}"""))
         val toolRes = executor.execute(ToolCall("c1", "reply_to_email", args, "gemini-chat"))
         assertTrue(toolRes is ToolResult.Ok)
-        assertEquals(0, server.requestCount) // zero send calls!
+        assertEquals(1, server.requestCount) // one read-only GET thread verification; zero sends
 
         // Attach staged preview card to a chat turn
         val turn = chatRepo.addCompletedTurn("Reply to #1", toolRes.text)
@@ -149,10 +151,11 @@ class GmailToolsAndCoordinatorTest {
         assertEquals("Re: Interview Slot Confirmation", pending.subject)
 
         // Now user says "Yes, send it." -> coordinator sends once via Gmail API
+        queue.add(MockResponse().setResponseCode(200).setBody("""{"emailAddress":"me@gmail.com"}""")) // getProfile self-reply check
         queue.add(MockResponse().setResponseCode(200).setBody("""{"id":"msg_sent_99","threadId":"th_recruiter_1","labelIds":["SENT"]}"""))
         val confirmOutcome = coordinator.confirmLatestPendingByVoice()
         assertTrue(confirmOutcome is EmailActionCoordinator.CardActionResult.Success)
-        assertEquals(1, server.requestCount)
+        assertEquals(3, server.requestCount) // GET thread + GET profile + POST send
         assertEquals(EmailActionStatus.SENT, chatRepo.turnById(turn.id)!!.resolvedEmailActions.single().status)
     }
 
@@ -183,7 +186,8 @@ class GmailToolsAndCoordinatorTest {
         assertEquals(0, server.requestCount)
         EmailActionCoordinator.drainStagedForCurrentTurn()
 
-        // Explicit send instruction in Mode B sends immediately (getThread auto-header resolution + send)
+        // Explicit send instruction in Mode B sends immediately (profile self-check + getThread auto-header resolution + send)
+        queue.add(MockResponse().setResponseCode(200).setBody("""{"emailAddress":"me@gmail.com"}"""))
         queue.add(MockResponse().setResponseCode(200).setBody("""{"id":"th_a","messages":[{"id":"m0","threadId":"th_a","payload":{"headers":[{"name":"Message-ID","value":"<m0@example.com>"}]}}]}"""))
         queue.add(MockResponse().setResponseCode(200).setBody("""{"id":"msg_auto_1","threadId":"th_a","labelIds":["SENT"]}"""))
         val prepExplicit = coordinator.prepareOrExecuteReply(
@@ -195,6 +199,6 @@ class GmailToolsAndCoordinatorTest {
             explicitToolConfirmed = true
         )
         assertTrue(prepExplicit is EmailActionCoordinator.ReplyPreparationResult.SentAutonomously)
-        assertEquals(2, server.requestCount)
+        assertEquals(3, server.requestCount) // GET profile + GET thread + POST send
     }
 }

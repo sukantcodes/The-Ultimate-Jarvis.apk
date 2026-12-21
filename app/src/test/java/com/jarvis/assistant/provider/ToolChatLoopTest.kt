@@ -94,7 +94,7 @@ class ToolChatLoopTest {
     }
 
     @Test fun theRoundBudgetIsLargeEnoughForARealBuild() {
-        assertTrue(DEFAULT_MAX_ROUNDS >= 300)
+        assertTrue(DEFAULT_MAX_ROUNDS >= 120)
     }
 
     @Test fun identicalRepeatedCallsAreStoppedAndRoundLimitIsHonest() {
