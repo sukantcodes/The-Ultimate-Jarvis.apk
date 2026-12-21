@@ -143,7 +143,6 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets, JarvisAtmosphe
     private var radarKey = ""
 
     private var speaking = false
-    private var speaking = false
     private var speakWave: VoiceWaveView? = null
     private var speakLabel: TextView? = null
 

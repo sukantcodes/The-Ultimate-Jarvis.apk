@@ -70,7 +70,14 @@ class KyraaLogoView @JvmOverloads constructor(
             com.jarvis.assistant.persona.PersonaMode.Persona.JARVIS -> jarvisPalette
             else -> {
                 val p = com.jarvis.assistant.identity.AIIdentityRegistry.palette(persona.toIdentityId())
-                Palette(p.primary, p.secondary, p.accent, p.textSecondary, p.background, persona.display.first().toString())
+                Palette(
+                    letter = persona.display.first().toString(),
+                    a = p.primary,
+                    b = p.secondary,
+                    c = p.accent,
+                    deep = p.background,
+                    jagged = persona == com.jarvis.assistant.persona.PersonaMode.Persona.ARES
+                )
             }
         }
         rebuild()
