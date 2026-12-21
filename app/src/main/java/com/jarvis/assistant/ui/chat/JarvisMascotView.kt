@@ -80,12 +80,6 @@ class JarvisMascotView @JvmOverloads constructor(
             }
             a.recycle()
         }
-        // After a Waving/Happy overlay clip (or the welcome clip) Jolly rests
-        // in Idle; bring back the clip that belongs to the current task.
-        jolly.onOneShotFinished = {
-            val target = JollyPetView.stateFor(task)
-            if (!target.oneShot) jolly.setState(target)
-        }
         addView(jolly, LayoutParams(0, 0))
     }
 
@@ -101,7 +95,7 @@ class JarvisMascotView @JvmOverloads constructor(
     @Suppress("UNUSED_PARAMETER")
     fun setTask(next: PetTask, immediateTransition: Boolean = false) {
         task = next
-        jolly.setState(JollyPetView.stateFor(next))
+        jolly.setState(JollyPetView.stateFor(next), immediateTransition)
     }
 
     /** Play one specific Jolly clip (the owner decides when to go back). */
@@ -128,8 +122,8 @@ class JarvisMascotView @JvmOverloads constructor(
     @Suppress("UNUSED_PARAMETER")
     fun setGaze(x: Float, y: Float) = Unit
 
-    /** One friendly greeting (Waking), then back to whatever the pet was doing. */
-    fun waveOnce() = jolly.setState(JollyPetView.State.WAKING)
+    /** A friendly tap reaction (Flip), then back to whatever the pet was doing. */
+    fun waveOnce() = flipOnce()
 
     /** One happy moment (Milestone), then back to whatever the pet was doing. */
     fun happyOnce() = jolly.setState(JollyPetView.State.MILESTONE)
@@ -159,6 +153,9 @@ class JarvisMascotView @JvmOverloads constructor(
 
     /** Hold a player slot only while on screen. */
     private fun syncSlot() {
+        // View's constructor can report visibility before our fields exist.
+        @Suppress("SENSELESS_COMPARISON")
+        if (jolly == null) return
         if (isAttachedToWindow && isShown && windowVisibility == VISIBLE) {
             jolly.enable(JollyPetView.stateFor(task))
         } else {

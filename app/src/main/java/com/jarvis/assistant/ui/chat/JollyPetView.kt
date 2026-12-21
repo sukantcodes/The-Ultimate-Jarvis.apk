@@ -4,39 +4,44 @@ import android.content.Context
 import android.graphics.Outline
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.Surface
 import android.view.TextureView
 import android.view.View
 import android.view.ViewOutlineProvider
+import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import com.jarvis.assistant.R
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.min
 
 /**
- * Jolly the pet, played from the original video animations in
- * `res/raw` (`jolly_*.mp4`, light set on white, `*_dark` set on black).
+ * Jolly the pet: one circle that plays the `res/raw` clips and behaves like a
+ * small state machine (the "complete working guide").
  *
- * One state machine ([State]) decides which clip plays. The clip set follows
- * the app theme ([ChatThemeColors.isLight]); every state has a white and a
- * black version (Taking Notes and Playing Music dark were keyed from the white
- * ones onto pure black and the desk darkened to match the originals).
- * Waking and Milestone play once and then return to Idle, everything else
- * loops. Changing state fades the old clip out and the new one in (about
- * 300 ms in total), a state that is already playing is never restarted, and
- * playback pauses while the view is hidden, off-screen or system animations
- * are off (a still first frame is shown then).
+ * Rules implemented here:
+ *  - Same state again = nothing happens (no restart).
+ *  - Priority: Milestone > Flip > Waking > Making > Working > Notes/Music >
+ *    Pair > Idle. A lower signal never cuts a one-shot; the latest loop state
+ *    simply waits and plays when the one-shot ends.
+ *  - Waking / Milestone / Flip play once, then the pet returns to the loop
+ *    state it was in (Idle, or Working if work is still going on).
+ *  - Going up to Working / Making is immediate (the user is waiting); going
+ *    down (back to Idle) waits 400 ms so short jobs do not flicker, and a loop
+ *    state plays at least 1.8 s.
+ *  - Waking only on first open and after 30+ minutes away.
+ *  - Switching clips is a 250 ms crossfade between two stacked texture views;
+ *    the next clip is prepared in the back one first, so there is never a blank
+ *    frame. Milestone and Flip add a soft 1.0 -> 1.06 -> 1.0 bounce.
+ *  - The Idle poster is shown until the first frame is on screen.
+ *  - A work state nobody refreshed for 5 minutes falls back to Idle.
+ *  - Playback pauses when hidden / off-screen / animations off.
  *
- * The view is a circle: [TextureView] clipped to an oval outline, so the
- * square clip background never shows. Videos are muted and carry no audio.
- * Until the first frame is on screen (and whenever no player is available) the
- * circle shows a small still of the Idle pose, so it is never empty.
- *
- * Hardware decoders are a shared resource, so only [MAX_PLAYERS] views may
- * hold a player at once ([enable] returns false beyond that and the circle
- * keeps showing the still). A playback failure calls [onFailed] and leaves the
- * still in place.
+ * Only [MAX_PLAYERS] views may hold a player at once (decoders are limited);
+ * the others keep showing the poster.
  */
 class JollyPetView @JvmOverloads constructor(
     context: Context,
@@ -44,36 +49,64 @@ class JollyPetView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
-    enum class State {
-        IDLE, WAKING, WORKING, MAKING, TAKING_NOTES, PLAYING_MUSIC, MILESTONE,
-        /** Pet flips once (tap). */
-        FLIP,
-        /** Two pets working together (loops). */
-        PAIR;
-
-        /** Played once, then the pet returns to [IDLE]. */
-        val oneShot: Boolean get() = this == WAKING || this == MILESTONE || this == FLIP
+    enum class State(val priority: Int, val oneShot: Boolean) {
+        IDLE(0, false),
+        PAIR(1, false),
+        PLAYING_MUSIC(2, false),
+        TAKING_NOTES(2, false),
+        WORKING(3, false),
+        MAKING(4, false),
+        WAKING(5, true),
+        FLIP(6, true),
+        MILESTONE(7, true)
     }
 
-    /** Called after a one-shot state (Waking / Milestone) finished and Idle took over. */
-    var onOneShotFinished: ((State) -> Unit)? = null
-
-    /** Called when a clip cannot be played; the owner should stop using this view. */
+    /** Called when a clip cannot be played; the poster stays on screen. */
     var onFailed: (() -> Unit)? = null
 
+    /** The clip that is playing (or about to). */
     var state: State = State.IDLE
         private set
 
-    /** True while this view holds one of the [MAX_PLAYERS] player slots. */
     val isActive: Boolean get() = held
 
-    private val texture = TextureView(context)
-    private var surface: Surface? = null
-    private var player: MediaPlayer? = null
-    private var prepared = false
-    private var generation = 0
-    private var currentRes = 0
+    private class Slot(val texture: TextureView) {
+        var surface: Surface? = null
+        var player: MediaPlayer? = null
+        var prepared = false
+    }
+
+    private class Play(val res: Int, val loop: Boolean)
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val slots = arrayOf(Slot(TextureView(context)), Slot(TextureView(context)))
+    private var front = 0
     private var held = false
+    private var generation = 0
+    private var want: Play? = null
+    private var lastPlay: Play? = null
+
+    /** The loop state the pet returns to after a one-shot. */
+    private var base = State.IDLE
+    private var pendingTarget: State? = null
+    private var pendingRun: Runnable? = null
+    private var stateStartedAt = 0L
+    private var lastSignalAt = 0L
+    private var posterDark: Boolean? = null
+    private var playingDark = false
+
+    private val ease = PathInterpolator(0.2f, 0f, 0f, 1f)
+
+    private val watchdog = object : Runnable {
+        override fun run() {
+            if (!held) return
+            val stale = SystemClock.elapsedRealtime() - lastSignalAt > STALE_MS
+            if (stale && !state.oneShot && state.priority > State.IDLE.priority) {
+                setState(State.IDLE, immediate = true)
+            }
+            handler.postDelayed(this, WATCHDOG_TICK_MS)
+        }
+    }
 
     init {
         setWillNotDraw(true)
@@ -87,28 +120,33 @@ class JollyPetView @JvmOverloads constructor(
             }
         }
         clipToOutline = true
-        applyPlaceholderColor()
-        texture.isOpaque = true
-        texture.alpha = 0f
-        texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-            override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
-                surface = Surface(st)
-                startPlayback()
+        applyPoster()
+        slots.forEach { slot ->
+            slot.texture.isOpaque = true
+            slot.texture.alpha = 0f
+            slot.texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
+                    slot.surface = Surface(st)
+                    if (!held) return
+                    when {
+                        want != null -> tryStart()
+                        slot.player == null && !anyPlayer() -> lastPlay?.let { play(it.res, it.loop) }
+                    }
+                }
+
+                override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) = Unit
+
+                override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+                    release(slot)
+                    slot.surface?.release()
+                    slot.surface = null
+                    return true
+                }
+
+                override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
             }
-
-            override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) = Unit
-
-            override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
-                generation++
-                releasePlayer()
-                surface?.release()
-                surface = null
-                return true
-            }
-
-            override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
+            addView(slot.texture, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         }
-        addView(texture, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
 
     // ------------------------------------------------------------------
@@ -116,9 +154,8 @@ class JollyPetView @JvmOverloads constructor(
     // ------------------------------------------------------------------
 
     /**
-     * Take a player slot and start playing [initial]. Returns false when all
-     * slots are in use (or this view could not start); the view then stays idle
-     * and the owner should keep showing its previous pet.
+     * Take a player slot and start. Returns false when all slots are in use;
+     * the view then keeps showing the poster.
      */
     fun enable(initial: State): Boolean {
         if (held) {
@@ -127,144 +164,260 @@ class JollyPetView @JvmOverloads constructor(
         }
         if (!acquireSlot()) return false
         held = true
-        state = initial
-        startPlayback()
+        lastSignalAt = SystemClock.elapsedRealtime()
+        if (!initial.oneShot) base = initial
+        val wake = initial.oneShot && overlayAllowed(initial)
+        state = base
+        if (wake) playOverlay(initial) else startState(base)
+        handler.removeCallbacks(watchdog)
+        handler.postDelayed(watchdog, WATCHDOG_TICK_MS)
         return true
     }
 
-    /** Give the slot back and stop all playback. Safe to call repeatedly. */
+    /** Give the slot back and stop everything. Safe to call repeatedly. */
     fun disable() {
         if (!held) return
         held = false
+        lastSeenAt = SystemClock.elapsedRealtime()
         generation++
-        releasePlayer()
-        texture.animate().cancel()
-        texture.alpha = 0f
+        want = null
+        cancelPending()
+        handler.removeCallbacks(watchdog)
+        slots.forEach { release(it); it.texture.animate().cancel(); it.texture.alpha = 0f }
+        animate().cancel()
+        scaleX = 1f
+        scaleY = 1f
         budget.decrementAndGet()
     }
 
     /**
-     * Switch the animation. Does nothing when [next] is already playing, and a
-     * request for Idle never cuts a running one-shot short (it returns to Idle
-     * by itself).
+     * Ask for a state. One-shots (Waking, Flip, Milestone) play over whatever
+     * is running and then return to the loop state; loop states follow the
+     * debounce / priority rules in the class comment. [immediate] skips the
+     * debounce (the user's own action).
      */
-    fun setState(next: State) {
-        if (next == state && player != null) return
-        if (next == State.IDLE && state.oneShot && player != null) return
-        state = next
-        if (held) startPlayback()
+    fun setState(next: State, immediate: Boolean = false) {
+        lastSignalAt = SystemClock.elapsedRealtime()
+        if (next.oneShot) {
+            if (held && overlayAllowed(next)) playOverlay(next)
+            return
+        }
+        base = next
+        if (!held) {
+            state = next
+            return
+        }
+        if (state.oneShot) {
+            // Plays out; finishOneShot() continues with [base].
+            cancelPending()
+            return
+        }
+        if (next == state) {
+            cancelPending()
+            return
+        }
+        if (next == pendingTarget) return
+        val escalate = next.priority > state.priority
+        val wait = if (immediate || (escalate && next.priority >= State.WORKING.priority)) 0L else DEBOUNCE_MS
+        schedule(next, wait)
     }
 
     /** Re-pick the clip when the light/dark theme changed. */
     fun onThemeChanged() {
-        applyPlaceholderColor()
-        if (held && resFor(state, isDark()) != currentRes) startPlayback()
+        applyPoster()
+        if (!held) return
+        val dark = isDark()
+        if (dark == playingDark || state.oneShot) return
+        play(resFor(state, dark), true)
     }
 
     // ------------------------------------------------------------------
-    // Playback
+    // State machine
+    // ------------------------------------------------------------------
+
+    private fun overlayAllowed(s: State): Boolean {
+        if (s == State.WAKING && !wakeNeeded()) return false
+        // Same or lower priority one-shot never cuts a running one-shot (and spam never restarts it).
+        return !(state.oneShot && s.priority <= state.priority)
+    }
+
+    private fun playOverlay(s: State) {
+        cancelPending()
+        if (s == State.WAKING) hasWoken = true
+        startState(s)
+    }
+
+    private fun schedule(next: State, wait: Long) {
+        cancelPending()
+        pendingTarget = next
+        val run = Runnable { commit(next) }
+        pendingRun = run
+        handler.postDelayed(run, wait)
+    }
+
+    private fun cancelPending() {
+        pendingRun?.let { handler.removeCallbacks(it) }
+        pendingRun = null
+        pendingTarget = null
+    }
+
+    private fun commit(next: State) {
+        pendingRun = null
+        pendingTarget = null
+        if (!held || state.oneShot) return
+        // A loop plays at least 1.8 s before something calmer replaces it.
+        val played = SystemClock.elapsedRealtime() - stateStartedAt
+        if (played < MIN_PLAY_MS && next.priority <= state.priority) {
+            val run = Runnable { commit(next) }
+            pendingRun = run
+            pendingTarget = next
+            handler.postDelayed(run, MIN_PLAY_MS - played)
+            return
+        }
+        startState(next)
+    }
+
+    private fun startState(s: State) {
+        state = s
+        stateStartedAt = SystemClock.elapsedRealtime()
+        if (s == State.FLIP || s == State.MILESTONE) bounce()
+        play(resFor(s, isDark()), !s.oneShot)
+    }
+
+    private fun finishOneShot() {
+        if (!held) return
+        val back = base
+        startState(back)
+    }
+
+    private fun bounce() {
+        if (!GlassMotion.animationsOn(this)) return
+        animate().cancel()
+        animate().scaleX(1.06f).scaleY(1.06f).setDuration(140L).setInterpolator(ease)
+            .withEndAction {
+                animate().scaleX(1f).scaleY(1f).setDuration(210L).setInterpolator(ease).start()
+            }.start()
+    }
+
+    // ------------------------------------------------------------------
+    // Playback (two stacked texture views = double buffer)
     // ------------------------------------------------------------------
 
     private fun isDark(): Boolean = !ChatThemeColors.isLight(context)
 
-    private var posterDark: Boolean? = null
-
-    /** The still of the Idle pose for the current theme (also the "loading" picture). */
-    private fun applyPlaceholderColor() {
+    private fun applyPoster() {
         val dark = isDark()
         if (posterDark == dark) return
         posterDark = dark
         setBackgroundResource(if (dark) R.drawable.jolly_poster_dark else R.drawable.jolly_poster_light)
     }
 
-    private fun startPlayback() {
-        if (!held || !isAttachedToWindow || surface == null) return
-        val res = resFor(state, isDark())
-        val gen = ++generation
-        currentRes = res
-        val begin = { if (gen == generation) openPlayer(res, !state.oneShot, gen) }
-        val animate = GlassMotion.animationsOn(this) && texture.alpha > 0.01f && player != null
-        if (animate) {
-            texture.animate().cancel()
-            texture.animate().alpha(0f).setDuration(FADE_OUT_MS).withEndAction(begin).start()
-        } else {
-            texture.animate().cancel()
-            texture.alpha = 0f
-            begin()
-        }
+    private fun anyPlayer(): Boolean = slots.any { it.player != null }
+
+    private fun play(res: Int, loop: Boolean) {
+        if (!held) return
+        generation++
+        playingDark = isDark()
+        val p = Play(res, loop)
+        want = p
+        lastPlay = p
+        tryStart()
     }
 
-    private fun openPlayer(res: Int, loop: Boolean, gen: Int) {
-        val surf = surface ?: return
-        releasePlayer()
+    private fun tryStart() {
+        val p = want ?: return
+        if (!held || !isAttachedToWindow) return
+        // The back view gets the next clip; the very first clip uses the front view.
+        val target = if (slots[front].player == null) slots[front] else slots[1 - front]
+        if (target.surface == null) return
+        want = null
+        openPlayer(target, p, generation)
+    }
+
+    private fun openPlayer(slot: Slot, p: Play, gen: Int) {
+        val surf = slot.surface ?: return
+        release(slot)
         val mp = MediaPlayer()
         try {
-            resources.openRawResourceFd(res).use { afd ->
+            resources.openRawResourceFd(p.res).use { afd ->
                 mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
             }
             mp.setSurface(surf)
-            mp.isLooping = loop
+            mp.isLooping = p.loop
             mp.setVolume(0f, 0f)
             mp.setVideoScalingMode(MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING)
-            mp.setOnPreparedListener { p ->
-                if (gen != generation) return@setOnPreparedListener
-                prepared = true
-                p.start()
-            }
-            mp.setOnInfoListener { p, what, _ ->
-                if (gen == generation && what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
-                    revealFrame(p)
+            var shown = false
+            val reveal = {
+                if (!shown && gen == generation && slot.player === mp) {
+                    shown = true
+                    onFirstFrame(slot)
                 }
+            }
+            mp.setOnPreparedListener { m ->
+                if (gen != generation || slot.player !== m) return@setOnPreparedListener
+                slot.prepared = true
+                m.start()
+                // Some devices never report the first frame: show it anyway.
+                handler.postDelayed({ reveal() }, REVEAL_FALLBACK_MS)
+            }
+            mp.setOnInfoListener { _, what, _ ->
+                if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) reveal()
                 true
             }
             mp.setOnCompletionListener {
-                if (gen == generation && !loop) finishOneShot()
+                if (gen == generation && slot.player === it && !p.loop) finishOneShot()
             }
             mp.setOnErrorListener { _, _, _ ->
-                if (gen == generation) fail()
+                if (gen == generation) fail(slot)
                 true
             }
-            player = mp
-            prepared = false
+            slot.player = mp
+            slot.prepared = false
             mp.prepareAsync()
         } catch (e: Exception) {
             runCatching { mp.release() }
-            player = null
-            prepared = false
-            fail()
+            slot.player = null
+            fail(slot)
         }
     }
 
-    /** First frame is on screen: fade it in, and hold still when it should not move. */
-    private fun revealFrame(p: MediaPlayer) {
-        if (!shouldPlay()) runCatching { p.pause() }
-        if (GlassMotion.animationsOn(this)) {
-            texture.animate().cancel()
-            texture.animate().alpha(1f).setDuration(FADE_IN_MS).start()
-        } else {
-            texture.alpha = 1f
+    /** The new clip has a frame: crossfade it over the old one (250 ms). */
+    private fun onFirstFrame(slot: Slot) {
+        if (!shouldPlay()) runCatching { slot.player?.pause() }
+        val old = slots[front]
+        front = slots.indexOf(slot)
+        val fade = GlassMotion.animationsOn(this)
+        slot.texture.animate().cancel()
+        slot.texture.bringToFront()
+        if (fade) slot.texture.animate().alpha(1f).setDuration(FADE_MS).start() else slot.texture.alpha = 1f
+        if (old !== slot) {
+            old.texture.animate().cancel()
+            val done = {
+                if (slots[front] !== old) {
+                    release(old)
+                    old.texture.alpha = 0f
+                }
+            }
+            if (fade && old.texture.alpha > 0f) {
+                old.texture.animate().alpha(0f).setDuration(FADE_MS).withEndAction(done).start()
+            } else {
+                done()
+            }
         }
     }
 
-    private fun finishOneShot() {
-        val done = state
-        state = State.IDLE
-        onOneShotFinished?.invoke(done)
-        // The callback may already have chosen the next clip (and started it).
-        if (state == State.IDLE) startPlayback()
-    }
-
-    private fun fail() {
-        generation++
-        releasePlayer()
-        texture.alpha = 0f
+    private fun fail(slot: Slot) {
+        release(slot)
+        if (slot === slots[front]) slot.texture.alpha = 0f
         onFailed?.invoke()
+        // One-shot that cannot play: carry on with the loop state.
+        if (state.oneShot) startState(base)
     }
 
-    private fun releasePlayer() {
-        val mp = player ?: return
-        player = null
-        prepared = false
+    private fun release(slot: Slot) {
+        val mp = slot.player ?: return
+        slot.player = null
+        slot.prepared = false
         runCatching { mp.setOnPreparedListener(null) }
         runCatching { mp.setOnInfoListener(null) }
         runCatching { mp.setOnCompletionListener(null) }
@@ -278,13 +431,15 @@ class JollyPetView @JvmOverloads constructor(
 
     /** Pause while hidden, off-screen or with animations off; resume otherwise. */
     private fun syncPlayback() {
-        val mp = player ?: return
-        if (!prepared) return
-        runCatching {
-            if (shouldPlay()) {
-                if (!mp.isPlaying) mp.start()
-            } else if (mp.isPlaying) {
-                mp.pause()
+        slots.forEach { slot ->
+            val mp = slot.player ?: return@forEach
+            if (!slot.prepared) return@forEach
+            runCatching {
+                if (shouldPlay()) {
+                    if (!mp.isPlaying) mp.start()
+                } else if (mp.isPlaying) {
+                    mp.pause()
+                }
             }
         }
     }
@@ -300,13 +455,16 @@ class JollyPetView @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        applyPlaceholderColor()
-        if (held && player == null) startPlayback()
+        applyPoster()
+        if (held && !anyPlayer()) {
+            want = lastPlay ?: Play(resFor(state, isDark()), !state.oneShot)
+            tryStart()
+        }
     }
 
     override fun onDetachedFromWindow() {
         generation++
-        releasePlayer()
+        slots.forEach { release(it) }
         super.onDetachedFromWindow()
     }
 
@@ -321,13 +479,25 @@ class JollyPetView @JvmOverloads constructor(
     }
 
     companion object {
-        /** Hardware video decoders are limited: at most this many live players. */
+        /** Hardware video decoders are limited: at most this many views hold a player. */
         const val MAX_PLAYERS = 4
 
-        private const val FADE_OUT_MS = 120L
-        private const val FADE_IN_MS = 180L
+        private const val FADE_MS = 250L
+        private const val DEBOUNCE_MS = 400L
+        private const val MIN_PLAY_MS = 1_800L
+        private const val REVEAL_FALLBACK_MS = 600L
+        private const val STALE_MS = 5 * 60_000L
+        private const val WATCHDOG_TICK_MS = 30_000L
+        private const val WAKE_AFTER_AWAY_MS = 30 * 60_000L
 
         private val budget = AtomicInteger(0)
+
+        /** Waking plays once per process start, and again after 30+ minutes away. */
+        private var hasWoken = false
+        private var lastSeenAt = 0L
+
+        private fun wakeNeeded(): Boolean =
+            !hasWoken || SystemClock.elapsedRealtime() - lastSeenAt > WAKE_AFTER_AWAY_MS
 
         private fun acquireSlot(): Boolean {
             while (true) {
@@ -337,7 +507,7 @@ class JollyPetView @JvmOverloads constructor(
             }
         }
 
-        /** App situation (the pet's existing task) to the Jolly clip. */
+        /** App situation (the pet's task) to the Jolly state. */
         fun stateFor(task: JarvisMascotView.PetTask): State = when (task) {
             JarvisMascotView.PetTask.WELCOME, JarvisMascotView.PetTask.WAVE -> State.WAKING
             JarvisMascotView.PetTask.ASK, JarvisMascotView.PetTask.DEBUG,

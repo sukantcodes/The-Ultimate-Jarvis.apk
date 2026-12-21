@@ -800,10 +800,10 @@
         android:focusable="false"
         android:clipChildren="false"
         android:clipToPadding="false"
-        android:paddingStart="18dp"
-        android:paddingEnd="18dp"
-        android:paddingTop="14dp"
-        android:paddingBottom="18dp"
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp"
+        android:paddingTop="16dp"
+        android:paddingBottom="22dp"
         android:layout_marginStart="@dimen/chat_outer_pad_h"
         android:layout_marginEnd="@dimen/chat_outer_pad_h"
         android:layout_marginTop="6dp"
@@ -825,14 +825,14 @@
                 android:text="Chat options"
                 android:maxLines="1"
                 android:textColor="?attr/themeTextPrimary"
-                android:textSize="16sp"
+                android:textSize="18sp"
                 android:fontFamily="@font/jarvis_sans_semibold" />
 
             <ImageButton
                 android:id="@+id/btnChatOptionsClose"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:padding="9dp"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:padding="12dp"
                 android:scaleType="centerInside"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@drawable/ic_close"
@@ -844,8 +844,9 @@
             android:id="@+id/viewChatOptionsDivider"
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:layout_marginTop="8dp"
-            android:layout_marginBottom="14dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="10dp"
+            android:visibility="gone"
             android:background="?attr/themeCardBorder" />
 
         <TextView
@@ -853,13 +854,11 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
-            android:text="STATUS"
+            android:text="Status"
             android:maxLines="1"
-            android:textColor="?attr/themeTextMuted"
-            android:textSize="10.5sp"
-            android:textStyle="bold"
-            android:letterSpacing="0.12"
-            android:fontFamily="@font/jarvis_mono" />
+            android:textColor="?attr/themeTextSecondary"
+            android:textSize="13sp"
+            android:fontFamily="@font/jarvis_sans_semibold" />
 
             <HorizontalScrollView
                 android:id="@+id/scrollChatOptions"
@@ -881,36 +880,36 @@
                     <TextView
                         android:id="@+id/tvChatStatus"
                         android:layout_width="wrap_content"
-                        android:layout_height="34dp"
+                        android:layout_height="44dp"
                         android:minWidth="44dp"
                         android:gravity="center"
-                        android:paddingStart="12dp"
-                        android:paddingEnd="12dp"
-                        android:layout_marginEnd="6dp"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:layout_marginEnd="8dp"
                         android:maxLines="1"
                         android:background="@drawable/deck_context_chip"
-                        android:text="● READY"
+                        android:text="●  Ready"
                         android:textColor="?attr/themeSuccess"
-                        android:textSize="11sp"
+                        android:textSize="13sp"
                         android:textStyle="bold"
-                        android:letterSpacing="0.06" />
+                        android:letterSpacing="0" />
 
                     <TextView
                         android:id="@+id/tvChatTokens"
                         android:layout_width="wrap_content"
-                        android:layout_height="34dp"
+                        android:layout_height="44dp"
                         android:minWidth="44dp"
                         android:gravity="center"
-                        android:paddingStart="12dp"
-                        android:paddingEnd="12dp"
-                        android:layout_marginEnd="6dp"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:layout_marginEnd="8dp"
                         android:maxLines="1"
                         android:background="@drawable/deck_context_chip"
-                        android:text="⚡ 0 TOKENS"
+                        android:text="0 tokens"
                         android:textColor="?attr/themeAccent"
-                        android:textSize="11sp"
+                        android:textSize="13sp"
                         android:textStyle="bold"
-                        android:letterSpacing="0.04"
+                        android:letterSpacing="0"
                         android:clickable="true"
                         android:focusable="true"
                         android:contentDescription="Live used tokens in this conversation" />
@@ -918,19 +917,19 @@
                     <TextView
                         android:id="@+id/tvHardwareTelemetry"
                         android:layout_width="wrap_content"
-                        android:layout_height="34dp"
+                        android:layout_height="44dp"
                         android:minWidth="44dp"
                         android:gravity="center"
-                        android:paddingStart="12dp"
-                        android:paddingEnd="12dp"
-                        android:layout_marginEnd="6dp"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:layout_marginEnd="8dp"
                         android:maxLines="1"
                         android:background="@drawable/deck_context_chip"
-                        android:text="⚡ HUD"
+                        android:text="HUD"
                         android:textColor="?attr/themeAccent"
-                        android:textSize="11sp"
+                        android:textSize="13sp"
                         android:textStyle="bold"
-                        android:letterSpacing="0.04"
+                        android:letterSpacing="0"
                         android:clickable="true"
                         android:focusable="true"
                         android:contentDescription="Open Iron-Man Cybernetic Hardware Telemetry HUD" />
@@ -938,13 +937,13 @@
                     <LinearLayout
                         android:id="@+id/layoutWorkProgress"
                         android:layout_width="wrap_content"
-                        android:layout_height="34dp"
+                        android:layout_height="44dp"
                         android:minWidth="44dp"
                         android:orientation="horizontal"
                         android:gravity="center_vertical"
                         android:background="@drawable/deck_context_chip"
-                        android:paddingStart="12dp"
-                        android:paddingEnd="12dp"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
                         android:visibility="gone">
 
                         <ProgressBar
@@ -975,14 +974,12 @@
             android:id="@+id/tvChatModelLabel"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:text="MODEL"
+            android:layout_marginTop="20dp"
+            android:text="Model"
             android:maxLines="1"
-            android:textColor="?attr/themeTextMuted"
-            android:textSize="10.5sp"
-            android:textStyle="bold"
-            android:letterSpacing="0.12"
-            android:fontFamily="@font/jarvis_mono" />
+            android:textColor="?attr/themeTextSecondary"
+            android:textSize="13sp"
+            android:fontFamily="@font/jarvis_sans_semibold" />
 
         <HorizontalScrollView
             android:id="@+id/scrollChatModels"
@@ -1006,26 +1003,24 @@
             android:id="@+id/tvChatOptionsModeLabel"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
+            android:layout_marginTop="20dp"
             android:layout_marginBottom="8dp"
-            android:text="MODE"
+            android:text="Mode"
             android:maxLines="1"
-            android:textColor="?attr/themeTextMuted"
-            android:textSize="10.5sp"
-            android:textStyle="bold"
-            android:letterSpacing="0.12"
-            android:fontFamily="@font/jarvis_mono" />
+            android:textColor="?attr/themeTextSecondary"
+            android:textSize="13sp"
+            android:fontFamily="@font/jarvis_sans_semibold" />
 
         <com.jarvis.assistant.ui.chat.WorkModeSwitcher
             android:id="@+id/workModeSwitcher"
             android:layout_width="wrap_content"
-            android:layout_height="36dp" />
+            android:layout_height="44dp" />
 
         <TextView
             android:id="@+id/tvComposerModeLabel"
             android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:layout_marginTop="12dp"
+            android:layout_height="48dp"
+            android:layout_marginTop="18dp"
             android:gravity="center_vertical"
             android:text="Capabilities"
             android:maxLines="1"

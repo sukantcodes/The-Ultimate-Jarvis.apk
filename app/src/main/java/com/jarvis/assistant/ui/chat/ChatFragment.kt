@@ -457,7 +457,7 @@ class ChatFragment : Fragment() {
             JarvisMascotView.MotionMode.FACE_ONLY
         binding.orbWelcome.useAnimatedScene = true
         binding.orbWelcome.isClickable = true
-        binding.orbWelcome.setOnClickListener { startPetHiTravel(it) }
+        binding.orbWelcome.setOnClickListener { onPetTap(it) }
         binding.btnRemoveAttachment.onSafeClick {
             selectedDocument?.savedPath?.let { path -> runCatching { File(path).delete() } }
             selectedDocument = null
@@ -499,7 +499,7 @@ class ChatFragment : Fragment() {
                     ChatTokenLedger.reset()
                     selectedDocument = null
                     totalUsedTokens = 0
-                    binding.tvChatTokens.text = "⚡ 0 TOKENS"
+                    binding.tvChatTokens.text = "0 tokens"
                     updateAttachmentPreview()
                     binding.etMessageInput.hint = workModeHint()
                     setChatStatus("● READY", ChatStatusTone.READY)
@@ -519,20 +519,7 @@ class ChatFragment : Fragment() {
 
         // Header removed: long-press the pet for model/status options,
         // tap is handled inside PetCircleView (wave/happy reaction).
-        // Tap = Hi, a quick second tap = flip, a third = a dance (with sound).
-        binding.mascotHeader.setOnClickListener {
-            val now = android.os.SystemClock.uptimeMillis()
-            petTapCount = if (now - lastPetTapAt <= 1500L) petTapCount + 1 else 1
-            lastPetTapAt = now
-            when {
-                petTapCount >= 3 -> {
-                    petTapCount = 0
-                    DancePlayerDialog.show(requireContext(), null)
-                }
-                petTapCount == 2 -> binding.mascotHeader.flipOnce()
-                else -> startPetHiTravel(it)
-            }
-        }
+        binding.mascotHeader.setOnClickListener { onPetTap(it) }
         // Steps emerge: pet swells a barely-there 2.5% in sync,
         // settling back as the card lands (0 at rest both ends).
         binding.petSteps.onPetSync = { swell ->
@@ -950,11 +937,23 @@ class ChatFragment : Fragment() {
         val b = _binding ?: return
         val ctx = context ?: return
         val fill = ColorUtils.setAlphaComponent(ChatThemeColors.sheetCardFillColor(ctx), 255)
+        listOf(b.tvChatTokens, b.tvHardwareTelemetry).forEach {
+            it.background = ChatThemeColors.cardDrawable(
+                context = ctx,
+                fillColor = ChatThemeColors.chipBg(ctx),
+                strokeColor = android.graphics.Color.TRANSPARENT,
+                cornerRadiusDp = 22f,
+                strokeWidthDp = 0f
+            )
+        }
+        listOf(b.tvChatOptionsStatusLabel, b.tvChatModelLabel, b.tvChatOptionsModeLabel)
+            .forEach { it.setTextColor(ChatThemeColors.textSecondary(ctx)) }
+        b.tvChatOptionsTitle.setTextColor(ChatThemeColors.textPrimary(ctx))
         b.layoutChatOptionsPanel.background = ChatThemeColors.cardDrawable(
             context = ctx,
             fillColor = fill,
             strokeColor = ChatThemeColors.cardBorder(ctx),
-            cornerRadiusDp = 26f,
+            cornerRadiusDp = 30f,
             strokeWidthDp = 1f
         )
         b.viewChatOptionsScrim.setBackgroundColor(
@@ -996,16 +995,16 @@ class ChatFragment : Fragment() {
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 maxWidth = (240f * d).toInt()
-                textSize = 12f
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
-                minHeight = (36f * d).toInt()
+                textSize = 13f
+                typeface = if (selected) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
+                minHeight = (44f * d).toInt()
                 gravity = android.view.Gravity.CENTER_VERTICAL
-                setPadding((14f * d).toInt(), (8f * d).toInt(), (14f * d).toInt(), (8f * d).toInt())
+                setPadding((16f * d).toInt(), (8f * d).toInt(), (16f * d).toInt(), (8f * d).toInt())
                 val lp = android.widget.LinearLayout.LayoutParams(
                     android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
                     android.view.ViewGroup.LayoutParams.WRAP_CONTENT
                 )
-                lp.marginEnd = (6f * d).toInt()
+                lp.marginEnd = (8f * d).toInt()
                 layoutParams = lp
                 isClickable = true
                 isFocusable = true
@@ -1015,10 +1014,10 @@ class ChatFragment : Fragment() {
                 )
                 background = ChatThemeColors.cardDrawable(
                     context = ctx,
-                    fillColor = if (selected) ChatThemeColors.chipBg(ctx) else android.graphics.Color.TRANSPARENT,
-                    strokeColor = if (selected) ChatThemeColors.accent(ctx) else ChatThemeColors.cardBorder(ctx),
-                    cornerRadiusDp = 18f,
-                    strokeWidthDp = if (selected) 1.4f else 1f
+                    fillColor = if (selected) ColorUtils.setAlphaComponent(ChatThemeColors.accent(ctx), 38) else ChatThemeColors.chipBg(ctx),
+                    strokeColor = if (selected) ChatThemeColors.accent(ctx) else android.graphics.Color.TRANSPARENT,
+                    cornerRadiusDp = 22f,
+                    strokeWidthDp = if (selected) 1.2f else 0f
                 )
                 setOnClickListener {
                     it.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
@@ -1037,7 +1036,7 @@ class ChatFragment : Fragment() {
             }
         }
         b.tvChatModelLabel.setTextColor(ChatThemeColors.textMuted(ctx))
-        b.tvChatModelLabel.text = if (active != null) "MODEL · ${active.displayName.uppercase()}" else "MODEL · GEMINI"
+        b.tvChatModelLabel.text = if (active != null) "Model · ${active.displayName}" else "Model · Gemini"
     }
 
     /** Switches the ChatBox AI model from the header panel chips, then refreshes the label. */
@@ -1085,7 +1084,10 @@ class ChatFragment : Fragment() {
         val b = _binding ?: return
         val ctx = context ?: return
         currentStatusTone = tone
-        b.tvChatStatus.text = label
+        // "● READY" / "✦ ANALYZING PROMPT…" -> "●  Ready" / "●  Analyzing prompt…"
+        val words = label.trimStart { !it.isLetterOrDigit() }.lowercase()
+            .replaceFirstChar { it.uppercase() }
+        b.tvChatStatus.text = "●  $words"
         val color = when (tone) {
             ChatStatusTone.READY -> ChatThemeColors.success(ctx)
             ChatStatusTone.ACTIVE -> ChatThemeColors.accent(ctx)
@@ -2877,7 +2879,7 @@ class ChatFragment : Fragment() {
         } else {
             "${"%.1f".format(java.util.Locale.US, totalTokens / 1_000_000.0)}M"
         }
-        val display = "⚡ ${if (approximate) "≈" else ""}$number TOKENS"
+        val display = "${if (approximate) "≈" else ""}$number tokens"
         b.tvChatTokens.text = display
         val accent = ChatThemeColors.accent(ctx)
         b.tvChatTokens.setTextColor(accent)
@@ -2894,6 +2896,20 @@ class ChatFragment : Fragment() {
     }
 
     private val MAX_AUTO_RESUMES = 40
+    /** Tap = Flip (then back to what the pet was doing); three quick taps = a dance with sound. */
+    private fun onPetTap(source: View) {
+        val now = android.os.SystemClock.uptimeMillis()
+        petTapCount = if (now - lastPetTapAt <= 1500L) petTapCount + 1 else 1
+        lastPetTapAt = now
+        if (petTapCount >= 3) {
+            petTapCount = 0
+            DancePlayerDialog.show(requireContext(), null)
+            return
+        }
+        (source as? PetCircleView)?.flipOnce()
+        (source as? JarvisMascotView)?.flipOnce()
+    }
+
     private var petTapCount = 0
     private var lastPetTapAt = 0L
 
