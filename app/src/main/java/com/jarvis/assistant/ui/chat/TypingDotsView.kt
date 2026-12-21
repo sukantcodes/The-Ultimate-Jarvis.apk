@@ -50,7 +50,7 @@ class TypingDotsView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
-        canvas.drawRoundRect(0f, 0f, w, h, h / 2f, bubblePaint)
+        canvas.drawRoundRect(0f, 0f, w, h, h / 2f, h / 2f, bubblePaint)
         val r = 3.6f * d
         val gap = 11f * d
         val cx = w / 2f
