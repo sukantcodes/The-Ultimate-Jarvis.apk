@@ -67,6 +67,12 @@ class IdentityHudRenderTest {
     }
 
     @Test
+    fun everyIdentityUsesDistinctHudRendererClass() {
+        val rendererClasses = AIIdentityId.ALL.map { AIHudRendererFactory.create(it)::class.java }
+        assertTrue("Every identity must have its own dedicated HUD renderer class", rendererClasses.toSet().size == 9)
+    }
+
+    @Test
     fun allSixNewHudsRenderDistinctFramesAndStatesWithoutCrashing() {
         val outDir = File("build/reports/identity_huds").apply { mkdirs() }
         val bitmaps = LinkedHashMap<AIIdentityId, Bitmap>()

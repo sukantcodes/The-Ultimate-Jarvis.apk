@@ -80,7 +80,7 @@ object AIIdentityCommandRouter {
         val name = aliasPatterns.getValue(id)
         val pattern = Regex(
             "(?:^|\\b)(?:" +
-                "(?:call|summon|activate|enable|wake(?:\\s+up)?|start|launch|boot(?:\\s+up)?|engage|connect(?:\\s+me)?(?:\\s+to|\\s+with)?|bring|switch\\s+(?:me\\s+)?to|change\\s+to|transfer\\s+(?:me\\s+)?to|hand\\s+over\\s+to|put\\s+on|get\\s+me|let\\s+me\\s+(?:talk|speak)\\s+(?:to|with)|i\\s+want\\s+to\\s+(?:talk|speak|chat)\\s+(?:to|with)|can\\s+i\\s+(?:talk|speak)\\s+(?:to|with)|talk\\s+(?:to|with)|speak\\s+(?:to|with))\\s+$name(?:\\s+online|\\s+up|\\s+now|\\s+please|\\s+back)?\\b" +
+                "(?:call|summon|activate|enable|wake(?:\\s+up)?|start|launch|boot(?:\\s+up)?|engage|connect(?:\\s+me)?(?:\\s+to|\\s+with)?|bring|switch\\s+(?:me\\s+)?(?:back\\s+)?to|change\\s+(?:back\\s+)?to|go\\s+back\\s+to|return\\s+to|revert\\s+to|back\\s+to|transfer\\s+(?:me\\s+)?to|hand\\s+over\\s+to|put\\s+on|get\\s+me|let\\s+me\\s+(?:talk|speak)\\s+(?:to|with)|i\\s+want\\s+to\\s+(?:talk|speak|chat)\\s+(?:to|with)|can\\s+i\\s+(?:talk|speak)\\s+(?:to|with)|talk\\s+(?:to|with)|speak\\s+(?:to|with))\\s+$name(?:\\s+online|\\s+up|\\s+now|\\s+please|\\s+back)?\\b" +
                 "|bring\\s+$name\\s+(?:online|up|in|back|here|on)" +
                 "|put\\s+$name\\s+(?:on|online|in)" +
                 "|get\\s+$name\\s+(?:online|here|on)" +
@@ -228,7 +228,7 @@ object AIIdentityCommandRouter {
         if (explicitDelegate && (lower.startsWith("ask ") || lower.startsWith("let ") || lower.startsWith("have ") || lower.startsWith("tell "))) {
             return false
         }
-        val strongSummon = Regex("\\b(?:call|summon|activate|switch\\s+to|bring\\s+\\w+\\s+online|talk\\s+to|speak\\s+(?:to|with))\\b", RegexOption.IGNORE_CASE)
+        val strongSummon = Regex("\\b(?:call|summon|activate|switch\\s+(?:back\\s+)?to|go\\s+back\\s+to|return\\s+to|bring\\s+\\w+\\s+online|talk\\s+to|speak\\s+(?:to|with))\\b", RegexOption.IGNORE_CASE)
         return !strongSummon.containsMatchIn(fullText)
     }
 }

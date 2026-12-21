@@ -3,7 +3,6 @@ package com.jarvis.assistant.identity
 import com.jarvis.assistant.audio.JarvisWakeWordGrammar
 import com.jarvis.assistant.audio.VoiceIntentGate
 import com.jarvis.assistant.identity.hud.AIAnimationController
-import com.jarvis.assistant.identity.hud.AIHudRendererFactory
 import com.jarvis.assistant.identity.hud.HudMath
 import com.jarvis.assistant.identity.hud.HudRenderState
 import com.jarvis.assistant.voice.VoiceCatalog
@@ -49,14 +48,14 @@ class AIIdentitySystemTest {
     }
 
     @Test
-    fun everyIdentityHasDistinctPaletteAndDistinctHudRendererClass() {
+    fun everyIdentityHasDistinctPaletteAndDistinctHudKey() {
         val palettes = AIIdentityRegistry.allProfiles.map {
             Triple(it.palette.background, it.palette.primary, it.palette.secondary)
         }
         assertEquals(9, palettes.toSet().size)
 
-        val rendererClasses = AIIdentityId.ALL.map { AIHudRendererFactory.create(it)::class.java }
-        assertEquals("Every identity must have its own dedicated HUD renderer class", 9, rendererClasses.toSet().size)
+        val hudKeys = AIIdentityRegistry.allProfiles.map { it.hudKey }
+        assertEquals("Every identity must have its own dedicated HUD renderer key", 9, hudKeys.toSet().size)
     }
 
     // -------------------------------------------------------------------------
