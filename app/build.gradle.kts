@@ -75,6 +75,10 @@ android {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
 
+        // Only the languages the app itself is translated into (plus English): libraries
+        // (Material, Play services, ML Kit...) ship strings for 70+ languages the app never shows.
+        resourceConfigurations += listOf("en", "as", "bn", "gu", "hi", "kn", "ml", "mr", "or", "pa", "ta", "te", "ur")
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "DEVELOPER_NAME", buildConfigString(developerName.ifBlank { "Unverified developer" }))
         buildConfigField("String", "COPYRIGHT_OWNER", buildConfigString(copyrightOwner.ifBlank { "Unconfigured" }))
