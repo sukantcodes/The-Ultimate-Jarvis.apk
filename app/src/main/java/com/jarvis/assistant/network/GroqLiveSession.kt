@@ -2,12 +2,11 @@ package com.jarvis.assistant.network
 import com.jarvis.assistant.persona.PersonaMode
 
 import android.content.Context
-import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import android.util.Log
+import com.jarvis.assistant.identity.AIIdentityManager
+import com.jarvis.assistant.identity.AIPersonalityManager
+import com.jarvis.assistant.identity.AIVoiceManager
+import com.jarvis.assistant.tts.engine.JarvisVoiceDispatcher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -26,7 +25,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
-import java.io.File
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -37,10 +35,11 @@ import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
- * A Groq-powered replacement for the Gemini Live session. It plugs into the same service by offering the
- * same methods and callbacks, but works turn by turn:
- *   microphone audio -> Groq Whisper (speech to text) -> Groq chat model with the same phone tools
- *   -> Android text-to-speech -> audio back to Jarvis.
+ * A Groq/OpenAI-compatible replacement for the Gemini Live session. Works turn by turn:
+ *   microphone audio -> Whisper (speech to text) -> chat model with phone tools
+ *   -> isolated cloud voice synthesis ([AIVoiceManager] / [JarvisVoiceDispatcher]) -> 24 kHz PCM back to AudioPlayer.
+ *
+ * Strictly zero Android device TextToSpeech usage or fallback.
  */
 class GroqLiveSession(
     private val context: Context,
@@ -53,7 +52,8 @@ class GroqLiveSession(
      * A user-configured OpenAI-compatible provider. When set, speech-to-text and chat go to that provider with its
      * own address, credentials and models; Groq's address and key are not used.
      */
-    private val custom: com.jarvis.assistant.provider.ResolvedProvider? = null
+    private val custom: com.jarvis.assistant.provider.ResolvedProvider? = null,
+    private val boundIdentityId: com.jarvis.assistant.identity.AIIdentityId? = null
 ) : GeminiLiveWebSocket(groqKey, "", voiceName, systemPromptText, groqListener) {
 
     private val engineName: String get() = custom?.name ?: "Groq"
@@ -106,29 +106,11 @@ class GroqLiveSession(
     private var silenceMs = 0
     private var noiseFloor = 300.0
 
-    // --- text to speech ---
-    private var tts: TextToSpeech? = null
-    private val ttsReady = CompletableDeferred<Boolean>()
-    private val ttsWaiters = ConcurrentHashMap<String, CompletableDeferred<Boolean>>()
-    private val ttsCounter = AtomicInteger(0)
-    private var ttsLocale: Locale? = null
-
-    private val progressListener = object : UtteranceProgressListener() {
-        override fun onStart(utteranceId: String?) {}
-
-        override fun onDone(utteranceId: String?) {
-            if (utteranceId != null) ttsWaiters.remove(utteranceId)?.complete(true)
-        }
-
-        @Suppress("OVERRIDE_DEPRECATION")
-        override fun onError(utteranceId: String?) {
-            if (utteranceId != null) ttsWaiters.remove(utteranceId)?.complete(false)
-        }
-
-        override fun onError(utteranceId: String?, errorCode: Int) {
-            if (utteranceId != null) ttsWaiters.remove(utteranceId)?.complete(false)
-        }
-    }
+    // --- isolated cloud voice generation tracking (zero Android device TTS) ---
+    private val sessionIdentity: com.jarvis.assistant.identity.AIIdentityId
+        get() = boundIdentityId ?: AIIdentityManager.currentId(context)
+    private val speechCounter = AtomicInteger(0)
+    @Volatile private var activeSpeechGen: Int = 0
 
     // ------------------------------------------------------------------------------------------
     // Session lifecycle
@@ -160,22 +142,6 @@ class GroqLiveSession(
         }
         groqListener.onConnectionStateChanged("CONNECTING...")
 
-        Handler(Looper.getMainLooper()).post {
-            try {
-                tts = TextToSpeech(context.applicationContext) { status ->
-                    if (status == TextToSpeech.SUCCESS) {
-                        tts?.setOnUtteranceProgressListener(progressListener)
-                        ttsReady.complete(true)
-                    } else {
-                        ttsReady.complete(false)
-                    }
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "Text-to-speech could not start: ${e.message}")
-                ttsReady.complete(false)
-            }
-        }
-
         sessionScope?.launch(Dispatchers.Default) {
             toolList = buildTools()
             systemMessage = JSONObject()
@@ -189,6 +155,7 @@ class GroqLiveSession(
 
     override fun disconnect() {
         ready.set(false)
+        activeSpeechGen = speechCounter.incrementAndGet()
         for (waiter in pendingTools.values) {
             waiter.complete(JSONObject().put("error", "Session closed"))
         }
@@ -196,12 +163,6 @@ class GroqLiveSession(
         sessionJob?.cancel()
         sessionJob = null
         sessionScope = null
-        try {
-            tts?.stop()
-            tts?.shutdown()
-        } catch (_: Exception) {
-        }
-        tts = null
         groqListener.onConnectionStateChanged("OFFLINE")
     }
 
@@ -609,17 +570,18 @@ class GroqLiveSession(
             com.jarvis.assistant.skills.SkillStore.get(context).promptSection(compact = true)
         } catch (_: Exception) { "" }
         val studyLive = com.jarvis.assistant.study.StudyBoardController.promptContextSection()
-        val kyraa = when (PersonaMode.current(context)) {
-            PersonaMode.Persona.KYRAA -> com.jarvis.assistant.persona.KyraaPrompt.compact(com.jarvis.assistant.persona.KyraaMode.mood(context))
-            PersonaMode.Persona.ULTRON -> com.jarvis.assistant.persona.UltronPrompt.compact(
-                PersonaMode.ultronMood(context), PersonaMode.ultronTemperament(context)
-            )
-            PersonaMode.Persona.JARVIS -> ""
-        }
+        val activeIdentity = sessionIdentity
+        val personaBlock = AIPersonalityManager.compactInstructions(
+            id = activeIdentity,
+            ultronMood = PersonaMode.ultronMood(context),
+            ultronTemperament = PersonaMode.ultronTemperament(context),
+            kyraaMood = com.jarvis.assistant.persona.KyraaMode.mood(context)
+        )
+        val handoff = AIPersonalityManager.buildHandoffContext(AIIdentityManager.recentContext(4), maxTurns = 4, maxCharsPerSide = 160)
         val lifeMemory = if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) "" else try {
             kotlinx.coroutines.runBlocking { com.jarvis.assistant.lifememory.LifeMemory.compactSection(context) }
         } catch (_: Throwable) { "" }
-        return kyraa + lifeMemory + base.take(3_500) + com.jarvis.assistant.util.ConfirmationPolicy.promptSection() + genderStore.promptSection() + skills + studyLive + "\n\n" + log + "\n\n" +
+        return personaBlock + handoff + lifeMemory + base.take(3_500) + com.jarvis.assistant.util.ConfirmationPolicy.promptSection() + genderStore.promptSection() + skills + studyLive + "\n\n" + log + "\n\n" +
             "ENGINE NOTES: You are running on the $engineName engine. Reply in one to three short, natural spoken sentences in the " +
             "user's language. Never use markdown, lists, emojis or asterisks. When the user asks " +
             "you to do something on the phone, call the matching tool instead of describing it. " +
@@ -688,16 +650,41 @@ class GroqLiveSession(
     }
 
     // ------------------------------------------------------------------------------------------
-    // Speaking: Android text-to-speech turned into the PCM the player expects (24 kHz, 16-bit, mono)
+    // Speaking: isolated cloud voice synthesis -> 24 kHz 16-bit mono PCM (ZERO Android device TTS)
     // ------------------------------------------------------------------------------------------
 
     private suspend fun speak(rawText: String) {
         val clean = sanitizeForSpeech(rawText)
         if (clean.isBlank()) return
+        val identity = sessionIdentity
+        val availability = AIVoiceManager.checkAvailability(context, identity)
+        if (!availability.isAvailable) {
+            Log.w(TAG, "${identity.displayName} cloud voice unavailable: ${availability.statusLabel}")
+            groqListener.onError(
+                "${identity.displayName} voice unavailable (${availability.statusLabel}). ${availability.detail} Text reply preserved.",
+                isFatal = false,
+                errorCode = "CLOUD_VOICE_UNAVAILABLE"
+            )
+            return
+        }
+        val speaker = AIVoiceManager.resolveSpeakerProfile(context, identity, availability.engineType)
+        val cloud = JarvisVoiceDispatcher.getInstance(context).cloudEngine
+        val myGen = speechCounter.incrementAndGet()
+        activeSpeechGen = myGen
         for (part in splitForSpeech(clean)) {
-            val pcm = synthesize(part) ?: continue
+            if (!ready.get() || activeSpeechGen != myGen) return
+            val pcm = cloud.fetchSpeechPcm24k(part, speaker)
+            if (pcm == null || pcm.isEmpty()) {
+                val reason = cloud.lastError ?: "No audio data returned by cloud voice provider."
+                groqListener.onError(
+                    "${identity.displayName} cloud voice failed: $reason (device TTS is disabled).",
+                    isFatal = false,
+                    errorCode = "CLOUD_TTS_FAILED"
+                )
+                return
+            }
             var offset = 0
-            while (offset < pcm.size) {
+            while (offset < pcm.size && ready.get() && activeSpeechGen == myGen) {
                 val end = min(offset + OUT_CHUNK_BYTES, pcm.size)
                 groqListener.onAudioDataReceived(pcm.copyOfRange(offset, end))
                 offset = end
@@ -726,50 +713,6 @@ class GroqLiveSession(
         }
         if (current.isNotEmpty()) merged.add(current.toString())
         return merged.map { if (it.length > 600) it.take(600) else it }
-    }
-
-    private suspend fun synthesize(text: String): ByteArray? {
-        val ok = withTimeoutOrNull(4_000L) { ttsReady.await() } ?: false
-        val engine = tts
-        if (!ok || engine == null) return null
-
-        val wanted = if (text.any { it in '\u0900'..'\u097F' }) Locale("hi", "IN") else Locale("en", "IN")
-        if (ttsLocale != wanted) {
-            val result = engine.setLanguage(wanted)
-            if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-                engine.setLanguage(Locale.US)
-            }
-            ttsLocale = wanted
-        }
-
-        try {
-            engine.setPitch(genderStore.pitch())
-        } catch (_: Exception) {
-        }
-
-        val id = "groq_tts_" + ttsCounter.incrementAndGet()
-        val done = CompletableDeferred<Boolean>()
-        ttsWaiters[id] = done
-        val file = File(context.cacheDir, "$id.wav")
-        try {
-            val rc = engine.synthesizeToFile(text, Bundle(), file, id)
-            if (rc != TextToSpeech.SUCCESS) {
-                ttsWaiters.remove(id)
-                return null
-            }
-            val finished = withTimeoutOrNull(15_000L) { done.await() } ?: false
-            ttsWaiters.remove(id)
-            if (!finished || !file.exists()) return null
-            return wavToPcm24k(file.readBytes())
-        } catch (e: Exception) {
-            Log.w(TAG, "Speech synthesis failed: ${e.message}")
-            return null
-        } finally {
-            try {
-                file.delete()
-            } catch (_: Exception) {
-            }
-        }
     }
 
     // ------------------------------------------------------------------------------------------
@@ -805,75 +748,6 @@ class GroqLiveSession(
         ascii(36, "data")
         int32(40, pcm.size)
         System.arraycopy(pcm, 0, out, 44, pcm.size)
-        return out
-    }
-
-    private fun leInt(b: ByteArray, o: Int): Int =
-        (b[o].toInt() and 0xFF) or ((b[o + 1].toInt() and 0xFF) shl 8) or
-            ((b[o + 2].toInt() and 0xFF) shl 16) or ((b[o + 3].toInt() and 0xFF) shl 24)
-
-    private fun leShort(b: ByteArray, o: Int): Int =
-        (b[o].toInt() and 0xFF) or ((b[o + 1].toInt() and 0xFF) shl 8)
-
-    /** Reads a 16-bit WAV file and returns mono 24 kHz little-endian PCM, or null when it cannot be read. */
-    private fun wavToPcm24k(bytes: ByteArray): ByteArray? {
-        if (bytes.size < 44) return null
-        val channels = leShort(bytes, 22)
-        val sampleRate = leInt(bytes, 24)
-        val bits = leShort(bytes, 34)
-        if (bits != 16 || channels < 1 || sampleRate < 4_000) return null
-
-        var pos = 12
-        var dataStart = -1
-        var dataLen = 0
-        while (pos + 8 <= bytes.size) {
-            val id = String(bytes, pos, 4, Charsets.US_ASCII)
-            val len = leInt(bytes, pos + 4)
-            if (id == "data") {
-                dataStart = pos + 8
-                dataLen = if (len <= 0 || dataStart + len > bytes.size) bytes.size - dataStart else len
-                break
-            }
-            if (len < 0) break
-            pos += 8 + len
-        }
-        if (dataStart < 0 || dataLen <= 0) return null
-
-        val frames = dataLen / (2 * channels)
-        if (frames <= 0) return null
-        val mono = ShortArray(frames)
-        for (f in 0 until frames) {
-            var sum = 0
-            for (c in 0 until channels) {
-                val o = dataStart + (f * channels + c) * 2
-                sum += (bytes[o].toInt() and 0xFF or (bytes[o + 1].toInt() shl 8)).toShort().toInt()
-            }
-            mono[f] = (sum / channels).toShort()
-        }
-
-        if (sampleRate == OUTPUT_RATE) {
-            val out = ByteArray(frames * 2)
-            for (i in 0 until frames) {
-                val v = mono[i].toInt()
-                out[2 * i] = (v and 0xFF).toByte()
-                out[2 * i + 1] = ((v shr 8) and 0xFF).toByte()
-            }
-            return out
-        }
-
-        val ratio = sampleRate.toDouble() / OUTPUT_RATE.toDouble()
-        val outLen = (frames / ratio).toInt()
-        val out = ByteArray(outLen * 2)
-        for (i in 0 until outLen) {
-            val position = i * ratio
-            val index = position.toInt()
-            val frac = position - index
-            val s0 = mono[min(index, frames - 1)].toInt()
-            val s1 = mono[min(index + 1, frames - 1)].toInt()
-            val v = (s0 + (s1 - s0) * frac).toInt().coerceIn(-32768, 32767)
-            out[2 * i] = (v and 0xFF).toByte()
-            out[2 * i + 1] = ((v shr 8) and 0xFF).toByte()
-        }
         return out
     }
 

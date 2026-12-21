@@ -1,12 +1,16 @@
 package com.jarvis.assistant.ui.ultron
 
 import android.app.Activity
+import com.jarvis.assistant.identity.AIIdentityId
+import com.jarvis.assistant.identity.hud.IdentitySwitchOverlay
 import com.jarvis.assistant.persona.PersonaMode
 import com.jarvis.assistant.ui.kyraa.KyraaSwitchOverlay
 
 /**
- * One door for every persona switch animation. Jarvis and Kyraa keep their warm bounce-in; Ultron's arrival is
- * always the hostile takeover, no matter which screen summoned him. Leaving Ultron stays a normal switch.
+ * Unified entry point for every AI identity switch transition across all nine identities:
+ * - ULTRON arrival -> hostile takeover (System Breach from JARVIS, Corruption from KYRAA).
+ * - KYRAA / JARVIS -> warm preserved bounce-in switch overlay.
+ * - VISION / EDITH / ARES / FRIDAY / K2 / HAL -> distinct identity-specific HUD handoff overlays.
  */
 object PersonaSwitchAnimator {
 
@@ -20,10 +24,27 @@ object PersonaSwitchAnimator {
         seenFirst = true
         val previous = lastPersona
         lastPersona = target
-        if (target == PersonaMode.Persona.ULTRON && from != PersonaMode.Persona.ULTRON) {
-            UltronTakeoverOverlay.show(activity, if (from == PersonaMode.Persona.ULTRON) previous else from)
-        } else {
-            KyraaSwitchOverlay.show(activity, target)
+        showTransition(activity, if (from == target) previous else from, target)
+    }
+
+    fun showTransition(activity: Activity, from: PersonaMode.Persona, target: PersonaMode.Persona) {
+        val fromId = from.toIdentityId()
+        val toId = target.toIdentityId()
+        when {
+            target == PersonaMode.Persona.ULTRON && from != PersonaMode.Persona.ULTRON ->
+                UltronTakeoverOverlay.show(activity, from)
+            target == PersonaMode.Persona.JARVIS || target == PersonaMode.Persona.KYRAA ->
+                KyraaSwitchOverlay.show(activity, target)
+            target == PersonaMode.Persona.ULTRON ->
+                KyraaSwitchOverlay.show(activity, target)
+            else ->
+                IdentitySwitchOverlay.show(activity, fromId, toId)
         }
+    }
+
+    fun showByIdentity(activity: Activity, from: AIIdentityId, to: AIIdentityId) {
+        lastPersona = PersonaMode.Persona.fromIdentityId(to)
+        seenFirst = true
+        showTransition(activity, PersonaMode.Persona.fromIdentityId(from), PersonaMode.Persona.fromIdentityId(to))
     }
 }

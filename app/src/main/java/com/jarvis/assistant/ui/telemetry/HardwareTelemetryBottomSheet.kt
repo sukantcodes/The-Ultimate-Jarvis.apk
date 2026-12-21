@@ -4,10 +4,10 @@ import android.app.Dialog
 import android.content.Context
 import android.content.res.ColorStateList
 import android.os.Bundle
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import android.widget.FrameLayout
 import android.widget.Toast
+import com.jarvis.assistant.identity.AIIdentityManager
+import com.jarvis.assistant.identity.AIVoiceManager
 import com.google.android.material.shape.CornerFamily
 import com.google.android.material.shape.MaterialShapeDrawable
 import com.google.android.material.shape.ShapeAppearanceModel
@@ -47,11 +47,7 @@ class HardwareTelemetryBottomSheet : BottomSheetDialogFragment() {
     private var _binding: SheetHardwareTelemetryBinding? = null
     private val binding get() = _binding!!
 
-    // The phone's own text-to-speech engine reads the report aloud.
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
     private var speaking = false
-    private var pendingReport: String? = null
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         return BottomSheetDialog(requireContext(), R.style.ThemeOverlay_Jarvis_BottomSheet).apply {
@@ -325,64 +321,30 @@ class HardwareTelemetryBottomSheet : BottomSheetDialogFragment() {
         }
     }
 
-    /** Reads the report aloud with the device's text-to-speech; tapping again while it speaks stops it. */
+    /** Reads the report aloud using the active identity's isolated cloud voice (no device TTS). */
     private fun vocalizeReport() {
         val context = context ?: return
         if (speaking) { stopSpeaking(); return }
         val report = HardwareTelemetryEngine.generateIronManSpeechReport(context)
-        if (tts == null) {
-            pendingReport = report
-            tts = TextToSpeech(context.applicationContext) { status ->
-                if (status == TextToSpeech.SUCCESS) {
-                    ttsReady = true
-                    configureVoice()
-                    pendingReport?.let { speakNow(it) }
-                    pendingReport = null
-                } else {
-                    tts = null
-                    pendingReport = null
-                    _binding?.root?.post {
-                        Toast.makeText(requireContext().applicationContext, "No text-to-speech engine is available on this phone.", Toast.LENGTH_LONG).show()
-                    }
-                }
-            }
-            return
-        }
-        if (ttsReady) speakNow(report) else pendingReport = report
-    }
-
-    private fun configureVoice() {
-        val engine = tts ?: return
-        val result = engine.setLanguage(Locale.getDefault())
-        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) engine.setLanguage(Locale.US)
-        engine.setSpeechRate(0.98f)
-        engine.setAudioAttributes(
-            android.media.AudioAttributes.Builder()
-                .setUsage(android.media.AudioAttributes.USAGE_ASSISTANT)
-                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
-                .build()
-        )
-        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) = showSpeaking(true)
-            override fun onDone(utteranceId: String?) = showSpeaking(false)
-            @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) = showSpeaking(false)
-            override fun onStop(utteranceId: String?, interrupted: Boolean) = showSpeaking(false)
-        })
-    }
-
-    private fun speakNow(text: String) {
-        val engine = tts ?: return
-        val limit = TextToSpeech.getMaxSpeechInputLength() - 1
-        val chunks = text.chunked(limit.coerceAtLeast(500))
-        chunks.forEachIndexed { i, part ->
-            engine.speak(part, if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "telemetry_report_$i")
-        }
+        val activeId = AIIdentityManager.currentId(context)
         showSpeaking(true)
+        AIVoiceManager.speak(
+            context = context.applicationContext,
+            identityId = activeId,
+            text = report,
+            isPreview = false,
+            onError = { err ->
+                showSpeaking(false)
+                _binding?.root?.post {
+                    Toast.makeText(context.applicationContext, "${err.message}. ${err.actionableHint}", Toast.LENGTH_LONG).show()
+                }
+            },
+            onComplete = { showSpeaking(false) }
+        )
     }
 
     private fun stopSpeaking() {
-        tts?.stop()
+        context?.let { runCatching { AIVoiceManager.stopAll(it.applicationContext) } }
         showSpeaking(false)
     }
 
@@ -401,9 +363,7 @@ class HardwareTelemetryBottomSheet : BottomSheetDialogFragment() {
     }
 
     override fun onDestroyView() {
-        runCatching { tts?.stop(); tts?.shutdown() }
-        tts = null
-        ttsReady = false
+        context?.let { runCatching { AIVoiceManager.stopAll(it.applicationContext) } }
         speaking = false
         super.onDestroyView()
         _binding = null

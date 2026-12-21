@@ -762,11 +762,20 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
                 com.jarvis.assistant.udn.UdnManager.get(applicationContext).state.collect { refreshDrawerHeader() }
             }
         }
-        // Persona switch: a full-screen moment whenever the call moves between Jarvis, Kyraa and Ultron.
+        // Multi-identity switch: distinct full-screen transition animations for all nine identities.
         lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-                com.jarvis.assistant.persona.PersonaMode.switchEvents.collect { target ->
-                    com.jarvis.assistant.ui.ultron.PersonaSwitchAnimator.show(this@MainActivity, target)
+                launch {
+                    com.jarvis.assistant.persona.PersonaMode.switchEvents.collect { target ->
+                        com.jarvis.assistant.ui.ultron.PersonaSwitchAnimator.show(this@MainActivity, target)
+                    }
+                }
+                launch {
+                    com.jarvis.assistant.identity.AIIdentityManager.switchEvents.collect { ev ->
+                        if (ev.playOverlay) {
+                            com.jarvis.assistant.ui.ultron.PersonaSwitchAnimator.showByIdentity(this@MainActivity, ev.from, ev.to)
+                        }
+                    }
                 }
             }
         }

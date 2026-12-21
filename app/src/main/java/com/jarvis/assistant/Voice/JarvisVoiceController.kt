@@ -3,35 +3,27 @@ package com.jarvis.assistant.voice
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import com.jarvis.assistant.JarvisApp
 import com.jarvis.assistant.background.JarvisConversationService
 import com.jarvis.assistant.data.model.ConversationState
+import com.jarvis.assistant.identity.AIIdentityManager
+import com.jarvis.assistant.identity.AIVoiceManager
+import com.jarvis.assistant.tts.engine.JarvisVoiceDispatcher
 import java.util.Locale
 
 /**
- * Unified Voice Controller for Jarvis.
+ * Unified Voice Controller for all nine AI identities.
  *
- * Capabilities:
- * 1. Zero-latency instant speech via pre-warmed TextToSpeech engine (eliminates late response).
- * 2. Intelligent dual-engine voice routing:
- *    - When Gemini / voice model is configured -> routes to authentic Jarvis Voice via [JarvisConversationService].
- *    - When only a custom model is active -> uses high-performance on-device TTS.
- * 3. Strict single-utterance deduplication: guarantees a turn is never repeated twice.
- * 4. Automatic concise executive speech: uses [SpokenSummaryGenerator] to explain tasks in 1-2
- *    short sentences rather than droning through entire code blocks or lengthy answers.
+ * Strictly zero Android device TextToSpeech. Routes every turn strictly through the active
+ * identity's isolated cloud voice profile via [AIVoiceManager].
  */
 object JarvisVoiceController {
 
     private const val TAG = "JarvisVoiceController"
 
-    @Volatile private var ttsEngine: TextToSpeech? = null
-    @Volatile private var isTtsReady: Boolean = false
     @Volatile private var isSpeakingState: Boolean = false
     @Volatile private var lastSpokenTurnId: String = ""
-    private var pendingSpeech: String? = null
 
     private val listeners = mutableListOf<(Boolean) -> Unit>()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -63,12 +55,6 @@ object JarvisVoiceController {
         }
     }
 
-    /**
-     * Immediately interrupts active speech playback across all channels (TTS, Gemini Live,
-     * neural voice dispatchers) and notifies all listeners.
-     *
-     * @return true if speaking was active and interrupted, false otherwise.
-     */
     fun interruptIfSpeaking(reason: String = "user barge-in"): Boolean {
         if (isSpeaking()) {
             Log.i(TAG, "Interrupting speaking immediately: $reason")
@@ -78,15 +64,10 @@ object JarvisVoiceController {
         return false
     }
 
-    /**
-     * Determines whether the given spoken phrase warrants interrupting ongoing speech.
-     * Matches barge-in words like "stop", "shut up", "pause", "wait", "hold on", "cancel",
-     * "quiet", "silence", or if the user starts addressing "jarvis".
-     */
     fun shouldInterruptForPhrase(phrase: String): Boolean {
         val clean = phrase.trim().lowercase(Locale.ROOT)
         if (clean.isEmpty()) return false
-        if (clean.startsWith("jarvis") || clean.startsWith("hey jarvis")) {
+        if (com.jarvis.assistant.identity.AIIdentityCommandRouter.detectWakeIdentity(clean) != null) {
             return true
         }
         val interruptKeywords = listOf(
@@ -95,29 +76,17 @@ object JarvisVoiceController {
         return interruptKeywords.any { clean.contains(it) }
     }
 
-    /** Pre-warms the TTS engine immediately so there is zero delay when speaking. */
     fun prewarm(context: Context) {
-        // The phone's own text-to-speech is never started. All speech is Jarvis's real voice (Gemini live or cloud).
-        Log.i(TAG, "Device TTS is disabled; nothing to pre-warm")
+        Log.i(TAG, "Device TTS is permanently disabled; all voices use isolated cloud synthesis.")
     }
 
-    /** Checks whether the authentic Jarvis live voice (Gemini Live) is configured and usable. */
     fun isJarvisLiveVoiceAvailable(context: Context): Boolean {
         val app = (context.applicationContext as? JarvisApp) ?: return false
-        val geminiKey = app.preferences.apiKey.trim()
-        return geminiKey.isNotBlank()
+        return app.preferences.apiKey.trim().isNotBlank()
     }
 
     @Volatile private var isStoppingStateExecution: Boolean = false
 
-    /**
-     * Speaks the assistant response for a given turn.
-     *
-     * @param turnId Unique turn ID for deduplication. Never repeated if already spoken.
-     * @param userPrompt The user's input prompt (used for contextual summary generation).
-     * @param fullResponse The full response text or code from the assistant.
-     * @param forceTts Force local TTS even if cloud voice is configured.
-     */
     fun speakTurnResponse(
         context: Context,
         turnId: String,
@@ -130,72 +99,47 @@ object JarvisVoiceController {
             return
         }
 
-        // Generate short, executive 1-2 sentence spoken summary
         val shortSpokenText = SpokenSummaryGenerator.generateSummary(userPrompt, fullResponse)
         if (shortSpokenText.isBlank()) return
 
-        if (isSpeakingState) {
-            stopSpeaking()
-        }
+        if (isSpeakingState) stopSpeaking()
+        if (turnId.isNotBlank()) lastSpokenTurnId = turnId
 
-        if (turnId.isNotBlank()) {
-            lastSpokenTurnId = turnId
-        }
-
-        // Device TTS is completely disabled per user mandate.
-        // Route speech strictly through Master Voice Dispatcher (Gemini or ElevenLabs cloud voice)
         try {
-            val dispatcher = com.jarvis.assistant.tts.engine.JarvisVoiceDispatcher.getInstance(context)
+            val activeId = AIIdentityManager.currentId(context)
             notifySpeakingState(true)
-            dispatcher.speak(shortSpokenText) {
-                notifySpeakingState(false)
-            }
+            AIVoiceManager.speak(
+                context = context,
+                identityId = activeId,
+                text = shortSpokenText,
+                isPreview = false,
+                onError = { notifySpeakingState(false) },
+                onComplete = { notifySpeakingState(false) }
+            )
         } catch (e: Exception) {
-            Log.e(TAG, "JarvisVoiceDispatcher speak failed", e)
+            Log.e(TAG, "AIVoiceManager speak failed", e)
             notifySpeakingState(false)
         }
     }
 
-    /**
-     * Device system TextToSpeech is completely disabled per user mandate.
-     */
+    /** Device system TTS is strictly prohibited and never invoked. */
     fun speakSystemTts(context: Context, text: String) {
-        Log.i(TAG, "Device TTS is disabled; ignoring speakSystemTts")
+        Log.w(TAG, "Device TTS is permanently prohibited; ignoring speakSystemTts")
     }
 
-    private fun speakViaTts(text: String) {
-        // Device TTS disabled
-    }
+    /** Kept as a no-op hook for dispatcher compatibility; no legacy device TTS exists. */
+    fun stopLegacyTts() = Unit
 
-    /**
-     * Stops only the legacy Android TextToSpeech engine.
-     * Guaranteed never to invoke external voice dispatchers to avoid mutual recursion.
-     */
-    fun stopLegacyTts() {
-        try {
-            ttsEngine?.stop()
-        } catch (_: Exception) {}
-    }
-
-    /**
-     * Comprehensive speech stoppage across all playback engines.
-     * Protected by [isStoppingStateExecution] re-entrancy guard against stack overflows.
-     */
     fun stopSpeaking() {
         if (isStoppingStateExecution) return
         isStoppingStateExecution = true
         try {
-            stopLegacyTts()
-            try {
-                JarvisConversationService.interruptPlayback()
-            } catch (_: Exception) {}
-            try {
-                JarvisConversationService.stopCurrentResponseImmediately()
-            } catch (_: Exception) {}
-            try {
-                val app = JarvisApp.instance
-                com.jarvis.assistant.tts.engine.JarvisVoiceDispatcher.getInstance(app).stopEngines()
-            } catch (_: Exception) {}
+            AIIdentityManager.audioSessions.revokeActive("voice_controller_stop")
+            runCatching { JarvisConversationService.interruptPlayback() }
+            runCatching { JarvisConversationService.stopCurrentResponseImmediately() }
+            runCatching {
+                JarvisVoiceDispatcher.getInstance(JarvisApp.instance).stopEngines()
+            }
             notifySpeakingState(false)
         } finally {
             isStoppingStateExecution = false
@@ -204,10 +148,5 @@ object JarvisVoiceController {
 
     fun release() {
         stopSpeaking()
-        try {
-            ttsEngine?.shutdown()
-        } catch (_: Exception) {}
-        ttsEngine = null
-        isTtsReady = false
     }
 }

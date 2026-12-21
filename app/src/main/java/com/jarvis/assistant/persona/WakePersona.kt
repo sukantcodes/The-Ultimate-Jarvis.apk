@@ -2,19 +2,31 @@ package com.jarvis.assistant.persona
 
 import android.content.Context
 import com.jarvis.assistant.audio.VoiceIntentGate
+import com.jarvis.assistant.identity.AIIdentityId
+import com.jarvis.assistant.identity.AIIdentityManager
 
 /**
- * Whoever is called wakes up: "Hey Kyraa" / "Hello Kyraa" starts the conversation as Kyraa, "Hey Jarvis" starts it as Jarvis.
- * It only records the choice (the next voice session is built for that persona), so it is safe to call before the session starts.
+ * Whoever is called wakes up: "Hey Vision", "Hey Edith", "Hey Ares", "Hey Friday", "Hey K2",
+ * "Hey HAL", "Hey Kyraa", "Hey Ultron", or "Hey Jarvis" activates that identity cleanly before
+ * the voice session begins.
  */
 object WakePersona {
-    /** [heard] is what the user said (a wake phrase, or a wake phrase with a request after it). Returns who was called, if anyone. */
     fun applyFor(ctx: Context, heard: String): VoiceIntentGate.WakeTarget? {
         val target = VoiceIntentGate.wakeTarget(heard) ?: return null
-        when (target) {
-            VoiceIntentGate.WakeTarget.KYRAA -> if (!PersonaMode.isKyraa(ctx)) PersonaMode.setPersona(ctx, PersonaMode.Persona.KYRAA)
-            VoiceIntentGate.WakeTarget.JARVIS -> if (PersonaMode.current(ctx) != PersonaMode.Persona.JARVIS) PersonaMode.setPersona(ctx, PersonaMode.Persona.JARVIS)
-            VoiceIntentGate.WakeTarget.ULTRON -> if (!PersonaMode.isUltron(ctx)) PersonaMode.setPersona(ctx, PersonaMode.Persona.ULTRON)
+        val id = when (target) {
+            VoiceIntentGate.WakeTarget.JARVIS -> AIIdentityId.JARVIS
+            VoiceIntentGate.WakeTarget.KYRAA -> AIIdentityId.KYRAA
+            VoiceIntentGate.WakeTarget.ULTRON -> AIIdentityId.ULTRON
+            VoiceIntentGate.WakeTarget.VISION -> AIIdentityId.VISION
+            VoiceIntentGate.WakeTarget.EDITH -> AIIdentityId.EDITH
+            VoiceIntentGate.WakeTarget.ARES -> AIIdentityId.ARES
+            VoiceIntentGate.WakeTarget.FRIDAY -> AIIdentityId.FRIDAY
+            VoiceIntentGate.WakeTarget.K2 -> AIIdentityId.K2
+            VoiceIntentGate.WakeTarget.HAL -> AIIdentityId.HAL
+        }
+        if (AIIdentityManager.currentId(ctx) != id) {
+            AIIdentityManager.switchIdentity(ctx, id, announce = true)
+            PersonaSync.applyThemeFor(ctx)
         }
         return target
     }

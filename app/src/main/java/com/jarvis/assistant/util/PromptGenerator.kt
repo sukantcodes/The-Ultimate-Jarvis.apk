@@ -19,7 +19,13 @@ object PromptGenerator {
         isSilentExecutionMode: Boolean = false,
         kyraaMood: com.jarvis.assistant.persona.KyraaMode.Mood? = null,
         ultronMood: com.jarvis.assistant.persona.PersonaMode.UltronMood? = null,
-        ultronTemperament: Int = 1
+        ultronTemperament: Int = 1,
+        identityId: com.jarvis.assistant.identity.AIIdentityId = when {
+            ultronMood != null -> com.jarvis.assistant.identity.AIIdentityId.ULTRON
+            kyraaMood != null -> com.jarvis.assistant.identity.AIIdentityId.KYRAA
+            else -> com.jarvis.assistant.identity.AIIdentityId.JARVIS
+        },
+        handoffContext: String = ""
     ): String {
         val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
         val currentDateTime = dateFormat.format(Date())
@@ -62,8 +68,22 @@ object PromptGenerator {
         }
 
         val personalityInstruction = when {
-            ultronMood != null -> com.jarvis.assistant.persona.UltronPrompt.personality(ultronMood, ultronTemperament, userName)
-            kyraaMood != null -> com.jarvis.assistant.persona.KyraaPrompt.personality(kyraaMood, userName)
+            identityId == com.jarvis.assistant.identity.AIIdentityId.ULTRON || ultronMood != null ->
+                com.jarvis.assistant.persona.UltronPrompt.personality(
+                    ultronMood ?: com.jarvis.assistant.persona.PersonaMode.UltronMood.CONTEMPTUOUS,
+                    ultronTemperament,
+                    userName
+                )
+            identityId == com.jarvis.assistant.identity.AIIdentityId.KYRAA || kyraaMood != null ->
+                com.jarvis.assistant.persona.KyraaPrompt.personality(
+                    kyraaMood ?: com.jarvis.assistant.persona.KyraaMode.Mood.DRAMATIC,
+                    userName
+                )
+            identityId != com.jarvis.assistant.identity.AIIdentityId.JARVIS ->
+                com.jarvis.assistant.identity.AIPersonalityManager.personalityBlock(
+                    id = identityId,
+                    userName = userName
+                )
             else -> when (personality) {
             GeminiConstants.PERSONALITY_GIRLFRIEND, GeminiConstants.PERSONALITY_COMPANION -> """
 [PERSONALITY: Girlfriend Mode]
@@ -106,13 +126,8 @@ object PromptGenerator {
         }
         }
 
-        val identityLine = if (ultronMood != null) {
-            com.jarvis.assistant.persona.UltronPrompt.identityLine()
-        } else if (kyraaMood != null) {
-            com.jarvis.assistant.persona.KyraaPrompt.identityLine()
-        } else {
-            "You are JARVIS, the legendary artificial intelligence voice assistant."
-        }
+        val identityLine = com.jarvis.assistant.identity.AIPersonalityManager.identityLine(identityId)
+        val switchNote = com.jarvis.assistant.identity.AIPersonalityManager.switchProtocolNote(identityId)
 
         return """
 $identityLine
@@ -124,11 +139,13 @@ $identityLine
 $userGreeting
 $locationContext
 $memoryContext
+$handoffContext
 
 [Device Hardware Status]
 - Flashlight / Torch Hardware State: ${if (isTorchOn) "Currently ON" else "Currently OFF"}
 
 $personalityInstruction
+$switchNote
 
 $languageInstruction
 

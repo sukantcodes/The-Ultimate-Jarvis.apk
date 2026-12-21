@@ -14,6 +14,14 @@ object VoiceIntentGate {
     private const val JARVIS_NAMES = "jarvis|jervis|jarvish|jarwis|जार्विस|जारविस|जारवीस"
     private const val KYRAA_NAMES = "kai[\\s-]?ra+h?|kay[\\s-]?ra+h?|kaa[\\s-]?i?ra+h?|kaera|kyraa|kyra|kira|kiara|keira|kyara|kaira|kiyara|क्यारा|कायरा|कियारा|किआरा|कैरा|काइरा|कीरा|काईरा|कै\\s?रा"
     private const val ULTRON_NAMES = "ultron|ultra+on|altron|ultr+an|ult+r[ao]n|ul+[ie]tra+n|अल्ट्रोन|उल्ट्रोन|अलट्रॉन|उलट्रॉन"
+    private const val VISION_NAMES = "vision|vij+an|vish+an|विज़न|विजन"
+    private const val EDITH_NAMES = "e\\.?d\\.?i\\.?t\\.?h\\.?|edith|edis|idith|ईडिथ|एडिथ|इडिथ"
+    private const val ARES_NAMES = "ares|aress|air+e?s|एरेस|अरेस"
+    private const val FRIDAY_NAMES = "friday|fryday|फ्राइडे|फ्राईडे"
+    private const val K2_NAMES = "k[\\s-]?2|k[\\s-]?two|kay[\\s-]?two|के[\\s-]?2|के[\\s-]?टू"
+    private const val HAL_NAMES = "hal(?:[\\s-]?9000)?|हॉल\\s*9000|हाल\\s*9000|हॉल"
+
+    private const val CMD_GREETINGS = "hey|hi|hello|ok|okay|wake up|suno|sunno|sunao|sun|हे|हेलो|हैलो|सुनो|सुन"
 
     private val wakePrefix = Regex(
         "^(?:(?:hey|hi|hello|ok|okay|suno|sunno|sunao|sun|सुनो|सुन)\\s+)?(?:$JARVIS_NAMES)(?:[,.!?;:।]|\\s|$)",
@@ -22,7 +30,7 @@ object VoiceIntentGate {
 
     /** Kyraa is called with a greeting in front: "hey kyraa", "hello kyraa". Her bare name is not a wake word. */
     private val kyraaPrefix = Regex(
-        "^(?:hey|hi|hello|ok|okay|wake up|suno|sunno|sunao|sun|हे|हेलो|हैलो|सुनो|सुन)\\s+(?:$KYRAA_NAMES)(?:[,.!?;:।]|\\s|$)",
+        "^(?:$CMD_GREETINGS)\\s+(?:$KYRAA_NAMES)(?:[,.!?;:।]|\\s|$)",
         RegexOption.IGNORE_CASE
     )
 
@@ -39,7 +47,7 @@ object VoiceIntentGate {
     )
 
     private val ultronPrefix = Regex(
-        "^(?:hey|hi|hello|ok|okay|suno|sunno|sunao|sun|हे|हेलो|हैलो|सुनो|सुन)\\s+(?:$ULTRON_NAMES)(?:[,.!?;:।]|\\s|$)",
+        "^(?:$CMD_GREETINGS)\\s+(?:$ULTRON_NAMES)(?:[,.!?;:।]|\\s|$)",
         RegexOption.IGNORE_CASE
     )
 
@@ -53,14 +61,35 @@ object VoiceIntentGate {
         RegexOption.IGNORE_CASE
     )
 
-    /** True only for "hey / hello / suno" followed by Jarvis or Kyraa at the start of the utterance. */
+    private val identityCmdPrefixes = listOf(
+        WakeTarget.VISION to Regex("^(?:$CMD_GREETINGS)\\s+(?:$VISION_NAMES)(?:[,.!?;:।]|\\s|$)", RegexOption.IGNORE_CASE),
+        WakeTarget.EDITH to Regex("^(?:$CMD_GREETINGS)\\s+(?:$EDITH_NAMES)(?:[,.!?;:।]|\\s|$)", RegexOption.IGNORE_CASE),
+        WakeTarget.ARES to Regex("^(?:$CMD_GREETINGS)\\s+(?:$ARES_NAMES)(?:[,.!?;:।]|\\s|$)", RegexOption.IGNORE_CASE),
+        WakeTarget.FRIDAY to Regex("^(?:$CMD_GREETINGS)\\s+(?:$FRIDAY_NAMES)(?:[,.!?;:।]|\\s|$)", RegexOption.IGNORE_CASE),
+        WakeTarget.K2 to Regex("^(?:$CMD_GREETINGS)\\s+(?:$K2_NAMES)(?:[,.!?;:।]|\\s|$)", RegexOption.IGNORE_CASE),
+        WakeTarget.HAL to Regex("^(?:$CMD_GREETINGS)\\s+(?:$HAL_NAMES)(?:[,.!?;:।]|\\s|$)", RegexOption.IGNORE_CASE)
+    )
+
+    private val identityStandbyPrefixes = listOf(
+        Regex("^(?:$STANDBY_GREETINGS)\\s+(?:$VISION_NAMES)(?:[,.!?;:।]|\\s|$)", RegexOption.IGNORE_CASE),
+        Regex("^(?:$STANDBY_GREETINGS)\\s+(?:$EDITH_NAMES)(?:[,.!?;:।]|\\s|$)", RegexOption.IGNORE_CASE),
+        Regex("^(?:$STANDBY_GREETINGS)\\s+(?:$ARES_NAMES)(?:[,.!?;:।]|\\s|$)", RegexOption.IGNORE_CASE),
+        Regex("^(?:$STANDBY_GREETINGS)\\s+(?:$FRIDAY_NAMES)(?:[,.!?;:।]|\\s|$)", RegexOption.IGNORE_CASE),
+        Regex("^(?:$STANDBY_GREETINGS)\\s+(?:$K2_NAMES)(?:[,.!?;:।]|\\s|$)", RegexOption.IGNORE_CASE),
+        Regex("^(?:$STANDBY_GREETINGS)\\s+(?:$HAL_NAMES)(?:[,.!?;:।]|\\s|$)", RegexOption.IGNORE_CASE)
+    )
+
+    /** True only for "hey / hello / suno" followed by a known AI identity at the start of the utterance. */
     fun hasStandbyWakePrefix(text: String): Boolean {
         val t = normalize(text)
-        return standbyJarvisPrefix.containsMatchIn(t) || standbyKyraaPrefix.containsMatchIn(t) || standbyUltronPrefix.containsMatchIn(t)
+        return standbyJarvisPrefix.containsMatchIn(t) ||
+            standbyKyraaPrefix.containsMatchIn(t) ||
+            standbyUltronPrefix.containsMatchIn(t) ||
+            identityStandbyPrefixes.any { it.containsMatchIn(t) }
     }
 
     /** Who is being called at the start of an utterance. */
-    enum class WakeTarget { JARVIS, KYRAA, ULTRON }
+    enum class WakeTarget { JARVIS, KYRAA, ULTRON, VISION, EDITH, ARES, FRIDAY, K2, HAL }
 
     fun wakeTarget(text: String): WakeTarget? {
         val t = normalize(text)
@@ -68,7 +97,7 @@ object VoiceIntentGate {
             wakePrefix.containsMatchIn(t) -> WakeTarget.JARVIS
             kyraaPrefix.containsMatchIn(t) -> WakeTarget.KYRAA
             ultronPrefix.containsMatchIn(t) -> WakeTarget.ULTRON
-            else -> null
+            else -> identityCmdPrefixes.firstOrNull { it.second.containsMatchIn(t) }?.first
         }
     }
 
@@ -85,7 +114,8 @@ object VoiceIntentGate {
         val regex = when {
             wakePrefix.containsMatchIn(t) -> wakePrefix
             ultronPrefix.containsMatchIn(t) -> ultronPrefix
-            else -> kyraaPrefix
+            kyraaPrefix.containsMatchIn(t) -> kyraaPrefix
+            else -> identityCmdPrefixes.firstOrNull { it.second.containsMatchIn(t) }?.second ?: kyraaPrefix
         }
         return t.replaceFirst(regex, "").trim().trimStart(',', ':', ';', '-', ' ')
     }

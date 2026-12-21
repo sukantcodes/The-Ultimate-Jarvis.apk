@@ -22,7 +22,11 @@ open class GeminiLiveWebSocket(
      * A user-configured Gemini-Live-compatible endpoint. When set, the connection goes to that endpoint with its
      * own credentials and model id, and nothing falls back to Google's defaults.
      */
-    private val custom: com.jarvis.assistant.provider.ResolvedProvider? = null
+    private val custom: com.jarvis.assistant.provider.ResolvedProvider? = null,
+    /** Per-session temperature override (eliminates cross-identity race from the global companion var). */
+    private val sessionTemperature: Double? = null,
+    /** Per-session interruption mode override (eliminates cross-session race from the global companion var). */
+    private val sessionNoInterruption: Boolean? = null
 ) {
     interface Listener {
         fun onConnectionStateChanged(status: String)
@@ -276,7 +280,7 @@ open class GeminiLiveWebSocket(
                             })
                         })
                     })
-                    put("temperature", if (performerMode) 1.0 else (temperatureOverride ?: 0.6))
+                    put("temperature", if (performerMode) 1.0 else (sessionTemperature ?: temperatureOverride ?: 0.6))
                     // Gemini 2.5 Flash native audio has thinking enabled by default (budget=2048).
                     if (activeModel.contains("2.5")) {
                         put("thinkingConfig", JSONObject().apply {
@@ -285,7 +289,7 @@ open class GeminiLiveWebSocket(
                     }
                 })
                 // Live transcription settings are top-level setup fields, not generationConfig fields.
-                if (noInterruption) put("realtimeInputConfig", JSONObject().put("activityHandling", "NO_INTERRUPTION"))
+                if (sessionNoInterruption ?: noInterruption) put("realtimeInputConfig", JSONObject().put("activityHandling", "NO_INTERRUPTION"))
                 put("inputAudioTranscription", JSONObject())
                 put("outputAudioTranscription", JSONObject())
                 put("tools", JSONArray().put(JSONObject().apply {
@@ -667,16 +671,21 @@ open class GeminiLiveWebSocket(
                             })
                         })
 
-                        // 14c1. switch_persona (Jarvis <-> Kyraa <-> Ultron)
+                        // 14c1. switch_persona (all 9 AI identities)
                         put(JSONObject().apply {
                             put("name", "switch_persona")
-                            put("description", "Moves this voice call between JARVIS, KYRAA (said KAI-raa; a sweet girlfriend-style companion with her own voice) and ULTRON (the cold, contemptuous machine who replaced Jarvis). When you are JARVIS and the user asks in ANY language to talk to Kyraa, call at once with target 'kyraa' and say NOTHING first. When the user asks for Ultron: JARVIS and ULTRON hate each other — as JARVIS you must first warn that Ultron is dangerous and refuse once (\"Sir, please don't, Ultron is dangerous\"), and only call target 'ultron' when the user insists or repeats the request; ULTRON will refuse and fight you, then take the call. When you are KYRAA, call target 'jarvis' only after the user asked twice and you said your goodbye. When you are ULTRON, refuse a switch to Jarvis the first time with mockery and switch only on insistence; asking for Kyraa switches at once after one mocking parting line. Never use it for anything else.")
+                            put("description", "Switches this live voice call between all nine AI identities: 'jarvis', 'ultron', 'kyraa', 'vision', 'edith', 'ares', 'friday', 'k2', and 'hal'. When the user explicitly asks to switch to or summon another identity in any language, call switch_persona with the exact target id. Preserve existing JARVIS/KYRAA/ULTRON switch etiquette: as JARVIS warn once before calling 'ultron' and switch on insistence; as KYRAA switch back to 'jarvis' on insistence; as ULTRON mock once before returning to 'jarvis'. For 'vision', 'edith', 'ares', 'friday', 'k2', and 'hal', switch immediately when clearly requested.")
                             put("parameters", JSONObject().apply {
                                 put("type", "OBJECT")
                                 put("properties", JSONObject().apply {
                                     put("target", JSONObject().apply {
                                         put("type", "STRING")
-                                        put("description", "Who should talk next: 'kyraa', 'jarvis' or 'ultron'.")
+                                        put("enum", JSONArray().apply {
+                                            put("jarvis"); put("ultron"); put("kyraa")
+                                            put("vision"); put("edith"); put("ares")
+                                            put("friday"); put("k2"); put("hal")
+                                        })
+                                        put("description", "Target AI identity id.")
                                     })
                                 })
                                 put("required", JSONArray().apply { put("target") })

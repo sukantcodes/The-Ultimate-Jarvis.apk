@@ -100,6 +100,7 @@ object ThemeManager {
     }
 
     fun getThemeBgColor(themeKey: String, customHex: String?): Int {
+        com.jarvis.assistant.identity.AIIdentityRegistry.getByThemeKey(themeKey)?.let { return it.palette.background }
         return when (themeKey) {
             "clean_dark" -> Color.parseColor("#131314")
             "clean_light" -> Color.parseColor("#FAF9F5")
@@ -118,6 +119,10 @@ object ThemeManager {
         }
     }
 
+    /** Returns the centralized dynamic palette for any of the nine AI identities. */
+    fun paletteForIdentity(id: com.jarvis.assistant.identity.AIIdentityId): com.jarvis.assistant.identity.AIIdentityPalette =
+        com.jarvis.assistant.identity.AIIdentityRegistry.palette(id)
+
     /** Resolves the active `@style/Theme.JarvisAssistant.*` resource ID for activities, services, and overlays. */
     fun resolveThemeResId(themeKey: String? = null): Int {
         val prefs = try { JarvisApp.instance.preferences } catch (_: Exception) { null }
@@ -128,6 +133,12 @@ object ThemeManager {
             "dark" -> R.style.Theme_JarvisAssistant_Dark
             "red" -> R.style.Theme_JarvisAssistant_Red
             "ultron" -> R.style.Theme_JarvisAssistant_Ultron
+            "vision" -> R.style.Theme_JarvisAssistant_Vision
+            "edith" -> R.style.Theme_JarvisAssistant_Edith
+            "ares" -> R.style.Theme_JarvisAssistant_Ares
+            "friday" -> R.style.Theme_JarvisAssistant_Friday
+            "k2" -> R.style.Theme_JarvisAssistant_K2
+            "hal" -> R.style.Theme_JarvisAssistant_Hal
             "sunset" -> R.style.Theme_JarvisAssistant_Sunset
             "crystal" -> R.style.Theme_JarvisAssistant_Crystal
             "custom" -> {
@@ -212,6 +223,11 @@ object ThemeManager {
             "dark" -> Triple(R.style.Theme_JarvisAssistant_Dark, false, Color.parseColor("#070914"))
             "red" -> Triple(R.style.Theme_JarvisAssistant_Red, false, Color.parseColor("#0E0307"))
             "ultron" -> Triple(R.style.Theme_JarvisAssistant_Ultron, false, Color.parseColor("#080604"))
+            "vision", "edith", "ares", "friday", "k2", "hal" -> {
+                val id = com.jarvis.assistant.identity.AIIdentityId.fromKey(themeKey)
+                val pal = paletteForIdentity(id)
+                Triple(resolveThemeResId(themeKey), pal.isLight, pal.background)
+            }
             "sunset" -> Triple(R.style.Theme_JarvisAssistant_Sunset, true, Color.parseColor("#FFF0EA"))
             "crystal" -> Triple(R.style.Theme_JarvisAssistant_Crystal, false, Color.parseColor("#0A1220"))
             "custom" -> {
@@ -349,6 +365,7 @@ object ThemeManager {
         val key = try {
             if (prefs != null) com.jarvis.assistant.persona.PersonaMode.effectiveThemeKey(JarvisApp.instance) else (prefs?.appTheme ?: "sunset")
         } catch (_: Throwable) { prefs?.appTheme ?: "sunset" }
+        com.jarvis.assistant.identity.AIIdentityRegistry.getByThemeKey(key)?.let { return it.palette.primary }
         return when (key) {
             "clean_dark" -> Color.parseColor("#8AB4F8")
             "clean_light" -> Color.parseColor("#C96442")
@@ -382,6 +399,7 @@ object ThemeManager {
         val key = try {
             if (prefs != null) com.jarvis.assistant.persona.PersonaMode.effectiveThemeKey(JarvisApp.instance) else (prefs?.appTheme ?: "sunset")
         } catch (_: Throwable) { prefs?.appTheme ?: "sunset" }
+        com.jarvis.assistant.identity.AIIdentityRegistry.getByThemeKey(key)?.let { return it.palette.secondary }
         return when (key) {
             "clean_dark" -> Color.parseColor("#C58AF9")
             "clean_light" -> Color.parseColor("#6A9BCC")
@@ -427,17 +445,22 @@ object ThemeManager {
      * One shared, full-canvas ambient background for every built-in and custom palette.
      * A single renderer avoids small view-bound glow patches and duplicated gradients.
      */
-    private fun themeGlowColors(themeKey: String): Pair<Int, Int> = when (themeKey) {
-        "clean_dark" -> Color.parseColor("#8AB4F8") to Color.parseColor("#C58AF9")
-        "clean_light" -> Color.parseColor("#C96442") to Color.parseColor("#6A9BCC")
-        "venom" -> Color.BLACK to Color.BLACK
-        "dark" -> Color.parseColor("#5B8CFF") to Color.parseColor("#A78BFA")
-        "red" -> Color.parseColor("#FF4D5E") to Color.parseColor("#FB7185")
-        "ultron" -> Color.parseColor("#FFB000") to Color.parseColor("#FF3D00")
-        "sunset" -> Color.parseColor("#FF6A3D") to Color.parseColor("#E879A8")
-        "crystal" -> Color.parseColor("#8FD9FF") to Color.parseColor("#C9B8FF")
-        "custom" -> customColors()
-        else -> Color.parseColor("#2F6BFF") to Color.parseColor("#8B5CF6")
+    private fun themeGlowColors(themeKey: String): Pair<Int, Int> {
+        com.jarvis.assistant.identity.AIIdentityRegistry.getByThemeKey(themeKey)?.let {
+            return it.palette.primary to it.palette.secondary
+        }
+        return when (themeKey) {
+            "clean_dark" -> Color.parseColor("#8AB4F8") to Color.parseColor("#C58AF9")
+            "clean_light" -> Color.parseColor("#C96442") to Color.parseColor("#6A9BCC")
+            "venom" -> Color.BLACK to Color.BLACK
+            "dark" -> Color.parseColor("#5B8CFF") to Color.parseColor("#A78BFA")
+            "red" -> Color.parseColor("#FF4D5E") to Color.parseColor("#FB7185")
+            "ultron" -> Color.parseColor("#FFB000") to Color.parseColor("#FF3D00")
+            "sunset" -> Color.parseColor("#FF6A3D") to Color.parseColor("#E879A8")
+            "crystal" -> Color.parseColor("#8FD9FF") to Color.parseColor("#C9B8FF")
+            "custom" -> customColors()
+            else -> Color.parseColor("#2F6BFF") to Color.parseColor("#8B5CF6")
+        }
     }
 
     private fun createThemeBackgroundDrawable(themeKey: String): Drawable {

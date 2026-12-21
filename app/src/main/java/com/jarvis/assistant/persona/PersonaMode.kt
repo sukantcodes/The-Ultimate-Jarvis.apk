@@ -21,10 +21,20 @@ object PersonaMode {
     enum class Persona(val key: String, val display: String) {
         JARVIS("jarvis", "Jarvis"),
         KYRAA("kyraa", "Kyraa"),
-        ULTRON("ultron", "Ultron");
+        ULTRON("ultron", "Ultron"),
+        VISION("vision", "Vision"),
+        EDITH("edith", "Edith"),
+        ARES("ares", "Ares"),
+        FRIDAY("friday", "Friday"),
+        K2("k2", "K2"),
+        HAL("hal", "HAL");
+
+        fun toIdentityId(): com.jarvis.assistant.identity.AIIdentityId =
+            com.jarvis.assistant.identity.AIIdentityId.fromKey(key)
 
         companion object {
-            fun fromKey(key: String?): Persona = values().firstOrNull { it.key == key } ?: JARVIS
+            fun fromKey(key: String?): Persona = values().firstOrNull { it.key.equals(key, ignoreCase = true) } ?: JARVIS
+            fun fromIdentityId(id: com.jarvis.assistant.identity.AIIdentityId): Persona = fromKey(id.key)
         }
     }
 
@@ -72,36 +82,61 @@ object PersonaMode {
         return p
     }
 
-    /** The theme key the app should wear right now: Ultron's amber while he talks, else the key the user picked. */
-    fun effectiveThemeKey(ctx: Context): String {
-        val picked = try { com.jarvis.assistant.JarvisApp.instance.preferences.appTheme } catch (_: Throwable) { null }
-        return chooseThemeKey(current(ctx) == Persona.ULTRON, picked, previousTheme(ctx))
-    }
+    private val IDENTITY_THEME_KEYS: Set<String> = setOf("ultron", "vision", "edith", "ares", "friday", "k2", "hal")
 
     /**
-     * Which theme the app wears. While Ultron talks it is his amber theme; otherwise it is the theme the person picked in
-     * Settings. The remembered "previous theme" is only a fallback for a leftover Ultron value, never the answer on its own:
-     * using it directly is what made every newly chosen colour look unchanged, even after a restart.
+     * Which theme the app wears. Active identity skins (Ultron, Vision, Edith, Ares, Friday, K2, HAL) take precedence
+     * while active; otherwise the theme picked in Settings wins. The remembered "previous theme" is only a fallback
+     * for a leftover identity theme value, never the answer on its own.
      */
     fun chooseThemeKey(ultronActive: Boolean, picked: String?, previous: String): String = when {
         ultronActive -> ULTRON_THEME_KEY
-        picked.isNullOrBlank() || picked == ULTRON_THEME_KEY -> previous
+        picked.isNullOrBlank() || picked in IDENTITY_THEME_KEYS -> previous
         else -> picked
     }
 
-    /** The theme the user had picked before Ultron took the screen. */
-    fun previousTheme(ctx: Context): String = prefs(ctx).getString(KEY_PREVIOUS_THEME, null) ?: "clean_dark"
+    /** The theme key the app should wear right now: active identity skin when applicable, else the user's picked theme. */
+    fun effectiveThemeKey(ctx: Context): String {
+        val active = current(ctx)
+        if (active.key in IDENTITY_THEME_KEYS) return active.key
+        val picked = try { com.jarvis.assistant.JarvisApp.instance.preferences.appTheme } catch (_: Throwable) { null }
+        return chooseThemeKey(false, picked, previousTheme(ctx))
+    }
 
-    /** Switches the talking persona. Ultron remembers the current app theme so leaving him can relight it. */
+    /** The theme the user had picked before an identity took the screen. */
+    fun previousTheme(ctx: Context): String {
+        val saved = prefs(ctx).getString(KEY_PREVIOUS_THEME, null) ?: "clean_dark"
+        return if (saved in IDENTITY_THEME_KEYS) "clean_dark" else saved
+    }
+
+    /** Switches the talking persona. Remembers the user's own theme so returning to Jarvis relights it. */
     fun setPersona(ctx: Context, persona: Persona, announce: Boolean = true) {
+        setPersonaInternal(ctx, persona, announce = announce, notifyIdentityManager = true)
+    }
+
+    /** Called by AIIdentityManager so both stores stay atomically aligned with zero recursion. */
+    internal fun syncFromIdentityManager(
+        ctx: Context,
+        id: com.jarvis.assistant.identity.AIIdentityId,
+        announce: Boolean = false
+    ) {
+        setPersonaInternal(ctx, Persona.fromIdentityId(id), announce = announce, notifyIdentityManager = false)
+    }
+
+    private fun setPersonaInternal(
+        ctx: Context,
+        persona: Persona,
+        announce: Boolean,
+        notifyIdentityManager: Boolean
+    ) {
         val was = current(ctx)
         if (was == persona) return
         val edit = prefs(ctx).edit().putString(KEY_PERSONA, persona.key)
-        if (persona == Persona.ULTRON) {
+        if (persona.key in IDENTITY_THEME_KEYS) {
             val live = try {
                 com.jarvis.assistant.JarvisApp.instance.preferences.appTheme
             } catch (_: Throwable) { "clean_dark" }
-            if (live != ULTRON_THEME_KEY) edit.putString(KEY_PREVIOUS_THEME, live)
+            if (live !in IDENTITY_THEME_KEYS) edit.putString(KEY_PREVIOUS_THEME, live)
         }
         edit.apply()
         // Legacy Kyraa flag stays true exactly while Kyraa is the persona, so older readers keep working.
@@ -110,16 +145,21 @@ object PersonaMode {
             legacy.putBoolean("active", persona == Persona.KYRAA).apply()
         }
         activeState.value = persona
+        if (notifyIdentityManager) {
+            runCatching {
+                com.jarvis.assistant.identity.AIIdentityManager.syncFromPersonaMode(ctx, persona.toIdentityId(), announce)
+            }
+        }
         listeners.forEach { runCatching { it() } }
         if (announce) switchFlow.tryEmit(persona)
         com.jarvis.assistant.util.ThemeManager.notifyThemeChanged()
     }
 
-    /** Relights the app in the theme Ultron displaced, without changing who talks. */
+    /** Relights the app in the theme displaced by an identity skin, without changing who talks. */
     fun restorePreviousTheme(ctx: Context) {
         runCatching {
             val prefs = com.jarvis.assistant.JarvisApp.instance.preferences
-            if (prefs.appTheme == ULTRON_THEME_KEY) prefs.appTheme = previousTheme(ctx)
+            if (prefs.appTheme in IDENTITY_THEME_KEYS) prefs.appTheme = previousTheme(ctx)
         }
         com.jarvis.assistant.util.ThemeManager.notifyThemeChanged()
     }
@@ -197,18 +237,19 @@ object PersonaMode {
     }
 }
 
-/** Applies (or removes) Ultron's app theme whenever the persona changes. */
+/** Applies (or removes) the active identity's app theme whenever the active identity changes. */
 object PersonaSync {
-    /** Lights the amber Ultron theme while Ultron talks, and puts the user's own theme back when he goes. */
+    private val identityThemeKeys = setOf("ultron", "vision", "edith", "ares", "friday", "k2", "hal")
+
+    /** Applies the active identity's synchronized theme, and restores the user's own theme on JARVIS/KYRAA. */
     fun applyThemeFor(ctx: Context) {
         runCatching {
             val prefs = com.jarvis.assistant.JarvisApp.instance.preferences
-            if (PersonaMode.isUltron(ctx)) {
-                if (prefs.appTheme != PersonaMode.ULTRON_THEME_KEY) {
-                    prefs.appTheme = PersonaMode.ULTRON_THEME_KEY
-                }
-            } else if (prefs.appTheme == PersonaMode.ULTRON_THEME_KEY) {
-                // He is gone: relight the theme he displaced.
+            val active = PersonaMode.current(ctx)
+            val targetTheme = if (active.key in identityThemeKeys) active.key else null
+            if (targetTheme != null) {
+                if (prefs.appTheme != targetTheme) prefs.appTheme = targetTheme
+            } else if (prefs.appTheme in identityThemeKeys) {
                 prefs.appTheme = PersonaMode.previousTheme(ctx)
             }
             com.jarvis.assistant.util.ThemeManager.notifyThemeChanged()

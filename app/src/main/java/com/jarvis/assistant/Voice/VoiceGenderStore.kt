@@ -1,46 +1,57 @@
 package com.jarvis.assistant.voice
 
 import android.content.Context
-import com.jarvis.assistant.persona.PersonaMode
+import com.jarvis.assistant.identity.AIIdentityId
+import com.jarvis.assistant.identity.AIIdentityManager
+import com.jarvis.assistant.identity.AIIdentityRegistry
+import com.jarvis.assistant.identity.AIVoiceManager
 
 /**
- * Remembers which voice gender the user picked (male, female, or prefer not to say) and which voice to use for each.
- * With "prefer not to say" (the default) nothing changes: Jarvis keeps using the voice chosen in the existing settings.
+ * Remembers which voice gender the user picked for JARVIS (male, female, or prefer not to say).
+ *
+ * Isolation fix: previously mutated/cross-wired `femaleVoice` to return `ultronVoice` when Ultron
+ * was active. Every non-JARVIS identity now resolves strictly from its own isolated
+ * [AIIdentityRegistry] voice profile and persisted per-identity voice settings.
  */
 class VoiceGenderStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("jarvis_voice_gender", Context.MODE_PRIVATE)
-
     private val appContext = context.applicationContext
 
-    /** While Kyraa Mode is on, the voice is always female, whatever the saved choice is. The saved choice is left untouched. */
-    private val kyraaOn: Boolean get() = PersonaMode.isKyraa(appContext)
-
-    /** While Ultron talks, the voice is always his deep male voice. */
-    private val ultronOn: Boolean get() = PersonaMode.isUltron(appContext)
+    private val activeIdentity: AIIdentityId
+        get() = AIIdentityManager.currentId(appContext)
 
     var gender: VoiceGender
-        get() = if (ultronOn) VoiceGender.MALE else if (kyraaOn) VoiceGender.FEMALE else VoiceGender.fromKey(prefs.getString("gender", null))
+        get() {
+            val id = activeIdentity
+            if (id != AIIdentityId.JARVIS) {
+                val g = AIIdentityRegistry.voiceProfile(id).gender
+                return if (g.equals("Female", ignoreCase = true)) VoiceGender.FEMALE else VoiceGender.MALE
+            }
+            return VoiceGender.fromKey(prefs.getString("gender", null))
+        }
         set(value) {
             prefs.edit().putString("gender", value.key).apply()
         }
 
     var maleVoice: String
-        get() = if (ultronOn) {
-            PersonaMode.ultronVoice(appContext)
-        } else {
-            validOrDefault(prefs.getString("male_voice", null), VoiceCatalog.male, VoiceCatalog.DEFAULT_MALE)
+        get() {
+            val id = activeIdentity
+            if (id != AIIdentityId.JARVIS && AIIdentityRegistry.voiceProfile(id).gender.equals("Male", ignoreCase = true)) {
+                return AIVoiceManager.resolveGeminiVoiceName(appContext, id)
+            }
+            return validOrDefault(prefs.getString("male_voice", null), VoiceCatalog.male, VoiceCatalog.DEFAULT_MALE)
         }
         set(value) {
             prefs.edit().putString("male_voice", value).apply()
         }
 
     var femaleVoice: String
-        get() = if (ultronOn) {
-            PersonaMode.ultronVoice(appContext)
-        } else if (kyraaOn) {
-            com.jarvis.assistant.persona.KyraaMode.voice(appContext)
-        } else {
-            validOrDefault(prefs.getString("female_voice", null), VoiceCatalog.female, VoiceCatalog.DEFAULT_FEMALE)
+        get() {
+            val id = activeIdentity
+            if (id != AIIdentityId.JARVIS && AIIdentityRegistry.voiceProfile(id).gender.equals("Female", ignoreCase = true)) {
+                return AIVoiceManager.resolveGeminiVoiceName(appContext, id)
+            }
+            return validOrDefault(prefs.getString("female_voice", null), VoiceCatalog.female, VoiceCatalog.DEFAULT_FEMALE)
         }
         set(value) {
             prefs.edit().putString("female_voice", value).apply()
@@ -49,43 +60,44 @@ class VoiceGenderStore(context: Context) {
     private fun validOrDefault(saved: String?, list: List<VoiceInfo>, fallback: String): String =
         if (saved != null && list.any { it.name == saved }) saved else fallback
 
-    /** The Gemini voice to speak with. With "prefer not to say" it returns [currentVoice] unchanged. */
-    fun voiceFor(currentVoice: String): String = when (gender) {
-        VoiceGender.MALE -> maleVoice
-        VoiceGender.FEMALE -> femaleVoice
-        VoiceGender.UNSPECIFIED -> currentVoice
+    /** Resolves the Gemini voice strictly for the active identity (or [currentVoice] when JARVIS is UNSPECIFIED). */
+    fun voiceFor(currentVoice: String): String {
+        val id = activeIdentity
+        if (id != AIIdentityId.JARVIS) {
+            return AIVoiceManager.resolveGeminiVoiceName(appContext, id)
+        }
+        return when (VoiceGender.fromKey(prefs.getString("gender", null))) {
+            VoiceGender.MALE -> validOrDefault(prefs.getString("male_voice", null), VoiceCatalog.male, VoiceCatalog.DEFAULT_MALE)
+            VoiceGender.FEMALE -> validOrDefault(prefs.getString("female_voice", null), VoiceCatalog.female, VoiceCatalog.DEFAULT_FEMALE)
+            VoiceGender.UNSPECIFIED -> currentVoice
+        }
     }
 
-    /** Pitch for the phone's own voice (used by Groq mode and the battery alerts), which has no gender setting. */
-    fun pitch(): Float = when (gender) {
-        VoiceGender.MALE -> if (ultronOn) 0.60f else 0.88f
-        VoiceGender.FEMALE -> if (kyraaOn) 1.18f else 1.12f
-        VoiceGender.UNSPECIFIED -> 1.0f
-    }
+    /** Pitch hint retained only for compatibility; device TTS is disabled across the app. */
+    fun pitch(): Float = 1.0f
 
-    /** Added to the system prompt so Jarvis also speaks about itself with the matching grammar in Hindi and Hinglish. */
+    /** Added to the system prompt so the active identity uses matching grammatical gender in Hindi/Hinglish. */
     fun promptSection(): String = when (gender) {
         VoiceGender.MALE ->
             "\n\n=== VOICE AND SELF-REFERENCE ===\n" +
-                "The user chose a male voice for you. Speak as a male assistant. When you talk about yourself in Hindi or " +
-                "Hinglish, always use masculine forms (for example 'main kar sakta hoon', 'main kar deta hoon', " +
-                "'main aa gaya'), never feminine ones ('sakti', 'karti', 'gayi'). Keep your name, personality and every " +
-                "other instruction exactly as they are. This only changes your voice and the grammatical gender you use " +
-                "about yourself.\n"
+                "Speak with a male voice. When talking about yourself in Hindi or Hinglish, always use masculine forms " +
+                "('main kar sakta hoon', 'main kar deta hoon', 'main aa gaya'), never feminine ones ('sakti', 'karti', 'gayi').\n"
         VoiceGender.FEMALE ->
             "\n\n=== VOICE AND SELF-REFERENCE ===\n" +
-                "The user chose a female voice for you. Speak as a female assistant. When you talk about yourself in Hindi " +
-                "or Hinglish, always use feminine forms (for example 'main kar sakti hoon', 'main kar deti hoon', " +
-                "'main aa gayi'), never masculine ones ('sakta', 'karta', 'gaya'). Keep your name, personality and every " +
-                "other instruction exactly as they are. This only changes your voice and the grammatical gender you use " +
-                "about yourself.\n"
+                "Speak with a female voice. When talking about yourself in Hindi or Hinglish, always use feminine forms " +
+                "('main kar sakti hoon', 'main kar deti hoon', 'main aa gayi'), never masculine ones ('sakta', 'karta', 'gaya').\n"
         VoiceGender.UNSPECIFIED -> ""
     }
 
-    /** One line for the Settings row. */
-    fun summary(): String = when (gender) {
-        VoiceGender.MALE -> "Male voice: " + maleVoice
-        VoiceGender.FEMALE -> "Female voice: " + femaleVoice
-        VoiceGender.UNSPECIFIED -> "Prefer not to say (your current voice)"
+    fun summary(): String {
+        val id = activeIdentity
+        if (id != AIIdentityId.JARVIS) {
+            return "${id.displayName}: ${AIVoiceManager.resolveGeminiVoiceName(appContext, id)}"
+        }
+        return when (gender) {
+            VoiceGender.MALE -> "Male voice: $maleVoice"
+            VoiceGender.FEMALE -> "Female voice: $femaleVoice"
+            VoiceGender.UNSPECIFIED -> "Prefer not to say (your current voice)"
+        }
     }
 }

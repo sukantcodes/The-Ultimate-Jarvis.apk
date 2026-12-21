@@ -11,10 +11,10 @@ import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import android.service.voice.VoiceInteractionSession
 import android.util.Log
+import com.jarvis.assistant.identity.AIIdentityManager
+import com.jarvis.assistant.identity.AIVoiceManager
 import com.jarvis.assistant.clock.ClockAssistant
 import com.jarvis.assistant.clock.voice.ClockCommandParser
 import com.jarvis.assistant.clock.voice.ClockIntent
@@ -37,9 +37,7 @@ class JarvisVoiceInteractionSession(context: Context) : VoiceInteractionSession(
     private val utteranceIds = AtomicLong(0L)
 
     private var recognizer: SpeechRecognizer? = null
-    private var tts: TextToSpeech? = null
     private var sessionActive = false
-    private var ttsReady = false
     private var waitingForClarification = false
     @Volatile private var detectedSpeechLanguage: String? = null
 
@@ -62,18 +60,8 @@ class JarvisVoiceInteractionSession(context: Context) : VoiceInteractionSession(
             return
         }
 
-        ttsReady = false
-        tts = TextToSpeech(context.applicationContext) { status ->
-            if (!sessionActive) return@TextToSpeech
-            if (status == TextToSpeech.SUCCESS) {
-                ttsReady = true
-                tts?.language = Locale.getDefault()
-                startListening()
-            } else {
-                Log.w(TAG, "Text to speech initialization failed: $status")
-                startListening()
-            }
-        }
+        // Device TTS is strictly prohibited; start listening immediately and speak responses via isolated cloud synthesis.
+        startListening()
     }
 
     private fun startListening() {
@@ -214,38 +202,29 @@ class JarvisVoiceInteractionSession(context: Context) : VoiceInteractionSession(
 
     private fun speak(message: String) {
         if (!sessionActive) return
-        val engine = tts
-        if (engine == null || !ttsReady) {
-            // If TTS is still starting, retry once it reports ready. A missing TTS engine is handled without a false success.
-            if (engine == null) {
-                tts = TextToSpeech(context.applicationContext) { status ->
-                    if (!sessionActive) return@TextToSpeech
-                    if (status == TextToSpeech.SUCCESS) {
-                        ttsReady = true
-                        tts?.language = Locale.getDefault()
-                        speak(message)
-                    } else {
-                        finishSession()
-                    }
-                }
-            }
+        val activeId = AIIdentityManager.currentId(context)
+        val availability = AIVoiceManager.checkAvailability(context, activeId)
+        if (!availability.isAvailable) {
+            Log.w(TAG, "Lock-screen cloud voice unavailable (${availability.statusLabel}); device TTS disabled.")
+            main.post { if (sessionActive) finishSession() }
             return
         }
-        val id = "jarvis-lockscreen-${utteranceIds.incrementAndGet()}"
-        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) = Unit
-            override fun onDone(utteranceId: String?) {
+        AIVoiceManager.speak(
+            context = context,
+            identityId = activeId,
+            text = message,
+            isPreview = false,
+            onError = { err ->
+                Log.w(TAG, "Lock-screen cloud speech failed: ${err.message} - ${err.actionableHint}")
+                main.post { if (sessionActive) finishSession() }
+            },
+            onComplete = {
                 main.post {
                     if (!sessionActive) return@post
                     if (waitingForClarification) startListening() else finishSession()
                 }
             }
-            @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) {
-                main.post { if (sessionActive) finishSession() }
-            }
-        })
-        engine.speak(message, TextToSpeech.QUEUE_FLUSH, Bundle(), id)
+        )
     }
 
     private fun finishSession() {
@@ -262,13 +241,7 @@ class JarvisVoiceInteractionSession(context: Context) : VoiceInteractionSession(
         } catch (_: Exception) {
         }
         recognizer = null
-        try {
-            tts?.stop()
-            tts?.shutdown()
-        } catch (_: Exception) {
-        }
-        tts = null
-        ttsReady = false
+        runCatching { AIVoiceManager.stopAll(context) }
     }
 
     override fun onHide() {

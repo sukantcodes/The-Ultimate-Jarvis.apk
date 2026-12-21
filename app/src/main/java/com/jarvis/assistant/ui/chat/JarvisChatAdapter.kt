@@ -10,8 +10,9 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
+import com.jarvis.assistant.identity.AIIdentityId
+import com.jarvis.assistant.identity.AIIdentityManager
+import com.jarvis.assistant.identity.AIVoiceManager
 import java.util.Locale
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
@@ -49,21 +50,15 @@ class JarvisChatAdapter(
 
     /** What the person picked on each card, keyed by turn + card (survives rebinds and scrolling). */
     private val cardChoices = HashMap<String, String>()
-
-    private var speechEngine: TextToSpeech? = null
-    private var speechReady = false
     @Volatile private var speaking = false
     private var speakingTurnId: String? = null
-    private var pendingSpeech = ""
+    private var lastContext: Context? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private var lastThemeSignature: String = ChatThemeColors.signature()
 
     fun release() {
         stopSpeaking()
-        speechEngine?.shutdown()
-        speechEngine = null
-        speechReady = false
-        pendingSpeech = ""
+        lastContext = null
         mainHandler.removeCallbacksAndMessages(null)
     }
 
@@ -84,7 +79,7 @@ class JarvisChatAdapter(
         val prevTurnId = speakingTurnId
         speakingTurnId = null
         if (speaking) {
-            speechEngine?.stop()
+            lastContext?.let { runCatching { AIVoiceManager.stopAll(it) } }
             speaking = false
             onSpeakingStateChanged?.invoke(false)
         }
@@ -103,6 +98,7 @@ class JarvisChatAdapter(
     }
 
     private fun speakResponseForTurn(context: Context, turnId: String?, rawText: String, autoTriggered: Boolean = false) {
+        lastContext = context.applicationContext
         val text = ChatImageRefs.forSpeech(rawText)
         val cleanedText = if (autoTriggered) {
             val stripped = text
@@ -121,67 +117,47 @@ class JarvisChatAdapter(
             if (sameTurn || turnId == null) return
         }
 
+        // Speak in the exact identity that authored this turn (or the active identity for legacy turns).
+        val turnIdentityKey = turnId?.let { id -> currentList.firstOrNull { it.id == id }?.identityId }
+        val targetIdentity = AIIdentityId.findExact(turnIdentityKey) ?: AIIdentityManager.currentId(context)
+
         val prevTurnId = speakingTurnId
         speakingTurnId = turnId
         if (prevTurnId != null && prevTurnId != turnId) notifySpeakButtonUpdate(prevTurnId)
 
-        if (speechEngine == null) {
-            pendingSpeech = cleanedText
-            speechEngine = TextToSpeech(context.applicationContext) { status ->
-                if (status == TextToSpeech.SUCCESS) {
-                    speechReady = true
-                    val engine = speechEngine
-                    if (engine != null) {
-                        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                            override fun onStart(utteranceId: String?) {
-                                speaking = true
-                                onSpeakingStateChanged?.invoke(true)
-                                speakingTurnId?.let { notifySpeakButtonUpdate(it) }
-                            }
-                            override fun onDone(utteranceId: String?) {
-                                val doneId = speakingTurnId
-                                speaking = false
-                                speakingTurnId = null
-                                onSpeakingStateChanged?.invoke(false)
-                                if (doneId != null) notifySpeakButtonUpdate(doneId)
-                            }
-                            override fun onError(utteranceId: String?) {
-                                val errId = speakingTurnId
-                                speaking = false
-                                speakingTurnId = null
-                                onSpeakingStateChanged?.invoke(false)
-                                if (errId != null) notifySpeakButtonUpdate(errId)
-                            }
-                        })
-                        val languageResult = engine.setLanguage(Locale.getDefault())
-                        if (languageResult == TextToSpeech.LANG_MISSING_DATA || languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-                            engine.setLanguage(Locale.US)
-                        }
-                        val queued = pendingSpeech
-                        pendingSpeech = ""
-                        if (queued.isNotBlank()) speakNow(queued)
-                    }
-                } else {
+        speaking = true
+        onSpeakingStateChanged?.invoke(true)
+        speakingTurnId?.let { notifySpeakButtonUpdate(it) }
+
+        AIVoiceManager.speak(
+            context = context.applicationContext,
+            identityId = targetIdentity,
+            text = cleanedText,
+            isPreview = false,
+            onError = { err ->
+                mainHandler.post {
+                    val errId = speakingTurnId
+                    speaking = false
                     speakingTurnId = null
-                    Toast.makeText(context, "Text-to-speech is unavailable on this device.", Toast.LENGTH_SHORT).show()
+                    onSpeakingStateChanged?.invoke(false)
+                    if (errId != null) notifySpeakButtonUpdate(errId)
+                    Toast.makeText(context.applicationContext, "${err.message}. ${err.actionableHint}", Toast.LENGTH_LONG).show()
+                }
+            },
+            onComplete = {
+                mainHandler.post {
+                    val doneId = speakingTurnId
+                    speaking = false
+                    speakingTurnId = null
+                    onSpeakingStateChanged?.invoke(false)
+                    if (doneId != null) notifySpeakButtonUpdate(doneId)
                 }
             }
-        } else if (speechReady) {
-            speakNow(cleanedText)
-        } else {
-            pendingSpeech = cleanedText
-        }
+        )
     }
 
     private fun speak(context: Context, turnId: String, text: String) {
         speakResponseForTurn(context, turnId, text, autoTriggered = false)
-    }
-
-    private fun speakNow(text: String) {
-        speechEngine?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis-chat-response")
-        speaking = true
-        onSpeakingStateChanged?.invoke(true)
-        speakingTurnId?.let { notifySpeakButtonUpdate(it) }
     }
 
     companion object DiffCallback : DiffUtil.ItemCallback<ChatTurn>() {

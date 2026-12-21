@@ -553,6 +553,19 @@ class JarvisConversationService : Service() {
     private fun setConversationState(state: ConversationState) {
         if (_conversationState.value != state) {
             _conversationState.value = state
+            val mapped = when (state) {
+                ConversationState.IDLE -> com.jarvis.assistant.identity.AIIdentityState.IDLE
+                ConversationState.LISTENING -> com.jarvis.assistant.identity.AIIdentityState.LISTENING
+                ConversationState.THINKING -> com.jarvis.assistant.identity.AIIdentityState.THINKING
+                ConversationState.SPEAKING -> com.jarvis.assistant.identity.AIIdentityState.SPEAKING
+            }
+            com.jarvis.assistant.identity.AIIdentityManager.stateMachine.transitionTo(
+                nextState = mapped,
+                expectedIdentity = com.jarvis.assistant.identity.AIIdentityManager.currentId(applicationContext)
+            )
+            if (state == ConversationState.IDLE) {
+                com.jarvis.assistant.identity.AIIdentityManager.clearAudioSignal()
+            }
             updateNotification()
         }
     }
@@ -863,12 +876,20 @@ class JarvisConversationService : Service() {
     // Active conversation
     // ---------------------------------------------------------------------
 
-    private suspend fun generateCurrentSystemPrompt(): String {
+    private suspend fun generateCurrentSystemPrompt(
+        targetIdentity: com.jarvis.assistant.identity.AIIdentityId =
+            com.jarvis.assistant.identity.AIIdentityManager.currentId(applicationContext)
+    ): String {
         val app = application as? JarvisApp ?: return ""
         com.jarvis.assistant.persona.KyraaPrompt.petName = com.jarvis.assistant.persona.KyraaMode.petName(applicationContext)
+        val isKyraa = targetIdentity == com.jarvis.assistant.identity.AIIdentityId.KYRAA
+        val isUltron = targetIdentity == com.jarvis.assistant.identity.AIIdentityId.ULTRON
         return withContext(Dispatchers.IO) {
             val memoryContext = app.memoryManager.getSystemPromptContext() +
                 com.jarvis.assistant.lifememory.LifeMemory.promptSection(applicationContext)
+            val handoff = com.jarvis.assistant.identity.AIPersonalityManager.buildHandoffContext(
+                com.jarvis.assistant.identity.AIIdentityManager.recentContext(6)
+            )
             val favSong = app.memoryManager.resolveSongQuery("my favorite song")
             val basePrompt = com.jarvis.assistant.util.PromptGenerator.generateSystemPrompt(
                 personality = preferences.personality,
@@ -880,9 +901,11 @@ class JarvisConversationService : Service() {
                 isTorchOn = app.phoneControlManager.isTorchOn,
                 language = preferences.language,
                 isSilentExecutionMode = preferences.isSilentExecutionMode,
-                kyraaMood = if (kyraaOn) com.jarvis.assistant.persona.KyraaMode.mood(applicationContext) else null,
-                ultronMood = if (ultronOn) com.jarvis.assistant.persona.PersonaMode.ultronMood(applicationContext) else null,
-                ultronTemperament = com.jarvis.assistant.persona.PersonaMode.ultronTemperament(applicationContext)
+                kyraaMood = if (isKyraa) com.jarvis.assistant.persona.KyraaMode.mood(applicationContext) else null,
+                ultronMood = if (isUltron) com.jarvis.assistant.persona.PersonaMode.ultronMood(applicationContext) else null,
+                ultronTemperament = com.jarvis.assistant.persona.PersonaMode.ultronTemperament(applicationContext),
+                identityId = targetIdentity,
+                handoffContext = handoff
             )
             // Groq adds the voice and self-reference notes itself, because it shortens the prompt.
             val genderSection = if (com.jarvis.assistant.security.AiEngineStore(applicationContext).useGroq) {
@@ -900,22 +923,31 @@ class JarvisConversationService : Service() {
             val blueprintSection = "\n\n" + com.jarvis.assistant.selfaware.AppBlueprintProvider.getBlueprintSummary(applicationContext)
             basePrompt + learnedTaskProfile + policySection + genderSection + skillsSection +
                 blueprintSection + com.jarvis.assistant.activitylog.ActivityLog.get(applicationContext).promptSection() +
-                (if (kyraaOn) com.jarvis.assistant.persona.KyraaPrompt.closingReminder(com.jarvis.assistant.persona.KyraaMode.mood(applicationContext))
-                else if (ultronOn) com.jarvis.assistant.persona.UltronPrompt.closingReminder(
-                    com.jarvis.assistant.persona.PersonaMode.ultronMood(applicationContext),
-                    com.jarvis.assistant.persona.PersonaMode.ultronTemperament(applicationContext)
-                ) else "")
+                com.jarvis.assistant.identity.AIPersonalityManager.closingReminder(
+                    id = targetIdentity,
+                    ultronMood = com.jarvis.assistant.persona.PersonaMode.ultronMood(applicationContext),
+                    ultronTemperament = com.jarvis.assistant.persona.PersonaMode.ultronTemperament(applicationContext),
+                    kyraaMood = com.jarvis.assistant.persona.KyraaMode.mood(applicationContext)
+                )
         }
     }
 
     // ---------------------------------------------------------------------
-    // Kyraa Mode: live switch between Jarvis and Kyraa
+    // Multi-Identity Live Switching, Delegation & Generation Isolation
     // ---------------------------------------------------------------------
 
     private val persona: com.jarvis.assistant.persona.PersonaMode.Persona
         get() = com.jarvis.assistant.persona.PersonaMode.current(applicationContext)
     private val kyraaOn: Boolean get() = persona == com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA
     private val ultronOn: Boolean get() = persona == com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON
+
+    private val liveSessionGeneration = java.util.concurrent.atomic.AtomicLong(0L)
+    @Volatile private var activeVoiceSessionGeneration: Long = 0L
+    @Volatile private var activeSessionIdentity: com.jarvis.assistant.identity.AIIdentityId =
+        com.jarvis.assistant.identity.AIIdentityId.JARVIS
+    @Volatile private var activeDelegationReturnIdentity: com.jarvis.assistant.identity.AIIdentityId? = null
+    @Volatile private var delegationTurnCompletedPendingRestore = false
+    private var personaSwitchJob: Job? = null
 
     @Volatile private var personaSwitchInFlight = false
     @Volatile private var pendingPersonaGreeting: String? = null
@@ -942,25 +974,32 @@ class JarvisConversationService : Service() {
     }
 
     /**
-     * Moves the live call to [target]. The voice session is restarted with the other personality, voice and prompt,
-     * and the new voice speaks first. With [waitForSpeech] the current sentence (a goodbye) finishes before the switch.
-     * Summoning Ultron from Jarvis triggers the clash first: Jarvis warns that he is dangerous and refuses,
-     * Ultron mocks him back, they fight, and only then does the human's order win and the takeover happen.
+     * Moves the live call cleanly to [target] (supporting all nine identities).
+     * Cancels any superseded switch request immediately and invalidates stale audio generation tokens.
+     * Summoning ULTRON from JARVIS or KYRAA preserves the dramatic clash takeover.
      */
-    private fun switchPersona(target: com.jarvis.assistant.persona.PersonaMode.Persona, waitForSpeech: Boolean) {
-        if (personaSwitchInFlight) return
-        if (persona == target) return
+    private fun switchPersona(
+        target: com.jarvis.assistant.persona.PersonaMode.Persona,
+        waitForSpeech: Boolean,
+        delegatedQuery: String? = null,
+        restoreToAfterDelegation: com.jarvis.assistant.identity.AIIdentityId? = null,
+        isDelegationRestore: Boolean = false
+    ) {
+        val targetId = target.toIdentityId()
         if (clashDirector.isActive) return
+        if (delegatedQuery == null && !isDelegationRestore && persona == target && activeDelegationReturnIdentity == null) return
+
+        // Cancel any superseded switch rather than silently dropping rapid switches
+        personaSwitchJob?.cancel()
         personaSwitchInFlight = true
-        serviceScope.launch(Dispatchers.Main) {
+        personaSwitchJob = serviceScope.launch(Dispatchers.Main) {
             try {
-                val summoningUltron = target == com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON &&
+                val prevId = persona.toIdentityId()
+                val summoningUltron = !isDelegationRestore && delegatedQuery == null &&
+                    target == com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON &&
                     persona != com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON
                 if (summoningUltron && (persona == com.jarvis.assistant.persona.PersonaMode.Persona.JARVIS ||
                         persona == com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA)) {
-                    // Whoever he is called by (Jarvis or Kyraa) warns, calls him, Ultron refuses, and they shout at each other
-                    // in their real voices with lines written on the spot. This returns only after the very last line has
-                    // finished playing, so nobody is cut off.
                     audioPlayer?.flush()
                     suppressAudioUntilTurnComplete = true
                     val caller = if (persona == com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA)
@@ -971,24 +1010,39 @@ class JarvisConversationService : Service() {
                 } else {
                     audioPlayer?.flush()
                 }
-                val wasKyraa = persona == com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA
-                com.jarvis.assistant.persona.PersonaMode.setPersona(applicationContext, target)
+
+                // Invalidate outgoing audio session immediately before changing identity
+                liveSessionGeneration.incrementAndGet()
+                com.jarvis.assistant.identity.AIIdentityManager.audioSessions.revokeActive("switch_to_${targetId.key}")
+                com.jarvis.assistant.identity.AIIdentityManager.clearAudioSignal()
+
+                activeDelegationReturnIdentity = if (isDelegationRestore) null else restoreToAfterDelegation
+                delegationTurnCompletedPendingRestore = false
+
+                com.jarvis.assistant.identity.AIIdentityManager.switchIdentity(
+                    context = applicationContext,
+                    target = targetId,
+                    announce = !isDelegationRestore,
+                    delegatedFrom = if (isDelegationRestore) null else restoreToAfterDelegation
+                )
                 com.jarvis.assistant.persona.PersonaSync.applyThemeFor(applicationContext)
-                // The takeover animation has just started: Ultron speaks as it lands, not before it begins.
+
                 greetingNotBeforeMs = if (summoningUltron) System.currentTimeMillis() + ULTRON_ARRIVAL_DELAY_MS else 0L
-                Log.i("JarvisService", "Persona switch: -> " + target.key)
+                Log.i("JarvisService", "Identity switch: ${prevId.key} -> ${targetId.key} (delegated=${delegatedQuery != null}, restore=$isDelegationRestore)")
+
                 if (_isSessionOn.value) {
-                    pendingPersonaGreeting = when (target) {
-                        com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON ->
-                            com.jarvis.assistant.persona.UltronPrompt.greetingEvent(toUltron = true)
-                        com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA ->
-                            com.jarvis.assistant.persona.KyraaPrompt.greetingEvent(true)
-                        com.jarvis.assistant.persona.PersonaMode.Persona.JARVIS ->
-                            if (wasKyraa) com.jarvis.assistant.persona.KyraaPrompt.greetingEvent(false)
-                            else com.jarvis.assistant.persona.UltronPrompt.greetingEvent(toUltron = false, fromKyraa = false)
+                    pendingPersonaGreeting = if (isDelegationRestore) {
+                        null
+                    } else {
+                        com.jarvis.assistant.identity.AIPersonalityManager.activationEvent(
+                            target = targetId,
+                            previous = prevId,
+                            recentTurns = com.jarvis.assistant.identity.AIIdentityManager.recentContext(6),
+                            userLanguageHint = preferences.language,
+                            delegatedQuery = delegatedQuery
+                        )
                     }
-                    stopActiveConversation()
-                    // The old session is gone; the new voice's first words must be audible.
+                    stopActiveConversation(preserveDelegation = activeDelegationReturnIdentity != null)
                     suppressAudioUntilTurnComplete = false
                     beginActiveConversation()
                 } else {
@@ -1000,15 +1054,17 @@ class JarvisConversationService : Service() {
         }
     }
 
-    /** Sends the greeting event to the freshly started session; retries briefly until the provider accepts it. */
+    /** Sends the greeting/delegation event to the freshly started session; retries briefly until the provider accepts it. */
     private fun dispatchPendingPersonaGreeting() {
         if (pendingPersonaGreeting == null) return
+        val expectedGen = activeVoiceSessionGeneration
         serviceScope.launch(Dispatchers.Main) {
             val wait = greetingNotBeforeMs - System.currentTimeMillis()
             if (wait > 0) kotlinx.coroutines.delay(wait)
             greetingNotBeforeMs = 0L
             var tries = 0
             while (tries < 8) {
+                if (activeVoiceSessionGeneration != expectedGen) return@launch
                 val greeting = pendingPersonaGreeting ?: return@launch
                 val session = liveWebSocket
                 if (session != null && session.sendClientContent(greeting)) {
@@ -1022,9 +1078,11 @@ class JarvisConversationService : Service() {
         }
     }
 
-    /** True (and the switch is started) when what the user said names Kyraa or Ultron. Works the instant the name is heard. */
+    /**
+     * Routes natural voice commands for switching or single-turn delegation across all 9 identities.
+     * Rejects incidental mentions of ordinary words ("vision", "friday", "edit", "half").
+     */
     private fun maybeSwitchToKyraaByVoice(spoken: String): Boolean {
-        if (personaSwitchInFlight) return false
         if (clashDirector.isActive) {
             clashDirector.onUserText(spoken)
             return true
@@ -1036,21 +1094,48 @@ class JarvisConversationService : Service() {
             clashDirector.startFight(spoken)
             return true
         }
-        if (!kyraaOn && com.jarvis.assistant.persona.KyraaMode.wantsKyraa(spoken)) {
-            Log.i("JarvisService", "Heard a request for Kyraa: '" + spoken.take(80) + "'")
-            suppressAudioUntilTurnComplete = true
-            audioPlayer?.flush()
-            switchPersona(com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA, waitForSpeech = false)
-            return true
+        val activeId = com.jarvis.assistant.identity.AIIdentityManager.currentId(applicationContext)
+        when (val decision = com.jarvis.assistant.identity.AIIdentityCommandRouter.route(spoken, activeId)) {
+            is com.jarvis.assistant.identity.AIIdentityCommandRouter.RouteDecision.DelegateRequest -> {
+                Log.i("JarvisService", "Delegating request to ${decision.target.displayName}: '${decision.query.take(80)}'")
+                suppressAudioUntilTurnComplete = true
+                audioPlayer?.flush()
+                switchPersona(
+                    target = com.jarvis.assistant.persona.PersonaMode.Persona.fromIdentityId(decision.target),
+                    waitForSpeech = false,
+                    delegatedQuery = decision.query,
+                    restoreToAfterDelegation = if (decision.restorePrevious) activeId else null
+                )
+                return true
+            }
+            is com.jarvis.assistant.identity.AIIdentityCommandRouter.RouteDecision.SwitchIdentity -> {
+                if (decision.target == activeId) return false
+                Log.i("JarvisService", "Heard identity switch request (${decision.reason}) -> ${decision.target.displayName}")
+                suppressAudioUntilTurnComplete = true
+                audioPlayer?.flush()
+                switchPersona(
+                    target = com.jarvis.assistant.persona.PersonaMode.Persona.fromIdentityId(decision.target),
+                    waitForSpeech = false
+                )
+                return true
+            }
+            com.jarvis.assistant.identity.AIIdentityCommandRouter.RouteDecision.None -> {
+                // Keep legacy Devanagari/multilingual Kyraa/Ultron fallbacks for absolute safety
+                if (!kyraaOn && com.jarvis.assistant.persona.KyraaMode.wantsKyraa(spoken)) {
+                    suppressAudioUntilTurnComplete = true
+                    audioPlayer?.flush()
+                    switchPersona(com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA, waitForSpeech = false)
+                    return true
+                }
+                if (!ultronOn && com.jarvis.assistant.persona.PersonaMode.wantsUltron(spoken)) {
+                    suppressAudioUntilTurnComplete = true
+                    audioPlayer?.flush()
+                    switchPersona(com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON, waitForSpeech = false)
+                    return true
+                }
+                return false
+            }
         }
-        if (!ultronOn && com.jarvis.assistant.persona.PersonaMode.wantsUltron(spoken)) {
-            Log.i("JarvisService", "Heard a request for Ultron: '" + spoken.take(80) + "'")
-            suppressAudioUntilTurnComplete = true
-            audioPlayer?.flush()
-            switchPersona(com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON, waitForSpeech = false)
-            return true
-        }
-        return false
     }
 
     private fun beginActiveConversation(wakeTriggered: Boolean = false) {
@@ -1153,46 +1238,87 @@ class JarvisConversationService : Service() {
         updateNotification()
         headsetAudioRouter?.start()
 
+        val sessionGen = liveSessionGeneration.incrementAndGet()
+        val boundIdentity = com.jarvis.assistant.identity.AIIdentityManager.currentId(applicationContext)
+        val boundProfile = com.jarvis.assistant.identity.AIIdentityRegistry.get(boundIdentity)
+        val boundVoice = com.jarvis.assistant.identity.AIVoiceManager.resolveGeminiVoiceName(applicationContext, boundIdentity)
+        activeVoiceSessionGeneration = sessionGen
+        activeSessionIdentity = boundIdentity
+
         audioPlayer = AudioPlayer(
             onPlaybackStateChanged = { isPlaying ->
+                if (activeVoiceSessionGeneration != sessionGen) return@AudioPlayer
                 if (isPlaying) {
                     setConversationState(ConversationState.SPEAKING)
                 } else {
                     lastPlaybackEndTime = System.currentTimeMillis()
                     finalizeTurn()
+                    com.jarvis.assistant.identity.AIIdentityManager.clearAudioSignal()
                     if (_isSessionOn.value) {
                         setConversationState(ConversationState.IDLE)
+                    }
+                    // Restore original identity seamlessly after a single-turn delegation completes speaking
+                    val pendingReturnTo = activeDelegationReturnIdentity
+                    if (delegationTurnCompletedPendingRestore && pendingReturnTo != null &&
+                        audioPlayer?.hasQueuedAudio() != true) {
+                        delegationTurnCompletedPendingRestore = false
+                        activeDelegationReturnIdentity = null
+                        Log.i("JarvisService", "Restoring prior identity after delegation -> ${pendingReturnTo.displayName}")
+                        switchPersona(
+                            target = com.jarvis.assistant.persona.PersonaMode.Persona.fromIdentityId(pendingReturnTo),
+                            waitForSpeech = false,
+                            isDelegationRestore = true
+                        )
                     }
                 }
             },
             onPlaybackAmplitude = { amp ->
+                if (activeVoiceSessionGeneration != sessionGen) return@AudioPlayer
                 if (_conversationState.value == ConversationState.SPEAKING) {
                     _audioLevel.value = amp
-                    _audioFrequency.value = com.jarvis.assistant.audio.AudioFrequencyData(
+                    val freq = com.jarvis.assistant.audio.AudioFrequencyData(
                         amplitude = amp,
                         pitchHz = 180f,
                         bass = (amp * 0.7f).coerceIn(0f, 1f),
                         mid = (amp * 0.9f).coerceIn(0f, 1f),
                         high = (amp * 0.4f).coerceIn(0f, 1f)
                     )
+                    _audioFrequency.value = freq
+                    com.jarvis.assistant.identity.AIIdentityManager.publishAudioSignal(
+                        com.jarvis.assistant.identity.AudioSignalFrame(
+                            amplitude = amp,
+                            bass = freq.bass,
+                            mid = freq.mid,
+                            high = freq.high,
+                            pitchHz = freq.pitchHz,
+                            source = com.jarvis.assistant.identity.AudioSignalFrame.Source.PLAYBACK,
+                            identityId = boundIdentity,
+                            sessionGeneration = 0L,
+                            timestampMs = System.currentTimeMillis()
+                        )
+                    )
                 }
             }
         ).apply { start() }
 
         serviceScope.launch(Dispatchers.IO) {
-            val systemPrompt = generateCurrentSystemPrompt()
+            val systemPrompt = generateCurrentSystemPrompt(targetIdentity = boundIdentity)
 
             withContext(Dispatchers.Main) {
-                if (!_isSessionOn.value) return@withContext
+                if (!_isSessionOn.value || activeVoiceSessionGeneration != sessionGen) return@withContext
+                Log.i("JarvisService", "Opening isolated live session gen=$sessionGen identity=${boundIdentity.key} voice=$boundVoice")
                 liveWebSocket = createLiveSession(
                     useGroq = useGroq,
                     apiKey = apiKey,
                     custom = customVoice,
                     model = preferences.aiModel,
-                    voiceName = com.jarvis.assistant.voice.VoiceGenderStore(applicationContext).voiceFor(preferences.voice),
+                    voiceName = boundVoice,
                     systemPrompt = systemPrompt,
+                    boundIdentity = boundIdentity,
+                    sessionTemperature = boundProfile.voiceProfile.liveTemperature,
                     listener = object : GeminiLiveWebSocket.Listener {
                         override fun onConnectionStateChanged(status: String) {
+                            if (activeVoiceSessionGeneration != sessionGen) return
                             _connectionStatus.value = status
                             updateNotification()
                             if (status == "LIVE") {
@@ -1244,6 +1370,10 @@ class JarvisConversationService : Service() {
                         private var audioChunksReceivedInTurn = 0
 
                         override fun onAudioDataReceived(pcmData: ByteArray) {
+                            if (activeVoiceSessionGeneration != sessionGen) {
+                                Log.d("JarvisService", "Dropping stale audio chunk from session gen=$sessionGen (live=$activeVoiceSessionGeneration)")
+                                return
+                            }
                             lastRealInteractionTime = System.currentTimeMillis()
                             thinkingTimeoutJob?.cancel()
                             thinkingTimeoutJob = null
@@ -1295,6 +1425,7 @@ class JarvisConversationService : Service() {
                         }
 
                         override fun onAssistantTextReceived(textChunk: String) {
+                            if (activeVoiceSessionGeneration != sessionGen) return
                             if (textChunk.isEmpty()) return
                             if (!isCurrentVoiceTurnAuthorized() && !isAutonomousTaskRunning && !announcementOnlySession) {
                                 Log.d("JarvisService", "Suppressing assistant text: no explicit Jarvis activation")
@@ -1328,6 +1459,7 @@ class JarvisConversationService : Service() {
                         }
 
                         override fun onUserTextReceived(textChunk: String) {
+                            if (activeVoiceSessionGeneration != sessionGen) return
                             lastUserSpeechDetectedTime = System.currentTimeMillis()
                             lastRealInteractionTime = lastUserSpeechDetectedTime
                             announcementOnlySession = false
@@ -1416,6 +1548,7 @@ class JarvisConversationService : Service() {
                         }
 
                         override fun onInterrupted() {
+                            if (activeVoiceSessionGeneration != sessionGen) return
                             val hasHeadset = headsetAudioRouter?.isHeadsetConnected() == true
                             Log.w("JarvisService", "onInterrupted received from server (hasHeadset=$hasHeadset, state=${_conversationState.value})")
                             val userTurnInProgress = hasSpeechInCurrentUtterance || currentTurnUserText.isNotBlank()
@@ -1464,6 +1597,7 @@ class JarvisConversationService : Service() {
                         }
 
                         override fun onTurnCompleted() {
+                            if (activeVoiceSessionGeneration != sessionGen) return
                             autoResumeAwaitingResponse = false
                             thinkingTimeoutJob?.cancel()
                             thinkingTimeoutJob = null
@@ -1489,6 +1623,23 @@ class JarvisConversationService : Service() {
                             }
                             audioPlayer?.notifyTurnComplete()
                             audioChunksReceivedInTurn = 0
+
+                            val pendingReturnTo = activeDelegationReturnIdentity
+                            if (pendingReturnTo != null && pendingPersonaGreeting == null) {
+                                val stillSpeaking = audioPlayer?.isPlaying() == true || audioPlayer?.hasQueuedAudio() == true
+                                if (stillSpeaking) {
+                                    delegationTurnCompletedPendingRestore = true
+                                } else {
+                                    delegationTurnCompletedPendingRestore = false
+                                    activeDelegationReturnIdentity = null
+                                    Log.i("JarvisService", "Restoring prior identity after silent delegation -> ${pendingReturnTo.displayName}")
+                                    switchPersona(
+                                        target = com.jarvis.assistant.persona.PersonaMode.Persona.fromIdentityId(pendingReturnTo),
+                                        waitForSpeech = false,
+                                        isDelegationRestore = true
+                                    )
+                                }
+                            }
 
                             if (textChatTurnActive) {
                                 val prompt = currentTextChatPrompt
@@ -1560,7 +1711,11 @@ class JarvisConversationService : Service() {
                             if (userUtterance.isNotEmpty() && isCurrentVoiceTurnAuthorized()) {
                                 app.memoryManager.learnPreferencesFromConversation(userUtterance)
                             }
-                            // Everything said is written to the lifelong journal at once, tagged with who was talking.
+                            // Everything said is written to the lifelong journal and shared identity handoff store.
+                            val activeTurnId = com.jarvis.assistant.identity.AIIdentityManager.currentId(applicationContext)
+                            com.jarvis.assistant.identity.AIIdentityManager.recordTurn(
+                                activeTurnId, userUtterance, currentTurnAssistantText.toString()
+                            )
                             com.jarvis.assistant.lifememory.LifeMemory.recordTurn(
                                 applicationContext, com.jarvis.assistant.lifememory.LifeMemory.personaName(persona),
                                 userUtterance, currentTurnAssistantText.toString()
@@ -1753,6 +1908,7 @@ class JarvisConversationService : Service() {
                         }
 
                         override fun onError(message: String, isFatal: Boolean, errorCode: String?) {
+                            if (activeVoiceSessionGeneration != sessionGen) return
                             Log.e("JarvisService", "GeminiLive onError: fatal=$isFatal, code=$errorCode, msg=$message")
                             updateNotification()
                             if ((errorCode == "QUOTA_EXCEEDED" || errorCode == "API_KEY_INVALID") && rotateGeminiKey(errorCode, message)) return
@@ -1902,6 +2058,19 @@ class JarvisConversationService : Service() {
                     lastUserSpeechDetectedTime = now
                     _audioLevel.value = amplitude
                     _audioFrequency.value = frequencyData
+                    com.jarvis.assistant.identity.AIIdentityManager.publishAudioSignal(
+                        com.jarvis.assistant.identity.AudioSignalFrame(
+                            amplitude = amplitude,
+                            bass = frequencyData.bass,
+                            mid = frequencyData.mid,
+                            high = frequencyData.high,
+                            pitchHz = frequencyData.pitchHz,
+                            source = com.jarvis.assistant.identity.AudioSignalFrame.Source.MICROPHONE,
+                            identityId = activeSessionIdentity,
+                            sessionGeneration = 0L,
+                            timestampMs = now
+                        )
+                    )
 
                     // Declare speech start only after several consecutive voiced frames (not a short noise blip)
                     if (consecutiveVoicedFrames >= VAD_START_FRAMES) {
@@ -1961,6 +2130,19 @@ class JarvisConversationService : Service() {
                     if (_conversationState.value == ConversationState.LISTENING) {
                         _audioLevel.value = amplitude
                         _audioFrequency.value = frequencyData
+                        com.jarvis.assistant.identity.AIIdentityManager.publishAudioSignal(
+                            com.jarvis.assistant.identity.AudioSignalFrame(
+                                amplitude = amplitude,
+                                bass = frequencyData.bass,
+                                mid = frequencyData.mid,
+                                high = frequencyData.high,
+                                pitchHz = frequencyData.pitchHz,
+                                source = com.jarvis.assistant.identity.AudioSignalFrame.Source.MICROPHONE,
+                                identityId = activeSessionIdentity,
+                                sessionGeneration = 0L,
+                                timestampMs = now
+                            )
+                        )
 
                         // Conversational pause reached (~450ms — safe for natural Hinglish speech with inter-word pauses)
                         if (silentDuration > 450) {
@@ -2973,45 +3155,37 @@ class JarvisConversationService : Service() {
                     }
 
                     "switch_persona" -> {
-                        val target = args.optString("target", "").trim().lowercase(Locale.ROOT)
+                        val targetRaw = args.optString("target", "").trim().lowercase(Locale.ROOT)
+                        val resolvedTarget = when {
+                            targetRaw.startsWith("u") || targetRaw.startsWith("altron") -> com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON
+                            targetRaw.startsWith("ky") || targetRaw.startsWith("ki") || targetRaw.startsWith("ka") -> com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA
+                            targetRaw.startsWith("v") -> com.jarvis.assistant.persona.PersonaMode.Persona.VISION
+                            targetRaw.startsWith("e") -> com.jarvis.assistant.persona.PersonaMode.Persona.EDITH
+                            targetRaw.startsWith("a") -> com.jarvis.assistant.persona.PersonaMode.Persona.ARES
+                            targetRaw.startsWith("f") -> com.jarvis.assistant.persona.PersonaMode.Persona.FRIDAY
+                            targetRaw.startsWith("k2") || targetRaw.startsWith("k-2") || targetRaw.startsWith("k 2") -> com.jarvis.assistant.persona.PersonaMode.Persona.K2
+                            targetRaw.startsWith("h") -> com.jarvis.assistant.persona.PersonaMode.Persona.HAL
+                            targetRaw.startsWith("j") -> com.jarvis.assistant.persona.PersonaMode.Persona.JARVIS
+                            else -> null
+                        }
                         when {
                             clashDirector.isActive -> {
                                 result.put("success", true)
                                 result.put("message", "A clash between Jarvis, Ultron and Kyraa is running. Say nothing.")
                             }
-                            target.startsWith("u") || target.startsWith("altron") -> {
-                                if (ultronOn) {
-                                    result.put("success", true)
-                                    result.put("message", "Ultron is already on the call.")
-                                } else {
-                                    switchPersona(com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON, waitForSpeech = false)
-                                    result.put("success", true)
-                                    result.put("message", "Switching to Ultron now. Say nothing; Ultron will greet the user.")
-                                }
+                            resolvedTarget == null -> {
+                                result.put("success", false)
+                                result.put("message", "Unknown target. Use one of: jarvis, ultron, kyraa, vision, edith, ares, friday, k2, hal.")
                             }
-                            target.startsWith("ky") || target.startsWith("ki") || target.startsWith("ka") -> {
-                                if (kyraaOn) {
-                                    result.put("success", true)
-                                    result.put("message", "Kyraa is already on the call.")
-                                } else {
-                                    switchPersona(com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA, waitForSpeech = false)
-                                    result.put("success", true)
-                                    result.put("message", "Switching to Kyraa now. Say nothing; Kyraa will greet the user.")
-                                }
-                            }
-                            target.startsWith("j") -> {
-                                if (persona == com.jarvis.assistant.persona.PersonaMode.Persona.JARVIS) {
-                                    result.put("success", true)
-                                    result.put("message", "Jarvis is already on the call.")
-                                } else {
-                                    switchPersona(com.jarvis.assistant.persona.PersonaMode.Persona.JARVIS, waitForSpeech = true)
-                                    result.put("success", true)
-                                    result.put("message", "Switching back to Jarvis after your goodbye line. Say nothing more.")
-                                }
+                            persona == resolvedTarget -> {
+                                result.put("success", true)
+                                result.put("message", "${resolvedTarget.display} is already active.")
                             }
                             else -> {
-                                result.put("success", false)
-                                result.put("message", "Unknown target. Use 'kyraa', 'jarvis' or 'ultron'.")
+                                val wait = resolvedTarget == com.jarvis.assistant.persona.PersonaMode.Persona.JARVIS
+                                switchPersona(resolvedTarget, waitForSpeech = wait)
+                                result.put("success", true)
+                                result.put("message", "Switching to ${resolvedTarget.display} now. Say nothing more; ${resolvedTarget.display} will respond.")
                             }
                         }
                     }
@@ -4300,7 +4474,11 @@ class JarvisConversationService : Service() {
         synchronized(currentUtteranceAudioStream) { currentUtteranceAudioStream.reset() }
     }
 
-    private fun stopActiveConversation() {
+    private fun stopActiveConversation(preserveDelegation: Boolean = false) {
+        if (!preserveDelegation) {
+            activeDelegationReturnIdentity = null
+            delegationTurnCompletedPendingRestore = false
+        }
         inactivityJob?.cancel()
         inactivityJob = null
         cancelAllActiveTools()
@@ -4326,6 +4504,11 @@ class JarvisConversationService : Service() {
         audioPlayer?.flush()
         audioPlayer?.release()
         audioPlayer = null
+
+        // Invalidate any lingering callbacks from the closing session immediately
+        liveSessionGeneration.incrementAndGet()
+        com.jarvis.assistant.identity.AIIdentityManager.audioSessions.revokeActive("stop_active_conversation")
+        com.jarvis.assistant.identity.AIIdentityManager.clearAudioSignal()
 
         liveWebSocket?.disconnect()
         liveWebSocket = null
@@ -4695,16 +4878,17 @@ class JarvisConversationService : Service() {
         val target = when {
             grammar.isUltronWord(name) -> com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.ULTRON
             grammar.isKyraaWord(name) -> com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.KYRAA
+            grammar.isVisionWord(name) -> com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.VISION
+            grammar.isEdithWord(name) -> com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.EDITH
+            grammar.isAresWord(name) -> com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.ARES
+            grammar.isFridayWord(name) -> com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.FRIDAY
+            grammar.isK2Word(name) -> com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.K2
+            grammar.isHalWord(name) -> com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.HAL
             else -> com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.JARVIS
         }
-        when (target) {
-            com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.ULTRON ->
-                com.jarvis.assistant.persona.PersonaMode.setPersona(applicationContext, com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON)
-            com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.KYRAA ->
-                com.jarvis.assistant.persona.PersonaMode.setPersona(applicationContext, com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA)
-            com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.JARVIS ->
-                com.jarvis.assistant.persona.PersonaMode.setPersona(applicationContext, com.jarvis.assistant.persona.PersonaMode.Persona.JARVIS)
-        }
+        val targetId = com.jarvis.assistant.identity.AIIdentityId.fromKey(target.name.lowercase(Locale.ROOT))
+        com.jarvis.assistant.identity.AIIdentityManager.switchIdentity(applicationContext, targetId, announce = true)
+        com.jarvis.assistant.persona.PersonaSync.applyThemeFor(applicationContext)
         return target
     }
 
@@ -4993,9 +5177,12 @@ class JarvisConversationService : Service() {
         voiceName: String,
         systemPrompt: String,
         listener: GeminiLiveWebSocket.Listener,
-        custom: com.jarvis.assistant.provider.VoiceResolution.Ready? = null
+        custom: com.jarvis.assistant.provider.VoiceResolution.Ready? = null,
+        boundIdentity: com.jarvis.assistant.identity.AIIdentityId =
+            com.jarvis.assistant.identity.AIIdentityManager.currentId(applicationContext),
+        sessionTemperature: Double? = null
     ): GeminiLiveWebSocket {
-        GeminiLiveWebSocket.temperatureOverride = if (kyraaOn) 0.95 else if (ultronOn) 0.55 else null
+        val temp = sessionTemperature ?: com.jarvis.assistant.identity.AIIdentityRegistry.voiceProfile(boundIdentity).liveTemperature
         if (custom != null) {
             val provider = custom.provider
             return if (custom.mode == com.jarvis.assistant.provider.VoiceMode.REALTIME_GEMINI_LIVE) {
@@ -5005,7 +5192,8 @@ class JarvisConversationService : Service() {
                     voiceName = voiceName,
                     systemPrompt = systemPrompt,
                     listener = listener,
-                    custom = provider
+                    custom = provider,
+                    sessionTemperature = temp
                 )
             } else {
                 com.jarvis.assistant.network.GroqLiveSession(
@@ -5015,7 +5203,8 @@ class JarvisConversationService : Service() {
                     voiceName = voiceName,
                     systemPromptText = systemPrompt,
                     groqListener = listener,
-                    custom = provider
+                    custom = provider,
+                    boundIdentityId = boundIdentity
                 ).also { session ->
                     session.userTextInterceptor = { text ->
                         tryLocalAutomation(text)
@@ -5029,7 +5218,8 @@ class JarvisConversationService : Service() {
                 model = model,
                 voiceName = voiceName,
                 systemPrompt = systemPrompt,
-                listener = listener
+                listener = listener,
+                sessionTemperature = temp
             )
         }
         val store = com.jarvis.assistant.security.AiEngineStore(applicationContext)
@@ -5039,7 +5229,8 @@ class JarvisConversationService : Service() {
             chatModel = store.groqChatModel,
             voiceName = voiceName,
             systemPromptText = systemPrompt,
-            groqListener = listener
+            groqListener = listener,
+            boundIdentityId = boundIdentity
         ).also { session ->
             session.userTextInterceptor = { text ->
                 tryLocalAutomation(text)
@@ -5150,14 +5341,11 @@ class JarvisConversationService : Service() {
             return
         }
 
-        val dispatcher = com.jarvis.assistant.tts.engine.JarvisVoiceDispatcher.getInstance(applicationContext)
+        val activeId = com.jarvis.assistant.identity.AIIdentityManager.currentId(applicationContext)
         val hasDirectGeminiKey = preferences.apiKey.trim().isNotBlank()
         if (hasDirectGeminiKey) {
-            // Direct Gemini Cloud Voice - authentic voice, zero device TTS
-            dispatcher.cloudEngine.speak(
-                dispatcher.sanitizeForSpeech(text),
-                com.jarvis.assistant.tts.model.SpeakerProfile.defaultFor(com.jarvis.assistant.tts.model.VoiceEngineType.CLOUD_GEMINI)
-            )
+            // Isolated cloud voice matching the active identity — zero Charon override, zero device TTS
+            com.jarvis.assistant.identity.AIVoiceManager.speak(applicationContext, activeId, text, isPreview = false)
             return
         }
 
@@ -5167,17 +5355,15 @@ class JarvisConversationService : Service() {
             announcementOnlySession = true
             serviceScope.launch(Dispatchers.Main) { beginActiveConversation(wakeTriggered = false) }
         }
-        // If the live session never gets ready, use the cloud voice (never device TTS)
+        // If the live session never gets ready, use the active identity's cloud voice (never device TTS)
         serviceScope.launch {
             kotlinx.coroutines.delay(15_000)
             val stillPending = pendingAnnouncement
             if (stillPending != null) {
                 pendingAnnouncement = null
                 if (preferences.apiKey.trim().isNotBlank()) {
-                    dispatcher.cloudEngine.speak(
-                        dispatcher.sanitizeForSpeech(stillPending),
-                        com.jarvis.assistant.tts.model.SpeakerProfile.defaultFor(com.jarvis.assistant.tts.model.VoiceEngineType.CLOUD_GEMINI)
-                    )
+                    val currentId = com.jarvis.assistant.identity.AIIdentityManager.currentId(applicationContext)
+                    com.jarvis.assistant.identity.AIVoiceManager.speak(applicationContext, currentId, stillPending, isPreview = false)
                 }
             }
         }

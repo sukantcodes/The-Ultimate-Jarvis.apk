@@ -19,7 +19,9 @@ data class ChatTurn(
     /** Universal downloadable/openable files generated or detected during this turn (nullable for Gson legacy compatibility). */
     val fileArtifacts: List<ChatFileArtifact>? = null,
     /** Interactive Gmail Reply Preview Cards associated with this turn (nullable for Gson legacy compatibility). */
-    val emailActions: List<EmailReplyAction>? = null
+    val emailActions: List<EmailReplyAction>? = null,
+    /** Canonical AIIdentityId key for the identity that generated this reply (nullable for legacy history compatibility). */
+    val identityId: String? = null
 ) {
     val resolvedFileArtifacts: List<ChatFileArtifact> get() = fileArtifacts.orEmpty()
     val resolvedEmailActions: List<EmailReplyAction> get() = emailActions.orEmpty()

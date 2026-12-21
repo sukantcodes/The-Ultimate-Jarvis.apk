@@ -127,6 +127,10 @@ object ProviderRuntime {
         beforeSnapshot: Map<String, Long>?
     ) {
         com.jarvis.assistant.gmail.EmailActionCoordinator.activeUserInstructionText = null
+        runCatching {
+            val activeId = com.jarvis.assistant.identity.AIIdentityManager.currentId(appCtx)
+            com.jarvis.assistant.identity.AIIdentityManager.recordTurn(activeId, userText, answerText)
+        }
         val registry = com.jarvis.assistant.artifacts.UniversalArtifactRegistry.get(appCtx)
         val coordinator = com.jarvis.assistant.gmail.EmailActionCoordinator(appCtx)
         coordinator.flushStagedToChatTurn(turnId, userText, answerText)
@@ -222,8 +226,29 @@ object ProviderRuntime {
 
     private fun buildChatSystemPrompt(prefs: com.jarvis.assistant.data.preferences.AppPreferences, mode: TokenMode): String = buildString {
         append(ChatContext.systemPrompt(prefs.userName, mode))
+        val appCtx = com.jarvis.assistant.JarvisApp.instance.applicationContext
+        val activeIdentity = runCatching {
+            com.jarvis.assistant.identity.AIIdentityManager.currentId(appCtx)
+        }.getOrDefault(com.jarvis.assistant.identity.AIIdentityId.JARVIS)
+        val recentTurns = runCatching {
+            com.jarvis.assistant.identity.AIIdentityManager.recentContext(4)
+        }.getOrDefault(emptyList())
+        append(
+            com.jarvis.assistant.identity.AIPersonalityManager.chatBoxDirective(
+                id = activeIdentity,
+                recentTurns = recentTurns,
+                ultronMood = runCatching { com.jarvis.assistant.persona.PersonaMode.ultronMood(appCtx) }
+                    .getOrDefault(com.jarvis.assistant.persona.PersonaMode.UltronMood.CONTEMPTUOUS),
+                ultronTemperament = runCatching { com.jarvis.assistant.persona.PersonaMode.ultronTemperament(appCtx) }
+                    .getOrDefault(1),
+                kyraaMood = runCatching { com.jarvis.assistant.persona.KyraaMode.mood(appCtx) }
+                    .getOrDefault(com.jarvis.assistant.persona.KyraaMode.Mood.DRAMATIC)
+            )
+        )
         val persona = prefs.personality.trim()
-        if (persona.isNotEmpty()) append("\n\n[ACTIVE PERSONA STYLE]: ").append(persona)
+        if (activeIdentity == com.jarvis.assistant.identity.AIIdentityId.JARVIS && persona.isNotEmpty()) {
+            append("\n\n[ACTIVE PERSONA STYLE]: ").append(persona)
+        }
         val lang = prefs.language.trim()
         if (lang.isNotEmpty() && !lang.equals("Auto", ignoreCase = true)) {
             append("\n[PREFERRED RESPONSE LANGUAGE]: ").append(lang)

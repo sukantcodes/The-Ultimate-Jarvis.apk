@@ -78,9 +78,6 @@
             <action android:name="android.speech.RecognitionService" />
         </intent>
         <intent>
-            <action android:name="android.intent.action.TTS_SERVICE" />
-        </intent>
-        <intent>
             <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
         </intent>
     </queries>
@@ -123,6 +120,12 @@
             android:exported="false"
             android:theme="@style/Theme.Ultron"
             android:screenOrientation="unspecified" />
+
+        <activity
+            android:name=".identity.ui.IdentitySelectorActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".ui.kyraa.KyraaModeActivity"

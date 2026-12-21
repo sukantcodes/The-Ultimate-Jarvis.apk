@@ -41,7 +41,8 @@ class ChatRepository(private val preferences: AppPreferences) {
             jarvisResponse = "",
             attachmentPath = attachmentPath,
             attachmentName = attachmentName,
-            attachmentMimeType = attachmentMimeType
+            attachmentMimeType = attachmentMimeType,
+            identityId = com.jarvis.assistant.identity.AIIdentityManager.activeIdentity.value.key
         )
         pendingIds.add(turn.id)
         _turns.value = _turns.value + turn
@@ -109,7 +110,8 @@ class ChatRepository(private val preferences: AppPreferences) {
                 jarvisResponse = cleanJarvis,
                 attachmentPath = attachmentPath,
                 attachmentName = attachmentName,
-                attachmentMimeType = attachmentMimeType
+                attachmentMimeType = attachmentMimeType,
+                identityId = com.jarvis.assistant.identity.AIIdentityManager.activeIdentity.value.key
             )
         )
         // Chat history is persisted locally; don't silently discard older conversations at 100 turns.
@@ -155,7 +157,8 @@ class ChatRepository(private val preferences: AppPreferences) {
             userTranscript = userText.trim(),
             jarvisResponse = jarvisText.trim(),
             fileArtifacts = taggedArtifacts,
-            emailActions = taggedActions
+            emailActions = taggedActions,
+            identityId = com.jarvis.assistant.identity.AIIdentityManager.activeIdentity.value.key
         )
         val currentList = _turns.value + turn
         _turns.value = currentList

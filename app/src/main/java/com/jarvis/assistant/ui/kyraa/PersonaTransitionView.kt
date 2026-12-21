@@ -80,6 +80,10 @@ class PersonaTransitionView @JvmOverloads constructor(
             com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA -> kyraaLook
             com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON -> ultronLook
             com.jarvis.assistant.persona.PersonaMode.Persona.JARVIS -> jarvisLook
+            else -> {
+                val pal = com.jarvis.assistant.identity.AIIdentityRegistry.palette(p.toIdentityId())
+                Look(pal.primary, pal.secondary, pal.accent, pal.background)
+            }
         }
         to = look(toP)
         this.from = look(from)

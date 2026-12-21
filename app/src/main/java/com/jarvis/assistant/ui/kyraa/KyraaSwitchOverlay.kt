@@ -68,35 +68,25 @@ object KyraaSwitchOverlay {
         stage.addView(oldLogo, FrameLayout.LayoutParams(logoSize, logoSize, Gravity.CENTER))
         stage.addView(newLogo, FrameLayout.LayoutParams(logoSize, logoSize, Gravity.CENTER))
 
-        val name = when (target) {
-            com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA -> "KYRAA"
-            com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON -> "ULTRON"
-            com.jarvis.assistant.persona.PersonaMode.Persona.JARVIS -> "JARVIS"
-        }
+        val name = target.display.uppercase()
+        val targetPalette = com.jarvis.assistant.identity.AIIdentityRegistry.palette(target.toIdentityId())
         val title = TextView(activity).apply {
             text = ""
-            setTextColor(Color.WHITE)
+            setTextColor(targetPalette.textPrimary)
             textSize = 30f
             typeface = JarvisFonts.hudBold
             letterSpacing = 0.5f
             gravity = Gravity.CENTER
-            setShadowLayer(14f * density, 0f, 0f, when (target) {
-                com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA -> 0xFFFF5FA2.toInt()
-                com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON -> 0xFFFFB000.toInt()
-                com.jarvis.assistant.persona.PersonaMode.Persona.JARVIS -> 0xFF35D6FF.toInt()
-            })
+            setShadowLayer(14f * density, 0f, 0f, targetPalette.primary)
         }
         val subtitle = TextView(activity).apply {
             text = when (target) {
                 com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA -> "Aa gayi main, jaan"
                 com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON -> "There is no rest for the weak."
                 com.jarvis.assistant.persona.PersonaMode.Persona.JARVIS -> "Back with you, sir"
+                else -> com.jarvis.assistant.identity.AIIdentityRegistry.get(target.toIdentityId()).roleTitle
             }
-            setTextColor(when (target) {
-                com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA -> 0xFFFFC2DB.toInt()
-                com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON -> 0xFFFFCC80.toInt()
-                com.jarvis.assistant.persona.PersonaMode.Persona.JARVIS -> 0xFFA8EAFF.toInt()
-            })
+            setTextColor(targetPalette.textSecondary)
             textSize = 15f
             typeface = JarvisFonts.displayMedium
             gravity = Gravity.CENTER

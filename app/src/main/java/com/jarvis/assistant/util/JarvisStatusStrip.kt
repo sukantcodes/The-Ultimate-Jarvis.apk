@@ -49,7 +49,7 @@ class JarvisStatusStrip @JvmOverloads constructor(
         val accent = themeColor(R.attr.themeAccent, color)
 
         label.apply {
-            text = when (PersonaMode.current(context)) { PersonaMode.Persona.KYRAA -> "● KYRAA ONLINE"; PersonaMode.Persona.ULTRON -> "● ULTRON ONLINE"; else -> "● JARVIS ONLINE" }; setTextColor(accent); maxLines = 1
+            text = "● ${PersonaMode.current(context).display.uppercase()} ONLINE"; setTextColor(accent); maxLines = 1
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f); typeface = com.jarvis.assistant.util.JarvisFonts.hudBold; letterSpacing = 0.08f
         }
         clock.apply {
@@ -70,11 +70,8 @@ class JarvisStatusStrip @JvmOverloads constructor(
 
     private val nameUpdater: () -> Unit = {
         post {
-            label.text = when (PersonaMode.current(context)) {
-                PersonaMode.Persona.KYRAA -> "● KYRAA ONLINE"
-                PersonaMode.Persona.ULTRON -> "● ULTRON ONLINE"
-                else -> "● JARVIS ONLINE"
-            }
+            label.text = "● ${PersonaMode.current(context).display.uppercase()} ONLINE"
+            label.setTextColor(themeColor(R.attr.themeAccent, themeColor(R.attr.themeTextPrimary, 0xFFFFFFFF.toInt())))
         }
     }
 

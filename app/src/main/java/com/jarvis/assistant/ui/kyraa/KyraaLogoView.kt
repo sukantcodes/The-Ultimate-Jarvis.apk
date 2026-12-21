@@ -62,12 +62,16 @@ class KyraaLogoView @JvmOverloads constructor(
         invalidate()
     }
 
-    /** Draws any of the three marks: JARVIS, KYRAA or ULTRON. */
+    /** Draws a monogram mark for any of the nine AI identities. */
     fun setPersona(persona: com.jarvis.assistant.persona.PersonaMode.Persona) {
         palette = when (persona) {
             com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA -> kyraaPalette
             com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON -> ultronPalette
             com.jarvis.assistant.persona.PersonaMode.Persona.JARVIS -> jarvisPalette
+            else -> {
+                val p = com.jarvis.assistant.identity.AIIdentityRegistry.palette(persona.toIdentityId())
+                Palette(p.primary, p.secondary, p.accent, p.textSecondary, p.background, persona.display.first().toString())
+            }
         }
         rebuild()
         invalidate()

@@ -52,6 +52,8 @@ class HomeFragment : Fragment() {
     private var lastAudioPushTime = 0L
     private var taskFallbackPanel: android.widget.LinearLayout? = null
     private var taskFallbackText: android.widget.TextView? = null
+    private var identityHudView: com.jarvis.assistant.identity.hud.IdentityHudView? = null
+    private var showingIdentityHud: Boolean = false
 
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -239,6 +241,19 @@ class HomeFragment : Fragment() {
         binding.btnHomeUltron.setOnClickListener {
             startActivity(Intent(requireContext(), com.jarvis.assistant.ui.ultron.UltronModeActivity::class.java))
         }
+
+        // Long-press status pill or tap to inspect/switch across all 9 AI identities
+        binding.layoutStatusIndicator.setOnLongClickListener {
+            it.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            startActivity(Intent(requireContext(), com.jarvis.assistant.identity.ui.IdentitySelectorActivity::class.java))
+            true
+        }
+        binding.btnHomeUltron.setOnLongClickListener {
+            it.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            startActivity(Intent(requireContext(), com.jarvis.assistant.identity.ui.IdentitySelectorActivity::class.java))
+            true
+        }
+        ensureIdentityHudStage()
 
         // Weather Card: tap refreshes (or asks for location), long-press opens the full Jarvis Weather screen.
         binding.cardWeather.setOnClickListener {
@@ -909,12 +924,14 @@ class HomeFragment : Fragment() {
                     }.collect { status ->
                         if (!status.isOn) {
                             setOrbState("idle")
-                            binding.tvListeningStatus.text = "JARVIS OFF • TAP TO START"
+                            val activeIdentity = com.jarvis.assistant.identity.AIIdentityManager.currentId(requireContext())
+                            val accent = com.jarvis.assistant.util.ThemeManager.getThemeAccentColor()
+                            binding.tvListeningStatus.text = "${activeIdentity.displayName} OFF • TAP TO START"
                             binding.tvListeningStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_subtle))
-                            binding.tvHoldHint.text = "Tap mic or orb to power on"
+                            binding.tvHoldHint.text = "Tap orb to start • Hold pill for 9 AI Identities"
                             binding.tvHoldHint.visibility = View.VISIBLE
                             binding.dotStatusGlow.backgroundTintList = ColorStateList.valueOf(
-                                Color.parseColor("#64748B")
+                                if (activeIdentity.isBuiltInLegacy) Color.parseColor("#64748B") else accent
                             )
                         } else if (status.isMuted) {
                             setOrbState("idle")
@@ -927,7 +944,8 @@ class HomeFragment : Fragment() {
                             )
                         } else if (status.isStandby) {
                             setOrbState("idle")
-                            binding.tvListeningStatus.text = "STANDBY • SAY 'HEY JARVIS'"
+                            val activeIdentity = com.jarvis.assistant.identity.AIIdentityManager.currentId(requireContext())
+                            binding.tvListeningStatus.text = "STANDBY • SAY 'HEY ${activeIdentity.displayName}'"
                             binding.tvListeningStatus.setTextColor(Color.parseColor("#3B82F6"))
                             binding.tvHoldHint.text = "Listening for wake word • Hold mic to power off"
                             binding.tvHoldHint.visibility = View.VISIBLE
@@ -936,10 +954,11 @@ class HomeFragment : Fragment() {
                             )
                         } else {
                             binding.tvHoldHint.visibility = View.VISIBLE
+                            val activeIdentity = com.jarvis.assistant.identity.AIIdentityManager.currentId(requireContext())
                             when (status.state) {
                                 ConversationState.LISTENING -> {
                                     setOrbState("listening")
-                                    binding.tvListeningStatus.text = "MIC ON • LISTENING..."
+                                    binding.tvListeningStatus.text = "${activeIdentity.displayName} • LISTENING..."
                                     binding.tvListeningStatus.setTextColor(Color.parseColor("#10B981"))
                                     binding.tvHoldHint.text = "Speak now • Tap to mute • Hold to power off"
                                     binding.dotStatusGlow.backgroundTintList = ColorStateList.valueOf(
@@ -948,7 +967,7 @@ class HomeFragment : Fragment() {
                                 }
                                 ConversationState.SPEAKING -> {
                                     setOrbState("speaking")
-                                    binding.tvListeningStatus.text = "JARVIS SPEAKING..."
+                                    binding.tvListeningStatus.text = "${activeIdentity.displayName} SPEAKING..."
                                     binding.tvListeningStatus.setTextColor(Color.parseColor("#06B6D4"))
                                     binding.tvHoldHint.text = "Tap mic to interrupt"
                                     binding.dotStatusGlow.backgroundTintList = ColorStateList.valueOf(
@@ -958,7 +977,7 @@ class HomeFragment : Fragment() {
                                 ConversationState.THINKING -> {
                                     val taskActive = com.jarvis.assistant.automation.agent.AgentTaskEngine.taskState.value != null
                                     setOrbState(if ((loadedElepticalOrb || loadedAlphaOrb || loadedUltronOrb) && taskActive) "working" else "thinking")
-                                    binding.tvListeningStatus.text = if ((loadedElepticalOrb || loadedAlphaOrb || loadedUltronOrb) && taskActive) "WORKING..." else "THINKING..."
+                                    binding.tvListeningStatus.text = if ((loadedElepticalOrb || loadedAlphaOrb || loadedUltronOrb) && taskActive) "WORKING..." else "${activeIdentity.displayName} THINKING..."
                                     binding.tvListeningStatus.setTextColor(Color.parseColor("#F59E0B"))
                                     binding.tvHoldHint.text = "Processing request..."
                                     binding.dotStatusGlow.backgroundTintList = ColorStateList.valueOf(
@@ -968,7 +987,7 @@ class HomeFragment : Fragment() {
                                 ConversationState.IDLE -> {
                                     val taskActive = com.jarvis.assistant.automation.agent.AgentTaskEngine.taskState.value != null
                                     setOrbState(if ((loadedElepticalOrb || loadedAlphaOrb || loadedUltronOrb) && taskActive) "working" else "idle")
-                                    binding.tvListeningStatus.text = if ((loadedElepticalOrb || loadedAlphaOrb || loadedUltronOrb) && taskActive) "WORKING..." else "MIC ON • READY"
+                                    binding.tvListeningStatus.text = if ((loadedElepticalOrb || loadedAlphaOrb || loadedUltronOrb) && taskActive) "WORKING..." else "${activeIdentity.displayName} • READY"
                                     binding.tvListeningStatus.setTextColor(Color.parseColor("#10B981"))
                                     binding.tvHoldHint.text = "Tap to mute • Hold to power off"
                                     binding.dotStatusGlow.backgroundTintList = ColorStateList.valueOf(
@@ -977,6 +996,32 @@ class HomeFragment : Fragment() {
                                 }
                             }
                         }
+                    }
+                }
+
+                launch {
+                    com.jarvis.assistant.identity.AIIdentityManager.activeIdentity.collect { id ->
+                        syncActiveIdentityHud(id)
+                    }
+                }
+                launch {
+                    com.jarvis.assistant.identity.AIIdentityManager.stateMachine.snapshot.collect { snap ->
+                        if (showingIdentityHud) identityHudView?.setIdentityState(snap.state)
+                    }
+                }
+                launch {
+                    com.jarvis.assistant.identity.AIIdentityManager.audioSignal.collect { frame ->
+                        if (showingIdentityHud) identityHudView?.submitAudioSignal(frame)
+                    }
+                }
+                launch {
+                    com.jarvis.assistant.identity.AIIdentityManager.hudSettings.collect { cfg ->
+                        identityHudView?.configure(
+                            quality = cfg.quality,
+                            intensity = cfg.intensity,
+                            audioReactiveEnabled = cfg.audioReactiveEnabled,
+                            preview = false
+                        )
                     }
                 }
 
@@ -1217,6 +1262,64 @@ class HomeFragment : Fragment() {
         }
     }
 
+    private fun ensureIdentityHudStage() {
+        val b = _binding ?: return
+        if (identityHudView != null) return
+        val hud = com.jarvis.assistant.identity.hud.IdentityHudView(requireContext()).apply {
+            id = View.generateViewId()
+            visibility = View.GONE
+            isClickable = true
+            contentDescription = "Active AI Identity HUD — tap to talk, long press to open identity selector"
+            setOnClickListener {
+                if (viewModel.isSessionOn.value) viewModel.toggleMicMute() else viewModel.toggleSession()
+            }
+            setOnLongClickListener {
+                it.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                startActivity(Intent(requireContext(), com.jarvis.assistant.identity.ui.IdentitySelectorActivity::class.java))
+                true
+            }
+        }
+        val cfg = com.jarvis.assistant.identity.AIIdentityManager.hudSettings(requireContext())
+        hud.configure(cfg.quality, cfg.intensity, cfg.audioReactiveEnabled, preview = false)
+        b.orbContainer.addView(
+            hud,
+            android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.Gravity.CENTER
+            )
+        )
+        identityHudView = hud
+        syncActiveIdentityHud(com.jarvis.assistant.identity.AIIdentityManager.currentId(requireContext()))
+    }
+
+    private fun syncActiveIdentityHud(id: com.jarvis.assistant.identity.AIIdentityId) {
+        val b = _binding ?: return
+        val hud = identityHudView ?: return
+        val useNativeHud = !AIIdentityRegistrySafe.preservesOrb(id)
+        showingIdentityHud = useNativeHud
+        if (useNativeHud) {
+            // Pause & hide WebView orb so GPU never double-renders on mid-range hardware
+            b.orbWebView.visibility = View.GONE
+            b.orbWebView.onPause()
+            b.orbHaloRing.visibility = View.GONE
+            hud.setIdentity(id, playActivation = com.jarvis.assistant.identity.AIIdentityManager.hudSettings(requireContext()).activationEffectsEnabled)
+            hud.visibility = View.VISIBLE
+            hud.resumeRendering()
+        } else {
+            hud.pauseRendering()
+            hud.visibility = View.GONE
+            b.orbWebView.visibility = View.VISIBLE
+            b.orbWebView.onResume()
+            tintOrbHalo()
+        }
+    }
+
+    private object AIIdentityRegistrySafe {
+        fun preservesOrb(id: com.jarvis.assistant.identity.AIIdentityId): Boolean =
+            com.jarvis.assistant.identity.AIIdentityRegistry.get(id).preservesExistingOrbOnHome
+    }
+
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private companion object {
@@ -1225,6 +1328,9 @@ class HomeFragment : Fragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        identityHudView?.pauseRendering()
+        identityHudView = null
+        showingIdentityHud = false
         statusPulse?.cancel()
         statusPulse = null
         lastWeatherAtMs = 0L

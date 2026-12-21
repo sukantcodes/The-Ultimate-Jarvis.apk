@@ -36,16 +36,37 @@ object JarvisWakeWordGrammar {
 
     fun isUltronWord(word: String): Boolean = word in ultronNames
 
+    val visionNames: Set<String> = linkedSetOf("vision")
+    val edithNames: Set<String> = linkedSetOf("edith")
+    val aresNames: Set<String> = linkedSetOf("ares", "aries")
+    val fridayNames: Set<String> = linkedSetOf("friday")
+    val k2Names: Set<String> = linkedSetOf("k2")
+    private val k2SpacedNames = listOf("kay two", "k two")
+    val k2SpacedTokens: Set<String> = k2SpacedNames.flatMap { it.split(" ") }.toCollection(linkedSetOf())
+    val halNames: Set<String> = linkedSetOf("hal")
+
+    fun isVisionWord(word: String): Boolean = word in visionNames
+    fun isEdithWord(word: String): Boolean = word in edithNames
+    fun isAresWord(word: String): Boolean = word in aresNames
+    fun isFridayWord(word: String): Boolean = word in fridayNames
+    fun isK2Word(word: String): Boolean = word in k2Names || word in k2SpacedTokens
+    fun isHalWord(word: String): Boolean = word in halNames
+
     val jarvisNames: Set<String> = linkedSetOf("jarvis", "jervis", "jarvish", "jarwis")
 
     val kyraaPhrases: Set<String> = standbyGreetings.flatMap { g -> (kyraaNames + kyraaSpacedNames).map { "$g $it" } }.toCollection(linkedSetOf())
 
     val ultronPhrases: Set<String> = standbyGreetings.flatMap { g -> ultronNames.map { "$g $it" } }.toCollection(linkedSetOf())
 
-    val phrases: Set<String> = (jarvisPhrases + kyraaPhrases + ultronPhrases).toCollection(linkedSetOf())
+    val identityPhrases: Set<String> = standbyGreetings.flatMap { g ->
+        (visionNames + edithNames + aresNames + fridayNames + k2Names + k2SpacedNames + halNames).map { "$g $it" }
+    }.toCollection(linkedSetOf())
 
-    /** Every word that is a name being called (Jarvis or Kyraa), used to read the recognizer's confidence for the name. */
-    val nameWords: Set<String> = jarvisNames + kyraaNames + kyraaSpacedTokens + ultronNames
+    val phrases: Set<String> = (jarvisPhrases + kyraaPhrases + ultronPhrases + identityPhrases).toCollection(linkedSetOf())
+
+    /** Every word that is a name being called across all nine AI identities. */
+    val nameWords: Set<String> = jarvisNames + kyraaNames + kyraaSpacedTokens + ultronNames +
+        visionNames + edithNames + aresNames + fridayNames + k2Names + k2SpacedTokens + halNames
 
     /**
      * JSON grammar consumed by Vosk's Recognizer constructor.

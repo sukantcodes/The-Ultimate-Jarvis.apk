@@ -13,9 +13,9 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Bundle
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import android.text.TextUtils
+import com.jarvis.assistant.identity.AIIdentityManager
+import com.jarvis.assistant.identity.AIVoiceManager
 import android.text.format.DateUtils
 import android.transition.TransitionManager
 import android.view.Gravity
@@ -142,7 +142,7 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets, JarvisAtmosphe
     private var radarWeb: WebView? = null
     private var radarKey = ""
 
-    private var tts: TextToSpeech? = null
+    private var speaking = false
     private var speaking = false
     private var speakWave: VoiceWaveView? = null
     private var speakLabel: TextView? = null
@@ -283,9 +283,8 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets, JarvisAtmosphe
     override fun onDestroy() {
         loadJob?.cancel()
         extrasJob?.cancel()
-        tts?.stop()
-        tts?.shutdown()
-        tts = null
+        if (speaking) runCatching { AIVoiceManager.stopAll(applicationContext) }
+        speaking = false
         spinAnim?.cancel()
         statusPulseAnim?.cancel()
         heroTempAnim?.cancel()
@@ -1369,7 +1368,7 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets, JarvisAtmosphe
 
     private fun toggleSpeak(r: WeatherReport) {
         if (speaking) {
-            tts?.stop()
+            AIVoiceManager.stopAll(applicationContext)
             speaking = false
             updateSpeakUi()
             return
@@ -1379,29 +1378,30 @@ class WeatherActivity : AppCompatActivity(), JarvisHandlesInsets, JarvisAtmosphe
             alerts?.firstOrNull { it.severity >= 1 }?.let { append("Alert: ${it.title}. ${it.advice} ") }
             WeatherText.advice(r).firstOrNull()?.let { append(it) }
         }
-        val start = { t: TextToSpeech ->
-            t.language = Locale.getDefault()
-            t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(id: String?) {}
-                override fun onError(id: String?) { runOnUiThread { speaking = false; updateSpeakUi() } }
-                override fun onDone(id: String?) { runOnUiThread { speaking = false; updateSpeakUi() } }
-            })
-            t.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_weather")
-            speaking = true
-            updateSpeakUi()
-        }
-        val existing = tts
-        if (existing != null) start(existing) else {
-            var created: TextToSpeech? = null
-            created = TextToSpeech(this) { status ->
+        val activeId = AIIdentityManager.currentId(applicationContext)
+        speaking = true
+        updateSpeakUi()
+        AIVoiceManager.speak(
+            context = applicationContext,
+            identityId = activeId,
+            text = text,
+            isPreview = false,
+            onError = { err ->
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
-                    if (status == TextToSpeech.SUCCESS) created?.let { start(it) }
-                    else Toast.makeText(this, "Speech synthesis unavailable on this device", Toast.LENGTH_SHORT).show()
+                    speaking = false
+                    updateSpeakUi()
+                    Toast.makeText(this, "${err.message}. ${err.actionableHint}", Toast.LENGTH_LONG).show()
+                }
+            },
+            onComplete = {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    speaking = false
+                    updateSpeakUi()
                 }
             }
-            tts = created
-        }
+        )
     }
 
     private fun updateSpeakUi() {

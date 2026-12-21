@@ -79,6 +79,40 @@ class AiSettingsActivity : SettingsScreenActivity() {
         binding.rowCloudflareFlux.setOnClickListener { open(CloudflareFluxActivity::class.java) }
         binding.rowLanguage.setOnClickListener { showLanguageDialog() }
         binding.rowPersonaVoice.setOnClickListener { open(PersonaActivity::class.java) }
+        binding.rowPersonaVoice.setOnLongClickListener {
+            open(com.jarvis.assistant.identity.ui.IdentitySelectorActivity::class.java)
+            true
+        }
+        // Clean single entry into the 9-Identity AI Studio without altering existing XML layout
+        val studioRow = android.widget.TextView(this).apply {
+            text = "Open AI Identities Studio (9 Identities)  ›"
+            textSize = 13.5f
+            typeface = com.jarvis.assistant.util.JarvisFonts.hudBold
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            val padH = (16 * resources.displayMetrics.density).toInt()
+            val padV = (14 * resources.displayMetrics.density).toInt()
+            setPadding(padH, padV, padH, padV)
+            minimumHeight = (48 * resources.displayMetrics.density).toInt()
+            val accent = com.jarvis.assistant.util.ThemeManager.getThemeAccentColor()
+            setTextColor(accent)
+            background = com.jarvis.assistant.util.ThemeManager.createDynamicCardDrawable(
+                strokeColor = androidx.core.graphics.ColorUtils.setAlphaComponent(accent, 110),
+                fillColor = androidx.core.graphics.ColorUtils.setAlphaComponent(accent, 22),
+                cornerRadiusDp = 16f,
+                strokeWidthDp = 1f,
+                context = this@AiSettingsActivity
+            )
+            setOnClickListener {
+                open(com.jarvis.assistant.identity.ui.IdentitySelectorActivity::class.java)
+            }
+        }
+        (binding.glassCardAi.getChildAt(0) as? android.view.ViewGroup)?.addView(
+            studioRow,
+            android.widget.LinearLayout.LayoutParams(-1, -2).apply {
+                val m = (12 * resources.displayMetrics.density).toInt()
+                setMargins(m, m / 2, m, m)
+            }
+        )
         bindSwitchRow(binding.rowSilentMode, binding.switchSilentMode) { checked ->
             preferences.isSilentExecutionMode = checked
             toast(if (checked) "Silent Execution Mode Enabled" else "Silent Execution Mode Disabled")

@@ -1,16 +1,14 @@
 package com.jarvis.assistant.util
 
 import android.content.Context
-import com.jarvis.assistant.JarvisApp
 import com.jarvis.assistant.background.JarvisConversationService
-import com.jarvis.assistant.tts.engine.JarvisVoiceDispatcher
-import com.jarvis.assistant.tts.model.SpeakerProfile
-import com.jarvis.assistant.tts.model.VoiceEngineType
+import com.jarvis.assistant.identity.AIIdentityManager
+import com.jarvis.assistant.identity.AIVoiceManager
 
 /**
- * Speaks short system announcements (battery, charging, notifications, finished tasks) in Jarvis's real voice: the live
- * session when it is running, otherwise the Gemini cloud voice. The phone's own text-to-speech is never used.
- * With no Gemini key and no live session an announcement is simply not spoken.
+ * Speaks short system announcements (battery, charging, notifications, finished tasks) in the
+ * active AI identity's real voice: the live session when running, otherwise that identity's
+ * isolated cloud voice. Android device TextToSpeech is never used.
  */
 class SpeechAnnouncer(context: Context) {
     private val appContext = context.applicationContext
@@ -18,13 +16,11 @@ class SpeechAnnouncer(context: Context) {
     fun say(text: String) {
         if (text.isBlank()) return
         if (JarvisConversationService.announceMessage(text)) return
-        val key = (appContext as? JarvisApp)?.preferences?.apiKey?.trim().orEmpty()
-        if (key.isBlank()) return
-        val dispatcher = JarvisVoiceDispatcher.getInstance(appContext)
-        dispatcher.cloudEngine.speak(dispatcher.sanitizeForSpeech(text), SpeakerProfile.defaultFor(VoiceEngineType.CLOUD_GEMINI))
+        val activeId = AIIdentityManager.currentId(appContext)
+        AIVoiceManager.speak(appContext, activeId, text, isPreview = false)
     }
 
     fun shutdown() {
-        // Nothing to release: there is no speech engine on this phone to shut down.
+        // Nothing to release: no device TTS engine is ever instantiated.
     }
 }

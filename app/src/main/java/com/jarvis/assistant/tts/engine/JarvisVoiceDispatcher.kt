@@ -4,13 +4,19 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
 import com.jarvis.assistant.JarvisApp
+import com.jarvis.assistant.identity.AIIdentityManager
+import com.jarvis.assistant.identity.AIVoiceManager
 import com.jarvis.assistant.tts.model.SpeakerProfile
 import com.jarvis.assistant.tts.model.VoiceEngineType
 import com.jarvis.assistant.voice.JarvisVoiceController
 
 /**
- * Master dispatcher for Jarvis speech: strict text sanitization, then the cloud voice (Google AI Studio / Gemini,
- * or ElevenLabs when chosen). There is no on-device neural voice.
+ * Master dispatcher for speech synthesis: strict text sanitization, then the active identity's
+ * isolated cloud voice (Google AI Studio / Gemini or ElevenLabs).
+ *
+ * Root-cause fix: previously forced `SpeakerProfile.defaultFor(CLOUD_GEMINI)` ("Charon") whenever a
+ * Gemini key existed, silently overriding ULTRON ("Algenib"), KYRAA ("Sulafat"), and every other
+ * identity's voice profile. Now strictly honours [overrideSpeaker] and the active identity profile.
  */
 class JarvisVoiceDispatcher private constructor(private val context: Context) {
 
@@ -18,7 +24,6 @@ class JarvisVoiceDispatcher private constructor(private val context: Context) {
         private const val TAG = "JarvisVoiceDispatcher"
         private const val PREFS_NAME = "tts_engine_settings"
         private const val KEY_ACTIVE_ENGINE = "active_engine_type"
-        private const val KEY_ACTIVE_SPEAKER = "active_speaker_profile_id"
 
         @Volatile
         private var instance: JarvisVoiceDispatcher? = null
@@ -40,48 +45,44 @@ class JarvisVoiceDispatcher private constructor(private val context: Context) {
         (context.applicationContext as? JarvisApp)?.preferences?.apiKey?.trim()?.isNotEmpty() == true
 
     fun getActiveEngineType(): VoiceEngineType {
+        val activeId = AIIdentityManager.currentId(context)
+        val settings = AIIdentityManager.voiceSettings(context, activeId)
+        val resolved = AIVoiceManager.resolveEngineType(context, settings)
+        if (resolved != VoiceEngineType.NONE) return resolved
+
         val saved = prefs.getString(KEY_ACTIVE_ENGINE, null)
-        // A voice saved by an older version for the removed offline engines is ignored.
         val engine = VoiceEngineType.entries.firstOrNull { it.id == saved }
         if (engine != null && engine != VoiceEngineType.NONE) return engine
         return if (hasGeminiKey()) VoiceEngineType.CLOUD_GEMINI else VoiceEngineType.NONE
     }
 
+    /** Returns the active identity's isolated SpeakerProfile — never forces Charon for other identities. */
     fun getActiveSpeaker(): SpeakerProfile {
-        val engine = getActiveEngineType()
-        val found = SpeakerProfile.findById(prefs.getString(KEY_ACTIVE_SPEAKER, null))
-        return if (found != null && found.engineType == engine) found else SpeakerProfile.defaultFor(engine)
+        val activeId = AIIdentityManager.currentId(context)
+        return AIVoiceManager.resolveSpeakerProfile(context, activeId)
     }
 
     /**
-     * Strict text sanitization filter:
-     * Completely strips fenced code blocks, inline code, JSON payloads, URLs, and markdown formatting.
-     * Jarvis vocalizes purely natural human conversational sentences.
+     * Strict text sanitization filter: strips fenced code blocks, inline code, JSON payloads, URLs,
+     * and markdown formatting so speech sounds purely natural.
      */
     fun sanitizeForSpeech(input: String): String {
         var text = input
-        // 1. Strip fenced code blocks
         text = text.replace(Regex("```[\\s\\S]*?```"), "")
-        // 2. Strip inline code
         text = text.replace(Regex("`[^`]*`"), "")
-        // 3. Strip JSON structures {...}
         text = text.replace(Regex("\\{[\\s\\S]*?\\}"), "")
-        // 4. Strip markdown image and link URLs, preserving text label
         text = text.replace(Regex("!\\[[^\\]]*\\]\\([^\\)]+\\)"), "")
         text = text.replace(Regex("\\[([^\\]]+)\\]\\([^\\)]+\\)"), "$1")
-        // 5. Strip raw URLs
         text = text.replace(Regex("https?://\\S+"), "")
-        // 6. Strip markdown symbols: # * ~ _ > •
         text = text.replace(Regex("[#*~_>•]"), "")
-        // 7. Strip HTML tags
         text = text.replace(Regex("<[^>]+>"), "")
-        // 8. Normalize whitespace and newlines
         text = text.replace(Regex("\\s+"), " ").trim()
         return text
     }
 
     /**
-     * Master speech dispatch entrypoint for assistant utterances.
+     * Dispatches speech using [overrideSpeaker] if provided, otherwise the active identity's
+     * isolated voice profile via [AIVoiceManager]. Never overrides another identity's voice.
      */
     fun speak(
         rawText: String,
@@ -96,44 +97,65 @@ class JarvisVoiceDispatcher private constructor(private val context: Context) {
 
         stop()
 
-        val speaker = overrideSpeaker ?: getActiveSpeaker()
-        val completionCallback: () -> Unit = { onComplete?.invoke() }
-
-        if (hasGeminiKey() && speaker.engineType != VoiceEngineType.CLOUD_ELEVENLABS) {
-            Log.i(TAG, "Gemini key configured. Using Gemini Cloud Voice.")
-            cloudEngine.speak(cleanSpeech, SpeakerProfile.defaultFor(VoiceEngineType.CLOUD_GEMINI), null, completionCallback)
+        if (overrideSpeaker == null) {
+            val activeId = AIIdentityManager.currentId(context)
+            AIVoiceManager.speak(
+                context = context,
+                identityId = activeId,
+                text = cleanSpeech,
+                isPreview = false,
+                onError = null,
+                onComplete = onComplete
+            )
             return
         }
 
-        when (speaker.engineType) {
-            VoiceEngineType.CLOUD_GEMINI, VoiceEngineType.CLOUD_ELEVENLABS ->
-                cloudEngine.speak(cleanSpeech, speaker, null, completionCallback)
+        when (overrideSpeaker.engineType) {
+            VoiceEngineType.CLOUD_GEMINI, VoiceEngineType.CLOUD_ELEVENLABS -> {
+                Log.i(TAG, "Dispatching isolated speaker ${overrideSpeaker.displayName} (${overrideSpeaker.cloudVoiceIdentifier})")
+                val targetId = com.jarvis.assistant.identity.AIIdentityId.entries
+                    .getOrNull(overrideSpeaker.speakerId) ?: AIIdentityManager.currentId(context)
+                val settings = AIIdentityManager.voiceSettings(context, targetId)
+                val token = AIIdentityManager.audioSessions.beginSession(
+                    identityId = targetId,
+                    voiceName = overrideSpeaker.cloudVoiceIdentifier,
+                    engineId = overrideSpeaker.engineType.id
+                )
+                cloudEngine.speakIsolated(
+                    text = cleanSpeech,
+                    speakerProfile = overrideSpeaker,
+                    sessionToken = token,
+                    sessionManager = AIIdentityManager.audioSessions,
+                    speed = settings.speed,
+                    volume = settings.volume,
+                    onFrequency = null,
+                    onError = null,
+                    onComplete = {
+                        AIIdentityManager.audioSessions.endSession(token)
+                        onComplete?.invoke()
+                    }
+                )
+            }
             VoiceEngineType.NONE -> {
-                Log.i(TAG, "No cloud voice is available.")
-                completionCallback()
+                Log.i(TAG, "Voice engine disabled; no audio synthesized (device TTS prohibited).")
+                onComplete?.invoke()
             }
         }
     }
 
-    /**
-     * Halts playback on the cloud synthesis engine only.
-     * Never calls into JarvisVoiceController to avoid mutual recursion.
-     */
+    /** Halts playback on the cloud synthesis engine only (never recurses into JarvisVoiceController). */
     fun stopEngines() {
         cloudEngine.stop()
     }
 
-    /**
-     * Master stop entrypoint. Re-entrancy guarded against stack overflow.
-     */
+    /** Master stop entrypoint guarded against re-entrancy. */
     fun stop() {
         if (isStoppingDispatcher) return
         isStoppingDispatcher = true
         try {
+            AIIdentityManager.audioSessions.revokeActive("dispatcher_stop")
             stopEngines()
-            try {
-                JarvisVoiceController.stopLegacyTts()
-            } catch (_: Exception) {}
+            runCatching { JarvisVoiceController.stopLegacyTts() }
         } finally {
             isStoppingDispatcher = false
         }
