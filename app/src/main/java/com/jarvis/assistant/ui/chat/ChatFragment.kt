@@ -790,7 +790,11 @@ class ChatFragment : Fragment() {
     private fun syncListTopToHeader() {
         val b = _binding ?: return
         val d = resources.displayMetrics.density
-        val reservePx = b.layoutChatHeader.bottom
+        // Anchored to the PET ROW only. The steps card grows frame by frame while it emerges;
+        // following it made the whole message list re-pad and re-layout on every frame, which
+        // is what made the pet and steps stutter during work. The (opaque) steps card now
+        // floats over the list like the options card does.
+        val reservePx = b.layoutChatHeader.top + b.layoutChatHeaderRow.bottom
         if (reservePx <= 0) return
         val rv = b.rvChatMessages
         val listTopPx = reservePx + (8f * d).toInt()

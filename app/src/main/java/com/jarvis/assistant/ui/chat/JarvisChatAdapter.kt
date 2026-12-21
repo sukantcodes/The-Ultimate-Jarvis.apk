@@ -357,6 +357,21 @@ class JarvisChatAdapter(
                     binding.layoutUserContainer.layoutParams = lp
                 }
             }
+            // Muse proportions: the reply bubble leaves a quiet gap on the opposite side
+            // (about 7% on phones, wider on tablets and foldables) while the column itself
+            // is capped by chat_content_max_width, so big screens keep a readable column.
+            val assistantSideFraction = when {
+                screenWidthDp >= 840 -> 0.14f
+                screenWidthDp >= 600 -> 0.11f
+                else -> 0.07f
+            }
+            val assistantSidePx = (effectiveW * assistantSideFraction).toInt()
+            (binding.layoutAssistantGlass.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+                if (lp.marginEnd != assistantSidePx) {
+                    lp.marginEnd = assistantSidePx
+                    binding.layoutAssistantGlass.layoutParams = lp
+                }
+            }
             binding.layoutAssistantGlass.setPadding(0, 0, 0, 0)
             binding.layoutAssistantGlass.clipChildren = true
             binding.layoutAssistantGlass.clipToPadding = true
@@ -513,10 +528,23 @@ class JarvisChatAdapter(
                 com.jarvis.assistant.ui.chat.ChatThemeColors.cardBorder(ctx),
                 1f
             )
-            // JARVIS reply: plain full-width text, Muse-style — no card
-            // behind the prose. Pictures, files and code cards below it
-            // keep their own 20dp surfaces.
+            // JARVIS reply: a soft rounded bubble, Muse-style. The fill is the theme's own text
+            // colour faintly washed into its base, so every colour theme (light or dark) gets
+            // the same quiet, tinted-neutral softness instead of a fixed grey. Cards and
+            // pictures inside keep their own surfaces on top of it.
             binding.tvAssistantMessage.background = null
+            binding.layoutAssistantContainer.background =
+                com.jarvis.assistant.ui.chat.ChatThemeColors.cardDrawable(
+                    ctx,
+                    androidx.core.graphics.ColorUtils.blendARGB(
+                        com.jarvis.assistant.ui.chat.ChatThemeColors.textPrimary(ctx),
+                        com.jarvis.assistant.ui.chat.ChatThemeColors.opaqueThemeBase(ctx),
+                        if (com.jarvis.assistant.ui.chat.ChatThemeColors.isLight(ctx)) 0.935f else 0.90f
+                    ),
+                    android.graphics.Color.TRANSPARENT,
+                    22f,
+                    1f
+                )
 
             binding.tvUserMessage.setTextColor(com.jarvis.assistant.ui.chat.ChatThemeColors.textPrimary(ctx))
             binding.tvUserMessage.setLinkTextColor(com.jarvis.assistant.ui.chat.ChatThemeColors.accent(ctx))
