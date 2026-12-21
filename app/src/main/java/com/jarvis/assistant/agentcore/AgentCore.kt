@@ -3,7 +3,9 @@ package com.jarvis.assistant.agentcore
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import org.json.JSONObject
 import java.text.SimpleDateFormat
+import java.time.Instant
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Callable
@@ -77,6 +79,14 @@ object ToolRegistry {
         Thread(r, "agentcore-tool").apply { isDaemon = true }
     }
 
+    /**
+     * Where the current tool call came from: "chat" (screen/chat) or "voice"
+     * (background wake-word). Backend-touching tools read this so tool_runs
+     * records the real source. Set inside the worker thread by [execute].
+     */
+    private val sourceLocal = ThreadLocal<String>()
+    fun currentSource(): String = sourceLocal.get() ?: "chat"
+
     fun register(tool: AgentTool) { tools[tool.name] = tool }
     fun all(): List<AgentTool> = tools.values.toList()
     fun find(name: String): AgentTool? = tools[name]
@@ -85,11 +95,24 @@ object ToolRegistry {
      * Execute with approval check and a hard timeout. No automatic retry:
      * reads may be retried by the caller once; writes must be verified first.
      */
-    fun execute(context: Context, name: String, input: String, approved: Boolean = false): ToolResult {
+    fun execute(
+        context: Context,
+        name: String,
+        input: String,
+        approved: Boolean = false,
+        source: String = "chat"
+    ): ToolResult {
         val tool = tools[name]
             ?: return ToolResult.Failed(ToolError.InvalidInput("Unknown tool: $name"))
         ApprovalGate.check(tool, approved)?.let { return ToolResult.Failed(it) }
-        val future = executor.submit(Callable { tool.run(context.applicationContext, input.trim()) })
+        val future = executor.submit(Callable {
+            sourceLocal.set(if (source == "voice") "voice" else "chat")
+            try {
+                tool.run(context.applicationContext, input.trim())
+            } finally {
+                sourceLocal.remove()
+            }
+        })
         return try {
             ToolResult.Ok(future.get(tool.timeoutMs, TimeUnit.MILLISECONDS))
         } catch (e: TimeoutException) {
@@ -125,6 +148,13 @@ object AgentMemory {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_NOTES, all.joinToString("\n")).apply()
         return all.size
+    }
+
+    /** Replace all notes (used after merging cloud notes in MemorySync). */
+    fun replaceAll(context: Context, notes: List<String>) {
+        val clean = notes.map { it.trim().replace('\n', ' ') }.filter { it.isNotEmpty() }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_NOTES, clean.joinToString("\n")).apply()
     }
 
     fun forgetAll(context: Context) {
@@ -230,9 +260,19 @@ object Calculator {
     }
 }
 
-/** Built-in tools that work fully on-device, no backend or account needed. */
+/**
+ * Built-in tools. Most work fully on-device; memory/date_time also use the
+ * Supabase backend when the user is signed in (local fallback always), and
+ * backend_test / send_email exercise the backend + approval queue honestly.
+ */
 object BuiltInTools {
     @Volatile private var registered = false
+
+    private fun formatDateTime(date: Date): String {
+        val day = SimpleDateFormat("EEEE, d MMMM yyyy", Locale("hi", "IN")).format(date)
+        val time = SimpleDateFormat("h:mm a", Locale.US).format(date)
+        return "$day, $time"
+    }
 
     fun registerAll() {
         if (registered) return
@@ -240,13 +280,26 @@ object BuiltInTools {
 
         ToolRegistry.register(AgentTool(
             name = "date_time",
-            description = "Aaj ki date aur abhi ka time batao",
-            inputHint = "Koi input nahi"
-        ) { _, _ ->
-            val now = Date()
-            val date = SimpleDateFormat("EEEE, d MMMM yyyy", Locale("hi", "IN")).format(now)
-            val time = SimpleDateFormat("h:mm a", Locale.US).format(now)
-            "$date, $time"
+            description = "Aaj ki date aur abhi ka time batao (login ho to cloud time, warna phone ka)",
+            inputHint = "Koi input nahi",
+            timeoutMs = 25_000
+        ) { ctx, _ ->
+            val status = SupabaseBackend.status(ctx)
+            if (status.configured && status.signedIn) {
+                val result = SupabaseBackend.callTool(
+                    ctx, "datetime_now", JSONObject(), ToolRegistry.currentSource()
+                )
+                if (result is SupabaseBackend.Result.Ok) {
+                    val iso = result.result.optString("now")
+                    val cloudDate = runCatching { Date.from(Instant.parse(iso)) }.getOrNull()
+                    if (cloudDate != null) {
+                        return@AgentTool formatDateTime(cloudDate) + " (cloud time)"
+                    }
+                }
+                return@AgentTool formatDateTime(Date()) +
+                    " (backend se time nahi mila, phone ka time hai)"
+            }
+            formatDateTime(Date())
         })
 
         ToolRegistry.register(AgentTool(
@@ -260,22 +313,65 @@ object BuiltInTools {
 
         ToolRegistry.register(AgentTool(
             name = "remember",
-            description = "Ek baat phone par yaad rakho (sirf is device par)",
+            description = "Ek baat yaad rakho (phone par, login ho to cloud par bhi sync)",
             inputHint = "Jo yaad rakhna hai",
-            write = true
+            write = true,
+            timeoutMs = 25_000
         ) { ctx, input ->
-            val count = AgentMemory.remember(ctx, input)
-            "Yaad rakh liya. Kul $count baatein yaad hain."
+            MemorySync.remember(ctx, input, ToolRegistry.currentSource())
         })
 
         ToolRegistry.register(AgentTool(
             name = "recall",
-            description = "Yaad rakhi hui baatein dikhao",
-            inputHint = "Koi input nahi"
+            description = "Yaad rakhi hui baatein dikhao (phone + login ho to cloud merged)",
+            inputHint = "Koi input nahi",
+            timeoutMs = 25_000
         ) { ctx, _ ->
-            val notes = AgentMemory.notes(ctx)
-            if (notes.isEmpty()) "Abhi kuch yaad nahi rakha hai."
-            else notes.mapIndexed { i, n -> "${i + 1}. $n" }.joinToString("\n")
+            MemorySync.recall(ctx, ToolRegistry.currentSource())
+        })
+
+        ToolRegistry.register(AgentTool(
+            name = "backend_test",
+            description = "Supabase backend connection test karo (cloud time laakar)",
+            inputHint = "Koi input nahi",
+            timeoutMs = 25_000
+        ) { ctx, _ ->
+            val status = SupabaseBackend.status(ctx)
+            val result = SupabaseBackend.callTool(
+                ctx, "datetime_now", JSONObject(), ToolRegistry.currentSource()
+            )
+            when (result) {
+                is SupabaseBackend.Result.Ok ->
+                    "Backend connected hai" +
+                        (status.email?.let { " ($it)" } ?: "") +
+                        ". Cloud time: ${result.result.optString("now")}"
+                else -> SupabaseBackend.describe(result)
+            }
+        })
+
+        // Approval-gated backend write. Runs only after the ApprovalGate
+        // (voice "haan" / dialog) and creates a real approval_queue row.
+        // Until the email account is connected server-side the backend
+        // honestly returns NOT_CONNECTED; no email is faked as sent.
+        ToolRegistry.register(AgentTool(
+            name = "send_email",
+            description = "Email bhejo (backend approval ke baad; email account connect hone par chalega)",
+            inputHint = "Kisko aur kya bhejna hai",
+            write = true, requiresApproval = true,
+            timeoutMs = 35_000
+        ) { ctx, input ->
+            require(input.isNotEmpty()) { "Kisko aur kya bhejna hai, woh likho." }
+            val result = SupabaseBackend.executeWriteTool(
+                context = ctx,
+                tool = "send_email",
+                args = JSONObject().put("text", input),
+                summary = "Email bhejna: $input",
+                source = ToolRegistry.currentSource()
+            )
+            when (result) {
+                is SupabaseBackend.Result.Ok -> "Email bhej diya."
+                else -> SupabaseBackend.describe(result)
+            }
         })
 
         ToolRegistry.register(AgentTool(

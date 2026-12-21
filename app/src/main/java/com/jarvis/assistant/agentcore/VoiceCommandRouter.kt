@@ -11,9 +11,14 @@ import androidx.core.app.NotificationCompat
  * service (JarvisWakeWordService) so commands work with the app in background:
  * wake phrase -> command -> this router -> tool -> spoken reply + notification.
  *
- * Approval tools (open_url, share_text) never run on the first command: the
- * router asks aloud and only executes after the user says haan/yes as the
- * next command. "Nahi/no" cancels. Pending approvals expire after 60 seconds.
+ * Approval tools (open_url, share_text, send_email) never run on the first
+ * command: the router asks aloud and only executes after the user says
+ * haan/yes as the next command. "Nahi/no" cancels. Pending approvals expire
+ * after 60 seconds. Memory/date_time use the Supabase backend when signed
+ * in (source "voice"), with on-device fallback; "backend test" checks the
+ * cloud connection. send_email additionally creates a backend approval row
+ * after the spoken haan, and honestly reports NOT_CONNECTED until the email
+ * account is connected server-side.
  */
 object VoiceCommandRouter {
 
@@ -37,6 +42,11 @@ object VoiceCommandRouter {
                 pending = null
                 return "Theek hai, cancel kar diya."
             }
+        }
+
+        // Backend connection test: "backend test", "cloud test karo"
+        if (containsAny(lower, "backend test", "backend check", "cloud test", "supabase test")) {
+            return executeAndNotify(context, "backend_test", "", approved = false)
         }
 
         // Date / time
@@ -79,6 +89,25 @@ object VoiceCommandRouter {
             }
         }
 
+        // Backend write (email): ask first; after haan a backend approval row
+        // is created+approved and the tool is called with that approval_id.
+        extractAfter(
+            command, lower,
+            listOf("email bhejo", "email bhej do", "mail bhejo", "mail bhej do", "send email")
+        )?.let { text ->
+            if (text.isNotBlank()) {
+                val status = SupabaseBackend.status(context)
+                if (!status.configured || !status.signedIn) {
+                    return SupabaseBackend.describe(
+                        if (!status.configured) SupabaseBackend.Result.NotConfigured
+                        else SupabaseBackend.Result.NotSignedIn
+                    )
+                }
+                pending = Pending("send_email", text, System.currentTimeMillis() + 60_000)
+                return "Email bhejne ke liye tumhari approval chahiye. Haan bolo to backend approval bana kar bhejunga, nahi to cancel."
+            }
+        }
+
         // Approval tools: ask first, execute only after voice confirmation
         extractAfter(command, lower, listOf("open url", "website kholo", "link kholo", "open"))?.let { target ->
             val url = target.split(' ').firstOrNull { it.startsWith("http") }
@@ -98,7 +127,7 @@ object VoiceCommandRouter {
     }
 
     private fun executeAndNotify(context: Context, tool: String, input: String, approved: Boolean): String {
-        return when (val result = ToolRegistry.execute(context, tool, input, approved)) {
+        return when (val result = ToolRegistry.execute(context, tool, input, approved, source = "voice")) {
             is ToolResult.Ok -> {
                 notify(context, "Jarvis · $tool", result.output)
                 result.output

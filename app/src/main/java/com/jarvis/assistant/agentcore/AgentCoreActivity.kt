@@ -27,6 +27,8 @@ class AgentCoreActivity : Activity() {
     private var tab = Tab.CONNECTORS
     private lateinit var listBox: LinearLayout
     private lateinit var searchBox: EditText
+    private lateinit var backendTitle: TextView
+    private lateinit var backendSub: TextView
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
@@ -52,6 +54,8 @@ class AgentCoreActivity : Activity() {
             textSize = 14f
             setPadding(0, dp(4), 0, dp(12))
         })
+
+        root.addView(backendStatusRow())
 
         val tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         fun tabButton(label: String, value: Tab): Button = Button(this).apply {
@@ -85,7 +89,62 @@ class AgentCoreActivity : Activity() {
         })
 
         setContentView(root)
+        refreshBackendStatus()
         render()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Login state may have changed while this screen was in background.
+        if (::backendTitle.isInitialized) refreshBackendStatus()
+    }
+
+    /** Backend (Supabase) status card between subtitle and tabs. Tap = live connection test. */
+    private fun backendStatusRow(): View =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            minimumHeight = dp(56)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = ThemeManager.createDynamicCardDrawable(
+                strokeColor = ThemeManager.getThemeAccentColor(),
+                context = this@AgentCoreActivity
+            )
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) }
+            backendTitle = TextView(this@AgentCoreActivity).apply {
+                text = "Supabase Backend"
+                textSize = 16f
+                setTextColor(ThemeManager.getThemeAccentColor())
+            }
+            backendSub = TextView(this@AgentCoreActivity).apply { textSize = 13f }
+            addView(backendTitle)
+            addView(backendSub)
+            setOnClickListener { testBackend() }
+        }
+
+    private fun refreshBackendStatus() {
+        if (!::backendSub.isInitialized) return
+        backendSub.text = SupabaseBackend.status(this).summary()
+    }
+
+    private fun testBackend() {
+        backendSub.text = "Backend test ho raha hai…"
+        Thread {
+            val result = ToolRegistry.execute(this, "backend_test", "", approved = false, source = "chat")
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                refreshBackendStatus()
+                when (result) {
+                    is ToolResult.Ok -> showDoc("Supabase Backend", result.output)
+                    is ToolResult.Failed -> Toast.makeText(
+                        this, result.error.userMessage, Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }.start()
     }
 
     private fun row(title: String, subtitle: String, onTap: () -> Unit): View =
@@ -184,7 +243,7 @@ class AgentCoreActivity : Activity() {
             hint = tool.inputHint
             minHeight = dp(48)
         }
-        val needsInput = tool.name !in setOf("date_time", "recall")
+        val needsInput = tool.name !in setOf("date_time", "recall", "backend_test")
         val builder = AlertDialog.Builder(this)
             .setTitle(tool.name)
             .setMessage(tool.description + if (tool.requiresApproval) "\n\nYe kaam tumhari approval se hoga." else "")
