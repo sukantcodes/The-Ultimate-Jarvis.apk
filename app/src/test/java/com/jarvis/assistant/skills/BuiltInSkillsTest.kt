@@ -39,7 +39,19 @@ class BuiltInSkillsTest {
         // website engine and project server tools (registered in ServerTools)
         "website_generate", "website_design_families", "website_inspect",
         "project_create", "project_check", "project_snapshot", "project_restore", "project_export",
-        "preview_start", "preview_stop", "preview_status"
+        "preview_start", "preview_stop", "preview_status",
+        // tools used by the Butty skill pack (documents, web, memory, Gmail, maps, browser, files, tunnels, smart home, voice bridge)
+        "app_overview", "browser_action", "browser_inspect", "browser_open", "browser_screenshot", "chatbox_delete",
+        "chatbox_read", "compare_documents", "create_archive", "create_document", "create_gmail_draft",
+        "create_presentation", "create_styled_pdf", "deliver_file", "edit_document", "edit_image",
+        "export_presentation", "find_images", "forget_memory", "generate_image", "github_put_file", "home_control",
+        "home_list_devices", "home_run_scene", "image_search_web", "inspect_archive", "list_files",
+        "maps_find_nearby", "maps_location_status", "maps_navigate", "maps_places", "memory_delete", "memory_list",
+        "memory_save", "memory_search", "modify_gmail_labels", "port_forward_start", "port_forward_status",
+        "port_forward_stop", "read_document", "read_gmail_thread", "reply_to_email", "restyle_pdf", "search_files",
+        "search_gmail", "send_to_chatbox", "task_plan", "task_run", "task_status", "terminal_run", "todo_write",
+        "uf_apply_organize", "uf_find_duplicates", "uf_prepare_whatsapp_share", "uf_search_files",
+        "uf_storage_analysis", "web_citations", "web_fetch", "web_search", "write_file"
     )
 
     /** Words that look like tool calls but are argument names written inside a call. */

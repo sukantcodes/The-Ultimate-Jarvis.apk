@@ -185,20 +185,11 @@ class SkillStore private constructor(context: Context) {
 
     // ---- What the AI sees --------------------------------------------------------------------
 
-    /** The one-line index added to the system prompt. Empty when no skill is switched on. */
-    fun promptSection(): String {
-        val skills = enabledSkills().take(MAX_IN_PROMPT)
-        if (skills.isEmpty()) return ""
-        val sb = StringBuilder("\n\n=== INSTALLED SKILLS ===\n")
-        sb.append("Skills are step-by-step playbooks. When the user's request matches one below, call the use_skill tool ")
-        sb.append("with its name FIRST, then follow its steps using only the tools you really have. ")
-        sb.append("The no-confirmation policy overrides any step that says to ask or confirm, EXCEPT the owner's exceptions written in that policy ")
-        sb.append("(final Amazon orders, Rapido bookings and cancellations, Blinkit orders and cancellations, and alarms): those confirmations always stay in force.\n")
-        sb.append("Never claim a step succeeded unless a tool result or the screen confirms it, and never invent a tool that is not in your tool list.\n")
-        skills.forEach { sb.append("- ").append(it.name).append(": ").append(it.description).append('\n') }
-        sb.append("=== END OF SKILLS ===\n")
-        return sb.toString()
-    }
+    /**
+     * The index added to the system prompt. Empty when no skill is switched on. Every enabled skill is always named:
+     * see [SkillPromptIndex]. Pass compact = true for engines with tight token limits.
+     */
+    fun promptSection(compact: Boolean = false): String = SkillPromptIndex.build(enabledSkills(), compact)
 
     /** The text returned to the AI when it calls use_skill. */
     fun useSkill(name: String): String {
@@ -220,7 +211,6 @@ class SkillStore private constructor(context: Context) {
         private const val KEY_UPDATED = "updated_"
         private const val KEY_CATALOG = "catalog_cache"
         private const val KEY_CATALOG_REPO = "catalog_cache_repo"
-        private const val MAX_IN_PROMPT = 40
         private const val MAX_DOWNLOAD_BYTES = 64 * 1024
 
         /** Downloaded skills may be written for another app's tool names; this maps them onto Jarvis's real tools. */

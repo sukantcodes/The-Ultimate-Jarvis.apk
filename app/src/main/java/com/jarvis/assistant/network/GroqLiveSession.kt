@@ -606,7 +606,7 @@ class GroqLiveSession(
         val base = if (markerIndex >= 0) systemPromptText.substring(0, markerIndex) else systemPromptText
         val log = if (markerIndex >= 0) systemPromptText.substring(markerIndex).take(3_500) else ""
         val skills = try {
-            com.jarvis.assistant.skills.SkillStore.get(context).promptSection()
+            com.jarvis.assistant.skills.SkillStore.get(context).promptSection(compact = true)
         } catch (_: Exception) { "" }
         val studyLive = com.jarvis.assistant.study.StudyBoardController.promptContextSection()
         val kyraa = when (PersonaMode.current(context)) {
