@@ -13,6 +13,7 @@
     <!-- Centred time stamp over the turn, e.g. "12:18 pm". -->
     <TextView
         android:id="@+id/tvTurnStamp"
+        android:visibility="gone"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center_horizontal"
@@ -94,7 +95,8 @@
             android:layout_height="wrap_content"
             android:layout_gravity="end"
             android:orientation="horizontal"
-            android:gravity="center_vertical">
+            android:gravity="center_vertical"
+            android:visibility="gone">
 
             <ImageView
                 android:id="@+id/btnUserEdit"
@@ -150,7 +152,15 @@
             <com.jarvis.assistant.ui.chat.ThinkingIndicatorView
                 android:id="@+id/thinkingIndicator"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
+                android:layout_height="wrap_content"
+                android:visibility="gone" />
+
+            <!-- Muse-style typing indicator: three soft dots in a small bubble. -->
+            <com.jarvis.assistant.ui.chat.TypingDotsView
+                android:id="@+id/typingDots"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="start" />
         </FrameLayout>
 
         <!-- Gemini 4 Carbon Task Execution Deck -->
@@ -244,7 +254,8 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
-                android:layout_marginTop="10dp">
+                android:layout_marginTop="10dp"
+            android:visibility="gone">
 
                 <ImageView
                     android:id="@+id/btnAssistantCopy"

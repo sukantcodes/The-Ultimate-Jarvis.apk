@@ -109,28 +109,42 @@ class DynamicResponseEngineTest {
         assertEquals("definition_card", ResponseSelector.plan("What is a function in mathematics?").first().type)
     }
 
-    @Test fun askDirectiveForbidsCodeBlocks() {
-        assertTrue(ResponseSelector.promptDirective("ask").contains("never emit code_block"))
-        assertTrue(!ResponseSelector.promptDirective("code").contains("never emit code_block"))
-    }
-
-    @Test fun directiveIsMandatoryNotOptional() {
+    @Test fun directiveIsPlainChatByDefaultAndCardsOnlyOnRequest() {
         val d = ResponseSelector.promptDirective("ask")
-        assertTrue(d.contains("MANDATORY"))
-        assertTrue(d.contains("MUST be exactly ONE fenced jarvis-ui block"))
-        assertTrue(!d.contains("optional"))
-        assertTrue(!d.contains("If unsure, answer in normal markdown"))
-        // Even a one-line reply must be structured.
-        assertTrue(d.contains("direct_answer"))
+        // Chat is plain text; the envelope exists only for the few visual cards.
+        assertTrue(d.contains("REPLY STYLE"))
+        assertTrue(d.contains("VISUAL CARDS"))
+        assertTrue(d.contains("jarvis-ui"))
+        assertTrue(!d.contains("MANDATORY"))
+        assertTrue(d.contains("never use the block"))
+        // Only real visual components are offered; text-like types are not.
+        assertTrue(d.contains("quiz") && d.contains("weather_card") && d.contains("map_card"))
+        assertTrue(!d.contains("conversational_reply") && !d.contains("rich_text"))
     }
 
-    @Test fun turnDirectiveNamesPlannedComponents() {
-        assertTrue(ResponseSelector.turnDirective("What is entropy?", "ask").contains("definition_card"))
-        assertTrue(ResponseSelector.turnDirective("Compare Java and Python", "code").contains("comparison_table"))
-        assertTrue(ResponseSelector.turnDirective("Write a C program", "code").contains("code_block"))
-        // Ask turns never plan code components.
-        assertTrue(!ResponseSelector.turnDirective("Write a C program", "ask").contains("code_block"))
+    @Test fun turnDirectiveOnlyForVisualCardRequests() {
+        // Ordinary chat gets no per-turn card directive at all.
+        assertTrue(ResponseSelector.turnDirective("What is entropy?", "ask").isEmpty())
+        assertTrue(ResponseSelector.turnDirective("Compare Java and Python", "code").isEmpty())
+        assertTrue(ResponseSelector.turnDirective("Write a C program", "code").isEmpty())
+        assertTrue(ResponseSelector.turnDirective("hello", "ask").isEmpty())
         assertTrue(ResponseSelector.turnDirective("", "ask").isEmpty())
-        assertTrue(ResponseSelector.turnDirective("Summarise photosynthesis in detail please", "develop").contains("jarvis-ui"))
+        // A real card request does.
+        assertTrue(ResponseSelector.turnDirective("Make a quiz on chemistry", "ask").contains("quiz"))
+        assertTrue(ResponseSelector.turnDirective("weather forecast for Delhi", "ask").contains("weather_card"))
+        assertTrue(ResponseSelector.turnDirective("Make a quiz on chemistry", "ask").contains("jarvis-ui"))
+    }
+
+    @Test fun simpleEnvelopeBecomesPlainChatText() {
+        val reply = DynamicResponseParser.extract(
+            "```jarvis-ui\n{\"schema_version\":\"1.0\",\"response_id\":\"r1\",\"language\":\"hinglish\",\"mode\":\"Ask\"," +
+                "\"status\":\"complete\",\"blocks\":[{\"id\":\"b1\",\"type\":\"conversational_reply\",\"data\":{\"text\":\"Hi! Batao.\"}}]}\n```"
+        ).response
+        assertEquals("Hi! Batao.", reply?.plainTextIfSimple())
+        val card = DynamicResponseParser.extract(
+            "```jarvis-ui\n{\"schema_version\":\"1.0\",\"response_id\":\"r2\",\"language\":\"en\",\"mode\":\"Ask\"," +
+                "\"status\":\"complete\",\"blocks\":[{\"id\":\"b1\",\"type\":\"quiz\",\"data\":{\"questions\":[]}}]}\n```"
+        ).response
+        assertEquals(null, card?.plainTextIfSimple())
     }
 }

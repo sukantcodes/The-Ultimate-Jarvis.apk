@@ -1188,7 +1188,7 @@ class ChatFragment : Fragment() {
         com.jarvis.assistant.provider.ChatWorkModeStore.get(requireContext())
 
     private fun workModeHint(): String =
-        if (selectedDocument != null) "Message JARVIS…" else if (_binding == null) "Message JARVIS…" else currentWorkMode().inputHint
+        if (selectedDocument != null) "Message JARVIS…" else "Message"
 
     /** The masthead is flat in every mode now, so its inks are set once here, glass or not. */
     private fun applyPlainLookIfGlassOff() {
@@ -1228,14 +1228,15 @@ class ChatFragment : Fragment() {
         b.btnSendMessage.imageTintList = ColorStateList.valueOf(onSendBg)
         b.btnVoiceStopAndSend.imageTintList = ColorStateList.valueOf(onSendBg)
         val stopInset = (2f * resources.displayMetrics.density).toInt()
+        // Muse-style stop key: a quiet neutral disc with a dark square, not a red alarm button.
         val stopCircle = ChatThemeColors.circleDrawable(
             context = ctx,
-            fillColor = ColorUtils.setAlphaComponent(err, 225),
-            strokeColor = ColorUtils.setAlphaComponent(onErr, 95),
+            fillColor = ColorUtils.setAlphaComponent(ChatThemeColors.textPrimary(ctx), 30),
+            strokeColor = android.graphics.Color.TRANSPARENT,
             strokeWidthDp = 1f
         )
         b.btnStopChat.background = android.graphics.drawable.InsetDrawable(stopCircle, stopInset)
-        b.btnStopChat.imageTintList = ColorStateList.valueOf(onErr)
+        b.btnStopChat.imageTintList = ColorStateList.valueOf(ChatThemeColors.textPrimary(ctx))
         b.btnSendMessage.alpha = if (b.btnSendMessage.isEnabled) 1f else 0.42f
     }
 

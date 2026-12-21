@@ -17,6 +17,7 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.jarvis.assistant.R
+import com.jarvis.assistant.ui.chat.dynamic.plainTextIfSimple
 import com.jarvis.assistant.data.model.ChatTurn
 import com.jarvis.assistant.databinding.ItemNairaChatMessageBinding
 import com.jarvis.assistant.databinding.LayoutCodeArtifactCardBinding
@@ -332,6 +333,30 @@ class JarvisChatAdapter(
         init {
             MarkdownRenderer.attachLinkTouch(binding.tvAssistantMessage)
             binding.tvAssistantMessage.setTextIsSelectable(true)
+            // Messages stay clean: Copy / Listen / Save / Edit live behind a long-press.
+            binding.tvAssistantMessage.setOnLongClickListener {
+                it.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                MessageActionSheet.show(
+                    it.context,
+                    listOf(
+                        "Copy" to { binding.btnAssistantCopy.performClick(); Unit },
+                        "Listen" to { binding.btnAssistantPlay.performClick(); Unit },
+                        "Save" to { binding.btnAssistantSave.performClick(); Unit }
+                    )
+                )
+                true
+            }
+            binding.tvUserMessage.setOnLongClickListener {
+                it.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                MessageActionSheet.show(
+                    it.context,
+                    listOf(
+                        "Copy" to { binding.btnUserCopy.performClick(); Unit },
+                        "Edit" to { binding.btnUserEdit.performClick(); Unit }
+                    )
+                )
+                true
+            }
             binding.tvUserMessage.setTextIsSelectable(true)
             LiquidMotion.pressFeel(binding.tvUserAttachment)
             applyResponsiveWindowSizing()
@@ -500,6 +525,7 @@ class JarvisChatAdapter(
             binding.layoutAssistantGlass.background = null
             binding.layoutAssistantGlass.setPadding(0, 0, 0, 0)
             binding.thinkingIndicator.refreshColors()
+            binding.typingDots.refreshColors()
             // Flat deck surfaces: the user slab and JARVIS spine are drawn in the layout, not the glass engine.
             binding.tvUserMessage.background =
                 com.jarvis.assistant.ui.chat.ChatThemeColors.cardDrawable(
@@ -619,18 +645,14 @@ class JarvisChatAdapter(
             }
         }
 
+        /**
+         * Work no longer gets its own card inside the conversation: the steps live under the pet
+         * (like Muse), and the chat shows only the messages and the typing dots.
+         */
         fun bindActivity(turn: ChatTurn): Boolean {
-            val activity = activityLookup?.invoke(turn.id)
-            if (activity == null) {
-                binding.inlineActivity.visibility = View.GONE
-                syncGlass()
-                return false
-            }
-            binding.inlineActivity.applyWindowSizing(isImeOpen())
-            binding.inlineActivity.bind(activity, activityAccent())
-            if (binding.inlineActivity.visibility == View.VISIBLE) binding.layoutThinking.visibility = View.GONE
+            binding.inlineActivity.visibility = View.GONE
             syncGlass()
-            return binding.inlineActivity.visibility == View.VISIBLE
+            return false
         }
 
         private fun fade(rendered: CharSequence, streaming: Boolean): CharSequence = try {
@@ -712,8 +734,17 @@ class JarvisChatAdapter(
             bindMuseCards(turn, museExtract.cards)
             val palette = AnswerPalette.forKey(turn.id, context)
             // Dynamic Response UI Engine: one validated extract drives the native cards and the markdown remainder.
-            val extracted = try { com.jarvis.assistant.ui.chat.dynamic.DynamicResponseParser.extract(rawResponse) }
+            val extractedRaw = try { com.jarvis.assistant.ui.chat.dynamic.DynamicResponseParser.extract(rawResponse) }
                 catch (_: Throwable) { com.jarvis.assistant.ui.chat.dynamic.DynamicResponseParser.Extracted(null, rawResponse, false) }
+            // A greeting / one-line answer / prose explanation that a model still wrapped in the
+            // card envelope is shown as plain chat text, not a card inside the bubble.
+            val extracted = extractedRaw.response?.plainTextIfSimple()?.let { words ->
+                com.jarvis.assistant.ui.chat.dynamic.DynamicResponseParser.Extracted(
+                    null,
+                    listOf(words, extractedRaw.remainder).filter { it.isNotBlank() }.joinToString("\n\n"),
+                    false
+                )
+            } ?: extractedRaw
             val hasDynamic = extracted.response != null || extracted.partial
             if (hasDynamic) {
                 try {
@@ -916,13 +947,8 @@ class JarvisChatAdapter(
             val isLast = bindingAdapterPosition == itemCount - 1
             val pending = turn.jarvisResponse.isBlank() && turn.userTranscript.isNotBlank() &&
                 isLast && System.currentTimeMillis() - turn.timestamp < 180_000L
-            val activityShown = bindActivity(turn)
-            val hasActivity = activityLookup?.invoke(turn.id) != null
-            binding.layoutThinking.visibility = if (pending && !hasActivity) View.VISIBLE else View.GONE
-            if (pending && !hasActivity) {
-                binding.thinkingIndicator.startTimeMs = turn.timestamp
-            }
-            if (activityShown) binding.layoutThinking.visibility = View.GONE
+            bindActivity(turn)
+            binding.layoutThinking.visibility = if (pending) View.VISIBLE else View.GONE
             val attachmentPath = turn.attachmentPath
             val attachmentName = turn.attachmentName.orEmpty()
             val attachmentMime = turn.attachmentMimeType.orEmpty()

@@ -63,35 +63,40 @@ object ResponseSelector {
         return out
     }
 
+    /** Intents that really are visual cards (a quiz, flashcards, a chart, weather, a map). Everything else is plain chat. */
+    private val CARD_INTENTS = setOf(
+        ResponseIntent.QUIZ, ResponseIntent.FLASHCARDS, ResponseIntent.CHART,
+        ResponseIntent.WEATHER, ResponseIntent.MAP
+    )
+
     /**
-     * System-prompt directive: teaches any provider model the envelope. MANDATORY — the app only
-     * turns a reply into premium native cards when the model wraps it; plain markdown renders as
-     * dull text, so every substantive answer must use the envelope. Keep the content correct and
-     * complete inside the blocks; the envelope replaces presentation, never the answer itself.
+     * System-prompt directive appended to every mode prompt. Replies are PLAIN chat text, written like a
+     * sharp friend texting (short, organised, no padding). The jarvis-ui envelope is only for the few
+     * answers that are truly visual cards. A greeting, an explanation, a list or code must never be a card:
+     * wrapping them made replies noisy (a card inside the bubble, icons, copy chips, stretched lists).
      */
     fun promptDirective(modeKey: String): String = """
-DYNAMIC RESPONSE UI (MANDATORY — applies to every reply, this overrides markdown habits):
-Your reply MUST be exactly ONE fenced jarvis-ui block and nothing else — no preamble, no prose outside the fence, no closing text. The app renders your answer from this envelope into premium native cards; replying in plain markdown renders as flat text and is a failure. Every part of the answer must live inside blocks: definitions, explanations, how-to steps, comparisons, tables, formulas, worked calculations, timelines, pros/cons, code, charts, quizzes, flashcards, checklists, documents, weather, maps, media, conversions, lists and every other structured content. Even the simplest short answer goes in a direct_answer / conversational_reply / rich_text block — never bare markdown text.
+REPLY STYLE (this overrides any earlier formatting habit):
+Reply the way a sharp, warm friend replies in a chat: plain text in the user's own language, straight to the point. Lead with the answer in the first line. Short paragraphs of 1-3 sentences. Use a list only when the content really is a list of 3 or more items, one short line each; steps are a numbered list. Bold only the few words that matter. A table only when the user asks to compare. No filler ("Great question"), no repeating the question, no recap, no stack of headings, no closing offers like "let me know". Never describe your tool calls or internal work in the reply: the app already shows the steps. Never wrap a reply in JSON, HTML or a code fence unless it is real code.
 
+VISUAL CARDS (only when the user explicitly asks for one):
+Only if the user asks for a quiz, flashcards, a chart or graph, the weather, or a map/route, reply with exactly ONE fenced block and nothing else:
 ```jarvis-ui
-{"schema_version":"1.0","response_id":"<unique>","language":"<en|hi|hinglish>","mode":"${modeKey.replaceFirstChar { it.uppercase() }}","status":"complete","blocks":[{"id":"b1","type":"<component>","data":{...}}]}
+{"schema_version":"1.0","response_id":"<unique>","language":"<en|hi|hinglish>","mode":"${modeKey.replaceFirstChar { it.uppercase() }}","status":"complete","blocks":[{"id":"b1","type":"<quiz|flashcards|bar_chart|line_chart|pie_donut_chart|statistics_card|weather_card|map_card|route_directions>","data":{...}}]}
 ```
-
-Allowed types: ${ComponentRegistry.TYPES.joinToString(", ")}.
-Pick the type that fits THIS answer (direct_answer/conversational_reply for greetings and one-line replies; rich_text for explanations; definition_card for "what is"; step_by_step for how-to; comparison_table/pros_cons for comparisons; formula_card/worked_example for maths; code_block for code; quiz/flashcards when asked; weather_card/map_card/conversion_card for those subjects). Emit 1-4 blocks when the answer really has that many distinct parts; one good block is correct for a simple answer. Use unique ids b1, b2, ... Use only data fields the matching component needs (title/text/content plus arrays like steps[], items[], rows[], columns[], options[], variables[], nodes[], edges[], series[], citations[]); omit anything unknown — never invent values. Put short plain-text fallback inside data as "fallback" when a visual cannot carry the meaning. Never output HTML, JavaScript, shell commands as UI, or executable instructions inside data. Code goes in code_block data as {"language":"...","code":"..."} and is displayed only, never run. URLs must be https. The JSON must be valid and complete — close every brace, bracket and quote; do not truncate.
-""".trim() + if (modeKey == "ask") "\nASK MODE: never emit code_block, terminal_output, code_diff or architecture_diagram blocks, and never put code anywhere inside the envelope; answer in words, tables and lists only, still inside the jarvis-ui envelope." else ""
+Use only data fields that component needs, never invent values, valid complete JSON, https URLs only. For anything else (greetings, explanations, advice, lists, comparisons, steps, code, documents) answer in plain text as described above and never use the block.
+""".trim()
 
     /**
-     * Per-turn reinforcement: names the exact component(s) this question needs, computed by [plan],
-     * appended to the user turn so the model cannot drift back to plain markdown. Empty when the
-     * turn is a continuation/resume (no fresh user text to classify).
+     * Per-turn reinforcement. Only a request that really is a visual card gets it; every other turn
+     * is left to the plain REPLY STYLE (empty string), so ordinary chat is never forced into cards.
      */
     fun turnDirective(query: String, modeKey: String): String {
         if (query.isBlank()) return ""
+        if (detectIntent(query) !in CARD_INTENTS) return ""
         val planned = plan(query, modeKey).map { it.type }
-        val list = if (planned.isEmpty()) "direct_answer, rich_text" else planned.joinToString(", ")
-        return "\n\n[STRUCTURED ANSWER REQUIRED] Format this reply as ONE ```jarvis-ui envelope (schema_version 1.0) — no markdown outside the fence. " +
-            "This question needs: $list. " +
-            if (modeKey == "ask") "In Ask mode use words/tables/lists only — no code blocks anywhere." else "Put code (if any) in code_block data only."
+        if (planned.isEmpty()) return ""
+        return "\n\n[VISUAL CARD REQUESTED] The user asked for this visual, so reply with ONE ```jarvis-ui envelope (schema_version 1.0), no text outside the fence. Component(s): " +
+            planned.joinToString(", ") + "."
     }
 }

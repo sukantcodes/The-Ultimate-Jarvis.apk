@@ -253,3 +253,33 @@ fun DynamicResponse.spokenText(): String {
     }
     return parts.joinToString(". ").replace(Regex("\\s+"), " ").trim()
 }
+
+
+/**
+ * The words of an envelope that holds only plain-text blocks (a greeting, a one-line answer, a prose
+ * explanation), or null when it carries real cards. Such a reply is shown as ordinary chat text inside the
+ * bubble: no card, no icon, no copy chip.
+ */
+fun DynamicResponse.plainTextIfSimple(): String? {
+    if (blocks.isEmpty()) return null
+    val parts = ArrayList<String>()
+    for (block in blocks) {
+        val keys = when (block.type) {
+            "conversational_reply", "rich_text" -> listOf("content", "text", "body")
+            "direct_answer" -> listOf("answer", "text", "content")
+            else -> return null
+        }
+        var text: String? = null
+        for (key in keys) {
+            val el = block.data.get(key)
+            if (el != null && el.isJsonPrimitive && el.asJsonPrimitive.isString && el.asString.isNotBlank()) {
+                text = el.asString
+                break
+            }
+        }
+        if (text == null) text = block.fallbackText?.takeIf { it.isNotBlank() }
+        if (text == null) return null
+        parts += text.trim()
+    }
+    return parts.joinToString("\n\n")
+}
