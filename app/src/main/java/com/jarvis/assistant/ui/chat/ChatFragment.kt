@@ -388,6 +388,7 @@ class ChatFragment : Fragment() {
             }
         }
         LiquidMotion.headerIn(binding.layoutChatHeader)
+        chatAdapter.onChatCardAction = { message -> sendCardReply(message) }
         binding.layoutChatHeader.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
             if (bottom != oldBottom || top != oldTop) syncListTopToHeader()
         }
@@ -2437,6 +2438,23 @@ class ChatFragment : Fragment() {
     private fun cancelPetHiTravel() {
         if (petHiClone == null) return
         cleanupPetHi()
+    }
+
+    /** A card answer (option, approval, "credentials saved") goes out as a normal message; the typed draft is kept. */
+    private fun sendCardReply(message: String): Boolean {
+        val b = _binding ?: return false
+        if (providerEngine.isBusy) {
+            Toast.makeText(requireContext(), "Jarvis is still answering. Tap again in a moment.", Toast.LENGTH_SHORT).show()
+            return false
+        }
+        val draft = b.etMessageInput.text?.toString().orEmpty()
+        b.etMessageInput.setText(message)
+        sendMessage()
+        if (draft.isNotBlank() && b.etMessageInput.text.isNullOrBlank()) {
+            b.etMessageInput.setText(draft)
+            b.etMessageInput.setSelection(draft.length)
+        }
+        return true
     }
 
     private fun sendMessage() {

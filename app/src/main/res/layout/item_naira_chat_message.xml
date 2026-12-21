@@ -226,6 +226,13 @@
                 android:visibility="gone" />
 
             <LinearLayout
+                android:id="@+id/layoutMuseCards"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone" />
+
+            <LinearLayout
                 android:id="@+id/layoutPromptEngineerCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

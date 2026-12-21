@@ -40,6 +40,15 @@ class JarvisChatAdapter(
     var onAnsweringStateChanged: ((Boolean) -> Unit)? = null
 ) : ListAdapter<ChatTurn, JarvisChatAdapter.MessageViewHolder>(DiffCallback) {
 
+    /**
+     * A tapped card option / approval / saved credential becomes a short message to Jarvis
+     * (never a secret): the chat sends it so the model continues from the person's answer.
+     */
+    var onChatCardAction: ((String) -> Boolean)? = null
+
+    /** What the person picked on each card, keyed by turn + card (survives rebinds and scrolling). */
+    private val cardChoices = HashMap<String, String>()
+
     private var speechEngine: TextToSpeech? = null
     private var speechReady = false
     @Volatile private var speaking = false
@@ -637,6 +646,34 @@ class JarvisChatAdapter(
             tv.text = fade(rendered, streaming)
         }
 
+        private fun bindMuseCards(turn: ChatTurn, cards: List<MuseCards.Card>) {
+            val ctx = binding.root.context
+            val chosen = HashMap<String, String>()
+            for (card in cards) cardChoices[turn.id + ":" + card.key]?.let { chosen[card.key] = it }
+            MuseCards.bind(
+                binding.layoutMuseCards, cards, chosen,
+                onChoice = { card, option ->
+                    val message = if (card.approval) {
+                        if (option == "Approve") "Approved: " + card.title else "Not now: " + card.title
+                    } else {
+                        option
+                    }
+                    // Only mark the card answered once the reply really went out.
+                    if (onChatCardAction?.invoke(message) == true) {
+                        cardChoices[turn.id + ":" + card.key] = option
+                        bindMuseCards(turn, cards)
+                    }
+                },
+                onSecure = { card ->
+                    SecureCredentialSheet.show(ctx, card.name, card.host) {
+                        cardChoices[turn.id + ":" + card.key] = "saved"
+                        bindMuseCards(turn, cards)
+                        onChatCardAction?.invoke("Credentials for " + card.name + " saved securely.")
+                    }
+                }
+            )
+        }
+
         private fun renderAssistantContent(turn: ChatTurn, isStreaming: Boolean) {
             val context = binding.root.context
             val fileArtifacts = turn.resolvedFileArtifacts
@@ -644,6 +681,8 @@ class JarvisChatAdapter(
             val hasStructuredCards = fileArtifacts.isNotEmpty() || emailActions.isNotEmpty()
 
             if (turn.jarvisResponse.isBlank() && !hasStructuredCards) {
+                binding.layoutMuseCards.visibility = View.GONE
+                binding.layoutMuseCards.tag = null
                 binding.layoutAssistantContainer.visibility = View.GONE
                 binding.layoutDynamicResponse.visibility = View.GONE
                 binding.layoutAssistantImages.visibility = View.GONE
@@ -665,7 +704,12 @@ class JarvisChatAdapter(
                 )
             } catch (_: Throwable) { binding.layoutPromptEngineerCard.visibility = View.GONE }
 
-            val (rawResponse, pictures) = ChatImageRefs.extract(withoutSpecs)
+            val (responseWithCards, pictures) = ChatImageRefs.extract(withoutSpecs)
+            // Muse-style cards: [[approve: ...]] / [[choice: ...]] / [[secure: ...]] lines become
+            // tappable cards inside the bubble and never show up as raw text (even half-streamed).
+            val museExtract = MuseCards.extract(responseWithCards)
+            val rawResponse = museExtract.clean
+            bindMuseCards(turn, museExtract.cards)
             val palette = AnswerPalette.forKey(turn.id, context)
             // Dynamic Response UI Engine: one validated extract drives the native cards and the markdown remainder.
             val extracted = try { com.jarvis.assistant.ui.chat.dynamic.DynamicResponseParser.extract(rawResponse) }
