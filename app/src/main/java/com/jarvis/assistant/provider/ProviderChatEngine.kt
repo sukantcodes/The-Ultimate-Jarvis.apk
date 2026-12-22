@@ -574,7 +574,8 @@ class ProviderChatEngine(
                     (if (lifetimeContext.isNotBlank()) "\n\n$lifetimeContext" else "") +
                     capNotesText +
                     focusAnchor +
-                    com.jarvis.assistant.ui.chat.PetNamePrefs.promptLine(com.jarvis.assistant.JarvisApp.instance)
+                    // The chosen companion name; never allowed to break a request (no app context in unit tests).
+                    runCatching { com.jarvis.assistant.ui.chat.PetNamePrefs.promptLine(com.jarvis.assistant.JarvisApp.instance) }.getOrDefault("")
                 val fitResult = PromptContextManager.buildContextSafely(
                     history = history,
                     newText = text,
