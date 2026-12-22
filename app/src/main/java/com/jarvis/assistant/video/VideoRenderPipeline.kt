@@ -72,7 +72,7 @@ object VideoRenderPipeline {
         val voiceRouter = VideoVoiceRouter(
             context = app,
             networkAvailable = {
-                runCatching { NetworkStateMonitor.isOnline(app) }.getOrDefault(true)
+                runCatching { NetworkStateMonitor.isInternetAvailable(app) }.getOrDefault(false)
             }
         )
 

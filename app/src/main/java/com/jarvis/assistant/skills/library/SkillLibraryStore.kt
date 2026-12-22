@@ -434,7 +434,7 @@ class SkillLibraryStore(context: Context) {
                         FileSource(file.name, null, bytes),
                         ExtractOptions(extractArchiveText = false)
                     )
-                    doc.fullText.takeIf { it.isNotBlank() }?.take(4_000)
+                    doc.text.takeIf { it.isNotBlank() }?.take(4_000)
                 }
                 else -> null
             }

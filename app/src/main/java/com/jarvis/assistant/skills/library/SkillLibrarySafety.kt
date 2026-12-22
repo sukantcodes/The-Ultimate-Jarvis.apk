@@ -48,7 +48,7 @@ object SkillLibrarySafety {
         LinePolicyRule(
             reason = "Refused unsafe remote script execution or obfuscated payload command.",
             pattern = Regex(
-                """(?i)((curl|wget)\b[^\n|]{0,160}\|\s*(ba)?sh\b|\bbase64\s+-d\b|\brm\s+-[a-z]*rf?\s+(/|/\*|~|\$HOME)\b)"""
+                "(?i)((curl|wget)\\b[^\\n|]{0,160}\\|\\s*(ba)?sh\\b|\\bbase64\\s+-d\\b|\\brm\\s+-[a-z]*rf?\\s+(/|/\\*|~|\\\$HOME)\\b)"
             )
         )
     )
@@ -80,7 +80,7 @@ object SkillLibrarySafety {
             universal.findings
                 .filter { it.severity == "CRITICAL" || it.severity == "HIGH" }
                 .forEach { finding ->
-                    refused += "Refused unsafe directive (${finding.rule}): ${finding.detail}"
+                    refused += "Refused unsafe directive (${finding.code}): ${finding.detail}"
                 }
         }
 

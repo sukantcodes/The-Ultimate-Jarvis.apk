@@ -1584,7 +1584,7 @@ class ChatFragment : Fragment() {
             }
             if (_binding == null) return@launch
             retrySnackbar?.dismiss()
-            if (!com.jarvis.assistant.offline.NetworkStateMonitor.isOnline(requireContext()) &&
+            if (!com.jarvis.assistant.offline.NetworkStateMonitor.isInternetAvailable(requireContext()) &&
                 tryHandleOfflineVideoRequest(text, document, display)
             ) {
                 if (_binding != null) {
