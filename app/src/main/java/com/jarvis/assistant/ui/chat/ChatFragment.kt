@@ -535,6 +535,9 @@ class ChatFragment : Fragment() {
             setChatOptionsExpanded(!chatOptionsExpanded)
             true
         }
+        binding.tvPetName.setOnClickListener { showPetNameSheet(firstTime = false) }
+        startPetNameTagSync()
+        renderPetTag()
         binding.viewChatOptionsScrim.setOnClickListener { setChatOptionsExpanded(false) }
         binding.btnChatOptionsClose.setOnClickListener { setChatOptionsExpanded(false) }
         androidx.core.view.ViewCompat.setAccessibilityPaneTitle(binding.layoutChatOptionsPanel, "Chat options")
@@ -1200,10 +1203,116 @@ class ChatFragment : Fragment() {
     private fun workModeHint(): String =
         if (selectedDocument != null) "Message JARVIS…" else "Message"
 
+    // ---------------- Companion name (Muse-style: the person chooses it) ----------------
+
+    /** Small second line under the name ("is working"); null shows the name alone. */
+    private var petStatus: String? = null
+
+    private fun petStatusFor(task: JarvisMascotView.PetTask): String? = when (task) {
+        JarvisMascotView.PetTask.DEBUG, JarvisMascotView.PetTask.CODE,
+        JarvisMascotView.PetTask.DEVELOP, JarvisMascotView.PetTask.SEARCH -> "is working"
+        JarvisMascotView.PetTask.ASK -> "is responding"
+        JarvisMascotView.PetTask.LISTENING -> "is listening"
+        else -> null
+    }
+
+    private fun setPetStatus(status: String?) {
+        if (status == petStatus) return
+        petStatus = status
+        renderPetTag()
+    }
+
+    /** The chosen name in bold, with the status in a smaller, softer line below it, inside the pill. */
+    private fun renderPetTag() {
+        val b = _binding ?: return
+        val ctx = context ?: return
+        val name = PetNamePrefs.displayName(ctx)
+        val status = petStatus
+        if (status == null) {
+            b.tvPetName.text = name
+            return
+        }
+        val text = android.text.SpannableStringBuilder(name).append('\n')
+        val start = text.length
+        text.append(status)
+        text.setSpan(android.text.style.RelativeSizeSpan(0.8f), start, text.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        text.setSpan(android.text.style.ForegroundColorSpan(ChatThemeColors.textSecondary(ctx)), start, text.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        text.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.NORMAL), start, text.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        b.tvPetName.text = text
+    }
+
+    private fun showPetNameSheet(firstTime: Boolean) {
+        val ctx = context ?: return
+        PetNameSheet.show(ctx, firstTime) {
+            renderPetTag()
+            _binding?.tvPetName?.let { tag ->
+                tag.animate().cancel()
+                tag.scaleX = 0.85f
+                tag.scaleY = 0.85f
+                tag.animate().scaleX(1f).scaleY(1f).setDuration(320L)
+                    .setInterpolator(android.view.animation.OvershootInterpolator(2.2f)).start()
+            }
+        }
+    }
+
+    /** First time the chat is on screen without a chosen name: ask for it once. */
+    private fun maybeAskPetName() {
+        val ctx = context ?: return
+        if (PetNamePrefs.saved(ctx) != null || PetNamePrefs.wasAsked(ctx)) return
+        view?.postDelayed({
+            val c = context
+            if (_binding != null && c != null && isResumed && isVisible &&
+                PetNamePrefs.saved(c) == null && !PetNamePrefs.wasAsked(c)
+            ) {
+                showPetNameSheet(firstTime = true)
+            }
+        }, 700L)
+    }
+
+    private var petNameSync: android.view.ViewTreeObserver.OnPreDrawListener? = null
+    private var petNameSyncObserver: android.view.ViewTreeObserver? = null
+
+    /**
+     * The name tag mirrors the pet's alpha and visibility every frame, so the several places that
+     * fade the pet (welcome, travel, hi-wave) never leave the tag floating on its own.
+     */
+    private fun startPetNameTagSync() {
+        stopPetNameTagSync()
+        val b = _binding ?: return
+        val pet = b.mascotHeader
+        val tag = b.tvPetName
+        val listener = android.view.ViewTreeObserver.OnPreDrawListener {
+            if (tag.alpha != pet.alpha) tag.alpha = pet.alpha
+            if (tag.visibility != pet.visibility) tag.visibility = pet.visibility
+            true
+        }
+        tag.alpha = pet.alpha
+        tag.visibility = pet.visibility
+        val observer = pet.viewTreeObserver
+        observer.addOnPreDrawListener(listener)
+        petNameSync = listener
+        petNameSyncObserver = observer
+    }
+
+    private fun stopPetNameTagSync() {
+        val listener = petNameSync ?: return
+        val observer = petNameSyncObserver
+        if (observer != null && observer.isAlive) {
+            observer.removeOnPreDrawListener(listener)
+        } else {
+            _binding?.mascotHeader?.viewTreeObserver?.takeIf { it.isAlive }?.removeOnPreDrawListener(listener)
+        }
+        petNameSync = null
+        petNameSyncObserver = null
+    }
+
     /** The masthead is flat in every mode now, so its inks are set once here, glass or not. */
     private fun applyPlainLookIfGlassOff() {
         val b = _binding ?: return
         val ctx = context ?: return
+        b.tvPetName.setTextColor(ChatThemeColors.textPrimary(ctx))
+        b.mascotHeader.onTaskChanged = { task -> setPetStatus(petStatusFor(task)) }
+        renderPetTag()
         b.layoutChatHeader.background = null
         b.btnChatMenu.imageTintList = ColorStateList.valueOf(ChatThemeColors.textSecondary(ctx))
         b.btnChatAgents.imageTintList = ColorStateList.valueOf(ChatThemeColors.accent(ctx))
@@ -2857,6 +2966,7 @@ class ChatFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         refreshThemeAppearance()
+        maybeAskPetName()
     }
 
     private fun updateAutoApproveHeaderStatus() {
@@ -3587,6 +3697,7 @@ class ChatFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        stopPetNameTagSync()
         petStepsCollapseJob?.cancel()
         petStepsCollapseJob = null
         removePetTravelClone()

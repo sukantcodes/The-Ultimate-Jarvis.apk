@@ -573,7 +573,8 @@ class ProviderChatEngine(
                     (if (skillContext.isNotBlank()) "\n\n$skillContext" else "") +
                     (if (lifetimeContext.isNotBlank()) "\n\n$lifetimeContext" else "") +
                     capNotesText +
-                    focusAnchor
+                    focusAnchor +
+                    com.jarvis.assistant.ui.chat.PetNamePrefs.promptLine(com.jarvis.assistant.JarvisApp.instance)
                 val fitResult = PromptContextManager.buildContextSafely(
                     history = history,
                     newText = text,

@@ -47,21 +47,36 @@ private class TopAlphaFade(context: Context) {
             shaderHeightPx = -1f
         }
 
+    /**
+     * Height of the dissolve at the bottom edge, in dp (0 = none). Content slides under it and
+     * melts away just above whatever sits below the list (the composer), instead of being cut.
+     */
+    var bottomFadeHeightDp: Float = 0f
+        set(value) {
+            field = value.coerceAtLeast(0f)
+            bottomShaderKey = -1f
+        }
+
     private val density = context.resources.displayMetrics.density
     private val maskPaint = Paint().apply {
         xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
     }
+    private val bottomPaint = Paint().apply {
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+    }
     private var shaderHeightPx = -1f
+    private var bottomShaderKey = -1f
 
     /** Draws [drawContent] into a layer and dissolves its top edge. */
     fun draw(canvas: Canvas, width: Int, height: Int, drawContent: (Canvas) -> Unit) {
         val fadePx = (topFadeHeightDp * density).coerceAtMost(height.toFloat())
-        if (width <= 0 || height <= 0 || fadePx <= 0f) {
+        val bottomPx = (bottomFadeHeightDp * density).coerceAtMost(height.toFloat() / 2f)
+        if (width <= 0 || height <= 0 || (fadePx <= 0f && bottomPx <= 0f)) {
             drawContent(canvas)
             return
         }
         val shaderKeyPx = fadePx + topHoldDp * density * 1000f
-        if (shaderHeightPx != shaderKeyPx) {
+        if (fadePx > 0f && shaderHeightPx != shaderKeyPx) {
             shaderHeightPx = shaderKeyPx
             // Strong alpha ramp (12220 video: chat text stayed
             // readable behind the top pet): fully invisible
@@ -108,7 +123,25 @@ private class TopAlphaFade(context: Context) {
         drawContent(canvas)
         // DST_IN keeps destination alpha * mask alpha; CLAMP keeps everything
         // below the fade fully opaque, so one full-bounds rect is enough.
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), maskPaint)
+        if (fadePx > 0f) canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), maskPaint)
+        if (bottomPx > 0f) {
+            val key = bottomPx + height * 1000f
+            if (bottomShaderKey != key) {
+                bottomShaderKey = key
+                bottomPaint.shader = LinearGradient(
+                    0f, height - bottomPx, 0f, height.toFloat(),
+                    intArrayOf(
+                        Color.argb(255, 0, 0, 0),
+                        Color.argb(215, 0, 0, 0),
+                        Color.argb(110, 0, 0, 0),
+                        Color.argb(0, 0, 0, 0)
+                    ),
+                    floatArrayOf(0f, 0.35f, 0.72f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawRect(0f, height - bottomPx, width.toFloat(), height.toFloat(), bottomPaint)
+        }
         canvas.restoreToCount(layer)
     }
 
@@ -119,6 +152,9 @@ private class TopAlphaFade(context: Context) {
     }
 }
 
+/** Messages melt away over this many dp just above the composer (Muse-style blend at the bottom). */
+private const val BOTTOM_BLEND_DP = 34f
+
 /** Chat message list whose top dissolves into the fog instead of hitting a band. */
 class FadingTopRecyclerView @JvmOverloads constructor(
     context: Context,
@@ -126,7 +162,7 @@ class FadingTopRecyclerView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : RecyclerView(context, attrs, defStyleAttr) {
 
-    private val fade = TopAlphaFade(context)
+    private val fade = TopAlphaFade(context).also { it.bottomFadeHeightDp = BOTTOM_BLEND_DP }
 
     var topFadeHeightDp: Float
         get() = fade.topFadeHeightDp

@@ -26,6 +26,23 @@ object ImmersiveStatusBar {
 
     private var installed = false
 
+    /** The window that currently shows the real status bar (the chat screen), if any. */
+    private var visibleBarWindow: java.lang.ref.WeakReference<Window>? = null
+    private var darkBarIcons = false
+
+    /**
+     * Chat shows the phone's own status bar (like Muse) instead of the Jarvis strip: the bar stays
+     * visible for [window] while [visible] is true, and hides again everywhere else.
+     */
+    fun setStatusBarVisible(window: Window, visible: Boolean, darkIcons: Boolean) {
+        visibleBarWindow = if (visible) java.lang.ref.WeakReference(window) else null
+        darkBarIcons = darkIcons
+        if (visible) {
+            try { window.statusBarColor = android.graphics.Color.TRANSPARENT } catch (_: Throwable) { }
+        }
+        hideNow(window)
+    }
+
     fun install(app: Application) {
         if (installed) return
         installed = true
@@ -121,7 +138,12 @@ object ImmersiveStatusBar {
             }
             val controller = WindowInsetsControllerCompat(window, window.decorView)
             controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller.hide(WindowInsetsCompat.Type.statusBars())
+            if (visibleBarWindow?.get() === window) {
+                controller.show(WindowInsetsCompat.Type.statusBars())
+                controller.isAppearanceLightStatusBars = darkBarIcons
+            } else {
+                controller.hide(WindowInsetsCompat.Type.statusBars())
+            }
         } catch (_: Throwable) { }
     }
 

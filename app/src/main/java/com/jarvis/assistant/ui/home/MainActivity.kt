@@ -540,6 +540,7 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
         super.onResume()
         com.jarvis.assistant.tools.AndroidConfirmer.attach(this)
         if (!::binding.isInitialized) return // redirected to the auth screen
+        applyChatChrome()
         UpdateNotificationChecker.checkOnForeground(applicationContext)
         showUpdateRestartPrompt(force = false)
         viewModel.refreshSettings()
@@ -1009,6 +1010,20 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
             if (previousTab == TAB_CHAT) chatFragment.setChatDockTucked(false)
         }
         updateDockUI(tab)
+        applyChatChrome()
+    }
+
+    /**
+     * ChatBox shows the phone's real status bar (time, signal, battery) like Muse and no Jarvis strip;
+     * every other tab keeps the strip. The strip stays laid out (invisible) so nothing shifts.
+     */
+    private fun applyChatChrome() {
+        if (!::binding.isInitialized) return
+        val chat = currentTab == TAB_CHAT
+        findViewById<View>(R.id.jarvisStatusStrip)?.visibility = if (chat) View.INVISIBLE else View.VISIBLE
+        com.jarvis.assistant.util.ImmersiveStatusBar.setStatusBarVisible(
+            window, chat, com.jarvis.assistant.ui.chat.ChatThemeColors.isLight(this)
+        )
     }
 
 
