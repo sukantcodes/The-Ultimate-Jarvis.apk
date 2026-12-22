@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import com.jarvis.assistant.video.engine.FrameTimelineMath
 import com.jarvis.assistant.video.engine.VideoFrameContext
 import com.jarvis.assistant.video.engine.VideoSpec
 import com.jarvis.assistant.video.templates.TemplateRegistry
@@ -62,6 +63,7 @@ class TypographyVideoPhase10Test {
 
         try {
             templates.forEach { (templateId, palette) ->
+                val totalFrames = FrameTimelineMath.computeFrameCount(durationMs, 30)
                 val scene = TemplateRegistry.buildScene(
                     VideoScriptInput(
                         rawScript = longScript,
@@ -74,21 +76,32 @@ class TypographyVideoPhase10Test {
                     ),
                     context = ctx
                 )
-                sampleTimesMs.forEachIndexed { idx, tMs ->
-                    bmp.eraseColor(Color.BLACK)
-                    scene.drawFrame(
-                        canvas,
-                        VideoFrameContext(
-                            frameIndex = ((tMs * 30L) / 1000L).toInt(),
-                            timestampMs = tMs,
-                            durationMs = durationMs,
-                            fps = 30
+                try {
+                    scene.prepare(VideoSpec.WIDTH, VideoSpec.HEIGHT)
+                    sampleTimesMs.forEachIndexed { idx, tMs ->
+                        canvas.drawColor(palette.backgroundColor)
+                        scene.drawFrame(
+                            canvas,
+                            VideoFrameContext(
+                                width = VideoSpec.WIDTH,
+                                height = VideoSpec.HEIGHT,
+                                safeLeft = VideoSpec.SAFE_LEFT,
+                                safeRight = VideoSpec.SAFE_RIGHT,
+                                safeWidth = VideoSpec.SAFE_CONTENT_WIDTH.toFloat(),
+                                frameIndex = ((tMs * 30L) / 1000L).toInt(),
+                                totalFrames = totalFrames,
+                                fps = 30,
+                                timeMs = tMs,
+                                durationMs = durationMs
+                            )
                         )
-                    )
-                    // At active speaking timestamps mid-video, non-background pixels must be drawn
-                    if (idx in 1..4) {
-                        assertTrue("Empty frame at $tMs for $templateId", hasNonUniformContent(bmp, palette.backgroundColor))
+                        // At active speaking timestamps mid-video, non-background pixels must be drawn
+                        if (idx in 1..4) {
+                            assertTrue("Empty frame at $tMs for $templateId", hasNonUniformContent(bmp, palette.backgroundColor))
+                        }
                     }
+                } finally {
+                    scene.release()
                 }
             }
         } finally {
@@ -117,12 +130,27 @@ class TypographyVideoPhase10Test {
         )
         val bmp = Bitmap.createBitmap(VideoSpec.WIDTH, VideoSpec.HEIGHT, Bitmap.Config.ARGB_8888)
         try {
+            scene.prepare(VideoSpec.WIDTH, VideoSpec.HEIGHT)
+            val c = Canvas(bmp)
+            c.drawColor(VideoPalettes.VELVET_ROOM.backgroundColor)
             scene.drawFrame(
-                Canvas(bmp),
-                VideoFrameContext(frameIndex = 90, timestampMs = 3_000L, durationMs = 6_000L, fps = 30)
+                c,
+                VideoFrameContext(
+                    width = VideoSpec.WIDTH,
+                    height = VideoSpec.HEIGHT,
+                    safeLeft = VideoSpec.SAFE_LEFT,
+                    safeRight = VideoSpec.SAFE_RIGHT,
+                    safeWidth = VideoSpec.SAFE_CONTENT_WIDTH.toFloat(),
+                    frameIndex = 90,
+                    totalFrames = FrameTimelineMath.computeFrameCount(6_000L, 30),
+                    fps = 30,
+                    timeMs = 3_000L,
+                    durationMs = 6_000L
+                )
             )
             assertTrue(hasNonUniformContent(bmp, VideoPalettes.VELVET_ROOM.backgroundColor))
         } finally {
+            scene.release()
             bmp.recycle()
         }
     }
