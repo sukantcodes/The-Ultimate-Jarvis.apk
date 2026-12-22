@@ -25,7 +25,8 @@ object PromptGenerator {
             kyraaMood != null -> com.jarvis.assistant.identity.AIIdentityId.KYRAA
             else -> com.jarvis.assistant.identity.AIIdentityId.JARVIS
         },
-        handoffContext: String = ""
+        handoffContext: String = "",
+        modeTraitDirective: String? = null
     ): String {
         val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
         val currentDateTime = dateFormat.format(Date())
@@ -82,7 +83,8 @@ object PromptGenerator {
             identityId != com.jarvis.assistant.identity.AIIdentityId.JARVIS ->
                 com.jarvis.assistant.identity.AIPersonalityManager.personalityBlock(
                     id = identityId,
-                    userName = userName
+                    userName = userName,
+                    modeTraitDirective = modeTraitDirective
                 )
             else -> when (personality) {
             GeminiConstants.PERSONALITY_GIRLFRIEND, GeminiConstants.PERSONALITY_COMPANION -> """
@@ -125,6 +127,14 @@ object PromptGenerator {
 """.trimIndent()
         }
         }
+        val effectivePersonality = if (
+            identityId == com.jarvis.assistant.identity.AIIdentityId.JARVIS &&
+            !modeTraitDirective.isNullOrBlank()
+        ) {
+            "$personalityInstruction\n- Active mode specialization: ${modeTraitDirective.trim()}"
+        } else {
+            personalityInstruction
+        }
 
         val identityLine = com.jarvis.assistant.identity.AIPersonalityManager.identityLine(identityId)
         val switchNote = com.jarvis.assistant.identity.AIPersonalityManager.switchProtocolNote(identityId)
@@ -144,7 +154,7 @@ $handoffContext
 [Device Hardware Status]
 - Flashlight / Torch Hardware State: ${if (isTorchOn) "Currently ON" else "Currently OFF"}
 
-$personalityInstruction
+$effectivePersonality
 $switchNote
 
 $languageInstruction

@@ -1,0 +1,236 @@
+package com.jarvis.assistant.identity.ui
+
+import android.os.Build
+import android.os.Bundle
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.jarvis.assistant.identity.AIIdentityId
+import com.jarvis.assistant.identity.AIIdentityManager
+import com.jarvis.assistant.identity.AIIdentityRegistry
+import com.jarvis.assistant.identity.AudioSignalFrame
+import com.jarvis.assistant.identity.ModeTraitCatalog
+import com.jarvis.assistant.identity.hud.IdentityHudView
+import com.jarvis.assistant.util.JarvisFonts
+import com.jarvis.assistant.util.JarvisOwnsTheme
+import kotlinx.coroutines.launch
+
+/**
+ * HAL Mode — Monolithic Optical Logic Chamber.
+ * Extreme architectural symmetry, pure obsidian stillness, hairline 1px graphite borders,
+ * centered 256dp fisheye optical lens dome, quiet 3-row Cadence selector, and restrained crimson border CTA.
+ */
+class HalModeActivity : AppCompatActivity(), JarvisOwnsTheme {
+
+    private val id = AIIdentityId.HAL
+    private val pal by lazy { AIIdentityRegistry.palette(id) }
+    private lateinit var heroHud: IdentityHudView
+    private lateinit var statusLine: TextView
+    private lateinit var ctaBtn: TextView
+    private lateinit var btnDefault: TextView
+    private lateinit var voiceCtrl: ModeUiPrimitives.VoiceControlController
+    private val traitBoxes = LinkedHashMap<String, Pair<LinearLayout, TextView>>()
+    private val revealList = ArrayList<View>()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.setBackgroundDrawable(ModeBackdrops.forIdentity(id))
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = 0
+        window.navigationBarColor = 0
+        if (Build.VERSION.SDK_INT >= 29) {
+            window.isNavigationBarContrastEnforced = false
+            window.isStatusBarContrastEnforced = false
+        }
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+        AIIdentityManager.ensureLoaded(this)
+        setContentView(buildScreen())
+        refresh()
+        ModeUiPrimitives.staggerIn(revealList, stepMs = 70L, offsetY = 12f)
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch { AIIdentityManager.activeIdentity.collect { refresh() } }
+                launch {
+                    AIIdentityManager.audioSignal.collect { frame ->
+                        if (frame.identityId == id || frame.source == AudioSignalFrame.Source.NONE) {
+                            heroHud.submitAudioSignal(frame)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun hairline(fill: Int, stroke: Int, radiusDp: Float = 4f) =
+        ModeUiPrimitives.roundedCard(this, fill, stroke, radiusDp, 1f)
+
+    private fun buildScreen(): View {
+        val scroll = ScrollView(this).apply { isFillViewport = true; overScrollMode = View.OVER_SCROLL_NEVER }
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(scroll) { _, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            col.setPadding(dp(26), bars.top + dp(16), dp(26), bars.bottom + dp(46))
+            insets
+        }
+        scroll.addView(col)
+
+        // Quiet minimal header
+        val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        top.addView(ModeUiPrimitives.backButton(this, pal, 24f), LinearLayout.LayoutParams(dp(48), dp(48)))
+        top.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        btnDefault = ModeUiPrimitives.text(this, "DEFAULT", 10f, pal.textSecondary, JarvisFonts.mono, 0.22f).apply {
+            gravity = Gravity.CENTER
+            minimumHeight = dp(48)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = hairline(pal.background, pal.border, 2f)
+            setOnClickListener {
+                AIIdentityManager.setDefaultIdentity(this@HalModeActivity, id)
+                Toast.makeText(this@HalModeActivity, "HAL set as default console", Toast.LENGTH_SHORT).show()
+                refresh()
+            }
+        }
+        top.addView(btnDefault)
+        col.addView(top, LinearLayout.LayoutParams(-1, -2))
+        revealList += top
+
+        // Centered Monolithic Optical Core
+        val opticalCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, dp(22), 0, dp(8))
+        }
+        opticalCol.addView(ModeUiPrimitives.text(this, "H  A  L", 28f, pal.textPrimary, JarvisFonts.mono, 0.42f))
+        opticalCol.addView(ModeUiPrimitives.text(this, "OPTICAL LOGIC CONSOLE", 9.5f, pal.textSecondary, JarvisFonts.mono, 0.28f).apply {
+            setPadding(0, dp(6), 0, dp(16))
+        })
+        val cfg = AIIdentityManager.hudSettings(this)
+        heroHud = IdentityHudView(this).apply {
+            configure(cfg.quality, cfg.intensity, cfg.audioReactiveEnabled, preview = false)
+            setIdentity(id, playActivation = cfg.activationEffectsEnabled)
+        }
+        opticalCol.addView(heroHud, LinearLayout.LayoutParams(dp(256), dp(256)))
+        statusLine = ModeUiPrimitives.text(this, "", 10.5f, pal.primary, JarvisFonts.mono, 0.26f).apply {
+            setPadding(0, dp(16), 0, dp(6))
+        }
+        opticalCol.addView(statusLine)
+        opticalCol.addView(ModeUiPrimitives.buildStatePreviewBar(this, pal, heroHud, chipRadiusDp = 2f))
+        col.addView(opticalCol, LinearLayout.LayoutParams(-1, -2))
+        revealList += opticalCol
+
+        // Minimalist crimson-bordered engage control
+        ctaBtn = ModeUiPrimitives.text(this, "ENGAGE CONSOLE", 12.5f, pal.textPrimary, JarvisFonts.mono, 0.26f).apply {
+            gravity = Gravity.CENTER
+            minimumHeight = dp(54)
+            background = hairline(ColorUtils.setAlphaComponent(pal.primary, 36), pal.primary, 2f)
+            setOnClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                ModeUiPrimitives.activateIdentity(this@HalModeActivity, id)
+                refresh()
+            }
+        }
+        ModeUiPrimitives.springPress(ctaBtn, 0.98f)
+        col.addView(ctaBtn, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(20) })
+        revealList += ctaBtn
+
+        // Clean symmetrical divider
+        col.addView(View(this).apply { setBackgroundColor(pal.border) }, LinearLayout.LayoutParams(dp(64), dp(1)).apply { topMargin = dp(32) })
+
+        // Quiet 3-row Operational Cadence selector
+        col.addView(ModeUiPrimitives.text(this, "OPERATIONAL CADENCE", 9.5f, pal.textSecondary, JarvisFonts.mono, 0.28f).apply {
+            setPadding(0, dp(16), 0, dp(14))
+        })
+        ModeTraitCatalog.optionsFor(id).forEach { opt ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = dp(68)
+                setPadding(dp(18), dp(14), dp(18), dp(14))
+                setOnClickListener {
+                    it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    AIIdentityManager.setModeTraitKey(this@HalModeActivity, id, opt.key)
+                    refreshTraits()
+                }
+            }
+            val titleTv = ModeUiPrimitives.text(this, opt.title.uppercase(), 12f, pal.textPrimary, JarvisFonts.mono, 0.22f)
+            row.addView(titleTv)
+            row.addView(ModeUiPrimitives.text(this, opt.subtitle, 11.5f, pal.textSecondary, JarvisFonts.roundRegular).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(5), 0, 0)
+            })
+            traitBoxes[opt.key] = row to titleTv
+            col.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            revealList += row
+        }
+
+        // Restrained Audio Console
+        col.addView(ModeUiPrimitives.text(this, "AUDIO CHANNEL", 9.5f, pal.textSecondary, JarvisFonts.mono, 0.28f).apply {
+            setPadding(0, dp(26), 0, dp(12))
+        })
+        val voiceCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = hairline(ColorUtils.setAlphaComponent(pal.surface, 224), pal.border, 2f)
+        }
+        voiceCtrl = ModeUiPrimitives.VoiceControlController(this, id, pal, heroHud)
+        voiceCard.addView(voiceCtrl.build(containerRadiusDp = 2f, rowRadiusDp = 2f))
+        col.addView(voiceCard, LinearLayout.LayoutParams(-1, -2))
+        revealList += voiceCard
+
+        return scroll
+    }
+
+    private fun refresh() {
+        val active = AIIdentityManager.currentId(this) == id
+        val isDefault = AIIdentityManager.defaultIdentity(this) == id
+        statusLine.text = if (active) "NOMINAL  ·  ACTIVE" else "STANDBY  ·  QUIET"
+        ctaBtn.text = if (active) "CONSOLE ACTIVE" else "ENGAGE CONSOLE"
+        btnDefault.text = if (isDefault) "DEF ✓" else "DEFAULT"
+        refreshTraits()
+        if (::voiceCtrl.isInitialized) voiceCtrl.refresh()
+    }
+
+    private fun refreshTraits() {
+        val selected = AIIdentityManager.modeTraitKey(this, id)
+        traitBoxes.forEach { (key, pair) ->
+            val on = key == selected
+            pair.first.background = hairline(
+                fill = if (on) ColorUtils.setAlphaComponent(pal.cardBg, 240) else pal.background,
+                stroke = if (on) pal.primary else pal.border,
+                radiusDp = 2f
+            )
+            pair.second.setTextColor(if (on) pal.accent else pal.textSecondary)
+        }
+    }
+
+    private fun dp(v: Int): Int = ModeUiPrimitives.dp(this, v)
+
+    override fun onPause() {
+        if (::voiceCtrl.isInitialized) voiceCtrl.stopPreview()
+        heroHud.pauseRendering()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        heroHud.resumeRendering()
+    }
+}

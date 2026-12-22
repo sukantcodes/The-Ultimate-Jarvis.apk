@@ -296,6 +296,53 @@ class AIIdentitySystemTest {
         assertTrue(handoff.contains("Camera permission is missing."))
     }
 
+    @Test
+    fun modeTraitCatalogCoversAllEightCustomModeScreensAndInjectsIntoPrompts() {
+        val customModeIds = listOf(
+            AIIdentityId.JARVIS,
+            AIIdentityId.VISION,
+            AIIdentityId.EDITH,
+            AIIdentityId.ARES,
+            AIIdentityId.FRIDAY,
+            AIIdentityId.K2,
+            AIIdentityId.HAL,
+            AIIdentityId.VENOM
+        )
+        for (id in customModeIds) {
+            val opts = ModeTraitCatalog.optionsFor(id)
+            assertTrue("${id.displayName} must define at least 3 trait options", opts.size >= 3)
+            assertEquals("${id.displayName} trait keys must be unique", opts.size, opts.map { it.key }.toSet().size)
+            assertEquals("${id.displayName} trait directives must be unique", opts.size, opts.map { it.promptDirective }.toSet().size)
+            assertEquals(opts.first(), ModeTraitCatalog.defaultOption(id))
+            assertEquals(opts.first(), ModeTraitCatalog.resolve(id, "non_existent_key"))
+            assertEquals(opts.last(), ModeTraitCatalog.resolve(id, opts.last().key.uppercase()))
+        }
+        // ULTRON and KYRAA preserve their existing dedicated mood stores
+        assertTrue(ModeTraitCatalog.optionsFor(AIIdentityId.ULTRON).isEmpty())
+        assertTrue(ModeTraitCatalog.optionsFor(AIIdentityId.KYRAA).isEmpty())
+        assertNull(ModeTraitCatalog.resolve(AIIdentityId.ULTRON, "anything"))
+
+        val visionTrait = ModeTraitCatalog.optionsFor(AIIdentityId.VISION).last()
+        val block = AIPersonalityManager.personalityBlock(
+            AIIdentityId.VISION,
+            userName = "Sukant",
+            modeTraitDirective = visionTrait.promptDirective
+        )
+        assertTrue(block.contains(visionTrait.promptDirective))
+
+        val compact = AIPersonalityManager.compactInstructions(
+            AIIdentityId.ARES,
+            modeTraitDirective = ModeTraitCatalog.optionsFor(AIIdentityId.ARES).last().promptDirective
+        )
+        assertTrue(compact.contains("Mode specialization:"))
+
+        val jarvisChat = AIPersonalityManager.chatBoxDirective(
+            AIIdentityId.JARVIS,
+            modeTraitDirective = ModeTraitCatalog.optionsFor(AIIdentityId.JARVIS).last().promptDirective
+        )
+        assertTrue(jarvisChat.contains("Mode specialization:"))
+    }
+
     // -------------------------------------------------------------------------
     // Voice Settings, Language Honesty & Real Audio-Reactive Math
     // -------------------------------------------------------------------------

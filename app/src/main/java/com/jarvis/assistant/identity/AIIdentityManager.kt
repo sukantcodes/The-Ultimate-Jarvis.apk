@@ -108,6 +108,22 @@ object AIIdentityManager {
         prefs(context).edit().putString(KEY_DEFAULT_IDENTITY, id.key).apply()
     }
 
+    /** Returns the persisted mode-specific behavioral profile key for [id] (e.g. VISION synthesis/precision). */
+    fun modeTraitKey(context: Context, id: AIIdentityId): String? {
+        val saved = prefs(context).getString("mode_trait_${id.key}", null)
+        return ModeTraitCatalog.resolve(id, saved)?.key
+    }
+
+    fun modeTraitDirective(context: Context, id: AIIdentityId): String? {
+        val key = modeTraitKey(context, id) ?: return null
+        return ModeTraitCatalog.resolve(id, key)?.promptDirective
+    }
+
+    fun setModeTraitKey(context: Context, id: AIIdentityId, traitKey: String) {
+        val resolved = ModeTraitCatalog.resolve(id, traitKey) ?: return
+        prefs(context).edit().putString("mode_trait_${id.key}", resolved.key).apply()
+    }
+
     /**
      * Switches the active identity atomically:
      * 1. Revokes previous audio session token so stale audio cannot play.

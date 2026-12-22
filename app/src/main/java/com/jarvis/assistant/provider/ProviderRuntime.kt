@@ -242,7 +242,10 @@ object ProviderRuntime {
                 ultronTemperament = runCatching { com.jarvis.assistant.persona.PersonaMode.ultronTemperament(appCtx) }
                     .getOrDefault(1),
                 kyraaMood = runCatching { com.jarvis.assistant.persona.KyraaMode.mood(appCtx) }
-                    .getOrDefault(com.jarvis.assistant.persona.KyraaMode.Mood.DRAMATIC)
+                    .getOrDefault(com.jarvis.assistant.persona.KyraaMode.Mood.DRAMATIC),
+                modeTraitDirective = runCatching {
+                    com.jarvis.assistant.identity.AIIdentityManager.modeTraitDirective(appCtx, activeIdentity)
+                }.getOrNull()
             )
         )
         val persona = prefs.personality.trim()

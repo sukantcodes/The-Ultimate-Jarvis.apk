@@ -122,6 +122,60 @@
             android:screenOrientation="unspecified" />
 
         <activity
+            android:name=".identity.ui.ModesActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".identity.ui.JarvisModeActivity"
+            android:exported="false"
+            android:theme="@style/Theme.JarvisAssistant.Dark"
+            android:screenOrientation="unspecified" />
+
+        <activity
+            android:name=".identity.ui.VisionModeActivity"
+            android:exported="false"
+            android:theme="@style/Theme.JarvisAssistant.Vision"
+            android:screenOrientation="unspecified" />
+
+        <activity
+            android:name=".identity.ui.EdithModeActivity"
+            android:exported="false"
+            android:theme="@style/Theme.JarvisAssistant.Edith"
+            android:screenOrientation="unspecified" />
+
+        <activity
+            android:name=".identity.ui.AresModeActivity"
+            android:exported="false"
+            android:theme="@style/Theme.JarvisAssistant.Ares"
+            android:screenOrientation="unspecified" />
+
+        <activity
+            android:name=".identity.ui.FridayModeActivity"
+            android:exported="false"
+            android:theme="@style/Theme.JarvisAssistant.Friday"
+            android:screenOrientation="unspecified" />
+
+        <activity
+            android:name=".identity.ui.K2ModeActivity"
+            android:exported="false"
+            android:theme="@style/Theme.JarvisAssistant.K2"
+            android:screenOrientation="unspecified" />
+
+        <activity
+            android:name=".identity.ui.HalModeActivity"
+            android:exported="false"
+            android:theme="@style/Theme.JarvisAssistant.Hal"
+            android:screenOrientation="unspecified" />
+
+        <activity
+            android:name=".identity.ui.VenomModeActivity"
+            android:exported="false"
+            android:theme="@style/Theme.JarvisAssistant.VenomAi"
+            android:screenOrientation="unspecified" />
+
+        <activity
             android:name=".identity.ui.IdentitySelectorActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"

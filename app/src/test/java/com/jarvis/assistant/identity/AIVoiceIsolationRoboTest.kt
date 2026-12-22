@@ -132,4 +132,22 @@ class AIVoiceIsolationRoboTest {
         assertEquals(pcm.size, parsed.pcm16Mono.size)
         engine.release()
     }
+
+    @Test
+    fun modeTraitPreferencesPersistIndependentlyPerIdentity() {
+        val visionOpts = ModeTraitCatalog.optionsFor(AIIdentityId.VISION)
+        val aresOpts = ModeTraitCatalog.optionsFor(AIIdentityId.ARES)
+        val jarvisOpts = ModeTraitCatalog.optionsFor(AIIdentityId.JARVIS)
+
+        AIIdentityManager.setModeTraitKey(ctx, AIIdentityId.VISION, visionOpts.last().key)
+        AIIdentityManager.setModeTraitKey(ctx, AIIdentityId.ARES, aresOpts[1].key)
+        AIIdentityManager.setModeTraitKey(ctx, AIIdentityId.JARVIS, jarvisOpts.last().key)
+
+        assertEquals(visionOpts.last().key, AIIdentityManager.modeTraitKey(ctx, AIIdentityId.VISION))
+        assertEquals(visionOpts.last().promptDirective, AIIdentityManager.modeTraitDirective(ctx, AIIdentityId.VISION))
+        assertEquals(aresOpts[1].key, AIIdentityManager.modeTraitKey(ctx, AIIdentityId.ARES))
+        assertEquals(jarvisOpts.last().key, AIIdentityManager.modeTraitKey(ctx, AIIdentityId.JARVIS))
+        // Unmodified HAL resolves safely to its default trait
+        assertEquals(ModeTraitCatalog.defaultOption(AIIdentityId.HAL)?.key, AIIdentityManager.modeTraitKey(ctx, AIIdentityId.HAL))
+    }
 }

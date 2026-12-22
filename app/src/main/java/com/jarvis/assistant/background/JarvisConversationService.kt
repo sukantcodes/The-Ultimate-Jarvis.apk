@@ -905,7 +905,8 @@ class JarvisConversationService : Service() {
                 ultronMood = if (isUltron) com.jarvis.assistant.persona.PersonaMode.ultronMood(applicationContext) else null,
                 ultronTemperament = com.jarvis.assistant.persona.PersonaMode.ultronTemperament(applicationContext),
                 identityId = targetIdentity,
-                handoffContext = handoff
+                handoffContext = handoff,
+                modeTraitDirective = com.jarvis.assistant.identity.AIIdentityManager.modeTraitDirective(applicationContext, targetIdentity)
             )
             // Groq adds the voice and self-reference notes itself, because it shortens the prompt.
             val genderSection = if (com.jarvis.assistant.security.AiEngineStore(applicationContext).useGroq) {

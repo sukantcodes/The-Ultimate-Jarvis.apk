@@ -418,7 +418,7 @@
             </LinearLayout>
 
             <LinearLayout
-                android:id="@+id/btnHomeKyraa"
+                android:id="@+id/btnHomeModes"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
@@ -431,7 +431,7 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:paddingHorizontal="12dp"
-                android:contentDescription="Open Kyraa Mode">
+                android:contentDescription="Open AI Modes">
 
                 <ImageView
                     android:layout_width="34dp"
@@ -452,31 +452,32 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Kyraa Mode"
+                        android:text="Modes"
                         android:textColor="?attr/themeTextPrimary"
                         android:textSize="12sp"
                         android:textStyle="bold"
-                        android:fontFamily="@font/jarvis_sans_medium" 
-                android:maxLines="1"
-                android:ellipsize="end"
-                android:autoSizeTextType="uniform"
-                android:autoSizeMinTextSize="10sp"
-                android:autoSizeMaxTextSize="12sp"
-                android:autoSizeStepGranularity="0.5sp" />
+                        android:fontFamily="@font/jarvis_sans_medium"
+                        android:maxLines="1"
+                        android:ellipsize="end"
+                        android:autoSizeTextType="uniform"
+                        android:autoSizeMinTextSize="10sp"
+                        android:autoSizeMaxTextSize="12sp"
+                        android:autoSizeStepGranularity="0.5sp" />
 
                     <TextView
+                        android:id="@+id/tvHomeModesStatus"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Companion"
+                        android:text="10 AI modes"
                         android:textColor="?attr/themeTextMuted"
                         android:textSize="12sp"
-                        android:fontFamily="@font/jarvis_sans" 
-                android:maxLines="1"
-                android:ellipsize="end"
-                android:autoSizeTextType="uniform"
-                android:autoSizeMinTextSize="10sp"
-                android:autoSizeMaxTextSize="11sp"
-                android:autoSizeStepGranularity="0.5sp" />
+                        android:fontFamily="@font/jarvis_sans"
+                        android:maxLines="1"
+                        android:ellipsize="end"
+                        android:autoSizeTextType="uniform"
+                        android:autoSizeMinTextSize="10sp"
+                        android:autoSizeMaxTextSize="11sp"
+                        android:autoSizeStepGranularity="0.5sp" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -654,446 +655,6 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="Games and play"
-                        android:textColor="?attr/themeTextMuted"
-                        android:textSize="11sp"
-                        android:fontFamily="@font/jarvis_sans"
-                        android:maxLines="1"
-                        android:ellipsize="end" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/btnHomeUltron"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:minWidth="136dp"
-                android:minHeight="58dp"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/bg_home_card_premium"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingHorizontal="12dp"
-                android:contentDescription="Open Ultron Mode">
-
-                <ImageView
-                    android:layout_width="34dp"
-                    android:layout_height="34dp"
-                    android:padding="7dp"
-                    android:background="@drawable/bg_home_badge_accent"
-                    android:src="@drawable/ic_sparkle"
-                    app:tint="?attr/themeAccent"
-                    android:contentDescription="@null" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Ultron Mode"
-                        android:textColor="?attr/themeTextPrimary"
-                        android:textSize="12sp"
-                        android:textStyle="bold"
-                        android:fontFamily="@font/jarvis_sans_medium"
-                        android:maxLines="1"
-                        android:ellipsize="end" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Machine persona"
-                        android:textColor="?attr/themeTextMuted"
-                        android:textSize="11sp"
-                        android:fontFamily="@font/jarvis_sans"
-                        android:maxLines="1"
-                        android:ellipsize="end" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/btnHomeVision"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:minWidth="136dp"
-                android:minHeight="58dp"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/bg_home_card_premium"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingHorizontal="12dp"
-                android:contentDescription="Open Vision Mode">
-
-                <ImageView
-                    android:layout_width="34dp"
-                    android:layout_height="34dp"
-                    android:padding="7dp"
-                    android:background="@drawable/bg_home_badge_accent"
-                    android:src="@drawable/ic_sparkle"
-                    app:tint="?attr/themeAccent"
-                    android:contentDescription="@null" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Vision"
-                        android:textColor="?attr/themeTextPrimary"
-                        android:textSize="12sp"
-                        android:textStyle="bold"
-                        android:fontFamily="@font/jarvis_sans_medium"
-                        android:maxLines="1"
-                        android:ellipsize="end" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Analytical core"
-                        android:textColor="?attr/themeTextMuted"
-                        android:textSize="11sp"
-                        android:fontFamily="@font/jarvis_sans"
-                        android:maxLines="1"
-                        android:ellipsize="end" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/btnHomeEdith"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:minWidth="136dp"
-                android:minHeight="58dp"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/bg_home_card_premium"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingHorizontal="12dp"
-                android:contentDescription="Open Edith Mode">
-
-                <ImageView
-                    android:layout_width="34dp"
-                    android:layout_height="34dp"
-                    android:padding="7dp"
-                    android:background="@drawable/bg_home_badge_accent"
-                    android:src="@drawable/ic_sparkle"
-                    app:tint="?attr/themeAccent"
-                    android:contentDescription="@null" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Edith"
-                        android:textColor="?attr/themeTextPrimary"
-                        android:textSize="12sp"
-                        android:textStyle="bold"
-                        android:fontFamily="@font/jarvis_sans_medium"
-                        android:maxLines="1"
-                        android:ellipsize="end" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Radar command"
-                        android:textColor="?attr/themeTextMuted"
-                        android:textSize="11sp"
-                        android:fontFamily="@font/jarvis_sans"
-                        android:maxLines="1"
-                        android:ellipsize="end" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/btnHomeAres"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:minWidth="136dp"
-                android:minHeight="58dp"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/bg_home_card_premium"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingHorizontal="12dp"
-                android:contentDescription="Open Ares Mode">
-
-                <ImageView
-                    android:layout_width="34dp"
-                    android:layout_height="34dp"
-                    android:padding="7dp"
-                    android:background="@drawable/bg_home_badge_accent"
-                    android:src="@drawable/ic_sparkle"
-                    app:tint="?attr/themeAccent"
-                    android:contentDescription="@null" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Ares"
-                        android:textColor="?attr/themeTextPrimary"
-                        android:textSize="12sp"
-                        android:textStyle="bold"
-                        android:fontFamily="@font/jarvis_sans_medium"
-                        android:maxLines="1"
-                        android:ellipsize="end" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Reactor core"
-                        android:textColor="?attr/themeTextMuted"
-                        android:textSize="11sp"
-                        android:fontFamily="@font/jarvis_sans"
-                        android:maxLines="1"
-                        android:ellipsize="end" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/btnHomeFriday"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:minWidth="136dp"
-                android:minHeight="58dp"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/bg_home_card_premium"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingHorizontal="12dp"
-                android:contentDescription="Open Friday Mode">
-
-                <ImageView
-                    android:layout_width="34dp"
-                    android:layout_height="34dp"
-                    android:padding="7dp"
-                    android:background="@drawable/bg_home_badge_accent"
-                    android:src="@drawable/ic_sparkle"
-                    app:tint="?attr/themeAccent"
-                    android:contentDescription="@null" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Friday"
-                        android:textColor="?attr/themeTextPrimary"
-                        android:textSize="12sp"
-                        android:textStyle="bold"
-                        android:fontFamily="@font/jarvis_sans_medium"
-                        android:maxLines="1"
-                        android:ellipsize="end" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Liquid glass"
-                        android:textColor="?attr/themeTextMuted"
-                        android:textSize="11sp"
-                        android:fontFamily="@font/jarvis_sans"
-                        android:maxLines="1"
-                        android:ellipsize="end" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/btnHomeK2"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:minWidth="136dp"
-                android:minHeight="58dp"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/bg_home_card_premium"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingHorizontal="12dp"
-                android:contentDescription="Open K2 Mode">
-
-                <ImageView
-                    android:layout_width="34dp"
-                    android:layout_height="34dp"
-                    android:padding="7dp"
-                    android:background="@drawable/bg_home_badge_accent"
-                    android:src="@drawable/ic_sparkle"
-                    app:tint="?attr/themeAccent"
-                    android:contentDescription="@null" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="K2"
-                        android:textColor="?attr/themeTextPrimary"
-                        android:textSize="12sp"
-                        android:textStyle="bold"
-                        android:fontFamily="@font/jarvis_sans_medium"
-                        android:maxLines="1"
-                        android:ellipsize="end" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Mechanical unit"
-                        android:textColor="?attr/themeTextMuted"
-                        android:textSize="11sp"
-                        android:fontFamily="@font/jarvis_sans"
-                        android:maxLines="1"
-                        android:ellipsize="end" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/btnHomeHal"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:minWidth="136dp"
-                android:minHeight="58dp"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/bg_home_card_premium"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingHorizontal="12dp"
-                android:contentDescription="Open HAL Mode">
-
-                <ImageView
-                    android:layout_width="34dp"
-                    android:layout_height="34dp"
-                    android:padding="7dp"
-                    android:background="@drawable/bg_home_badge_accent"
-                    android:src="@drawable/ic_sparkle"
-                    app:tint="?attr/themeAccent"
-                    android:contentDescription="@null" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="HAL"
-                        android:textColor="?attr/themeTextPrimary"
-                        android:textSize="12sp"
-                        android:textStyle="bold"
-                        android:fontFamily="@font/jarvis_sans_medium"
-                        android:maxLines="1"
-                        android:ellipsize="end" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Optical logic"
-                        android:textColor="?attr/themeTextMuted"
-                        android:textSize="11sp"
-                        android:fontFamily="@font/jarvis_sans"
-                        android:maxLines="1"
-                        android:ellipsize="end" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/btnHomeVenom"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:minWidth="136dp"
-                android:minHeight="58dp"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/bg_home_card_premium"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingHorizontal="12dp"
-                android:contentDescription="Open Venom Mode">
-
-                <ImageView
-                    android:layout_width="34dp"
-                    android:layout_height="34dp"
-                    android:padding="7dp"
-                    android:background="@drawable/bg_home_badge_accent"
-                    android:src="@drawable/ic_sparkle"
-                    app:tint="?attr/themeAccent"
-                    android:contentDescription="@null" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Venom"
-                        android:textColor="?attr/themeTextPrimary"
-                        android:textSize="12sp"
-                        android:textStyle="bold"
-                        android:fontFamily="@font/jarvis_sans_medium"
-                        android:maxLines="1"
-                        android:ellipsize="end" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Symbiote core"
                         android:textColor="?attr/themeTextMuted"
                         android:textSize="11sp"
                         android:fontFamily="@font/jarvis_sans"

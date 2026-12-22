@@ -234,30 +234,15 @@ class HomeFragment : Fragment() {
             startActivity(com.jarvis.assistant.mindfresh.play.ui.MindFreshPlayActivity.intentForLauncher(requireContext()))
         }
 
-        binding.btnHomeKyraa.setOnClickListener {
-            startActivity(Intent(requireContext(), com.jarvis.assistant.ui.kyraa.KyraaModeActivity::class.java))
+        // Single unified Modes launchpad replacing scattered identity tiles (0 duplicate Settings system)
+        binding.btnHomeModes.setOnClickListener {
+            com.jarvis.assistant.identity.ui.ModesActivity.open(requireContext())
         }
 
-        binding.btnHomeUltron.setOnClickListener {
-            startActivity(Intent(requireContext(), com.jarvis.assistant.ui.ultron.UltronModeActivity::class.java))
-        }
-
-        // First-class Home tiles matching Kyraa Mode and Ultron Mode — zero duplicate Settings system
-        val openIdentity = { id: com.jarvis.assistant.identity.AIIdentityId ->
-            com.jarvis.assistant.identity.ui.IdentitySelectorActivity.open(requireContext(), id)
-        }
-        binding.btnHomeVision.setOnClickListener { openIdentity(com.jarvis.assistant.identity.AIIdentityId.VISION) }
-        binding.btnHomeEdith.setOnClickListener { openIdentity(com.jarvis.assistant.identity.AIIdentityId.EDITH) }
-        binding.btnHomeAres.setOnClickListener { openIdentity(com.jarvis.assistant.identity.AIIdentityId.ARES) }
-        binding.btnHomeFriday.setOnClickListener { openIdentity(com.jarvis.assistant.identity.AIIdentityId.FRIDAY) }
-        binding.btnHomeK2.setOnClickListener { openIdentity(com.jarvis.assistant.identity.AIIdentityId.K2) }
-        binding.btnHomeHal.setOnClickListener { openIdentity(com.jarvis.assistant.identity.AIIdentityId.HAL) }
-        binding.btnHomeVenom.setOnClickListener { openIdentity(com.jarvis.assistant.identity.AIIdentityId.VENOM) }
-
-        // Long-press status pill opens the unified 10-identity selector directly
+        // Long-press status pill opens the unified 10-mode hub directly
         binding.layoutStatusIndicator.setOnLongClickListener {
             it.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-            openIdentity(com.jarvis.assistant.identity.AIIdentityManager.currentId(requireContext()))
+            com.jarvis.assistant.identity.ui.ModesActivity.open(requireContext())
             true
         }
         ensureIdentityHudStage()
@@ -1276,13 +1261,13 @@ class HomeFragment : Fragment() {
             id = View.generateViewId()
             visibility = View.GONE
             isClickable = true
-            contentDescription = "Active AI Identity HUD — tap to talk, long press to open identity selector"
+            contentDescription = "Active AI Identity HUD — tap to talk, long press to open Modes"
             setOnClickListener {
                 if (viewModel.isSessionOn.value) viewModel.toggleMicMute() else viewModel.toggleSession()
             }
             setOnLongClickListener {
                 it.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                startActivity(Intent(requireContext(), com.jarvis.assistant.identity.ui.IdentitySelectorActivity::class.java))
+                com.jarvis.assistant.identity.ui.ModesActivity.open(requireContext())
                 true
             }
         }
@@ -1302,6 +1287,7 @@ class HomeFragment : Fragment() {
 
     private fun syncActiveIdentityHud(id: com.jarvis.assistant.identity.AIIdentityId) {
         val b = _binding ?: return
+        b.tvHomeModesStatus.text = "Active: ${id.displayName}"
         val hud = identityHudView ?: return
         val useNativeHud = !AIIdentityRegistrySafe.preservesOrb(id)
         showingIdentityHud = useNativeHud

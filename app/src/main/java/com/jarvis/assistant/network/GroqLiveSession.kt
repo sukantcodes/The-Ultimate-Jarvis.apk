@@ -575,7 +575,8 @@ class GroqLiveSession(
             id = activeIdentity,
             ultronMood = PersonaMode.ultronMood(context),
             ultronTemperament = PersonaMode.ultronTemperament(context),
-            kyraaMood = com.jarvis.assistant.persona.KyraaMode.mood(context)
+            kyraaMood = com.jarvis.assistant.persona.KyraaMode.mood(context),
+            modeTraitDirective = AIIdentityManager.modeTraitDirective(context, activeIdentity)
         )
         val handoff = AIPersonalityManager.buildHandoffContext(AIIdentityManager.recentContext(4), maxTurns = 4, maxCharsPerSide = 160)
         val lifeMemory = if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) "" else try {
