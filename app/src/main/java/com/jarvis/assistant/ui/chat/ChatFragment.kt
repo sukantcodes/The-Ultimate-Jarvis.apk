@@ -946,7 +946,7 @@ class ChatFragment : Fragment() {
                 strokeWidthDp = 0f
             )
         }
-        listOf(b.tvChatOptionsStatusLabel, b.tvChatModelLabel, b.tvChatOptionsModeLabel)
+        listOf(b.tvChatOptionsStatusLabel, b.tvChatModelLabel)
             .forEach { it.setTextColor(ChatThemeColors.textSecondary(ctx)) }
         b.tvChatOptionsTitle.setTextColor(ChatThemeColors.textPrimary(ctx))
         b.layoutChatOptionsPanel.background = ChatThemeColors.cardDrawable(
