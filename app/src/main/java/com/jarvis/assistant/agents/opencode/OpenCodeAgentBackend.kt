@@ -244,7 +244,7 @@ class OpenCodeAgentBackend private constructor(context: Context) : AgentIntegrat
             scope.launch {
                 val hasManualEndpoint = prefs.bridgeUrl.value != OpenCodePreferences.DEFAULT_BRIDGE_URL ||
                     prefs.directServerUrl.value.isNotBlank()
-                if (!prefs.hasExplicitRuntimeMode() && !prefs.hasBridgeToken() && !hasManualEndpoint) {
+                if (!prefs.hasExplicitRuntimeMode && !prefs.hasBridgeToken() && !hasManualEndpoint) {
                     importWorkspaceBridge().onFailure { e ->
                         addLog("Workspace bridge discovery skipped: ${redactor.redact(e.message.orEmpty())}")
                     }
