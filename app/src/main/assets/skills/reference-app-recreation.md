@@ -1,6 +1,6 @@
 ---
 name: reference-app-recreation
-description: Kisi maujooda app/website jaisa kaam karne wala apna version banana: pehle asli flow ka saboot, phir build
+description: Kisi maujooda app/site jaisa apna version banana, pehle asli flow ka saboot. Seedhi site banani ho to website-builder
 ---
 # Recreate a Reference App
 Jab user kisi app/site ki tarah ka banwana chahe ("is jaisa bana do").

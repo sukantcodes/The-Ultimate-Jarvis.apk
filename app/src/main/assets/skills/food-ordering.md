@@ -1,6 +1,6 @@
 ---
 name: food-ordering
-description: Khana order (delivery/pickup): menu, daam, restaurant chunna; cart tak le jana, payment user karega
+description: Khana order: restaurant, menu, cart tak; payment user ka. Grocery/saaman ke liye blinkit-shopping ya groceries
 ---
 # Food Ordering
 Jab user khana mangwana chahe (Zomato/Swiggy/restaurant ka apna app). Grocery/saamaan ke liye blinkit-shopping ya groceries.
@@ -23,3 +23,4 @@ Jab user khana mangwana chahe (Zomato/Swiggy/restaurant ka apna app). Grocery/sa
 - Delete, post/publish, paisa aur 100+ ka batch sirf tab jab user ne is message me saaf kaha ho. Bada kaam chhote batch me, har batch ke baad ginti.
 - Voice me 1-3 chhote bolne layak vaakya, markdown ya list nahi; lambi cheez file me banao aur batao kahan hai. User ki bhasha me jawab do.
 - Payment aur aakhri "Place order/Book/Pay" Jarvis nahi karta: checkout tak le jao aur user ko bolo khud pay kare. Card, UPI PIN, OTP, ID number kabhi type mat karo.
+- Screen par tap/type (`click_ui_element`, `type_text`) sirf voice mode me chalta hai. Chat me sirf `open_app` aur `inspect_screen` se kholna-padhna ho sakta hai; baaki steps user ko batao ya voice me karwane ko kaho.

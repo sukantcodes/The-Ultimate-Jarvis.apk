@@ -1,6 +1,6 @@
 ---
 name: place-discovery
-description: Restaurant, cafe, shop, park jaisi jagah dhoondhna aur compare karna: sahi address, hours, nakshe ke saath
+description: Paas ki jagah dhoondhna aur compare karna. Sirf raasta ya navigation ho to google-maps-navigator
 ---
 # Place Discovery
 Jab user "paas me kya hai", achhi jagah, ya kisi shehar me ghoomne/khaane ki jagah dhoondhe. (Sirf raasta chahiye to google-maps-navigator.)

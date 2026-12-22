@@ -1,6 +1,6 @@
 ---
 name: media-library
-description: Phone ki photos/videos dhoondhna: date, jagah, naam; faltu ya duplicate dhoondhna
+description: Phone ki photo/video dhoondhna (date, jagah, naam). Google Photos app ka kaam ho to google-photos-organizer
 ---
 # Photo Library
 Jab user apni purani photo/video dhoondhna chahe ya photo se jude kaam ho. (Organize/cleanup: google-photos-organizer.)

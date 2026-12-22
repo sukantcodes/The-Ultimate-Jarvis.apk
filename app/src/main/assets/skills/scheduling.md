@@ -1,6 +1,6 @@
 ---
 name: scheduling
-description: Kai logon ke time zone/calendar dekh kar meeting ka samay nikalna, hold ya invite banana
+description: Meeting ka samay nikalna (time zone, free slot, options). Calendar me event banana/badalna ho to google-calendar-planner
 ---
 # Scheduling
 Jab user meeting/call ka samay tay karna, free slot dhoondhna ya invite banwana chahe. (Apna calendar kholne/bharne ke liye google-calendar-planner.)

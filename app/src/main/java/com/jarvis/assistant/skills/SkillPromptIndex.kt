@@ -26,8 +26,9 @@ object SkillPromptIndex {
         val sb = StringBuilder("\n\n=== INSTALLED SKILLS ===\n")
         sb.append("Skills are step-by-step playbooks. When the user's request matches one below, call the use_skill tool ")
         sb.append("with its name FIRST, then follow its steps using only the tools you really have. ")
-        sb.append("The no-confirmation policy overrides any step that says to ask or confirm, EXCEPT the owner's exceptions written in that policy ")
-        sb.append("(final Amazon orders, Rapido bookings and cancellations, Blinkit orders and cancellations, and alarms): those confirmations always stay in force.\n")
+        sb.append("If a no-confirmation policy appears elsewhere in this prompt, it overrides any step that says to ask or confirm, EXCEPT the exceptions written in that policy ")
+        sb.append("(final Amazon orders, Rapido bookings and cancellations, Blinkit orders and cancellations, and alarms): those confirmations always stay in force. ")
+        sb.append("When no such policy is present, follow the approval rules given elsewhere in this prompt.\n")
         sb.append("Never claim a step succeeded unless a tool result or the screen confirms it, and never invent a tool that is not in your tool list.\n")
 
         var used = 0

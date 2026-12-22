@@ -1,6 +1,6 @@
 ---
 name: image-search
-description: Web par text query se asli images dhoondhna, source page aur license ke saath
+description: Web se asli photo dhoondhna, source aur license ke saath. AI se nayi image banwani ho to chatgpt-image-gen
 ---
 # Image Search
 Jab user kisi cheez ki asli photo/wallpaper/reference image dhoondhna ya dikhana chahe. (Naya banana ho to chatgpt-image-gen / `generate_image`.)

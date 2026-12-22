@@ -1,6 +1,6 @@
 ---
 name: shopping
-description: Koi bhi product (grocery aur khana chhod kar) dhoondhna, compare karna, sasta aur sahi chunna
+description: Koi bhi product dhoondhna aur compare (Flipkart, brand sites...). Amazon cart/order seedha ho to amazon-shopping
 ---
 # Shopping
 Jab user kuch kharidne ke liye dhoondhe, compare kare ya gift/wishlist me madad chahe. Amazon par seedha kharid ke liye amazon-shopping; Blinkit/sabzi ke liye blinkit-shopping.

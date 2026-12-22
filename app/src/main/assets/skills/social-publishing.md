@@ -1,6 +1,6 @@
 ---
 name: social-publishing
-description: Social media ke liye caption, hashtag, reply, post ideas, content calendar aur giveaway likhna
+description: Social post ka caption, hashtag, calendar likhna. Instagram app chalana ya post karna ho to instagram-assistant
 ---
 # Social Content Writing
 Jab user Instagram/Facebook/YouTube/X ke liye post, caption, reel idea, calendar ya reply likhwana chahe. (App kholna aur dekhna: instagram-assistant.)

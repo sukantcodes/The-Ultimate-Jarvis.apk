@@ -29,7 +29,13 @@ object ToolCallRepair {
         "mkdir" to "make_directory", "create_directory" to "make_directory", "create_folder" to "make_directory",
         "mv" to "move_path", "rename_file" to "move_path", "move_file" to "move_path",
         "task" to "agent_explore", "agent" to "agent_explore", "subagent" to "agent_explore", "explore" to "agent_explore",
-        "review" to "agent_review", "reviewer" to "agent_review", "verify" to "agent_review", "worker" to "agent_worker", "delegate" to "agent_worker"
+        "review" to "agent_review", "reviewer" to "agent_review", "verify" to "agent_review", "worker" to "agent_worker", "delegate" to "agent_worker",
+        // Skills and voice call the phone tools by their voice names; typed chat registers them with a phone_ prefix.
+        // An alias only applies when its target is registered, so voice (which has the plain names) is unaffected.
+        "open_app" to "phone_open_app", "open_website" to "phone_open_website", "search_in_app" to "phone_search_in_app",
+        "inspect_screen" to "phone_inspect_screen", "device_status" to "phone_device_status",
+        "media_playback_control" to "phone_media_control", "call_contact" to "phone_call",
+        "send_whatsapp_message" to "phone_send_whatsapp", "set_volume" to "phone_set_volume", "set_brightness" to "phone_set_brightness"
     )
 
     private val PREFIXES = listOf("functions.", "function.", "default_api.", "tools.", "tool.", "api.", "mcp__")
@@ -44,7 +50,10 @@ object ToolCallRepair {
         "replacement" to listOf("new_string", "new_text", "new", "replace", "replace_with"),
         "todos" to listOf("items", "tasks", "steps", "list", "todo_list"),
         "files" to listOf("paths", "file_list", "file_paths", "targets", "owned_files", "write_paths"),
-        "task" to listOf("prompt", "question", "instruction", "goal", "description")
+        "task" to listOf("prompt", "question", "instruction", "goal", "description"),
+        "app_name" to listOf("name", "app", "application", "app_title"),
+        "contact_or_number" to listOf("contact", "contact_name", "name", "number", "phone", "phone_number", "recipient_name"),
+        "recipient_name" to listOf("contact", "contact_name", "name", "recipient", "to")
     )
 
     private fun norm(s: String): String =

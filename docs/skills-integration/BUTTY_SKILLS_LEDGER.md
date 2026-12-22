@@ -42,3 +42,17 @@ audio-file tool exists yet).
 ## Policy note
 Jarvis's `ConfirmationPolicy` (no confirmations except Amazon, Rapido, Blinkit, alarms) was left unchanged. The guide's
 Phase 6 asks approval before send/post/delete; skills only do those when the user's current message says so.
+
+## Round 2 fixes
+- Typed chat registers phone tools as `phone_*` while skills and voice use `open_app`, `inspect_screen`, `call_contact`,
+  `send_whatsapp_message`, `media_playback_control`. Added aliases (and argument aliases) in `ToolCallRepair`, so the same
+  skill text works in chat and voice. Voice is unaffected (an alias only applies when its target is registered).
+- Screen tap/type tools (`click_ui_element`, `type_text`) exist only in voice. Skills that use them now say so.
+- Overlap with the older app skills (email vs gmail-assistant, shopping vs amazon-shopping, ...): descriptions now say when
+  to use which.
+- The skill index header no longer claims a no-confirmation policy exists in prompts where it does not.
+
+## Performance: first open of ChatBox
+Cause: Chat (3,500 lines, huge layout) was built on first tap with `commitNow` on the main thread, then the slide
+animation started after the freeze. Now Chat and Settings are built hidden while the main thread is idle after Home is
+shown (`MainActivity.schedulePrewarm`), and not during a running transition. Not measured on a device.

@@ -1,6 +1,6 @@
 ---
 name: trip-transport
-description: Safar ke sadhan compare karna: train, bus, flight, cab, rental car; door-to-door samay aur kul kharch
+description: Safar ke sadhan compare (train, bus, flight, cab). Rapido par cab/auto book karna ho to rapido-rides
 ---
 # Trip Transport
 Jab user poochhe kaise jaye: train/bus/flight/cab/car/airport transfer.

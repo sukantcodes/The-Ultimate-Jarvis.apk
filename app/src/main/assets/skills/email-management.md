@@ -1,6 +1,6 @@
 ---
 name: email-management
-description: Email dhoondhna, padhna, draft aur reply banana (Gmail tools se), thread aur recipients sahi rakh kar
+description: Email ka kaam Gmail tools se (dhoondhna, thread padhna, draft, reply). Gmail app screen chalani ho to gmail-assistant
 ---
 # Email Management
 Jab user mail dhoondhna, padhna, triage, draft ya reply karna chahe. (Chhote seedhe Gmail kaam: gmail-assistant bhi.)

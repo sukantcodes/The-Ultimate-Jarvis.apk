@@ -1,6 +1,6 @@
 ---
 name: file-hosting
-description: File ko sahi logo tak pahunchana: chat card, WhatsApp share, GitHub ya tay samay ka public link
+description: File ko link/share se pahunchana. Google Drive app me ho to google-drive-manager, WhatsApp photo ho to photo-share
 ---
 # File Sharing
 Jab user ek file kisi ko dena ya link se share karna chahe.

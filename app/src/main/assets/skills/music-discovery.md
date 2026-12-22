@@ -1,6 +1,6 @@
 ---
 name: music-discovery
-description: Sahi gaana dhoondhna, recommend karna aur chalana: original recording, mood/activity ke hisaab se
+description: Naya gaana dhoondhna, recommend, playlist idea. Chalte gaane ka control ya DJ mode ho to music-dj
 ---
 # Music Discovery
 Jab user kisi gaane ko chalwana, kuch naya sunna ya mood/activity ka playlist chahe. (Seedha DJ-style control: music-dj.)
@@ -22,3 +22,4 @@ Jab user kisi gaane ko chalwana, kuch naya sunna ya mood/activity ka playlist ch
 - Limit/429/"baad me try karo" aaye to turant ruko. Padhne wale kaam me ek retry; likhne/bhejne/post/payment me bina check dobara nahi.
 - Delete, post/publish, paisa aur 100+ ka batch sirf tab jab user ne is message me saaf kaha ho. Bada kaam chhote batch me, har batch ke baad ginti.
 - Voice me 1-3 chhote bolne layak vaakya, markdown ya list nahi; lambi cheez file me banao aur batao kahan hai. User ki bhasha me jawab do.
+- Screen par tap/type (`click_ui_element`, `type_text`) sirf voice mode me chalta hai. Chat me sirf `open_app` aur `inspect_screen` se kholna-padhna ho sakta hai; baaki steps user ko batao ya voice me karwane ko kaho.

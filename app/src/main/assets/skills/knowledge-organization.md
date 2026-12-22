@@ -1,6 +1,6 @@
 ---
 name: knowledge-organization
-description: Notes aur documents dhoondhna, unme jodna aur sahi dhang se jamaana (Keep, Docs, Notion, ya phone ki files)
+description: Notes dhoondhna, jodna aur sajaana. Google Keep app chalana ho to google-keep-notes
 ---
 # Notes and Knowledge
 Jab user "meri note me dekho", "ye note me jod do" ya notes ko ek structure dena chahe.

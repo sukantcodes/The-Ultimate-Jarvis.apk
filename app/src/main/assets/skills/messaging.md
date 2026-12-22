@@ -1,6 +1,6 @@
 ---
 name: messaging
-description: Dusre logon ko WhatsApp/SMS jaise message bhejna aur baat ko natije tak le jana, sahi insaan ko
+description: Kisi ko message bhejna ya chat padhna. WhatsApp me navigate, group, status ho to whatsapp-pro / whatsapp-direct-control
 ---
 # Messaging Other People
 Jab user kisi ko message bhejwana ya chat padhwana chahe. (WhatsApp ke detailed control: whatsapp-pro / whatsapp-direct-control.)
