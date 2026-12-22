@@ -2901,8 +2901,7 @@ class ChatFragment : Fragment() {
 
     private val MAX_AUTO_RESUMES = 40
     /**
-     * Tap = the pet says Hi in the light theme and flips in the dark theme. Three quick taps =
-     * a dance with sound.
+     * Tap = the pet says Hi (both themes). A quick second tap = Flip, a third = a dance with sound.
      */
     private fun onPetTap(source: View) {
         val now = android.os.SystemClock.uptimeMillis()
@@ -2913,8 +2912,8 @@ class ChatFragment : Fragment() {
                 petTapCount = 0
                 DancePlayerDialog.show(requireContext(), null)
             }
-            // Dark theme: the pet flips on its black-background clip. Light theme: Hi, as before.
-            !ChatThemeColors.isLight(requireContext()) -> {
+            // Quick second tap: Flip (white clip in light theme, black clip in dark theme).
+            petTapCount == 2 -> {
                 (source as? PetCircleView)?.flipOnce()
                 (source as? JarvisMascotView)?.flipOnce()
             }
