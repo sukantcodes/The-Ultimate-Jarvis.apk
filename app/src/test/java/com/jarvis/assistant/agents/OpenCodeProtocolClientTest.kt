@@ -89,6 +89,30 @@ class OpenCodeProtocolClientTest {
     }
 
     @Test
+    fun bridgeModeSendsWorkspaceFramedAndEdgeHeaders() = runBlocking {
+        val edgeSecret = "workspace-edge-secret-98765"
+        val client = OpenCodeProtocolClient(
+            configProvider = {
+                OpenCodeEndpointConfig(
+                    mode = AgentRuntimeMode.BRIDGE_HTTP,
+                    baseUrl = server.url("/").toString().trimEnd('/'),
+                    bearerOrAgToken = "stale-legacy-token",
+                    framedHeaderName = "x-agabcdefghijkl_9qx",
+                    edgeHeaderName = "X-AntiGem-Key",
+                    edgeHeaderValue = edgeSecret
+                )
+            }
+        )
+        server.enqueue(MockResponse().setBody("{}"))
+        client.status().getOrThrow()
+        val req = server.takeRequest()
+        assertEquals("true", req.getHeader("x-agabcdefghijkl_9qx"))
+        assertEquals(edgeSecret, req.getHeader("X-AntiGem-Key"))
+        assertEquals(null, req.getHeader("X-AG-Token"))
+        assertEquals(null, req.getHeader("Authorization"))
+    }
+
+    @Test
     fun directModeUsesBasicAuthAndClassifiesErrorsWithoutLeakingSecrets() = runBlocking {
         val secretPw = "ultra-secret-password-4242"
         val client = OpenCodeProtocolClient(

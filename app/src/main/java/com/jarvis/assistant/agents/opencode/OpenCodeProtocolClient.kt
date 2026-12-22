@@ -51,7 +51,10 @@ data class OpenCodeEndpointConfig(
     val mode: AgentRuntimeMode,
     val baseUrl: String,
     val bearerOrAgToken: String? = null,
-    val basicPassword: String? = null
+    val basicPassword: String? = null,
+    val framedHeaderName: String? = null,
+    val edgeHeaderName: String? = null,
+    val edgeHeaderValue: String? = null
 )
 
 /**
@@ -104,11 +107,23 @@ class OpenCodeProtocolClient(
     private fun applyAuth(builder: Request.Builder, cfg: OpenCodeEndpointConfig): Request.Builder {
         when (cfg.mode) {
             AgentRuntimeMode.BRIDGE_HTTP -> {
-                val tok = cfg.bearerOrAgToken?.trim().orEmpty()
-                if (tok.isNotEmpty()) {
-                    redactor.register(tok)
-                    builder.header("X-AG-Token", tok)
-                    builder.header("Authorization", "Bearer $tok")
+                val framedHeader = cfg.framedHeaderName?.trim().orEmpty()
+                if (framedHeader.isNotEmpty()) {
+                    builder.header(framedHeader, "true")
+                }
+                val edgeName = cfg.edgeHeaderName?.trim().orEmpty()
+                val edgeValue = cfg.edgeHeaderValue.orEmpty()
+                if (edgeName.isNotEmpty() && edgeValue.isNotEmpty()) {
+                    redactor.register(edgeValue)
+                    builder.header(edgeName, edgeValue)
+                }
+                if (framedHeader.isEmpty()) {
+                    val tok = cfg.bearerOrAgToken?.trim().orEmpty()
+                    if (tok.isNotEmpty()) {
+                        redactor.register(tok)
+                        builder.header("X-AG-Token", tok)
+                        builder.header("Authorization", "Bearer $tok")
+                    }
                 }
             }
             AgentRuntimeMode.DIRECT_OPENCODE, AgentRuntimeMode.TERMUX_LOCAL -> {

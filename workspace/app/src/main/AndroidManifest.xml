@@ -566,6 +566,15 @@
             android:exported="true"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
 
+        <!-- Shares bridge configuration with the sibling JARVIS app (com.jarvis.assistant) for Agents Mode. Exported
+             without a manifest permission; the provider itself rejects any caller that is not com.jarvis.assistant. -->
+        <provider
+            android:name="ai.antigem.data.opencode.OpenCodeShareProvider"
+            android:authorities="${applicationId}.opencode.share"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true" />
+
         <provider
             android:name="ai.antigem.data.files.AntiGemFileProvider"
             android:authorities="${applicationId}.fileprovider"

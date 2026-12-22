@@ -736,12 +736,28 @@ object AgentsSheets {
         body.addView(etWorkDir, LinearLayout.LayoutParams(-1, dp(activity, 46)).apply { bottomMargin = dp(activity, 10) })
         syncModeInputs()
 
+        body.addView(actionPill(activity, "Connect to Workspace bridge") {
+            lifecycleOwner.lifecycleScope.launch {
+                val result = backend.importWorkspaceBridge()
+                result.onSuccess {
+                    chosenMode = AgentRuntimeMode.BRIDGE_HTTP
+                    syncModeInputs()
+                    backend.connect()
+                    Toast.makeText(activity, "Connected to Workspace bridge", Toast.LENGTH_SHORT).show()
+                    dlg.dismiss()
+                }.onFailure { e ->
+                    Toast.makeText(activity, "Workspace connection failed: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }, LinearLayout.LayoutParams(-1, dp(activity, 46)).apply { bottomMargin = dp(activity, 8) })
+
         body.addView(actionPill(activity, "Save & Connect", primary = true) {
             prefs.setRuntimeMode(chosenMode)
             prefs.setWorkingDirectory(etWorkDir.text?.toString().orEmpty())
             val secret = etSecret.text?.toString().orEmpty()
             when (chosenMode) {
                 AgentRuntimeMode.BRIDGE_HTTP -> {
+                    prefs.clearWorkspaceBridgeHeaders()
                     prefs.setBridgeUrl(etUrl.text?.toString().orEmpty())
                     if (secret.isNotBlank()) prefs.saveBridgeToken(secret)
                 }

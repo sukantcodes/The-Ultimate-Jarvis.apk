@@ -185,11 +185,17 @@ class OpenCodeAgentBackend private constructor(context: Context) : AgentIntegrat
     }
 
     fun resolveEndpoint(): OpenCodeEndpointConfig = when (prefs.runtimeMode.value) {
-        AgentRuntimeMode.BRIDGE_HTTP -> OpenCodeEndpointConfig(
-            mode = AgentRuntimeMode.BRIDGE_HTTP,
-            baseUrl = prefs.bridgeUrl.value,
-            bearerOrAgToken = prefs.loadBridgeToken()
-        )
+        AgentRuntimeMode.BRIDGE_HTTP -> {
+            val headers = prefs.workspaceBridgeHeaders()
+            OpenCodeEndpointConfig(
+                mode = AgentRuntimeMode.BRIDGE_HTTP,
+                baseUrl = prefs.bridgeUrl.value,
+                bearerOrAgToken = prefs.loadBridgeToken(),
+                framedHeaderName = headers.first,
+                edgeHeaderName = headers.second,
+                edgeHeaderValue = headers.third
+            )
+        }
         AgentRuntimeMode.DIRECT_OPENCODE -> OpenCodeEndpointConfig(
             mode = AgentRuntimeMode.DIRECT_OPENCODE,
             baseUrl = prefs.directServerUrl.value,
@@ -234,7 +240,27 @@ class OpenCodeAgentBackend private constructor(context: Context) : AgentIntegrat
     }
 
     fun ensureConnectedOnce() {
-        if (initialized.compareAndSet(false, true)) connect()
+        if (initialized.compareAndSet(false, true)) {
+            scope.launch {
+                val hasManualEndpoint = prefs.bridgeUrl.value != OpenCodePreferences.DEFAULT_BRIDGE_URL ||
+                    prefs.directServerUrl.value.isNotBlank()
+                if (!prefs.hasExplicitRuntimeMode() && !prefs.hasBridgeToken() && !hasManualEndpoint) {
+                    importWorkspaceBridge().onFailure { e ->
+                        addLog("Workspace bridge discovery skipped: ${redactor.redact(e.message.orEmpty())}")
+                    }
+                }
+                connect()
+            }
+        }
+    }
+
+    suspend fun importWorkspaceBridge(): Result<Unit> = runCatching {
+        val config = WorkspaceOpenCodeShareClient(appContext).discover().getOrThrow()
+        check(prefs.saveWorkspaceBridgeHeaders(config.framedHeaderName, config.edgeHeaderName.orEmpty(), config.edgeHeaderValue.orEmpty())) {
+            "Secure storage is unavailable; refusing to import Workspace bridge credentials."
+        }
+        prefs.setBridgeUrl(config.bridgeUrl)
+        prefs.setRuntimeMode(AgentRuntimeMode.BRIDGE_HTTP)
     }
 
     override fun connect() {

@@ -22,6 +22,7 @@ class OpenCodePreferences(context: Context) {
 
     private val _runtimeMode = MutableStateFlow(AgentRuntimeMode.fromId(prefs.getString(KEY_RUNTIME_MODE, null)))
     val runtimeMode: StateFlow<AgentRuntimeMode> = _runtimeMode.asStateFlow()
+    val hasExplicitRuntimeMode: Boolean get() = prefs.contains(KEY_RUNTIME_MODE)
 
     private val _bridgeUrl = MutableStateFlow(prefs.getString(KEY_BRIDGE_URL, DEFAULT_BRIDGE_URL).orEmpty())
     val bridgeUrl: StateFlow<String> = _bridgeUrl.asStateFlow()
@@ -62,6 +63,35 @@ class OpenCodePreferences(context: Context) {
         val clean = url.trim().trimEnd('/')
         prefs.edit().putString(KEY_BRIDGE_URL, clean).apply()
         _bridgeUrl.value = clean
+    }
+
+    fun saveWorkspaceBridgeHeaders(framedHeader: String, edgeName: String, edgeValue: String): Boolean {
+        val saved = vault.store(VAULT_WORKSPACE_FRAMED_HEADER, framedHeader) &&
+            if (edgeName.isNotBlank() && edgeValue.isNotBlank()) {
+                vault.store(VAULT_WORKSPACE_EDGE_HEADER_NAME, edgeName) &&
+                    vault.store(VAULT_WORKSPACE_EDGE_HEADER_VALUE, edgeValue)
+            } else true
+        if (!saved) {
+            clearWorkspaceBridgeHeaders()
+            return false
+        }
+        if (edgeName.isBlank() || edgeValue.isBlank()) {
+            vault.delete(VAULT_WORKSPACE_EDGE_HEADER_NAME)
+            vault.delete(VAULT_WORKSPACE_EDGE_HEADER_VALUE)
+        }
+        return true
+    }
+
+    fun workspaceBridgeHeaders(): Triple<String?, String?, String?> = Triple(
+        vault.load(VAULT_WORKSPACE_FRAMED_HEADER)?.reveal(),
+        vault.load(VAULT_WORKSPACE_EDGE_HEADER_NAME)?.reveal(),
+        vault.load(VAULT_WORKSPACE_EDGE_HEADER_VALUE)?.reveal()
+    )
+
+    fun clearWorkspaceBridgeHeaders() {
+        vault.delete(VAULT_WORKSPACE_FRAMED_HEADER)
+        vault.delete(VAULT_WORKSPACE_EDGE_HEADER_NAME)
+        vault.delete(VAULT_WORKSPACE_EDGE_HEADER_VALUE)
     }
 
     fun setDirectServerUrl(url: String) {
@@ -214,6 +244,9 @@ class OpenCodePreferences(context: Context) {
         private const val KEY_SESSION_VARIANT_PREFIX = "session_variant:"
 
         private const val VAULT_BRIDGE_TOKEN = "agents_oc_bridge_token"
+        private const val VAULT_WORKSPACE_FRAMED_HEADER = "agents_oc_workspace_framed_header"
+        private const val VAULT_WORKSPACE_EDGE_HEADER_NAME = "agents_oc_workspace_edge_header_name"
+        private const val VAULT_WORKSPACE_EDGE_HEADER_VALUE = "agents_oc_workspace_edge_header_value"
         private const val VAULT_DIRECT_PASSWORD = "agents_oc_direct_password"
         private const val VAULT_TERMUX_PASSWORD = "agents_oc_termux_password"
         private const val VAULT_CUSTOM_KEY_PREFIX = "agents_oc_custom_key_"
