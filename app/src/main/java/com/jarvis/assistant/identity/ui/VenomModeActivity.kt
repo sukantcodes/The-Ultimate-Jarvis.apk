@@ -36,8 +36,8 @@ import kotlinx.coroutines.launch
  */
 class VenomModeActivity : AppCompatActivity(), JarvisOwnsTheme {
 
-    private val id = AIIdentityId.VENOM
-    private val pal by lazy { AIIdentityRegistry.palette(id) }
+    private val identityId = AIIdentityId.VENOM
+    private val pal by lazy { AIIdentityRegistry.palette(identityId) }
     private lateinit var heroHud: IdentityHudView
     private lateinit var pulseStatus: TextView
     private lateinit var ctaTitle: TextView
@@ -62,7 +62,7 @@ class VenomModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             isAppearanceLightNavigationBars = false
         }
         AIIdentityManager.ensureLoaded(this)
-        val (host, tiltL) = ModeUiPrimitives.wrapParallaxBackdrop(this, id, buildScreen(), maxShiftDp = 24f)
+        val (host, tiltL) = ModeUiPrimitives.wrapParallaxBackdrop(this, identityId, buildScreen(), maxShiftDp = 24f)
         backdropTiltListener = tiltL
         setContentView(host)
         refresh()
@@ -73,7 +73,7 @@ class VenomModeActivity : AppCompatActivity(), JarvisOwnsTheme {
                 launch { AIIdentityManager.activeIdentity.collect { refresh() } }
                 launch {
                     AIIdentityManager.audioSignal.collect { frame ->
-                        if (frame.identityId == id || frame.source == AudioSignalFrame.Source.NONE) {
+                        if (frame.identityId == identityId || frame.source == AudioSignalFrame.Source.NONE) {
                             heroHud.submitAudioSignal(frame)
                         }
                     }
@@ -116,7 +116,7 @@ class VenomModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             setPadding(dp(12), dp(10), dp(12), dp(10))
             background = glossyCard(pal.primary, 16f, 200)
             setOnClickListener {
-                AIIdentityManager.setDefaultIdentity(this@VenomModeActivity, id)
+                AIIdentityManager.setDefaultIdentity(this@VenomModeActivity, identityId)
                 Toast.makeText(this@VenomModeActivity, "VENOM bound as default mode", Toast.LENGTH_SHORT).show()
                 refresh()
             }
@@ -137,7 +137,7 @@ class VenomModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         val cfg = AIIdentityManager.hudSettings(this)
         heroHud = IdentityHudView(this).apply {
             configure(cfg.quality, cfg.intensity, cfg.audioReactiveEnabled, preview = false)
-            setIdentity(id, playActivation = cfg.activationEffectsEnabled)
+            setIdentity(identityId, playActivation = cfg.activationEffectsEnabled)
             setInteractive3D(enabled = true, enableMotionTilt = true, preserveLongClick = false)
         }
         stage.addView(heroHud, LinearLayout.LayoutParams(dp(256), dp(256)))
@@ -167,7 +167,7 @@ class VenomModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             setOnClickListener {
                 it.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS)
                 heroHud.applyKineticImpulse(-2.6f, 4.0f, 0f, 0f, 1.35f)
-                ModeUiPrimitives.activateIdentity(this@VenomModeActivity, id)
+                ModeUiPrimitives.activateIdentity(this@VenomModeActivity, identityId)
                 refresh()
             }
         }
@@ -183,14 +183,14 @@ class VenomModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             setPadding(dp(4), dp(26), 0, dp(10))
         })
         val grid = GridLayout(this).apply { columnCount = 2 }
-        ModeTraitCatalog.optionsFor(id).forEach { opt ->
+        ModeTraitCatalog.optionsFor(identityId).forEach { opt ->
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 minimumHeight = dp(104)
                 setPadding(dp(14), dp(14), dp(14), dp(14))
                 setOnClickListener {
                     it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    AIIdentityManager.setModeTraitKey(this@VenomModeActivity, id, opt.key)
+                    AIIdentityManager.setModeTraitKey(this@VenomModeActivity, identityId, opt.key)
                     heroHud.applyKineticImpulse(-2.0f, 3.2f, 0f, 0f, 1.05f)
                     refreshTraits()
                 }
@@ -220,7 +220,7 @@ class VenomModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             setPadding(dp(16), dp(16), dp(16), dp(16))
             background = glossyCard(pal.border, 24f, 232)
         }
-        voiceCtrl = ModeUiPrimitives.VoiceControlController(this, id, pal, heroHud)
+        voiceCtrl = ModeUiPrimitives.VoiceControlController(this, identityId, pal, heroHud)
         voiceCard.addView(voiceCtrl.build(containerRadiusDp = 18f, rowRadiusDp = 12f))
         col.addView(voiceCard)
         revealList += voiceCard
@@ -229,8 +229,8 @@ class VenomModeActivity : AppCompatActivity(), JarvisOwnsTheme {
     }
 
     private fun refresh() {
-        val active = AIIdentityManager.currentId(this) == id
-        val isDefault = AIIdentityManager.defaultIdentity(this) == id
+        val active = AIIdentityManager.currentId(this) == identityId
+        val isDefault = AIIdentityManager.defaultIdentity(this) == identityId
         pulseStatus.text = if (active) "●  SYMBIOTE ACTIVE  ·  DIRECT LINK" else "○  COILED IN STANDBY"
         pulseStatus.setTextColor(if (active) pal.primary else pal.secondary)
         ctaTitle.text = if (active) "VENOM IS ONLINE" else "UNLEASH VENOM"
@@ -240,7 +240,7 @@ class VenomModeActivity : AppCompatActivity(), JarvisOwnsTheme {
     }
 
     private fun refreshTraits() {
-        val selected = AIIdentityManager.modeTraitKey(this, id)
+        val selected = AIIdentityManager.modeTraitKey(this, identityId)
         traitBoxes.forEach { (key, pair) ->
             val on = key == selected
             pair.first.background = glossyCard(

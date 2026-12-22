@@ -34,8 +34,8 @@ import kotlinx.coroutines.launch
  */
 class HalModeActivity : AppCompatActivity(), JarvisOwnsTheme {
 
-    private val id = AIIdentityId.HAL
-    private val pal by lazy { AIIdentityRegistry.palette(id) }
+    private val identityId = AIIdentityId.HAL
+    private val pal by lazy { AIIdentityRegistry.palette(identityId) }
     private lateinit var heroHud: IdentityHudView
     private lateinit var statusLine: TextView
     private lateinit var ctaBtn: TextView
@@ -60,7 +60,7 @@ class HalModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             isAppearanceLightNavigationBars = false
         }
         AIIdentityManager.ensureLoaded(this)
-        val (host, tiltL) = ModeUiPrimitives.wrapParallaxBackdrop(this, id, buildScreen(), maxShiftDp = 12f)
+        val (host, tiltL) = ModeUiPrimitives.wrapParallaxBackdrop(this, identityId, buildScreen(), maxShiftDp = 12f)
         backdropTiltListener = tiltL
         setContentView(host)
         refresh()
@@ -71,7 +71,7 @@ class HalModeActivity : AppCompatActivity(), JarvisOwnsTheme {
                 launch { AIIdentityManager.activeIdentity.collect { refresh() } }
                 launch {
                     AIIdentityManager.audioSignal.collect { frame ->
-                        if (frame.identityId == id || frame.source == AudioSignalFrame.Source.NONE) {
+                        if (frame.identityId == identityId || frame.source == AudioSignalFrame.Source.NONE) {
                             heroHud.submitAudioSignal(frame)
                         }
                     }
@@ -106,7 +106,7 @@ class HalModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             setPadding(dp(12), dp(10), dp(12), dp(10))
             background = hairline(pal.background, pal.border, 2f)
             setOnClickListener {
-                AIIdentityManager.setDefaultIdentity(this@HalModeActivity, id)
+                AIIdentityManager.setDefaultIdentity(this@HalModeActivity, identityId)
                 Toast.makeText(this@HalModeActivity, "HAL set as default console", Toast.LENGTH_SHORT).show()
                 refresh()
             }
@@ -128,7 +128,7 @@ class HalModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         val cfg = AIIdentityManager.hudSettings(this)
         heroHud = IdentityHudView(this).apply {
             configure(cfg.quality, cfg.intensity, cfg.audioReactiveEnabled, preview = false)
-            setIdentity(id, playActivation = cfg.activationEffectsEnabled)
+            setIdentity(identityId, playActivation = cfg.activationEffectsEnabled)
             setInteractive3D(enabled = true, enableMotionTilt = true, preserveLongClick = false)
         }
         opticalCol.addView(heroHud, LinearLayout.LayoutParams(dp(256), dp(256)))
@@ -151,7 +151,7 @@ class HalModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             setOnClickListener {
                 it.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                 heroHud.applyKineticImpulse(-0.9f, 1.4f, 0f, 0f, 0.85f)
-                ModeUiPrimitives.activateIdentity(this@HalModeActivity, id)
+                ModeUiPrimitives.activateIdentity(this@HalModeActivity, identityId)
                 refresh()
             }
         }
@@ -166,7 +166,7 @@ class HalModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         col.addView(ModeUiPrimitives.text(this, "OPERATIONAL CADENCE", 9.5f, pal.textSecondary, JarvisFonts.mono, 0.28f).apply {
             setPadding(0, dp(16), 0, dp(14))
         })
-        ModeTraitCatalog.optionsFor(id).forEach { opt ->
+        ModeTraitCatalog.optionsFor(identityId).forEach { opt ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
@@ -174,7 +174,7 @@ class HalModeActivity : AppCompatActivity(), JarvisOwnsTheme {
                 setPadding(dp(18), dp(14), dp(18), dp(14))
                 setOnClickListener {
                     it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    AIIdentityManager.setModeTraitKey(this@HalModeActivity, id, opt.key)
+                    AIIdentityManager.setModeTraitKey(this@HalModeActivity, identityId, opt.key)
                     heroHud.applyKineticImpulse(-0.7f, 1.1f, 0f, 0f, 0.7f)
                     refreshTraits()
                 }
@@ -200,7 +200,7 @@ class HalModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             setPadding(dp(16), dp(16), dp(16), dp(16))
             background = hairline(ColorUtils.setAlphaComponent(pal.surface, 224), pal.border, 2f)
         }
-        voiceCtrl = ModeUiPrimitives.VoiceControlController(this, id, pal, heroHud)
+        voiceCtrl = ModeUiPrimitives.VoiceControlController(this, identityId, pal, heroHud)
         voiceCard.addView(voiceCtrl.build(containerRadiusDp = 2f, rowRadiusDp = 2f))
         col.addView(voiceCard, LinearLayout.LayoutParams(-1, -2))
         revealList += voiceCard
@@ -209,8 +209,8 @@ class HalModeActivity : AppCompatActivity(), JarvisOwnsTheme {
     }
 
     private fun refresh() {
-        val active = AIIdentityManager.currentId(this) == id
-        val isDefault = AIIdentityManager.defaultIdentity(this) == id
+        val active = AIIdentityManager.currentId(this) == identityId
+        val isDefault = AIIdentityManager.defaultIdentity(this) == identityId
         statusLine.text = if (active) "NOMINAL  ·  ACTIVE" else "STANDBY  ·  QUIET"
         ctaBtn.text = if (active) "CONSOLE ACTIVE" else "ENGAGE CONSOLE"
         btnDefault.text = if (isDefault) "DEF ✓" else "DEFAULT"
@@ -219,7 +219,7 @@ class HalModeActivity : AppCompatActivity(), JarvisOwnsTheme {
     }
 
     private fun refreshTraits() {
-        val selected = AIIdentityManager.modeTraitKey(this, id)
+        val selected = AIIdentityManager.modeTraitKey(this, identityId)
         traitBoxes.forEach { (key, pair) ->
             val on = key == selected
             pair.first.background = hairline(

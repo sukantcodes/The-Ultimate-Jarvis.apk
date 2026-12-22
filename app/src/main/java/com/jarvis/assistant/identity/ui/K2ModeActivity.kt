@@ -34,8 +34,8 @@ import kotlinx.coroutines.launch
  */
 class K2ModeActivity : AppCompatActivity(), JarvisOwnsTheme {
 
-    private val id = AIIdentityId.K2
-    private val pal by lazy { AIIdentityRegistry.palette(id) }
+    private val identityId = AIIdentityId.K2
+    private val pal by lazy { AIIdentityRegistry.palette(identityId) }
     private lateinit var heroHud: IdentityHudView
     private lateinit var unitReadout: TextView
     private lateinit var ctaBtn: TextView
@@ -60,7 +60,7 @@ class K2ModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             isAppearanceLightNavigationBars = false
         }
         AIIdentityManager.ensureLoaded(this)
-        val (host, tiltL) = ModeUiPrimitives.wrapParallaxBackdrop(this, id, buildScreen())
+        val (host, tiltL) = ModeUiPrimitives.wrapParallaxBackdrop(this, identityId, buildScreen())
         backdropTiltListener = tiltL
         setContentView(host)
         refresh()
@@ -71,7 +71,7 @@ class K2ModeActivity : AppCompatActivity(), JarvisOwnsTheme {
                 launch { AIIdentityManager.activeIdentity.collect { refresh() } }
                 launch {
                     AIIdentityManager.audioSignal.collect { frame ->
-                        if (frame.identityId == id || frame.source == AudioSignalFrame.Source.NONE) {
+                        if (frame.identityId == identityId || frame.source == AudioSignalFrame.Source.NONE) {
                             heroHud.submitAudioSignal(frame)
                         }
                     }
@@ -112,7 +112,7 @@ class K2ModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             setPadding(dp(14), dp(10), dp(14), dp(10))
             background = plate(pal.surface, pal.border, pal.primary, 8f)
             setOnClickListener {
-                AIIdentityManager.setDefaultIdentity(this@K2ModeActivity, id)
+                AIIdentityManager.setDefaultIdentity(this@K2ModeActivity, identityId)
                 Toast.makeText(this@K2ModeActivity, "K2 assigned as default unit", Toast.LENGTH_SHORT).show()
                 refresh()
             }
@@ -134,7 +134,7 @@ class K2ModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         val cfg = AIIdentityManager.hudSettings(this)
         heroHud = IdentityHudView(this).apply {
             configure(cfg.quality, cfg.intensity, cfg.audioReactiveEnabled, preview = false)
-            setIdentity(id, playActivation = cfg.activationEffectsEnabled)
+            setIdentity(identityId, playActivation = cfg.activationEffectsEnabled)
             setInteractive3D(enabled = true, enableMotionTilt = true, preserveLongClick = false)
         }
         bay.addView(heroHud, LinearLayout.LayoutParams(dp(250), dp(250)).apply { topMargin = dp(6) })
@@ -153,7 +153,7 @@ class K2ModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             setOnClickListener {
                 it.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS)
                 heroHud.applyKineticImpulse(-1.6f, 2.8f, 0f, 0f, 1.15f)
-                ModeUiPrimitives.activateIdentity(this@K2ModeActivity, id)
+                ModeUiPrimitives.activateIdentity(this@K2ModeActivity, identityId)
                 refresh()
             }
         }
@@ -165,7 +165,7 @@ class K2ModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         col.addView(ModeUiPrimitives.text(this, "[01]  CANDOR & DRYNESS DETENT", 10.5f, pal.primary, JarvisFonts.monoBold, 0.16f).apply {
             setPadding(dp(4), dp(24), 0, dp(10))
         })
-        ModeTraitCatalog.optionsFor(id).forEach { opt ->
+        ModeTraitCatalog.optionsFor(identityId).forEach { opt ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -173,7 +173,7 @@ class K2ModeActivity : AppCompatActivity(), JarvisOwnsTheme {
                 setPadding(dp(18), dp(14), dp(18), dp(14))
                 setOnClickListener {
                     it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    AIIdentityManager.setModeTraitKey(this@K2ModeActivity, id, opt.key)
+                    AIIdentityManager.setModeTraitKey(this@K2ModeActivity, identityId, opt.key)
                     heroHud.applyKineticImpulse(-1.2f, 2.0f, 0f, 0f, 0.85f)
                     refreshTraits()
                 }
@@ -204,7 +204,7 @@ class K2ModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             setPadding(dp(18), dp(18), dp(18), dp(18))
             background = plate(ColorUtils.setAlphaComponent(pal.cardBg, 236), pal.border, pal.primary, 10f, 1.3f)
         }
-        voiceCtrl = ModeUiPrimitives.VoiceControlController(this, id, pal, heroHud)
+        voiceCtrl = ModeUiPrimitives.VoiceControlController(this, identityId, pal, heroHud)
         voiceCard.addView(voiceCtrl.build(containerRadiusDp = 6f, rowRadiusDp = 4f))
         col.addView(voiceCard)
         revealList += voiceCard
@@ -213,8 +213,8 @@ class K2ModeActivity : AppCompatActivity(), JarvisOwnsTheme {
     }
 
     private fun refresh() {
-        val active = AIIdentityManager.currentId(this) == id
-        val isDefault = AIIdentityManager.defaultIdentity(this) == id
+        val active = AIIdentityManager.currentId(this) == identityId
+        val isDefault = AIIdentityManager.defaultIdentity(this) == identityId
         unitReadout.text = if (active) "STATUS: SERVOS ENGAGED  ·  DRY: NOMINAL" else "STATUS: POWERED STANDBY  ·  AWAITING ORDER"
         ctaBtn.text = if (active) "■  K2 UNIT ONLINE  ■" else "■  BOOT K2 UNIT  ■"
         btnDefault.text = if (isDefault) "DEF ✓" else "SET DEF"
@@ -223,7 +223,7 @@ class K2ModeActivity : AppCompatActivity(), JarvisOwnsTheme {
     }
 
     private fun refreshTraits() {
-        val selected = AIIdentityManager.modeTraitKey(this, id)
+        val selected = AIIdentityManager.modeTraitKey(this, identityId)
         traitBoxes.forEach { (key, pair) ->
             val on = key == selected
             pair.first.background = plate(

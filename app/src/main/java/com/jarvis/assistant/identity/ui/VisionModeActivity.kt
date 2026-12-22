@@ -35,8 +35,8 @@ import kotlinx.coroutines.launch
  */
 class VisionModeActivity : AppCompatActivity(), JarvisOwnsTheme {
 
-    private val id = AIIdentityId.VISION
-    private val pal by lazy { AIIdentityRegistry.palette(id) }
+    private val identityId = AIIdentityId.VISION
+    private val pal by lazy { AIIdentityRegistry.palette(identityId) }
     private lateinit var heroHud: IdentityHudView
     private lateinit var statusLine: TextView
     private lateinit var ctaLabel: TextView
@@ -61,7 +61,7 @@ class VisionModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             isAppearanceLightNavigationBars = false
         }
         AIIdentityManager.ensureLoaded(this)
-        val (host, tiltL) = ModeUiPrimitives.wrapParallaxBackdrop(this, id, buildScreen())
+        val (host, tiltL) = ModeUiPrimitives.wrapParallaxBackdrop(this, identityId, buildScreen())
         backdropTiltListener = tiltL
         setContentView(host)
         refresh()
@@ -72,7 +72,7 @@ class VisionModeActivity : AppCompatActivity(), JarvisOwnsTheme {
                 launch { AIIdentityManager.activeIdentity.collect { refresh() } }
                 launch {
                     AIIdentityManager.audioSignal.collect { frame ->
-                        if (frame.identityId == id || frame.source == AudioSignalFrame.Source.NONE) {
+                        if (frame.identityId == identityId || frame.source == AudioSignalFrame.Source.NONE) {
                             heroHud.submitAudioSignal(frame)
                         }
                     }
@@ -105,7 +105,7 @@ class VisionModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             setPadding(dp(14), dp(10), dp(14), dp(10))
             background = chamfer(ColorUtils.setAlphaComponent(pal.surface, 200), pal.border, 9f, 1f)
             setOnClickListener {
-                AIIdentityManager.setDefaultIdentity(this@VisionModeActivity, id)
+                AIIdentityManager.setDefaultIdentity(this@VisionModeActivity, identityId)
                 Toast.makeText(this@VisionModeActivity, "VISION set as default mode", Toast.LENGTH_SHORT).show()
                 refresh()
             }
@@ -142,7 +142,7 @@ class VisionModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         val cfg = AIIdentityManager.hudSettings(this)
         heroHud = IdentityHudView(this).apply {
             configure(cfg.quality, cfg.intensity, cfg.audioReactiveEnabled, preview = false)
-            setIdentity(id, playActivation = cfg.activationEffectsEnabled)
+            setIdentity(identityId, playActivation = cfg.activationEffectsEnabled)
             setInteractive3D(enabled = true, enableMotionTilt = true, preserveLongClick = false)
         }
         stage.addView(heroHud, LinearLayout.LayoutParams(dp(250), dp(250)))
@@ -165,7 +165,7 @@ class VisionModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             setOnClickListener {
                 it.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS)
                 heroHud.applyKineticImpulse(-2.2f, 3.2f, 0f, 0f, 1.2f)
-                ModeUiPrimitives.activateIdentity(this@VisionModeActivity, id)
+                ModeUiPrimitives.activateIdentity(this@VisionModeActivity, identityId)
                 refresh()
             }
         }
@@ -179,7 +179,7 @@ class VisionModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             setPadding(dp(2), dp(26), 0, dp(10))
         })
         val triptych = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        ModeTraitCatalog.optionsFor(id).forEachIndexed { idx, opt ->
+        ModeTraitCatalog.optionsFor(identityId).forEachIndexed { idx, opt ->
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
@@ -187,7 +187,7 @@ class VisionModeActivity : AppCompatActivity(), JarvisOwnsTheme {
                 setPadding(dp(10), dp(14), dp(10), dp(14))
                 setOnClickListener {
                     it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    AIIdentityManager.setModeTraitKey(this@VisionModeActivity, id, opt.key)
+                    AIIdentityManager.setModeTraitKey(this@VisionModeActivity, identityId, opt.key)
                     heroHud.applyKineticImpulse(-1.4f, 2.2f, 0f, 0f, 0.9f)
                     refreshTraits()
                 }
@@ -219,7 +219,7 @@ class VisionModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             setPadding(dp(16), dp(16), dp(16), dp(16))
             background = chamfer(ColorUtils.setAlphaComponent(pal.cardBg, 218), pal.border, 16f, 1f)
         }
-        voiceCtrl = ModeUiPrimitives.VoiceControlController(this, id, pal, heroHud)
+        voiceCtrl = ModeUiPrimitives.VoiceControlController(this, identityId, pal, heroHud)
         voiceCard.addView(voiceCtrl.build(containerRadiusDp = 6f, rowRadiusDp = 4f))
         col.addView(voiceCard)
         revealList += voiceCard
@@ -228,8 +228,8 @@ class VisionModeActivity : AppCompatActivity(), JarvisOwnsTheme {
     }
 
     private fun refresh() {
-        val active = AIIdentityManager.currentId(this) == id
-        val isDefault = AIIdentityManager.defaultIdentity(this) == id
+        val active = AIIdentityManager.currentId(this) == identityId
+        val isDefault = AIIdentityManager.defaultIdentity(this) == identityId
         statusLine.text = if (active) "●  SYNTHESIS ACTIVE" else "○  STANDBY OBSERVATION"
         statusLine.setTextColor(if (active) pal.accent else pal.secondary)
         ctaLabel.text = if (active) "VISION ONLINE" else "BRING VISION ONLINE"
@@ -240,7 +240,7 @@ class VisionModeActivity : AppCompatActivity(), JarvisOwnsTheme {
     }
 
     private fun refreshTraits() {
-        val selected = AIIdentityManager.modeTraitKey(this, id)
+        val selected = AIIdentityManager.modeTraitKey(this, identityId)
         traitBoxes.forEach { (key, pair) ->
             val on = key == selected
             pair.first.background = chamfer(

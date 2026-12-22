@@ -36,8 +36,8 @@ import kotlinx.coroutines.launch
  */
 class FridayModeActivity : AppCompatActivity(), JarvisOwnsTheme {
 
-    private val id = AIIdentityId.FRIDAY
-    private val pal by lazy { AIIdentityRegistry.palette(id) }
+    private val identityId = AIIdentityId.FRIDAY
+    private val pal by lazy { AIIdentityRegistry.palette(identityId) }
     private lateinit var heroHud: IdentityHudView
     private lateinit var vibeCaption: TextView
     private lateinit var ctaTitle: TextView
@@ -62,7 +62,7 @@ class FridayModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             isAppearanceLightNavigationBars = false
         }
         AIIdentityManager.ensureLoaded(this)
-        val (host, tiltL) = ModeUiPrimitives.wrapParallaxBackdrop(this, id, buildScreen())
+        val (host, tiltL) = ModeUiPrimitives.wrapParallaxBackdrop(this, identityId, buildScreen())
         backdropTiltListener = tiltL
         setContentView(host)
         refresh()
@@ -73,7 +73,7 @@ class FridayModeActivity : AppCompatActivity(), JarvisOwnsTheme {
                 launch { AIIdentityManager.activeIdentity.collect { refresh() } }
                 launch {
                     AIIdentityManager.audioSignal.collect { frame ->
-                        if (frame.identityId == id || frame.source == AudioSignalFrame.Source.NONE) {
+                        if (frame.identityId == identityId || frame.source == AudioSignalFrame.Source.NONE) {
                             heroHud.submitAudioSignal(frame)
                         }
                     }
@@ -125,7 +125,7 @@ class FridayModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             setPadding(dp(14), dp(10), dp(14), dp(10))
             background = glassCard(24f, 180, pal.border)
             setOnClickListener {
-                AIIdentityManager.setDefaultIdentity(this@FridayModeActivity, id)
+                AIIdentityManager.setDefaultIdentity(this@FridayModeActivity, identityId)
                 Toast.makeText(this@FridayModeActivity, "Friday set as default mode", Toast.LENGTH_SHORT).show()
                 refresh()
             }
@@ -146,7 +146,7 @@ class FridayModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         val cfg = AIIdentityManager.hudSettings(this)
         heroHud = IdentityHudView(this).apply {
             configure(cfg.quality, cfg.intensity, cfg.audioReactiveEnabled, preview = false)
-            setIdentity(id, playActivation = cfg.activationEffectsEnabled)
+            setIdentity(identityId, playActivation = cfg.activationEffectsEnabled)
             setInteractive3D(enabled = true, enableMotionTilt = true, preserveLongClick = false)
         }
         hero.addView(heroHud, LinearLayout.LayoutParams(dp(250), dp(250)))
@@ -170,7 +170,7 @@ class FridayModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             setOnClickListener {
                 it.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS)
                 heroHud.applyKineticImpulse(-2.2f, 3.4f, 0f, 0f, 1.15f)
-                ModeUiPrimitives.activateIdentity(this@FridayModeActivity, id)
+                ModeUiPrimitives.activateIdentity(this@FridayModeActivity, identityId)
                 refresh()
             }
         }
@@ -187,7 +187,7 @@ class FridayModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         })
         val hScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
         val hRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        ModeTraitCatalog.optionsFor(id).forEach { opt ->
+        ModeTraitCatalog.optionsFor(identityId).forEach { opt ->
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 minimumWidth = dp(168)
@@ -195,7 +195,7 @@ class FridayModeActivity : AppCompatActivity(), JarvisOwnsTheme {
                 setPadding(dp(16), dp(14), dp(16), dp(14))
                 setOnClickListener {
                     it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    AIIdentityManager.setModeTraitKey(this@FridayModeActivity, id, opt.key)
+                    AIIdentityManager.setModeTraitKey(this@FridayModeActivity, identityId, opt.key)
                     heroHud.applyKineticImpulse(-1.6f, 2.8f, 0f, 0f, 0.95f)
                     refreshTraits()
                 }
@@ -222,7 +222,7 @@ class FridayModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             setPadding(dp(18), dp(18), dp(18), dp(18))
             background = glassCard(30f, 196, ColorUtils.setAlphaComponent(pal.secondary, 110))
         }
-        voiceCtrl = ModeUiPrimitives.VoiceControlController(this, id, pal, heroHud)
+        voiceCtrl = ModeUiPrimitives.VoiceControlController(this, identityId, pal, heroHud)
         voiceCard.addView(voiceCtrl.build(containerRadiusDp = 28f, rowRadiusDp = 18f))
         col.addView(voiceCard)
         revealList += voiceCard
@@ -231,8 +231,8 @@ class FridayModeActivity : AppCompatActivity(), JarvisOwnsTheme {
     }
 
     private fun refresh() {
-        val active = AIIdentityManager.currentId(this) == id
-        val isDefault = AIIdentityManager.defaultIdentity(this) == id
+        val active = AIIdentityManager.currentId(this) == identityId
+        val isDefault = AIIdentityManager.defaultIdentity(this) == identityId
         vibeCaption.text = if (active) "Live & right here with you." else "Quick-thinking, grounded, ready whenever you call."
         ctaTitle.text = if (active) "✦  Friday Is Listening" else "✦  Bring Friday Online"
         btnDefault.text = if (isDefault) "Default ✓" else "Default"
@@ -241,7 +241,7 @@ class FridayModeActivity : AppCompatActivity(), JarvisOwnsTheme {
     }
 
     private fun refreshTraits() {
-        val selected = AIIdentityManager.modeTraitKey(this, id)
+        val selected = AIIdentityManager.modeTraitKey(this, identityId)
         traitBoxes.forEach { (key, pair) ->
             val on = key == selected
             pair.first.background = glassCard(

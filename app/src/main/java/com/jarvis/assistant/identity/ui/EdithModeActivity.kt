@@ -35,8 +35,8 @@ import kotlinx.coroutines.launch
  */
 class EdithModeActivity : AppCompatActivity(), JarvisOwnsTheme {
 
-    private val id = AIIdentityId.EDITH
-    private val pal by lazy { AIIdentityRegistry.palette(id) }
+    private val identityId = AIIdentityId.EDITH
+    private val pal by lazy { AIIdentityRegistry.palette(identityId) }
     private lateinit var heroHud: IdentityHudView
     private lateinit var telemetryBanner: TextView
     private lateinit var ctaBtn: TextView
@@ -61,7 +61,7 @@ class EdithModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             isAppearanceLightNavigationBars = false
         }
         AIIdentityManager.ensureLoaded(this)
-        val (host, tiltL) = ModeUiPrimitives.wrapParallaxBackdrop(this, id, buildScreen())
+        val (host, tiltL) = ModeUiPrimitives.wrapParallaxBackdrop(this, identityId, buildScreen())
         backdropTiltListener = tiltL
         setContentView(host)
         refresh()
@@ -72,7 +72,7 @@ class EdithModeActivity : AppCompatActivity(), JarvisOwnsTheme {
                 launch { AIIdentityManager.activeIdentity.collect { refresh() } }
                 launch {
                     AIIdentityManager.audioSignal.collect { frame ->
-                        if (frame.identityId == id || frame.source == AudioSignalFrame.Source.NONE) {
+                        if (frame.identityId == identityId || frame.source == AudioSignalFrame.Source.NONE) {
                             heroHud.submitAudioSignal(frame)
                         }
                     }
@@ -109,7 +109,7 @@ class EdithModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             setPadding(dp(12), dp(10), dp(12), dp(10))
             background = bracket(ColorUtils.setAlphaComponent(pal.surface, 200), pal.primary, 8f, 1.3f)
             setOnClickListener {
-                AIIdentityManager.setDefaultIdentity(this@EdithModeActivity, id)
+                AIIdentityManager.setDefaultIdentity(this@EdithModeActivity, identityId)
                 Toast.makeText(this@EdithModeActivity, "EDITH set as default mode", Toast.LENGTH_SHORT).show()
                 refresh()
             }
@@ -138,7 +138,7 @@ class EdithModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         val cfg = AIIdentityManager.hudSettings(this)
         heroHud = IdentityHudView(this).apply {
             configure(cfg.quality, cfg.intensity, cfg.audioReactiveEnabled, preview = false)
-            setIdentity(id, playActivation = cfg.activationEffectsEnabled)
+            setIdentity(identityId, playActivation = cfg.activationEffectsEnabled)
             setInteractive3D(enabled = true, enableMotionTilt = true, preserveLongClick = false)
         }
         radarStage.addView(heroHud, LinearLayout.LayoutParams(dp(250), dp(250)))
@@ -157,7 +157,7 @@ class EdithModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             setOnClickListener {
                 it.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS)
                 heroHud.applyKineticImpulse(-2.0f, 3.0f, 0f, 0f, 1.2f)
-                ModeUiPrimitives.activateIdentity(this@EdithModeActivity, id)
+                ModeUiPrimitives.activateIdentity(this@EdithModeActivity, identityId)
                 refresh()
             }
         }
@@ -170,14 +170,14 @@ class EdithModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             setPadding(dp(2), dp(24), 0, dp(10))
         })
         val grid = GridLayout(this).apply { columnCount = 2 }
-        ModeTraitCatalog.optionsFor(id).forEach { opt ->
+        ModeTraitCatalog.optionsFor(identityId).forEach { opt ->
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 minimumHeight = dp(100)
                 setPadding(dp(12), dp(12), dp(12), dp(12))
                 setOnClickListener {
                     it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    AIIdentityManager.setModeTraitKey(this@EdithModeActivity, id, opt.key)
+                    AIIdentityManager.setModeTraitKey(this@EdithModeActivity, identityId, opt.key)
                     heroHud.applyKineticImpulse(-1.6f, 2.2f, 0f, 0f, 0.9f)
                     refreshTraits()
                 }
@@ -207,7 +207,7 @@ class EdithModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             setPadding(dp(14), dp(14), dp(14), dp(14))
             background = bracket(ColorUtils.setAlphaComponent(pal.cardBg, 224), pal.border, 10f, 1.3f)
         }
-        voiceCtrl = ModeUiPrimitives.VoiceControlController(this, id, pal, heroHud)
+        voiceCtrl = ModeUiPrimitives.VoiceControlController(this, identityId, pal, heroHud)
         voiceCard.addView(voiceCtrl.build(containerRadiusDp = 4f, rowRadiusDp = 4f))
         col.addView(voiceCard)
         revealList += voiceCard
@@ -216,8 +216,8 @@ class EdithModeActivity : AppCompatActivity(), JarvisOwnsTheme {
     }
 
     private fun refresh() {
-        val active = AIIdentityManager.currentId(this) == id
-        val isDefault = AIIdentityManager.defaultIdentity(this) == id
+        val active = AIIdentityManager.currentId(this) == identityId
+        val isDefault = AIIdentityManager.defaultIdentity(this) == identityId
         telemetryBanner.text = when {
             active -> "SWEEP: ACTIVE   ·   CLEARANCE: VERIFIED   ·   LINK: ONLINE"
             else -> "SWEEP: STANDBY   ·   CLEARANCE: READY   ·   LINK: IDLE"
@@ -229,7 +229,7 @@ class EdithModeActivity : AppCompatActivity(), JarvisOwnsTheme {
     }
 
     private fun refreshTraits() {
-        val selected = AIIdentityManager.modeTraitKey(this, id)
+        val selected = AIIdentityManager.modeTraitKey(this, identityId)
         traitBoxes.forEach { (key, pair) ->
             val on = key == selected
             pair.first.background = bracket(

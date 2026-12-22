@@ -35,8 +35,8 @@ import kotlinx.coroutines.launch
  */
 class AresModeActivity : AppCompatActivity(), JarvisOwnsTheme {
 
-    private val id = AIIdentityId.ARES
-    private val pal by lazy { AIIdentityRegistry.palette(id) }
+    private val identityId = AIIdentityId.ARES
+    private val pal by lazy { AIIdentityRegistry.palette(identityId) }
     private lateinit var heroHud: IdentityHudView
     private lateinit var statusStrip: TextView
     private lateinit var ctaBtn: TextView
@@ -61,7 +61,7 @@ class AresModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             isAppearanceLightNavigationBars = false
         }
         AIIdentityManager.ensureLoaded(this)
-        val (host, tiltL) = ModeUiPrimitives.wrapParallaxBackdrop(this, id, buildScreen())
+        val (host, tiltL) = ModeUiPrimitives.wrapParallaxBackdrop(this, identityId, buildScreen())
         backdropTiltListener = tiltL
         setContentView(host)
         refresh()
@@ -72,7 +72,7 @@ class AresModeActivity : AppCompatActivity(), JarvisOwnsTheme {
                 launch { AIIdentityManager.activeIdentity.collect { refresh() } }
                 launch {
                     AIIdentityManager.audioSignal.collect { frame ->
-                        if (frame.identityId == id || frame.source == AudioSignalFrame.Source.NONE) {
+                        if (frame.identityId == identityId || frame.source == AudioSignalFrame.Source.NONE) {
                             heroHud.submitAudioSignal(frame)
                         }
                     }
@@ -110,7 +110,7 @@ class AresModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             setPadding(dp(12), dp(10), dp(12), dp(10))
             background = armor(pal.surface, pal.primary, 8f, 1.3f)
             setOnClickListener {
-                AIIdentityManager.setDefaultIdentity(this@AresModeActivity, id)
+                AIIdentityManager.setDefaultIdentity(this@AresModeActivity, identityId)
                 Toast.makeText(this@AresModeActivity, "ARES locked as default mode", Toast.LENGTH_SHORT).show()
                 refresh()
             }
@@ -131,7 +131,7 @@ class AresModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         val cfg = AIIdentityManager.hudSettings(this)
         heroHud = IdentityHudView(this).apply {
             configure(cfg.quality, cfg.intensity, cfg.audioReactiveEnabled, preview = false)
-            setIdentity(id, playActivation = cfg.activationEffectsEnabled)
+            setIdentity(identityId, playActivation = cfg.activationEffectsEnabled)
             setInteractive3D(enabled = true, enableMotionTilt = true, preserveLongClick = false)
         }
         deck.addView(heroHud, LinearLayout.LayoutParams(dp(250), dp(250)))
@@ -154,7 +154,7 @@ class AresModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             setOnClickListener {
                 it.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS)
                 heroHud.applyKineticImpulse(-2.8f, 4.2f, 0f, 0f, 1.3f)
-                ModeUiPrimitives.activateIdentity(this@AresModeActivity, id)
+                ModeUiPrimitives.activateIdentity(this@AresModeActivity, identityId)
                 refresh()
             }
         }
@@ -168,14 +168,14 @@ class AresModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             setPadding(dp(2), dp(24), 0, dp(10))
         })
         val grid = GridLayout(this).apply { columnCount = 2 }
-        ModeTraitCatalog.optionsFor(id).forEach { opt ->
+        ModeTraitCatalog.optionsFor(identityId).forEach { opt ->
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 minimumHeight = dp(102)
                 setPadding(dp(12), dp(14), dp(12), dp(14))
                 setOnClickListener {
                     it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    AIIdentityManager.setModeTraitKey(this@AresModeActivity, id, opt.key)
+                    AIIdentityManager.setModeTraitKey(this@AresModeActivity, identityId, opt.key)
                     heroHud.applyKineticImpulse(-2.1f, 3.0f, 0f, 0f, 1.05f)
                     refreshTraits()
                 }
@@ -205,7 +205,7 @@ class AresModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             setPadding(dp(14), dp(14), dp(14), dp(14))
             background = armor(ColorUtils.setAlphaComponent(pal.cardBg, 232), pal.border, 12f, 1.4f)
         }
-        voiceCtrl = ModeUiPrimitives.VoiceControlController(this, id, pal, heroHud)
+        voiceCtrl = ModeUiPrimitives.VoiceControlController(this, identityId, pal, heroHud)
         voiceCard.addView(voiceCtrl.build(containerRadiusDp = 2f, rowRadiusDp = 2f))
         col.addView(voiceCard)
         revealList += voiceCard
@@ -214,8 +214,8 @@ class AresModeActivity : AppCompatActivity(), JarvisOwnsTheme {
     }
 
     private fun refresh() {
-        val active = AIIdentityManager.currentId(this) == id
-        val isDefault = AIIdentityManager.defaultIdentity(this) == id
+        val active = AIIdentityManager.currentId(this) == identityId
+        val isDefault = AIIdentityManager.defaultIdentity(this) == identityId
         statusStrip.text = if (active) "REACTOR: HOT   ·   DIRECT EXECUTION" else "REACTOR: ARMING   ·   STANDBY"
         ctaBtn.text = if (active) "▲  ARES ENGAGED  ▲" else "▲  ENGAGE ARES  ▲"
         btnDefault.text = if (isDefault) "LOCKED ✓" else "LOCK DEF"
@@ -224,7 +224,7 @@ class AresModeActivity : AppCompatActivity(), JarvisOwnsTheme {
     }
 
     private fun refreshTraits() {
-        val selected = AIIdentityManager.modeTraitKey(this, id)
+        val selected = AIIdentityManager.modeTraitKey(this, identityId)
         traitBoxes.forEach { (key, pair) ->
             val on = key == selected
             pair.first.background = armor(

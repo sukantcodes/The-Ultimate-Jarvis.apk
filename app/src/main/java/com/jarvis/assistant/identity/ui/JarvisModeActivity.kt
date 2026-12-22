@@ -35,8 +35,8 @@ import kotlinx.coroutines.launch
  */
 class JarvisModeActivity : AppCompatActivity(), JarvisOwnsTheme {
 
-    private val id = AIIdentityId.JARVIS
-    private val pal by lazy { AIIdentityRegistry.palette(id) }
+    private val identityId = AIIdentityId.JARVIS
+    private val pal by lazy { AIIdentityRegistry.palette(identityId) }
     private lateinit var heroHud: IdentityHudView
     private lateinit var statusChip: TextView
     private lateinit var ctaTitle: TextView
@@ -62,7 +62,7 @@ class JarvisModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             isAppearanceLightNavigationBars = false
         }
         AIIdentityManager.ensureLoaded(this)
-        val (host, tiltL) = ModeUiPrimitives.wrapParallaxBackdrop(this, id, buildScreen())
+        val (host, tiltL) = ModeUiPrimitives.wrapParallaxBackdrop(this, identityId, buildScreen())
         backdropTiltListener = tiltL
         setContentView(host)
         refresh()
@@ -73,7 +73,7 @@ class JarvisModeActivity : AppCompatActivity(), JarvisOwnsTheme {
                 launch { AIIdentityManager.activeIdentity.collect { refresh() } }
                 launch {
                     AIIdentityManager.audioSignal.collect { frame ->
-                        if (frame.identityId == id || frame.source == AudioSignalFrame.Source.NONE) {
+                        if (frame.identityId == identityId || frame.source == AudioSignalFrame.Source.NONE) {
                             heroHud.submitAudioSignal(frame)
                         }
                     }
@@ -110,7 +110,7 @@ class JarvisModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             setPadding(dp(12), dp(10), dp(12), dp(10))
             background = ModeUiPrimitives.roundedCard(this@JarvisModeActivity, pal.surface, pal.border, 24f)
             setOnClickListener {
-                AIIdentityManager.setDefaultIdentity(this@JarvisModeActivity, id)
+                AIIdentityManager.setDefaultIdentity(this@JarvisModeActivity, identityId)
                 Toast.makeText(this@JarvisModeActivity, "JARVIS set as default mode", Toast.LENGTH_SHORT).show()
                 refresh()
             }
@@ -134,7 +134,7 @@ class JarvisModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         val cfg = AIIdentityManager.hudSettings(this)
         heroHud = IdentityHudView(this).apply {
             configure(cfg.quality, cfg.intensity, cfg.audioReactiveEnabled, preview = false)
-            setIdentity(id, playActivation = cfg.activationEffectsEnabled)
+            setIdentity(identityId, playActivation = cfg.activationEffectsEnabled)
             setInteractive3D(enabled = true, enableMotionTilt = true, preserveLongClick = false)
         }
         hero.addView(heroHud, LinearLayout.LayoutParams(dp(236), dp(236)).apply { topMargin = dp(4) })
@@ -163,7 +163,7 @@ class JarvisModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             setOnClickListener {
                 it.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS)
                 heroHud.applyKineticImpulse(-2.4f, 3.6f, 0f, 0f, 1.2f)
-                ModeUiPrimitives.activateIdentity(this@JarvisModeActivity, id)
+                ModeUiPrimitives.activateIdentity(this@JarvisModeActivity, identityId)
                 refresh()
             }
         }
@@ -181,14 +181,14 @@ class JarvisModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         // 2x2 Demeanor Matrix (real prompt specialization)
         col.addView(sectionLabel("◈  DEMEANOR PROFILE"))
         val grid = GridLayout(this).apply { columnCount = 2 }
-        ModeTraitCatalog.optionsFor(id).forEach { opt ->
+        ModeTraitCatalog.optionsFor(identityId).forEach { opt ->
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(14), dp(14), dp(14), dp(14))
                 minimumHeight = dp(104)
                 setOnClickListener {
                     it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    AIIdentityManager.setModeTraitKey(this@JarvisModeActivity, id, opt.key)
+                    AIIdentityManager.setModeTraitKey(this@JarvisModeActivity, identityId, opt.key)
                     heroHud.applyKineticImpulse(-1.6f, 2.5f, 0f, 0f, 0.95f)
                     refreshTraits()
                 }
@@ -216,7 +216,7 @@ class JarvisModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             setPadding(dp(16), dp(16), dp(16), dp(16))
             background = ModeUiPrimitives.roundedCard(this@JarvisModeActivity, ColorUtils.setAlphaComponent(pal.cardBg, 224), pal.border, 24f)
         }
-        voiceCtrl = ModeUiPrimitives.VoiceControlController(this, id, pal, heroHud)
+        voiceCtrl = ModeUiPrimitives.VoiceControlController(this, identityId, pal, heroHud)
         voiceCard.addView(voiceCtrl.build(containerRadiusDp = 22f, rowRadiusDp = 14f))
         col.addView(voiceCard)
         revealList += voiceCard
@@ -230,8 +230,8 @@ class JarvisModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         }
 
     private fun refresh() {
-        val active = AIIdentityManager.currentId(this) == id
-        val isDefault = AIIdentityManager.defaultIdentity(this) == id
+        val active = AIIdentityManager.currentId(this) == identityId
+        val isDefault = AIIdentityManager.defaultIdentity(this) == identityId
         statusChip.text = when {
             active && isDefault -> "ACTIVE • DEFAULT"
             active -> "ONLINE NOW"
@@ -248,7 +248,7 @@ class JarvisModeActivity : AppCompatActivity(), JarvisOwnsTheme {
     }
 
     private fun refreshTraits() {
-        val selected = AIIdentityManager.modeTraitKey(this, id)
+        val selected = AIIdentityManager.modeTraitKey(this, identityId)
         traitBoxes.forEach { (key, pair) ->
             val on = key == selected
             pair.first.background = ModeUiPrimitives.roundedCard(
