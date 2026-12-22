@@ -98,3 +98,10 @@
 -dontwarn sun.security.**
 -dontwarn java.awt.**
 -dontwarn javax.management.**
+
+# Typography Video Engine & Personal Skill Library
+-keep class com.jarvis.assistant.video.** { *; }
+-keepclassmembers enum com.jarvis.assistant.video.** { *; }
+-keep class com.jarvis.assistant.skills.library.** { *; }
+-keepclassmembers enum com.jarvis.assistant.skills.library.** { *; }
+-keep class com.jarvis.assistant.ui.skills.SkillLibraryActivity { *; }

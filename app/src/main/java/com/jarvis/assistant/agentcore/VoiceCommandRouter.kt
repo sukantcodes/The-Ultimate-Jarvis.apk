@@ -156,6 +156,27 @@ object VoiceCommandRouter {
             }
         }
 
+        // Skill Library activation: "Jarvis, use my video skill", "meri video skill use karo"
+        if (containsAny(lower, "use my ", "meri ", "mera ") && lower.contains("skill")) {
+            val cleanedQuery = lower
+                .replace("jarvis", " ")
+                .replace("use my", " ")
+                .replace("use ", " ")
+                .replace("meri ", " ")
+                .replace("mera ", " ")
+                .replace("use karo", " ")
+                .replace("karo", " ")
+                .trim()
+            if (cleanedQuery.isNotEmpty()) {
+                return executeAndNotify(context, "use_skill_library", cleanedQuery, approved = false)
+            }
+        }
+
+        // Typography video creation from voice (works in background too).
+        if (com.jarvis.assistant.video.VideoCommandParser.isVideoCommand(command)) {
+            return executeAndNotify(context, "make_video", command, approved = false)
+        }
+
         return null
     }
 

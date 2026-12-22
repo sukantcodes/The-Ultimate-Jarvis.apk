@@ -122,10 +122,12 @@ object ToolRuntime {
             app
         ).forEach(registry::register)
         com.jarvis.assistant.skills.lifetime.LifetimeSkillTools.all(app).forEach(registry::register)
+        com.jarvis.assistant.skills.library.SkillLibraryTools.all(app).forEach(registry::register)
         // Installed skills become callable from typed chat (voice already does this): the model loads a playbook by name.
         registry.register(com.jarvis.assistant.skills.UseSkillTool(com.jarvis.assistant.skills.SkillStore.get(app)))
 
         com.jarvis.assistant.tools.image.ImageTools.all(com.jarvis.assistant.tools.image.ImageRuntime.service(app)) { workspace }.forEach(registry::register)
+        registry.register(com.jarvis.assistant.video.MakeVideoTool(app))
 
         val imageSearch = com.jarvis.assistant.tools.image.ImageSearchRunner.search(app)
         registry.register(com.jarvis.assistant.tools.image.FindImagesTool(imageSearch))

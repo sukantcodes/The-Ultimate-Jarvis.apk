@@ -500,6 +500,11 @@
             android:name=".ui.skills.SkillStoreActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".ui.skills.SkillLibraryActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- Clock: alarms, tones, display and behaviour pages (Settings > Clock) -->
         <activity android:name=".automation.maps.MapsShortcutActivity" android:exported="false" android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity android:name=".ui.jarvishome.HomeActivity" android:exported="false" />

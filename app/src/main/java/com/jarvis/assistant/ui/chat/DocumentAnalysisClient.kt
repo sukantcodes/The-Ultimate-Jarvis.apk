@@ -177,6 +177,19 @@ object DocumentAnalysisClient {
      */
     suspend fun prepareForProvider(context: Context, document: SelectedDocument): ProviderPayload =
         withContext(Dispatchers.IO) {
+            val extension = document.name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+            val mime = document.mimeType.lowercase(Locale.ROOT)
+            if (mime.startsWith("audio/") || mime.startsWith("video/") ||
+                extension in listOf("mp3", "wav", "m4a", "aac", "ogg", "flac", "3gp", "amr", "opus", "mp4", "m4v", "mov", "webm")
+            ) {
+                val saved = document.savedPath?.trim().orEmpty()
+                val pathNote = if (saved.isNotEmpty() && File(saved).isFile) {
+                    "[MEDIA ATTACHMENT SAVED ON DEVICE: path=\"$saved\", name=\"${document.name}\", mime=\"${document.mimeType}\". Pass this path to make_video as voice_path (for audio) or background_path (for video).]"
+                } else {
+                    "[MEDIA ATTACHMENT: name=\"${document.name}\", mime=\"${document.mimeType}\"]"
+                }
+                return@withContext ProviderPayload(emptyList(), pathNote, null)
+            }
             val input = if (document.uri.scheme == "file") {
                 document.uri.path?.let { FileInputStream(File(it)) }
             } else {
@@ -184,8 +197,6 @@ object DocumentAnalysisClient {
             }
             val bytes = input?.use { readLimited(it) }
                 ?: throw IllegalArgumentException("Jarvis couldn't open this file. Try selecting it again.")
-            val extension = document.name.substringAfterLast('.', "").lowercase(Locale.ROOT)
-            val mime = document.mimeType.lowercase(Locale.ROOT)
             // Full document pipeline first: PDF text, DOCX, XLSX, PPTX, CSV, JSON, HTML, ZIP, code. Anything it can read is
             // sent as text with an honest note about size limits, so it works with any model.
             val structured = readStructured(document.name, mime, bytes)
@@ -205,10 +216,6 @@ object DocumentAnalysisClient {
                         "", null
                     )
                 }
-                mime.startsWith("audio/") || mime.startsWith("video/") ||
-                    extension in listOf("mp3", "wav", "m4a", "aac", "ogg", "flac", "mp4", "mov", "webm") ->
-                    ProviderPayload(emptyList(), "",
-                        "Audio and video files can't be analysed through a custom provider yet. Switch to a Gemini engine for that, or attach a document, image or PDF.")
                 else -> try {
                     ProviderPayload(emptyList(), "FILE CONTENT BEGIN\n${extractText(bytes, extension, mime)}\nFILE CONTENT END", null)
                 } catch (e: IllegalArgumentException) {

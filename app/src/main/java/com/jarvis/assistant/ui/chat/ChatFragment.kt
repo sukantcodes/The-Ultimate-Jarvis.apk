@@ -175,6 +175,36 @@ class ChatFragment : Fragment() {
         }
     }
 
+    private val recordVideoVoicePermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            openVideoVoiceRecorder()
+        } else {
+            Toast.makeText(requireContext(), "Microphone permission is required to record your voice.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private val mediaAttachmentPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri == null || _binding == null) return@registerForActivityResult
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val picked = DocumentAnalysisClient.describe(requireContext(), uri)
+                Toast.makeText(requireContext(), "Saving ${picked.name} to this chat…", Toast.LENGTH_SHORT).show()
+                selectedDocument = DocumentAnalysisClient.persistForChat(requireContext(), picked)
+                com.jarvis.assistant.video.VideoMediaSession.noteAttachment(selectedDocument?.savedPath, selectedDocument?.mimeType)
+                if (_binding != null) {
+                    binding.etMessageInput.hint = "Write your video script or instruction…"
+                    updateAttachmentPreview()
+                    Toast.makeText(requireContext(), "Media attached: ${selectedDocument?.name}", Toast.LENGTH_SHORT).show()
+                }
+            } catch (error: Exception) {
+                selectedDocument = null
+                if (_binding != null) {
+                    Toast.makeText(requireContext(), "Couldn't load media: ${error.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
     private val takePhotoLauncher = registerForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap: Bitmap? ->
         if (bitmap == null || _binding == null) return@registerForActivityResult
         viewLifecycleOwner.lifecycleScope.launch {
@@ -188,6 +218,7 @@ class ChatFragment : Fragment() {
                 val uri = Uri.fromFile(tempFile)
                 val picked = DocumentAnalysisClient.SelectedDocument(uri, tempFile.name, "image/jpeg", tempFile.absolutePath)
                 selectedDocument = DocumentAnalysisClient.persistForChat(requireContext(), picked)
+                com.jarvis.assistant.video.VideoMediaSession.noteAttachment(selectedDocument?.savedPath, selectedDocument?.mimeType)
                 if (_binding != null) {
                     binding.etMessageInput.hint = "Ask about this photo…"
                     updateAttachmentPreview()
@@ -205,6 +236,7 @@ class ChatFragment : Fragment() {
             try {
                 val picked = DocumentAnalysisClient.describe(requireContext(), uri)
                 selectedDocument = DocumentAnalysisClient.persistForChat(requireContext(), picked)
+                com.jarvis.assistant.video.VideoMediaSession.noteAttachment(selectedDocument?.savedPath, selectedDocument?.mimeType)
                 if (_binding != null) {
                     binding.etMessageInput.hint = "Ask about ${selectedDocument?.name}…"
                     updateAttachmentPreview()
@@ -259,6 +291,7 @@ class ChatFragment : Fragment() {
                 val picked = DocumentAnalysisClient.describe(requireContext(), uri)
                 Toast.makeText(requireContext(), "Saving ${picked.name} to this chat…", Toast.LENGTH_SHORT).show()
                 selectedDocument = DocumentAnalysisClient.persistForChat(requireContext(), picked)
+                com.jarvis.assistant.video.VideoMediaSession.noteAttachment(selectedDocument?.savedPath, selectedDocument?.mimeType)
                 if (_binding != null) {
                     binding.etMessageInput.hint = "Ask about ${selectedDocument?.name}"
                     updateAttachmentPreview()
@@ -612,7 +645,13 @@ class ChatFragment : Fragment() {
         }
 
         binding.btnAttach.onSafeClick {
-            val options = arrayOf("📷 Take Camera Photo", "🖼️ Pick Screenshot or Image", "📁 Browse All Files & Code")
+            val options = arrayOf(
+                "📷 Take Camera Photo",
+                "🖼️ Pick Screenshot or Image",
+                "🎤 Record Voice for Video",
+                "🎬 Pick Background Video / Audio",
+                "📁 Browse All Files & Code"
+            )
             MaterialAlertDialogBuilder(requireContext(), R.style.ThemeOverlay_Jarvis_MaterialDialog)
                 .setTitle("Attach to JARVIS Chat")
                 .setItems(options) { _, which ->
@@ -626,7 +665,9 @@ class ChatFragment : Fragment() {
                             }
                         }
                         1 -> imagePickerLauncher.launch("image/*")
-                        2 -> documentPicker.launch(arrayOf("*/*"))
+                        2 -> openVideoVoiceRecorder()
+                        3 -> mediaAttachmentPicker.launch(arrayOf("audio/*", "video/*", "image/*"))
+                        4 -> documentPicker.launch(arrayOf("*/*"))
                     }
                 }
                 .show()
@@ -1512,17 +1553,52 @@ class ChatFragment : Fragment() {
                         }
                     }
                 }
+                val savedPath = document.savedPath?.trim().orEmpty()
+                if (savedPath.isNotEmpty()) {
+                    com.jarvis.assistant.video.VideoMediaSession.noteAttachment(savedPath, document.mimeType)
+                }
+                val isVideoRequest = prompt.contains("video", ignoreCase = true) ||
+                    prompt.contains("reel", ignoreCase = true) ||
+                    prompt.contains("typography", ignoreCase = true)
                 display = "📎 ${document.name}\n$prompt"
                 sendText = buildString {
                     append("File name: ").append(document.name).append('\n').append(prompt)
                     if (pdfText != null) append("\n\nPDF CONTENT (read by Gemini) BEGIN\n").append(pdfText).append("\nPDF CONTENT END")
                     else if (payload.inlineText.isNotEmpty()) append("\n\n").append(payload.inlineText)
+                    if (savedPath.isNotEmpty() && !payload.inlineText.contains("MEDIA ATTACHMENT SAVED ON DEVICE")) {
+                        append("\n\n[MEDIA ATTACHMENT SAVED ON DEVICE: path=\"").append(savedPath)
+                            .append("\", name=\"").append(document.name)
+                            .append("\", mime=\"").append(document.mimeType).append("\"]")
+                    }
                 }
-                attachments = if (pdfText != null) emptyList() else payload.attachments
-                ref = document.savedPath?.let { AttachmentRef(it, document.name, document.mimeType) }
+                val rawAttachments = if (pdfText != null) emptyList() else payload.attachments
+                attachments = if (isVideoRequest &&
+                    rawAttachments.any { it is com.jarvis.assistant.provider.ChatAttachment.Image } &&
+                    !providerEngine.activeModelSupportsImage()
+                ) {
+                    emptyList()
+                } else {
+                    rawAttachments
+                }
+                ref = savedPath.takeIf { it.isNotEmpty() }?.let { AttachmentRef(it, document.name, document.mimeType) }
             }
             if (_binding == null) return@launch
             retrySnackbar?.dismiss()
+            if (!com.jarvis.assistant.offline.NetworkStateMonitor.isOnline(requireContext()) &&
+                tryHandleOfflineVideoRequest(text, document, display)
+            ) {
+                if (_binding != null) {
+                    binding.etMessageInput.text?.clear()
+                    if (document != null) {
+                        selectedDocument = null
+                        updateAttachmentPreview()
+                        binding.etMessageInput.hint = workModeHint()
+                    }
+                    setSendEnabled(true)
+                    setChatStatus("● READY", ChatStatusTone.READY)
+                }
+                return@launch
+            }
             // A create request first analyzes & elaborates the prompt, then shows time cards with recommended marked.
             if (providerEngine.shouldAskTime(display)) {
                 setChatStatus("✦ ANALYZING PROMPT…", ChatStatusTone.ACTIVE)
@@ -2753,6 +2829,76 @@ class ChatFragment : Fragment() {
             b.layoutAttachmentPreview.setBackgroundResource(R.drawable.deck_attachment_row)
             b.tvAttachmentName.setTextColor(ChatThemeColors.textPrimary(b.root.context))
         }
+    }
+
+    private fun openVideoVoiceRecorder() {
+        val ctx = context ?: return
+        ChatVoiceAttachmentRecorder.show(
+            context = ctx,
+            onNeedMicPermission = { recordVideoVoicePermLauncher.launch(Manifest.permission.RECORD_AUDIO) },
+            onRecorded = { picked ->
+                selectedDocument = picked
+                com.jarvis.assistant.video.VideoMediaSession.noteAttachment(picked.savedPath, picked.mimeType)
+                if (_binding != null) {
+                    binding.etMessageInput.hint = "Write your video script (or leave empty to auto-transcribe)…"
+                    updateAttachmentPreview()
+                    Toast.makeText(ctx, "Voice attached: ${picked.name}", Toast.LENGTH_SHORT).show()
+                }
+            }
+        )
+    }
+
+    private suspend fun tryHandleOfflineVideoRequest(
+        rawPrompt: String,
+        document: DocumentAnalysisClient.SelectedDocument?,
+        displayLabel: String
+    ): Boolean {
+        val lower = rawPrompt.lowercase(java.util.Locale.ROOT)
+        val hasAudioAttachment = document?.let {
+            com.jarvis.assistant.video.VideoMediaSession.isAudioAttachment(it.savedPath, it.mimeType)
+        } == true
+        val looksLikeVideo = lower.contains("video") || lower.contains("reel") || lower.contains("typography")
+        if (!looksLikeVideo && !hasAudioAttachment) return false
+
+        val params = com.jarvis.assistant.video.VideoCommandParser.parse(rawPrompt, document?.savedPath, document?.mimeType)
+        setChatStatus("✦ Creating video... 5%", ChatStatusTone.ACTIVE)
+        val outcome = withContext(Dispatchers.IO) {
+            com.jarvis.assistant.video.VideoRenderPipeline.execute(
+                context = requireContext().applicationContext,
+                params = params,
+                onProgress = { _, message ->
+                    activity?.runOnUiThread {
+                        if (_binding != null) setChatStatus("✦ $message", ChatStatusTone.ACTIVE)
+                    }
+                }
+            )
+        }
+        val appCtx = requireContext().applicationContext
+        when (outcome) {
+            is com.jarvis.assistant.video.VideoRenderPipeline.Outcome.Success -> {
+                com.jarvis.assistant.gmail.EmailActionCoordinator.stageFileForCurrentTurn(outcome.mp4File)
+                val replyText = buildString {
+                    if (!outcome.voiceNotice.isNullOrBlank()) appendLine(outcome.voiceNotice)
+                    append("Created **${outcome.templateId.displayName}** video (${outcome.paletteName}).")
+                    if (outcome.galleryLocation != null) append(" Saved to Gallery (${outcome.galleryLocation}).")
+                    else if (outcome.galleryWarning != null) append(" ${outcome.galleryWarning}")
+                }.trim()
+                withContext(Dispatchers.IO) {
+                    com.jarvis.assistant.gmail.EmailActionCoordinator(appCtx).flushStagedToChatTurn(
+                        turnId = null,
+                        fallbackUserLabel = displayLabel.ifBlank { "Offline video request" },
+                        fallbackResponseText = replyText
+                    )
+                }
+            }
+            is com.jarvis.assistant.video.VideoRenderPipeline.Outcome.Failed -> {
+                JarvisApp.instance.chatRepository.addTurn(
+                    displayLabel.ifBlank { "Offline video request" },
+                    outcome.userMessage
+                )
+            }
+        }
+        return true
     }
 
     /**

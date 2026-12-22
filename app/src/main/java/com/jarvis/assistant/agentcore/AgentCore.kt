@@ -454,5 +454,74 @@ object BuiltInTools {
                 }
             }
         })
+
+        ToolRegistry.register(AgentTool(
+            name = "make_video",
+            description = "1080x1920 animated typography video (MP4) banao exact script spelling aur Voice Rule ke saath.",
+            inputHint = "Script text ya JSON (script, template, palette, use_device_tts)",
+            write = true,
+            timeoutMs = 300_000
+        ) { ctx, input ->
+            val trimmed = input.trim()
+            val params = if (trimmed.startsWith("{")) {
+                val obj = JSONObject(trimmed)
+                com.jarvis.assistant.video.VideoRenderPipeline.Params(
+                    script = obj.optString("script", "").ifBlank { null },
+                    template = obj.optString("template", "").ifBlank { null },
+                    palette = obj.optString("palette", "").ifBlank { null },
+                    fps = obj.optInt("fps", 30),
+                    voicePath = obj.optString("voice_path", "").ifBlank { null },
+                    backgroundPath = obj.optString("background_path", "").ifBlank { null },
+                    explicitDeviceTts = obj.optBoolean("use_device_tts", false),
+                    watermark = obj.optString("watermark", "").ifBlank { null },
+                    explicitHeadline = obj.optString("headline", "").ifBlank { null }
+                )
+            } else {
+                com.jarvis.assistant.video.VideoCommandParser.parse(trimmed)
+            }
+            when (val outcome = com.jarvis.assistant.video.VideoRenderPipeline.execute(ctx, params)) {
+                is com.jarvis.assistant.video.VideoRenderPipeline.Outcome.Failed ->
+                    throw ToolError.InvalidInput(outcome.userMessage)
+                is com.jarvis.assistant.video.VideoRenderPipeline.Outcome.Success -> {
+                    val replyText = buildString {
+                        if (!outcome.voiceNotice.isNullOrBlank()) appendLine(outcome.voiceNotice)
+                        append("Video ready (${outcome.templateId.displayName}, ${outcome.paletteName}).")
+                        if (outcome.galleryLocation != null) append(" Saved to Gallery (${outcome.galleryLocation}).")
+                        else if (outcome.galleryWarning != null) append(" ${outcome.galleryWarning}")
+                    }.trim()
+                    runCatching {
+                        com.jarvis.assistant.gmail.EmailActionCoordinator.stageFileForCurrentTurn(outcome.mp4File)
+                        kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+                            com.jarvis.assistant.gmail.EmailActionCoordinator(ctx.applicationContext).flushStagedToChatTurn(
+                                turnId = null,
+                                fallbackUserLabel = params.script?.take(80)?.ifBlank { "Voice video" } ?: "Voice video",
+                                fallbackResponseText = replyText
+                            )
+                        }
+                    }
+                    "$replyText [${outcome.mp4File.absolutePath}]"
+                }
+            }
+        })
+
+        ToolRegistry.register(AgentTool(
+            name = "use_skill_library",
+            description = "Personal Skill Library se skill aur uski reference files load karo",
+            inputHint = "Skill ka naam ya kaam (e.g. 'video skill')",
+            write = false,
+            timeoutMs = 15_000
+        ) { ctx, input ->
+            val store = com.jarvis.assistant.skills.library.SkillLibraryStore.get(ctx)
+            val bundle = store.buildPromptContextForTask(input, explicitSkillName = input)
+            if (bundle.matchedSkills.isEmpty()) {
+                return@AgentTool "Is naam ki koi enabled skill library me nahi mili: '$input'."
+            }
+            val top = bundle.matchedSkills.first()
+            store.pinSkillForSession(top.id)
+            val refusedNotice = if (top.refusedUnsafeNotes.isNotEmpty()) {
+                " Note: ${top.refusedUnsafeNotes.size} unsafe rule refused."
+            } else ""
+            "Loaded '${top.name}' skill (${top.references.size} reference files ready).$refusedNotice"
+        })
     }
 }

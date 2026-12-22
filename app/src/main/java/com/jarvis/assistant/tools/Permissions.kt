@@ -118,6 +118,9 @@ class PermissionPolicy(private val store: SettingsStore) {
         /** Tool group for OOXML/PDF document generation inside the workspace. */
         const val DOCUMENTS_GROUP = "documents"
 
+        /** Tool group for on-device animated typography MP4 video rendering. */
+        const val VIDEO_GROUP = "video"
+
         private val TRUSTED_WRITE_GROUPS = setOf(
             APP_CONTROL_GROUP,
             MAPS_GROUP,
@@ -126,7 +129,8 @@ class PermissionPolicy(private val store: SettingsStore) {
             "lifetime_skills",
             IMAGE_GROUP,
             PRESENTATION_GROUP,
-            DOCUMENTS_GROUP
+            DOCUMENTS_GROUP,
+            VIDEO_GROUP
         )
 
         /** Tool groups that reach the internet whatever their risk label says (GitHub pushes are "destructive", not "network"). */

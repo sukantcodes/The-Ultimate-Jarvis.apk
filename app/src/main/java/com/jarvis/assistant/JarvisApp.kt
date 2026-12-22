@@ -124,6 +124,9 @@ class JarvisApp : Application() {
         )
         // Recover an interrupted typing/looping task (auto-resumes only if it was cut off moments ago).
         try { commandExecutor.unifiedTasks.resumeAfterRestart() } catch (_: Exception) { }
+        appScope.launch(Dispatchers.IO) {
+            runCatching { com.jarvis.assistant.video.VideoRenderCleanup.purgeOrphans(this@JarvisApp) }
+        }
 
         VoskModelManager.init(this, CoroutineScope(Dispatchers.Default))
 

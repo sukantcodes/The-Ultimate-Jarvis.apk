@@ -335,8 +335,9 @@ class ProviderChatEngine(
     ): SendOutcome {
         synchronized(lock) {
             if (isBusy) return SendOutcome.Busy
-            // The picture the person just attached is what "edit this" means.
+            // The picture / audio / video the person just attached is remembered for edit or video tools.
             com.jarvis.assistant.tools.image.ImageSession.noteAttachment(attachmentRef?.path, attachmentRef?.mimeType)
+            com.jarvis.assistant.video.VideoMediaSession.noteAttachment(attachmentRef?.path, attachmentRef?.mimeType)
             // "continue" after an interrupted job carries that job on; it is never treated as a brand-new request.
             val workMode = mode ?: modeProvider?.invoke() ?: ChatWorkMode.DEFAULT
             val continueExtra = if (workMode.usesTools && attachments.isEmpty() && attachmentRef == null && sendText == displayText) ContinueIntent.match(displayText) else null
@@ -477,6 +478,12 @@ class ProviderChatEngine(
     fun activeModelSupportsPdf(): Boolean {
         val ready = resolveEffectiveChat(WorkCategory.CHAT) as? ChatResolution.Ready ?: return true
         return CapabilityPolicy.pdfInput(ready.provider.model).ok
+    }
+
+    /** False when the active model does not accept raw image attachments. */
+    fun activeModelSupportsImage(): Boolean {
+        val ready = resolveEffectiveChat(WorkCategory.CHAT) as? ChatResolution.Ready ?: return true
+        return CapabilityPolicy.imageInput(ready.provider.model).ok
     }
 
     private fun checkAttachments(provider: ResolvedProvider, attachments: List<ChatAttachment>): String? {
@@ -717,6 +724,18 @@ class ProviderChatEngine(
                                             onActivity = { line ->
                                                 lastProgressAt.set(System.currentTimeMillis())
                                                 _activity.tryEmit(line)
+                                                val videoPct = Regex("Creating video\\.{0,3}\\s*(\\d{1,3})%").find(line)
+                                                    ?.groupValues?.getOrNull(1)?.toIntOrNull()?.coerceIn(1, 100)
+                                                if (videoPct != null) {
+                                                    publishProgress(LiveWorkProgress(
+                                                        isWorking = true,
+                                                        percent = videoPct,
+                                                        actionText = line,
+                                                        target = taskTitle,
+                                                        taskTitle = taskTitle
+                                                    ))
+                                                    turnWork.setProgress(id, videoPct)
+                                                }
                                                 // While a tool runs its step label is the current action; an
                                                 // activity line between steps ("Created index.html") becomes
                                                 // the phase until the next step or thought replaces it.

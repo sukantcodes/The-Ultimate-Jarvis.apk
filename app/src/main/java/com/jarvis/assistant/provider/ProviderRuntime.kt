@@ -87,10 +87,12 @@ object ProviderRuntime {
                 extraContext = { q ->
                     val domains = PromptContextManager.detectScopedDomains(q)
                     val mem = com.jarvis.assistant.tools.ToolRuntime.get(app).memory.contextFor(q)
+                    val skillLib = com.jarvis.assistant.skills.library.SkillLibraryStore.get(appCtx)
+                        .buildPromptContextForTask(q).promptBlock
                     val study = if (ScopedDomain.STUDY_BOARD in domains || q.length < 220) {
                         com.jarvis.assistant.study.StudyBoardController.promptContextSection()
                     } else ""
-                    listOf(mem, study).filter { it.isNotBlank() }.joinToString("\n\n")
+                    listOf(skillLib, mem, study).filter { it.isNotBlank() }.joinToString("\n\n")
                 },
                 tokenModeProvider = { TokenModeStore.get(appCtx) },
                 journal = WorkJournalStore(java.io.File(app.filesDir, "chatbox_work_journal.json")),

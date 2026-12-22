@@ -167,6 +167,9 @@ class SkillStoreActivity : AppCompatActivity() {
         })
         header.addView(btnBack)
         header.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(pillChip("Library", accent, colors.cardBg) {
+            startActivity(Intent(this, SkillLibraryActivity::class.java))
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)).apply { marginEnd = dp(6) })
         header.addView(pillChip("+ Import", secondary, colors.cardBg) {
             importLauncher.launch(arrayOf("application/json", "text/markdown", "text/plain", "*/*"))
         })

@@ -3807,6 +3807,19 @@ class JarvisConversationService : Service() {
                                             fallbackResponseText = res.text.take(6_000)
                                         )
                                     }
+                                    if (name == "make_video") {
+                                        val firstVid = nonImageArtifacts.firstOrNull { it.mime.startsWith("video/", ignoreCase = true) }
+                                        if (firstVid != null && JarvisApp.isAppForeground.value) {
+                                            runCatching {
+                                                startActivity(Intent(this@JarvisConversationService, com.jarvis.assistant.ui.chat.ChatAttachmentPreviewActivity::class.java).apply {
+                                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                    putExtra(com.jarvis.assistant.ui.chat.ChatAttachmentPreviewActivity.EXTRA_PATH, firstVid.path)
+                                                    putExtra(com.jarvis.assistant.ui.chat.ChatAttachmentPreviewActivity.EXTRA_NAME, firstVid.name)
+                                                    putExtra(com.jarvis.assistant.ui.chat.ChatAttachmentPreviewActivity.EXTRA_MIME, firstVid.mime)
+                                                })
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         } else {

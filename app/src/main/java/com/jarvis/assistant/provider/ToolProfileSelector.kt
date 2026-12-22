@@ -26,6 +26,8 @@ object ToolProfileSelector {
         "server",
         "creation_skills",
         "lifetime_skills",
+        "skill_library",
+        "video",
         "web",
         "tasks",
         // helper agents (agent_explore / agent_review / agent_worker) must always be offered, or the model says it has none
@@ -64,7 +66,8 @@ object ToolProfileSelector {
         // Memory is always on offer: "remember this" must work in any wording or language, not only when a keyword matches.
         val extraToolNames = mutableSetOf(
             "open_url", "find_images", "deliver_file", "edit_document", "review_document", "read_document",
-            "memory_save", "memory_search", "memory_list"
+            "memory_save", "memory_search", "memory_list", "make_video",
+            "skill_library_list", "skill_library_load"
         )
         // A request written in another script (Hindi, Bengali, Tamil, Arabic...) can not be matched against the English
         // keywords below, so nothing is hidden: the model sees every tool and decides for itself.
