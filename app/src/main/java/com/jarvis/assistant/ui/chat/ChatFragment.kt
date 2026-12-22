@@ -484,6 +484,10 @@ class ChatFragment : Fragment() {
             Toast.makeText(requireContext(), "JARVIS response stopped.", Toast.LENGTH_SHORT).show()
         }
 
+        binding.btnChatAgents.onSafeClick {
+            com.jarvis.assistant.agents.ui.AgentsActivity.open(requireContext())
+        }
+
         binding.btnChatNew.onSafeClick {
             MaterialAlertDialogBuilder(requireContext(), R.style.ThemeOverlay_Jarvis_MaterialDialog)
                 .setTitle("New Conversation")
@@ -1202,6 +1206,7 @@ class ChatFragment : Fragment() {
         val ctx = context ?: return
         b.layoutChatHeader.background = null
         b.btnChatMenu.imageTintList = ColorStateList.valueOf(ChatThemeColors.textSecondary(ctx))
+        b.btnChatAgents.imageTintList = ColorStateList.valueOf(ChatThemeColors.accent(ctx))
         b.btnChatNew.setTextColor(ChatThemeColors.textPrimary(ctx))
         b.tvChatTitle.setTextColor(ChatThemeColors.textPrimary(ctx))
         b.tvChatSubtitle.setTextColor(ChatThemeColors.textMuted(ctx))
@@ -1262,7 +1267,7 @@ class ChatFragment : Fragment() {
 
     /** Tactile feedback only: the masthead uses flat icon keys, not glass pods. */
     private fun setupHeaderGlass() {
-        listOf(binding.btnChatMenu, binding.btnChatNew, binding.btnVoiceSpeaker, binding.btnChatOptionsToggle)
+        listOf(binding.btnChatMenu, binding.btnChatAgents, binding.btnChatNew, binding.btnVoiceSpeaker, binding.btnChatOptionsToggle)
             .forEach { LiquidMotion.pressFeel(it); keepFlat(it) }
     }
 

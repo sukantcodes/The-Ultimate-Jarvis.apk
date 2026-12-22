@@ -261,18 +261,37 @@
             android:clipChildren="false"
             android:clipToPadding="false">
 
-            <ImageButton
-                android:id="@+id/btnChatMenu"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
                 android:layout_gravity="start|center_vertical"
                 android:layout_marginBottom="4dp"
-                android:padding="12dp"
-                android:scaleType="centerInside"
-                android:background="@drawable/chat_header_circle"
-                android:src="@drawable/ic_chat_menu_two"
-                app:tint="?attr/themeTextPrimary"
-                android:contentDescription="Open navigation" />
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+
+                <ImageButton
+                    android:id="@+id/btnChatMenu"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:padding="12dp"
+                    android:scaleType="centerInside"
+                    android:background="@drawable/chat_header_circle"
+                    android:src="@drawable/ic_chat_menu_two"
+                    app:tint="?attr/themeTextPrimary"
+                    android:contentDescription="Open navigation" />
+
+                <ImageButton
+                    android:id="@+id/btnChatAgents"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:layout_marginStart="0dp"
+                    android:padding="11dp"
+                    android:scaleType="centerInside"
+                    android:background="@drawable/chat_header_circle"
+                    android:src="@drawable/ic_dyn_terminal"
+                    app:tint="?attr/themeTextPrimary"
+                    android:contentDescription="Open Agents Mode" />
+            </LinearLayout>
 
             <!-- Muse-style pet medallion, centred at the top: full
                  alpha pet standing in a big borderless circle,

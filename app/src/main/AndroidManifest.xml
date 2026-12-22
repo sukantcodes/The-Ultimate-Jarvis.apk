@@ -128,6 +128,12 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".agents.ui.AgentsActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".identity.ui.JarvisModeActivity"
             android:exported="false"
             android:theme="@style/Theme.JarvisAssistant.Dark"

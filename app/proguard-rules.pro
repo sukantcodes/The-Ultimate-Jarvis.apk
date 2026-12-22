@@ -83,3 +83,7 @@
 -dontwarn com.tom_roush.pdfbox.**
 -keep class com.tom_roush.pdfbox.** { *; }
 -keep class com.jarvis.assistant.pdfintel.** { *; }
+
+# Agents Mode (OpenCode) models saved/loaded via Gson reflection
+-keep class com.jarvis.assistant.agents.model.** { *; }
+-keepclassmembers enum com.jarvis.assistant.agents.model.** { *; }
