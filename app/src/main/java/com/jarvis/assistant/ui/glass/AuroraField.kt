@@ -118,7 +118,10 @@ object AuroraClock {
 
     private val callback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
-            if (!running) return
+            if (!running || android.os.Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) {
+                running = false
+                return
+            }
             val now = SystemClock.uptimeMillis()
             val gap = frameIntervalMs.coerceIn(8L, 200L)
             if (now - last >= gap) {
@@ -135,6 +138,7 @@ object AuroraClock {
 
     fun register(listener: Runnable) {
         listeners.add(listener)
+        if (android.os.Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) return
         if (!running) {
             running = true
             last = 0L

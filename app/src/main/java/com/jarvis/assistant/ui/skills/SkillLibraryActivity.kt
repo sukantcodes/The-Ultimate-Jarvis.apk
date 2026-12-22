@@ -156,7 +156,7 @@ class SkillLibraryActivity : AppCompatActivity() {
         tvStorageSummary = text("", 13f, primary = true, bold = true)
         tvSyncStatus = text("", 12f, primary = false)
         progressSync = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            isIndeterminate = true
+            isIndeterminate = false
             visibility = View.GONE
         }
         val syncBtnRow = LinearLayout(this).apply {
@@ -538,6 +538,7 @@ class SkillLibraryActivity : AppCompatActivity() {
     }
 
     private fun setSyncBusy(busy: Boolean, label: String = "") {
+        progressSync.isIndeterminate = busy
         progressSync.visibility = if (busy) View.VISIBLE else View.GONE
         if (label.isNotBlank()) tvSyncStatus.text = label
     }

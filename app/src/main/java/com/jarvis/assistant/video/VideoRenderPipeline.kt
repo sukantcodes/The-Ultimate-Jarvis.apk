@@ -59,6 +59,9 @@ object VideoRenderPipeline {
     ): Outcome {
         val app = context.applicationContext
         onProgress(3, "Creating video... 3%")
+        if (cancelCheck()) {
+            return Outcome.Failed("Video creation cancelled.", cancelled = true)
+        }
 
         val skillBundle = com.jarvis.assistant.skills.library.SkillLibraryStore.get(app)
             .buildPromptContextForTask(params.script ?: "video", params.skillDirective)

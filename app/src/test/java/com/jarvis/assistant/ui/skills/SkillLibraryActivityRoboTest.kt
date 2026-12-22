@@ -50,13 +50,17 @@ class SkillLibraryActivityRoboTest {
         )
 
         val controller = Robolectric.buildActivity(SkillLibraryActivity::class.java).setup()
-        val activity = controller.get()
-        val texts = ArrayList<String>()
-        collectTextViews(activity.window.decorView, texts)
+        try {
+            val activity = controller.get()
+            val texts = ArrayList<String>()
+            collectTextViews(activity.window.decorView, texts)
 
-        assertTrue(texts.any { it.contains("Skill Library") })
-        assertTrue(texts.any { it.contains("Reels Polish") })
-        assertTrue(texts.any { it.contains("Storage used:") && it.contains("1 skills") && it.contains("1 references") })
+            assertTrue(texts.any { it.contains("Skill Library") })
+            assertTrue(texts.any { it.contains("Reels Polish") })
+            assertTrue(texts.any { it.contains("Storage used:") && it.contains("1 skills") && it.contains("1 references") })
+        } finally {
+            controller.pause().stop().destroy()
+        }
     }
 
     private fun collectTextViews(view: android.view.View, out: MutableList<String>) {
