@@ -46,8 +46,12 @@ object AgentCoreRules {
 - The user's tap comes back as a short message ("Approved: ...", "Not now: ...", "Credentials for X saved securely."). Continue from it; never ask again."""
 }
 
-/** Typed tool errors. Each type has a different correct fix; see the system prompt. */
-sealed class ToolError(val userMessage: String) {
+/**
+ * Typed tool errors. Each type has a different correct fix; see the system prompt.
+ * Extends Exception so action-dependent tools (public_link start) can throw
+ * [NeedsApproval] with a concrete summary; ToolRegistry maps it back.
+ */
+sealed class ToolError(val userMessage: String) : Exception(userMessage) {
     class InvalidInput(message: String) : ToolError(message)
     class AuthRequired(message: String) : ToolError(message)
     class RateLimited(message: String) : ToolError(message)
