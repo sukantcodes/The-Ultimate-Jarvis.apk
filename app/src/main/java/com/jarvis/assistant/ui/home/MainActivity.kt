@@ -307,6 +307,11 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
             .setMaxLifecycle(initialFragment, Lifecycle.State.RESUMED)
             .commitNow()
 
+        // Build the heavy tabs in the background of the main thread, while Home is already on screen and the phone is idle,
+        // so the first tap on ChatBox / Settings no longer freezes for a moment while hundreds of views are inflated.
+        schedulePrewarm(TAB_CHAT, 1200L)
+        schedulePrewarm(TAB_SETTINGS, 3200L)
+
         // Allow fragment content (orb, overlays) to draw outside its own bounds.
         binding.fragmentContainer.clipChildren = false
         binding.fragmentContainer.clipToPadding = false
@@ -839,6 +844,39 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
         startActivity(Intent(this, com.jarvis.assistant.ui.auth.AccountSwitcherActivity::class.java))
     }
 
+    /**
+     * Adds [tab] hidden and capped at CREATED once the main thread is idle. This is exactly the state a tab is left in
+     * after the first visit (see selectTabNow), so showing it later is just a show plus the slide animation.
+     * Skipped when the tab is already added, is the current tab, or the activity is going away.
+     */
+    private fun schedulePrewarm(tab: Int, delayMs: Long, attempt: Int = 0) {
+        binding.root.postDelayed({
+            android.os.Looper.myQueue().addIdleHandler {
+                // Never build a big screen in the middle of a slide animation: wait for it to finish (a few tries at most).
+                if (com.jarvis.assistant.ui.glass.AuroraClock.quiet && attempt < 5) schedulePrewarm(tab, 700L, attempt + 1)
+                else prewarmTab(tab)
+                false
+            }
+        }, delayMs)
+    }
+
+    private fun prewarmTab(tab: Int) {
+        if (isFinishing || isDestroyed || !::binding.isInitialized) return
+        if (tab == currentTab || supportFragmentManager.isStateSaved || supportFragmentManager.isDestroyed) return
+        val fragment = fragmentForTab(tab)
+        if (fragment.isAdded) return
+        try {
+            supportFragmentManager.beginTransaction()
+                .setReorderingAllowed(true)
+                .add(R.id.fragmentContainer, fragment, "TAB_$tab")
+                .hide(fragment)
+                .setMaxLifecycle(fragment, Lifecycle.State.CREATED)
+                .commitAllowingStateLoss()
+        } catch (_: IllegalStateException) {
+            // The fragment manager changed under us; the tab simply gets built on first visit as before.
+        }
+    }
+
     private fun fragmentForTab(tab: Int): Fragment = when (tab) {
         TAB_CHAT -> chatFragment
         TAB_SETTINGS -> settingsFragment
@@ -907,8 +945,9 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
                 v.animate().cancel()
                 if (previousTab != tab) {
                     // Incoming tab: glides in from the side it logically lives on, easing to a very soft stop.
-                    v.pivotX = v.width / 2f
-                    v.pivotY = v.height / 2f
+                    // A tab built ahead of time has not been laid out yet, so fall back to the container size.
+                    v.pivotX = (if (v.width > 0) v.width else binding.fragmentContainer.width) / 2f
+                    v.pivotY = (if (v.height > 0) v.height else binding.fragmentContainer.height) / 2f
                     v.alpha = 0f
                     v.scaleX = 0.96f
                     v.scaleY = 0.96f
