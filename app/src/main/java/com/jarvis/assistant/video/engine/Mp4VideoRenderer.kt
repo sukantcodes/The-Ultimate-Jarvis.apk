@@ -383,13 +383,13 @@ class Mp4VideoRenderer {
     }
 }
 
-/** Purges orphaned `.staging_*.tmp.mp4` files left behind if the process died mid-render. */
+/** Purges orphaned `.tmp.mp4` staging files left behind if the process died mid-render. */
 object VideoRenderStagingCleaner {
     fun purgeOrphanedStagingFiles(dir: File?): Int {
         if (dir == null || !dir.isDirectory) return 0
         var removed = 0
         dir.listFiles()?.forEach { f ->
-            if (f.isFile && f.name.startsWith(".staging_") && f.name.endsWith(".tmp.mp4")) {
+            if (f.isFile && f.name.endsWith(".tmp.mp4")) {
                 if (runCatching { f.delete() }.getOrDefault(false)) removed++
             }
         }

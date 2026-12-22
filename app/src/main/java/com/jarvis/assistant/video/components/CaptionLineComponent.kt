@@ -68,7 +68,7 @@ class CaptionLineComponent(
             timeMs = t,
             startMs = phraseStartMs,
             endMs = phraseEndMs,
-            enterFadeMs = if (style == Style.ACCUMULATE_NEON_GLOW) 1L else MotionSpec.LINE_FADE_DURATION_MS,
+            enterFadeMs = if (style == Style.ACCUMULATE_NEON_GLOW) 0L else MotionSpec.LINE_FADE_DURATION_MS,
             exitFadeMs = fadeDuration
         )
         if (phraseAlpha <= 0.001f) return
