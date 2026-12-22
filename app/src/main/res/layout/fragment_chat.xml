@@ -76,9 +76,9 @@
         android:visibility="gone"
         android:alpha="0"
         android:elevation="6dp"
-        android:background="@drawable/deck_context_chip"
+        android:background="@drawable/muse_jump_button"
         android:src="@drawable/ic_chevron_down"
-        app:tint="?attr/themeTextSecondary"
+        app:tint="?attr/themeTextPrimary"
         android:contentDescription="Jump to latest message"
         android:layout_marginBottom="14dp"
         app:layout_constraintBottom_toBottomOf="@id/rvChatMessages"
@@ -471,7 +471,6 @@
          above the pill so the pill itself stays as clean as the reference. -->
     <LinearLayout
         android:id="@+id/composerRail"
-        android:visibility="gone"
         android:layout_width="0dp"
         app:layout_constraintWidth_max="@dimen/chat_content_max_width"
         android:layout_height="wrap_content"
@@ -488,6 +487,33 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
 
+        <TextView
+            android:id="@+id/tvComposerModeLabel"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:minWidth="44dp"
+            android:gravity="center_vertical"
+            android:paddingEnd="10dp"
+            android:text="Capabilities"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:letterSpacing="0.02"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:textColor="?attr/themeTextMuted"
+            android:clickable="true"
+            android:focusable="true"
+            android:contentDescription="Open the JARVIS capability hub" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <com.jarvis.assistant.ui.chat.WorkModeSwitcher
+            android:id="@+id/workModeSwitcher"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp" />
     </LinearLayout>
 
     <!-- ===================== COMPOSER (pill) =====================
@@ -1000,39 +1026,6 @@
                 android:orientation="vertical" />
         </ScrollView>
 
-        <TextView
-            android:id="@+id/tvChatOptionsModeLabel"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:layout_marginBottom="8dp"
-            android:text="Mode"
-            android:maxLines="1"
-            android:textColor="?attr/themeTextSecondary"
-            android:textSize="13sp"
-            android:fontFamily="@font/jarvis_sans_semibold" />
-
-        <com.jarvis.assistant.ui.chat.WorkModeSwitcher
-            android:id="@+id/workModeSwitcher"
-            android:layout_width="wrap_content"
-            android:layout_height="44dp" />
-
-        <TextView
-            android:id="@+id/tvComposerModeLabel"
-            android:layout_width="wrap_content"
-            android:layout_height="48dp"
-            android:layout_marginTop="18dp"
-            android:gravity="center_vertical"
-            android:text="Capabilities"
-            android:maxLines="1"
-            android:ellipsize="end"
-            android:letterSpacing="0.02"
-            android:textSize="13sp"
-            android:textStyle="bold"
-            android:textColor="?attr/themeTextMuted"
-            android:clickable="true"
-            android:focusable="true"
-            android:contentDescription="Open the JARVIS capability hub" />
     </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

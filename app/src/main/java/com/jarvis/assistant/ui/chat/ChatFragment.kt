@@ -2601,10 +2601,28 @@ class ChatFragment : Fragment() {
         val active = hasContent || providerEngine.isBusy
         // The pill shows the mic alone while empty; the send key joins it once there is something to send.
         b.btnSendMessage.visibility = if (hasContent) View.VISIBLE else View.GONE
-        b.cardInputContainer.animateComposerFocus(
-            active,
-            R.drawable.deck_composer_surface,
-            R.drawable.deck_composer_surface_active
+        // Muse composer: one flat, softly tinted pill. It does not light up with an accent ring
+        // while typing; the send key appearing is the only change.
+        applyMuseComposerSurface()
+    }
+
+    /** The composer pill: the theme's text colour faintly washed into its base (same tint family as the reply bubbles). */
+    private fun applyMuseComposerSurface() {
+        val b = _binding ?: return
+        val ctx = context ?: return
+        val signature = ChatThemeColors.signature()
+        if (b.cardInputContainer.getTag(R.id.cardInputContainer) == signature) return
+        b.cardInputContainer.setTag(R.id.cardInputContainer, signature)
+        b.cardInputContainer.background = ChatThemeColors.cardDrawable(
+            ctx,
+            ColorUtils.blendARGB(
+                ChatThemeColors.textPrimary(ctx),
+                ChatThemeColors.opaqueThemeBase(ctx),
+                if (ChatThemeColors.isLight(ctx)) 0.945f else 0.90f
+            ),
+            android.graphics.Color.TRANSPARENT,
+            32f,
+            1f
         )
     }
 

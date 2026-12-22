@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Muse-style scroll-to-latest key: a plain round surface with a soft shadow, no accent rim. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="?attr/themeCardBg" />
+</shape>
