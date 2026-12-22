@@ -94,3 +94,7 @@
 -dontwarn org.bouncycastle.**
 -dontwarn net.schmizz.sshj.**
 -dontwarn org.slf4j.**
+# sshj's eddsa references desktop-only sun.security classes on an unused path
+-dontwarn sun.security.**
+-dontwarn java.awt.**
+-dontwarn javax.management.**
