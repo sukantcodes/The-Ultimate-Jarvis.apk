@@ -43,12 +43,13 @@ class VenomModeActivity : AppCompatActivity(), JarvisOwnsTheme {
     private lateinit var ctaTitle: TextView
     private lateinit var btnDefault: TextView
     private lateinit var voiceCtrl: ModeUiPrimitives.VoiceControlController
+    private var backdropTiltListener: ModeUiPrimitives.SensorTiltBus.Listener? = null
     private val traitBoxes = LinkedHashMap<String, Pair<LinearLayout, TextView>>()
     private val revealList = ArrayList<View>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.setBackgroundDrawable(ModeBackdrops.forIdentity(id))
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(pal.background))
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = 0
         window.navigationBarColor = 0
@@ -61,9 +62,11 @@ class VenomModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             isAppearanceLightNavigationBars = false
         }
         AIIdentityManager.ensureLoaded(this)
-        setContentView(buildScreen())
+        val (host, tiltL) = ModeUiPrimitives.wrapParallaxBackdrop(this, id, buildScreen(), maxShiftDp = 24f)
+        backdropTiltListener = tiltL
+        setContentView(host)
         refresh()
-        ModeUiPrimitives.staggerIn(revealList, stepMs = 45L, offsetY = 28f)
+        ModeUiPrimitives.staggerIn3D(revealList, baseDelayMs = 20L, stepMs = 42L, offsetY = 40f, tiltDeg = 22f)
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -135,8 +138,12 @@ class VenomModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         heroHud = IdentityHudView(this).apply {
             configure(cfg.quality, cfg.intensity, cfg.audioReactiveEnabled, preview = false)
             setIdentity(id, playActivation = cfg.activationEffectsEnabled)
+            setInteractive3D(enabled = true, enableMotionTilt = true, preserveLongClick = false)
         }
         stage.addView(heroHud, LinearLayout.LayoutParams(dp(256), dp(256)))
+        stage.addView(ModeUiPrimitives.text(this, "DRAG TO ATTRACT SWARM · TAP SHOCKWAVE", 9f, pal.muted, JarvisFonts.monoBold, 0.12f).apply {
+            setPadding(0, dp(2), 0, dp(2))
+        })
         stage.addView(ModeUiPrimitives.buildStatePreviewBar(this, pal, heroHud, chipRadiusDp = 14f))
         pulseStatus = ModeUiPrimitives.text(this, "", 11f, pal.secondary, JarvisFonts.monoBold, 0.16f).apply {
             setPadding(0, dp(10), 0, 0)
@@ -159,14 +166,14 @@ class VenomModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             background = ctaBg
             setOnClickListener {
                 it.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS)
+                heroHud.applyKineticImpulse(-2.6f, 4.0f, 0f, 0f, 1.35f)
                 ModeUiPrimitives.activateIdentity(this@VenomModeActivity, id)
                 refresh()
             }
         }
         ctaTitle = ModeUiPrimitives.text(this, "UNLEASH VENOM", 15.5f, pal.textPrimary, JarvisFonts.hudBlack, 0.18f)
         cta.addView(ctaTitle)
-        ModeUiPrimitives.addRipple(this, cta, pal.secondary, 20f)
-        ModeUiPrimitives.springPress(cta, 0.958f)
+        ModeUiPrimitives.attach3DTilt(this, cta, pal.secondary, 20f, maxTiltDeg = 9f, liftDp = 14f, applyRipple = true)
         ModeUiPrimitives.lift(this, cta, 12f, ColorUtils.setAlphaComponent(pal.primary, 150))
         col.addView(cta, LinearLayout.LayoutParams(-1, dp(58)).apply { topMargin = dp(16) })
         revealList += cta
@@ -184,6 +191,7 @@ class VenomModeActivity : AppCompatActivity(), JarvisOwnsTheme {
                 setOnClickListener {
                     it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     AIIdentityManager.setModeTraitKey(this@VenomModeActivity, id, opt.key)
+                    heroHud.applyKineticImpulse(-2.0f, 3.2f, 0f, 0f, 1.05f)
                     refreshTraits()
                 }
             }
@@ -192,7 +200,7 @@ class VenomModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             card.addView(ModeUiPrimitives.text(this, opt.subtitle, 11f, pal.textSecondary, JarvisFonts.roundRegular).apply {
                 setPadding(0, dp(6), 0, 0)
             })
-            ModeUiPrimitives.springPress(card)
+            ModeUiPrimitives.attach3DTilt(this, card, pal.secondary, 20f, maxTiltDeg = 11f, liftDp = 13f, applyRipple = false)
             traitBoxes[opt.key] = card to titleTv
             val lp = GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED, 1f), GridLayout.spec(GridLayout.UNDEFINED, 1f)).apply {
                 width = 0
@@ -247,6 +255,7 @@ class VenomModeActivity : AppCompatActivity(), JarvisOwnsTheme {
     private fun dp(v: Int): Int = ModeUiPrimitives.dp(this, v)
 
     override fun onPause() {
+        backdropTiltListener?.let { ModeUiPrimitives.SensorTiltBus.unregister(it) }
         if (::voiceCtrl.isInitialized) voiceCtrl.stopPreview()
         heroHud.pauseRendering()
         super.onPause()
@@ -254,6 +263,7 @@ class VenomModeActivity : AppCompatActivity(), JarvisOwnsTheme {
 
     override fun onResume() {
         super.onResume()
+        backdropTiltListener?.let { ModeUiPrimitives.SensorTiltBus.register(this, it) }
         heroHud.resumeRendering()
     }
 }

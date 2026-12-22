@@ -42,12 +42,13 @@ class AresModeActivity : AppCompatActivity(), JarvisOwnsTheme {
     private lateinit var ctaBtn: TextView
     private lateinit var btnDefault: TextView
     private lateinit var voiceCtrl: ModeUiPrimitives.VoiceControlController
+    private var backdropTiltListener: ModeUiPrimitives.SensorTiltBus.Listener? = null
     private val traitBoxes = LinkedHashMap<String, Pair<LinearLayout, TextView>>()
     private val revealList = ArrayList<View>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.setBackgroundDrawable(ModeBackdrops.forIdentity(id))
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(pal.background))
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = 0
         window.navigationBarColor = 0
@@ -60,9 +61,11 @@ class AresModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             isAppearanceLightNavigationBars = false
         }
         AIIdentityManager.ensureLoaded(this)
-        setContentView(buildScreen())
+        val (host, tiltL) = ModeUiPrimitives.wrapParallaxBackdrop(this, id, buildScreen())
+        backdropTiltListener = tiltL
+        setContentView(host)
         refresh()
-        ModeUiPrimitives.staggerIn(revealList, stepMs = 35L, offsetY = 30f)
+        ModeUiPrimitives.staggerIn3D(revealList, baseDelayMs = 15L, stepMs = 34L, offsetY = 42f, tiltDeg = 24f)
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -129,8 +132,12 @@ class AresModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         heroHud = IdentityHudView(this).apply {
             configure(cfg.quality, cfg.intensity, cfg.audioReactiveEnabled, preview = false)
             setIdentity(id, playActivation = cfg.activationEffectsEnabled)
+            setInteractive3D(enabled = true, enableMotionTilt = true, preserveLongClick = false)
         }
         deck.addView(heroHud, LinearLayout.LayoutParams(dp(250), dp(250)))
+        deck.addView(ModeUiPrimitives.text(this, "ROTATE REACTOR 3D · TAP FOR SHOCKWAVE", 9f, pal.muted, JarvisFonts.monoBold, 0.14f).apply {
+            setPadding(0, dp(2), 0, dp(2))
+        })
         deck.addView(ModeUiPrimitives.buildStatePreviewBar(this, pal, heroHud, chipRadiusDp = 2f))
         statusStrip = ModeUiPrimitives.text(this, "", 11f, pal.secondary, JarvisFonts.monoBold, 0.18f).apply {
             setPadding(0, dp(10), 0, 0)
@@ -146,11 +153,12 @@ class AresModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             background = armor(pal.primary, pal.secondary, 10f, 2f)
             setOnClickListener {
                 it.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS)
+                heroHud.applyKineticImpulse(-2.8f, 4.2f, 0f, 0f, 1.3f)
                 ModeUiPrimitives.activateIdentity(this@AresModeActivity, id)
                 refresh()
             }
         }
-        ModeUiPrimitives.springPress(ctaBtn, 0.955f)
+        ModeUiPrimitives.attach3DTilt(this, ctaBtn, pal.secondary, 6f, maxTiltDeg = 8.5f, liftDp = 14f, applyRipple = false)
         ModeUiPrimitives.lift(this, ctaBtn, 10f, ColorUtils.setAlphaComponent(pal.primary, 150))
         col.addView(ctaBtn, LinearLayout.LayoutParams(-1, dp(58)).apply { topMargin = dp(14) })
         revealList += ctaBtn
@@ -168,6 +176,7 @@ class AresModeActivity : AppCompatActivity(), JarvisOwnsTheme {
                 setOnClickListener {
                     it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     AIIdentityManager.setModeTraitKey(this@AresModeActivity, id, opt.key)
+                    heroHud.applyKineticImpulse(-2.1f, 3.0f, 0f, 0f, 1.05f)
                     refreshTraits()
                 }
             }
@@ -176,7 +185,7 @@ class AresModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             card.addView(ModeUiPrimitives.text(this, opt.subtitle, 11f, pal.textSecondary, JarvisFonts.roundRegular).apply {
                 setPadding(0, dp(6), 0, 0)
             })
-            ModeUiPrimitives.springPress(card, 0.95f)
+            ModeUiPrimitives.attach3DTilt(this, card, pal.primary, 8f, maxTiltDeg = 11f, liftDp = 12f, applyRipple = false)
             traitBoxes[opt.key] = card to titleTv
             val lp = GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED, 1f), GridLayout.spec(GridLayout.UNDEFINED, 1f)).apply {
                 width = 0
@@ -231,6 +240,7 @@ class AresModeActivity : AppCompatActivity(), JarvisOwnsTheme {
     private fun dp(v: Int): Int = ModeUiPrimitives.dp(this, v)
 
     override fun onPause() {
+        backdropTiltListener?.let { ModeUiPrimitives.SensorTiltBus.unregister(it) }
         if (::voiceCtrl.isInitialized) voiceCtrl.stopPreview()
         heroHud.pauseRendering()
         super.onPause()
@@ -238,6 +248,7 @@ class AresModeActivity : AppCompatActivity(), JarvisOwnsTheme {
 
     override fun onResume() {
         super.onResume()
+        backdropTiltListener?.let { ModeUiPrimitives.SensorTiltBus.register(this, it) }
         heroHud.resumeRendering()
     }
 }

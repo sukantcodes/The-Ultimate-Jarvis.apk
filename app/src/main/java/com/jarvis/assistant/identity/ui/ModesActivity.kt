@@ -105,7 +105,7 @@ class ModesActivity : AppCompatActivity() {
         AIIdentityManager.ensureLoaded(this)
         setContentView(buildScreen())
         refreshAll()
-        ModeUiPrimitives.staggerIn(revealList, baseDelayMs = 20L, stepMs = 34L, offsetY = 22f)
+        ModeUiPrimitives.staggerIn3D(revealList, baseDelayMs = 20L, stepMs = 34L, offsetY = 38f, tiltDeg = 20f)
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -168,12 +168,13 @@ class ModesActivity : AppCompatActivity() {
         }
         val cfg = AIIdentityManager.hudSettings(this)
         spotlightHud = IdentityHudView(this).apply {
-            configure(cfg.quality, cfg.intensity, cfg.audioReactiveEnabled, preview = true)
+            configure(cfg.quality, cfg.intensity, cfg.audioReactiveEnabled, preview = false)
             setIdentity(AIIdentityManager.currentId(this@ModesActivity), playActivation = true)
+            setInteractive3D(enabled = true, enableMotionTilt = true, preserveLongClick = false)
         }
-        spotlightCard.addView(spotlightHud, LinearLayout.LayoutParams(dp(84), dp(84)))
+        spotlightCard.addView(spotlightHud, LinearLayout.LayoutParams(dp(98), dp(98)))
         val spotCopy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, dp(10), 0) }
-        spotlightActiveTv = ModeUiPrimitives.text(this, "ACTIVE NOW", 9.5f, accent(), JarvisFonts.monoBold, 0.18f)
+        spotlightActiveTv = ModeUiPrimitives.text(this, "ACTIVE · 3D INTERACTIVE", 9.5f, accent(), JarvisFonts.monoBold, 0.16f)
         spotCopy.addView(spotlightActiveTv)
         spotlightName = ModeUiPrimitives.text(this, "", 20f, textPrimary(), JarvisFonts.hudBold, 0.10f).apply {
             setPadding(0, dp(3), 0, 0)
@@ -191,7 +192,8 @@ class ModesActivity : AppCompatActivity() {
             setPadding(dp(14), dp(10), dp(14), dp(10))
             setOnClickListener { openModeScreen(this@ModesActivity, AIIdentityManager.currentId(this@ModesActivity)) }
         }
-        ModeUiPrimitives.springPress(spotlightOpenBtn)
+        ModeUiPrimitives.attach3DTilt(this, spotlightOpenBtn, textPrimary(), 22f, maxTiltDeg = 7f, liftDp = 8f, applyRipple = true)
+        ModeUiPrimitives.attach3DTilt(this, spotlightCard, accent(), 26f, maxTiltDeg = 5.5f, liftDp = 12f, applyRipple = false)
         spotlightCard.addView(spotlightOpenBtn)
         col.addView(spotlightCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
         revealList += spotlightCard
@@ -217,6 +219,7 @@ class ModesActivity : AppCompatActivity() {
                 setOnLongClickListener {
                     it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                     ModeUiPrimitives.activateIdentity(this@ModesActivity, id)
+                    spotlightHud.applyKineticImpulse(-2.2f, 3.6f, 0f, 0f, 1.2f)
                     refreshSpotlightAndCards()
                     true
                 }
@@ -254,8 +257,7 @@ class ModesActivity : AppCompatActivity() {
                 ellipsize = TextUtils.TruncateAt.END
                 setPadding(0, dp(5), 0, 0)
             })
-            ModeUiPrimitives.addRipple(this, card, p.primary, 22f)
-            ModeUiPrimitives.springPress(card, 0.96f)
+            ModeUiPrimitives.attach3DTilt(this, card, p.primary, 22f, maxTiltDeg = 10.5f, liftDp = 14f, applyRipple = true)
             cardViews[id] = card
             val lp = GridLayout.LayoutParams(
                 GridLayout.spec(GridLayout.UNDEFINED, 1f),

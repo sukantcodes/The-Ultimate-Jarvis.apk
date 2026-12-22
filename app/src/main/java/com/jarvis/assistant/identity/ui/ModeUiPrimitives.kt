@@ -6,23 +6,32 @@ import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.os.Build
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -31,6 +40,9 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.graphics.ColorUtils
+import androidx.dynamicanimation.animation.DynamicAnimation
+import androidx.dynamicanimation.animation.SpringAnimation
+import androidx.dynamicanimation.animation.SpringForce
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.jarvis.assistant.R
 import com.jarvis.assistant.background.JarvisConversationService
@@ -178,17 +190,262 @@ object ModeUiPrimitives {
     }
 
     fun staggerIn(views: List<View>, baseDelayMs: Long = 35L, stepMs: Long = 45L, offsetY: Float = 26f) {
+        staggerIn3D(views, baseDelayMs, stepMs, offsetY, tiltDeg = 16f)
+    }
+
+    /**
+     * Holographic 3D card-unfold entrance choreography: swings cards forward on the X axis
+     * with real perspective cameraDistance and settles cleanly with spring-like deceleration.
+     */
+    fun staggerIn3D(
+        views: List<View>,
+        baseDelayMs: Long = 30L,
+        stepMs: Long = 42L,
+        offsetY: Float = 38f,
+        tiltDeg: Float = 18f
+    ) {
         views.forEachIndexed { idx, v ->
+            val d = v.resources.displayMetrics.density
+            v.cameraDistance = 16f * d * d
             v.alpha = 0f
             v.translationY = offsetY
+            v.rotationX = tiltDeg
+            v.scaleX = 0.92f
+            v.scaleY = 0.92f
             v.animate()
                 .alpha(1f)
                 .translationY(0f)
+                .rotationX(0f)
+                .scaleX(1f)
+                .scaleY(1f)
                 .setStartDelay(baseDelayMs + idx * stepMs)
-                .setDuration(420L)
-                .setInterpolator(DecelerateInterpolator(1.9f))
+                .setDuration(480L)
+                .setInterpolator(DecelerateInterpolator(2.1f))
                 .start()
         }
+    }
+
+    /**
+     * Shared lifecycle-safe hardware tilt sensor bus (prefers TYPE_GRAVITY, falls back to
+     * low-pass filtered TYPE_ACCELEROMETER). Automatically stops sampling when zero listeners
+     * remain registered -> zero background battery drain.
+     */
+    object SensorTiltBus {
+        fun interface Listener {
+            /** Normalized phone tilt in roughly -1..1 (x = left/right roll, y = forward/back pitch). */
+            fun onTilt(tiltX: Float, tiltY: Float)
+        }
+
+        private val listeners = LinkedHashSet<Listener>()
+        private var sensorManager: SensorManager? = null
+        private var sensor: Sensor? = null
+        private var registered = false
+        private var smoothX = 0f
+        private var smoothY = 0f
+
+        private val eventListener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) {
+                val rawX = (-event.values[0] / 9.81f).coerceIn(-1f, 1f)
+                // Subtract neutral phone-held angle (~32 deg = ~0.53g) so straight reading is calm
+                val rawY = ((event.values[1] / 9.81f) - 0.52f).coerceIn(-1f, 1f)
+                smoothX += (rawX - smoothX) * 0.16f
+                smoothY += (rawY - smoothY) * 0.16f
+                val snapshot = listeners.toList()
+                for (l in snapshot) l.onTilt(smoothX, smoothY)
+            }
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+        }
+
+        fun register(context: Context, listener: Listener) {
+            listeners.add(listener)
+            if (registered) return
+            val sm = context.applicationContext.getSystemService(Context.SENSOR_SERVICE) as? SensorManager ?: return
+            val s = sm.getDefaultSensor(Sensor.TYPE_GRAVITY)
+                ?: sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+                ?: return
+            sensorManager = sm
+            sensor = s
+            registered = runCatching {
+                sm.registerListener(eventListener, s, SensorManager.SENSOR_DELAY_GAME)
+            }.getOrDefault(false)
+        }
+
+        fun unregister(listener: Listener) {
+            listeners.remove(listener)
+            if (listeners.isEmpty() && registered) {
+                runCatching { sensorManager?.unregisterListener(eventListener) }
+                registered = false
+            }
+        }
+    }
+
+    /** Dynamic diagonal specular sheen that tracks 3D card tilt & fingertip coordinates. */
+    class SpecularGlareDrawable(
+        private val tint: Int,
+        private val radiusPx: Float
+    ) : Drawable() {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val rect = RectF()
+        private var normX = 0.5f
+        private var normY = 0.5f
+        private var strength = 0f
+        private var cachedShader: LinearGradient? = null
+        private var cachedW = 0f
+
+        fun updateGlare(nx: Float, ny: Float, s: Float) {
+            normX = nx.coerceIn(0f, 1f)
+            normY = ny.coerceIn(0f, 1f)
+            strength = s.coerceIn(0f, 1f)
+            invalidateSelf()
+        }
+
+        override fun draw(canvas: Canvas) {
+            if (strength <= 0.01f) return
+            val w = bounds.width().toFloat()
+            val h = bounds.height().toFloat()
+            if (w <= 0f || h <= 0f) return
+            if (cachedShader == null || kotlin.math.abs(w - cachedW) > 1f) {
+                cachedW = w
+                cachedShader = LinearGradient(
+                    -w * 0.45f, -h * 0.35f, w * 0.45f, h * 0.35f,
+                    intArrayOf(0, ColorUtils.setAlphaComponent(tint, 86), 0),
+                    floatArrayOf(0f, 0.5f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+            rect.set(0f, 0f, w, h)
+            canvas.save()
+            canvas.translate((normX - 0.5f) * w * 0.9f, (normY - 0.5f) * h * 0.9f)
+            paint.shader = cachedShader
+            paint.alpha = (strength * 255f).toInt()
+            canvas.drawRoundRect(
+                -w * 0.6f, -h * 0.6f, w * 1.6f, h * 1.6f,
+                radiusPx, radiusPx, paint
+            )
+            paint.shader = null
+            paint.alpha = 255
+            canvas.restore()
+        }
+        override fun setAlpha(alpha: Int) = Unit
+        override fun setColorFilter(colorFilter: ColorFilter?) = Unit
+        @Suppress("OVERRIDE_DEPRECATION")
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+    }
+
+    /**
+     * Attaches real 3D perspective tilt + dynamic specular glass glare + AndroidX SpringAnimation
+     * snap-back onto any interactive card or CTA. Preserves scrolling, click, and long-click listeners!
+     */
+    fun attach3DTilt(
+        ctx: Context,
+        view: View,
+        glareTint: Int,
+        radiusDp: Float = 20f,
+        maxTiltDeg: Float = 9.0f,
+        liftDp: Float = 12f,
+        applyRipple: Boolean = false
+    ) {
+        val d = ctx.resources.displayMetrics.density
+        view.cameraDistance = 16f * d * d
+        val glare = SpecularGlareDrawable(glareTint, dpf(ctx, radiusDp))
+        if (applyRipple) {
+            val mask = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dpf(ctx, radiusDp) }
+            val ripple = RippleDrawable(ColorStateList.valueOf(ColorUtils.setAlphaComponent(glareTint, 52)), null, mask)
+            view.foreground = LayerDrawable(arrayOf(ripple, glare))
+            view.isClickable = true
+            view.isFocusable = true
+        } else {
+            view.foreground = glare
+        }
+
+        val rotXSpring = SpringAnimation(view, DynamicAnimation.ROTATION_X, 0f).apply {
+            spring = SpringForce(0f).setStiffness(SpringForce.STIFFNESS_MEDIUM).setDampingRatio(SpringForce.DAMPING_RATIO_MEDIUM_BOUNCY)
+        }
+        val rotYSpring = SpringAnimation(view, DynamicAnimation.ROTATION_Y, 0f).apply {
+            spring = SpringForce(0f).setStiffness(SpringForce.STIFFNESS_MEDIUM).setDampingRatio(SpringForce.DAMPING_RATIO_MEDIUM_BOUNCY)
+        }
+        val scaleXSpring = SpringAnimation(view, DynamicAnimation.SCALE_X, 1f).apply {
+            spring = SpringForce(1f).setStiffness(SpringForce.STIFFNESS_MEDIUM).setDampingRatio(SpringForce.DAMPING_RATIO_MEDIUM_BOUNCY)
+        }
+        val scaleYSpring = SpringAnimation(view, DynamicAnimation.SCALE_Y, 1f).apply {
+            spring = SpringForce(1f).setStiffness(SpringForce.STIFFNESS_MEDIUM).setDampingRatio(SpringForce.DAMPING_RATIO_MEDIUM_BOUNCY)
+        }
+        val zSpring = SpringAnimation(view, DynamicAnimation.TRANSLATION_Z, 0f).apply {
+            spring = SpringForce(0f).setStiffness(SpringForce.STIFFNESS_MEDIUM).setDampingRatio(SpringForce.DAMPING_RATIO_NO_BOUNCY)
+        }
+        val liftPx = dpf(ctx, liftDp)
+        val slop = ViewConfiguration.get(ctx).scaledTouchSlop
+
+        var downX = 0f
+        var downY = 0f
+
+        view.setOnTouchListener { v, ev ->
+            val w = v.width.coerceAtLeast(1).toFloat()
+            val h = v.height.coerceAtLeast(1).toFloat()
+            val nx = (ev.x / w).coerceIn(0f, 1f)
+            val ny = (ev.y / h).coerceIn(0f, 1f)
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = ev.x; downY = ev.y
+                    rotXSpring.cancel(); rotYSpring.cancel(); scaleXSpring.cancel(); scaleYSpring.cancel(); zSpring.cancel()
+                    v.pivotX = w * 0.5f
+                    v.pivotY = h * 0.5f
+                    val tx = (0.5f - ny) * 2f * maxTiltDeg
+                    val ty = (nx - 0.5f) * 2f * maxTiltDeg
+                    v.rotationX = tx
+                    v.rotationY = ty
+                    v.scaleX = 0.968f
+                    v.scaleY = 0.968f
+                    v.translationZ = liftPx
+                    glare.updateGlare(nx, ny, 0.72f)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val tx = (0.5f - ny) * 2f * maxTiltDeg
+                    val ty = (nx - 0.5f) * 2f * maxTiltDeg
+                    v.rotationX = v.rotationX + (tx - v.rotationX) * 0.45f
+                    v.rotationY = v.rotationY + (ty - v.rotationY) * 0.45f
+                    glare.updateGlare(nx, ny, 0.85f)
+                    val dx = kotlin.math.abs(ev.x - downX)
+                    val dy = kotlin.math.abs(ev.y - downY)
+                    // Keep vertical ScrollView scrolling seamless while allowing crisp horizontal/local tilt
+                    if (dy > slop * 1.4f && dy > dx * 1.25f) {
+                        glare.updateGlare(nx, ny, 0f)
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    glare.updateGlare(nx, ny, 0f)
+                    rotXSpring.animateToFinalPosition(0f)
+                    rotYSpring.animateToFinalPosition(0f)
+                    scaleXSpring.animateToFinalPosition(1f)
+                    scaleYSpring.animateToFinalPosition(1f)
+                    zSpring.animateToFinalPosition(0f)
+                }
+            }
+            false
+        }
+    }
+
+    /** Wraps a Mode Activity's ScrollView over a slightly overscaled parallax backdrop View driven by [SensorTiltBus]. */
+    fun wrapParallaxBackdrop(
+        activity: Activity,
+        id: AIIdentityId,
+        content: View,
+        maxShiftDp: Float = 20f
+    ): Pair<FrameLayout, SensorTiltBus.Listener> {
+        val root = FrameLayout(activity)
+        val shiftPx = dpf(activity, maxShiftDp)
+        val backdrop = View(activity).apply {
+            background = ModeBackdrops.forIdentity(id)
+            scaleX = 1.12f
+            scaleY = 1.12f
+        }
+        root.addView(backdrop, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        root.addView(content, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        val listener = SensorTiltBus.Listener { tx, ty ->
+            backdrop.translationX = -tx * shiftPx
+            backdrop.translationY = -ty * shiftPx
+        }
+        return root to listener
     }
 
     fun text(ctx: Context, value: String, sizeSp: Float, color: Int, face: Typeface, spacing: Float = 0f): TextView =

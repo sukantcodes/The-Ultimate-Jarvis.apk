@@ -1273,6 +1273,7 @@ class HomeFragment : Fragment() {
         }
         val cfg = com.jarvis.assistant.identity.AIIdentityManager.hudSettings(requireContext())
         hud.configure(cfg.quality, cfg.intensity, cfg.audioReactiveEnabled, preview = false)
+        hud.setInteractive3D(enabled = true, enableMotionTilt = true, preserveLongClick = true)
         b.orbContainer.addView(
             hud,
             android.widget.FrameLayout.LayoutParams(

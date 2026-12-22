@@ -42,12 +42,13 @@ class EdithModeActivity : AppCompatActivity(), JarvisOwnsTheme {
     private lateinit var ctaBtn: TextView
     private lateinit var btnDefault: TextView
     private lateinit var voiceCtrl: ModeUiPrimitives.VoiceControlController
+    private var backdropTiltListener: ModeUiPrimitives.SensorTiltBus.Listener? = null
     private val traitBoxes = LinkedHashMap<String, Pair<LinearLayout, TextView>>()
     private val revealList = ArrayList<View>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.setBackgroundDrawable(ModeBackdrops.forIdentity(id))
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(pal.background))
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = 0
         window.navigationBarColor = 0
@@ -60,9 +61,11 @@ class EdithModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             isAppearanceLightNavigationBars = false
         }
         AIIdentityManager.ensureLoaded(this)
-        setContentView(buildScreen())
+        val (host, tiltL) = ModeUiPrimitives.wrapParallaxBackdrop(this, id, buildScreen())
+        backdropTiltListener = tiltL
+        setContentView(host)
         refresh()
-        ModeUiPrimitives.staggerIn(revealList, stepMs = 40L, offsetY = 18f)
+        ModeUiPrimitives.staggerIn3D(revealList, baseDelayMs = 20L, stepMs = 38L, offsetY = 28f, tiltDeg = 18f)
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -136,8 +139,12 @@ class EdithModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         heroHud = IdentityHudView(this).apply {
             configure(cfg.quality, cfg.intensity, cfg.audioReactiveEnabled, preview = false)
             setIdentity(id, playActivation = cfg.activationEffectsEnabled)
+            setInteractive3D(enabled = true, enableMotionTilt = true, preserveLongClick = false)
         }
         radarStage.addView(heroHud, LinearLayout.LayoutParams(dp(250), dp(250)))
+        radarStage.addView(ModeUiPrimitives.text(this, "ORBIT GLOBE 3D · TAP SCAN PULSE", 9f, pal.muted, JarvisFonts.monoBold, 0.14f).apply {
+            setPadding(0, dp(2), 0, dp(2))
+        })
         radarStage.addView(ModeUiPrimitives.buildStatePreviewBar(this, pal, heroHud, chipRadiusDp = 4f))
         col.addView(radarStage, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
         revealList += radarStage
@@ -149,12 +156,12 @@ class EdithModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             background = ModeUiPrimitives.roundedCard(this@EdithModeActivity, pal.primary, pal.secondary, 6f, 1.5f)
             setOnClickListener {
                 it.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS)
+                heroHud.applyKineticImpulse(-2.0f, 3.0f, 0f, 0f, 1.2f)
                 ModeUiPrimitives.activateIdentity(this@EdithModeActivity, id)
                 refresh()
             }
         }
-        ModeUiPrimitives.addRipple(this, ctaBtn, pal.textPrimary, 6f)
-        ModeUiPrimitives.springPress(ctaBtn, 0.97f)
+        ModeUiPrimitives.attach3DTilt(this, ctaBtn, pal.textPrimary, 6f, maxTiltDeg = 7f, liftDp = 12f, applyRipple = true)
         col.addView(ctaBtn, LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(14) })
         revealList += ctaBtn
 
@@ -171,6 +178,7 @@ class EdithModeActivity : AppCompatActivity(), JarvisOwnsTheme {
                 setOnClickListener {
                     it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     AIIdentityManager.setModeTraitKey(this@EdithModeActivity, id, opt.key)
+                    heroHud.applyKineticImpulse(-1.6f, 2.2f, 0f, 0f, 0.9f)
                     refreshTraits()
                 }
             }
@@ -179,7 +187,7 @@ class EdithModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             card.addView(ModeUiPrimitives.text(this, opt.subtitle, 11f, pal.textSecondary, JarvisFonts.roundRegular).apply {
                 setPadding(0, dp(6), 0, 0)
             })
-            ModeUiPrimitives.springPress(card)
+            ModeUiPrimitives.attach3DTilt(this, card, pal.secondary, 6f, maxTiltDeg = 10f, liftDp = 11f, applyRipple = false)
             traitBoxes[opt.key] = card to titleTv
             val lp = GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED, 1f), GridLayout.spec(GridLayout.UNDEFINED, 1f)).apply {
                 width = 0
@@ -237,6 +245,7 @@ class EdithModeActivity : AppCompatActivity(), JarvisOwnsTheme {
     private fun dp(v: Int): Int = ModeUiPrimitives.dp(this, v)
 
     override fun onPause() {
+        backdropTiltListener?.let { ModeUiPrimitives.SensorTiltBus.unregister(it) }
         if (::voiceCtrl.isInitialized) voiceCtrl.stopPreview()
         heroHud.pauseRendering()
         super.onPause()
@@ -244,6 +253,7 @@ class EdithModeActivity : AppCompatActivity(), JarvisOwnsTheme {
 
     override fun onResume() {
         super.onResume()
+        backdropTiltListener?.let { ModeUiPrimitives.SensorTiltBus.register(this, it) }
         heroHud.resumeRendering()
     }
 }

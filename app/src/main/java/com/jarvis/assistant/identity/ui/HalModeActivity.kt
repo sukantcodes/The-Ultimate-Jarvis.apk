@@ -41,12 +41,13 @@ class HalModeActivity : AppCompatActivity(), JarvisOwnsTheme {
     private lateinit var ctaBtn: TextView
     private lateinit var btnDefault: TextView
     private lateinit var voiceCtrl: ModeUiPrimitives.VoiceControlController
+    private var backdropTiltListener: ModeUiPrimitives.SensorTiltBus.Listener? = null
     private val traitBoxes = LinkedHashMap<String, Pair<LinearLayout, TextView>>()
     private val revealList = ArrayList<View>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.setBackgroundDrawable(ModeBackdrops.forIdentity(id))
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(pal.background))
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = 0
         window.navigationBarColor = 0
@@ -59,9 +60,11 @@ class HalModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             isAppearanceLightNavigationBars = false
         }
         AIIdentityManager.ensureLoaded(this)
-        setContentView(buildScreen())
+        val (host, tiltL) = ModeUiPrimitives.wrapParallaxBackdrop(this, id, buildScreen(), maxShiftDp = 12f)
+        backdropTiltListener = tiltL
+        setContentView(host)
         refresh()
-        ModeUiPrimitives.staggerIn(revealList, stepMs = 70L, offsetY = 12f)
+        ModeUiPrimitives.staggerIn3D(revealList, baseDelayMs = 40L, stepMs = 66L, offsetY = 18f, tiltDeg = 8f)
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -126,10 +129,14 @@ class HalModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         heroHud = IdentityHudView(this).apply {
             configure(cfg.quality, cfg.intensity, cfg.audioReactiveEnabled, preview = false)
             setIdentity(id, playActivation = cfg.activationEffectsEnabled)
+            setInteractive3D(enabled = true, enableMotionTilt = true, preserveLongClick = false)
         }
         opticalCol.addView(heroHud, LinearLayout.LayoutParams(dp(256), dp(256)))
+        opticalCol.addView(ModeUiPrimitives.text(this, "TOUCH OPTICS TO INSPECT", 8.5f, pal.muted, JarvisFonts.mono, 0.22f).apply {
+            setPadding(0, dp(4), 0, dp(2))
+        })
         statusLine = ModeUiPrimitives.text(this, "", 10.5f, pal.primary, JarvisFonts.mono, 0.26f).apply {
-            setPadding(0, dp(16), 0, dp(6))
+            setPadding(0, dp(10), 0, dp(6))
         }
         opticalCol.addView(statusLine)
         opticalCol.addView(ModeUiPrimitives.buildStatePreviewBar(this, pal, heroHud, chipRadiusDp = 2f))
@@ -143,11 +150,12 @@ class HalModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             background = hairline(ColorUtils.setAlphaComponent(pal.primary, 36), pal.primary, 2f)
             setOnClickListener {
                 it.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                heroHud.applyKineticImpulse(-0.9f, 1.4f, 0f, 0f, 0.85f)
                 ModeUiPrimitives.activateIdentity(this@HalModeActivity, id)
                 refresh()
             }
         }
-        ModeUiPrimitives.springPress(ctaBtn, 0.98f)
+        ModeUiPrimitives.attach3DTilt(this, ctaBtn, pal.primary, 2f, maxTiltDeg = 4.5f, liftDp = 8f, applyRipple = false)
         col.addView(ctaBtn, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(20) })
         revealList += ctaBtn
 
@@ -167,6 +175,7 @@ class HalModeActivity : AppCompatActivity(), JarvisOwnsTheme {
                 setOnClickListener {
                     it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     AIIdentityManager.setModeTraitKey(this@HalModeActivity, id, opt.key)
+                    heroHud.applyKineticImpulse(-0.7f, 1.1f, 0f, 0f, 0.7f)
                     refreshTraits()
                 }
             }
@@ -176,6 +185,7 @@ class HalModeActivity : AppCompatActivity(), JarvisOwnsTheme {
                 gravity = Gravity.CENTER
                 setPadding(0, dp(5), 0, 0)
             })
+            ModeUiPrimitives.attach3DTilt(this, row, pal.primary, 2f, maxTiltDeg = 4.5f, liftDp = 6f, applyRipple = false)
             traitBoxes[opt.key] = row to titleTv
             col.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
             revealList += row
@@ -224,6 +234,7 @@ class HalModeActivity : AppCompatActivity(), JarvisOwnsTheme {
     private fun dp(v: Int): Int = ModeUiPrimitives.dp(this, v)
 
     override fun onPause() {
+        backdropTiltListener?.let { ModeUiPrimitives.SensorTiltBus.unregister(it) }
         if (::voiceCtrl.isInitialized) voiceCtrl.stopPreview()
         heroHud.pauseRendering()
         super.onPause()
@@ -231,6 +242,7 @@ class HalModeActivity : AppCompatActivity(), JarvisOwnsTheme {
 
     override fun onResume() {
         super.onResume()
+        backdropTiltListener?.let { ModeUiPrimitives.SensorTiltBus.register(this, it) }
         heroHud.resumeRendering()
     }
 }

@@ -42,12 +42,13 @@ class VisionModeActivity : AppCompatActivity(), JarvisOwnsTheme {
     private lateinit var ctaLabel: TextView
     private lateinit var btnDefault: TextView
     private lateinit var voiceCtrl: ModeUiPrimitives.VoiceControlController
+    private var backdropTiltListener: ModeUiPrimitives.SensorTiltBus.Listener? = null
     private val traitBoxes = LinkedHashMap<String, Pair<LinearLayout, TextView>>()
     private val revealList = ArrayList<View>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.setBackgroundDrawable(ModeBackdrops.forIdentity(id))
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(pal.background))
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = 0
         window.navigationBarColor = 0
@@ -60,9 +61,11 @@ class VisionModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             isAppearanceLightNavigationBars = false
         }
         AIIdentityManager.ensureLoaded(this)
-        setContentView(buildScreen())
+        val (host, tiltL) = ModeUiPrimitives.wrapParallaxBackdrop(this, id, buildScreen())
+        backdropTiltListener = tiltL
+        setContentView(host)
         refresh()
-        ModeUiPrimitives.staggerIn(revealList, stepMs = 55L, offsetY = 22f)
+        ModeUiPrimitives.staggerIn3D(revealList, baseDelayMs = 30L, stepMs = 52L, offsetY = 30f, tiltDeg = 14f)
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -140,8 +143,12 @@ class VisionModeActivity : AppCompatActivity(), JarvisOwnsTheme {
         heroHud = IdentityHudView(this).apply {
             configure(cfg.quality, cfg.intensity, cfg.audioReactiveEnabled, preview = false)
             setIdentity(id, playActivation = cfg.activationEffectsEnabled)
+            setInteractive3D(enabled = true, enableMotionTilt = true, preserveLongClick = false)
         }
         stage.addView(heroHud, LinearLayout.LayoutParams(dp(250), dp(250)))
+        stage.addView(ModeUiPrimitives.text(this, "ORBIT PRISM 3D · TAP FOR IMPULSE", 9f, pal.muted, JarvisFonts.monoBold, 0.16f).apply {
+            setPadding(0, dp(2), 0, dp(2))
+        })
         stage.addView(ModeUiPrimitives.buildStatePreviewBar(this, pal, heroHud, chipRadiusDp = 6f))
         statusLine = ModeUiPrimitives.text(this, "", 10.5f, pal.accent, JarvisFonts.monoBold, 0.20f).apply {
             setPadding(0, dp(10), 0, 0)
@@ -157,11 +164,12 @@ class VisionModeActivity : AppCompatActivity(), JarvisOwnsTheme {
             background = chamfer(pal.primary, pal.accent, 14f, 1.4f)
             setOnClickListener {
                 it.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS)
+                heroHud.applyKineticImpulse(-2.2f, 3.2f, 0f, 0f, 1.2f)
                 ModeUiPrimitives.activateIdentity(this@VisionModeActivity, id)
                 refresh()
             }
         }
-        ModeUiPrimitives.springPress(ctaLabel, 0.97f)
+        ModeUiPrimitives.attach3DTilt(this, ctaLabel, pal.accent, 10f, maxTiltDeg = 7f, liftDp = 12f, applyRipple = false)
         ModeUiPrimitives.lift(this, ctaLabel, 8f, ColorUtils.setAlphaComponent(pal.primary, 90))
         col.addView(ctaLabel, LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(16) })
         revealList += ctaLabel
@@ -180,6 +188,7 @@ class VisionModeActivity : AppCompatActivity(), JarvisOwnsTheme {
                 setOnClickListener {
                     it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     AIIdentityManager.setModeTraitKey(this@VisionModeActivity, id, opt.key)
+                    heroHud.applyKineticImpulse(-1.4f, 2.2f, 0f, 0f, 0.9f)
                     refreshTraits()
                 }
             }
@@ -194,7 +203,7 @@ class VisionModeActivity : AppCompatActivity(), JarvisOwnsTheme {
                 gravity = Gravity.CENTER
                 setPadding(0, dp(5), 0, 0)
             })
-            ModeUiPrimitives.springPress(card)
+            ModeUiPrimitives.attach3DTilt(this, card, pal.accent, 10f, maxTiltDeg = 11f, liftDp = 12f, applyRipple = false)
             traitBoxes[opt.key] = card to titleTv
             triptych.addView(card, LinearLayout.LayoutParams(0, -2, 1f).apply { if (idx > 0) marginStart = dp(8) })
         }
@@ -247,6 +256,7 @@ class VisionModeActivity : AppCompatActivity(), JarvisOwnsTheme {
     private fun dp(v: Int): Int = ModeUiPrimitives.dp(this, v)
 
     override fun onPause() {
+        backdropTiltListener?.let { ModeUiPrimitives.SensorTiltBus.unregister(it) }
         if (::voiceCtrl.isInitialized) voiceCtrl.stopPreview()
         heroHud.pauseRendering()
         super.onPause()
@@ -254,6 +264,7 @@ class VisionModeActivity : AppCompatActivity(), JarvisOwnsTheme {
 
     override fun onResume() {
         super.onResume()
+        backdropTiltListener?.let { ModeUiPrimitives.SensorTiltBus.register(this, it) }
         heroHud.resumeRendering()
     }
 }
