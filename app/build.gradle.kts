@@ -163,6 +163,20 @@ tasks.matching { it.name == "packageRelease" }.configureEach {
 
 
 
+// sshj (Public Link) needs bcprov-jdk18on; another library drags in the old
+// bcprov-jdk15to18 with the same classes, which fails checkReleaseDuplicateClasses.
+// Substitute the old modules with the jdk18on ones everywhere.
+configurations.configureEach {
+    resolutionStrategy.dependencySubstitution {
+        substitute(module("org.bouncycastle:bcprov-jdk15to18"))
+            .using(module("org.bouncycastle:bcprov-jdk18on:1.78"))
+        substitute(module("org.bouncycastle:bcpkix-jdk15to18"))
+            .using(module("org.bouncycastle:bcpkix-jdk18on:1.78"))
+        substitute(module("org.bouncycastle:bcutil-jdk15to18"))
+            .using(module("org.bouncycastle:bcutil-jdk18on:1.78"))
+    }
+}
+
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     // Installs the baseline profile on first run so screens open and scroll smooth from the very first launch.
