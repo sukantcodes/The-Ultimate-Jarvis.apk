@@ -87,3 +87,10 @@
 # Agents Mode (OpenCode) models saved/loaded via Gson reflection
 -keep class com.jarvis.assistant.agents.model.** { *; }
 -keepclassmembers enum com.jarvis.assistant.agents.model.** { *; }
+
+# Instant Temporary Public Link (sshj + BouncyCastle provider lookup by name)
+-keep class org.bouncycastle.** { *; }
+-keep class net.schmizz.sshj.** { *; }
+-dontwarn org.bouncycastle.**
+-dontwarn net.schmizz.sshj.**
+-dontwarn org.slf4j.**

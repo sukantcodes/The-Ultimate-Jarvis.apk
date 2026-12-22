@@ -211,6 +211,12 @@ dependencies {
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.0")
     implementation("com.google.android.gms:play-services-auth:21.4.0")
 
+    // Instant Temporary Public Link: local HTTP server + SSH tunnel (Pinggy).
+    // sshj needs the full BouncyCastle provider on Android (see PublicLink.kt).
+    implementation("org.nanohttpd:nanohttpd:2.3.1")
+    implementation("com.hierynomus:sshj:0.38.0")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.78")
+
     testImplementation("junit:junit:4.13.2")
     // Runs Android text classes (Spannable) on the JVM, so the streaming renderer can be checked against the full one.
     testImplementation("org.robolectric:robolectric:4.12.2")

@@ -97,6 +97,14 @@ object ToolRegistry {
     private val sourceLocal = ThreadLocal<String>()
     fun currentSource(): String = sourceLocal.get() ?: "chat"
 
+    /**
+     * Whether this call was approved. Tools whose approval depends on the
+     * action (public_link: start needs approval, stop/status do not) read
+     * this and throw [ToolError.NeedsApproval] with a concrete summary.
+     */
+    private val approvedLocal = ThreadLocal<Boolean>()
+    fun currentApproved(): Boolean = approvedLocal.get() ?: false
+
     fun register(tool: AgentTool) { tools[tool.name] = tool }
     fun all(): List<AgentTool> = tools.values.toList()
     fun find(name: String): AgentTool? = tools[name]
@@ -117,10 +125,12 @@ object ToolRegistry {
         ApprovalGate.check(tool, approved)?.let { return ToolResult.Failed(it) }
         val future = executor.submit(Callable {
             sourceLocal.set(if (source == "voice") "voice" else "chat")
+            approvedLocal.set(approved)
             try {
                 tool.run(context.applicationContext, input.trim())
             } finally {
                 sourceLocal.remove()
+                approvedLocal.remove()
             }
         })
         return try {
@@ -132,6 +142,7 @@ object ToolRegistry {
             val cause = e.cause ?: e
             ToolResult.Failed(
                 when (cause) {
+                    is ToolError.NeedsApproval -> cause
                     is IllegalArgumentException -> ToolError.InvalidInput(cause.message ?: "Input sahi nahi hai.")
                     is SecurityException -> ToolError.AuthRequired(cause.message ?: "Permission/account connected nahi hai.")
                     else -> ToolError.ServerFailure(cause.message ?: "Tool fail ho gaya.")
@@ -410,6 +421,34 @@ object BuiltInTools {
             }
             ctx.startActivity(Intent.createChooser(send, "Share").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             "Share sheet khol di."
+        })
+
+        // Instant Temporary Public Link: local file/website folder ka
+        // temporary public link (NanoHTTPD + Pinggy SSH tunnel, app-level,
+        // model/provider independent). START par approval lazmi hai aur
+        // summary me saaf dikhta hai kya share hoga; STOP/STATUS turant.
+        ToolRegistry.register(AgentTool(
+            name = "public_link",
+            description = "Local website/file ka temporary public link banao, band karo ya status dekho (10/30/60 minute)",
+            inputHint = "start <path> <10|30|60> | stop | status (path workspace ke andar relative, khaali = workspace website)",
+            write = true,
+            timeoutMs = 90_000
+        ) { ctx, input ->
+            val request = PublicLinkLogic.parseRequest(input)
+            when (request.action) {
+                "stop" -> PublicLinkManager.stop(ctx)
+                "status" -> PublicLinkManager.status()
+                else -> {
+                    val what = PublicLinkManager.describeTarget(ctx, request.path)
+                    if (!ToolRegistry.currentApproved()) {
+                        throw ToolError.NeedsApproval(
+                            "public_link",
+                            "Ye share hoga: $what. Jiske paas link hoga wo ${request.expiryMinutes} minute tak dekh sakega."
+                        )
+                    }
+                    PublicLinkManager.start(ctx, request.path, request.expiryMinutes)
+                }
+            }
         })
     }
 }

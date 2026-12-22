@@ -571,6 +571,14 @@
             android:stopWithTask="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- Instant Temporary Public Link: notification with the live link
+             and a "Band karo" action while a Pinggy link is open. -->
+        <service
+            android:name=".agentcore.PublicLinkService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="dataSync" />
+
         <receiver android:name=".udn.UdnConsentReceiver" android:exported="false" />
 
         <activity

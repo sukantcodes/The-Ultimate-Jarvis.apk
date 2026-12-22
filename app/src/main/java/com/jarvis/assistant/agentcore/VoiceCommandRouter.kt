@@ -44,6 +44,39 @@ object VoiceCommandRouter {
             }
         }
 
+        // Public link (Instant Temporary Public Link). Checked before the
+        // share_text/open_url triggers below so "link band kar do" and
+        // "website ka link bana do" never fall into those.
+        if (containsAny(lower, "link band", "public link band", "link roko", "link stop")) {
+            return executeAndNotify(context, "public_link", "stop", approved = false)
+        }
+        if (containsAny(lower, "link chal raha", "link status", "public link status", "link hai kya")) {
+            return executeAndNotify(context, "public_link", "status", approved = false)
+        }
+        if (containsAny(
+                lower, "link bana", "link banao", "public link", "website ka link",
+                "file share kar", "website share kar"
+            )
+        ) {
+            val minutes = when {
+                containsAny(lower, "60 minute", "1 ghanta", "ek ghanta", "one hour") -> 60
+                containsAny(lower, "30 minute", "aadha ghanta", "half hour") -> 30
+                else -> 10
+            }
+            val path = command.split(' ').firstOrNull { it.contains('/') && !it.startsWith("http") }
+            val what = try {
+                PublicLinkManager.describeTarget(context, path)
+            } catch (e: IllegalArgumentException) {
+                return e.message ?: "Share karne ke liye kuch nahi mila."
+            }
+            pending = Pending(
+                "public_link",
+                "start ${path.orEmpty()} $minutes".replace(Regex("\\s+"), " ").trim(),
+                System.currentTimeMillis() + 60_000
+            )
+            return "Ye share hoga: $what. Link $minutes minute chalega aur jiske paas link hoga wo dekh sakega. Haan bolo to link bana dun, nahi to cancel."
+        }
+
         // Backend connection test: "backend test", "cloud test karo"
         if (containsAny(lower, "backend test", "backend check", "cloud test", "supabase test")) {
             return executeAndNotify(context, "backend_test", "", approved = false)
