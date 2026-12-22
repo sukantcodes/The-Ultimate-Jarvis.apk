@@ -242,15 +242,22 @@ class HomeFragment : Fragment() {
             startActivity(Intent(requireContext(), com.jarvis.assistant.ui.ultron.UltronModeActivity::class.java))
         }
 
-        // Long-press status pill or tap to inspect/switch across all 9 AI identities
+        // First-class Home tiles matching Kyraa Mode and Ultron Mode — zero duplicate Settings system
+        val openIdentity = { id: com.jarvis.assistant.identity.AIIdentityId ->
+            com.jarvis.assistant.identity.ui.IdentitySelectorActivity.open(requireContext(), id)
+        }
+        binding.btnHomeVision.setOnClickListener { openIdentity(com.jarvis.assistant.identity.AIIdentityId.VISION) }
+        binding.btnHomeEdith.setOnClickListener { openIdentity(com.jarvis.assistant.identity.AIIdentityId.EDITH) }
+        binding.btnHomeAres.setOnClickListener { openIdentity(com.jarvis.assistant.identity.AIIdentityId.ARES) }
+        binding.btnHomeFriday.setOnClickListener { openIdentity(com.jarvis.assistant.identity.AIIdentityId.FRIDAY) }
+        binding.btnHomeK2.setOnClickListener { openIdentity(com.jarvis.assistant.identity.AIIdentityId.K2) }
+        binding.btnHomeHal.setOnClickListener { openIdentity(com.jarvis.assistant.identity.AIIdentityId.HAL) }
+        binding.btnHomeVenom.setOnClickListener { openIdentity(com.jarvis.assistant.identity.AIIdentityId.VENOM) }
+
+        // Long-press status pill opens the unified 10-identity selector directly
         binding.layoutStatusIndicator.setOnLongClickListener {
             it.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-            startActivity(Intent(requireContext(), com.jarvis.assistant.identity.ui.IdentitySelectorActivity::class.java))
-            true
-        }
-        binding.btnHomeUltron.setOnLongClickListener {
-            it.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-            startActivity(Intent(requireContext(), com.jarvis.assistant.identity.ui.IdentitySelectorActivity::class.java))
+            openIdentity(com.jarvis.assistant.identity.AIIdentityManager.currentId(requireContext()))
             true
         }
         ensureIdentityHudStage()
@@ -928,7 +935,7 @@ class HomeFragment : Fragment() {
                             val accent = com.jarvis.assistant.util.ThemeManager.getThemeAccentColor()
                             binding.tvListeningStatus.text = "${activeIdentity.displayName} OFF • TAP TO START"
                             binding.tvListeningStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_subtle))
-                            binding.tvHoldHint.text = "Tap orb to start • Hold pill for 9 AI Identities"
+                            binding.tvHoldHint.text = "Tap orb to start • Hold pill for 10 AI Identities"
                             binding.tvHoldHint.visibility = View.VISIBLE
                             binding.dotStatusGlow.backgroundTintList = ColorStateList.valueOf(
                                 if (activeIdentity.isBuiltInLegacy) Color.parseColor("#64748B") else accent
@@ -1303,7 +1310,12 @@ class HomeFragment : Fragment() {
             b.orbWebView.visibility = View.GONE
             b.orbWebView.onPause()
             b.orbHaloRing.visibility = View.GONE
-            hud.setIdentity(id, playActivation = com.jarvis.assistant.identity.AIIdentityManager.hudSettings(requireContext()).activationEffectsEnabled)
+            val cfg = com.jarvis.assistant.identity.AIIdentityManager.hudSettings(requireContext())
+            if (hud.visibility == View.VISIBLE) {
+                hud.transitionToIdentity(id, playDeactivation = cfg.deactivationEffectsEnabled, playActivation = cfg.activationEffectsEnabled)
+            } else {
+                hud.setIdentity(id, playActivation = cfg.activationEffectsEnabled)
+            }
             hud.visibility = View.VISIBLE
             hud.resumeRendering()
         } else {

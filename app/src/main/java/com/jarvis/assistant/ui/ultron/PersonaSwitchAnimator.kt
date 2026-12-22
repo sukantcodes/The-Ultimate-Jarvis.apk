@@ -7,10 +7,10 @@ import com.jarvis.assistant.persona.PersonaMode
 import com.jarvis.assistant.ui.kyraa.KyraaSwitchOverlay
 
 /**
- * Unified entry point for every AI identity switch transition across all nine identities:
+ * Unified entry point for every AI identity switch transition across all ten identities:
  * - ULTRON arrival -> hostile takeover (System Breach from JARVIS, Corruption from KYRAA).
  * - KYRAA / JARVIS -> warm preserved bounce-in switch overlay.
- * - VISION / EDITH / ARES / FRIDAY / K2 / HAL -> distinct identity-specific HUD handoff overlays.
+ * - VISION / EDITH / ARES / FRIDAY / K2 / HAL / VENOM -> distinct identity-specific HUD handoff overlays.
  */
 object PersonaSwitchAnimator {
 

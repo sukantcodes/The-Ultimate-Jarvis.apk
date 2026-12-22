@@ -20,6 +20,7 @@ object VoiceIntentGate {
     private const val FRIDAY_NAMES = "friday|fryday|फ्राइडे|फ्राईडे"
     private const val K2_NAMES = "k[\\s-]?2|k[\\s-]?two|kay[\\s-]?two|के[\\s-]?2|के[\\s-]?टू"
     private const val HAL_NAMES = "hal(?:[\\s-]?9000)?|हॉल\\s*9000|हाल\\s*9000|हॉल"
+    private const val VENOM_NAMES = "venom|venum|वेनम|वीनम|वेनॉम"
 
     private const val CMD_GREETINGS = "hey|hi|hello|ok|okay|wake up|suno|sunno|sunao|sun|हे|हेलो|हैलो|सुनो|सुन"
 
@@ -67,7 +68,8 @@ object VoiceIntentGate {
         WakeTarget.ARES to Regex("^(?:$CMD_GREETINGS)\\s+(?:$ARES_NAMES)(?:[,.!?;:।]|\\s|$)", RegexOption.IGNORE_CASE),
         WakeTarget.FRIDAY to Regex("^(?:$CMD_GREETINGS)\\s+(?:$FRIDAY_NAMES)(?:[,.!?;:।]|\\s|$)", RegexOption.IGNORE_CASE),
         WakeTarget.K2 to Regex("^(?:$CMD_GREETINGS)\\s+(?:$K2_NAMES)(?:[,.!?;:।]|\\s|$)", RegexOption.IGNORE_CASE),
-        WakeTarget.HAL to Regex("^(?:$CMD_GREETINGS)\\s+(?:$HAL_NAMES)(?:[,.!?;:।]|\\s|$)", RegexOption.IGNORE_CASE)
+        WakeTarget.HAL to Regex("^(?:$CMD_GREETINGS)\\s+(?:$HAL_NAMES)(?:[,.!?;:।]|\\s|$)", RegexOption.IGNORE_CASE),
+        WakeTarget.VENOM to Regex("^(?:$CMD_GREETINGS)\\s+(?:$VENOM_NAMES)(?:[,.!?;:।]|\\s|$)", RegexOption.IGNORE_CASE)
     )
 
     private val identityStandbyPrefixes = listOf(
@@ -76,7 +78,8 @@ object VoiceIntentGate {
         Regex("^(?:$STANDBY_GREETINGS)\\s+(?:$ARES_NAMES)(?:[,.!?;:।]|\\s|$)", RegexOption.IGNORE_CASE),
         Regex("^(?:$STANDBY_GREETINGS)\\s+(?:$FRIDAY_NAMES)(?:[,.!?;:।]|\\s|$)", RegexOption.IGNORE_CASE),
         Regex("^(?:$STANDBY_GREETINGS)\\s+(?:$K2_NAMES)(?:[,.!?;:।]|\\s|$)", RegexOption.IGNORE_CASE),
-        Regex("^(?:$STANDBY_GREETINGS)\\s+(?:$HAL_NAMES)(?:[,.!?;:।]|\\s|$)", RegexOption.IGNORE_CASE)
+        Regex("^(?:$STANDBY_GREETINGS)\\s+(?:$HAL_NAMES)(?:[,.!?;:।]|\\s|$)", RegexOption.IGNORE_CASE),
+        Regex("^(?:$STANDBY_GREETINGS)\\s+(?:$VENOM_NAMES)(?:[,.!?;:।]|\\s|$)", RegexOption.IGNORE_CASE)
     )
 
     /** True only for "hey / hello / suno" followed by a known AI identity at the start of the utterance. */
@@ -89,7 +92,7 @@ object VoiceIntentGate {
     }
 
     /** Who is being called at the start of an utterance. */
-    enum class WakeTarget { JARVIS, KYRAA, ULTRON, VISION, EDITH, ARES, FRIDAY, K2, HAL }
+    enum class WakeTarget { JARVIS, KYRAA, ULTRON, VISION, EDITH, ARES, FRIDAY, K2, HAL, VENOM }
 
     fun wakeTarget(text: String): WakeTarget? {
         val t = normalize(text)

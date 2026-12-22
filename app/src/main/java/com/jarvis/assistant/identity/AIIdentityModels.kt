@@ -3,7 +3,7 @@ package com.jarvis.assistant.identity
 /**
  * Canonical identifier for every AI identity inside the application.
  * Existing identities: JARVIS, ULTRON, KYRAA.
- * New identities: VISION, EDITH, ARES, FRIDAY, K2, HAL.
+ * Added identities: VISION, EDITH, ARES, FRIDAY, K2, HAL, VENOM.
  */
 enum class AIIdentityId(
     val key: String,
@@ -20,7 +20,8 @@ enum class AIIdentityId(
     ARES("ares", "ARES", "ARS", "Angular tactical combat-grade processor", false),
     FRIDAY("friday", "FRIDAY", "FRI", "Fluid, quick-witted liquid-glass ally", false),
     K2("k2", "K2", "K2", "Dry, mechanical servo-driven precision unit", false),
-    HAL("hal", "HAL", "HAL", "Minimalist, calm symmetrical optical core", false);
+    HAL("hal", "HAL", "HAL", "Minimalist, calm symmetrical optical core", false),
+    VENOM("venom", "VENOM", "VNM", "Intense, glossy biomechanical symbiote intellect", false);
 
     companion object {
         val ALL: List<AIIdentityId> = entries.toList()
@@ -96,7 +97,8 @@ enum class MotionStyle {
     ANGULAR_GLITCH,
     LIQUID_MORPH,
     SERVO_DETENT,
-    OPTICAL_RESTRAINT
+    OPTICAL_RESTRAINT,
+    ORGANIC_TENDRIL
 }
 
 /** Honest language capability declaration per synthesis engine. */

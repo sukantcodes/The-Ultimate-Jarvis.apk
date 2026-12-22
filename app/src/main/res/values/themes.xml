@@ -786,6 +786,69 @@
         <item name="themeNeutralContainer">#16161A</item>
     </style>
 
+    <!-- VENOM AI Identity: deep obsidian black, dark arterial crimson, subtle wet silver highlights.
+         Kept separate from the existing monochrome Theme.JarvisAssistant.Venom user theme. -->
+    <style name="Theme.JarvisAssistant.VenomAi" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowAnimationStyle">@style/Jarvis.Activity.Transitions</item>
+        <item name="android:fontFamily">@font/jarvis_sans</item>
+        <item name="android:textViewStyle">@style/Widget.Jarvis.TextView</item>
+        <item name="textAppearanceHeadlineLarge">@style/TextAppearance.Jarvis.Display</item>
+        <item name="textAppearanceHeadlineMedium">@style/TextAppearance.Jarvis.Headline</item>
+        <item name="textAppearanceTitleLarge">@style/TextAppearance.Jarvis.Title</item>
+        <item name="textAppearanceBodyMedium">@style/TextAppearance.Jarvis.Body</item>
+        <item name="textAppearanceLabelMedium">@style/TextAppearance.Jarvis.Overline</item>
+        <item name="android:statusBarColor">#030305</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:navigationBarColor">#030305</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowBackground">#030305</item>
+        <item name="colorPrimary">#C81430</item>
+        <item name="colorOnPrimary">#F2F4F8</item>
+        <item name="colorSurface">#0E0C12</item>
+        <item name="colorOnSurface">#F2F4F8</item>
+        <item name="themeBg">#030305</item>
+        <item name="themeSurface">#0E0C12</item>
+        <item name="themeCardBg">#161119</item>
+        <item name="themeCardBorder">#669E1428</item>
+        <item name="themeCardGlassStart">#2CC81430</item>
+        <item name="themeCardGlassEnd">#160E0C12</item>
+        <item name="themeDockBg">#80050408</item>
+        <item name="themeDockGlassStart">#661C141F</item>
+        <item name="themeDockGlassEnd">#26030305</item>
+        <item name="themeDockBorder">#669E1428</item>
+        <item name="themeGlassSpecular">#CFD6E0</item>
+        <item name="themeChipBg">#1E1622</item>
+        <item name="themeInputBg">#100D14</item>
+        <item name="themeGlowBlob1">@drawable/bg_liquid_glow_red_3</item>
+        <item name="themeGlowBlob2">@drawable/bg_liquid_glow_dark_3</item>
+        <item name="themeGlowBlob3">@drawable/bg_liquid_glow_red_1</item>
+        <item name="themeTextPrimary">#F2F4F8</item>
+        <item name="themeTextSecondary">#C4CAD4</item>
+        <item name="themeTextMuted">#7A7280</item>
+        <item name="themeAccent1">#C81430</item>
+        <item name="themeAccent2">#CFD6E0</item>
+        <item name="themeAccent3">#7D0A1E</item>
+        <item name="themeAccent">#C81430</item>
+        <item name="themeAccentLight">#2A0B12</item>
+        <item name="colorSecondary">#CFD6E0</item>
+        <item name="colorOnSecondary">#030305</item>
+        <item name="colorTertiary">#7D0A1E</item>
+        <item name="colorSurfaceVariant">#1E1622</item>
+        <item name="colorOnSurfaceVariant">#C4CAD4</item>
+        <item name="colorOutline">#669E1428</item>
+        <item name="colorControlActivated">#C81430</item>
+        <item name="themeSuccess">#CFD6E0</item>
+        <item name="themeSuccessContainer">#1C1820</item>
+        <item name="themeWarning">#C81430</item>
+        <item name="themeWarningContainer">#290A10</item>
+        <item name="themeError">#E11D48</item>
+        <item name="themeErrorContainer">#360913</item>
+        <item name="themeInfo">#CFD6E0</item>
+        <item name="themeInfoContainer">#161119</item>
+        <item name="themeNeutral">#C4CAD4</item>
+        <item name="themeNeutralContainer">#161119</item>
+    </style>
+
     <!-- 4. SUNSET THEME - LIQUID SUNSET GLASS EDITION -->
     <style name="Theme.JarvisAssistant.Sunset" parent="Theme.Material3.Light.NoActionBar">
         <item name="android:windowAnimationStyle">@style/Jarvis.Activity.Transitions</item>

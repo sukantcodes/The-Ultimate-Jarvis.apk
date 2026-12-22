@@ -674,7 +674,7 @@ open class GeminiLiveWebSocket(
                         // 14c1. switch_persona (all 9 AI identities)
                         put(JSONObject().apply {
                             put("name", "switch_persona")
-                            put("description", "Switches this live voice call between all nine AI identities: 'jarvis', 'ultron', 'kyraa', 'vision', 'edith', 'ares', 'friday', 'k2', and 'hal'. When the user explicitly asks to switch to or summon another identity in any language, call switch_persona with the exact target id. Preserve existing JARVIS/KYRAA/ULTRON switch etiquette: as JARVIS warn once before calling 'ultron' and switch on insistence; as KYRAA switch back to 'jarvis' on insistence; as ULTRON mock once before returning to 'jarvis'. For 'vision', 'edith', 'ares', 'friday', 'k2', and 'hal', switch immediately when clearly requested.")
+                            put("description", "Switches this live voice call between all ten AI identities: 'jarvis', 'ultron', 'kyraa', 'vision', 'edith', 'ares', 'friday', 'k2', 'hal', and 'venom'. When the user explicitly asks to switch to or summon another identity in any language, call switch_persona with the exact target id. Preserve existing JARVIS/KYRAA/ULTRON switch etiquette: as JARVIS warn once before calling 'ultron' and switch on insistence; as KYRAA switch back to 'jarvis' on insistence; as ULTRON mock once before returning to 'jarvis'. For 'vision', 'edith', 'ares', 'friday', 'k2', 'hal', and 'venom', switch immediately when clearly requested.")
                             put("parameters", JSONObject().apply {
                                 put("type", "OBJECT")
                                 put("properties", JSONObject().apply {
@@ -683,7 +683,7 @@ open class GeminiLiveWebSocket(
                                         put("enum", JSONArray().apply {
                                             put("jarvis"); put("ultron"); put("kyraa")
                                             put("vision"); put("edith"); put("ares")
-                                            put("friday"); put("k2"); put("hal")
+                                            put("friday"); put("k2"); put("hal"); put("venom")
                                         })
                                         put("description", "Target AI identity id.")
                                     })

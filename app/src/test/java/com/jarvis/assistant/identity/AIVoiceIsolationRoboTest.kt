@@ -43,7 +43,7 @@ class AIVoiceIsolationRoboTest {
             assertEquals("Algenib", dispatcherSpeaker.cloudVoiceIdentifier)
         }
 
-        // Switching through every other identity and back preserves ULTRON = Algenib
+        // Switching through every other identity and back preserves ULTRON = Algenib and VENOM = Orus
         for (id in AIIdentityId.ALL) {
             AIIdentityManager.switchIdentity(ctx, id, announce = false)
             val resolved = AIVoiceManager.resolveSpeakerProfile(ctx, id, VoiceEngineType.CLOUD_GEMINI)
@@ -51,6 +51,11 @@ class AIVoiceIsolationRoboTest {
         }
         AIIdentityManager.switchIdentity(ctx, AIIdentityId.ULTRON, announce = false)
         assertEquals("Algenib", AIVoiceManager.resolveGeminiVoiceName(ctx, AIIdentityId.ULTRON))
+        AIIdentityManager.switchIdentity(ctx, AIIdentityId.VENOM, announce = false)
+        assertEquals("Orus", AIVoiceManager.resolveGeminiVoiceName(ctx, AIIdentityId.VENOM))
+        assertEquals("venom_ai", com.jarvis.assistant.persona.PersonaMode.effectiveThemeKey(ctx))
+        // Existing monochrome "venom" Settings theme remains preserved when JARVIS is active
+        assertEquals("venom", com.jarvis.assistant.persona.PersonaMode.chooseThemeKey(false, "venom", "clean_dark"))
     }
 
     @Test

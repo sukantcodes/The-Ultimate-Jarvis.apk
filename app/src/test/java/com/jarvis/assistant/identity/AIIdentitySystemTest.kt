@@ -21,17 +21,17 @@ class AIIdentitySystemTest {
     // -------------------------------------------------------------------------
 
     @Test
-    fun allNineIdentitiesAreRegisteredWithUniqueIdsKeysAndVoices() {
+    fun allTenIdentitiesAreRegisteredWithUniqueIdsKeysAndVoices() {
         val all = AIIdentityRegistry.allProfiles
-        assertEquals(9, all.size)
+        assertEquals(10, all.size)
         assertEquals(AIIdentityId.entries.toSet(), all.map { it.id }.toSet())
-        assertEquals(9, all.map { it.id.key }.toSet().size)
-        assertEquals(9, all.map { it.hudKey }.toSet().size)
-        assertEquals(9, all.map { it.voiceProfile.profileId }.toSet().size)
+        assertEquals(10, all.map { it.id.key }.toSet().size)
+        assertEquals(10, all.map { it.hudKey }.toSet().size)
+        assertEquals(10, all.map { it.voiceProfile.profileId }.toSet().size)
 
-        // Every default Gemini voice must be 100% unique across all 9 identities
+        // Every default Gemini voice must be 100% unique across all 10 identities
         val defaultVoices = all.map { it.voiceProfile.defaultGeminiVoice }
-        assertEquals("Default Gemini voices must not collide: $defaultVoices", 9, defaultVoices.toSet().size)
+        assertEquals("Default Gemini voices must not collide: $defaultVoices", 10, defaultVoices.toSet().size)
 
         // Every default & allowed voice must exist in VoiceCatalog
         val validCatalog = (VoiceCatalog.male + VoiceCatalog.female).map { it.name }.toSet()
@@ -43,8 +43,10 @@ class AIIdentitySystemTest {
                 assertTrue("${p.displayName} allowed voice $v missing from VoiceCatalog", v in validCatalog)
             }
         }
-        // Specific ULTRON repair check: default must remain deep gravelly male "Algenib"
+        // Specific ULTRON & VENOM distinct voice checks
         assertEquals("Algenib", AIIdentityRegistry.voiceProfile(AIIdentityId.ULTRON).defaultGeminiVoice)
+        assertEquals("Orus", AIIdentityRegistry.voiceProfile(AIIdentityId.VENOM).defaultGeminiVoice)
+        assertEquals("venom_ai", AIIdentityRegistry.get(AIIdentityId.VENOM).themeKey)
     }
 
     @Test
@@ -52,10 +54,10 @@ class AIIdentitySystemTest {
         val palettes = AIIdentityRegistry.allProfiles.map {
             Triple(it.palette.background, it.palette.primary, it.palette.secondary)
         }
-        assertEquals(9, palettes.toSet().size)
+        assertEquals(10, palettes.toSet().size)
 
         val hudKeys = AIIdentityRegistry.allProfiles.map { it.hudKey }
-        assertEquals("Every identity must have its own dedicated HUD renderer key", 9, hudKeys.toSet().size)
+        assertEquals("Every identity must have its own dedicated HUD renderer key", 10, hudKeys.toSet().size)
     }
 
     // -------------------------------------------------------------------------
@@ -161,6 +163,10 @@ class AIIdentitySystemTest {
             "Ultron ko bulao" to AIIdentityId.ULTRON,
             "Kyraa se baat karna hai" to AIIdentityId.KYRAA,
             "Switch back to Jarvis" to AIIdentityId.JARVIS,
+            "Jarvis, call Venom." to AIIdentityId.VENOM,
+            "Activate Venom." to AIIdentityId.VENOM,
+            "Switch back to Venom." to AIIdentityId.VENOM,
+            "Venom" to AIIdentityId.VENOM,
             "विज़न को बुलाओ" to AIIdentityId.VISION,
             "K2" to AIIdentityId.K2
         )
@@ -198,6 +204,14 @@ class AIIdentitySystemTest {
         val r5 = AIIdentityCommandRouter.route("Vision se pucho kal ka weather kya hai", AIIdentityId.JARVIS)
         assertTrue(r5 is AIIdentityCommandRouter.RouteDecision.DelegateRequest)
         assertEquals(AIIdentityId.VISION, (r5 as AIIdentityCommandRouter.RouteDecision.DelegateRequest).target)
+
+        val r6 = AIIdentityCommandRouter.route("Let Venom handle this.", AIIdentityId.JARVIS)
+        assertTrue(r6 is AIIdentityCommandRouter.RouteDecision.DelegateRequest)
+        assertEquals(AIIdentityId.VENOM, (r6 as AIIdentityCommandRouter.RouteDecision.DelegateRequest).target)
+
+        val r7 = AIIdentityCommandRouter.route("Ask Venom to analyze this.", AIIdentityId.VISION)
+        assertTrue(r7 is AIIdentityCommandRouter.RouteDecision.DelegateRequest)
+        assertEquals(AIIdentityId.VENOM, (r7 as AIIdentityCommandRouter.RouteDecision.DelegateRequest).target)
     }
 
     @Test
@@ -212,6 +226,8 @@ class AIIdentitySystemTest {
             "Happy Friday everyone",
             "Set the alarm for next Friday",
             "Check the hall lights",
+            "How does snake venom work?",
+            "Spider venom is used in medicine",
             "vision",
             "friday",
             "hal",
@@ -234,7 +250,7 @@ class AIIdentitySystemTest {
 
     @Test
     fun wakeGrammarAndIntentGateSupportAllNewIdentitiesWithoutBreakingLegacyRules() {
-        listOf("hey vision", "hello edith", "suno ares", "hey friday", "hey k2", "hey hal", "hello kay two").forEach {
+        listOf("hey vision", "hello edith", "suno ares", "hey friday", "hey k2", "hey hal", "hello kay two", "hey venom").forEach {
             assertTrue("Expected valid Vosk wake phrase: $it", JarvisWakeWordGrammar.isValidFinalPhrase(it))
             assertTrue("Expected valid standby wake prefix: $it", VoiceIntentGate.hasStandbyWakePrefix(it))
             assertNotNull("Expected WakeTarget for: $it", VoiceIntentGate.wakeTarget(it))
@@ -244,6 +260,7 @@ class AIIdentitySystemTest {
         assertFalse(VoiceIntentGate.hasStandbyWakePrefix("vision"))
         assertEquals(VoiceIntentGate.WakeTarget.VISION, VoiceIntentGate.wakeTarget("Hey Vision explain gravity"))
         assertEquals("explain gravity", VoiceIntentGate.stripWakePrefix("Hey Vision explain gravity"))
+        assertEquals(VoiceIntentGate.WakeTarget.VENOM, VoiceIntentGate.wakeTarget("Hey Venom analyze this"))
     }
 
     // -------------------------------------------------------------------------
@@ -253,11 +270,11 @@ class AIIdentitySystemTest {
     @Test
     fun everyIdentityHasUniquePersonalityInstructionsAndDynamicEvents() {
         val blocks = AIIdentityId.NEW_IDENTITIES.map { AIPersonalityManager.personalityBlock(it, "Sukant") }
-        assertEquals(6, blocks.toSet().size)
+        assertEquals(7, blocks.toSet().size)
         for (b in blocks) assertTrue(b.length > 200)
 
         val compacts = AIIdentityId.NEW_IDENTITIES.map { AIPersonalityManager.compactInstructions(it) }
-        assertEquals(6, compacts.toSet().size)
+        assertEquals(7, compacts.toSet().size)
 
         // Dynamic activation event explicitly forbids memorized greetings
         val evt = AIPersonalityManager.activationEvent(AIIdentityId.VISION, AIIdentityId.JARVIS, userLanguageHint = "Hinglish")
@@ -341,5 +358,24 @@ class AIIdentitySystemTest {
         assertEquals(60, HudQuality.BALANCED.targetFps)
         assertEquals(30, HudQuality.PERFORMANCE.targetFps)
         assertNotEquals(HudQuality.HIGH.particleScale, HudQuality.PERFORMANCE.particleScale, 0.01f)
+
+        // Verify staggered progressive layer assembly & reverse dissolution helpers
+        assertEquals(0f, HudMath.layerPhase(0.1f, 0.3f, 0.8f), 0.0001f)
+        assertEquals(1f, HudMath.layerPhase(0.9f, 0.3f, 0.8f), 0.0001f)
+        assertTrue(HudMath.layerPhase(0.55f, 0.3f, 0.8f) in 0.4f..0.98f)
+        assertEquals(1f, HudMath.deactLayer(0.0f, 0.2f, 0.7f), 0.0001f)
+        assertEquals(0f, HudMath.deactLayer(0.9f, 0.2f, 0.7f), 0.0001f)
+
+        // Verify controller tracks deactivation & interruption recoil envelopes
+        val ctrl = AIAnimationController()
+        val state = HudRenderState()
+        val profile = AIIdentityRegistry.get(AIIdentityId.VENOM)
+        ctrl.reset(AIIdentityState.IDLE)
+        ctrl.step(16L, AIIdentityState.INTERRUPTED, profile, 0f, 0f, 0f, 0f, false, state)
+        assertTrue("Interrupted recoil should activate", state.interrupted > 0.5f)
+        repeat(30) {
+            ctrl.step(40L, AIIdentityState.DEACTIVATING, profile, 0f, 0f, 0f, 0f, false, state)
+        }
+        assertTrue("Deactivation envelope should complete near 1f", state.deactivation > 0.9f)
     }
 }

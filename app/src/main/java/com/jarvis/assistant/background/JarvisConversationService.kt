@@ -3159,6 +3159,7 @@ class JarvisConversationService : Service() {
                         val resolvedTarget = when {
                             targetRaw.startsWith("u") || targetRaw.startsWith("altron") -> com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON
                             targetRaw.startsWith("ky") || targetRaw.startsWith("ki") || targetRaw.startsWith("ka") -> com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA
+                            targetRaw.startsWith("ven") -> com.jarvis.assistant.persona.PersonaMode.Persona.VENOM
                             targetRaw.startsWith("v") -> com.jarvis.assistant.persona.PersonaMode.Persona.VISION
                             targetRaw.startsWith("e") -> com.jarvis.assistant.persona.PersonaMode.Persona.EDITH
                             targetRaw.startsWith("a") -> com.jarvis.assistant.persona.PersonaMode.Persona.ARES
@@ -3175,7 +3176,7 @@ class JarvisConversationService : Service() {
                             }
                             resolvedTarget == null -> {
                                 result.put("success", false)
-                                result.put("message", "Unknown target. Use one of: jarvis, ultron, kyraa, vision, edith, ares, friday, k2, hal.")
+                                result.put("message", "Unknown target. Use one of: jarvis, ultron, kyraa, vision, edith, ares, friday, k2, hal, venom.")
                             }
                             persona == resolvedTarget -> {
                                 result.put("success", true)
@@ -4884,6 +4885,7 @@ class JarvisConversationService : Service() {
             grammar.isFridayWord(name) -> com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.FRIDAY
             grammar.isK2Word(name) -> com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.K2
             grammar.isHalWord(name) -> com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.HAL
+            grammar.isVenomWord(name) -> com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.VENOM
             else -> com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.JARVIS
         }
         val targetId = com.jarvis.assistant.identity.AIIdentityId.fromKey(target.name.lowercase(Locale.ROOT))

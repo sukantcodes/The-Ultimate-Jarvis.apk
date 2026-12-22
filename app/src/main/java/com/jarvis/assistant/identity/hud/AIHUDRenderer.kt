@@ -17,9 +17,12 @@ import kotlin.math.sin
 /** Immutable per-frame visual snapshot fed into every [AIHUDRenderer]. Zero allocations per frame. */
 class HudRenderState {
     var timeSec: Float = 0f
+    var stateTimeSec: Float = 0f        // Elapsed seconds in the current state
     var state: AIIdentityState = AIIdentityState.IDLE
     var stateProgress: Float = 1f       // 0..1 within ACTIVATING / DEACTIVATING / INTERRUPTED
     var activation: Float = 1f          // 0 = dormant/collapsed, 1 = fully formed
+    var deactivation: Float = 0f        // 0 = active, 1 = fully dissolved
+    var interrupted: Float = 0f         // 0 = calm, 1 = sharp interruption recoil peak
     var amplitude: Float = 0f           // Real smoothed microphone/playback RMS 0..1
     var bass: Float = 0f                // Real low-band energy 0..1
     var mid: Float = 0f                 // Real mid-band energy 0..1
@@ -43,7 +46,7 @@ interface AIHUDRenderer {
     fun release() {}
 }
 
-/** Factory returning the dedicated [AIHUDRenderer] for each of the nine identities. */
+/** Factory returning the dedicated [AIHUDRenderer] for each of the ten identities. */
 object AIHudRendererFactory {
     fun create(id: AIIdentityId): AIHUDRenderer {
         val profile = AIIdentityRegistry.get(id)
@@ -54,6 +57,7 @@ object AIHudRendererFactory {
             AIIdentityId.FRIDAY -> FridayHudRenderer(profile)
             AIIdentityId.K2 -> K2HudRenderer(profile)
             AIIdentityId.HAL -> HalHudRenderer(profile)
+            AIIdentityId.VENOM -> VenomHudRenderer(profile)
             AIIdentityId.JARVIS -> JarvisHudRenderer(profile)
             AIIdentityId.ULTRON -> UltronHudRenderer(profile)
             AIIdentityId.KYRAA -> KyraaHudRenderer(profile)
@@ -93,13 +97,48 @@ internal object HudMath {
         return if (x < 0.5f) 4f * x * x * x else 1f - (-2f * x + 2f).pow(3) / 2f
     }
 
-    /** Crisp mechanical stepped servo angle progression (for K2 detented rotation). */
+    /** Slight overshoot lock-in easing ideal for mechanical latches, prisms, and armor segments. */
+    fun easeOutBack(t: Float, overshoot: Float = 1.35f): Float {
+        val x = t.coerceIn(0f, 1f) - 1f
+        return (1f + x * x * ((overshoot + 1f) * x + overshoot)).coerceIn(0f, 1.18f)
+    }
+
+    /**
+     * Staggered layer activation progress: returns 0 before [start], smoothly eases to 1 at [end].
+     * Ensures progressive multi-stage HUD assembly rather than a flat uniform scale/fade.
+     */
+    fun layerPhase(activation: Float, start: Float, end: Float): Float {
+        if (end <= start) return if (activation >= end) 1f else 0f
+        return easeOutCubic(((activation - start) / (end - start)).coerceIn(0f, 1f))
+    }
+
+    /** Staggered reverse dissolution factor (1 while active, dissolving to 0 between [start]..[end]). */
+    fun deactLayer(deactivation: Float, start: Float, end: Float): Float {
+        if (deactivation <= 0.001f) return 1f
+        if (end <= start) return if (deactivation >= end) 0f else 1f
+        return 1f - easeInOutCubic(((deactivation - start) / (end - start)).coerceIn(0f, 1f))
+    }
+
+    /** Combined effective layer visibility across both assembly and reverse dissolution. */
+    fun stage(state: HudRenderState, actStart: Float, actEnd: Float, deactStart: Float = 1f - actEnd, deactEnd: Float = 1f - actStart): Float {
+        val a = if (state.state == AIIdentityState.ACTIVATING || state.activation < 0.999f) {
+            layerPhase(state.activation, actStart, actEnd)
+        } else 1f
+        val d = deactLayer(state.deactivation, deactStart.coerceIn(0f, 0.95f), deactEnd.coerceIn(deactStart + 0.05f, 1f))
+        return (a * d).coerceIn(0f, 1f)
+    }
+
+    /** Crisp mechanical stepped servo angle progression with slight settle detent (for K2 gears). */
     fun servoStep(phase: Float, steps: Int): Float {
         val scaled = phase * steps
         val whole = floor(scaled)
         val frac = scaled - whole
-        // Rapid snap over the first 28% of each tick, then dead-stop hold
-        val snapped = if (frac < 0.28f) easeOutCubic(frac / 0.28f) else 1f
+        // Rapid mechanical snap over the first 24% of each tick, micro settle, then dead-stop hold
+        val snapped = when {
+            frac < 0.24f -> easeOutBack(frac / 0.24f, 0.85f)
+            frac < 0.34f -> 1f + (1f - (frac - 0.24f) / 0.10f) * 0.02f
+            else -> 1f
+        }
         return (whole + snapped) / steps.toFloat()
     }
 
@@ -124,6 +163,10 @@ class AIAnimationController {
         private set
     var activation: Float = 1f
         private set
+    var deactivation: Float = 0f
+        private set
+    var interrupted: Float = 0f
+        private set
     var stateProgress: Float = 1f
         private set
     private var stateElapsedMs: Long = 0L
@@ -141,6 +184,8 @@ class AIAnimationController {
             AIIdentityState.DORMANT, AIIdentityState.ACTIVATING -> 0f
             else -> 1f
         }
+        deactivation = if (initialState == AIIdentityState.DORMANT) 1f else 0f
+        interrupted = if (initialState == AIIdentityState.INTERRUPTED) 1f else 0f
         smoothedAmp = 0f
         smoothedBass = 0f
         smoothedMid = 0f
@@ -169,18 +214,27 @@ class AIAnimationController {
         }
 
         val durationMs = when (state) {
-            AIIdentityState.ACTIVATING -> profile.animationConfig.activationDurationMs.coerceAtLeast(250L)
-            AIIdentityState.DEACTIVATING -> profile.animationConfig.deactivationDurationMs.coerceAtLeast(200L)
-            AIIdentityState.INTERRUPTED -> 450L
-            else -> 600L
+            AIIdentityState.ACTIVATING -> profile.animationConfig.activationDurationMs.coerceAtLeast(350L)
+            AIIdentityState.DEACTIVATING -> profile.animationConfig.deactivationDurationMs.coerceAtLeast(250L)
+            AIIdentityState.INTERRUPTED -> 520L
+            else -> 650L
         }
         stateProgress = (stateElapsedMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
 
         activation = when (state) {
             AIIdentityState.DORMANT -> (activation - clampedDt / 280f).coerceAtLeast(0f)
-            AIIdentityState.ACTIVATING -> HudMath.easeOutCubic(stateProgress)
-            AIIdentityState.DEACTIVATING -> 1f - HudMath.easeInOutCubic(stateProgress)
+            AIIdentityState.ACTIVATING -> stateProgress
+            AIIdentityState.DEACTIVATING -> 1f
             else -> (activation + clampedDt / 220f).coerceAtMost(1f)
+        }
+        deactivation = when (state) {
+            AIIdentityState.DEACTIVATING -> stateProgress
+            AIIdentityState.DORMANT -> 1f
+            else -> 0f
+        }
+        interrupted = when (state) {
+            AIIdentityState.INTERRUPTED -> (1f - HudMath.easeOutCubic(stateProgress)).coerceIn(0f, 1f)
+            else -> (interrupted - clampedDt / 260f).coerceAtLeast(0f)
         }
 
         // Strict real-audio rule: if no real audio source is active, smoothly decay to exact zero.
@@ -196,9 +250,12 @@ class AIAnimationController {
         smoothedHigh = smoothSignal(smoothedHigh, targetHigh, clampedDt)
 
         out.timeSec = timeSec
+        out.stateTimeSec = stateElapsedMs / 1000f
         out.state = state
         out.stateProgress = stateProgress
         out.activation = activation
+        out.deactivation = deactivation
+        out.interrupted = interrupted
         out.amplitude = smoothedAmp
         out.bass = smoothedBass
         out.mid = smoothedMid

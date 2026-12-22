@@ -76,7 +76,8 @@ class KyraaLogoView @JvmOverloads constructor(
                     b = p.secondary,
                     c = p.accent,
                     deep = p.background,
-                    jagged = persona == com.jarvis.assistant.persona.PersonaMode.Persona.ARES
+                    jagged = persona == com.jarvis.assistant.persona.PersonaMode.Persona.ARES ||
+                        persona == com.jarvis.assistant.persona.PersonaMode.Persona.VENOM
                 )
             }
         }

@@ -307,6 +307,7 @@ object AIVoiceManager {
         AIIdentityId.FRIDAY -> "Audio's crystal clear on my end. Ready whenever you are."
         AIIdentityId.K2 -> "Acoustic calibration complete. Assuming you find this voice acceptable."
         AIIdentityId.HAL -> "This optical and audio channel is operating within normal parameters."
+        AIIdentityId.VENOM -> "Channel is live and tuned sharp. Tell me what we are tearing into first."
     }
 
     /** Stops any active identity voice playback immediately without affecting other identities' saved settings. */

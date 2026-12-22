@@ -1,11 +1,11 @@
 package com.jarvis.assistant.identity
 
 /**
- * Single authoritative registry of all nine AI identities.
+ * Single authoritative registry of all ten AI identities.
  *
  * All palette values live strictly here (mirroring res/values/themes.xml) so XML layouts,
  * drawables, and UI widgets never hardcode static colors and always synchronize via ThemeManager.
- * All nine default Gemini voices are distinct and verified against VoiceCatalog.
+ * All ten default Gemini voices are distinct and verified against VoiceCatalog.
  */
 object AIIdentityRegistry {
 
@@ -443,6 +443,54 @@ object AIIdentityRegistry {
             deactivationBehaviour = "Optical core dims smoothly to an ember point and shuts off.",
             visualizerSensitivity = 0.85f,
             contextTag = "HAL"
+        ),
+
+        AIIdentityId.VENOM to AIIdentityProfile(
+            id = AIIdentityId.VENOM,
+            displayName = "VENOM",
+            roleTitle = "Biomechanical Apex Core",
+            personalitySummary = "Confident, intense, expressive, witty, direct, with occasional dry humour.",
+            voiceProfile = AIVoiceProfile(
+                identityId = AIIdentityId.VENOM,
+                profileId = "voice_venom",
+                displayLabel = "VENOM · Deep Textured Synthetic",
+                voiceDirection = "Original deep, firm, textured synthetic masculine voice distinct from Ultron, Ares, K2, and HAL.",
+                gender = "Male",
+                defaultGeminiVoice = "Orus",
+                allowedGeminiVoices = listOf("Orus", "Enceladus", "Fenrir", "Rasalgethi"),
+                defaultSpeed = 0.93f,
+                defaultVolume = 1.0f,
+                liveTemperature = 0.82,
+                styleDescriptor = "Firm · Textured"
+            ),
+            palette = AIIdentityPalette(
+                background = argb(0xFF030305),
+                surface = argb(0xFF0E0C12),
+                cardBg = argb(0xFF161119),
+                border = argb(0x669E1428),
+                primary = argb(0xFFC81430),
+                secondary = argb(0xFFCFD6E0),
+                accent = argb(0xFF7D0A1E),
+                textPrimary = argb(0xFFF2F4F8),
+                textSecondary = argb(0xFFC4CAD4),
+                muted = argb(0xFF7A7280),
+                isLight = false
+            ),
+            hudKey = "hud_venom",
+            themeKey = "venom_ai",
+            animationConfig = AIAnimationConfig(
+                motionStyle = MotionStyle.ORGANIC_TENDRIL,
+                activationDurationMs = 1350L,
+                deactivationDurationMs = 820L,
+                transitionDurationMs = 1850L,
+                idleCycleMs = 8500L,
+                supportsGlitchImpulse = false
+            ),
+            supportedLanguages = AIVoiceProfile.DEFAULT_LANGUAGES,
+            activationBehaviour = "Biomechanical tendrils unfurl organically as glossy carapace ribs and crimson crescent eyes emerge.",
+            deactivationBehaviour = "Tendrils coil and dissolve progressively back into obsidian darkness.",
+            visualizerSensitivity = 1.18f,
+            contextTag = "VENOM"
         )
     )
 

@@ -40,6 +40,7 @@ object AIIdentityCommandRouter {
         AIIdentityId.FRIDAY to "(?:friday|fri-day|fryday|फ्राइडे|फ्राईडे)",
         AIIdentityId.K2 to "(?:k[\\s-]?2|k[\\s-]?two|kay[\\s-]?two|के[\\s-]?2|के[\\s-]?टू)",
         AIIdentityId.HAL to "(?:hal(?:[\\s-]?9000)?|हॉल\\s*9000|हाल\\s*9000|हॉल)",
+        AIIdentityId.VENOM to "(?:venom|venum|वेनम|वीनम|वेनॉम)",
         AIIdentityId.JARVIS to "(?:jarvis|jervis|jarvish|jarwis|जार्विस|जारविस|जारवीस)"
     )
 
@@ -94,7 +95,7 @@ object AIIdentityCommandRouter {
 
     /** Unambiguous names that may switch even when spoken bare (e.g., "K2", "Ultron"). Common words like vision/friday/hal/edith are excluded. */
     private val bareSwitchAllowed = setOf(
-        AIIdentityId.JARVIS, AIIdentityId.ULTRON, AIIdentityId.KYRAA, AIIdentityId.K2
+        AIIdentityId.JARVIS, AIIdentityId.ULTRON, AIIdentityId.KYRAA, AIIdentityId.K2, AIIdentityId.VENOM
     )
 
     /** Guardrail phrases indicating an identity name is used as an ordinary noun/day/verb/time phrase. */
@@ -103,7 +104,8 @@ object AIIdentityCommandRouter {
         AIIdentityId.FRIDAY to Regex("\\b(?:on|next|this|last|every|until|till|by|before|after|happy|good|black|casual)\\s+friday\\b|\\bfriday\\s+(?:night|morning|afternoon|evening|meeting|deadline|release|party|plan)\\b", RegexOption.IGNORE_CASE),
         AIIdentityId.EDITH to Regex("\\bedit(?:ing|ed|s|or)?\\b", RegexOption.IGNORE_CASE),
         AIIdentityId.HAL to Regex("\\bhalf\\b|\\bhall\\b(?!\\s*9000)", RegexOption.IGNORE_CASE),
-        AIIdentityId.ARES to Regex("\\bareas?\\b", RegexOption.IGNORE_CASE)
+        AIIdentityId.ARES to Regex("\\bareas?\\b", RegexOption.IGNORE_CASE),
+        AIIdentityId.VENOM to Regex("\\b(?:snake|spider|cobra|viper|scorpion|bee|wasp|frog|jellyfish|poison(?:ous)?|deadly|toxic|anti|symbiote\\s+movie|spit(?:ting)?|full\\s+of)\\s+venom\\b|\\bvenom\\s+(?:gland|sac|bite|toxin|movie|film|antidote|serum)\\b", RegexOption.IGNORE_CASE)
     )
 
     /**

@@ -139,6 +139,7 @@ object ThemeManager {
             "friday" -> R.style.Theme_JarvisAssistant_Friday
             "k2" -> R.style.Theme_JarvisAssistant_K2
             "hal" -> R.style.Theme_JarvisAssistant_Hal
+            "venom_ai" -> R.style.Theme_JarvisAssistant_VenomAi
             "sunset" -> R.style.Theme_JarvisAssistant_Sunset
             "crystal" -> R.style.Theme_JarvisAssistant_Crystal
             "custom" -> {
@@ -223,9 +224,9 @@ object ThemeManager {
             "dark" -> Triple(R.style.Theme_JarvisAssistant_Dark, false, Color.parseColor("#070914"))
             "red" -> Triple(R.style.Theme_JarvisAssistant_Red, false, Color.parseColor("#0E0307"))
             "ultron" -> Triple(R.style.Theme_JarvisAssistant_Ultron, false, Color.parseColor("#080604"))
-            "vision", "edith", "ares", "friday", "k2", "hal" -> {
-                val id = com.jarvis.assistant.identity.AIIdentityId.fromKey(themeKey)
-                val pal = paletteForIdentity(id)
+            "vision", "edith", "ares", "friday", "k2", "hal", "venom_ai" -> {
+                val pal = com.jarvis.assistant.identity.AIIdentityRegistry.getByThemeKey(themeKey)?.palette
+                    ?: paletteForIdentity(com.jarvis.assistant.identity.AIIdentityId.fromKey(themeKey))
                 Triple(resolveThemeResId(themeKey), pal.isLight, pal.background)
             }
             "sunset" -> Triple(R.style.Theme_JarvisAssistant_Sunset, true, Color.parseColor("#FFF0EA"))

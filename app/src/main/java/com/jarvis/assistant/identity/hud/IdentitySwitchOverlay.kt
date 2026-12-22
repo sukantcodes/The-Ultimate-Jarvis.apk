@@ -28,7 +28,7 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Distinct full-screen identity handoff transition overlay for the six new AI identities.
+ * Distinct full-screen identity handoff transition overlay for the seven new AI identities.
  *
  * Every identity uses a unique transition geometry and choreography — never a recolored duplicate:
  * - VISION: Orbital plane convergence & pearl prism unfold.
@@ -37,6 +37,7 @@ import kotlin.math.sin
  * - FRIDAY: Fluid violet-cyan liquid wave curtain with refraction glow.
  * - K2: Mechanical stepped iris aperture lock with segmented radial detent.
  * - HAL: Quiet concentric vignette closing to a silent crimson optical pinpoint reveal.
+ * - VENOM: Sweeping organic black-crimson tendrils engulfing from corners with wet silver slash highlights.
  */
 object IdentitySwitchOverlay {
 
@@ -245,6 +246,32 @@ object IdentitySwitchOverlay {
                     canvas.drawCircle(cx, cy, iris, stroke)
                     paint.color = HudMath.withAlpha(toPal.primary, 0.22f * HudMath.easeOutCubic(p))
                     canvas.drawCircle(cx, cy, iris * 0.55f, paint)
+                }
+                AIIdentityId.VENOM -> {
+                    val lunge = HudMath.easeOutCubic((p * 1.25f).coerceIn(0f, 1f))
+                    val reach = diag * 0.62f * lunge
+                    stroke.strokeCap = Paint.Cap.ROUND
+                    for (i in 0 until 8) {
+                        val a = i * (HudMath.TWO_PI / 8f) + 0.28f
+                        val ox = cx + cos(a) * diag * 0.65f
+                        val oy = cy + sin(a) * diag * 0.65f
+                        val tx = ox - cos(a) * reach
+                        val ty = oy - sin(a) * reach
+                        val curl = (if (i % 2 == 0) 1f else -1f) * d * 42f * sin(p * 5f + i)
+                        val mx = (ox + tx) * 0.5f - sin(a) * curl
+                        val my = (oy + ty) * 0.5f + cos(a) * curl
+                        path.reset()
+                        path.moveTo(ox, oy)
+                        path.quadTo(mx, my, tx, ty)
+                        stroke.strokeWidth = d * 14f * (1f - p * 0.3f)
+                        stroke.color = HudMath.withAlpha(toPal.accent, 0.42f * (1f - p * 0.25f))
+                        canvas.drawPath(path, stroke)
+                        stroke.strokeWidth = d * 2.2f
+                        stroke.color = HudMath.withAlpha(toPal.secondary, 0.72f * (1f - p * 0.35f))
+                        canvas.drawPath(path, stroke)
+                    }
+                    paint.color = HudMath.withAlpha(toPal.primary, 0.16f * sin(p * Math.PI.toFloat()))
+                    canvas.drawRect(0f, 0f, w, h, paint)
                 }
                 else -> {
                     stroke.strokeWidth = d * 2f

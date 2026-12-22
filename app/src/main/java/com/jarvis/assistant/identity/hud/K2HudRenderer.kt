@@ -1,6 +1,7 @@
 package com.jarvis.assistant.identity.hud
 
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
@@ -15,10 +16,17 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * K2 HUD: Gunmetal, amber, and industrial orange.
- * Mechanical precision unit: interlocking notched/toothed segmented gear rings rotating in crisp
- * detented servo steps, riveted bulkhead corner plates, iris shutter blades, and radial physical
- * VU bar-array gauges driven strictly by real audio bands.
+ * K2 HUD — Advanced Industrial Mechanical Servo Unit (5 coordinated layers).
+ *
+ * Layer 1: Chamfered gunmetal bulkhead chassis with 4 sliding corner armor clamps,
+ *          8 recessed machined hex bolts, and brushed metallic gradient sheen.
+ * Layer 2: Real meshing spur-gear train — outer 28-tooth ring gear + 2 offset planetary
+ *          10-tooth pinions counter-rotating at exact tooth-ratio detented servo steps.
+ * Layer 3: 12 thick beveled pneumatic collar segments + 4 articulated hydraulic caliper arms
+ *          locking along milled tracks during LISTENING and opening during SPEAKING.
+ * Layer 4: 32 radial milled VU bar-array gauges responding strictly to real bass/mid/high bands.
+ * Layer 5: Recessed dual-chamber furnace-amber horizontal visor with vertical divider strut,
+ *          sweeping thermal scan bar during THINKING, and closing armored shutters on DEACTIVATING.
  */
 class K2HudRenderer(profile: AIIdentityProfile) : AIHUDRenderer {
 
@@ -33,8 +41,12 @@ class K2HudRenderer(profile: AIIdentityProfile) : AIHUDRenderer {
 
     private val gearPath = Path()
     private val platePath = Path()
+    private val caliperPath = Path()
     private val arcRect = RectF()
+    private val clipVisor = Path()
+
     private var amberCoreShader: Shader? = null
+    private var steelSheenShader: Shader? = null
     private var cachedR = -1f
     private var cachedCx = 0f
     private var cachedCy = 0f
@@ -47,13 +59,24 @@ class K2HudRenderer(profile: AIIdentityProfile) : AIHUDRenderer {
         if (cachedR == r && cachedCx == cx && cachedCy == cy && amberCoreShader != null) return
         cachedR = r; cachedCx = cx; cachedCy = cy
         amberCoreShader = RadialGradient(
-            cx, cy, r * 0.42f,
+            cx, cy, r * 0.44f,
             intArrayOf(
-                HudMath.withAlpha(palette.primary, 0.55f),
-                HudMath.withAlpha(palette.secondary, 0.22f),
+                HudMath.withAlpha(palette.primary, 0.56f),
+                HudMath.withAlpha(palette.secondary, 0.24f),
                 0
             ),
             floatArrayOf(0f, 0.52f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        steelSheenShader = LinearGradient(
+            cx - r * 0.9f, cy - r * 0.9f, cx + r * 0.9f, cy + r * 0.9f,
+            intArrayOf(
+                HudMath.withAlpha(palette.muted, 0.28f),
+                HudMath.withAlpha(palette.cardBg, 0.94f),
+                HudMath.withAlpha(palette.surface, 0.96f),
+                HudMath.withAlpha(palette.muted, 0.22f)
+            ),
+            floatArrayOf(0f, 0.35f, 0.72f, 1f),
             Shader.TileMode.CLAMP
         )
     }
@@ -62,109 +85,190 @@ class K2HudRenderer(profile: AIIdentityProfile) : AIHUDRenderer {
         val cx = width * 0.5f
         val cy = height * 0.5f
         val r = min(width, height) * (if (state.isPreview) 0.45f else 0.42f)
-        if (r <= 4f || state.activation <= 0.01f) return
-        ensureShaders(cx, cy, r)
+        if (r <= 4f) return
 
-        val act = state.activation
+        val pChassis = HudMath.stage(state, 0.0f, 0.38f, 0.62f, 1.0f)
+        val pGears = HudMath.stage(state, 0.14f, 0.72f, 0.28f, 0.84f)
+        val pCollar = HudMath.stage(state, 0.28f, 0.84f, 0.16f, 0.68f)
+        val pCalipers = HudMath.stage(state, 0.40f, 0.94f, 0.04f, 0.48f)
+        val pVisor = HudMath.stage(state, 0.30f, 0.90f, 0.0f, 0.42f)
+        if (pChassis <= 0.005f && pGears <= 0.005f) return
+
+        ensureShaders(cx, cy, r)
         val t = state.timeSec
         val amp = state.amplitude
+        val recoil = state.interrupted
+        val isThinking = state.state == AIIdentityState.THINKING
+        val isSpeaking = state.state == AIIdentityState.SPEAKING
+        val isListening = state.state == AIIdentityState.LISTENING
+        val isError = state.state == AIIdentityState.ERROR
+
         val servoFreq = when (state.state) {
-            AIIdentityState.THINKING -> 0.42f
-            AIIdentityState.SPEAKING -> 0.28f
+            AIIdentityState.THINKING -> 0.46f
+            AIIdentityState.SPEAKING -> 0.30f
             AIIdentityState.LISTENING -> 0.18f
-            else -> 0.10f
+            AIIdentityState.ERROR -> 0.08f
+            else -> 0.11f
         } * state.intensity
-        val steppedOuter = HudMath.servoStep((t * servoFreq) % 100f, 12) * 360f
-        val steppedInner = -HudMath.servoStep((t * servoFreq * 1.45f + 0.15f) % 100f, 16) * 360f
+        val outerAngle = HudMath.servoStep((t * servoFreq) % 100f, 14) * 360f
+        val innerAngle = -HudMath.servoStep((t * servoFreq * 1.4f + 0.12f) % 100f, 16) * 360f
+        // Planetary pinion exact ratio (-28 / 10 = -2.8x)
+        val pinionAngle = -outerAngle * 2.8f
 
-        // Industrial riveted gunmetal bulkhead corners (full HUD only)
-        if (!state.isPreview) {
-            drawBulkheadPlates(canvas, cx, cy, r, density, act)
+        // Layer 1: Gunmetal bulkhead plates & machined corner clamps
+        if (!state.isPreview && pChassis > 0.01f) {
+            drawBulkheadPlates(canvas, cx, cy, r, density, pChassis, recoil)
         }
 
-        // Outer toothed mechanical gear ring (stepped servo detents)
-        val gearOuterR = r * 0.86f * act
-        canvas.save()
-        canvas.translate(cx, cy)
-        canvas.rotate(steppedOuter)
-        drawNotchedRing(canvas, gearOuterR, gearOuterR * 0.90f, 24, density, act, palette.accent, palette.cardBg)
-        canvas.restore()
+        // Layer 2: Meshing toothed spur-gear train (outer ring + 2 planetary pinions + inner gear)
+        if (pGears > 0.01f) {
+            val gearOuterR = r * 0.86f * (0.72f + 0.28f * HudMath.easeOutBack(pGears, 0.9f))
+            canvas.save()
+            canvas.translate(cx, cy)
+            canvas.rotate(outerAngle)
+            drawNotchedRing(canvas, gearOuterR, gearOuterR * 0.89f, 28, density, pGears, palette.accent, palette.cardBg)
+            canvas.restore()
 
-        // Segmented amber/orange industrial arc collar
-        val collarR = r * 0.72f * act
-        arcRect.set(cx - collarR, cy - collarR, cx + collarR, cy + collarR)
-        val segCount = 12
-        val gapDeg = 8f
-        val spanDeg = (360f / segCount) - gapDeg
-        segPaint.strokeWidth = density * (if (state.isPreview) 4.5f else 7.5f)
-        for (i in 0 until segCount) {
-            val band = when (i % 3) { 0 -> state.bass; 1 -> state.mid; else -> state.high }
-            val activeSeg = state.audioActive && band > ((i % 4) * 0.18f)
-            val color = when {
-                state.state == AIIdentityState.ERROR && i % 2 == 0 -> palette.secondary
-                activeSeg -> if (i % 4 == 0) palette.secondary else palette.primary
-                else -> palette.surface
+            // Two offset meshing planetary pinions (full HUD only)
+            if (!state.isPreview) {
+                val pinR = r * 0.17f
+                val pinDist = gearOuterR * 0.72f
+                for (side in -1..1 step 2) {
+                    val px = cx + side * pinDist
+                    val py = cy + side * r * 0.18f
+                    canvas.save()
+                    canvas.translate(px, py)
+                    canvas.rotate(pinionAngle + if (side > 0) 18f else 0f)
+                    drawNotchedRing(canvas, pinR, pinR * 0.74f, 10, density, pGears * 0.9f, palette.primary, palette.surface)
+                    boltPaint.color = HudMath.withAlpha(palette.accent, pGears)
+                    canvas.drawCircle(0f, 0f, density * 3.0f, boltPaint)
+                    canvas.restore()
+                }
             }
-            segPaint.color = HudMath.withAlpha(color, (if (activeSeg) 0.94f else 0.72f) * act)
-            canvas.drawArc(arcRect, i * (360f / segCount) + steppedInner * 0.25f, spanDeg, false, segPaint)
+
+            // Secondary interlocking inner gear ring
+            val innerGearR = r * 0.56f * (0.68f + 0.32f * pGears)
+            canvas.save()
+            canvas.translate(cx, cy)
+            canvas.rotate(innerAngle)
+            drawNotchedRing(canvas, innerGearR, innerGearR * 0.85f, 16, density, pGears, palette.primary, palette.surface)
+            canvas.restore()
         }
 
-        // Secondary interlocking inner mechanical ring
-        val innerGearR = r * 0.56f * act
-        canvas.save()
-        canvas.translate(cx, cy)
-        canvas.rotate(steppedInner)
-        drawNotchedRing(canvas, innerGearR, innerGearR * 0.86f, 16, density, act, palette.primary, palette.surface)
-        canvas.restore()
-
-        // Radial mechanical VU bar-array gauges (respond strictly to real audio bands)
-        val barCount = if (state.isPreview) 16 else 24
-        val barInner = r * 0.35f * act
-        val barMaxLen = r * 0.14f * act
-        metalStroke.strokeWidth = density * (if (state.isPreview) 2.2f else 3.2f)
-        for (i in 0 until barCount) {
-            val a = (i.toFloat() / barCount) * HudMath.TWO_PI
-            val band = when (i % 3) { 0 -> state.bass; 1 -> state.mid; else -> state.high }
-            val len = if (state.audioActive) (barMaxLen * (0.14f + band * 0.86f)) else density * 3f
-            val col = if (state.audioActive && band > 0.62f) palette.secondary else palette.primary
-            metalStroke.color = HudMath.withAlpha(col, (if (state.audioActive) 0.90f else 0.32f) * act)
-            canvas.drawLine(
-                cx + cos(a) * barInner,
-                cy + sin(a) * barInner,
-                cx + cos(a) * (barInner + len),
-                cy + sin(a) * (barInner + len),
-                metalStroke
-            )
+        // Layer 3: 12 beveled pneumatic collar segments + 4 sliding hydraulic caliper arms
+        if (pCollar > 0.01f) {
+            val collarR = r * 0.72f
+            arcRect.set(cx - collarR, cy - collarR, cx + collarR, cy + collarR)
+            val segCount = 12
+            val gapDeg = 7f
+            val spanDeg = (360f / segCount) - gapDeg
+            segPaint.strokeWidth = density * (if (state.isPreview) 4.5f else 8.0f)
+            for (i in 0 until segCount) {
+                val segP = HudMath.layerPhase(pCollar, (i % 6) * 0.08f, 0.55f + (i % 6) * 0.08f)
+                if (segP <= 0.02f) continue
+                val band = when (i % 3) { 0 -> state.bass; 1 -> state.mid; else -> state.high }
+                val activeSeg = state.audioActive && band > ((i % 4) * 0.18f)
+                val color = when {
+                    isError && i % 2 == 0 -> palette.secondary
+                    activeSeg -> if (i % 4 == 0) palette.secondary else palette.primary
+                    else -> palette.surface
+                }
+                segPaint.color = HudMath.withAlpha(color, (if (activeSeg) 0.96f else 0.76f) * segP)
+                canvas.drawArc(arcRect, i * (360f / segCount) + innerAngle * 0.25f, spanDeg * segP, false, segPaint)
+            }
         }
 
-        // Mechanical iris aperture shutter core
-        val coreR = r * 0.29f * act
-        if (state.quality.enableGlowLayers) {
-            glowPaint.shader = amberCoreShader
-            glowPaint.alpha = (220 * act * (0.7f + amp * 0.4f)).toInt().coerceIn(0, 255)
-            canvas.drawCircle(cx, cy, r * 0.42f, glowPaint)
-            glowPaint.shader = null
+        if (pCalipers > 0.01f) {
+            val caliperOffset = r * (0.40f + (if (isSpeaking) amp * 0.09f else if (isListening) -0.04f else 0.02f) + recoil * 0.08f) +
+                (1f - HudMath.easeOutBack(pCalipers, 1.0f)) * r * 0.22f
+            for (d in 0 until 4) {
+                canvas.save()
+                canvas.translate(cx, cy)
+                canvas.rotate(d * 90f + 45f)
+                caliperPath.reset()
+                caliperPath.moveTo(-density * 6f, -caliperOffset - r * 0.18f)
+                caliperPath.lineTo(density * 6f, -caliperOffset - r * 0.18f)
+                caliperPath.lineTo(density * 9f, -caliperOffset)
+                caliperPath.lineTo(-density * 9f, -caliperOffset)
+                caliperPath.close()
+                metalFill.color = HudMath.withAlpha(palette.cardBg, 0.94f * pCalipers)
+                canvas.drawPath(caliperPath, metalFill)
+                metalStroke.strokeWidth = density * 1.25f
+                metalStroke.color = HudMath.withAlpha(if (isListening) palette.primary else palette.accent, 0.88f * pCalipers)
+                canvas.drawPath(caliperPath, metalStroke)
+                boltPaint.color = HudMath.withAlpha(palette.secondary, 0.85f * pCalipers)
+                canvas.drawCircle(0f, -caliperOffset - density * 6f, density * 1.7f, boltPaint)
+                canvas.restore()
+            }
         }
 
-        // Beveled dark gunmetal core housing
-        metalFill.color = HudMath.withAlpha(palette.cardBg, 0.96f * act)
-        canvas.drawCircle(cx, cy, coreR, metalFill)
-        metalStroke.strokeWidth = density * 2.2f
-        metalStroke.color = HudMath.withAlpha(palette.accent, 0.85f * act)
-        canvas.drawCircle(cx, cy, coreR, metalStroke)
+        // Layer 4: 32 radial milled VU bar-array gauges (strictly real audio bands)
+        if (pCollar > 0.05f) {
+            val barCount = if (state.isPreview) 16 else 32
+            val barInner = r * 0.34f
+            val barMaxLen = r * 0.14f
+            metalStroke.strokeWidth = density * (if (state.isPreview) 2.0f else 2.8f)
+            for (i in 0 until barCount) {
+                val a = (i.toFloat() / barCount) * HudMath.TWO_PI
+                val band = when (i % 3) { 0 -> state.bass; 1 -> state.mid; else -> state.high }
+                val len = if (state.audioActive) (barMaxLen * (0.14f + band * 0.86f)) else density * 3f
+                val col = if (state.audioActive && band > 0.60f) palette.secondary else palette.primary
+                metalStroke.color = HudMath.withAlpha(col, (if (state.audioActive) 0.94f else 0.30f) * pCollar)
+                canvas.drawLine(
+                    cx + cos(a) * barInner, cy + sin(a) * barInner,
+                    cx + cos(a) * (barInner + len), cy + sin(a) * (barInner + len),
+                    metalStroke
+                )
+            }
+        }
 
-        // Iris slit opening based on activation + real amplitude
-        val openFrac = (act * (0.45f + if (state.audioActive) amp * 0.45f else 0.10f)).coerceIn(0.12f, 0.92f)
-        val irisR = coreR * openFrac
-        metalFill.color = HudMath.withAlpha(if (state.state == AIIdentityState.ERROR) palette.secondary else palette.primary, 0.92f * act)
-        // Industrial horizontal visor slot inside round housing (distinct K2 mechanical signature)
-        val slotH = (irisR * 0.48f).coerceAtLeast(density * 3f)
-        arcRect.set(cx - irisR * 0.88f, cy - slotH, cx + irisR * 0.88f, cy + slotH)
-        canvas.drawRoundRect(arcRect, density * 3f, density * 3f, metalFill)
+        // Layer 5: Recessed brushed gunmetal core housing + dual-chamber amber visor with mechanical shutters
+        if (pVisor > 0.01f) {
+            val coreR = r * 0.29f
+            if (state.quality.enableGlowLayers) {
+                glowPaint.shader = amberCoreShader
+                glowPaint.alpha = (230 * pVisor * (0.70f + amp * 0.42f)).toInt().coerceIn(0, 255)
+                canvas.drawCircle(cx, cy, r * 0.44f, glowPaint)
+                glowPaint.shader = null
+            }
 
-        // Tiny dark divider notch down the optical visor
-        metalFill.color = HudMath.withAlpha(palette.background, 0.85f * act)
-        canvas.drawRect(cx - density * 1.4f, cy - slotH, cx + density * 1.4f, cy + slotH, metalFill)
+            metalFill.shader = steelSheenShader
+            metalFill.alpha = (250 * pVisor).toInt().coerceIn(0, 255)
+            canvas.drawCircle(cx, cy, coreR, metalFill)
+            metalFill.shader = null
+
+            metalStroke.strokeWidth = density * 2.3f
+            metalStroke.color = HudMath.withAlpha(palette.accent, 0.90f * pVisor)
+            canvas.drawCircle(cx, cy, coreR, metalStroke)
+
+            val slotW = coreR * 0.82f
+            val slotH = (coreR * 0.34f * pVisor * (0.58f + if (state.audioActive) amp * 0.42f else 0.14f)).coerceAtLeast(density * 2.2f)
+            arcRect.set(cx - slotW, cy - slotH, cx + slotW, cy + slotH)
+            clipVisor.reset()
+            clipVisor.addRoundRect(arcRect, density * 3f, density * 3f, Path.Direction.CW)
+
+            canvas.save()
+            canvas.clipPath(clipVisor)
+            metalFill.color = HudMath.withAlpha(if (isError) palette.secondary else palette.primary, 0.94f * pVisor)
+            canvas.drawRect(arcRect, metalFill)
+
+            // Sweeping furnace thermal scan bar during THINKING
+            if (isThinking) {
+                val scanX = cx - slotW + ((t * 1.4f % 1f) * slotW * 2f)
+                metalFill.color = HudMath.withAlpha(palette.textPrimary, 0.85f * pVisor)
+                canvas.drawRect(scanX - density * 4f, cy - slotH, scanX + density * 4f, cy + slotH, metalFill)
+            }
+
+            // Central dark machined divider strut separating the dual visor chambers
+            metalFill.color = HudMath.withAlpha(palette.background, 0.92f * pVisor)
+            canvas.drawRect(cx - density * 1.6f, cy - slotH, cx + density * 1.6f, cy + slotH, metalFill)
+            canvas.restore()
+
+            // Crisp chamfer outline on the recessed visor slot
+            metalStroke.strokeWidth = density * 1.1f
+            metalStroke.color = HudMath.withAlpha(palette.textPrimary, 0.45f * pVisor)
+            canvas.drawRoundRect(arcRect, density * 3f, density * 3f, metalStroke)
+        }
     }
 
     private fun drawNotchedRing(
@@ -192,14 +296,13 @@ class K2HudRenderer(profile: AIIdentityProfile) : AIHUDRenderer {
         }
         gearPath.close()
 
-        metalStroke.strokeWidth = density * 1.4f
-        metalStroke.color = HudMath.withAlpha(edgeColor, 0.76f * act)
+        metalStroke.strokeWidth = density * 1.45f
+        metalStroke.color = HudMath.withAlpha(edgeColor, 0.80f * act)
         canvas.drawPath(gearPath, metalStroke)
 
-        // Inner bevel track
         metalStroke.strokeWidth = density * 1.0f
-        metalStroke.color = HudMath.withAlpha(fillColor, 0.90f * act)
-        canvas.drawCircle(0f, 0f, innerR * 0.92f, metalStroke)
+        metalStroke.color = HudMath.withAlpha(fillColor, 0.92f * act)
+        canvas.drawCircle(0f, 0f, innerR * 0.91f, metalStroke)
     }
 
     private fun drawBulkheadPlates(
@@ -208,11 +311,12 @@ class K2HudRenderer(profile: AIIdentityProfile) : AIHUDRenderer {
         cy: Float,
         r: Float,
         density: Float,
-        act: Float
+        pChassis: Float,
+        recoil: Float
     ) {
-        val reach = r * 1.02f
-        val arm = r * 0.22f
-        val thick = density * 10f
+        val reach = r * 1.02f + (1f - HudMath.easeOutBack(pChassis, 0.7f)) * r * 0.20f + recoil * r * 0.06f
+        val arm = r * 0.24f
+        val thick = density * 11f
         for (sx in -1..1 step 2) {
             for (sy in -1..1 step 2) {
                 val px = cx + sx * reach
@@ -226,15 +330,17 @@ class K2HudRenderer(profile: AIIdentityProfile) : AIHUDRenderer {
                 platePath.lineTo(px, py - sy * arm)
                 platePath.close()
 
-                metalFill.color = HudMath.withAlpha(palette.cardBg, 0.85f * act)
+                metalFill.color = HudMath.withAlpha(palette.cardBg, 0.90f * pChassis)
                 canvas.drawPath(platePath, metalFill)
-                metalStroke.strokeWidth = density * 1.2f
-                metalStroke.color = HudMath.withAlpha(palette.accent, 0.55f * act)
+                metalStroke.strokeWidth = density * 1.25f
+                metalStroke.color = HudMath.withAlpha(palette.accent, 0.60f * pChassis)
                 canvas.drawPath(platePath, metalStroke)
 
-                // Corner rivet bolt
-                boltPaint.color = HudMath.withAlpha(palette.primary, 0.75f * act)
-                canvas.drawCircle(px - sx * density * 5f, py - sy * density * 5f, density * 2.1f, boltPaint)
+                // Twin machined hex rivet bolts
+                boltPaint.color = HudMath.withAlpha(palette.primary, 0.85f * pChassis)
+                canvas.drawCircle(px - sx * density * 5.5f, py - sy * density * 5.5f, density * 2.2f, boltPaint)
+                boltPaint.color = HudMath.withAlpha(palette.secondary, 0.65f * pChassis)
+                canvas.drawCircle(px - sx * arm * 0.68f, py - sy * density * 5.5f, density * 1.5f, boltPaint)
             }
         }
     }

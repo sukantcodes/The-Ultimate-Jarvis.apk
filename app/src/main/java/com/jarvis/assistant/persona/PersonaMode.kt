@@ -27,7 +27,8 @@ object PersonaMode {
         ARES("ares", "Ares"),
         FRIDAY("friday", "Friday"),
         K2("k2", "K2"),
-        HAL("hal", "HAL");
+        HAL("hal", "HAL"),
+        VENOM("venom", "Venom");
 
         fun toIdentityId(): com.jarvis.assistant.identity.AIIdentityId =
             com.jarvis.assistant.identity.AIIdentityId.fromKey(key)
@@ -82,12 +83,13 @@ object PersonaMode {
         return p
     }
 
-    private val IDENTITY_THEME_KEYS: Set<String> = setOf("ultron", "vision", "edith", "ares", "friday", "k2", "hal")
+    private val IDENTITY_THEME_KEYS: Set<String> = setOf("ultron", "vision", "edith", "ares", "friday", "k2", "hal", "venom_ai")
 
     /**
-     * Which theme the app wears. Active identity skins (Ultron, Vision, Edith, Ares, Friday, K2, HAL) take precedence
-     * while active; otherwise the theme picked in Settings wins. The remembered "previous theme" is only a fallback
-     * for a leftover identity theme value, never the answer on its own.
+     * Which theme the app wears. Active identity skins (Ultron, Vision, Edith, Ares, Friday, K2, HAL, Venom) take
+     * precedence while active; otherwise the theme picked in Settings wins. The remembered "previous theme" is only a
+     * fallback for a leftover identity theme value, never the answer on its own.
+     * Note: Venom identity uses "venom_ai" so the user's pre-existing monochrome "venom" Settings theme stays untouched.
      */
     fun chooseThemeKey(ultronActive: Boolean, picked: String?, previous: String): String = when {
         ultronActive -> ULTRON_THEME_KEY
@@ -98,7 +100,11 @@ object PersonaMode {
     /** The theme key the app should wear right now: active identity skin when applicable, else the user's picked theme. */
     fun effectiveThemeKey(ctx: Context): String {
         val active = current(ctx)
-        if (active.key in IDENTITY_THEME_KEYS) return active.key
+        val identityTheme = when (active) {
+            Persona.VENOM -> "venom_ai"
+            else -> active.key.takeIf { it in IDENTITY_THEME_KEYS }
+        }
+        if (identityTheme != null) return identityTheme
         val picked = try { com.jarvis.assistant.JarvisApp.instance.preferences.appTheme } catch (_: Throwable) { null }
         return chooseThemeKey(false, picked, previousTheme(ctx))
     }
@@ -239,14 +245,17 @@ object PersonaMode {
 
 /** Applies (or removes) the active identity's app theme whenever the active identity changes. */
 object PersonaSync {
-    private val identityThemeKeys = setOf("ultron", "vision", "edith", "ares", "friday", "k2", "hal")
+    private val identityThemeKeys = setOf("ultron", "vision", "edith", "ares", "friday", "k2", "hal", "venom_ai")
 
     /** Applies the active identity's synchronized theme, and restores the user's own theme on JARVIS/KYRAA. */
     fun applyThemeFor(ctx: Context) {
         runCatching {
             val prefs = com.jarvis.assistant.JarvisApp.instance.preferences
             val active = PersonaMode.current(ctx)
-            val targetTheme = if (active.key in identityThemeKeys) active.key else null
+            val targetTheme = when (active) {
+                PersonaMode.Persona.VENOM -> "venom_ai"
+                else -> active.key.takeIf { it in identityThemeKeys }
+            }
             if (targetTheme != null) {
                 if (prefs.appTheme != targetTheme) prefs.appTheme = targetTheme
             } else if (prefs.appTheme in identityThemeKeys) {

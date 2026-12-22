@@ -7,7 +7,7 @@ import com.jarvis.assistant.identity.AIIdentityManager
 
 /**
  * Whoever is called wakes up: "Hey Vision", "Hey Edith", "Hey Ares", "Hey Friday", "Hey K2",
- * "Hey HAL", "Hey Kyraa", "Hey Ultron", or "Hey Jarvis" activates that identity cleanly before
+ * "Hey HAL", "Hey Venom", "Hey Kyraa", "Hey Ultron", or "Hey Jarvis" activates that identity cleanly before
  * the voice session begins.
  */
 object WakePersona {
@@ -23,6 +23,7 @@ object WakePersona {
             VoiceIntentGate.WakeTarget.FRIDAY -> AIIdentityId.FRIDAY
             VoiceIntentGate.WakeTarget.K2 -> AIIdentityId.K2
             VoiceIntentGate.WakeTarget.HAL -> AIIdentityId.HAL
+            VoiceIntentGate.WakeTarget.VENOM -> AIIdentityId.VENOM
         }
         if (AIIdentityManager.currentId(ctx) != id) {
             AIIdentityManager.switchIdentity(ctx, id, announce = true)

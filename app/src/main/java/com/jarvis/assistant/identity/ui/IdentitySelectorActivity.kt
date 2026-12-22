@@ -62,10 +62,23 @@ import kotlin.math.roundToInt
  */
 class IdentitySelectorActivity : AppCompatActivity() {
 
+    companion object {
+        const val EXTRA_IDENTITY_ID = "extra_identity_id"
+
+        fun open(context: android.content.Context, id: AIIdentityId) {
+            val intent = android.content.Intent(context, IdentitySelectorActivity::class.java).apply {
+                putExtra(EXTRA_IDENTITY_ID, id.key)
+            }
+            context.startActivity(intent)
+        }
+    }
+
     private lateinit var selectedId: AIIdentityId
     private val cardViews = LinkedHashMap<AIIdentityId, LinearLayout>()
     private val cardHudViews = LinkedHashMap<AIIdentityId, IdentityHudView>()
     private val cardStatusDots = LinkedHashMap<AIIdentityId, View>()
+    private val statePreviewChips = LinkedHashMap<AIIdentityState, TextView>()
+    private var previewState: AIIdentityState = AIIdentityState.IDLE
 
     private lateinit var heroCard: LinearLayout
     private lateinit var heroHud: IdentityHudView
@@ -75,6 +88,7 @@ class IdentitySelectorActivity : AppCompatActivity() {
     private lateinit var heroActiveBadge: TextView
     private lateinit var btnActivate: TextView
     private lateinit var btnSetDefault: TextView
+    private lateinit var btnClassicMode: TextView
 
     private lateinit var voiceCard: LinearLayout
     private lateinit var availabilityBadge: TextView
@@ -110,7 +124,8 @@ class IdentitySelectorActivity : AppCompatActivity() {
         ThemeManager.applyTheme(this)
         super.onCreate(savedInstanceState)
         AIIdentityManager.ensureLoaded(this)
-        selectedId = AIIdentityManager.currentId(this)
+        val extraKey = intent?.getStringExtra(EXTRA_IDENTITY_ID)
+        selectedId = AIIdentityId.findExact(extraKey) ?: AIIdentityManager.currentId(this)
 
         setContentView(buildUi())
         ViewCompat.setOnApplyWindowInsetsListener(rootScroll) { v, insets ->
@@ -232,7 +247,7 @@ class IdentitySelectorActivity : AppCompatActivity() {
             setPadding(dp(14), 0, 0, 0)
         }
         titleCol.addView(label("AI IDENTITIES", 18f, pal.textPrimary, mono = true).apply { letterSpacing = 0.14f })
-        titleCol.addView(label("9 distinct intelligences · isolated cloud voices", 11.5f, pal.textSecondary).apply {
+        titleCol.addView(label("10 distinct intelligences · isolated cloud voices", 11.5f, pal.textSecondary).apply {
             setPadding(0, dp(3), 0, 0)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -265,6 +280,8 @@ class IdentitySelectorActivity : AppCompatActivity() {
                     it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     stopPreview()
                     selectedId = id
+                    val cfg = AIIdentityManager.hudSettings(this@IdentitySelectorActivity)
+                    previewState = if (cfg.activationEffectsEnabled) AIIdentityState.ACTIVATING else AIIdentityState.IDLE
                     refreshAll()
                 }
             }
@@ -315,7 +332,50 @@ class IdentitySelectorActivity : AppCompatActivity() {
             configure(cfg.quality, cfg.intensity, cfg.audioReactiveEnabled, preview = false)
             setIdentity(selectedId, playActivation = true)
         }
-        heroCard.addView(heroHud, LinearLayout.LayoutParams(dp(220), dp(220)).apply { topMargin = dp(8) })
+        heroCard.addView(heroHud, LinearLayout.LayoutParams(dp(248), dp(248)).apply { topMargin = dp(8) })
+
+        // Compact state choreography preview chips (never fabricates audio signals; real voice preview feeds audio)
+        val stateScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        val stateRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), dp(8), dp(2), dp(6))
+        }
+        val previewStates = listOf(
+            AIIdentityState.ACTIVATING to "BOOT",
+            AIIdentityState.IDLE to "IDLE",
+            AIIdentityState.LISTENING to "LISTEN",
+            AIIdentityState.THINKING to "THINK",
+            AIIdentityState.SPEAKING to "SPEAK",
+            AIIdentityState.INTERRUPTED to "INTERRUPT",
+            AIIdentityState.DEACTIVATING to "DISSOLVE",
+            AIIdentityState.ERROR to "ERROR"
+        )
+        previewStates.forEach { (st, lbl) ->
+            val chip = label(lbl, 10f, pal.textSecondary, mono = true).apply {
+                gravity = Gravity.CENTER
+                minimumHeight = dp(44)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                setOnClickListener {
+                    it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    previewState = st
+                    if (st == AIIdentityState.ACTIVATING) {
+                        heroHud.replayActivation()
+                    } else {
+                        heroHud.setIdentityState(st)
+                    }
+                    refreshStateChips()
+                }
+            }
+            springPress(chip)
+            statePreviewChips[st] = chip
+            stateRow.addView(chip, LinearLayout.LayoutParams(-2, dp(44)).apply { marginEnd = dp(6) })
+        }
+        stateScroll.addView(stateRow)
+        heroCard.addView(stateScroll, LinearLayout.LayoutParams(-1, -2))
 
         heroName = label("", 26f, pal.textPrimary, mono = true).apply {
             letterSpacing = 0.16f
@@ -360,6 +420,22 @@ class IdentitySelectorActivity : AppCompatActivity() {
         actionRow.addView(btnActivate, LinearLayout.LayoutParams(0, minTouch(), 1.35f).apply { marginEnd = dp(10) })
         actionRow.addView(btnSetDefault, LinearLayout.LayoutParams(0, minTouch(), 1f))
         heroCard.addView(actionRow, LinearLayout.LayoutParams(-1, -2))
+
+        btnClassicMode = label("OPEN CLASSIC MODE SCREEN", 11.5f, pal.textPrimary, mono = true).apply {
+            gravity = Gravity.CENTER
+            minimumHeight = minTouch()
+            visibility = View.GONE
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setOnClickListener {
+                when (selectedId) {
+                    AIIdentityId.KYRAA -> startActivity(android.content.Intent(this@IdentitySelectorActivity, com.jarvis.assistant.ui.kyraa.KyraaModeActivity::class.java))
+                    AIIdentityId.ULTRON -> startActivity(android.content.Intent(this@IdentitySelectorActivity, com.jarvis.assistant.ui.ultron.UltronModeActivity::class.java))
+                    else -> Unit
+                }
+            }
+        }
+        springPress(btnClassicMode)
+        heroCard.addView(btnClassicMode, LinearLayout.LayoutParams(-1, minTouch()).apply { topMargin = dp(10) })
         col.addView(heroCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
 
         // Voice Profile & Isolation Controls Card
@@ -761,6 +837,29 @@ class IdentitySelectorActivity : AppCompatActivity() {
         btnSetDefault.background = makeCardBg(pal.border, pal.surface, 24f)
         btnSetDefault.setTextColor(pal.textPrimary)
         addRipple(btnSetDefault, pal.primary, 24f)
+
+        btnClassicMode.visibility = if (selectedId == AIIdentityId.KYRAA || selectedId == AIIdentityId.ULTRON) View.VISIBLE else View.GONE
+        btnClassicMode.text = "OPEN CLASSIC ${profile.displayName} MODE"
+        btnClassicMode.background = makeCardBg(pal.border, pal.surface, 20f)
+        btnClassicMode.setTextColor(pal.primary)
+        addRipple(btnClassicMode, pal.primary, 20f)
+
+        refreshStateChips()
+    }
+
+    private fun refreshStateChips() {
+        val pal = selectedPalette()
+        statePreviewChips.forEach { (st, chip) ->
+            val active = st == previewState
+            chip.background = makeCardBg(
+                strokeColor = if (active) pal.primary else pal.border,
+                fillColor = if (active) pal.primary else pal.surface,
+                radiusDp = 12f
+            )
+            chip.setTextColor(
+                if (active) (if (ThemeManager.isLight(pal.primary)) pal.background else pal.textPrimary) else pal.textSecondary
+            )
+        }
     }
 
     private fun refreshVoiceCard() {

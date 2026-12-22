@@ -44,6 +44,7 @@ object JarvisWakeWordGrammar {
     private val k2SpacedNames = listOf("kay two", "k two")
     val k2SpacedTokens: Set<String> = k2SpacedNames.flatMap { it.split(" ") }.toCollection(linkedSetOf())
     val halNames: Set<String> = linkedSetOf("hal")
+    val venomNames: Set<String> = linkedSetOf("venom")
 
     fun isVisionWord(word: String): Boolean = word in visionNames
     fun isEdithWord(word: String): Boolean = word in edithNames
@@ -51,6 +52,7 @@ object JarvisWakeWordGrammar {
     fun isFridayWord(word: String): Boolean = word in fridayNames
     fun isK2Word(word: String): Boolean = word in k2Names || word in k2SpacedTokens
     fun isHalWord(word: String): Boolean = word in halNames
+    fun isVenomWord(word: String): Boolean = word in venomNames
 
     val jarvisNames: Set<String> = linkedSetOf("jarvis", "jervis", "jarvish", "jarwis")
 
@@ -59,14 +61,14 @@ object JarvisWakeWordGrammar {
     val ultronPhrases: Set<String> = standbyGreetings.flatMap { g -> ultronNames.map { "$g $it" } }.toCollection(linkedSetOf())
 
     val identityPhrases: Set<String> = standbyGreetings.flatMap { g ->
-        (visionNames + edithNames + aresNames + fridayNames + k2Names + k2SpacedNames + halNames).map { "$g $it" }
+        (visionNames + edithNames + aresNames + fridayNames + k2Names + k2SpacedNames + halNames + venomNames).map { "$g $it" }
     }.toCollection(linkedSetOf())
 
     val phrases: Set<String> = (jarvisPhrases + kyraaPhrases + ultronPhrases + identityPhrases).toCollection(linkedSetOf())
 
-    /** Every word that is a name being called across all nine AI identities. */
+    /** Every word that is a name being called across all ten AI identities. */
     val nameWords: Set<String> = jarvisNames + kyraaNames + kyraaSpacedTokens + ultronNames +
-        visionNames + edithNames + aresNames + fridayNames + k2Names + k2SpacedTokens + halNames
+        visionNames + edithNames + aresNames + fridayNames + k2Names + k2SpacedTokens + halNames + venomNames
 
     /**
      * JSON grammar consumed by Vosk's Recognizer constructor.

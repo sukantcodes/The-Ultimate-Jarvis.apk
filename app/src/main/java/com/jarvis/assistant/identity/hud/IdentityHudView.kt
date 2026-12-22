@@ -46,6 +46,8 @@ class IdentityHudView @JvmOverloads constructor(
     private var rawHigh = 0f
     private var lastRealAudioAtMs = 0L
 
+    private var pendingSwitchId: AIIdentityId? = null
+    private var pendingSwitchPlayActivation: Boolean = true
     private var frameLoopActive = false
     private var lastFrameNanos = 0L
     private var lastDrawMs = 0L
@@ -59,7 +61,35 @@ class IdentityHudView @JvmOverloads constructor(
     }
 
     fun setIdentity(id: AIIdentityId, playActivation: Boolean = true) {
-        if (profile.id == id && targetState != AIIdentityState.DORMANT) return
+        pendingSwitchId = null
+        if (profile.id == id && targetState != AIIdentityState.DORMANT && targetState != AIIdentityState.DEACTIVATING) return
+        swapRendererNow(id, playActivation)
+    }
+
+    /** Plays the outgoing identity's reverse dissolution first, then swaps & assembles [nextId]. */
+    fun transitionToIdentity(nextId: AIIdentityId, playDeactivation: Boolean, playActivation: Boolean) {
+        if (profile.id == nextId && targetState != AIIdentityState.DORMANT && targetState != AIIdentityState.DEACTIVATING) return
+        if (playDeactivation && visibility == VISIBLE && isAttachedToWindow && renderState.activation > 0.25f) {
+            pendingSwitchId = nextId
+            pendingSwitchPlayActivation = playActivation
+            targetState = AIIdentityState.DEACTIVATING
+            clearAudioSignal()
+            invalidate()
+        } else {
+            pendingSwitchId = null
+            swapRendererNow(nextId, playActivation)
+        }
+    }
+
+    fun replayActivation() {
+        pendingSwitchId = null
+        targetState = AIIdentityState.ACTIVATING
+        controller.reset(AIIdentityState.ACTIVATING)
+        clearAudioSignal()
+        invalidate()
+    }
+
+    private fun swapRendererNow(id: AIIdentityId, playActivation: Boolean) {
         renderer.release()
         profile = AIIdentityRegistry.get(id)
         renderer = AIHudRendererFactory.create(id)
@@ -164,6 +194,13 @@ class IdentityHudView @JvmOverloads constructor(
             // Automatically settle ACTIVATING -> IDLE once its sequence finishes
             if (targetState == AIIdentityState.ACTIVATING && renderState.stateProgress >= 1f) {
                 targetState = AIIdentityState.IDLE
+            } else if (targetState == AIIdentityState.DEACTIVATING && renderState.stateProgress >= 1f) {
+                val next = pendingSwitchId
+                if (next != null) {
+                    val playAct = pendingSwitchPlayActivation
+                    pendingSwitchId = null
+                    swapRendererNow(next, playAct)
+                }
             }
             invalidate()
         }
