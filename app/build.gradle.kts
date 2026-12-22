@@ -136,6 +136,23 @@ android {
         }
     }
 
+    packaging {
+        resources {
+            // BouncyCastle jars (sshj/Public Link) ship identical META-INF files.
+            pickFirsts += setOf(
+                "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
+                "META-INF/versions/11/OSGI-INF/MANIFEST.MF"
+            )
+            excludes += setOf(
+                "META-INF/*.SF",
+                "META-INF/*.DSA",
+                "META-INF/*.RSA",
+                "META-INF/INDEX.LIST",
+                "META-INF/DEPENDENCIES"
+            )
+        }
+    }
+
     lint {
         // AndroidX Lifecycle 2.8.6's NullSafeMutableLiveData detector crashes under this project's Kotlin 2.0 UAST.
         // Keep all other lint checks enabled while that upstream detector is incompatible.
