@@ -981,23 +981,24 @@
             android:textSize="13sp"
             android:fontFamily="@font/jarvis_sans_semibold" />
 
-        <HorizontalScrollView
+        <ScrollView
             android:id="@+id/scrollChatModels"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:clipChildren="false"
-            android:clipToPadding="false"
+            android:clipChildren="true"
+            android:clipToPadding="true"
+            android:fadingEdgeLength="24dp"
+            android:requiresFadingEdge="vertical"
             android:overScrollMode="never"
             android:scrollbars="none">
 
             <LinearLayout
                 android:id="@+id/layoutChatModelChips"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical" />
-        </HorizontalScrollView>
+                android:orientation="vertical" />
+        </ScrollView>
 
         <TextView
             android:id="@+id/tvChatOptionsModeLabel"

@@ -971,7 +971,7 @@ class ChatFragment : Fragment() {
         val ctx = context ?: return
         val container = b.layoutChatModelChips
         // Rebuilding must not throw the row back to the start after picking a chip on the right.
-        val keepScrollX = b.scrollChatModels.scrollX
+        val keepScrollY = b.scrollChatModels.scrollY
         var selectedChip: View? = null
         container.removeAllViews()
         val route = ProviderRuntime.routing(ctx).get(com.jarvis.assistant.provider.WorkCategory.CHAT)
@@ -991,20 +991,19 @@ class ChatFragment : Fragment() {
             if (clean.isBlank()) continue
             val selected = clean.equals(currentId, ignoreCase = true)
             val chip = android.widget.TextView(ctx).apply {
-                text = if (selected) "\u2713  $clean" else clean
+                text = if (selected) "$clean   \u2713" else clean
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
-                maxWidth = (240f * d).toInt()
                 textSize = 13f
                 typeface = if (selected) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
                 minHeight = (44f * d).toInt()
                 gravity = android.view.Gravity.CENTER_VERTICAL
                 setPadding((16f * d).toInt(), (8f * d).toInt(), (16f * d).toInt(), (8f * d).toInt())
                 val lp = android.widget.LinearLayout.LayoutParams(
-                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                     android.view.ViewGroup.LayoutParams.WRAP_CONTENT
                 )
-                lp.marginEnd = (8f * d).toInt()
+                lp.bottomMargin = (6f * d).toInt()
                 layoutParams = lp
                 isClickable = true
                 isFocusable = true
@@ -1027,12 +1026,17 @@ class ChatFragment : Fragment() {
             if (selected) selectedChip = chip
             container.addView(chip)
         }
+        // A tidy list inside the card: up to ~4.5 rows, then it scrolls (never spills past the card).
+        val rows = container.childCount
+        b.scrollChatModels.layoutParams = b.scrollChatModels.layoutParams.apply {
+            height = if (rows > 4) (230f * d).toInt() else android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+        }
         b.scrollChatModels.post {
             val sel = selectedChip
             if (scrollToSelected && sel != null) {
-                b.scrollChatModels.scrollTo((sel.left - (24f * d).toInt()).coerceAtLeast(0), 0)
+                b.scrollChatModels.scrollTo(0, (sel.top - (8f * d).toInt()).coerceAtLeast(0))
             } else {
-                b.scrollChatModels.scrollTo(keepScrollX, 0)
+                b.scrollChatModels.scrollTo(0, keepScrollY)
             }
         }
         b.tvChatModelLabel.setTextColor(ChatThemeColors.textMuted(ctx))
@@ -2896,18 +2900,21 @@ class ChatFragment : Fragment() {
     }
 
     private val MAX_AUTO_RESUMES = 40
-    /** Tap = Flip (then back to what the pet was doing); three quick taps = a dance with sound. */
+    /**
+     * Tap = the pet says Hi (as before). Three quick taps = a dance with sound (the Flip clip
+     * plays through [PetCircleView.flipOnce] / [JarvisMascotView.flipOnce] where a screen asks for it).
+     */
     private fun onPetTap(source: View) {
         val now = android.os.SystemClock.uptimeMillis()
         petTapCount = if (now - lastPetTapAt <= 1500L) petTapCount + 1 else 1
         lastPetTapAt = now
-        if (petTapCount >= 3) {
-            petTapCount = 0
-            DancePlayerDialog.show(requireContext(), null)
-            return
+        when {
+            petTapCount >= 3 -> {
+                petTapCount = 0
+                DancePlayerDialog.show(requireContext(), null)
+            }
+            else -> startPetHiTravel(source)
         }
-        (source as? PetCircleView)?.flipOnce()
-        (source as? JarvisMascotView)?.flipOnce()
     }
 
     private var petTapCount = 0
