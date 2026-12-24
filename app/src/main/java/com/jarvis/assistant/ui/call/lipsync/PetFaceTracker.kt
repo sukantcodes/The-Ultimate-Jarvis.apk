@@ -106,13 +106,15 @@ object PetFaceTrackerMath {
             for (x in eyeXMin..eyeXMax) {
                 val c = pixels[row + x]
                 if (luminance(c) > 78) continue
-                // Require surrounding warm cream skin pixels so black background / dark fur never triggers.
+                // Skip central smile bridge so dark mouth pixels never pull eye centroids inward.
+                if (abs(x - centerSplitX) < probeR * 1.4f) continue
+                // Require 3+ cardinal warm cream skin neighbors so dark background edges never trigger.
                 var skinNeighbors = 0
                 if (isWarmSkinAt(pixels, width, height, x - probeR, y)) skinNeighbors++
                 if (isWarmSkinAt(pixels, width, height, x + probeR, y)) skinNeighbors++
                 if (isWarmSkinAt(pixels, width, height, x, y - probeR)) skinNeighbors++
                 if (isWarmSkinAt(pixels, width, height, x, y + probeR)) skinNeighbors++
-                if (skinNeighbors < 2) continue
+                if (skinNeighbors < 3) continue
 
                 if (x < centerSplitX - 1f) {
                     lxSum += x; lySum += y; lCount++
