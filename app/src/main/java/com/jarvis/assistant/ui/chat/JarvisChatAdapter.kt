@@ -373,6 +373,7 @@ class JarvisChatAdapter(
                 screenWidthDp >= 600 -> 0.06f
                 else -> 0f
             }
+            val assistantSidePx = (effectiveW * assistantSideFraction).toInt()
             (binding.layoutAssistantGlass.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
                 if (lp.marginEnd != assistantSidePx) {
                     lp.marginEnd = assistantSidePx
