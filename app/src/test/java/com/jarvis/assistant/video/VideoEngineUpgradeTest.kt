@@ -75,7 +75,10 @@ class VideoEngineUpgradeTest {
             val groqReq = server.takeRequest()
             val groqBody = groqReq.body.readUtf8()
             assertTrue(groqBody.contains("whisper-large-v3-turbo"))
-            assertTrue(groqBody.contains("name=\"language\"\r\n\r\nhi"))
+            assertTrue(
+                "Expected multipart language=hi part",
+                Regex("""name="language"\r?\n(?:[^\r\n]+\r?\n)*\r?\nhi\r?\n""").containsMatchIn(groqBody)
+            )
             assertTrue(groqBody.contains("timestamp_granularities[]"))
 
             server.enqueue(MockResponse().setResponseCode(200).setBody("""{"transcript":"Focus rakho bhai"}"""))
