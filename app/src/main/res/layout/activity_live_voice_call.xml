@@ -8,7 +8,7 @@
     android:background="?attr/themeBg"
     android:fitsSystemWindows="true">
 
-    <!-- Top Bar: Minimize, Live Timer, Audio Route Chip, More Menu -->
+    <!-- Top Bar: Chevron-down Minimize, Live Status + Timer + Audio Route, Settings -->
     <LinearLayout
         android:id="@+id/layoutCallTopBar"
         android:layout_width="0dp"
@@ -30,7 +30,7 @@
             android:padding="12dp"
             android:scaleType="centerInside"
             android:background="@drawable/chat_header_circle"
-            android:src="@drawable/ic_back"
+            android:src="@drawable/ic_call_chevron_down"
             app:tint="?attr/themeTextPrimary"
             android:contentDescription="Minimize call and return to Chatbox" />
 
@@ -85,12 +85,12 @@
             android:padding="12dp"
             android:scaleType="centerInside"
             android:background="@drawable/chat_header_circle"
-            android:src="@drawable/ic_sparkle"
+            android:src="@drawable/ic_call_settings"
             app:tint="?attr/themeTextPrimary"
-            android:contentDescription="Call options: persona, pet colour, audio, transcript" />
+            android:contentDescription="Voice settings, persona, pet colour, audio, transcript" />
     </LinearLayout>
 
-    <!-- Live Chatbox Background Work Chip (appears only when a task runs during call) -->
+    <!-- Live Chatbox Background Work Chip -->
     <TextView
         android:id="@+id/tvCallWorkChip"
         android:layout_width="wrap_content"
@@ -112,37 +112,57 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 
-    <!-- Honest Error Banner -->
-    <TextView
-        android:id="@+id/tvCallError"
+    <!-- Dismissible Honest Error Banner -->
+    <LinearLayout
+        android:id="@+id/layoutCallErrorBanner"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="20dp"
         android:layout_marginEnd="20dp"
         android:layout_marginTop="6dp"
-        android:paddingStart="14dp"
-        android:paddingEnd="14dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="8dp"
-        android:gravity="center"
-        android:textSize="12.5sp"
-        android:fontFamily="@font/jarvis_sans_medium"
-        android:textColor="?attr/themeTextPrimary"
-        android:includeFontPadding="true"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingEnd="6dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
         android:visibility="gone"
         app:layout_constraintTop_toBottomOf="@id/tvCallWorkChip"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
+        app:layout_constraintEnd_toEndOf="parent">
 
-    <!-- Hero Living Pet (448:768 portrait card) + Rounded Halo Ring + Name Pill cleanly below -->
+        <TextView
+            android:id="@+id/tvCallError"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:textSize="12.5sp"
+            android:fontFamily="@font/jarvis_sans_medium"
+            android:textColor="?attr/themeTextPrimary"
+            android:includeFontPadding="true" />
+
+        <ImageButton
+            android:id="@+id/btnCallErrorDismiss"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:padding="10dp"
+            android:scaleType="centerInside"
+            android:background="@android:color/transparent"
+            android:src="@drawable/ic_call_close"
+            app:tint="?attr/themeTextPrimary"
+            android:contentDescription="Dismiss error banner" />
+    </LinearLayout>
+
+    <!-- Hero Living Pet + Halo Ring + Mouth Lip-Sync Overlay + Heart Pop + Muted Badge + Name Pill -->
     <FrameLayout
         android:id="@+id/layoutCallHero"
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:clipChildren="false"
         android:clipToPadding="false"
-        app:layout_constraintTop_toBottomOf="@id/tvCallError"
-        app:layout_constraintBottom_toTopOf="@id/layoutCallCaptions"
+        app:layout_constraintTop_toBottomOf="@id/layoutCallErrorBanner"
+        app:layout_constraintBottom_toTopOf="@id/layoutCallWaveformRow"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
 
@@ -175,7 +195,49 @@
                     android:layout_gravity="center"
                     android:clickable="true"
                     android:focusable="true"
-                    android:contentDescription="JARVIS live companion. Tap to interrupt or wave." />
+                    android:contentDescription="JARVIS live companion. Tap to interrupt or wave; long-press for heart reaction." />
+
+                <!-- Lightweight 60fps Lip-Sync Mouth Overlay inside the pet card -->
+                <com.jarvis.assistant.ui.call.lipsync.MouthOverlayView
+                    android:id="@+id/callMouthOverlay"
+                    android:layout_width="56dp"
+                    android:layout_height="34dp"
+                    android:layout_gravity="center"
+                    android:translationY="4dp"
+                    android:visibility="invisible"
+                    android:importantForAccessibility="no" />
+
+                <!-- Muted / Connecting / Interrupted corner status badge -->
+                <ImageView
+                    android:id="@+id/ivCallPetBadge"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:layout_gravity="bottom|end"
+                    android:layout_marginEnd="14dp"
+                    android:layout_marginBottom="14dp"
+                    android:padding="7dp"
+                    android:background="@drawable/chat_header_circle"
+                    android:src="@drawable/ic_call_mic_mute"
+                    app:tint="?attr/themeError"
+                    android:visibility="gone"
+                    android:importantForAccessibility="no" />
+
+                <!-- Heart pop reaction overlay (long-press pet or tap Heart button) -->
+                <ImageView
+                    android:id="@+id/ivCallHeartPop"
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:layout_gravity="top|end"
+                    android:layout_marginTop="12dp"
+                    android:layout_marginEnd="12dp"
+                    android:padding="10dp"
+                    android:src="@drawable/ic_call_heart"
+                    app:tint="?attr/themeAccent"
+                    android:alpha="0"
+                    android:scaleX="0.4"
+                    android:scaleY="0.4"
+                    android:visibility="invisible"
+                    android:importantForAccessibility="no" />
             </FrameLayout>
 
             <FrameLayout
@@ -217,6 +279,37 @@
         </LinearLayout>
     </FrameLayout>
 
+    <!-- Muse Waveform Bars Row (44dp height, ic_call_waveform state indicator) -->
+    <LinearLayout
+        android:id="@+id/layoutCallWaveformRow"
+        android:layout_width="0dp"
+        android:layout_height="44dp"
+        app:layout_constraintWidth_max="320dp"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        app:layout_constraintBottom_toTopOf="@id/layoutCallCaptions"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <ImageView
+            android:id="@+id/ivCallWaveformIcon"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_marginEnd="8dp"
+            android:src="@drawable/ic_call_waveform"
+            app:tint="?attr/themeAccent"
+            android:importantForAccessibility="no" />
+
+        <com.jarvis.assistant.ui.call.CallWaveformView
+            android:id="@+id/callWaveformView"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:importantForAccessibility="no" />
+    </LinearLayout>
+
     <!-- Live Phase + Hinglish/Hindi/English Caption Strip -->
     <LinearLayout
         android:id="@+id/layoutCallCaptions"
@@ -228,11 +321,11 @@
         android:paddingStart="22dp"
         android:paddingEnd="22dp"
         android:paddingTop="4dp"
-        android:paddingBottom="12dp"
+        android:paddingBottom="8dp"
         android:clickable="true"
         android:focusable="true"
         android:contentDescription="Live captions. Tap to open full transcript."
-        app:layout_constraintBottom_toTopOf="@id/layoutCallControls"
+        app:layout_constraintBottom_toTopOf="@id/layoutCallSecondaryRow"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
 
@@ -240,9 +333,9 @@
             android:id="@+id/tvCallPhase"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Connect ho raha hai…"
+            android:text="Jud raha hoon…"
             android:textColor="?attr/themeTextSecondary"
-            android:textSize="14sp"
+            android:textSize="14.5sp"
             android:fontFamily="@font/jarvis_sans_medium"
             android:includeFontPadding="true"
             android:accessibilityLiveRegion="polite" />
@@ -251,13 +344,13 @@
             android:id="@+id/tvCallUserCaption"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="6dp"
             android:gravity="center"
             android:maxLines="2"
             android:ellipsize="start"
             android:textColor="?attr/themeTextMuted"
-            android:textSize="13.5sp"
-            android:lineSpacingExtra="3dp"
+            android:textSize="13sp"
+            android:lineSpacingExtra="2dp"
             android:includeFontPadding="true"
             android:visibility="gone" />
 
@@ -265,19 +358,124 @@
             android:id="@+id/tvCallAssistantCaption"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="4dp"
             android:gravity="center"
-            android:maxLines="3"
+            android:maxLines="2"
             android:ellipsize="start"
             android:textColor="?attr/themeTextPrimary"
-            android:textSize="15.5sp"
+            android:textSize="15sp"
             android:fontFamily="@font/jarvis_sans_medium"
-            android:lineSpacingExtra="4dp"
+            android:lineSpacingExtra="3dp"
             android:includeFontPadding="true"
             android:visibility="gone" />
     </LinearLayout>
 
-    <!-- Bottom Floating Dock: Mute, Screen Share, End Call, Captions -->
+    <!-- Muse Secondary Actions Strip (44dp touch targets, 24dp icons) -->
+    <HorizontalScrollView
+        android:id="@+id/layoutCallSecondaryRow"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:scrollbars="none"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="6dp"
+        app:layout_constraintBottom_toTopOf="@id/layoutCallControls"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/btnCallKeyboard"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginEnd="6dp"
+                android:padding="10dp"
+                android:scaleType="centerInside"
+                android:background="@drawable/chat_header_circle"
+                android:src="@drawable/ic_call_keyboard"
+                app:tint="?attr/themeTextSecondary"
+                android:contentDescription="Switch to keyboard text input" />
+
+            <ImageButton
+                android:id="@+id/btnCallChat"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginEnd="6dp"
+                android:padding="10dp"
+                android:scaleType="centerInside"
+                android:background="@drawable/chat_header_circle"
+                android:src="@drawable/ic_call_chat"
+                app:tint="?attr/themeTextSecondary"
+                android:contentDescription="Return to Chatbox while call stays active" />
+
+            <ImageButton
+                android:id="@+id/btnCallHand"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginEnd="6dp"
+                android:padding="10dp"
+                android:scaleType="centerInside"
+                android:background="@drawable/chat_header_circle"
+                android:src="@drawable/ic_call_hand"
+                app:tint="?attr/themeTextSecondary"
+                android:contentDescription="Raise hand to interrupt Jarvis" />
+
+            <ImageButton
+                android:id="@+id/btnCallPausePlay"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginEnd="6dp"
+                android:padding="10dp"
+                android:scaleType="centerInside"
+                android:background="@drawable/chat_header_circle"
+                android:src="@drawable/ic_call_pause"
+                app:tint="?attr/themeTextSecondary"
+                android:contentDescription="Pause speech or resume call" />
+
+            <ImageButton
+                android:id="@+id/btnCallShare"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginEnd="6dp"
+                android:padding="10dp"
+                android:scaleType="centerInside"
+                android:background="@drawable/chat_header_circle"
+                android:src="@drawable/ic_call_share"
+                app:tint="?attr/themeTextSecondary"
+                android:contentDescription="Share call transcript" />
+
+            <ImageButton
+                android:id="@+id/btnCallPlus"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginEnd="6dp"
+                android:padding="10dp"
+                android:scaleType="centerInside"
+                android:background="@drawable/chat_header_circle"
+                android:src="@drawable/ic_call_plus"
+                app:tint="?attr/themeTextSecondary"
+                android:contentDescription="More actions and caption toggle" />
+
+            <ImageButton
+                android:id="@+id/btnCallCameraFlip"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:padding="10dp"
+                android:scaleType="centerInside"
+                android:background="@drawable/chat_header_circle"
+                android:src="@drawable/ic_call_camera_flip"
+                app:tint="?attr/themeTextSecondary"
+                android:visibility="gone"
+                android:contentDescription="Switch video preview or stop sharing" />
+        </LinearLayout>
+    </HorizontalScrollView>
+
+    <!-- Primary Muse 5-Button Bottom Dock: Mic (60dp), Speaker (60dp), End Call (68dp), Video/Share (60dp), Heart (60dp) -->
     <LinearLayout
         android:id="@+id/layoutCallControls"
         android:layout_width="0dp"
@@ -285,15 +483,15 @@
         app:layout_constraintWidth_max="460dp"
         android:orientation="horizontal"
         android:gravity="center"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp"
-        android:paddingTop="12dp"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="8dp"
         android:paddingBottom="28dp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
 
-        <!-- Mute / Unmute -->
+        <!-- 1. Mic / Unmute -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -308,7 +506,7 @@
                 android:padding="15dp"
                 android:scaleType="centerInside"
                 android:background="@drawable/chat_header_circle"
-                android:src="@drawable/ic_dyn_mic"
+                android:src="@drawable/ic_call_mic"
                 app:tint="?attr/themeTextPrimary"
                 android:contentDescription="Mute microphone" />
 
@@ -316,14 +514,73 @@
                 android:id="@+id/tvCallMuteLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="5dp"
-                android:text="Mute"
-                android:textSize="11.5sp"
+                android:layout_marginTop="4dp"
+                android:text="Mic"
+                android:textSize="11sp"
                 android:textColor="?attr/themeTextSecondary"
                 android:includeFontPadding="true" />
         </LinearLayout>
 
-        <!-- Screen Share -->
+        <!-- 2. Speaker / Earpiece -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageButton
+                android:id="@+id/btnCallSpeaker"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:padding="15dp"
+                android:scaleType="centerInside"
+                android:background="@drawable/chat_header_circle"
+                android:src="@drawable/ic_call_speaker"
+                app:tint="?attr/themeTextPrimary"
+                android:contentDescription="Toggle speaker or earpiece" />
+
+            <TextView
+                android:id="@+id/tvCallSpeakerLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Speaker"
+                android:textSize="11sp"
+                android:textColor="?attr/themeTextSecondary"
+                android:includeFontPadding="true" />
+        </LinearLayout>
+
+        <!-- 3. End Call (Center, 68dp red circle) -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1.15"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageButton
+                android:id="@+id/btnCallEnd"
+                android:layout_width="68dp"
+                android:layout_height="68dp"
+                android:padding="19dp"
+                android:scaleType="centerInside"
+                android:background="@drawable/chat_header_circle"
+                android:src="@drawable/ic_call_end_call"
+                app:tint="?attr/themeTextPrimary"
+                android:contentDescription="End live call" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="End"
+                android:textSize="11sp"
+                android:textColor="?attr/themeTextSecondary"
+                android:includeFontPadding="true" />
+        </LinearLayout>
+
+        <!-- 4. Video / Screen Share -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -338,7 +595,7 @@
                 android:padding="15dp"
                 android:scaleType="centerInside"
                 android:background="@drawable/chat_header_circle"
-                android:src="@drawable/ic_screen_share"
+                android:src="@drawable/ic_call_video_off"
                 app:tint="?attr/themeTextPrimary"
                 android:contentDescription="Share screen with Jarvis" />
 
@@ -346,14 +603,14 @@
                 android:id="@+id/tvCallShareLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="5dp"
+                android:layout_marginTop="4dp"
                 android:text="Share"
-                android:textSize="11.5sp"
+                android:textSize="11sp"
                 android:textColor="?attr/themeTextSecondary"
                 android:includeFontPadding="true" />
         </LinearLayout>
 
-        <!-- End Call -->
+        <!-- 5. Heart Reaction -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -362,52 +619,23 @@
             android:orientation="vertical">
 
             <ImageButton
-                android:id="@+id/btnCallEnd"
-                android:layout_width="64dp"
-                android:layout_height="64dp"
-                android:padding="18dp"
-                android:scaleType="centerInside"
-                android:background="@drawable/chat_header_circle"
-                android:src="@drawable/ic_close"
-                app:tint="?attr/themeTextPrimary"
-                android:contentDescription="End live call" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="5dp"
-                android:text="End"
-                android:textSize="11.5sp"
-                android:textColor="?attr/themeTextSecondary"
-                android:includeFontPadding="true" />
-        </LinearLayout>
-
-        <!-- Captions Toggle -->
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:gravity="center"
-            android:orientation="vertical">
-
-            <ImageButton
-                android:id="@+id/btnCallCaptions"
+                android:id="@+id/btnCallHeart"
                 android:layout_width="56dp"
                 android:layout_height="56dp"
                 android:padding="15dp"
                 android:scaleType="centerInside"
                 android:background="@drawable/chat_header_circle"
-                android:src="@drawable/ic_cc_volume"
+                android:src="@drawable/ic_call_heart"
                 app:tint="?attr/themeTextPrimary"
-                android:contentDescription="Toggle live captions" />
+                android:contentDescription="Send heart reaction" />
 
             <TextView
-                android:id="@+id/tvCallCaptionsLabel"
+                android:id="@+id/tvCallHeartLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="5dp"
-                android:text="Captions"
-                android:textSize="11.5sp"
+                android:layout_marginTop="4dp"
+                android:text="React"
+                android:textSize="11sp"
                 android:textColor="?attr/themeTextSecondary"
                 android:includeFontPadding="true" />
         </LinearLayout>

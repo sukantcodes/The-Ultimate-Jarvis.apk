@@ -1,0 +1,201 @@
+{
+  "version": 1,
+  "note": "Jarvis call lip-sync + gesture animation spec. Times ms, easing cubic-bezier. Mouth params 0..1: open, width, round, teeth, tongue.",
+  "visemes": {
+    "silence": {
+      "open": 0.05,
+      "width": 0.45,
+      "round": 0.1,
+      "sounds": "pause, end"
+    },
+    "aa": {
+      "open": 1.0,
+      "width": 0.65,
+      "round": 0.15,
+      "sounds": "a, aa, ah"
+    },
+    "ee": {
+      "open": 0.35,
+      "width": 1.0,
+      "round": 0.0,
+      "sounds": "e, ee, i, y"
+    },
+    "oo": {
+      "open": 0.55,
+      "width": 0.25,
+      "round": 1.0,
+      "sounds": "o, oo, u, w"
+    },
+    "mbp": {
+      "open": 0.0,
+      "width": 0.55,
+      "round": 0.1,
+      "sounds": "m, b, p"
+    },
+    "fv": {
+      "open": 0.18,
+      "width": 0.8,
+      "round": 0.0,
+      "teeth": 1,
+      "sounds": "f, v"
+    },
+    "sz": {
+      "open": 0.22,
+      "width": 0.85,
+      "round": 0.0,
+      "teeth": 0.7,
+      "sounds": "s, z, sh, ch, j"
+    },
+    "th": {
+      "open": 0.3,
+      "width": 0.7,
+      "round": 0.0,
+      "tongue": 1,
+      "sounds": "th, t, d, n"
+    },
+    "rl": {
+      "open": 0.45,
+      "width": 0.5,
+      "round": 0.35,
+      "sounds": "r, l"
+    },
+    "kg": {
+      "open": 0.5,
+      "width": 0.6,
+      "round": 0.1,
+      "sounds": "k, g, ng, h"
+    }
+  },
+  "lipSync": {
+    "blendMs": 55,
+    "easing": "ease-out",
+    "amplitudeScale": "open *= 0.55 + 0.45 * normalizedRms",
+    "maxVisemeRateHz": 14,
+    "rule": "Ek samay ek hi mouth shape; nayi shape purani se morph hoti hai, overlay kabhi nahi."
+  },
+  "states": {
+    "connecting": {
+      "pet": "halka bounce, aankhen camera ki taraf",
+      "waveform": "slow pulse",
+      "durationMs": 1200,
+      "easing": [
+        0.34,
+        1.4,
+        0.4,
+        1
+      ]
+    },
+    "listening": {
+      "pet": "sar halka tilt 4deg, kaan khade, blink normal",
+      "waveform": "user amplitude",
+      "blinkEveryMs": [
+        2600,
+        4200
+      ]
+    },
+    "thinking": {
+      "pet": "aankhen upar-side, sar halka jhuka, slow bob",
+      "waveform": "teen dots pulse",
+      "durationMs": 900
+    },
+    "speaking": {
+      "pet": "lip-sync + head bob amplitude ke saath, eye contact",
+      "waveform": "TTS amplitude"
+    },
+    "interrupted": {
+      "pet": "muh turant band (80ms), surprised blink, listening tilt",
+      "note": "barge-in: TTS stop, state listening"
+    },
+    "muted": {
+      "pet": "mic icon slash, pet shaant, halki smile",
+      "waveform": "flat"
+    },
+    "error": {
+      "pet": "kaan droop, sar neeche, sad eyes",
+      "durationMs": 1400,
+      "easing": [
+        0.4,
+        0,
+        0.2,
+        1
+      ]
+    },
+    "ended": {
+      "pet": "wave hi, smile, fade out",
+      "durationMs": 1600
+    }
+  },
+  "gestures": {
+    "wave_hi": {
+      "trigger": "call start/end, pet tap",
+      "durationMs": 1600,
+      "keyframes": "paw rotate 0->28->-18->24->0 deg",
+      "easing": [
+        0.34,
+        1.3,
+        0.4,
+        1
+      ]
+    },
+    "nod_yes": {
+      "trigger": "haan/agree",
+      "durationMs": 700,
+      "keyframes": "head pitch 0->10->0->8->0 deg"
+    },
+    "shake_no": {
+      "trigger": "naa/disagree",
+      "durationMs": 800,
+      "keyframes": "head yaw 0->-12->12->-8->0 deg"
+    },
+    "listening_tilt": {
+      "trigger": "user bol raha hai",
+      "durationMs": 450,
+      "keyframes": "head roll 0->4deg, ears up"
+    },
+    "thinking_look_up": {
+      "trigger": "soch raha hai",
+      "durationMs": 600,
+      "keyframes": "pupils up-left, head pitch -6deg"
+    },
+    "happy_bounce": {
+      "trigger": "khushi/success",
+      "durationMs": 900,
+      "keyframes": "body y 0->-14->0->-8->0 px, eyes arc"
+    },
+    "sad_droop": {
+      "trigger": "error/sorry",
+      "durationMs": 1200,
+      "keyframes": "ears down, head pitch 12deg, eyelids half"
+    },
+    "sleeping": {
+      "trigger": "idle lamba",
+      "durationMs": 3000,
+      "keyframes": "slow breathing scale 1->1.02, eyes closed, Zzz"
+    },
+    "tap_reaction": {
+      "trigger": "pet tap",
+      "durationMs": 600,
+      "keyframes": "squash 0.92 -> stretch 1.06 -> 1, blink"
+    },
+    "long_press": {
+      "trigger": "pet long-press",
+      "durationMs": 500,
+      "keyframes": "heart pop + happy eyes"
+    },
+    "swipe_dismiss": {
+      "trigger": "call screen swipe down",
+      "durationMs": 350,
+      "keyframes": "screen translateY + fade, spring back if incomplete"
+    }
+  },
+  "performance": {
+    "targetFps": 60,
+    "frameBudgetMs": 16.6,
+    "rules": [
+      "Mouth/eye/head ek hi Canvas ya Compose draw pass me; har frame naya object allocate mat karo",
+      "Pet video loop ke upar sirf chhota mouth overlay; poora frame redraw nahi",
+      "Amplitude sampling 30Hz kaafi hai, render 60fps interpolation se",
+      "Background me animation pause; battery ke liye idle me 24fps"
+    ]
+  }
+}

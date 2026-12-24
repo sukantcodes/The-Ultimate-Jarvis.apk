@@ -362,7 +362,7 @@
                     android:padding="13dp"
                     android:scaleType="centerInside"
                     android:background="@drawable/chat_header_circle"
-                    android:src="@drawable/udn_ic_phone"
+                    android:src="@drawable/ic_call_call"
                     app:tint="?attr/themeTextPrimary"
                     android:contentDescription="Start live voice call" />
 
@@ -714,7 +714,7 @@
                         android:layout_width="48dp"
                         android:layout_height="48dp"
                         android:background="@drawable/deck_icon_key"
-                        android:src="@drawable/ic_close"
+                        android:src="@drawable/ic_call_close"
                         app:tint="?attr/themeTextSecondary"
                         android:scaleType="centerInside"
                         android:padding="13dp"
@@ -815,7 +815,7 @@
                     android:padding="12dp"
                     android:scaleType="centerInside"
                     android:background="@drawable/deck_icon_key"
-                    android:src="@drawable/ic_chat_voice"
+                    android:src="@drawable/ic_call_mic"
                     app:tint="?attr/themeTextPrimary"
                     android:contentDescription="Voice to text input" />
 

@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis Call Lip-Sync Preview</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,'Segoe UI',Roboto,sans-serif}
+  body{min-height:100vh;background:linear-gradient(160deg,#dfe8fb,#f3efe9 55%,#e4f0e8);display:flex;flex-direction:column;align-items:center;padding:24px 14px 40px;color:#17181d}
+  h1{font-size:21px;font-weight:700;text-align:center}
+  .sub{margin-top:6px;font-size:14px;color:#5b6070;text-align:center;max-width:520px;line-height:1.55}
+  .phone{margin-top:20px;width:min(390px,94vw);border-radius:46px;padding:11px;background:#101116;box-shadow:0 30px 70px rgba(20,24,40,.35),inset 0 0 0 2px #2c2e38}
+  .screen{position:relative;border-radius:36px;overflow:hidden;display:flex;flex-direction:column;align-items:center;padding:22px 18px 24px;transition:background .4s,color .4s;
+    --bg:linear-gradient(180deg,#f4f7ff,#eef3fb 60%,#e9eef8);--fg:#17181d;--muted:#7a8093;--chip:rgba(255,255,255,.8);--line:rgba(20,24,40,.1);
+    background:var(--bg);color:var(--fg)}
+  .screen.dark{--bg:linear-gradient(180deg,#14161d,#101218 60%,#0c0e13);--fg:#f5f5f7;--muted:#8e93a5;--chip:rgba(255,255,255,.09);--line:rgba(255,255,255,.12)}
+  .toprow{width:100%;display:flex;justify-content:space-between;align-items:center}
+  .fps{font-size:12px;font-weight:700;color:var(--muted);background:var(--chip);border:1px solid var(--line);padding:5px 11px;border-radius:999px}
+  .themebtn{border:1px solid var(--line);background:var(--chip);color:var(--fg);padding:6px 14px;border-radius:999px;font-size:13px;font-weight:600;cursor:pointer}
+  .name{margin-top:14px;font-size:26px;font-weight:700}
+  .status{margin-top:4px;font-size:14.5px;color:var(--muted);min-height:20px}
+  .timer{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .stage{position:relative;width:270px;height:270px;margin-top:10px}
+  .ring{position:absolute;inset:6px;border-radius:50%;border:2px solid rgba(90,140,255,.35);animation:ringpulse 2.6s ease-out infinite}
+  @keyframes ringpulse{0%{transform:scale(.96);opacity:.9}70%{transform:scale(1.05);opacity:0}100%{opacity:0}}
+  #pet{width:100%;height:100%;transform-origin:50% 78%}
+  .wave{display:flex;align-items:center;gap:4px;height:38px;margin-top:2px}
+  .wave i{width:5px;border-radius:3px;background:#5b8cff;height:6px;transition:height .09s}
+  .sentence{margin-top:8px;min-height:44px;text-align:center;font-size:16.5px;line-height:1.5;padding:0 8px}
+  .sentence .w{opacity:.38;transition:opacity .15s}
+  .sentence .w.on{opacity:1;font-weight:700}
+  .controls{display:flex;gap:16px;margin-top:14px;align-items:center}
+  .cbtn{width:58px;height:58px;border-radius:50%;border:1px solid var(--line);background:var(--chip);color:var(--fg);
+    display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .15s}
+  .cbtn:active{transform:scale(.92)}
+  .cbtn svg{width:26px;height:26px}
+  .cbtn.end{background:#e5484d;border-color:#e5484d;color:#fff;width:66px;height:66px}
+  .cbtn.end svg{width:30px;height:30px}
+  .cbtn.off{color:#e5484d}
+  .states{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:20px;max-width:520px}
+  .states button{border:1px solid rgba(20,24,40,.14);background:rgba(255,255,255,.82);padding:9px 16px;border-radius:999px;
+    font-size:14px;font-weight:600;color:#3c4152;cursor:pointer;transition:all .2s}
+  .states button.on{background:#17181d;color:#fff}
+  .sayrow{display:flex;gap:8px;margin-top:14px;width:min(520px,94vw)}
+  .sayrow input{flex:1;padding:12px 16px;border-radius:999px;border:1px solid rgba(20,24,40,.16);font-size:15px;background:#fff;color:#17181d;outline:none}
+  .sayrow button{border:0;background:#2f6bff;color:#fff;padding:12px 22px;border-radius:999px;font-size:15px;font-weight:700;cursor:pointer}
+  .caption{margin-top:18px;font-size:13.5px;color:#5b6070;text-align:center;line-height:1.65;max-width:540px}
+</style>
+</head>
+<body>
+  <h1>Jarvis Call — Live Lip-Sync Preview</h1>
+  <p class="sub">Speaking dabao: pet ka muh har sound ke hisaab se live hilega — "aa" par khula, "oo" par gol, "m/b/p" par band. Neeche apna sentence likh kar bhi try karo.</p>
+
+  <div class="phone">
+    <div class="screen" id="screen">
+      <div class="toprow">
+        <div class="fps" id="fps">60 FPS</div>
+        <button class="themebtn" id="themeBtn">Dark</button>
+      </div>
+      <div class="name">Jarvis</div>
+      <div class="status" id="status">Idle — call ke liye ready</div>
+      <div class="timer" id="timer">00:00</div>
+
+      <div class="stage">
+        <div class="ring"></div>
+        <svg id="pet" viewBox="0 0 300 300">
+          <g id="petBody">
+            <circle cx="82" cy="78" r="34" fill="#7aa8ff"/>
+            <circle cx="218" cy="78" r="34" fill="#7aa8ff"/>
+            <circle cx="82" cy="78" r="17" fill="#cfe1ff"/>
+            <circle cx="218" cy="78" r="17" fill="#cfe1ff"/>
+            <ellipse cx="150" cy="158" rx="104" ry="98" fill="#ffffff"/>
+            <ellipse cx="150" cy="158" rx="104" ry="98" fill="none" stroke="#dbe6f7" stroke-width="3"/>
+            <path d="M66 108a104 98 0 0 1 60-44c-8 26-30 44-60 44z" fill="#a9c8ff" opacity=".85"/>
+            <ellipse cx="102" cy="196" rx="17" ry="11" fill="#ffd9e2"/>
+            <ellipse cx="198" cy="196" rx="17" ry="11" fill="#ffd9e2"/>
+            <g id="eyeL"><ellipse cx="112" cy="148" rx="13" ry="16" fill="#20242e"/><circle id="pupL" cx="116" cy="142" r="4.5" fill="#fff"/></g>
+            <g id="eyeR"><ellipse cx="188" cy="148" rx="13" ry="16" fill="#20242e"/><circle id="pupR" cx="192" cy="142" r="4.5" fill="#fff"/></g>
+            <ellipse cx="150" cy="182" rx="11" ry="8" fill="#5b8cff"/>
+            <path id="mouth" d="" fill="#8a3b4d"/>
+            <g id="paw" style="transform-origin:238px 218px">
+              <ellipse cx="242" cy="224" rx="24" ry="30" fill="#ffffff" stroke="#dbe6f7" stroke-width="3"/>
+              <circle cx="242" cy="206" r="7" fill="#ffd9e2"/>
+            </g>
+            <ellipse cx="58" cy="224" rx="22" ry="28" fill="#ffffff" stroke="#dbe6f7" stroke-width="3"/>
+          </g>
+        </svg>
+      </div>
+
+      <div class="wave" id="wave"></div>
+      <div class="sentence" id="sentence"></div>
+
+      <div class="controls">
+        <button class="cbtn" id="micBtn" aria-label="Mic"></button>
+        <button class="cbtn" id="spkBtn" aria-label="Speaker"></button>
+        <button class="cbtn end" id="endBtn" aria-label="End call"></button>
+        <button class="cbtn" id="vidBtn" aria-label="Video"></button>
+        <button class="cbtn" id="heartBtn" aria-label="Heart"></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="states" id="states">
+    <button data-state="idle" class="on">Idle</button>
+    <button data-state="listening">Listening</button>
+    <button data-state="thinking">Thinking</button>
+    <button data-state="speaking">Speaking</button>
+    <button data-state="happy">Happy</button>
+    <button data-state="error">Error</button>
+    <button data-state="wave">Wave Hi</button>
+  </div>
+
+  <div class="sayrow">
+    <input id="sayInput" value="Namaste Sukant, main Jarvis hoon, bolo kya kaam hai">
+    <button id="sayBtn">Bolo</button>
+  </div>
+
+  <p class="caption">Ye preview hai — kuch push nahi hua. Asli Jarvis mein yahi system TTS ki awaaz ke saath chalega, guide mein poora Kotlin tareeka likha hai.</p>
+
+<script>
+const I = {
+  mic:'<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/>',
+  micMute:'<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/><path d="M4 4l16 16"/>',
+  speaker:'<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9.4 9.4 0 0 1 0 13"/>',
+  speakerOff:'<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M16 9.5l5 5"/><path d="M21 9.5l-5 5"/>',
+  end:'<path d="M3.5 14.5C6 11.5 9 10 12 10s6 1.5 8.5 4.5l-2 3a2 2 0 0 1-2.7.6L13.5 16h-3L8.2 18.1a2 2 0 0 1-2.7-.6z"/>',
+  video:'<path d="M5 6h8a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 13 18H5A2.5 2.5 0 0 1 2.5 15.5v-7A2.5 2.5 0 0 1 5 6z"/><path d="M15.5 10.5l6-3.5v10l-6-3.5"/>',
+  videoOff:'<path d="M5 6h8a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 13 18H5A2.5 2.5 0 0 1 2.5 15.5v-7A2.5 2.5 0 0 1 5 6z"/><path d="M15.5 10.5l6-3.5v10l-6-3.5"/><path d="M4 4l16 16"/>',
+  heart:'<path d="M12 20.5s-7.5-4.6-9.3-9A5.2 5.2 0 0 1 12 6.4a5.2 5.2 0 0 1 9.3 5.1c-1.8 4.4-9.3 9-9.3 9z"/>'
+};
+function icon(n){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+I[n]+'</svg>';}
+const $=id=>document.getElementById(id);
+$('micBtn').innerHTML=icon('mic'); $('spkBtn').innerHTML=icon('speaker');
+$('endBtn').innerHTML=icon('end'); $('vidBtn').innerHTML=icon('video'); $('heartBtn').innerHTML=icon('heart');
+
+// Waveform bars
+const wave=$('wave'); const bars=[];
+for(let i=0;i<21;i++){const b=document.createElement('i');wave.appendChild(b);bars.push(b);}
+
+// Viseme mouth targets: open, width, round (0..1)
+const VISEME={
+  silence:{o:.06,w:.45,r:.1}, aa:{o:1,w:.65,r:.15}, ee:{o:.35,w:1,r:0}, oo:{o:.55,w:.25,r:1},
+  mbp:{o:0,w:.55,r:.1}, fv:{o:.18,w:.8,r:0}, sz:{o:.22,w:.85,r:0}, th:{o:.3,w:.7,r:0},
+  rl:{o:.45,w:.5,r:.35}, kg:{o:.5,w:.6,r:.1}
+};
+let mouth={o:.06,w:.45,r:.1}, mouthTarget={...VISEME.silence};
+let state='idle', amp=0, speakTimer=null, seconds=0;
+
+function drawMouth(){
+  const cx=150, cy=208;
+  const w=14+30*mouth.w*(1-.45*mouth.r);
+  const h=1.5+24*mouth.o;
+  $('mouth').setAttribute('d',
+    `M${cx-w} ${cy} Q${cx} ${cy+h*1.7} ${cx+w} ${cy} Q${cx} ${cy-h*.5} ${cx-w} ${cy} Z`);
+}
+
+// Text -> viseme sequence (Hindi/English mixed, developer-simple mapping)
+function textToVisemes(text){
+  const seq=[]; const t=text.toLowerCase();
+  const digraph={'sh':'sz','ch':'sz','th':'th','aa':'aa','ee':'ee','oo':'oo','ai':'aa','au':'oo','kh':'kg','gh':'kg','bh':'mbp','ph':'fv','dh':'th','jh':'sz'};
+  const single={a:'aa',e:'ee',i:'ee',o:'oo',u:'oo',y:'ee',w:'oo',m:'mbp',b:'mbp',p:'mbp',f:'fv',v:'fv',
+    s:'sz',z:'sz',j:'sz',c:'sz',t:'th',d:'th',n:'th',r:'rl',l:'rl',k:'kg',g:'kg',h:'kg',q:'kg',x:'sz'};
+  let i=0;
+  while(i<t.length){
+    const two=t.substr(i,2);
+    if(digraph[two]){seq.push({v:digraph[two],ms:120});i+=2;continue;}
+    const ch=t[i];
+    if(ch===' '){seq.push({v:'silence',ms:95});}
+    else if(single[ch]){seq.push({v:single[ch],ms:105});}
+    else if(/[.,!?]/.test(ch)){seq.push({v:'silence',ms:220});}
+    i++;
+  }
+  seq.push({v:'silence',ms:160});
+  return seq;
+}
+
+function speak(text){
+  stopSpeak();
+  const words=text.trim().split(/\s+/);
+  $('sentence').innerHTML=words.map(w=>'<span class="w">'+w+'</span>').join(' ');
+  const spans=$('sentence').querySelectorAll('.w');
+  const seq=textToVisemes(text);
+  const totalMs=seq.reduce((a,s)=>a+s.ms,0);
+  const start=performance.now();
+  let idx=0, nextAt=0;
+  function step(now){
+    const elapsed=now-start;
+    while(idx<seq.length && elapsed>=nextAt){
+      mouthTarget={...VISEME[seq[idx].v]};
+      amp=seq[idx].v==='silence'?0:.45+Math.random()*.55;
+      nextAt+=seq[idx].ms; idx++;
+    }
+    const wi=Math.min(words.length-1,Math.floor(elapsed/totalMs*words.length));
+    spans.forEach((s,i)=>s.classList.toggle('on',i<=wi));
+    if(idx<seq.length){speakTimer=requestAnimationFrame(step);}
+    else{mouthTarget={...VISEME.silence};amp=0;setStatus('Bol diya — ab tum bolo','listening');}
+  }
+  speakTimer=requestAnimationFrame(step);
+}
+function stopSpeak(){if(speakTimer)cancelAnimationFrame(speakTimer);speakTimer=null;amp=0;}
+
+const STATUS={idle:'Idle — call ke liye ready',listening:'Sun raha hoon…',thinking:'Soch raha hoon…',
+  speaking:'Bol raha hoon…',happy:'Khush hai!',error:'Kuch gadbad ho gayi',wave:'Hi Sukant!'};
+function setStatus(txt,st){$('status').textContent=txt; if(st)state=st;}
+
+function setState(st){
+  state=st; stopSpeak();
+  document.querySelectorAll('#states button').forEach(b=>b.classList.toggle('on',b.dataset.state===st));
+  $('status').textContent=STATUS[st];
+  mouthTarget={...VISEME.silence};
+  if(st==='speaking') speak($('sayInput').value);
+  if(st==='wave') waveGesture();
+}
+let waveUntil=0;
+function waveGesture(){waveUntil=performance.now()+1700;}
+
+$('states').addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b)return;
+  if(b.dataset.state==='wave'){waveGesture();$('status').textContent=STATUS.wave;return;}
+  setState(b.dataset.state);
+});
+$('sayBtn').addEventListener('click',()=>setState('speaking'));
+
+// Controls toggles
+function toggle(btn,onIcon,offIcon){
+  let on=true;
+  btn.addEventListener('click',()=>{
+    on=!on; btn.innerHTML=icon(on?onIcon:offIcon); btn.classList.toggle('off',!on);
+  });
+}
+toggle($('micBtn'),'mic','micMute'); toggle($('spkBtn'),'speaker','speakerOff'); toggle($('vidBtn'),'video','videoOff');
+$('heartBtn').addEventListener('click',()=>setState('happy'));
+$('endBtn').addEventListener('click',()=>{setState('idle');waveGesture();$('status').textContent='Call khatam — bye Sukant!';seconds=0;});
+$('themeBtn').addEventListener('click',()=>{
+  const dark=$('screen').classList.toggle('dark');
+  $('themeBtn').textContent=dark?'Light':'Dark';
+});
+setInterval(()=>{ if(state!=='idle'){seconds++;
+  $('timer').textContent=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');}},1000);
+
+// Blink
+let blinkUntil=0;
+(function blinkLoop(){
+  blinkUntil=performance.now()+150;
+  setTimeout(blinkLoop,2400+Math.random()*2200);
+})();
+
+// Main render loop: smooth mouth blend, head motion, eyes, waveform, FPS
+let last=performance.now(), fpsCount=0, fpsAt=last;
+function frame(now){
+  const dt=Math.min(50,now-last); last=now;
+  // mouth morph (kabhi overlay nahi, hamesha blend)
+  const k=1-Math.pow(0.0018,dt/1000); // ~55ms blend
+  mouth.o+=(mouthTarget.o-mouth.o)*k;
+  mouth.w+=(mouthTarget.w-mouth.w)*k;
+  mouth.r+=(mouthTarget.r-mouth.r)*k;
+  drawMouth();
+
+  const t=now/1000;
+  let rot=0, ty=0, pupilX=0, pupilY=0, earScale=1;
+  if(state==='listening'){rot=4+Math.sin(t*1.6)*1.2; pupilX=Math.sin(t*.9)*2.5;}
+  if(state==='thinking'){rot=-3; ty=-3; pupilX=-4; pupilY=-5;}
+  if(state==='speaking'){ty=Math.sin(t*7)*1.6*(0.4+amp); rot=Math.sin(t*2.2)*1.4; pupilX=Math.sin(t*1.3)*2;}
+  if(state==='happy'){ty=-Math.abs(Math.sin(t*6))*13; rot=Math.sin(t*6)*2;}
+  if(state==='error'){rot=2; ty=7; pupilY=4;}
+  if(state==='idle'){ty=Math.sin(t*1.8)*2.5; pupilX=Math.sin(t*.7)*3.5;}
+  $('petBody').setAttribute('transform',`translate(0 ${ty}) rotate(${rot} 150 170)`);
+
+  const blinking=now<blinkUntil;
+  const eyeScale=blinking?0.08:(state==='happy'?0.35:1);
+  $('eyeL').setAttribute('transform',`translate(112 148) scale(1 ${eyeScale}) translate(-112 -148)`);
+  $('eyeR').setAttribute('transform',`translate(188 148) scale(1 ${eyeScale}) translate(-188 -148)`);
+  $('pupL').setAttribute('cx',116+pupilX); $('pupL').setAttribute('cy',142+pupilY);
+  $('pupR').setAttribute('cx',192+pupilX); $('pupR').setAttribute('cy',142+pupilY);
+
+  // Paw wave
+  const paw=$('paw');
+  if(now<waveUntil){
+    const p=(waveUntil-now)/1700;
+    paw.style.transform=`rotate(${Math.sin((1-p)*Math.PI*5)*26}deg)`;
+  } else paw.style.transform='rotate(0deg)';
+
+  // Waveform
+  let level=0;
+  if(state==='listening') level=.35+Math.abs(Math.sin(t*5.3))*.5+Math.random()*.15;
+  if(state==='speaking') level=amp;
+  if(state==='thinking') level=.12+Math.abs(Math.sin(t*3))*.12;
+  bars.forEach((b,i)=>{
+    const center=1-Math.abs(i-10)/12;
+    b.style.height=(5+level*30*center*(0.6+Math.random()*.5))+'px';
+  });
+
+  fpsCount++;
+  if(now-fpsAt>=500){$('fps').textContent=Math.round(fpsCount*1000/(now-fpsAt))+' FPS';fpsCount=0;fpsAt=now;}
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+drawMouth();
+</script>
+</body>
+</html>
