@@ -690,7 +690,7 @@ class JarvisChatAdapter(
                 return
             }
             binding.layoutAssistantContainer.visibility = View.VISIBLE
-            binding.tvAssistantMessage.setLineSpacing(0f, 1.32f)
+            binding.tvAssistantMessage.setLineSpacing(0f, 1.16f)
 
             val (withoutSpecs, promptSpec) = com.jarvis.assistant.provider.EngineeredPromptSpec.extract(turn.jarvisResponse)
             try {

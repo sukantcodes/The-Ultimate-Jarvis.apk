@@ -15,23 +15,23 @@ object MarkdownTypography {
     enum class Block { PARAGRAPH, HEADING, LIST, TASK, QUOTE, CODE, TABLE, RULE }
 
     /** One clear breath between paragraphs: wider than a list item, narrower than a heading. */
-    const val PARAGRAPH_GAP_DP = 8
+    const val PARAGRAPH_GAP_DP = 5
 
     /** Items of the same list belong together, so they sit close. */
     const val TIGHT_GAP_DP = 1
 
     /** Extra leading added to every line of an answer so long replies stay easy to read. */
-    const val READING_LEADING_DP = 2
+    const val READING_LEADING_DP = 1
 
     /**
      * Relative text size of a heading against body text. The editorial scale: a level-1 heading is a display line,
      * level-2 a section title, and the deeper levels stay close to body size so they read as labels, not titles.
      */
     fun headingScale(level: Int): Float = when (level.coerceIn(1, 4)) {
-        1 -> 1.42f
-        2 -> 1.24f
-        3 -> 1.10f
-        else -> 1.02f
+        1 -> 1.20f
+        2 -> 1.12f
+        3 -> 1.06f
+        else -> 1.0f
     }
 
     /** Bigger headings are tracked tighter, so large titles never look loose. In em, as TextPaint wants it. */
@@ -64,18 +64,18 @@ object MarkdownTypography {
         if (previous == null) return 0
         return when (kind) {
             Block.HEADING -> when (headingLevel.coerceIn(1, 4)) {
-                1 -> 18
-                2 -> 14
-                3 -> 11
-                else -> 9
+                1 -> 12
+                2 -> 9
+                3 -> 7
+                else -> 6
             }
             Block.LIST, Block.TASK ->
                 if (!blankLineBetween && (previous == Block.LIST || previous == Block.TASK)) TIGHT_GAP_DP
                 else PARAGRAPH_GAP_DP
-            Block.QUOTE -> if (!blankLineBetween && previous == Block.QUOTE) TIGHT_GAP_DP else 10
-            Block.CODE -> if (previous == Block.CODE) TIGHT_GAP_DP else 10
-            Block.TABLE -> 10
-            Block.RULE -> 12
+            Block.QUOTE -> if (!blankLineBetween && previous == Block.QUOTE) TIGHT_GAP_DP else 7
+            Block.CODE -> if (previous == Block.CODE) TIGHT_GAP_DP else 7
+            Block.TABLE -> 7
+            Block.RULE -> 9
             Block.PARAGRAPH -> PARAGRAPH_GAP_DP
         }
     }

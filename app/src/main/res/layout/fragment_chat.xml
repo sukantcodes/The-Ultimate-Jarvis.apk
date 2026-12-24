@@ -293,6 +293,32 @@
                     android:contentDescription="Open Agents Mode" />
             </LinearLayout>
 
+            <!-- Name tag (Muse-style): the name the person chose, tucked BEHIND the pet card with only its
+                 lower edge showing. It fades out while the steps card is up and returns when work stops.
+                 It mirrors the pet's alpha/visibility (ChatFragment.startPetNameTagSync); a tap renames. -->
+            <TextView
+                android:id="@+id/tvPetName"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="22dp"
+                android:minWidth="52dp"
+                android:layout_gravity="center_horizontal|bottom"
+                android:layout_marginBottom="-14dp"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:background="@drawable/chat_pet_name_pill"
+                android:text="Jarvis"
+                android:textColor="?attr/themeTextPrimary"
+                android:textSize="11.5sp"
+                android:textStyle="bold"
+                android:fontFamily="@font/jarvis_sans_semibold"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="Companion name. Tap to change." />
+
             <!-- Muse-style pet medallion, centred at the top: full
                  alpha pet standing in a big borderless circle,
                  transparent outside, steps below. Tap = Hi travel
@@ -304,32 +330,6 @@
                 android:layout_gravity="center_horizontal|top"
                 android:layout_marginTop="2dp"
                 android:contentDescription="JARVIS pet" />
-
-            <!-- Name tag (Muse-style): the name the person chose, plus a small status line while
-                 Jarvis works. It mirrors the pet's alpha/visibility (ChatFragment.startPetNameTagSync)
-                 and a tap renames the companion. -->
-            <TextView
-                android:id="@+id/tvPetName"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minHeight="26dp"
-                android:minWidth="64dp"
-                android:layout_gravity="center_horizontal|bottom"
-                android:gravity="center"
-                android:paddingStart="16dp"
-                android:paddingEnd="16dp"
-                android:paddingTop="3dp"
-                android:paddingBottom="3dp"
-                android:background="@drawable/chat_pet_name_pill"
-                android:text="Jarvis"
-                android:textColor="?attr/themeTextPrimary"
-                android:textSize="13sp"
-                android:textStyle="bold"
-                android:fontFamily="@font/jarvis_sans_semibold"
-                android:clickable="true"
-                android:focusable="true"
-                android:contentDescription="Companion name. Tap to change." />
-
 
             <LinearLayout
                 android:layout_width="wrap_content"

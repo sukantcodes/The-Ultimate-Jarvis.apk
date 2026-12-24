@@ -1246,40 +1246,11 @@ class ChatFragment : Fragment() {
 
     // ---------------- Companion name (Muse-style: the person chooses it) ----------------
 
-    /** Small second line under the name ("is working"); null shows the name alone. */
-    private var petStatus: String? = null
-
-    private fun petStatusFor(task: JarvisMascotView.PetTask): String? = when (task) {
-        JarvisMascotView.PetTask.DEBUG, JarvisMascotView.PetTask.CODE,
-        JarvisMascotView.PetTask.DEVELOP, JarvisMascotView.PetTask.SEARCH -> "is working"
-        JarvisMascotView.PetTask.ASK -> "is responding"
-        JarvisMascotView.PetTask.LISTENING -> "is listening"
-        else -> null
-    }
-
-    private fun setPetStatus(status: String?) {
-        if (status == petStatus) return
-        petStatus = status
-        renderPetTag()
-    }
-
-    /** The chosen name in bold, with the status in a smaller, softer line below it, inside the pill. */
+    /** The chosen name in the pill. (While Jarvis works the pill is hidden: the steps card shows the work.) */
     private fun renderPetTag() {
         val b = _binding ?: return
         val ctx = context ?: return
-        val name = PetNamePrefs.displayName(ctx)
-        val status = petStatus
-        if (status == null) {
-            b.tvPetName.text = name
-            return
-        }
-        val text = android.text.SpannableStringBuilder(name).append('\n')
-        val start = text.length
-        text.append(status)
-        text.setSpan(android.text.style.RelativeSizeSpan(0.8f), start, text.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        text.setSpan(android.text.style.ForegroundColorSpan(ChatThemeColors.textSecondary(ctx)), start, text.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        text.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.NORMAL), start, text.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        b.tvPetName.text = text
+        b.tvPetName.text = PetNamePrefs.displayName(ctx)
     }
 
     private fun showPetNameSheet(firstTime: Boolean) {
@@ -1322,9 +1293,23 @@ class ChatFragment : Fragment() {
         val b = _binding ?: return
         val pet = b.mascotHeader
         val tag = b.tvPetName
+        val steps = b.petSteps
+        val d = resources.displayMetrics.density
+        petNameShown = 1f
         val listener = android.view.ViewTreeObserver.OnPreDrawListener {
-            if (tag.alpha != pet.alpha) tag.alpha = pet.alpha
-            if (tag.visibility != pet.visibility) tag.visibility = pet.visibility
+            // Only the steps while work is up; the name comes back softly when the steps are gone.
+            val stepsUp = steps.visibility == View.VISIBLE && steps.height > (8f * d).toInt()
+            val target = if (stepsUp) 0f else 1f
+            if (petNameShown != target) {
+                petNameShown = if (petNameShown < target) minOf(target, petNameShown + 0.14f)
+                else maxOf(target, petNameShown - 0.14f)
+                tag.postInvalidateOnAnimation()
+            }
+            val a = pet.alpha * petNameShown
+            if (tag.alpha != a) tag.alpha = a
+            val vis = if (pet.visibility != View.VISIBLE) pet.visibility
+            else if (a < 0.02f) View.INVISIBLE else View.VISIBLE
+            if (tag.visibility != vis) tag.visibility = vis
             true
         }
         tag.alpha = pet.alpha
@@ -1334,6 +1319,8 @@ class ChatFragment : Fragment() {
         petNameSync = listener
         petNameSyncObserver = observer
     }
+
+    private var petNameShown = 1f
 
     private fun stopPetNameTagSync() {
         val listener = petNameSync ?: return
@@ -1352,7 +1339,6 @@ class ChatFragment : Fragment() {
         val b = _binding ?: return
         val ctx = context ?: return
         b.tvPetName.setTextColor(ChatThemeColors.textPrimary(ctx))
-        b.mascotHeader.onTaskChanged = { task -> setPetStatus(petStatusFor(task)) }
         renderPetTag()
         b.layoutChatHeader.background = null
         b.btnChatMenu.imageTintList = ColorStateList.valueOf(ChatThemeColors.textSecondary(ctx))
