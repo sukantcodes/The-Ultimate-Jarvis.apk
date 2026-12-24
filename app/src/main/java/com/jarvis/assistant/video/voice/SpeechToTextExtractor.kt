@@ -4,7 +4,7 @@ import android.content.Context
 import android.util.Base64
 import com.jarvis.assistant.JarvisApp
 import com.jarvis.assistant.audio.VoskModelManager
-import com.jarvis.assistant.provider.AiEngineStore
+import com.jarvis.assistant.security.AiEngineStore
 import com.jarvis.assistant.study.voice.StudyVoiceCodec
 import com.jarvis.assistant.video.engine.AudioTrackProcessor
 import com.jarvis.assistant.video.engine.VideoSpec
