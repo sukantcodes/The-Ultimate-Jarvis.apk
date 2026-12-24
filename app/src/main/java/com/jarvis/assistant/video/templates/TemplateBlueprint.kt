@@ -1,5 +1,9 @@
 package com.jarvis.assistant.video.templates
 
+import android.content.Context
+import android.graphics.Typeface
+import androidx.core.content.res.ResourcesCompat
+import com.jarvis.assistant.R
 import com.jarvis.assistant.video.components.TimedWord
 import com.jarvis.assistant.video.engine.VideoBackground
 import com.jarvis.assistant.video.engine.VideoSpec
@@ -8,18 +12,43 @@ import com.jarvis.assistant.video.motion.MotionSpec
 enum class VideoTemplateId(val key: String, val displayName: String) {
     MARCO_NEON_GLOW("marco_neon_glow", "Marco Neon Glow"),
     CLEAN_HEADLINE("clean_headline", "Clean Headline"),
-    PILL_STACK("pill_stack", "Pill Stack");
+    PILL_STACK("pill_stack", "Pill Stack"),
+    EDITORIAL_PAPER("editorial_paper", "Editorial Paper"),
+    SPLIT_EMOTIONAL("split_emotional", "Split Emotional"),
+    STORY_MOOD("story_mood", "Story Mood");
 
     companion object {
         fun resolve(raw: String?): VideoTemplateId {
             val k = raw?.trim()?.lowercase()?.replace('-', '_')?.replace(' ', '_').orEmpty()
             return when {
-                k.contains("marco") || k.contains("neon") -> MARCO_NEON_GLOW
+                k.contains("editorial") || k.contains("typoalok") || k.contains("paper") || k.contains("poster") || k.contains("wipe") -> EDITORIAL_PAPER
+                k.contains("split") || k.contains("emotion") || k.contains("couple") || k.contains("dialogue") || k.contains("4k") -> SPLIT_EMOTIONAL
+                k.contains("story") || k.contains("chat_reel") || k.contains("ainovaas") || k.contains("night_city") || k.contains("mood") -> STORY_MOOD
                 k.contains("pill") || k.contains("stack") -> PILL_STACK
                 k.contains("clean") || k.contains("headline") -> CLEAN_HEADLINE
+                k.contains("marco") || k.contains("neon") -> MARCO_NEON_GLOW
                 else -> entries.firstOrNull { it.key == k } ?: MARCO_NEON_GLOW
             }
         }
+    }
+}
+
+/** Shared safe font loader pulling bundled SIL-OFL fonts with graceful Robolectric/system fallbacks. */
+object VideoFontLoader {
+    fun displayBold(context: Context?): Typeface = load(context, R.font.jarvis_display_bold, Typeface.SANS_SERIF, Typeface.BOLD)
+    fun displaySemiBold(context: Context?): Typeface = load(context, R.font.jarvis_display_semibold, Typeface.SANS_SERIF, Typeface.BOLD)
+    fun sansMedium(context: Context?): Typeface = load(context, R.font.jarvis_sans_medium, Typeface.SANS_SERIF, Typeface.NORMAL)
+    fun roundBold(context: Context?): Typeface = load(context, R.font.jarvis_round_bold, Typeface.SANS_SERIF, Typeface.BOLD)
+    fun serifMedium(context: Context?): Typeface = load(context, R.font.jarvis_serif_medium, Typeface.SERIF, Typeface.ITALIC)
+    fun monoBold(context: Context?): Typeface = load(context, R.font.jarvis_mono_bold, Typeface.MONOSPACE, Typeface.BOLD)
+    fun condensedBold(): Typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+
+    private fun load(context: Context?, fontRes: Int, fallbackFamily: Typeface, fallbackStyle: Int): Typeface {
+        if (context != null) {
+            val loaded = runCatching { ResourcesCompat.getFont(context, fontRes) }.getOrNull()
+            if (loaded != null) return loaded
+        }
+        return Typeface.create(fallbackFamily, fallbackStyle)
     }
 }
 
@@ -34,7 +63,14 @@ data class VideoScriptInput(
     val explicitHeadline: String? = null,
     val watermark: String? = null,
     val background: VideoBackground? = null
-)
+) {
+    /** Guarantees EVERY rendered video shows `"SUKANT"` watermark unless caller provides a custom label. */
+    fun effectiveWatermark(): String = watermark?.trim()?.takeIf { it.isNotEmpty() } ?: DEFAULT_WATERMARK
+
+    companion object {
+        const val DEFAULT_WATERMARK: String = "SUKANT"
+    }
+}
 
 /** One rhythmic phrase or line grouped cleanly from exact [TimedWord]s. */
 data class ScriptPhrase(
@@ -54,10 +90,6 @@ object ScriptPhraseBuilder {
 
     private val SENTENCE_END_CHARS = setOf('.', '!', '?', '।', '۔', '。')
 
-    /**
-     * Groups [words] into punchy phrases of up to [maxWordsPerPhrase] (default 3–4 words)
-     * while breaking early at sentence endings or explicit line boundaries in [rawScript].
-     */
     fun buildPhrases(
         rawScript: String,
         words: List<TimedWord>,
@@ -84,7 +116,6 @@ object ScriptPhraseBuilder {
             val start = group.first().startMs.coerceAtLeast(0L)
             val nextStart = if (idx < rawGroups.lastIndex) rawGroups[idx + 1].first().startMs else totalDurationMs
             val rawEnd = maxOf(group.last().endMs, start + 350L)
-            // Extend phrase gently up to next phrase (with small overlap allowance for smooth cross-fade, never hard cut)
             val end = maxOf(rawEnd, nextStart).coerceAtMost(totalDurationMs)
             ScriptPhrase(
                 words = group,
@@ -95,10 +126,6 @@ object ScriptPhraseBuilder {
         }
     }
 
-    /**
-     * Builds logical lines for Pill Stack & Clean Headline beats, breaking primarily on `\n`
-     * or sentence terminators and falling back to 5–7 word chunks on long unpunctuated lines.
-     */
     fun buildLogicalLines(
         rawScript: String,
         words: List<TimedWord>,

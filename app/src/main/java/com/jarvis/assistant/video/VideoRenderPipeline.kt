@@ -98,7 +98,11 @@ object VideoRenderPipeline {
         }
 
         val templateId = VideoTemplateId.resolve(params.template ?: skillBundle.preferredTemplateId)
-        val palette = VideoPalettes.resolve(params.palette)
+        val palette = if (!params.palette.isNullOrBlank()) {
+            VideoPalettes.resolve(params.palette)
+        } else {
+            TemplateRegistry.defaultPaletteFor(templateId)
+        }
         val background = resolveBackground(effectiveBgPath, templateId, palette.backgroundColor)
 
         val scriptInput = VideoScriptInput(

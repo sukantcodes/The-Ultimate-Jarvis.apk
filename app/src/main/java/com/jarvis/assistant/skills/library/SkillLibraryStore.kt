@@ -359,6 +359,9 @@ class SkillLibraryStore(context: Context) {
         }
         val lowerInst = matched.joinToString("\n") { it.instructionsText.lowercase(Locale.ROOT) }
         val templateHint = when {
+            lowerInst.contains("editorial_paper") || lowerInst.contains("editorial paper") || lowerInst.contains("typoalok") -> "editorial_paper"
+            lowerInst.contains("split_emotional") || lowerInst.contains("split emotional") || lowerInst.contains("typography 4k") -> "split_emotional"
+            lowerInst.contains("story_mood") || lowerInst.contains("story mood") || lowerInst.contains("ainovaas") -> "story_mood"
             lowerInst.contains("pill_stack") || lowerInst.contains("pill stack") -> "pill_stack"
             lowerInst.contains("clean_headline") || lowerInst.contains("clean headline") -> "clean_headline"
             lowerInst.contains("marco") -> "marco_neon_glow"
@@ -424,7 +427,8 @@ class SkillLibraryStore(context: Context) {
     }
 
     private fun extractReferencePreview(file: File, kind: ReferenceFileKind): String? {
-        if (!file.isFile || file.length() > 4 * 1024 * 1024L) return null
+        val maxBytes = if (kind == ReferenceFileKind.VIDEO) 200L * 1024L * 1024L else 4L * 1024L * 1024L
+        if (!file.isFile || file.length() > maxBytes) return null
         return try {
             when (kind) {
                 ReferenceFileKind.TEXT -> file.readText(Charsets.UTF_8).take(4_000)
@@ -435,6 +439,21 @@ class SkillLibraryStore(context: Context) {
                         ExtractOptions(extractArchiveText = false)
                     )
                     doc.text.takeIf { it.isNotBlank() }?.take(4_000)
+                }
+                ReferenceFileKind.VIDEO -> {
+                    val retriever = android.media.MediaMetadataRetriever()
+                    try {
+                        retriever.setDataSource(file.absolutePath)
+                        val w = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+                        val h = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+                        val durMs = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                        val aspect = if (w > 0 && h > 0) (if (h >= w) "9:16 vertical" else "16:9 horizontal") else "unknown"
+                        if (w > 0 || durMs > 0L) {
+                            "Reference video template metadata: ${w}x${h} ($aspect), duration ${durMs}ms."
+                        } else null
+                    } finally {
+                        runCatching { retriever.release() }
+                    }
                 }
                 else -> null
             }

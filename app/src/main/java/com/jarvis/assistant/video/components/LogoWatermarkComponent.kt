@@ -50,7 +50,8 @@ class LogoWatermarkComponent(
         if (env <= 0.001f) return
 
         val eased = EasingCurve.EaseOut.sample(env)
-        val alpha = (eased * maxAlpha).coerceIn(0f, 1f)
+        val breathe = 0.90f + 0.10f * kotlin.math.sin((frame.timeMs / 1000.0) * 1.6).toFloat()
+        val alpha = (eased * maxAlpha * breathe).coerceIn(0f, 1f)
         val scale = 0.94f + 0.06f * eased
 
         // Fit inside safe width

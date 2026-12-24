@@ -14,7 +14,7 @@ import com.jarvis.assistant.video.motion.Transform3DState
  */
 class ProgressBarComponent(
     override val id: String,
-    private val accentColor: Int,
+    @Volatile var accentColor: Int,
     private val trackColor: Int,
     private val topY: Float = 0f,
     private val heightPx: Float = 6f,
@@ -63,6 +63,15 @@ class ProgressBarComponent(
 
             fillPaint.color = MotionColorMath.withAlpha(accentColor, env)
             canvas.drawRect(left, topY, fillRight, topY + heightPx, fillPaint)
+
+            // Crisp luminous leading pip dot
+            val pipR = (heightPx * 0.95f).coerceAtLeast(4f)
+            val pipX = fillRight.coerceIn(left + pipR, right - pipR)
+            val pipY = topY + heightPx * 0.5f
+            glowPaint.color = MotionColorMath.withAlpha(accentColor, env * 0.80f)
+            canvas.drawCircle(pipX, pipY, pipR * 1.4f, glowPaint)
+            fillPaint.color = MotionColorMath.withAlpha(MotionColorMath.transformColor(accentColor, brightnessBoost = 0.35f), env)
+            canvas.drawCircle(pipX, pipY, pipR * 0.72f, fillPaint)
         }
     }
 }

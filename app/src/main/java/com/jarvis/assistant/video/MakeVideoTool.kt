@@ -24,8 +24,9 @@ class MakeVideoTool(
 
     override val spec = ToolSpec(
         name = TOOL_NAME,
-        description = "Create a premium 1080x1920 animated typography video (MP4) with word-by-word voice sync, " +
-            "3D Alight-Motion style keyframes, and fixed visual templates. Preserves exact script spelling verbatim. " +
+        description = "Create a premium 1080x1920 animated typography/story video (MP4) with word-by-word voice sync, " +
+            "layered glow/grain/ambient motion, and reference-matched templates. CRITICAL: Pass the user's EXACT script " +
+            "verbatim as raw data — NEVER summarize, rewrite, or discuss it (supports 2000+ chars). " +
             "Follows the Voice Rule: user recording wins if attached; otherwise uses Gemini TTS; uses Device TTS ONLY when user explicitly asks.",
         params = listOf(
             ToolParam(
@@ -37,7 +38,7 @@ class MakeVideoTool(
                 name = "template",
                 type = "string",
                 description = "Visual template style.",
-                enumValues = listOf("marco_neon_glow", "clean_headline", "pill_stack")
+                enumValues = listOf("marco_neon_glow", "clean_headline", "pill_stack", "editorial_paper", "split_emotional", "story_mood")
             ),
             ToolParam(
                 name = "palette",

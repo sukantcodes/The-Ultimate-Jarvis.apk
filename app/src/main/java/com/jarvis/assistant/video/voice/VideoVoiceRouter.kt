@@ -26,8 +26,9 @@ class VideoVoiceRouter(
         SpeechToTextExtractor.extractScriptFromVoice(context, pcm, allowNet)
     },
     private val voskAlignerHelper: (ByteArray) -> SpeechToTextExtractor.ExtractionResult = { pcm ->
-        SpeechToTextExtractor.extractVoskWordTimings(pcm)
-    }
+        SpeechToTextExtractor.extractAlignmentTimestamps(context, pcm, exactScript = "", allowNetwork = networkAvailable())
+    },
+    private val scriptAlignerHelper: ((ByteArray, String) -> SpeechToTextExtractor.ExtractionResult)? = null
 ) {
     enum class VoiceSource {
         USER_VOICE,
@@ -70,6 +71,11 @@ class VideoVoiceRouter(
         if (cleanScript.isEmpty()) {
             return Resolution.Error("Please provide a script or attach a voice recording to create the video.")
         }
+        if (cleanScript.length > HinglishScriptHelper.MAX_SCRIPT_CHARS) {
+            return Resolution.Error(
+                "Script is ${cleanScript.length} characters (max ${HinglishScriptHelper.MAX_SCRIPT_CHARS}). Split it into shorter parts and send again."
+            )
+        }
 
         if (request.explicitDeviceTts) {
             return synthesizeWithDeviceTts(cleanScript, request.languageHint, fallbackNotice = null)
@@ -96,13 +102,19 @@ class VideoVoiceRouter(
         return when (val geminiRes = geminiTts.synthesize(cleanScript, apiKey)) {
             is GeminiVideoTtsClient.Result.Success -> {
                 val out = geminiRes.output
-                val vosk = runCatching { voskAlignerHelper(out.pcm44kMono) }.getOrNull()
+                // Gemini TTS is clean synthesized speech — align exact script directly with acoustic energy valleys
+                // (never let English Vosk corrupt Hindi/Hinglish word anchors).
+                val anchorWords = if (HinglishScriptHelper.looksLikeHindiOrHinglish(cleanScript)) {
+                    emptyList()
+                } else {
+                    runCatching { voskAlignerHelper(out.pcm44kMono).timedWords }.getOrDefault(emptyList())
+                }
                 val aligned = WordForcedAligner.align(
                     script = cleanScript,
                     pcm16Mono = out.pcm44kMono,
                     sampleRate = VideoSpec.AUDIO_SAMPLE_RATE,
                     durationMs = out.durationMs,
-                    recognizedWords = vosk?.timedWords.orEmpty()
+                    recognizedWords = anchorWords
                 )
                 Resolution.Ready(
                     exactScript = cleanScript,
@@ -139,6 +151,11 @@ class VideoVoiceRouter(
         val notice = if (explicitDeviceTts) "Using your voice." else null
         val suppliedScript = rawScript?.trim().orEmpty()
 
+        if (suppliedScript.length > HinglishScriptHelper.MAX_SCRIPT_CHARS) {
+            return Resolution.Error(
+                "Script is ${suppliedScript.length} characters (max ${HinglishScriptHelper.MAX_SCRIPT_CHARS}). Split it into shorter parts and send again."
+            )
+        }
         val exactScript: String
         val recognizedWords: List<RecognizedTimedWord>
         if (suppliedScript.isEmpty()) {
@@ -155,7 +172,16 @@ class VideoVoiceRouter(
             recognizedWords = extracted.timedWords
         } else {
             exactScript = suppliedScript
-            recognizedWords = runCatching { voskAlignerHelper(valid.pcm44kMono).timedWords }.getOrDefault(emptyList())
+            recognizedWords = runCatching {
+                val helper = scriptAlignerHelper
+                if (helper != null) helper(valid.pcm44kMono, exactScript).timedWords
+                else SpeechToTextExtractor.extractAlignmentTimestamps(
+                    context = context,
+                    pcm44kMono = valid.pcm44kMono,
+                    exactScript = exactScript,
+                    allowNetwork = networkAvailable()
+                ).timedWords
+            }.getOrDefault(emptyList())
         }
 
         val aligned = WordForcedAligner.align(
@@ -187,13 +213,17 @@ class VideoVoiceRouter(
         return when (val devRes = deviceTts.synthesize(script, languageHint)) {
             is DeviceTtsSynthesizer.Result.Success -> {
                 val out = devRes
-                val vosk = runCatching { voskAlignerHelper(out.pcm44kMono) }.getOrNull()
+                val anchorWords = if (HinglishScriptHelper.looksLikeHindiOrHinglish(script)) {
+                    emptyList()
+                } else {
+                    runCatching { voskAlignerHelper(out.pcm44kMono).timedWords }.getOrDefault(emptyList())
+                }
                 val aligned = WordForcedAligner.align(
                     script = script,
                     pcm16Mono = out.pcm44kMono,
                     sampleRate = VideoSpec.AUDIO_SAMPLE_RATE,
                     durationMs = out.durationMs,
-                    recognizedWords = vosk?.timedWords.orEmpty()
+                    recognizedWords = anchorWords
                 )
                 Resolution.Ready(
                     exactScript = script,

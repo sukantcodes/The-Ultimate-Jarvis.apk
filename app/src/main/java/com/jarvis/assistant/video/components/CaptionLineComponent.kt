@@ -29,7 +29,9 @@ class CaptionLineComponent(
     private val heroMultiplier: Float = 1.6f,
     private val allCaps: Boolean = false,
     private val style: Style = Style.ACCUMULATE_NEON_GLOW,
-    private val typeface: Typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+    private val typeface: Typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD),
+    private val activeWordHighlightColor: Int? = null,
+    private val subtleBackdropPill: Boolean = false
 ) : VideoComponent {
 
     enum class Style {
@@ -54,6 +56,10 @@ class CaptionLineComponent(
         this.typeface = this@CaptionLineComponent.typeface
         textAlign = Paint.Align.LEFT
         maskFilter = BlurMaskFilter(11f, BlurMaskFilter.Blur.NORMAL)
+    }
+
+    private val subtitlePillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
     }
 
     override fun draw(canvas: Canvas, frame: VideoFrameContext, cameraState: Transform3DState?) {
@@ -105,19 +111,67 @@ class CaptionLineComponent(
         val fm = fillPaint.fontMetrics
 
         if (style == Style.CENTERED_SUBTITLE) {
+            val activeIdx = displayWords.indexOfLast { t >= it.startMs.toDouble() }
+            if (subtleBackdropPill) {
+                subtitlePillPaint.color = MotionColorMath.withAlpha(0xFF000000.toInt(), phraseAlpha * 0.42f)
+            }
+
             for ((lineIdx, line) in lines.withIndex()) {
-                val lineText = line.words.joinToString(" ") { it.word.text }
                 val startX = frame.safeLeft + (frame.safeWidth - line.totalWidthPx) * 0.5f
                 val baselineY = blockTopY + (lineIdx * lineHeight) - fm.ascent
-                fillPaint.color = MotionColorMath.withAlpha(baseColor, phraseAlpha)
-                transform.withTransform(
-                    canvas = canvas,
-                    anchorX = frame.width * 0.5f,
-                    anchorY = baselineY + fm.ascent * 0.4f,
-                    state = Transform3DState(opacity = phraseAlpha),
-                    cameraRigState = cameraState
-                ) {
-                    canvas.drawText(lineText, startX, baselineY, fillPaint)
+
+                if (subtleBackdropPill) {
+                    val padX = 24f
+                    val top = baselineY + fm.ascent - 10f
+                    val bot = baselineY + fm.descent + 10f
+                    canvas.drawRoundRect(
+                        startX - padX,
+                        top,
+                        startX + line.totalWidthPx + padX,
+                        bot,
+                        18f,
+                        18f,
+                        subtitlePillPaint
+                    )
+                }
+
+                if (activeWordHighlightColor == null) {
+                    val lineText = line.words.joinToString(" ") { it.word.text }
+                    fillPaint.color = MotionColorMath.withAlpha(baseColor, phraseAlpha)
+                    transform.withTransform(
+                        canvas = canvas,
+                        anchorX = frame.width * 0.5f,
+                        anchorY = baselineY + fm.ascent * 0.4f,
+                        state = Transform3DState(opacity = phraseAlpha),
+                        cameraRigState = cameraState
+                    ) {
+                        canvas.drawText(lineText, startX, baselineY, fillPaint)
+                    }
+                } else {
+                    for (pw in line.words) {
+                        val isCurrent = pw.wordIndex == activeIdx
+                        val isSpoken = activeIdx >= 0 && pw.wordIndex < activeIdx
+                        val wordColor = when {
+                            isCurrent -> MotionColorMath.withAlpha(activeWordHighlightColor, phraseAlpha)
+                            isSpoken -> MotionColorMath.withAlpha(baseColor, phraseAlpha * 0.92f)
+                            else -> MotionColorMath.withAlpha(baseColor, phraseAlpha * 0.55f)
+                        }
+                        val wordX = startX + pw.xOffsetFromLineStart
+                        val popScale = if (isCurrent) {
+                            val frac = ((t - pw.word.startMs).coerceAtLeast(0.0) / 140.0).toFloat().coerceIn(0f, 1f)
+                            0.94f + 0.06f * EasingCurve.EaseOut.sample(frac)
+                        } else 1f
+                        fillPaint.color = wordColor
+                        transform.withTransform(
+                            canvas = canvas,
+                            anchorX = wordX + pw.widthPx * 0.5f,
+                            anchorY = baselineY + fm.ascent * 0.35f,
+                            state = Transform3DState(scaleX = popScale, scaleY = popScale, opacity = phraseAlpha),
+                            cameraRigState = cameraState
+                        ) {
+                            canvas.drawText(pw.word.text, wordX, baselineY, fillPaint)
+                        }
+                    }
                 }
             }
             return

@@ -1588,9 +1588,15 @@ class ChatFragment : Fragment() {
             }
             if (_binding == null) return@launch
             retrySnackbar?.dismiss()
-            if (!com.jarvis.assistant.offline.NetworkStateMonitor.isInternetAvailable(requireContext()) &&
-                tryHandleOfflineVideoRequest(text, document, display)
-            ) {
+            // BUG 3 FIX: Route explicit video render requests (including 1000-2000+ char scripts and audio attachments)
+            // directly to `make_video` pipeline BOTH online AND offline so the chat model never summarizes or goes off-topic.
+            val hasAudioDoc = document?.let {
+                com.jarvis.assistant.video.VideoMediaSession.isAudioAttachment(it.savedPath, it.mimeType)
+            } == true
+            val isOffline = !com.jarvis.assistant.offline.NetworkStateMonitor.isInternetAvailable(requireContext())
+            val handleVideoDirectly = com.jarvis.assistant.video.VideoCommandParser.shouldHandleDirectly(text, hasAudioDoc) ||
+                (isOffline && (text.contains("video", ignoreCase = true) || text.contains("reel", ignoreCase = true) || hasAudioDoc))
+            if (handleVideoDirectly && tryHandleOfflineVideoRequest(text, document, display)) {
                 if (_binding != null) {
                     binding.etMessageInput.text?.clear()
                     if (document != null) {
@@ -2861,7 +2867,8 @@ class ChatFragment : Fragment() {
         val hasAudioAttachment = document?.let {
             com.jarvis.assistant.video.VideoMediaSession.isAudioAttachment(it.savedPath, it.mimeType)
         } == true
-        val looksLikeVideo = lower.contains("video") || lower.contains("reel") || lower.contains("typography")
+        val looksLikeVideo = com.jarvis.assistant.video.VideoCommandParser.isVideoCommand(rawPrompt) ||
+            lower.contains("video") || lower.contains("reel") || lower.contains("typography")
         if (!looksLikeVideo && !hasAudioAttachment) return false
 
         val params = com.jarvis.assistant.video.VideoCommandParser.parse(rawPrompt, document?.savedPath, document?.mimeType)
