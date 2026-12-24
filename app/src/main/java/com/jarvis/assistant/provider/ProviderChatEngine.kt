@@ -490,14 +490,25 @@ class ProviderChatEngine(
     /** Stops the answer in progress. What already arrived is kept. */
     fun cancel() {
         synchronized(lock) {
-            // D40/D6: Clear active turn + pending resume offer immediately inside lock so UI never stays stuck busy.
-            val prevId = activeTurnId.getAndSet(null)
+            // D40/D6: Clear pending resume offer and cancel job under lock; let CancellationException
+            // finalize "(stopped)" before setting Idle, with a watchdog fallback if a blocking tool stalls.
+            val prevId = activeTurnId.get()
+            val prevJob = job
             _resumeOffer.value = null
             requestToolsCancel()
-            job?.cancel()
+            prevJob?.cancel()
             job = null
-            if (_state.value is EngineState.Streaming) {
-                _state.value = EngineState.Idle
+            if (prevJob == null || prevJob.isCompleted) {
+                activeTurnId.compareAndSet(prevId, null)
+                if (_state.value is EngineState.Streaming) _state.value = EngineState.Idle
+            } else if (prevId != null) {
+                val prevState = _state.value
+                scope.launch {
+                    delay(2_000L)
+                    if (activeTurnId.compareAndSet(prevId, null)) {
+                        if (_state.value === prevState) _state.value = EngineState.Idle
+                    }
+                }
             }
             if (prevId != null) {
                 turnWork.finish(prevId, failed = false, interrupted = true)

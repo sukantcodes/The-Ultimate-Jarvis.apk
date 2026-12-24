@@ -298,6 +298,10 @@ class OpenAiChatClient(private val transport: HttpTransport) : ChatProviderClien
                         return@collect
                     }
                     val part = trimmed.removePrefix("data:").trimStart()
+                    // Discard malformed stale buffer if a fresh complete JSON event or [DONE] starts without a blank line.
+                    if (sseDataBuf.isNotEmpty() && (part == "[DONE]" || (part.startsWith("{") && parseObject(sseDataBuf.toString()) == null && parseObject(part) != null))) {
+                        flushOpenAiEvent()
+                    }
                     if (sseDataBuf.isNotEmpty()) sseDataBuf.append('\n')
                     sseDataBuf.append(part)
                     // Fast-path single-line JSON SSE events so latency stays instant without waiting for blank line.

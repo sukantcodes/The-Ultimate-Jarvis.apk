@@ -95,8 +95,8 @@ class WorkJournalStore(private val file: File? = null) {
         }
         j.steps += JournalStep(step.toolName, step.target, step.failed, lines, tail)
         if (j.steps.size > MAX_STEPS) j.steps.removeAt(0)
-        // D71: Debounce high-frequency step writes; terminal/pause/begin events still flush immediately.
-        saveDebounced()
+        // Persist completed step immediately so abrupt process kill never loses resume state.
+        save()
     }
 
     @Synchronized fun recordBlocks(turnId: String, blocks: Map<String, String>) {

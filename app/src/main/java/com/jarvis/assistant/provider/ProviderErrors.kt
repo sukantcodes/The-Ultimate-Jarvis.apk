@@ -120,7 +120,7 @@ object ProviderErrors {
             )
             code in 500..599 -> ProviderError(
                 ProviderErrorKind.UNAVAILABLE,
-                withDetail("Provider server abhi down ya busy hai. Kuch der baad Retry karo (HTTP $code)."),
+                withDetail("Provider unavailable right now (HTTP $code): server abhi down ya busy hai — kuch der baad Retry karo."),
                 code,
                 RetryAfter.parse(retryAfterHeader, System.currentTimeMillis())
             )
