@@ -119,7 +119,9 @@ object JarvisNotificationHub {
         )
 
         val palette = resolvePalette(context)
-        val badgeText = "$pct%"
+        // #10: When engine reports percent<=0 (honest indeterminate step work), show "LIVE" instead of fake "0%".
+        val indeterminate = pct <= 0
+        val badgeText = if (indeterminate) "LIVE" else "$pct%"
         val compact = buildRemoteViews(
             context = context,
             layoutRes = R.layout.notif_jarvis_premium_compact,
@@ -129,8 +131,8 @@ object JarvisNotificationHub {
             subtitle = subtitle,
             badgeText = badgeText,
             footer = "",
-            percent = pct,
-            showProgress = true,
+            percent = if (indeterminate) 0 else pct,
+            showProgress = !indeterminate,
             phaseTick = tick,
             accentColor = palette.accent
         )
@@ -138,13 +140,13 @@ object JarvisNotificationHub {
             context = context,
             layoutRes = R.layout.notif_jarvis_premium_expanded,
             palette = palette,
-            tag = "J.A.R.V.I.S // ACTIVE BUILD · $pct%",
+            tag = if (indeterminate) "J.A.R.V.I.S // ACTIVE BUILD" else "J.A.R.V.I.S // ACTIVE BUILD · $pct%",
             title = title,
             subtitle = subtitle,
             badgeText = badgeText,
             footer = "Strict completion mode active · Tap to monitor live",
-            percent = pct,
-            showProgress = true,
+            percent = if (indeterminate) 0 else pct,
+            showProgress = !indeterminate,
             phaseTick = tick,
             accentColor = palette.accent
         )
@@ -152,7 +154,7 @@ object JarvisNotificationHub {
         val notification = NotificationCompat.Builder(context, CHANNEL_BUILDS)
             .setSmallIcon(R.drawable.ic_jarvis_logo)
             .setContentTitle(title)
-            .setContentText("$subtitle ($pct%)")
+            .setContentText(if (indeterminate) subtitle else "$subtitle ($pct%)")
             .setColor(palette.accent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)

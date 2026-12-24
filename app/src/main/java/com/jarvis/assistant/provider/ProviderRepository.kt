@@ -39,12 +39,30 @@ class ProviderRepository(
 
     fun newId(): String = "prov_" + UUID.randomUUID().toString().replace("-", "").take(16)
 
-    fun list(): List<ProviderProfile> = synchronized(lock) { ProfileCodec.decode(store.getString(KEY_PROFILES)) }
+    @Volatile var lastCorruptionWarning: String? = null
+        private set
+    @Volatile private var backedUpCorruptRaw: String? = null
+
+    private fun readProfilesSafely(): List<ProviderProfile> {
+        val raw = store.getString(KEY_PROFILES)
+        val decoded = ProfileCodec.decodeOrNull(raw)
+        if (decoded != null) return decoded
+        // D30/D35: Never silently discard and overwrite corrupt profile JSON. Back up each unique raw blob once.
+        if (!raw.isNullOrBlank() && backedUpCorruptRaw != raw) {
+            val backupKey = "${KEY_PROFILES}_corrupt_${System.currentTimeMillis()}"
+            store.putString(backupKey, raw)
+            backedUpCorruptRaw = raw
+            lastCorruptionWarning = "Provider profiles JSON corrupt tha; backup $backupKey me save kar diya gaya hai."
+        }
+        return emptyList()
+    }
+
+    fun list(): List<ProviderProfile> = synchronized(lock) { readProfilesSafely() }
 
     fun get(id: String): ProviderProfile? = list().firstOrNull { it.id == id }
 
     fun upsert(profile: ProviderProfile) = synchronized(lock) {
-        val all = list().toMutableList()
+        val all = readProfilesSafely().toMutableList()
         val index = all.indexOfFirst { it.id == profile.id }
         if (index >= 0) all[index] = profile else all.add(profile)
         store.putString(KEY_PROFILES, ProfileCodec.encode(all))
@@ -52,7 +70,7 @@ class ProviderRepository(
 
     /** Deletes the profile and its key. Returns true when it was the active profile (so the caller can react). */
     fun delete(id: String): Boolean = synchronized(lock) {
-        val all = list().filter { it.id != id }
+        val all = readProfilesSafely().filter { it.id != id }
         store.putString(KEY_PROFILES, ProfileCodec.encode(all))
         vault.delete(id)
         val wasActive = activeId() == id

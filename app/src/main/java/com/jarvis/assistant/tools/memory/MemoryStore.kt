@@ -26,12 +26,23 @@ object SecretGuard {
 /** Long-term notes the user can see, edit, delete, switch off and export. Stored as one JSON file in the app's private storage. */
 class MemoryStore(private val file: File, private val clock: () -> Long = System::currentTimeMillis, private val maxEntries: Int = 500) {
     @Volatile var enabled: Boolean = true
+    @Volatile var lastCorruptionWarning: String? = null
+        private set
     private val gson = GsonBuilder().setPrettyPrinting().create()
 
     @Synchronized fun list(): List<MemoryEntry> = try {
         if (!file.exists()) emptyList() else JsonParser.parseString(file.readText()).asJsonArray.mapNotNull { e -> runCatching { val o = e.asJsonObject
             MemoryEntry(o["id"].asString, o["text"].asString, o["category"]?.asString ?: "note", o["createdAt"].asLong, o["pinned"]?.asBoolean ?: false) }.getOrNull() }
-    } catch (e: Exception) { emptyList() }
+    } catch (e: Exception) {
+        // D30: Move corrupt file aside instead of silently wiping and overwriting it on next save.
+        runCatching {
+            val backup = File(file.parentFile, "${file.name}.corrupt.${clock()}")
+            if (file.exists() && !backup.exists()) file.copyTo(backup, overwrite = false)
+            file.delete()
+            lastCorruptionWarning = "Memory file corrupt thi; backup ${backup.name} me save kiya gaya hai."
+        }
+        emptyList()
+    }
 
     sealed class SaveResult { class Saved(val entry: MemoryEntry) : SaveResult(); class Refused(val reason: String) : SaveResult() }
 

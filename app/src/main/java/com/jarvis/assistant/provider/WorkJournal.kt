@@ -38,6 +38,8 @@ class WorkJournalStore(private val file: File? = null) {
     private val gson = Gson()
     private val journals = LinkedHashMap<String, WorkJournal>()
     private var order = ArrayList<String>()
+    private var lastSaveAtMs: Long = 0L
+    private var dirty: Boolean = false
 
     init { load() }
 
@@ -93,7 +95,8 @@ class WorkJournalStore(private val file: File? = null) {
         }
         j.steps += JournalStep(step.toolName, step.target, step.failed, lines, tail)
         if (j.steps.size > MAX_STEPS) j.steps.removeAt(0)
-        save()
+        // D71: Debounce high-frequency step writes; terminal/pause/begin events still flush immediately.
+        saveDebounced()
     }
 
     @Synchronized fun recordBlocks(turnId: String, blocks: Map<String, String>) {
@@ -108,7 +111,19 @@ class WorkJournalStore(private val file: File? = null) {
         val ordered = LinkedHashMap<String, String>()
         j.blocks.entries.reversed().forEach { ordered[it.key] = it.value }
         j.blocks.clear(); j.blocks.putAll(ordered)
-        save()
+        saveDebounced()
+    }
+
+    @Synchronized fun flush() {
+        if (dirty) save()
+    }
+
+    /** Deletes all saved work journals from memory and disk (D19, D34, D50). */
+    @Synchronized fun clear() {
+        journals.clear()
+        order.clear()
+        dirty = false
+        file?.let { runCatching { it.delete() }; runCatching { File(it.parentFile, it.name + ".tmp").delete() } }
     }
 
     @Synchronized fun interrupted(turnId: String, reason: String) {
@@ -123,12 +138,22 @@ class WorkJournalStore(private val file: File? = null) {
 
     private fun touch(id: String) { order.remove(id); order.add(id); while (order.size > MAX_JOBS) journals.remove(order.removeAt(0)) }
 
+    private fun saveDebounced() {
+        dirty = true
+        val now = System.currentTimeMillis()
+        if (now - lastSaveAtMs >= SAVE_DEBOUNCE_MS) {
+            save()
+        }
+    }
+
     private fun save() {
         val f = file ?: return
         try {
             val tmp = File(f.parentFile, f.name + ".tmp")
             tmp.writeText(gson.toJson(order.mapNotNull { journals[it] }))
             if (!tmp.renameTo(f)) { f.writeText(tmp.readText()); tmp.delete() }
+            dirty = false
+            lastSaveAtMs = System.currentTimeMillis()
         } catch (_: Exception) {
             // Losing the saved copy only costs a resume after the app was closed; the running job is unaffected.
         }
@@ -156,6 +181,7 @@ class WorkJournalStore(private val file: File? = null) {
         const val MAX_STEPS = 300
         const val MAX_JOBS = 12
         const val MAX_BLOCK_CHARS = 600_000
+        private const val SAVE_DEBOUNCE_MS = 1_200L
 
         /** The instruction a resumed job sends to the model in place of the original prompt. */
         fun brief(j: WorkJournal, extra: String = ""): String = buildString {

@@ -80,7 +80,8 @@ object ProviderRuntime {
                 config = manager(context),
                 transport = transport(),
                 store = ProviderChatBridge(app.chatRepository),
-                scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate),
+                // D7: Run engine work off Main thread so long answers never cause typing/scroll jank.
+                scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default),
                 systemPrompt = { buildChatSystemPrompt(app.preferences, TokenModeStore.get(appCtx)) },
                 keyRotation = keyRotation(context),
                 toolBackend = { com.jarvis.assistant.tools.ToolRuntime.backend(app) },

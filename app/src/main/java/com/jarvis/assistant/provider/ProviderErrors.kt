@@ -89,38 +89,38 @@ object ProviderErrors {
             )
             code == 401 -> ProviderError(
                 ProviderErrorKind.AUTH_FAILED,
-                withDetail("Authentication failed (HTTP 401). Check the API key and the authentication method."),
+                withDetail("Authentication failed (HTTP 401): API key galat ya expire hai — Settings → API Connection me check karo."),
                 code
             )
             code == 403 -> ProviderError(
                 ProviderErrorKind.KEY_REJECTED,
-                withDetail("The provider rejected the API key or it isn't allowed to do this (HTTP 403)."),
+                withDetail("The provider rejected the API key (HTTP 403): is key ko permission nahi hai — Settings me check karo."),
                 code
             )
             code == 404 || code == 405 || code == 501 ->
                 if (context == ErrorContext.DISCOVERY) ProviderError(
                     ProviderErrorKind.DISCOVERY_UNSUPPORTED,
-                    "This endpoint doesn't offer a model list (HTTP $code). Enter the model ID manually, or set a different model-discovery path.",
+                    "Is endpoint par model list nahi mili (HTTP $code). Model ID haath se enter karo.",
                     code
                 ) else ProviderError(
                     ProviderErrorKind.MODEL_NOT_FOUND,
-                    withDetail("The provider could not find this model or route (HTTP $code)."),
+                    withDetail("Ye model ya URL provider par nahi mila. Settings me model ID check karo (HTTP $code)."),
                     code
                 )
             code == 408 || code == 504 -> ProviderError(
                 ProviderErrorKind.TIMEOUT,
-                "The provider took too long to answer (HTTP $code). Try again.",
+                "Provider se jawab aane me bahut der ho gayi. Dobara try karo (HTTP $code).",
                 code
             )
             code == 429 -> ProviderError(
                 ProviderErrorKind.RATE_LIMITED,
-                withDetail("The provider's rate limit was reached (HTTP 429). Wait a moment and try again."),
+                withDetail("Rate limit poori ho gayi hai. Thodi der ruk kar dobara try karo (HTTP 429)."),
                 code,
                 RetryAfter.parse(retryAfterHeader, System.currentTimeMillis())
             )
             code in 500..599 -> ProviderError(
                 ProviderErrorKind.UNAVAILABLE,
-                withDetail("The provider is unavailable right now (HTTP $code). Try again shortly."),
+                withDetail("Provider server abhi down ya busy hai. Kuch der baad Retry karo (HTTP $code)."),
                 code,
                 RetryAfter.parse(retryAfterHeader, System.currentTimeMillis())
             )

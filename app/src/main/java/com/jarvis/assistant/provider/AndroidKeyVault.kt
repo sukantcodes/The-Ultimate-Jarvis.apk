@@ -85,7 +85,16 @@ internal object SecureBackend {
     private const val STATE_FILE = "jarvis_vault_state"
     private const val KEY_OPEN_FAILURES = "open_failures"
     private const val KEY_LAST_FAILURE_AT = "last_failure_at"
+    private const val KEY_RECOVERY_NOTICE = "recovery_notice"
     private const val BACKUP_DIR = "vault-backup"
+
+    /** One-shot notice set when an unreadable vault was backed up and replaced (D33). */
+    fun consumeRecoveryNotice(app: Context): String? {
+        val state = app.getSharedPreferences(STATE_FILE, Context.MODE_PRIVATE)
+        val msg = state.getString(KEY_RECOVERY_NOTICE, null)?.takeIf { it.isNotBlank() } ?: return null
+        state.edit().remove(KEY_RECOVERY_NOTICE).commit()
+        return msg
+    }
 
     private val lock = Any()
     @Volatile private var current: SecretStore? = null
@@ -135,7 +144,10 @@ internal object SecureBackend {
         try {
             wipe(app)
             val fresh = encryptedPrefs(app)
-            state.edit().putInt(KEY_OPEN_FAILURES, 0).apply()
+            state.edit()
+                .putInt(KEY_OPEN_FAILURES, 0)
+                .putString(KEY_RECOVERY_NOTICE, "Encrypted API key storage unreadable tha; purani encrypted copy vault-backup me rakh kar naya vault banaya gaya hai. Kripya API keys dobara enter karein.")
+                .commit()
             return fresh
         } catch (t: Throwable) { note("Recreating secure storage", t) }
         try { return DirectKeystoreStore(app) } catch (t: Throwable) { note("Keystore fallback", t) }

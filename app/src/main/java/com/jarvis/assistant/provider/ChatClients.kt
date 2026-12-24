@@ -5,8 +5,10 @@ import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParseException
 import com.google.gson.JsonParser
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 
 enum class ChatRole { USER, ASSISTANT }
 
@@ -236,53 +238,74 @@ class OpenAiChatClient(private val transport: HttpTransport) : ChatProviderClien
         var tokenParam = "max_tokens"
         var includeUsage = true
         var usage: TokenUsage? = null
-        // Streamed tool_calls arrive as fragments keyed by index; accumulate, never ignore them.
-        val streamedCalls = sortedMapOf<Int, Array<String>>() // index -> [id, name, arguments]
+        // Streamed tool_calls arrive as fragments keyed by index; StringBuilders avoid O(n²) concat (D79).
+        val streamedCalls = sortedMapOf<Int, Pair<Array<String>, StringBuilder>>() // index -> ([id, name], args)
+        val sseDataBuf = StringBuilder()
         var blockedReason: String? = null
+
+        suspend fun flushOpenAiEvent() {
+            if (sseDataBuf.isEmpty()) return
+            val payload = sseDataBuf.toString().trim()
+            sseDataBuf.setLength(0)
+            if (payload.isEmpty() || payload == "[DONE]") return
+            val obj = parseObject(payload) ?: return
+            if (obj.has("error") && !obj.get("error").isJsonNull) {
+                throw ProviderException(ProviderErrors.fromHttp(400, payload, secret, ErrorContext.CHAT))
+            }
+            TokenUsageParser.openAi(obj)?.let { usage = it }
+            val choice = obj.getAsJsonArrayOrNull("choices")?.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject
+            val delta = choice?.getAsJsonObjectOrNull("delta")
+            val reasoningPiece = delta?.let {
+                contentText(it.get("reasoning_content")).ifEmpty { contentText(it.get("reasoning")) }
+            }.orEmpty()
+            // D77: Cap strictly with take(remaining) so buffer can never overshoot 200k.
+            if (reasoningPiece.isNotEmpty() && reasoningBuf.length < 200_000) {
+                reasoningBuf.append(reasoningPiece.take(200_000 - reasoningBuf.length))
+            }
+            if (choice?.stringOrNull("finish_reason") == "content_filter") {
+                blockedReason = "the provider's content filter blocked the answer (content_filter)"
+            }
+            delta?.getAsJsonArrayOrNull("tool_calls")?.forEach { e ->
+                val o = e.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
+                val idx = o.get("index")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt ?: streamedCalls.size
+                val slot = streamedCalls.getOrPut(idx) { arrayOf("", "") to StringBuilder() }
+                o.stringOrNull("id")?.let { if (it.isNotBlank()) slot.first[0] = it }
+                val fn = o.getAsJsonObjectOrNull("function")
+                fn?.stringOrNull("name")?.let { if (it.isNotBlank()) slot.first[1] += it }
+                fn?.stringOrNull("arguments")?.let { slot.second.append(it) }
+            }
+            val piece = delta?.let { contentText(it.get("content")) }
+                ?: choice?.let { contentText(it.get("text")) }.orEmpty()
+            if (piece.isNotEmpty()) {
+                emitted = true
+                emit(ChatEvent.Delta(piece))
+            }
+        }
+
         while (true) {
             try {
                 transport.streamLines(spec(request, true, tokenParam, includeUsage)).collect { line ->
                     val trimmed = line.trim()
-                    if (trimmed.isEmpty() || trimmed.startsWith(":") || trimmed.startsWith("event:") || trimmed.startsWith("id:") || trimmed.startsWith("retry:")) {
+                    if (trimmed.isEmpty()) {
+                        flushOpenAiEvent() // D78: Multi-line SSE data joined until blank line delimiter.
+                        return@collect
+                    }
+                    if (trimmed.startsWith(":") || trimmed.startsWith("event:") || trimmed.startsWith("id:") || trimmed.startsWith("retry:")) {
                         return@collect
                     }
                     if (!trimmed.startsWith("data:")) {
-                        if (rawOther.length < 200_000) rawOther.append(trimmed)
+                        if (rawOther.length < 200_000) rawOther.append(trimmed.take(200_000 - rawOther.length))
                         return@collect
                     }
-                    val payload = trimmed.removePrefix("data:").trim()
-                    if (payload == "[DONE]") return@collect
-                    val obj = parseObject(payload) ?: return@collect
-                    if (obj.has("error") && !obj.get("error").isJsonNull) {
-                        throw ProviderException(ProviderErrors.fromHttp(400, payload, secret, ErrorContext.CHAT))
-                    }
-                    TokenUsageParser.openAi(obj)?.let { usage = it }
-                    val choice = obj.getAsJsonArrayOrNull("choices")?.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject
-                    val delta = choice?.getAsJsonObjectOrNull("delta")
-                    // Reasoning fields are the model's private thinking: keep them out of the answer while it streams.
-                    val reasoningPiece = delta?.let {
-                        contentText(it.get("reasoning_content")).ifEmpty { contentText(it.get("reasoning")) }
-                    }.orEmpty()
-                    if (reasoningPiece.isNotEmpty() && reasoningBuf.length < 200_000) reasoningBuf.append(reasoningPiece)
-                    if (choice?.stringOrNull("finish_reason") == "content_filter") {
-                        blockedReason = "the provider's content filter blocked the answer (content_filter)"
-                    }
-                    delta?.getAsJsonArrayOrNull("tool_calls")?.forEach { e ->
-                        val o = e.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
-                        val idx = o.get("index")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt ?: streamedCalls.size
-                        val slot = streamedCalls.getOrPut(idx) { arrayOf("", "", "") }
-                        o.stringOrNull("id")?.let { if (it.isNotBlank()) slot[0] = it }
-                        val fn = o.getAsJsonObjectOrNull("function")
-                        fn?.stringOrNull("name")?.let { if (it.isNotBlank()) slot[1] += it }
-                        fn?.stringOrNull("arguments")?.let { slot[2] += it }
-                    }
-                    val piece = delta?.let { contentText(it.get("content")) }
-                        ?: choice?.let { contentText(it.get("text")) }.orEmpty()
-                    if (piece.isNotEmpty()) {
-                        emitted = true
-                        emit(ChatEvent.Delta(piece))
+                    val part = trimmed.removePrefix("data:").trimStart()
+                    if (sseDataBuf.isNotEmpty()) sseDataBuf.append('\n')
+                    sseDataBuf.append(part)
+                    // Fast-path single-line JSON SSE events so latency stays instant without waiting for blank line.
+                    if (part == "[DONE]" || (sseDataBuf.startsWith("{") && part.endsWith("}") && parseObject(sseDataBuf.toString()) != null)) {
+                        flushOpenAiEvent()
                     }
                 }
+                flushOpenAiEvent()
                 // Only a reply that had no answer text at all falls back to what the model wrote as reasoning.
                 if (!emitted && reasoningBuf.isNotEmpty()) { emitted = true; emit(ChatEvent.Delta(reasoningBuf.toString())) }
                 break
@@ -307,7 +330,10 @@ class OpenAiChatClient(private val transport: HttpTransport) : ChatProviderClien
         }
         usage?.let { emit(ChatEvent.Usage(it)) }
         if (streamedCalls.isNotEmpty()) {
-            val calls = streamedCalls.values.map { (id, name, arguments) ->
+            val calls = streamedCalls.values.map { (meta, argsBuf) ->
+                val id = meta[0]
+                val name = meta[1]
+                val arguments = argsBuf.toString()
                 val msg = JsonObject().apply {
                     add("tool_calls", JsonArray().apply {
                         add(JsonObject().apply {
@@ -339,7 +365,7 @@ class OpenAiChatClient(private val transport: HttpTransport) : ChatProviderClien
             throw ProviderException(ProviderErrors.invalidResponse("The model returned an empty answer."))
         }
         emit(ChatEvent.Done)
-    }
+    }.flowOn(Dispatchers.Default) // D67: Parse SSE JSON off Main thread.
 
     private fun contentText(content: JsonElement?): String {
         if (content == null || content.isJsonNull) return ""
@@ -478,7 +504,7 @@ class GeminiChatClient(private val transport: HttpTransport) : ChatProviderClien
         }
         if (!emitted) throw ProviderException(ProviderErrors.invalidResponse("The model returned an empty answer."))
         emit(ChatEvent.Done)
-    }
+    }.flowOn(Dispatchers.Default) // D67: Parse SSE JSON off Main thread.
 
     /** Returns the visible text (skipping "thought" parts) and whether the model asked to call a function. */
     private fun extract(root: JsonObject): Pair<String, Boolean> {

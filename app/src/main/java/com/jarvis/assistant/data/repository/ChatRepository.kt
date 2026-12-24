@@ -288,6 +288,60 @@ class ChatRepository(private val preferences: AppPreferences) {
         return true
     }
 
+    /** Completes a specific pending turn by [turnId] and persists it (D51). */
+    @Synchronized
+    fun completeTurnById(turnId: String, jarvisText: String): Boolean {
+        val cleanResponse = jarvisText.trim()
+        if (cleanResponse.isEmpty()) return false
+        val currentList = _turns.value.toMutableList()
+        val index = currentList.indexOfFirst { it.id == turnId }
+        if (index < 0) return false
+        pendingIds.remove(turnId)
+        currentList[index] = currentList[index].copy(jarvisResponse = cleanResponse)
+        _turns.value = currentList
+        persist(currentList)
+        return true
+    }
+
+    /** Persists the chosen emoji reaction for a user message so it never drifts across scroll/restart (#64). */
+    @Synchronized
+    fun setReactionEmoji(turnId: String, emoji: String?): Boolean {
+        val clean = emoji?.takeIf { it.isNotBlank() } ?: return false
+        val list = _turns.value
+        val existing = list.firstOrNull { it.id == turnId } ?: return false
+        if (existing.reactionEmoji == clean) return false
+        val updated = list.map { if (it.id == turnId) it.copy(reactionEmoji = clean) else it }
+        _turns.value = updated
+        if (turnId !in pendingIds) persist(updated)
+        return true
+    }
+
+    /** Archives current turns in memory for Undo before clearing (#6). Returns snapshot to restore. */
+    @Synchronized
+    fun archiveAndClearHistory(clearAttachmentsOnDisk: Boolean = false): List<ChatTurn> {
+        val snapshot = _turns.value.toList()
+        if (clearAttachmentsOnDisk) {
+            snapshot.forEach { turn ->
+                turn.attachmentPath?.let { path ->
+                    try { File(path).delete() } catch (_: Exception) { }
+                }
+            }
+        }
+        pendingIds.clear()
+        _turns.value = emptyList()
+        preferences.clearChatHistory()
+        return snapshot
+    }
+
+    /** Restores a previously archived snapshot when the user taps Undo on New Chat (#6). */
+    @Synchronized
+    fun restoreArchivedHistory(snapshot: List<ChatTurn>) {
+        if (snapshot.isEmpty()) return
+        pendingIds.clear()
+        _turns.value = snapshot
+        persist(snapshot)
+    }
+
     @Synchronized
     fun clearHistory() {
         _turns.value.forEach { turn ->
@@ -295,6 +349,7 @@ class ChatRepository(private val preferences: AppPreferences) {
                 try { File(path).delete() } catch (_: Exception) { }
             }
         }
+        pendingIds.clear() // D50: never leak stale pending ids after clearing history
         _turns.value = emptyList()
         preferences.clearChatHistory()
     }

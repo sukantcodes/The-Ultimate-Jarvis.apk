@@ -12,6 +12,8 @@ internal fun JsonObject.bool(name: String): Boolean? = get(name)?.takeIf { it.is
 
 /** Largest file the read/search tools will load, so a huge file can not exhaust memory. */
 private const val MAX_READ_BYTES = 2_000_000L
+/** Per-file cap for append_file so a runaway loop cannot exhaust device storage (D63). */
+private const val MAX_APPEND_FILE_BYTES = 10L * 1024 * 1024
 private val PROTECTED_NAMES = setOf(".git", ".jarvis")
 
 /** True when any path segment is protected (.git/.jarvis), not just the final name. */
@@ -169,19 +171,27 @@ object FileTools {
     object AppendFile : Tool {
         override val spec = ToolSpec("append_file", "Add text to the end of a workspace or device storage file (created if missing).",
             listOf(ToolParam("path", required = true, description = "File path relative to workspace or absolute device path."), ToolParam("content", required = true)), Risk.WRITE, "files")
+        override fun describe(args: JsonObject) = "Append ${args.str("content")?.length ?: 0} characters to ${args.str("path")}"
         override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {
             val f = ctx.workspace.resolve(args.str("path")!!)
             if (f.isDirectory) return ToolResult.Error("That path is a folder.")
             if (isProtected(f)) return ToolResult.Error("${f.name} is protected.")
             val addition = args.str("content")!!
+            val addBytes = addition.toByteArray(Charsets.UTF_8)
             val before = if (f.isFile) f.length() else 0L
+            if (before + addBytes.size > MAX_APPEND_FILE_BYTES) {
+                return ToolResult.Error("File would exceed the ${MAX_APPEND_FILE_BYTES / (1024 * 1024)} MB append safety cap.")
+            }
+            if (f.path.startsWith(ctx.workspace.root.path) && ctx.workspace.sizeOf() + addBytes.size > MAX_WORKSPACE_BYTES) {
+                return ToolResult.Error("The workspace is full. Delete something first.")
+            }
             try {
                 f.parentFile?.mkdirs()
                 java.io.FileOutputStream(f, true).use { out ->
-                    out.write(addition.toByteArray(Charsets.UTF_8)); out.flush(); out.fd.sync()
+                    out.write(addBytes); out.flush(); out.fd.sync()
                 }
             } catch (e: IOException) { return ToolResult.Error("Could not append to ${args.str("path")}: ${e.message}") }
-            if (!f.isFile || f.length() != before + addition.toByteArray(Charsets.UTF_8).size)
+            if (!f.isFile || f.length() != before + addBytes.size)
                 return ToolResult.Error("Append to ${args.str("path")} could not be verified; check the file before retrying.")
             com.jarvis.assistant.agent.FileReadTracker.markKnown(f)
             return ToolResult.Ok("Appended to ${ctx.workspace.relative(f)}.")

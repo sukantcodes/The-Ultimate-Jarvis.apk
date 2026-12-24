@@ -20,14 +20,15 @@ import java.lang.ref.WeakReference
 object TimeCardSheet {
     private val options = TaskTimeEstimator.BUDGET_OPTIONS
     @Volatile private var activeDialogRef: WeakReference<BottomSheetDialog>? = null
-    @Volatile private var programmaticDismiss = false
+    // D43: Per-dialog flag so dismissing an older sheet never cancels a newly opened TimeCardSheet.
+    private val suppressedDialogs = java.util.Collections.newSetFromMap(java.util.WeakHashMap<BottomSheetDialog, Boolean>())
 
     fun label(min: Int) = if (min == 60) "1 hour" else "$min min"
 
     /** Dismisses the currently open sheet cleanly (used when the user confirms a time by voice). */
     fun dismissActive() {
         val d = activeDialogRef?.get() ?: return
-        programmaticDismiss = true
+        suppressedDialogs.add(d)
         activeDialogRef = null
         try {
             if (d.isShowing) d.dismiss()
@@ -48,7 +49,6 @@ object TimeCardSheet {
         val d = context.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
         var picked = false
-        programmaticDismiss = false
         val dialog = BottomSheetDialog(context)
         activeDialogRef = WeakReference(dialog)
 
@@ -176,7 +176,8 @@ object TimeCardSheet {
         ChatThemeColors.applyBottomSheetSurface(dialog, root)
         dialog.setOnDismissListener {
             if (activeDialogRef?.get() === dialog) activeDialogRef = null
-            if (!picked && !programmaticDismiss) onCancel()
+            val wasSuppressed = suppressedDialogs.remove(dialog)
+            if (!picked && !wasSuppressed) onCancel()
         }
         dialog.show()
     }

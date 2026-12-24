@@ -21,16 +21,18 @@ object ProfileCodec {
         return root.toString()
     }
 
-    fun decode(json: String?): List<ProviderProfile> {
+    fun decode(json: String?): List<ProviderProfile> = decodeOrNull(json).orEmpty()
+
+    /** Returns null when [json] is non-blank and corrupt, so callers can back it up instead of overwriting (D30/D35). */
+    fun decodeOrNull(json: String?): List<ProviderProfile>? {
         if (json.isNullOrBlank()) return emptyList()
         return try {
             val root = JsonParser.parseString(json)
-            if (!root.isJsonObject) return emptyList()
-            root.asJsonObject.getAsJsonArrayOrNull("profiles")
-                ?.mapNotNull { runCatching { decodeProfile(it) }.getOrNull() }
-                .orEmpty()
+            if (!root.isJsonObject) return null
+            val arr = root.asJsonObject.getAsJsonArrayOrNull("profiles") ?: return null
+            arr.mapNotNull { runCatching { decodeProfile(it) }.getOrNull() }
         } catch (e: JsonParseException) {
-            emptyList()
+            null
         }
     }
 

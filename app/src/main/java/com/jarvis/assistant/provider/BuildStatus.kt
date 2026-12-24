@@ -49,19 +49,19 @@ class BuildStatusTracker(private val clock: () -> Long = System::currentTimeMill
     private val _status = MutableStateFlow(BuildStatus())
     val status: StateFlow<BuildStatus> = _status.asStateFlow()
 
-    fun begin(turnId: String, provider: String, model: String) {
+    @Synchronized fun begin(turnId: String, provider: String, model: String) {
         _status.value = BuildStatus(stage = BuildStage.CHECKING, turnId = turnId, provider = provider, model = model, startedAt = clock(), message = "Checking that the model is ready")
     }
 
     /** The request was handed to the provider's client. */
-    fun requestSent() {
+    @Synchronized fun requestSent() {
         val s = _status.value
         if (!s.stage.isActive) return
         _status.value = s.copy(stage = BuildStage.SENT, requestSent = true, message = "Waiting for ${s.provider.ifBlank { "the provider" }} to answer")
     }
 
     /** Text or a tool step came back, so the provider is really working. */
-    fun generating(target: String = "") {
+    @Synchronized fun generating(target: String = "") {
         val s = _status.value
         if (!s.stage.isActive) return
         if (s.stage == BuildStage.WRITING) return
@@ -69,7 +69,7 @@ class BuildStatusTracker(private val clock: () -> Long = System::currentTimeMill
     }
 
     /** A tool ran. File tools move the card to "Writing files" and are counted. */
-    fun toolStep(toolName: String, target: String, isWriting: Boolean) {
+    @Synchronized fun toolStep(toolName: String, target: String, isWriting: Boolean) {
         val s = _status.value
         if (!s.stage.isActive) return
         val writes = isWriting || toolName in WRITE_TOOLS
@@ -84,13 +84,13 @@ class BuildStatusTracker(private val clock: () -> Long = System::currentTimeMill
         )
     }
 
-    fun done() = finish(BuildStage.DONE, "Finished")
+    @Synchronized fun done() = finish(BuildStage.DONE, "Finished")
 
-    fun failed(reason: String) = finish(BuildStage.FAILED, reason.ifBlank { "The request failed" })
+    @Synchronized fun failed(reason: String) = finish(BuildStage.FAILED, reason.ifBlank { "The request failed" })
 
-    fun stopped() = finish(BuildStage.STOPPED, "Stopped before it finished")
+    @Synchronized fun stopped() = finish(BuildStage.STOPPED, "Stopped before it finished")
 
-    fun hide() { _status.value = BuildStatus() }
+    @Synchronized fun hide() { _status.value = BuildStatus() }
 
     private fun finish(stage: BuildStage, message: String) {
         val s = _status.value

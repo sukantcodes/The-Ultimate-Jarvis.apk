@@ -221,6 +221,8 @@ class ProviderChatEngine(
     /** Programmatically picks a time budget (e.g. from Voice) for any pending [TimeChoice]. */
     fun selectPendingTime(minutes: Int? = null): Pair<SendOutcome, Int>? {
         val pending = _timeChoice.value ?: return null
+        // D44: Atomic claim so voice + tap can never double-send the same TimeChoice.
+        if (!_timeChoice.compareAndSet(pending, null)) return null
         val chosen = (minutes ?: pending.analysis?.recommendedMinutes ?: 10).coerceIn(5, 60)
         return sendWithTime(pending, chosen) to chosen
     }
@@ -228,7 +230,7 @@ class ProviderChatEngine(
     fun cancelTimeChoice() { _timeChoice.value = null }
 
     fun sendWithTime(choice: TimeChoice, minutes: Int): SendOutcome {
-        _timeChoice.value = null
+        _timeChoice.compareAndSet(choice, null)
         nextBudgetMin = minutes
         return try {
             send(choice.display, choice.sendText, choice.attachments, choice.attachmentRef, mode = choice.mode)
@@ -250,6 +252,7 @@ class ProviderChatEngine(
     val turnWork = WorkActivityStore()
 
     private var job: Job? = null
+    private val activeTurnId = AtomicReference<String?>(null)
     private val lock = Any()
 
     /** Text actually sent for a turn when it differs from what is displayed (an attached document's contents). */
@@ -260,6 +263,19 @@ class ProviderChatEngine(
     private val turnCategory = ConcurrentHashMap<String, WorkCategory>()
     /** The mode each turn was asked in, so a Retry or a resume keeps working the same way. */
     private val turnMode = ConcurrentHashMap<String, ChatWorkMode>()
+
+    /** D8: Release heavy base64 attachment payloads after a turn succeeds (paths stay in sentAttachmentRefs). */
+    private fun pruneHeavyAttachments(finishedId: String? = null) {
+        if (finishedId != null) sentAttachments.remove(finishedId)
+        if (sentAttachments.size > 4) {
+            val drop = sentAttachments.keys.take(sentAttachments.size - 4)
+            drop.forEach { sentAttachments.remove(it) }
+        }
+        if (sentText.size > 40) {
+            val drop = sentText.keys.filter { it !in failedTurns }.take(sentText.size - 40)
+            drop.forEach { sentText.remove(it) }
+        }
+    }
 
     private fun resolveEffectiveChat(category: WorkCategory, allowDefaultFallback: Boolean = false): ChatResolution {
         val primary = config.resolveChat(category)
@@ -400,7 +416,11 @@ class ProviderChatEngine(
             val id = store.begin(display, null)
             turnCategory[id] = WorkCategory.CODING
             turnMode[id] = turnMode[old.turnId] ?: ChatWorkMode.DEVELOP
-            val carried = store0.adopt(old.turnId, id) ?: return SendOutcome.Blocked("There is no unfinished ChatBox work to continue.")
+            val carried = store0.adopt(old.turnId, id) ?: run {
+                // D39: Never leave an orphan blank pending thinking bubble behind.
+                store.fail(id, "", ERROR_PREFIX + "There is no unfinished ChatBox work to continue.")
+                return SendOutcome.Blocked("There is no unfinished ChatBox work to continue.")
+            }
             launch(id, provider, WorkJournalStore.brief(carried, extra), emptyList(), null, resume = carried)
             return SendOutcome.Started(id, provider.label)
         }
@@ -469,9 +489,36 @@ class ProviderChatEngine(
 
     /** Stops the answer in progress. What already arrived is kept. */
     fun cancel() {
-        requestToolsCancel()
-        job?.cancel()
-        publishProgress(LiveWorkProgress(isWorking = false, percent = 0, actionText = "Stopped"))
+        synchronized(lock) {
+            // D40/D6: Clear active turn + pending resume offer immediately inside lock so UI never stays stuck busy.
+            val prevId = activeTurnId.getAndSet(null)
+            _resumeOffer.value = null
+            requestToolsCancel()
+            job?.cancel()
+            job = null
+            if (_state.value is EngineState.Streaming) {
+                _state.value = EngineState.Idle
+            }
+            if (prevId != null) {
+                turnWork.finish(prevId, failed = false, interrupted = true)
+            }
+            build.stopped()
+            publishProgress(LiveWorkProgress(isWorking = false, percent = 0, actionText = "Stopped"))
+        }
+    }
+
+    /** Clears saved work journal and in-memory turn caches (D19, D34, D50). */
+    fun clearConversationState() {
+        cancel()
+        sentText.clear()
+        sentAttachments.clear()
+        sentAttachmentRefs.clear()
+        failedTurns.clear()
+        turnCategory.clear()
+        turnMode.clear()
+        journal?.clear()
+        _resumeOffer.value = null
+        _timeChoice.value = null
     }
 
     /** False only when the active custom model is known not to accept PDF files, so ChatBox must read them another way. */
@@ -505,6 +552,9 @@ class ProviderChatEngine(
         attachmentRef: AttachmentRef? = null,
         resume: WorkJournal? = null
     ) {
+        activeTurnId.set(id)
+        // D11: Fresh turn-level tool dedup cache so repeated requests actually re-run tools.
+        runCatching { com.jarvis.assistant.tools.ToolRuntime.get(com.jarvis.assistant.JarvisApp.instance).executor.clearTurnCache() }
         _state.value = EngineState.Streaming(id, provider.label)
         journal?.running(id)
         build.begin(id, provider.label, provider.modelId)
@@ -686,9 +736,10 @@ class ProviderChatEngine(
                                 }
                                 val lastProgressAt = AtomicLong(taskStartedMs)
                                 val softStopReason = AtomicReference<String?>(null)
+                                // #10: Report honest step/elapsed status (percent=0 => indeterminate) instead of fake formula %.
                                 publishProgress(LiveWorkProgress(
                                     isWorking = true,
-                                    percent = 8,
+                                    percent = 0,
                                     actionText = "Planning",
                                     target = taskTitle,
                                     taskTitle = taskTitle
@@ -756,25 +807,16 @@ class ProviderChatEngine(
                                                 }
                                                 build.toolStep(step.toolName, step.target, step.isWriting)
                                                 turnWork.onStep(id, step)
-                                                val denom = 140
-                                                val basePct = 15 + ((step.round * 78) / denom) + (if (executedBlocks.isEmpty()) 5 else 10)
-                                                val timePct = if (budgetMs != null && budgetMs > 0L) {
-                                                    (((nowMs - taskStartedMs) * 88L) / budgetMs).toInt().coerceIn(8, 92)
-                                                } else 0
-                                                // The bar only ever moves forward.
-                                                val nextPct = maxOf(
-                                                    (if (!step.isWriting) basePct + 4 else basePct).coerceIn(10, 96),
-                                                    timePct,
-                                                    _workProgress.value.takeIf { it.isWorking }?.percent ?: 0
-                                                )
+                                                val elapsedSec = ((nowMs - taskStartedMs) / 1000L).coerceAtLeast(0L)
+                                                val stepLabel = if (toolsRan > 0) "Step $toolsRan · ${elapsedSec}s" else "${elapsedSec}s"
+                                                // #10: Honest step + elapsed time (real % only when video engine emits frames).
                                                 publishProgress(LiveWorkProgress(
                                                     isWorking = true,
-                                                    percent = nextPct,
-                                                    actionText = step.toolName,
+                                                    percent = 0,
+                                                    actionText = "$stepLabel · ${step.toolName}",
                                                     target = step.target,
                                                     taskTitle = taskTitle
                                                 ))
-                                                turnWork.setProgress(id, nextPct)
                                                 if (!step.failed && step.codeOrOutput.isNotBlank() && (step.toolName in STREAM_CODE_BLOCK_TOOLS)) {
                                                     val fence = "```${step.language}:${step.target}\n${step.codeOrOutput}\n```"
                                                     val key = if (step.toolName == "append_file") step.target + " (+" + executedBlocks.size + ")" else step.target
@@ -794,16 +836,15 @@ class ProviderChatEngine(
                                     val watchdog = launch {
                                         val started = taskStartedMs
                                         val effectiveTimeoutMs = if (budgetMs != null) maxOf(taskProfile.timeoutMs, budgetMs + 120_000L) else taskProfile.timeoutMs
+                                        // D74: Sleep until the nearest deadline instead of polling every 2s.
                                         while (isActive && runTask.isActive) {
-                                            delay(2_000L)
                                             val now = System.currentTimeMillis()
-                                            // The loop heartbeats during model rounds and tool runs
-                                            // (capped), so this stall limit only fires when progress
-                                            // truly stops, not during a legitimate long round.
+                                            val timeoutRem = effectiveTimeoutMs - (now - started)
+                                            val stallRem = taskProfile.stallMs - (now - lastProgressAt.get())
                                             val reason = when {
-                                                now - started > effectiveTimeoutMs ->
+                                                timeoutRem <= 0L ->
                                                     "Reached final completion grace limit after ${effectiveTimeoutMs / 60_000L} minutes."
-                                                now - lastProgressAt.get() > taskProfile.stallMs ->
+                                                stallRem <= 0L ->
                                                     "${active.name} stopped responding for ${taskProfile.stallMs / 1000L} seconds, so I paused execution safely."
                                                 else -> null
                                             }
@@ -813,6 +854,7 @@ class ProviderChatEngine(
                                                 runTask.cancel(CancellationException("jarvis-local-soft-stop"))
                                                 break
                                             }
+                                            delay(minOf(timeoutRem, stallRem).coerceIn(500L, 15_000L))
                                         }
                                     }
                                     try {
@@ -912,7 +954,15 @@ class ProviderChatEngine(
                                                         build.generating()
                                                         turnWork.setPhase(id, "Writing your answer…")
                                                     }
-                                                    partial.append(event.text)
+                                                    // D80: Cap streamed output to prevent OOM on runaway provider responses.
+                                                    val maxStreamChars = 500_000
+                                                    if (partial.length >= maxStreamChars) {
+                                                        val msg = "Response reached the safety length limit ($maxStreamChars chars) and stopped cleanly."
+                                                        streamSoftStop.compareAndSet(null, msg)
+                                                        throw CancellationException("stream-size-cap")
+                                                    }
+                                                    val remain = maxStreamChars - partial.length
+                                                    partial.append(if (event.text.length <= remain) event.text else event.text.take(remain))
                                                     val now = System.nanoTime() / 1_000_000L
                                                     if (now - lastUi >= uiThrottleMs) {
                                                         lastUi = now
@@ -933,14 +983,26 @@ class ProviderChatEngine(
                                         // Stall limit must exceed the streaming transport timeout, or a
                                         // legitimately thinking model is killed as "stopped streaming".
                                         val effectiveStallMs = maxOf(taskProfile.stallMs, 150_000L)
+                                        // D80: Total wall-clock stream deadline so a slow-drip server cannot run forever.
+                                        val streamStartedMs = System.currentTimeMillis()
+                                        val totalDeadlineMs = maxOf(taskProfile.timeoutMs, 10 * 60_000L)
                                         while (isActive && collectJob.isActive) {
-                                            delay(2_000L)
-                                            if (System.currentTimeMillis() - lastStreamActivity.get() > effectiveStallMs) {
+                                            val now = System.currentTimeMillis()
+                                            val stallRem = effectiveStallMs - (now - lastStreamActivity.get())
+                                            val totalRem = totalDeadlineMs - (now - streamStartedMs)
+                                            if (stallRem <= 0L) {
                                                 val msg = "${active.name} stopped streaming for ${effectiveStallMs / 1000L} seconds."
                                                 streamSoftStop.compareAndSet(null, msg)
                                                 collectJob.cancel(CancellationException("stream-stall-stop"))
                                                 break
                                             }
+                                            if (totalRem <= 0L) {
+                                                val msg = "${active.name} exceeded the ${totalDeadlineMs / 60_000L}-minute streaming limit."
+                                                streamSoftStop.compareAndSet(null, msg)
+                                                collectJob.cancel(CancellationException("stream-deadline-stop"))
+                                                break
+                                            }
+                                            delay(minOf(stallRem, totalRem).coerceIn(500L, 15_000L))
                                         }
                                     }
                                     try {
@@ -1121,50 +1183,64 @@ class ProviderChatEngine(
                     }
                 }
                 settleUsage(partial.toString())
-                val finalAnswerShown = shown(partial.toString())
+                // D23: Redact any leaked secret/API key patterns from final stored answer.
+                val finalAnswerShown = com.jarvis.assistant.tools.SecretRedactor().redact(shown(partial.toString()))
                 store.finish(id, finalAnswerShown)
+                journal?.flush()
+                pruneHeavyAttachments(id)
                 if (onTurnCompleted != null) {
                     runCatching {
                         onTurnCompleted.invoke(id, text, finalAnswerShown, collectedToolArtifacts.toList(), beforeSnapshot)
                     }
                 }
-                // A job that stopped part-way is never reported as finished or delivered.
-                val pausedEarly = _resumeOffer.value != null
-                if (pausedEarly) build.stopped() else build.done()
-                turnWork.finish(id, failed = false, interrupted = pausedEarly)
-                _state.value = EngineState.Idle
-                if (pausedEarly) {
-                    publishProgress(LiveWorkProgress(isWorking = false, percent = 0, actionText = "Paused"))
-                } else if (_workProgress.value.isWorking) {
-                    val titleDone = text.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(64).orEmpty().ifBlank { "JARVIS Task" }
-                    publishProgress(LiveWorkProgress(isWorking = false, percent = 100, actionText = "Done", taskTitle = titleDone))
+                // D41: Only mutate shared engine state if this turn is still the active turn.
+                if (activeTurnId.compareAndSet(id, null)) {
+                    // A job that stopped part-way is never reported as finished or delivered.
+                    val pausedEarly = _resumeOffer.value != null
+                    if (pausedEarly) build.stopped() else build.done()
+                    turnWork.finish(id, failed = false, interrupted = pausedEarly)
+                    _state.value = EngineState.Idle
+                    if (pausedEarly) {
+                        publishProgress(LiveWorkProgress(isWorking = false, percent = 0, actionText = "Paused"))
+                    } else if (_workProgress.value.isWorking) {
+                        val titleDone = text.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(64).orEmpty().ifBlank { "JARVIS Task" }
+                        publishProgress(LiveWorkProgress(isWorking = false, percent = 100, actionText = "Done", taskTitle = titleDone))
+                    }
                 }
             } catch (e: CancellationException) {
-                build.stopped()
                 journal?.recordBlocks(id, executedBlocks)
                 journal?.interrupted(id, "The work was stopped.")
-                turnWork.finish(id, failed = false, interrupted = true)
-                publishProgress(LiveWorkProgress(isWorking = false, percent = 0, actionText = "Stopped"))
                 settleUsage(partial.toString())
                 val kept = partial.toString().trim()
                 if (kept.isNotEmpty()) {
-                    store.finish(id, shown(kept) + "\n\n(stopped)")
+                    store.finish(id, com.jarvis.assistant.tools.SecretRedactor().redact(shown(kept)) + "\n\n(stopped)")
                 } else {
                     failedTurns.add(id)
                     store.fail(id, "", ERROR_PREFIX + "Stopped before an answer arrived. Tap Retry to ask again.")
                 }
-                _state.value = EngineState.Idle
+                if (activeTurnId.compareAndSet(id, null)) {
+                    build.stopped()
+                    turnWork.finish(id, failed = false, interrupted = true)
+                    publishProgress(LiveWorkProgress(isWorking = false, percent = 0, actionText = "Stopped"))
+                    _state.value = EngineState.Idle
+                }
                 throw e
             } catch (e: ProviderException) {
                 settleUsage(partial.toString())
-                fail(id, shown(shownSoFar(partial, executedBlocks)), e.error)
+                if (activeTurnId.compareAndSet(id, null) || activeTurnId.get() == null) {
+                    fail(id, shown(shownSoFar(partial, executedBlocks)), e.error)
+                }
             } catch (e: TransportException) {
                 settleUsage(partial.toString())
-                fail(id, shown(shownSoFar(partial, executedBlocks)), ProviderErrors.fromTransport(e))
+                if (activeTurnId.compareAndSet(id, null) || activeTurnId.get() == null) {
+                    fail(id, shown(shownSoFar(partial, executedBlocks)), ProviderErrors.fromTransport(e))
+                }
             } catch (e: Exception) {
                 // A malformed provider answer must never crash the app.
                 settleUsage(partial.toString())
-                fail(id, shown(shownSoFar(partial, executedBlocks)), ProviderErrors.invalidResponse("Unexpected problem: ${e.javaClass.simpleName}."))
+                if (activeTurnId.compareAndSet(id, null) || activeTurnId.get() == null) {
+                    fail(id, shown(shownSoFar(partial, executedBlocks)), ProviderErrors.invalidResponse("Unexpected problem: ${e.javaClass.simpleName}."))
+                }
             }
         }
     }

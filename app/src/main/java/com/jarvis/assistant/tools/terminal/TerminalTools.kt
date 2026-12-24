@@ -42,7 +42,8 @@ object TerminalTools {
             val g = verdict(args)
             val session = args.s("session") ?: TerminalManager.DEFAULT_ID
             val where = m.get(session)?.relativeCwd() ?: "."
-            val shown = if (cmd.length > 400) cmd.take(400) + "…" else cmd
+            // D14: Show the full command (never silently cut at 400 chars where destructive flags could hide).
+            val shown = cmd
             return when (g.verdict) {
                 CommandGuard.Verdict.SAFE -> "Run in session \"$session\" (folder: $where):\n$shown"
                 CommandGuard.Verdict.DESTRUCTIVE -> "Run in session \"$session\" (folder: $where):\n$shown\n⚠ ${g.summary}"

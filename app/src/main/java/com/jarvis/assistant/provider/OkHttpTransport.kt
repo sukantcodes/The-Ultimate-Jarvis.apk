@@ -179,9 +179,41 @@ class OkHttpTransport(base: OkHttpClient = OkHttpClient()) : HttpTransport {
                     throw HttpStatusException(r.code, text, r.header("Retry-After"))
                 }
                 val source = r.body?.source() ?: return@use
+                // D62: Cap single SSE line size and total stream bytes to protect against runaway provider OOM.
+                val maxLineBytes = 512L * 1024L
+                val maxTotalBytes = 16L * 1024L * 1024L
+                var totalBytes = 0L
+                val lineBuf = okio.Buffer()
                 try {
-                    while (true) {
-                        val line = source.readUtf8Line() ?: break
+                    while (!source.exhausted()) {
+                        val nl = source.indexOf('\n'.code.toByte(), 0L, maxLineBytes)
+                        val line = if (nl >= 0L) {
+                            totalBytes += nl + 1L
+                            if (totalBytes > maxTotalBytes) {
+                                throw TransportException(TransportKind.OTHER, "Streaming response exceeded the 16 MB safety limit.")
+                            }
+                            lineBuf.clear()
+                            source.read(lineBuf, nl)
+                            source.skip(1L) // skip '\n'
+                            if (lineBuf.size > 0L && lineBuf[lineBuf.size - 1L] == '\r'.code.toByte()) {
+                                val raw = lineBuf.readUtf8(lineBuf.size - 1L)
+                                lineBuf.clear()
+                                raw
+                            } else {
+                                lineBuf.readUtf8()
+                            }
+                        } else {
+                            // No newline within maxLineBytes: either final line before EOF or oversized line.
+                            if (source.request(maxLineBytes + 1L) || source.buffer.size > maxLineBytes) {
+                                throw TransportException(TransportKind.OTHER, "Streaming response line exceeded the 512 KB safety limit.")
+                            }
+                            val avail = source.buffer.size
+                            totalBytes += avail
+                            if (totalBytes > maxTotalBytes) {
+                                throw TransportException(TransportKind.OTHER, "Streaming response exceeded the 16 MB safety limit.")
+                            }
+                            source.readUtf8()
+                        }
                         emit(line)
                     }
                 } catch (e: IOException) {
