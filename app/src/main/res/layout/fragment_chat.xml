@@ -354,6 +354,18 @@
                     app:tint="?attr/themeTextSecondary"
                     android:contentDescription="Auto voice reply toggle" />
 
+                <ImageButton
+                    android:id="@+id/btnChatLiveCall"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:layout_marginEnd="6dp"
+                    android:padding="13dp"
+                    android:scaleType="centerInside"
+                    android:background="@drawable/chat_header_circle"
+                    android:src="@drawable/udn_ic_phone"
+                    app:tint="?attr/themeTextPrimary"
+                    android:contentDescription="Start live voice call" />
+
                 <TextView
                     android:id="@+id/btnChatNew"
                     android:layout_width="wrap_content"
@@ -495,6 +507,31 @@
                 app:tint="?attr/themeTextMuted"
                 android:contentDescription="Show chat status, tokens and telemetry options" />
         </LinearLayout>
+
+        <!-- Minimized active live-call pill (Chatbox-only): tap returns straight to LiveVoiceCallActivity -->
+        <TextView
+            android:id="@+id/pillActiveCall"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="36dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="4dp"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:gravity="center"
+            android:background="@drawable/chat_header_pill"
+            android:text="● LIVE 00:00 · Call par wapas jao"
+            android:textColor="?attr/themeAccent"
+            android:textSize="12sp"
+            android:fontFamily="@font/jarvis_mono"
+            android:textStyle="bold"
+            android:includeFontPadding="true"
+            android:clickable="true"
+            android:focusable="true"
+            android:visibility="gone"
+            android:contentDescription="Active live call. Tap to return to call screen." />
 
     </LinearLayout>
 

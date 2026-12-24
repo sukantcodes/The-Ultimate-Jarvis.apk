@@ -159,6 +159,36 @@ class JarvisConversationService : Service() {
         private val _liveAssistantResponse = MutableStateFlow("")
         val liveAssistantResponse: StateFlow<String> = _liveAssistantResponse.asStateFlow()
 
+        private val _isMicMuted = MutableStateFlow(false)
+        val isMicMuted: StateFlow<Boolean> = _isMicMuted.asStateFlow()
+
+        private val _callStartedAtMs = MutableStateFlow<Long?>(null)
+        val callStartedAtMs: StateFlow<Long?> = _callStartedAtMs.asStateFlow()
+
+        private val _audioRoute = MutableStateFlow(com.jarvis.assistant.audio.HeadsetAudioRouter.AudioRoute.AUTO)
+        val audioRoute: StateFlow<com.jarvis.assistant.audio.HeadsetAudioRouter.AudioRoute> = _audioRoute.asStateFlow()
+
+        fun isHeadsetConnected(): Boolean = activeInstance?.headsetAudioRouter?.isHeadsetConnected() == true
+
+        fun setAudioRoute(route: com.jarvis.assistant.audio.HeadsetAudioRouter.AudioRoute) {
+            _audioRoute.value = route
+            activeInstance?.headsetAudioRouter?.setPreferredRoute(route)
+        }
+
+        /** Ends the active live voice call cleanly from the Chatbox Live Call screen. */
+        fun endLiveCall(context: android.content.Context) {
+            _isMicMuted.value = false
+            _callStartedAtMs.value = null
+            _audioRoute.value = com.jarvis.assistant.audio.HeadsetAudioRouter.AudioRoute.AUTO
+            activeInstance?.let { service ->
+                service.headsetAudioRouter?.setPreferredRoute(com.jarvis.assistant.audio.HeadsetAudioRouter.AudioRoute.AUTO)
+                service.stopActiveConversation()
+            } ?: run {
+                val i = Intent(context, JarvisConversationService::class.java).setAction(ACTION_STOP_ALL)
+                runCatching { context.startService(i) }
+            }
+        }
+
         private val _events = MutableSharedFlow<String>(extraBufferCapacity = 8)
         val events: SharedFlow<String> = _events.asSharedFlow()
 
@@ -183,6 +213,7 @@ class JarvisConversationService : Service() {
         }
 
         fun setMicMuted(muted: Boolean) {
+            _isMicMuted.value = muted
             activeInstance?.audioRecorder?.setMuted(muted)
         }
 
@@ -1159,6 +1190,9 @@ class JarvisConversationService : Service() {
 
     private fun beginActiveConversation(wakeTriggered: Boolean = false) {
         if (_isSessionOn.value) return
+        if (!textOnlySession && _callStartedAtMs.value == null) {
+            _callStartedAtMs.value = System.currentTimeMillis()
+        }
         com.jarvis.assistant.automation.agent.AgentTaskEngine.resetForSession()
         isAutonomousContinuationTurn = false
         synchronized(autonomousAudioLock) {
@@ -4518,6 +4552,8 @@ class JarvisConversationService : Service() {
         cancelAllActiveTools()
         com.jarvis.assistant.automation.agent.AgentTaskEngine.resetForSession()
         _isSessionOn.value = false
+        _callStartedAtMs.value = null
+        _isMicMuted.value = false
         finalizeTurn()
         com.jarvis.assistant.lifememory.LifeMemory.endOfConversation(applicationContext)
 
@@ -6124,8 +6160,14 @@ class JarvisConversationService : Service() {
                 "Jarvis is ready" to "Connected. Say your request or \"Hey Jarvis\"."
             else -> "Jarvis" to "Starting up\u2026"
         }
+        val targetIntent = if (_isSessionOn.value && !textOnlySession) {
+            Intent(this, com.jarvis.assistant.ui.call.LiveVoiceCallActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        } else {
+            Intent(this, MainActivity::class.java)
+        }
         val contentIntent = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java),
+            this, 0, targetIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)

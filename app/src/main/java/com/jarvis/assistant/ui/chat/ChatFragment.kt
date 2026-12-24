@@ -562,6 +562,31 @@ class ChatFragment : Fragment() {
             com.jarvis.assistant.agents.ui.AgentsActivity.open(requireContext())
         }
 
+        // Chatbox-only Live Voice Call screen launcher + minimized active-call return pill.
+        binding.btnChatLiveCall.onSafeClick {
+            com.jarvis.assistant.ui.call.LiveVoiceCallActivity.launch(requireContext())
+        }
+        binding.pillActiveCall.onSafeClick {
+            com.jarvis.assistant.ui.call.LiveVoiceCallActivity.launch(requireContext())
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    val b = _binding ?: break
+                    val liveCall = JarvisConversationService.isSessionOn.value && !JarvisConversationService.textOnlySession
+                    if (liveCall) {
+                        val started = JarvisConversationService.callStartedAtMs.value ?: System.currentTimeMillis()
+                        val dur = com.jarvis.assistant.ui.call.LiveCallController.formatDuration(System.currentTimeMillis() - started)
+                        b.pillActiveCall.visibility = View.VISIBLE
+                        b.pillActiveCall.text = "● LIVE $dur · Call par wapas jao"
+                    } else {
+                        b.pillActiveCall.visibility = View.GONE
+                    }
+                    kotlinx.coroutines.delay(1_000L)
+                }
+            }
+        }
+
         binding.btnChatNew.onSafeClick {
             MaterialAlertDialogBuilder(requireContext(), R.style.ThemeOverlay_Jarvis_MaterialDialog)
                 .setTitle("Nayi Chat shuru karein?")

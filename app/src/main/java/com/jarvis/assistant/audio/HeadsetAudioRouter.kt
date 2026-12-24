@@ -18,6 +18,8 @@ import android.util.Log
  */
 class HeadsetAudioRouter(private val context: Context) {
 
+    enum class AudioRoute { AUTO, SPEAKER, EARPIECE, HEADSET }
+
     companion object {
         private const val TAG = "HeadsetAudioRouter"
     }
@@ -27,6 +29,15 @@ class HeadsetAudioRouter(private val context: Context) {
     private var isScoStarted = false
     @Volatile
     private var cachedIsHeadsetConnected = false
+    @Volatile
+    private var preferredRoute: AudioRoute = AudioRoute.AUTO
+
+    fun setPreferredRoute(route: AudioRoute) {
+        preferredRoute = route
+        routeToOptimalAudio()
+    }
+
+    fun getPreferredRoute(): AudioRoute = preferredRoute
 
     private val headsetReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
@@ -127,7 +138,14 @@ class HeadsetAudioRouter(private val context: Context) {
             val targetHeadset = findConnectedHeadset()
             cachedIsHeadsetConnected = (targetHeadset != null)
 
-            if (targetHeadset != null) {
+            val effective = when (preferredRoute) {
+                AudioRoute.AUTO -> if (targetHeadset != null) AudioRoute.HEADSET else AudioRoute.SPEAKER
+                AudioRoute.HEADSET -> if (targetHeadset != null) AudioRoute.HEADSET else AudioRoute.SPEAKER
+                AudioRoute.SPEAKER -> AudioRoute.SPEAKER
+                AudioRoute.EARPIECE -> AudioRoute.EARPIECE
+            }
+
+            if (effective == AudioRoute.HEADSET && targetHeadset != null) {
                 // External Headset Connected: Route to headset
                 Log.i(TAG, "External headset detected: ${targetHeadset.productName} (type=${targetHeadset.type}). Routing to headset.")
                 audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
@@ -143,9 +161,24 @@ class HeadsetAudioRouter(private val context: Context) {
                     }
                 }
                 audioManager.isSpeakerphoneOn = false
+            } else if (effective == AudioRoute.EARPIECE) {
+                if (isScoStarted) {
+                    try {
+                        audioManager.stopBluetoothSco()
+                        audioManager.isBluetoothScoOn = false
+                    } catch (_: Exception) {}
+                    isScoStarted = false
+                }
+                audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val earpiece = audioManager.availableCommunicationDevices
+                        .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
+                    if (earpiece != null) audioManager.setCommunicationDevice(earpiece)
+                }
+                audioManager.isSpeakerphoneOn = false
             } else {
-                // No Headset Connected: Ensure STRICT routing to LOUDSPEAKER
-                Log.i(TAG, "No external headset connected. Routing strictly to LOUDSPEAKER (main speaker).")
+                // Ensure STRICT routing to LOUDSPEAKER (main speaker).
+                Log.i(TAG, "Routing strictly to LOUDSPEAKER (main speaker).")
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     audioManager.clearCommunicationDevice()
