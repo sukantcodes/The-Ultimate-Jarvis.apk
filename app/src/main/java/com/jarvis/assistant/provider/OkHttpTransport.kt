@@ -190,7 +190,7 @@ class OkHttpTransport(base: OkHttpClient = OkHttpClient()) : HttpTransport {
                         val line = if (nl >= 0L) {
                             totalBytes += nl + 1L
                             if (totalBytes > maxTotalBytes) {
-                                throw TransportException(TransportKind.OTHER, "Streaming response exceeded the 16 MB safety limit.")
+                                throw TransportException(TransportFailure.UNREACHABLE, "Streaming response exceeded the 16 MB safety limit.")
                             }
                             lineBuf.clear()
                             source.read(lineBuf, nl)
@@ -205,17 +205,19 @@ class OkHttpTransport(base: OkHttpClient = OkHttpClient()) : HttpTransport {
                         } else {
                             // No newline within maxLineBytes: either final line before EOF or oversized line.
                             if (source.request(maxLineBytes + 1L) || source.buffer.size > maxLineBytes) {
-                                throw TransportException(TransportKind.OTHER, "Streaming response line exceeded the 512 KB safety limit.")
+                                throw TransportException(TransportFailure.UNREACHABLE, "Streaming response line exceeded the 512 KB safety limit.")
                             }
                             val avail = source.buffer.size
                             totalBytes += avail
                             if (totalBytes > maxTotalBytes) {
-                                throw TransportException(TransportKind.OTHER, "Streaming response exceeded the 16 MB safety limit.")
+                                throw TransportException(TransportFailure.UNREACHABLE, "Streaming response exceeded the 16 MB safety limit.")
                             }
                             source.readUtf8()
                         }
                         emit(line)
                     }
+                } catch (e: TransportException) {
+                    throw e
                 } catch (e: IOException) {
                     throw map(e)
                 }

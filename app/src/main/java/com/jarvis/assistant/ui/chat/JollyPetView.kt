@@ -459,7 +459,7 @@ class JollyPetView @JvmOverloads constructor(
         applyPoster()
         if (reenableOnAttach && !held) {
             reenableOnAttach = false
-            enable()
+            enable(state)
             return
         }
         if (held && !anyPlayer()) {
