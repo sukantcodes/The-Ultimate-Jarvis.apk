@@ -240,7 +240,7 @@ class ExecutionLedger(
             "list_files", "read_file", "search_files", "read_document", "search_document",
             "compare_documents", "inspect_archive", "project_check", "project_validate_browser",
             "inspect_3d_model", "web_search", "web_fetch", "web_citations", "uf_search_files",
-            "uf_find_duplicates", "uf_storage_analysis", "browser_inspect", "browser_screenshot"
+            "uf_find_duplicates", "uf_storage_analysis", "browser_inspect", "browser_read_page", "browser_screenshot"
         )
 
         /** Setup/start operations that remain valid across minor edits once active. */

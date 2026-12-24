@@ -187,6 +187,8 @@ class OpenCodeAgentBackend private constructor(context: Context) : AgentIntegrat
     private var cliPollJob: Job? = null
     private val modelRefreshSeq = AtomicLong(0L)
     private val sessionLoadSeq = AtomicLong(0L)
+    private val activePromptBySession = ConcurrentHashMap<String, Pair<String, String>>()
+    private val completedUsageIds = ConcurrentHashMap.newKeySet<String>()
     private val initialized = AtomicBoolean(false)
     private val installVerificationPending = AtomicBoolean(false)
 
@@ -290,13 +292,17 @@ class OpenCodeAgentBackend private constructor(context: Context) : AgentIntegrat
         }
     }
 
-    private fun shouldAutoDiscoverWorkspace(): Boolean {
-        val hasManualDirect = prefs.runtimeMode.value == AgentRuntimeMode.DIRECT_OPENCODE &&
+    internal fun shouldAutoDiscoverWorkspace(): Boolean {
+        val mode = prefs.runtimeMode.value
+        val hasManualDirect = prefs.isRuntimeModePinned &&
+            mode == AgentRuntimeMode.DIRECT_OPENCODE &&
             prefs.directServerUrl.value.isNotBlank()
-        val hasManualTermux = prefs.hasExplicitRuntimeMode &&
-            prefs.runtimeMode.value == AgentRuntimeMode.TERMUX_LOCAL
-        val hasManualBridge = prefs.hasBridgeToken() &&
-            prefs.bridgeUrl.value != OpenCodePreferences.DEFAULT_BRIDGE_URL
+        val hasManualTermux = prefs.isRuntimeModePinned &&
+            mode == AgentRuntimeMode.TERMUX_LOCAL
+        val hasManualBridge = prefs.isRuntimeModePinned &&
+            mode == AgentRuntimeMode.BRIDGE_HTTP &&
+            prefs.hasBridgeToken() &&
+            !WorkspaceOpenCodeShareClient.isStaleBridgeUrl(prefs.bridgeUrl.value)
         return !hasManualDirect && !hasManualTermux && !hasManualBridge
     }
 
@@ -308,7 +314,7 @@ class OpenCodeAgentBackend private constructor(context: Context) : AgentIntegrat
         )
         if (!saved) return false
         prefs.setBridgeUrl(config.bridgeUrl)
-        prefs.setRuntimeMode(AgentRuntimeMode.BRIDGE_HTTP)
+        prefs.setRuntimeMode(AgentRuntimeMode.BRIDGE_HTTP, userPinned = false)
         return true
     }
 
@@ -460,7 +466,7 @@ class OpenCodeAgentBackend private constructor(context: Context) : AgentIntegrat
                     }
                     is WorkspaceOpenCodeShareClient.Discovery.Unavailable -> {
                         addLog("Workspace bridge discovery unavailable: ${disc.reason}")
-                        if (!prefs.hasExplicitRuntimeMode && !prefs.hasBridgeToken()) {
+                        if (!prefs.isRuntimeModePinned && !prefs.hasBridgeToken()) {
                             _connectionState.value = AgentConnectionState.OFFLINE
                             _error.value = disc.reason
                             updateSetup(
@@ -687,19 +693,37 @@ class OpenCodeAgentBackend private constructor(context: Context) : AgentIntegrat
         scope.launch { refreshModelsInternal() }
     }
 
-    private suspend fun refreshModelsInternal() {
+    private suspend fun refreshModelsInternal(allowHeaderRefresh: Boolean = true) {
         val seq = modelRefreshSeq.incrementAndGet()
         _isRefreshingModels.value = true
         try {
             for (attempt in 0 until 3) {
                 if (modelRefreshSeq.get() != seq) return
+                var authError: OpenCodeAuthException? = null
                 val provs = client.listProviders().getOrElse { e ->
+                    if (e is OpenCodeAuthException) authError = e
                     if (attempt == 2) addLog("Providers refresh failed: ${e.message}")
                     emptyList()
                 }
                 val defId = client.defaultModelId().getOrNull()
                 val nameMap = provs.associate { it.id to it.name }
                 val discoveredRes = client.listModels(nameMap, defId)
+                if (discoveredRes.exceptionOrNull() is OpenCodeAuthException) {
+                    authError = discoveredRes.exceptionOrNull() as OpenCodeAuthException
+                }
+                if (authError != null && allowHeaderRefresh && prefs.runtimeMode.value == AgentRuntimeMode.BRIDGE_HTTP) {
+                    val disc = WorkspaceOpenCodeShareClient(appContext).discoverState()
+                    val cfg = when (disc) {
+                        is WorkspaceOpenCodeShareClient.Discovery.Ready -> disc.config
+                        is WorkspaceOpenCodeShareClient.Discovery.NeedsInstall -> disc.config
+                        else -> null
+                    }
+                    if (cfg != null && applyWorkspaceConfig(cfg)) {
+                        addLog("Refreshed rotated WorkSpace bridge credentials during model discovery.")
+                        refreshModelsInternal(allowHeaderRefresh = false)
+                        return
+                    }
+                }
                 if (modelRefreshSeq.get() != seq) return
                 val discovered = discoveredRes.getOrNull().orEmpty()
                 if (discovered.isEmpty() && attempt < 2) {
@@ -714,10 +738,11 @@ class OpenCodeAgentBackend private constructor(context: Context) : AgentIntegrat
                         _selectedModelId.value = defId
                         _selectedVariant.value = prefs.variantFor(defId)
                     }
-                    // Honestly surface if the previously selected model is no longer in the catalog
                     val chosen = _selectedModelId.value
                     if (chosen.isNotBlank() && discovered.isNotEmpty() && discovered.none { it.id == chosen }) {
                         _notice.value = "Selected model '$chosen' is currently unavailable from OpenCode."
+                    } else if (discovered.isEmpty()) {
+                        _notice.value = "Connected, but no models are configured yet in WorkSpace OpenCode."
                     }
                 } else {
                     _error.value = redactor.redact(discoveredRes.exceptionOrNull()?.message ?: "Could not load models")
@@ -806,7 +831,14 @@ class OpenCodeAgentBackend private constructor(context: Context) : AgentIntegrat
         when (ev.type) {
             "session.execution.started" -> ev.sessionId?.let { activeServerSessions.add(it) }
             "session.execution.succeeded", "session.execution.failed",
-            "session.execution.interrupted", "session.idle" -> ev.sessionId?.let { activeServerSessions.remove(it) }
+            "session.execution.interrupted", "session.idle" -> {
+                ev.sessionId?.let { sid ->
+                    activeServerSessions.remove(sid)
+                    if (ev.type == "session.execution.succeeded" || ev.type == "session.idle") {
+                        flushUsageCompletion(sid)
+                    }
+                }
+            }
         }
         if (ev.sessionId == null || ev.sessionId == currentId) {
             scope.launch(worker) {
@@ -1005,8 +1037,10 @@ class OpenCodeAgentBackend private constructor(context: Context) : AgentIntegrat
             }
 
             _isStreaming.value = true
+            activePromptBySession[activeConv.id] = msgId to chosenModel
             val promptRes = client.sendPrompt(activeConv.id, msgId, clean)
             if (promptRes.isFailure) {
+                activePromptBySession.remove(activeConv.id)
                 val err = redactor.redact(promptRes.exceptionOrNull()?.message ?: "Prompt rejected")
                 fold.removeLocalPrompt(msgId)
                 fold.addError("OpenCode rejected the message", err)
@@ -1561,6 +1595,26 @@ class OpenCodeAgentBackend private constructor(context: Context) : AgentIntegrat
         }
         _conversations.value = list
         scope.launch(Dispatchers.IO) { store.saveSessions(list) }
+    }
+
+    private fun flushUsageCompletion(sessionId: String) {
+        val pending = activePromptBySession.remove(sessionId) ?: return
+        val (msgId, modelId) = pending
+        if (!completedUsageIds.add(msgId)) return
+        scope.launch(worker) {
+            val latestAssistant = fold.snapshot().lastOrNull { it.role == AgentMessage.Role.ASSISTANT }
+            val inTok = latestAssistant?.tokens?.input ?: 0L
+            val outTok = latestAssistant?.tokens?.output ?: 0L
+            if (inTok > 0L || outTok > 0L) {
+                usageTracker.recordCompletion(
+                    requestId = msgId,
+                    modelId = modelId,
+                    tokensInput = inTok,
+                    tokensOutput = outTok,
+                    source = "agents"
+                )
+            }
+        }
     }
 
     private fun randomId(): String {

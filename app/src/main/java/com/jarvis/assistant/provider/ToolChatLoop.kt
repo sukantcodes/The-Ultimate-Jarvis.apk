@@ -517,7 +517,7 @@ abstract class ToolChatLoop @JvmOverloads constructor(
         "agent_explore", "agent_review"
     )
 
-    private val READ_OR_SEARCH_TOOLS = setOf("read_file", "web_search", "search_document", "list_files", "search_files", "browser_get_text", "web_fetch")
+    private val READ_OR_SEARCH_TOOLS = setOf("read_file", "web_search", "search_document", "list_files", "search_files", "browser_read_page", "web_fetch")
 
     private fun clip(s: String) = if (s.length <= maxResultChars) s else s.take(maxResultChars) + "\n… (${s.length - maxResultChars} more characters were not sent to the model)"
 

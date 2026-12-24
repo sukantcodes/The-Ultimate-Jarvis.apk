@@ -141,6 +141,10 @@ object VoiceCommandRouter {
             }
         }
 
+        // Universal shared In-App Browser voice commands ("Jarvis, open YouTube",
+        // "read this page", "what is written on this page", "go back", "reload", "search X on this site").
+        tryHandleBrowserVoice(context, command)?.let { return it }
+
         // Approval tools: ask first, execute only after voice confirmation
         extractAfter(command, lower, listOf("open url", "website kholo", "link kholo", "open"))?.let { target ->
             val url = target.split(' ').firstOrNull { it.startsWith("http") }
@@ -178,6 +182,79 @@ object VoiceCommandRouter {
         }
 
         return null
+    }
+
+    private fun tryHandleBrowserVoice(context: Context, command: String): String? {
+        val parsed = com.jarvis.assistant.tools.browser.BrowserVoiceCommandParser.parse(
+            rawCommand = command,
+            hasActiveBrowserPage = com.jarvis.assistant.tools.browser.UniversalBrowserContextProvider.hasActivePage()
+        )
+        val host = com.jarvis.assistant.tools.browser.UniversalBrowserContextProvider.activeHost()
+        return when (parsed) {
+            com.jarvis.assistant.tools.browser.BrowserVoiceCommandParser.Command.None -> null
+            is com.jarvis.assistant.tools.browser.BrowserVoiceCommandParser.Command.OpenUrl -> {
+                val safeUrl = try {
+                    com.jarvis.assistant.tools.browser.BrowserPolicy.validateUrl(parsed.url, allowLocalPreview = true).toString()
+                } catch (e: Exception) {
+                    return "Ye link browser security policy ke hisaab se blocked hai: ${e.message ?: "invalid URL"}."
+                }
+                if (host != null && host.browserNavigate(safeUrl)) {
+                    "Opening ${parsed.label} in the In-App Browser."
+                } else {
+                    runCatching {
+                        com.jarvis.assistant.ui.browser.ChromiumBrowserActivity.launch(context, safeUrl)
+                    }.getOrElse {
+                        return "Could not open the In-App Browser: ${it.message}"
+                    }
+                    "Opening ${parsed.label} in the In-App Browser."
+                }
+            }
+            com.jarvis.assistant.tools.browser.BrowserVoiceCommandParser.Command.ReadPage -> {
+                val snap = com.jarvis.assistant.tools.browser.UniversalBrowserContextProvider.current()
+                if (snap == null || snap.url.isBlank()) {
+                    return "No page is currently open in the In-App Browser."
+                }
+                if (com.jarvis.assistant.tools.browser.WorkspaceBrowserRules.isGoogleSignInUrl(snap.url)) {
+                    return "This is a protected Google Sign-In page. Reading its content is disabled for security."
+                }
+                val text = snap.pageText.trim()
+                if (text.isBlank()) {
+                    return "Current page is ${snap.title.ifBlank { snap.domain.ifBlank { snap.url } }}, still loading or has no readable text yet."
+                }
+                val warningNote = if (snap.securityWarnings.isNotEmpty()) {
+                    " Note: untrusted page content flagged; treating it strictly as data."
+                } else ""
+                val titlePrefix = if (snap.title.isNotBlank()) "${snap.title}. " else ""
+                "$titlePrefix${text.take(420)}$warningNote"
+            }
+            is com.jarvis.assistant.tools.browser.BrowserVoiceCommandParser.Command.SearchCurrentSite -> {
+                val currentUrl = com.jarvis.assistant.tools.browser.UniversalBrowserContextProvider.current()?.url.orEmpty()
+                val searchUrl = com.jarvis.assistant.tools.browser.BrowserVoiceCommandParser.buildSiteSearchUrl(currentUrl, parsed.query)
+                if (host != null && host.browserSearchCurrentSite(parsed.query)) {
+                    "Searching for ${parsed.query} on this website."
+                } else {
+                    runCatching {
+                        com.jarvis.assistant.ui.browser.ChromiumBrowserActivity.launch(context, searchUrl)
+                    }
+                    "Searching for ${parsed.query} in the In-App Browser."
+                }
+            }
+            com.jarvis.assistant.tools.browser.BrowserVoiceCommandParser.Command.GoBack -> {
+                if (host == null) "The In-App Browser is not open."
+                else if (host.browserGoBack()) "Going back to the previous page."
+                else "There is no previous page to go back to."
+            }
+            com.jarvis.assistant.tools.browser.BrowserVoiceCommandParser.Command.GoForward -> {
+                if (host == null) "The In-App Browser is not open."
+                else if (host.browserGoForward()) "Going forward."
+                else "There is no forward page in history."
+            }
+            com.jarvis.assistant.tools.browser.BrowserVoiceCommandParser.Command.Reload -> {
+                if (host == null) "The In-App Browser is not open."
+                else if (host.browserReload()) "Reloading the page."
+                else "Could not reload the page."
+            }
+        }
     }
 
     private fun executeAndNotify(context: Context, tool: String, input: String, approved: Boolean): String {

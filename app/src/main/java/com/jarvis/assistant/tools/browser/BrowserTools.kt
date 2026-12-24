@@ -31,6 +31,11 @@ class BrowserTools(private val appContext: Context) {
     fun all(): List<Tool> = listOf(
         BrowserOpen(),
         BrowserInspect(),
+        BrowserReadPage(),
+        BrowserSearchSite(),
+        BrowserBack(),
+        BrowserForward(),
+        BrowserReload(),
         BrowserEval(),
         BrowserAction(),
         BrowserScreenshot(),
@@ -410,6 +415,156 @@ class BrowserTools(private val appContext: Context) {
                 ToolResult.Ok("Closed Chromium tab $id.")
             } else {
                 ToolResult.Error("Tab '$id' was not found.")
+            }
+        }
+    }
+
+    inner class BrowserReadPage : Tool {
+        override val spec = ToolSpec(
+            name = "browser_read_page",
+            description = "Read the sanitized text content, title, URL, and interactive elements of the currently open JARVIS In-App Browser page (respecting Google Sign-In protections and UntrustedContent wrapping).",
+            params = listOf(
+                ToolParam("tab_id", description = "Optional tab ID (defaults to active live browser tab).")
+            ),
+            risk = Risk.READ,
+            group = "browser"
+        )
+
+        override fun describe(args: JsonObject) = "Read active in-app browser page"
+
+        override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {
+            val liveSnap = UniversalBrowserContextProvider.current()
+            if (liveSnap != null && liveSnap.url.isNotBlank() && args.str("tab_id") == null) {
+                if (WorkspaceBrowserRules.isGoogleSignInUrl(liveSnap.url)) {
+                    return ToolResult.Ok("Protected Google Sign-In page (${liveSnap.url}): content reading is disabled by WorkSpace browser security rules.")
+                }
+                if (liveSnap.pageText.isNotBlank()) {
+                    return ToolResult.Ok(UniversalBrowserContextProvider.formatPromptBlock(liveSnap))
+                }
+            }
+            val tab = engine.sessionStore.getTab(args.str("tab_id"))
+            val url = tab?.url ?: liveSnap?.url
+                ?: return ToolResult.Error("No active browser page is open yet. Call browser_open first.")
+            if (WorkspaceBrowserRules.isGoogleSignInUrl(url)) {
+                return ToolResult.Ok("Protected Google Sign-In page ($url): content reading is disabled by WorkSpace browser security rules.")
+            }
+            return try {
+                val report = engine.openAndInspect(
+                    url = url,
+                    tabId = tab?.id,
+                    profileName = tab?.profile ?: "default",
+                    viewport = BrowserViewport.parse(tab?.viewport),
+                    captureScreenshot = false,
+                    navigate = tab == null
+                )
+                ToolResult.Ok(engine.formatInspectionSummary(report, includeDomText = true))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ToolResult.Error("Could not read page: ${e.message}")
+            }
+        }
+    }
+
+    inner class BrowserSearchSite : Tool {
+        override val spec = ToolSpec(
+            name = "browser_search_site",
+            description = "Search for a query scoped to the currently open website in the shared JARVIS In-App Browser.",
+            params = listOf(
+                ToolParam("query", required = true, description = "Search query to look up on the current website.")
+            ),
+            risk = Risk.NETWORK,
+            group = "browser"
+        )
+
+        override fun describe(args: JsonObject) = "Search '${args.str("query") ?: ""}' on current site"
+
+        override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {
+            val query = args.str("query")?.trim().orEmpty()
+            if (query.isBlank()) return ToolResult.Error("Missing required 'query'.")
+            val currentUrl = UniversalBrowserContextProvider.current()?.url
+                ?: engine.sessionStore.getTab(null)?.url.orEmpty()
+            val searchUrl = BrowserVoiceCommandParser.buildSiteSearchUrl(currentUrl, query)
+            val host = UniversalBrowserContextProvider.activeHost()
+            if (host != null && host.browserSearchCurrentSite(query)) {
+                return ToolResult.Ok("Searching '$query' on ${WorkspaceBrowserRules.extractHost(currentUrl) ?: "the web"} in the In-App Browser.")
+            }
+            runCatching {
+                ChromiumBrowserActivity.launch(appContext, searchUrl)
+            }
+            return try {
+                val report = engine.openAndInspect(url = searchUrl, captureScreenshot = false)
+                ToolResult.Ok(engine.formatInspectionSummary(report, includeDomText = true))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ToolResult.Error("Site search failed: ${e.message}")
+            }
+        }
+    }
+
+    inner class BrowserBack : Tool {
+        override val spec = ToolSpec(
+            name = "browser_back",
+            description = "Navigate backward in the active JARVIS In-App Browser.",
+            params = emptyList(),
+            risk = Risk.READ,
+            group = "browser"
+        )
+
+        override fun describe(args: JsonObject) = "Go back in browser"
+
+        override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {
+            val host = UniversalBrowserContextProvider.activeHost()
+                ?: return ToolResult.Ok("No live In-App Browser window is open right now.")
+            return if (host.browserGoBack()) {
+                ToolResult.Ok("Navigated back in the In-App Browser.")
+            } else {
+                ToolResult.Ok("Already at the first page — cannot go back further.")
+            }
+        }
+    }
+
+    inner class BrowserForward : Tool {
+        override val spec = ToolSpec(
+            name = "browser_forward",
+            description = "Navigate forward in the active JARVIS In-App Browser.",
+            params = emptyList(),
+            risk = Risk.READ,
+            group = "browser"
+        )
+
+        override fun describe(args: JsonObject) = "Go forward in browser"
+
+        override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {
+            val host = UniversalBrowserContextProvider.activeHost()
+                ?: return ToolResult.Ok("No live In-App Browser window is open right now.")
+            return if (host.browserGoForward()) {
+                ToolResult.Ok("Navigated forward in the In-App Browser.")
+            } else {
+                ToolResult.Ok("No forward page in history.")
+            }
+        }
+    }
+
+    inner class BrowserReload : Tool {
+        override val spec = ToolSpec(
+            name = "browser_reload",
+            description = "Reload the current page in the active JARVIS In-App Browser.",
+            params = emptyList(),
+            risk = Risk.NETWORK,
+            group = "browser"
+        )
+
+        override fun describe(args: JsonObject) = "Reload current browser page"
+
+        override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {
+            val host = UniversalBrowserContextProvider.activeHost()
+                ?: return ToolResult.Ok("No live In-App Browser window is open right now.")
+            return if (host.browserReload()) {
+                ToolResult.Ok("Reloaded the current page in the In-App Browser.")
+            } else {
+                ToolResult.Ok("Could not reload the current browser page.")
             }
         }
     }

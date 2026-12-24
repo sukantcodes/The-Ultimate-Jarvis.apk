@@ -52,6 +52,8 @@ import com.jarvis.assistant.tools.browser.BrowserConsoleEvent
 import com.jarvis.assistant.tools.browser.BrowserNetworkEvent
 import com.jarvis.assistant.tools.browser.BrowserPolicy
 import com.jarvis.assistant.tools.browser.BrowserViewport
+import com.jarvis.assistant.tools.browser.BrowserVoiceCommandParser
+import com.jarvis.assistant.tools.browser.UniversalBrowserContextProvider
 import com.jarvis.assistant.tools.browser.UniversalChromiumEngine
 import com.jarvis.assistant.tools.browser.WorkspaceBrowserRules
 import com.jarvis.assistant.tools.web.InjectionScanner
@@ -83,7 +85,7 @@ import java.security.MessageDigest
  * - Prompt-injection defense wrapping extracted page text via [UntrustedContent]
  * - 100% theme-synchronized via [ThemeManager] and [ChatThemeColors] (zero static hex colors)
  */
-class ChromiumBrowserActivity : AppCompatActivity() {
+class ChromiumBrowserActivity : AppCompatActivity(), UniversalBrowserContextProvider.BrowserHost {
 
     private lateinit var engine: UniversalChromiumEngine
     private lateinit var backdrop: GlassBackdropView
@@ -621,7 +623,18 @@ class ChromiumBrowserActivity : AppCompatActivity() {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                     hideError()
                     isPageLoading = true
-                    if (!url.isNullOrBlank() && url != "about:blank") etUrl.setText(url)
+                    if (!url.isNullOrBlank() && url != "about:blank") {
+                        etUrl.setText(url)
+                        UniversalBrowserContextProvider.updateNavigation(
+                            url = url,
+                            title = view?.title.orEmpty(),
+                            isLoading = true,
+                            tabId = activeTabId,
+                            profile = activeProfile,
+                            canGoBack = view?.canGoBack() ?: false,
+                            canGoForward = view?.canGoForward() ?: false
+                        )
+                    }
                     syncNavControls()
                 }
 
@@ -723,6 +736,7 @@ class ChromiumBrowserActivity : AppCompatActivity() {
                     localNetwork += BrowserNetworkEvent("GET", finishedUrl.orEmpty(), 200, true, "Loaded")
                     syncNavControls()
                     refreshInspectorText()
+                    publishSharedBrowserContext(view, finishedUrl.orEmpty())
                 }
             }
         }
@@ -971,7 +985,150 @@ class ChromiumBrowserActivity : AppCompatActivity() {
         }
     }
 
+    private fun publishSharedBrowserContext(view: WebView?, finishedUrl: String) {
+        if (view == null || finishedUrl.isBlank() || finishedUrl == "about:blank") return
+        val title = view.title.orEmpty()
+        UniversalBrowserContextProvider.updateNavigation(
+            url = finishedUrl,
+            title = title,
+            isLoading = false,
+            tabId = activeTabId,
+            profile = activeProfile,
+            canGoBack = view.canGoBack(),
+            canGoForward = view.canGoForward()
+        )
+        if (WorkspaceBrowserRules.isGoogleSignInUrl(finishedUrl)) return
+        if (!UniversalBrowserContextProvider.needsRefresh(finishedUrl)) return
+        extractSafePageSnapshot(view, finishedUrl, title) { }
+    }
+
+    private fun extractSafePageSnapshot(view: WebView, pageUrl: String, fallbackTitle: String, onDone: (String) -> Unit) {
+        if (WorkspaceBrowserRules.isGoogleSignInUrl(pageUrl)) {
+            onDone("")
+            return
+        }
+        // Strictly excludes password inputs, hidden inputs, cookies, and storage.
+        val js = """
+            (function(){
+              try {
+                const metaEl = document.querySelector('meta[name="description"]');
+                const meta = metaEl ? (metaEl.getAttribute('content') || '') : '';
+                const text = ((document.body && document.body.innerText) || '').slice(0, 4000);
+                return JSON.stringify({ title: document.title || '', meta: meta, text: text });
+              } catch (e) { return JSON.stringify({ title: '', meta: '', text: '' }); }
+            })();
+        """.trimIndent()
+        view.evaluateJavascript(js) { rawJson ->
+            runCatching {
+                // WebView.evaluateJavascript wraps returned strings as a JSON string literal.
+                val inner = com.google.gson.JsonParser.parseString(rawJson ?: "\"\"").asString
+                val obj = com.google.gson.JsonParser.parseString(inner).asJsonObject
+                val title = obj.get("title")?.asString?.ifBlank { fallbackTitle } ?: fallbackTitle
+                val meta = obj.get("meta")?.asString.orEmpty()
+                val text = obj.get("text")?.asString.orEmpty()
+                UniversalBrowserContextProvider.updatePageContent(
+                    url = pageUrl,
+                    title = title,
+                    rawText = text,
+                    metaDescription = meta,
+                    tabId = activeTabId,
+                    profile = activeProfile,
+                    canGoBack = view.canGoBack(),
+                    canGoForward = view.canGoForward()
+                )
+                onDone(UniversalBrowserContextProvider.current()?.pageText.orEmpty())
+            }.onFailure { onDone("") }
+        }
+    }
+
+    // ---- UniversalBrowserContextProvider.BrowserHost implementation ----
+
+    override fun browserGoBack(): Boolean {
+        if (!::webView.isInitialized) return false
+        val isMain = android.os.Looper.myLooper() == android.os.Looper.getMainLooper()
+        if (isMain) {
+            return if (webView.canGoBack()) {
+                hideError()
+                webView.goBack()
+                true
+            } else false
+        }
+        val canBack = UniversalBrowserContextProvider.current()?.canGoBack == true
+        if (canBack) {
+            runOnUiThread {
+                if (::webView.isInitialized && webView.canGoBack()) {
+                    hideError()
+                    webView.goBack()
+                }
+            }
+        }
+        return canBack
+    }
+
+    override fun browserGoForward(): Boolean {
+        if (!::webView.isInitialized) return false
+        val isMain = android.os.Looper.myLooper() == android.os.Looper.getMainLooper()
+        if (isMain) {
+            return if (webView.canGoForward()) {
+                hideError()
+                webView.goForward()
+                true
+            } else false
+        }
+        val canFwd = UniversalBrowserContextProvider.current()?.canGoForward == true
+        if (canFwd) {
+            runOnUiThread {
+                if (::webView.isInitialized && webView.canGoForward()) {
+                    hideError()
+                    webView.goForward()
+                }
+            }
+        }
+        return canFwd
+    }
+
+    override fun browserReload(): Boolean {
+        if (!::webView.isInitialized) return false
+        runOnUiThread {
+            if (::webView.isInitialized) {
+                hideError()
+                webView.reload()
+            }
+        }
+        return true
+    }
+
+    override fun browserNavigate(url: String): Boolean {
+        if (!::webView.isInitialized) return false
+        runOnUiThread {
+            if (::webView.isInitialized) navigateTo(url)
+        }
+        return true
+    }
+
+    override fun browserSearchCurrentSite(query: String): Boolean {
+        if (!::webView.isInitialized) return false
+        val current = UniversalBrowserContextProvider.current()?.url.orEmpty()
+        val searchUrl = BrowserVoiceCommandParser.buildSiteSearchUrl(current, query)
+        runOnUiThread {
+            if (::webView.isInitialized) navigateTo(searchUrl)
+        }
+        return true
+    }
+
+    override fun browserRequestPageText(onResult: (String) -> Unit) {
+        if (!::webView.isInitialized) {
+            onResult("")
+            return
+        }
+        runOnUiThread {
+            val url = webView.url.orEmpty()
+            extractSafePageSnapshot(webView, url, webView.title.orEmpty(), onResult)
+        }
+    }
+
     override fun onPause() {
+        UniversalBrowserContextProvider.detachHost(this)
         if (::webView.isInitialized) {
             webView.onPause()
             webView.pauseTimers()
@@ -981,6 +1138,7 @@ class ChromiumBrowserActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        UniversalBrowserContextProvider.attachHost(this)
         if (::webView.isInitialized) {
             webView.onResume()
             webView.resumeTimers()
@@ -988,6 +1146,7 @@ class ChromiumBrowserActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        UniversalBrowserContextProvider.detachHost(this)
         pendingFileCallback?.onReceiveValue(null)
         pendingFileCallback = null
         if (::webView.isInitialized) {

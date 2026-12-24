@@ -23,9 +23,20 @@ class OpenCodePreferences(context: Context) {
     private val _runtimeMode = MutableStateFlow(AgentRuntimeMode.fromId(prefs.getString(KEY_RUNTIME_MODE, null)))
     val runtimeMode: StateFlow<AgentRuntimeMode> = _runtimeMode.asStateFlow()
     val hasExplicitRuntimeMode: Boolean get() = prefs.contains(KEY_RUNTIME_MODE)
+    val isRuntimeModePinned: Boolean get() = prefs.getBoolean(KEY_USER_PINNED_MODE, false)
 
-    private val _bridgeUrl = MutableStateFlow(prefs.getString(KEY_BRIDGE_URL, DEFAULT_BRIDGE_URL).orEmpty())
+    private val _bridgeUrl = MutableStateFlow(loadInitialBridgeUrl())
     val bridgeUrl: StateFlow<String> = _bridgeUrl.asStateFlow()
+
+    private fun loadInitialBridgeUrl(): String {
+        val raw = prefs.getString(KEY_BRIDGE_URL, DEFAULT_BRIDGE_URL).orEmpty().trim().trimEnd('/')
+        // Migrate stale pre-discovery bogus default (127.0.0.1:4321) when no manual bridge token exists.
+        if (raw == LEGACY_DEFAULT_BRIDGE_URL && !hasBridgeToken() && !isRuntimeModePinned) {
+            prefs.edit().remove(KEY_BRIDGE_URL).apply()
+            return ""
+        }
+        return raw
+    }
 
     private val _directServerUrl = MutableStateFlow(prefs.getString(KEY_DIRECT_URL, "").orEmpty())
     val directServerUrl: StateFlow<String> = _directServerUrl.asStateFlow()
@@ -54,8 +65,11 @@ class OpenCodePreferences(context: Context) {
     private val _hiddenProviders = MutableStateFlow(prefs.getStringSet(KEY_HIDDEN_PROVIDERS, null)?.toSet().orEmpty())
     val hiddenProviders: StateFlow<Set<String>> = _hiddenProviders.asStateFlow()
 
-    fun setRuntimeMode(mode: AgentRuntimeMode) {
-        prefs.edit().putString(KEY_RUNTIME_MODE, mode.id).apply()
+    fun setRuntimeMode(mode: AgentRuntimeMode, userPinned: Boolean = false) {
+        prefs.edit()
+            .putString(KEY_RUNTIME_MODE, mode.id)
+            .putBoolean(KEY_USER_PINNED_MODE, userPinned)
+            .apply()
         _runtimeMode.value = mode
     }
 
@@ -221,13 +235,16 @@ class OpenCodePreferences(context: Context) {
 
     companion object {
         const val PREFS_FILE = "jarvis_agents_opencode_prefs"
-        const val DEFAULT_BRIDGE_URL = "http://127.0.0.1:4321"
+        /** Empty by default so live WorkSpace discovery always supplies the authoritative port (1250/1252). */
+        const val DEFAULT_BRIDGE_URL = ""
+        const val LEGACY_DEFAULT_BRIDGE_URL = "http://127.0.0.1:4321"
 
         const val MODE_DEFAULT = "default"
         const val MODE_ASK = "ask"
         const val MODE_AUTO = "auto"
 
         private const val KEY_RUNTIME_MODE = "runtime_mode"
+        private const val KEY_USER_PINNED_MODE = "user_pinned_runtime_mode"
         private const val KEY_BRIDGE_URL = "bridge_url"
         private const val KEY_DIRECT_URL = "direct_url"
         private const val KEY_WORKDIR = "working_dir"

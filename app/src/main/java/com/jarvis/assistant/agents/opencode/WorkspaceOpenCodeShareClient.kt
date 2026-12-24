@@ -33,9 +33,16 @@ class WorkspaceOpenCodeShareClient(private val context: Context) {
                 null,
                 null
             )
+            if (bundle == null) {
+                return@runCatching Discovery.Unavailable(
+                    "JARVIS WorkSpace is installed but its bridge provider ($AUTHORITY) did not answer. Open WorkSpace once or update it to the latest version."
+                )
+            }
             parseDiscovery(bundle)
         }.getOrElse { e ->
-            Discovery.Unavailable(e.message ?: "Could not reach JARVIS WorkSpace.")
+            Discovery.Unavailable(
+                "Could not reach JARVIS WorkSpace (${e.message ?: e.javaClass.simpleName}). Open WorkSpace once and try again."
+            )
         }
     }
 
@@ -61,6 +68,33 @@ class WorkspaceOpenCodeShareClient(private val context: Context) {
         fun isWorkspaceInstalled(context: Context): Boolean = runCatching {
             val info = context.packageManager.getPackageInfo(WORKSPACE_PACKAGE, 0)
             info.applicationInfo?.enabled != false
+        }.getOrDefault(false)
+
+        /** Pure helper verifying whether a saved bridge URL should be treated as stale/unconfigured. */
+        fun isStaleBridgeUrl(url: String): Boolean {
+            val clean = url.trim().trimEnd('/')
+            return clean.isBlank() || clean == OpenCodePreferences.LEGACY_DEFAULT_BRIDGE_URL
+        }
+
+        /** Quick GET /api/health probe confirming the discovered bridge is genuinely listening. */
+        fun verifyBridgeHealth(config: Config): Boolean = runCatching {
+            if (!isValidHttpUrl(config.bridgeUrl)) return@runCatching false
+            val client = okhttp3.OkHttpClient.Builder()
+                .connectTimeout(1_500L, java.util.concurrent.TimeUnit.MILLISECONDS)
+                .readTimeout(2_000L, java.util.concurrent.TimeUnit.MILLISECONDS)
+                .callTimeout(2_500L, java.util.concurrent.TimeUnit.MILLISECONDS)
+                .build()
+            val req = okhttp3.Request.Builder()
+                .url("${config.bridgeUrl.trimEnd('/')}/api/health")
+                .header(config.framedHeaderName, "true")
+                .apply {
+                    if (!config.edgeHeaderName.isNullOrBlank() && !config.edgeHeaderValue.isNullOrBlank()) {
+                        header(config.edgeHeaderName, config.edgeHeaderValue)
+                    }
+                }
+                .get()
+                .build()
+            client.newCall(req).execute().use { it.isSuccessful }
         }.getOrDefault(false)
 
         internal fun parseConfigStrict(b: Bundle): Result<Config> = runCatching {

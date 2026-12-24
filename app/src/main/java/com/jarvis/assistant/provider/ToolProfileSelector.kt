@@ -87,7 +87,13 @@ object ToolProfileSelector {
         ).any { lower.contains(it) }
         val mentionsGitHub = listOf("github", "git ", "repository", "repo ", "commit", "branch", "pull request", "clone", "release", "skill_").any { lower.contains(it) }
         val mentionsTunnel = listOf("tunnel", "public url", "public link", "share online", "cloudflare", "ngrok").any { lower.contains(it) }
-        val mentionsBrowser = ScopedDomain.BROWSER_AUTOMATION in domains || ScopedDomain.CODING_WEB in domains || listOf("browse", "inspect page", "screenshot", "dom", "playwright", "chromium", "website").any { lower.contains(it) }
+        val hasLiveBrowser = com.jarvis.assistant.tools.browser.UniversalBrowserContextProvider.hasActivePage()
+        val mentionsBrowser = hasLiveBrowser || ScopedDomain.BROWSER_AUTOMATION in domains || ScopedDomain.CODING_WEB in domains ||
+            listOf(
+                "browse", "inspect page", "screenshot", "dom", "playwright", "chromium", "website",
+                "this page", "current page", "this site", "read page", "read this", "go back", "go forward",
+                "reload", "youtube", "is page", "ye page", "kya likha", "page padho"
+            ).any { lower.contains(it) }
         val mentionsUniversalFiles = ScopedDomain.FILES_ORGANIZER in domains || listOf("duplicate", "organize downloads", "usb", "sdcard", "whatsapp", "largest files", "apk files").any { lower.contains(it) }
         val mentionsPresentation = ScopedDomain.PRESENTATION in domains
         val mentionsGmail = ScopedDomain.GMAIL in domains

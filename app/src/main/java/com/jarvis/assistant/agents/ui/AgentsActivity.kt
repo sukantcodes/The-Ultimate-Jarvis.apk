@@ -545,10 +545,13 @@ class AgentsActivity : AppCompatActivity() {
             AgentsSetupPhase.WORKSPACE_MISSING,
             AgentsSetupPhase.BRIDGE_STOPPED,
             AgentsSetupPhase.OPENCODE_DISABLED,
-            AgentsSetupPhase.ERROR -> backend.connect()
-            AgentsSetupPhase.NOT_INSTALLED -> AgentsSheets.showRuntimeAndSetupSheet(this, this, backend)
+            AgentsSetupPhase.NOT_INSTALLED,
             AgentsSetupPhase.INSTALL_VERIFIED -> backend.connect()
-            else -> AgentsSheets.showRuntimeAndSetupSheet(this, this, backend)
+            AgentsSetupPhase.ERROR -> {
+                val err = WorkSpaceLauncher.launchInstalled(this)
+                if (err != null) Toast.makeText(this, err, Toast.LENGTH_LONG).show()
+            }
+            else -> backend.connect()
         }
     }
 
@@ -671,12 +674,12 @@ class AgentsActivity : AppCompatActivity() {
             AgentsSetupPhase.WORKSPACE_MISSING -> SetupUiTuple("SETUP", warn, "Install WorkSpace", true, false, "Refresh status")
             AgentsSetupPhase.BRIDGE_STOPPED -> SetupUiTuple("SLEEPING", warn, "Open WorkSpace", true, false, "Refresh status")
             AgentsSetupPhase.OPENCODE_DISABLED -> SetupUiTuple("OFF", warn, "Open WorkSpace", true, false, "Refresh status")
-            AgentsSetupPhase.NOT_INSTALLED -> SetupUiTuple("NOT INSTALLED", accent, "Install", true, false, "Advanced options")
+            AgentsSetupPhase.NOT_INSTALLED -> SetupUiTuple("NOT INSTALLED", accent, "Install", true, false, "Refresh status")
             AgentsSetupPhase.INSTALLING -> SetupUiTuple("INSTALLING", accent, "Installing…", false, true, "")
             AgentsSetupPhase.INSTALL_VERIFIED -> SetupUiTuple("VERIFIED", success, "Start", true, false, "Refresh status")
             AgentsSetupPhase.STARTING -> SetupUiTuple("STARTING", accent, "Starting…", false, true, "")
             AgentsSetupPhase.READY -> SetupUiTuple("CONNECTED", success, "Connected", false, false, "")
-            AgentsSetupPhase.ERROR -> SetupUiTuple("RETRY", err, "Retry", true, false, "Advanced options")
+            AgentsSetupPhase.ERROR -> SetupUiTuple("RETRY", err, "Retry", true, false, "Open WorkSpace")
         }
 
         setupBadge.text = badgeText

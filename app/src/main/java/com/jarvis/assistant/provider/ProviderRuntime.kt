@@ -93,7 +93,8 @@ object ProviderRuntime {
                     val study = if (ScopedDomain.STUDY_BOARD in domains || q.length < 220) {
                         com.jarvis.assistant.study.StudyBoardController.promptContextSection()
                     } else ""
-                    listOf(skillLib, mem, study).filter { it.isNotBlank() }.joinToString("\n\n")
+                    val browserCtx = com.jarvis.assistant.tools.browser.UniversalBrowserContextProvider.promptContextIfRelevant(q)
+                    listOf(skillLib, mem, study, browserCtx).filter { it.isNotBlank() }.joinToString("\n\n")
                 },
                 tokenModeProvider = { TokenModeStore.get(appCtx) },
                 journal = WorkJournalStore(java.io.File(app.filesDir, "chatbox_work_journal.json")),

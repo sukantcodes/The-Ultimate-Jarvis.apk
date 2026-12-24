@@ -752,7 +752,10 @@ object AgentsSheets {
         }, LinearLayout.LayoutParams(-1, dp(activity, 46)).apply { bottomMargin = dp(activity, 8) })
 
         body.addView(actionPill(activity, "Save & Connect", primary = true) {
-            prefs.setRuntimeMode(chosenMode)
+            val isManualBridge = chosenMode == AgentRuntimeMode.BRIDGE_HTTP &&
+                etSecret.text?.toString().orEmpty().isNotBlank()
+            val shouldPin = chosenMode != AgentRuntimeMode.BRIDGE_HTTP || isManualBridge
+            prefs.setRuntimeMode(chosenMode, userPinned = shouldPin)
             prefs.setWorkingDirectory(etWorkDir.text?.toString().orEmpty())
             val secret = etSecret.text?.toString().orEmpty()
             when (chosenMode) {

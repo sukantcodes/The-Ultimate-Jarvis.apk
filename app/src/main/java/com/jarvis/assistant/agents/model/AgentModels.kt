@@ -45,7 +45,7 @@ enum class AgentRuntimeMode(val id: String, val label: String, val description: 
 
     companion object {
         fun fromId(id: String?): AgentRuntimeMode =
-            entries.firstOrNull { it.id == id } ?: TERMUX_LOCAL
+            entries.firstOrNull { it.id == id } ?: BRIDGE_HTTP
     }
 }
 

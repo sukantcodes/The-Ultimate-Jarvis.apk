@@ -451,6 +451,7 @@ class UniversalChromiumEngine(
 
         appendTelemetry(tab.id, report.consoleEvents, report.networkEvents)
         sessionStore.recordInspection(tab.id, report)
+        UniversalBrowserContextProvider.publishInspectionReport(report)
         return report
     }
 

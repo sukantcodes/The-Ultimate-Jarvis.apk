@@ -128,7 +128,7 @@ object PromptContextManager {
         if (Regex("""\b(gmail|email|inbox|thread|newsletter|mandate)\b""").containsMatchIn(t)) out += ScopedDomain.GMAIL
         if (Regex("""\b(image|picture|photo|logo|wallpaper|illustration|flux|draw|paint)\b""").containsMatchIn(t)) out += ScopedDomain.IMAGE_GENERATION
         if (Regex("""\b(presentation|powerpoint|pptx|pitch\s+deck|slide\s+deck|slides)\b""").containsMatchIn(t)) out += ScopedDomain.PRESENTATION
-        if (Regex("""\b(browser|chromium|playwright|dom\s+inspect|screenshot|open_url|web\s+preview|test\s+website)\b""").containsMatchIn(t)) out += ScopedDomain.BROWSER_AUTOMATION
+        if (Regex("""\b(browser|chromium|playwright|dom\s+inspect|screenshot|open_url|web\s+preview|test\s+website|this\s+page|current\s+page|current\s+website|this\s+site|this\s+tab|read\s+(?:this|the)\s+page|what(?:'s|\s+is)\s+written|go\s+back|go\s+forward|reload\s+page|is\s+page|ye\s+page|kya\s+likha|page\s+padho)\b""").containsMatchIn(t)) out += ScopedDomain.BROWSER_AUTOMATION
         if (Regex("""\b(organize\s+files|downloads|duplicate\s+(?:files|images)|usb\s+otg|sdcard|whatsapp.*send|send.*pdf)\b""").containsMatchIn(t)) out += ScopedDomain.FILES_ORGANIZER
         if (Regex("""\b(self[- ]improve|jarvis\s+source|app_blueprint|patch\s+jarvis)\b""").containsMatchIn(t)) out += ScopedDomain.SELF_IMPROVE
         if (Regex("""\b(website|web\s*app|html|css|javascript|kotlin|python|code|script|api|database|app|three\.js|webgl)\b""").containsMatchIn(t)) out += ScopedDomain.CODING_WEB
