@@ -210,7 +210,19 @@ object SecureCredentialSheet {
             dialog.dismiss()
             onSaved()
         }
-        cancel.setOnClickListener { dialog.dismiss() }
+        dialog.setCanceledOnTouchOutside(false) // D130: Prevent accidental tap-outside losing a pasted API key.
+        cancel.setOnClickListener {
+            if (keyField.text.isNotBlank()) {
+                androidx.appcompat.app.AlertDialog.Builder(ui)
+                    .setTitle("Cancel karein?")
+                    .setMessage("Aapne API key type ki hai — band karne par mit jayegi.")
+                    .setPositiveButton("Discard") { _, _ -> dialog.dismiss() }
+                    .setNegativeButton("Raho", null)
+                    .show()
+            } else {
+                dialog.dismiss()
+            }
+        }
         dialog.setOnDismissListener { keyField.setText("") }
         dialog.show()
     }

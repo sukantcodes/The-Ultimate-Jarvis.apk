@@ -55,7 +55,8 @@ object MarkdownRenderer {
             """https?://[^\s<>()\]]*[^\s<>()\].,;:!?'"]|(?<![*\w])\*[^*\s][^*\n]*\*(?![*\w])|""" +
             """==[^=\n]+==|\{(?:red|green|blue|orange|purple|yellow|big|small):[^{}\n]+\})"""
     )
-    private val heading = Regex("""^\s{0,3}(#{1,4})\s+(.*)$""")
+    // #55: Support headings h1..h6 (not just h1..h4).
+    private val heading = Regex("""^\s{0,3}(#{1,6})\s+(.*)$""")
     private val rule = Regex("""^\s*([-*_])(\s*\1){2,}\s*$""")
     private val quote = Regex("""^\s*>\s?(.*)$""")
     private val task = Regex("""^(\s*)[-*+\u2022]\s+\[( |x|X)]\s+(.*)$""")
@@ -220,8 +221,10 @@ object MarkdownRenderer {
                 val s = open(MarkdownTypography.Block.HEADING, level)
                 appendInline(out, h.groupValues[2], accent)
                 val textEnd = out.length
+                // D118: Zero letter-spacing when heading contains Devanagari so conjuncts/matras never break.
+                val hasDevanagari = h.groupValues[2].any { it.code in 0x0900..0x097F }
                 out.setSpan(
-                    FaceSpan(JarvisFonts.displaySemibold, MarkdownTypography.headingTracking(level)),
+                    FaceSpan(JarvisFonts.displaySemibold, if (hasDevanagari) 0f else MarkdownTypography.headingTracking(level)),
                     s, textEnd, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
                 )
                 out.setSpan(StyleSpan(Typeface.BOLD), s, textEnd, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -353,21 +356,37 @@ object MarkdownRenderer {
         return out
     }
 
-    /** Lets the links in a rendered reply be tapped while the text stays selectable. Call once per TextView. */
+    /** Lets the links in a rendered reply be tapped while the text stays selectable and scrolling never triggers taps (#44). */
     fun attachLinkTouch(view: TextView) {
+        val touchSlop = android.view.ViewConfiguration.get(view.context).scaledTouchSlop
+        var downX = 0f
+        var downY = 0f
+        var moved = false
         view.setOnTouchListener { v, event ->
-            if (event.action == MotionEvent.ACTION_UP) {
-                val tv = v as TextView
-                val text = tv.text as? Spanned
-                val layout = tv.layout
-                if (text != null && layout != null && tv.selectionStart == tv.selectionEnd) {
-                    val x = event.x.toInt() - tv.totalPaddingLeft + tv.scrollX
-                    val y = event.y.toInt() - tv.totalPaddingTop + tv.scrollY
-                    if (y >= 0 && y < layout.height) {
-                        val line = layout.getLineForVertical(y)
-                        if (x >= layout.getLineLeft(line) && x <= layout.getLineRight(line)) {
-                            val off = layout.getOffsetForHorizontal(line, x.toFloat())
-                            text.getSpans(off, off, ClickableSpan::class.java).firstOrNull()?.onClick(tv)
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.x
+                    downY = event.y
+                    moved = false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!moved && (kotlin.math.abs(event.x - downX) > touchSlop || kotlin.math.abs(event.y - downY) > touchSlop)) {
+                        moved = true
+                    }
+                }
+                MotionEvent.ACTION_UP -> {
+                    val tv = v as TextView
+                    val text = tv.text as? Spanned
+                    val layout = tv.layout
+                    if (!moved && text != null && layout != null && tv.selectionStart == tv.selectionEnd) {
+                        val x = event.x.toInt() - tv.totalPaddingLeft + tv.scrollX
+                        val y = event.y.toInt() - tv.totalPaddingTop + tv.scrollY
+                        if (y >= 0 && y < layout.height) {
+                            val line = layout.getLineForVertical(y)
+                            if (x >= layout.getLineLeft(line) && x <= layout.getLineRight(line)) {
+                                val off = layout.getOffsetForHorizontal(line, x.toFloat())
+                                text.getSpans(off, off, ClickableSpan::class.java).firstOrNull()?.onClick(tv)
+                            }
                         }
                     }
                 }
@@ -435,17 +454,16 @@ object MarkdownRenderer {
         val cols = rows.maxOf { it.size }
         val header = rows.first() + List(cols - rows.first().size) { "" }
         val body = rows.drop(1).map { it + List(cols - it.size) { "" } }
+        // #53: Never silently truncate cells over MAX_CELL_CHARS — stack rows instead so every name/URL stays readable.
+        val hasWideCell = (listOf(header) + body).any { r -> r.any { plain(it).length > MAX_CELL_CHARS } }
         val widths = IntArray(cols) { c ->
             minOf(MAX_CELL_CHARS, (listOf(header) + body).maxOf { plain(it[c]).length }.coerceAtLeast(1))
         }
         val total = widths.sum() + 3 * (cols - 1)
 
-        fun fit(s: String, w: Int): String {
-            val p = plain(s)
-            return if (p.length > w) p.take(w - 1) + "\u2026" else p.padEnd(w)
-        }
+        fun fit(s: String, w: Int): String = plain(s).padEnd(w)
 
-        if (total <= MAX_ALIGNED_TABLE_CHARS) {
+        if (!hasWideCell && total <= MAX_ALIGNED_TABLE_CHARS) {
             fun line(cells: List<String>, bold: Boolean, first: Boolean) {
                 if (!first) out.append('\n')
                 val s = out.length
@@ -472,20 +490,27 @@ object MarkdownRenderer {
             body.forEachIndexed { idx, row ->
                 if (idx > 0) out.append('\n')
                 val s = out.length
-                appendInline(out, row[0].ifBlank { "\u2014" }, accent)
-                out.setSpan(StyleSpan(Typeface.BOLD), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                out.setSpan(ForegroundColorSpan(accent), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                // #54: Include the first column header label too, and show "-" instead of hiding blank values.
+                val firstLabel = plain(header[0]).trim()
+                if (firstLabel.isNotEmpty()) {
+                    out.append(firstLabel).append(": ")
+                    out.setSpan(StyleSpan(Typeface.BOLD), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    out.setSpan(ForegroundColorSpan(mutedColor), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+                val vs = out.length
+                appendInline(out, row[0].ifBlank { "-" }, accent)
+                out.setSpan(StyleSpan(Typeface.BOLD), vs, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                out.setSpan(ForegroundColorSpan(accent), vs, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 if (idx > 0) {
                     out.setSpan(GapSpan(dp(8, density)), s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
                 for (c in 1 until cols) {
-                    if (row[c].isBlank()) continue
                     out.append('\n')
                     val ls = out.length
                     out.append(plain(header[c]).ifBlank { "\u2022" }).append(": ")
                     out.setSpan(StyleSpan(Typeface.BOLD), ls, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                     out.setSpan(ForegroundColorSpan(mutedColor), ls, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    appendInline(out, row[c], accent)
+                    appendInline(out, row[c].ifBlank { "-" }, accent)
                     out.setSpan(
                         LeadingMarginSpan.Standard(dp(12, density), dp(12, density)),
                         ls, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE

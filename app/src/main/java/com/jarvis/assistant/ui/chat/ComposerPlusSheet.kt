@@ -53,30 +53,67 @@ object ComposerPlusSheet {
             bottomMargin = dp(context, 16)
         })
 
+        // #29: Clear title + accessible close button so beginners know how to close the sheet.
+        val header = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(context, 4), 0, 0, dp(context, 10))
+        }
+        header.addView(text(context, "Kya karna hai?", 18f, ChatThemeColors.textPrimary(context)).apply {
+            typeface = com.jarvis.assistant.util.JarvisFonts.bold
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(ImageView(context).apply {
+            setImageResource(R.drawable.ic_close)
+            imageTintList = ColorStateList.valueOf(ChatThemeColors.textSecondary(context))
+            contentDescription = "Band karo"
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding(dp(context, 12), dp(context, 12), dp(context, 12), dp(context, 12))
+            val ripple = android.util.TypedValue()
+            context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, ripple, true)
+            setBackgroundResource(ripple.resourceId)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { sheet.dismiss() }
+        }, LinearLayout.LayoutParams(dp(context, 48), dp(context, 48)))
+        root.addView(header)
+
+        root.addView(section(context, "Lagao"))
         val tiles = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         tiles.addView(tile(context, R.drawable.ic_chat_camera, "Camera") { run(actions.camera) }, tileParams(context, 0))
         tiles.addView(tile(context, R.drawable.ic_dyn_image, "Photos") { run(actions.photos) }, tileParams(context, 10))
         tiles.addView(tile(context, R.drawable.ic_dyn_file, "Files") { run(actions.files) }, tileParams(context, 10))
         root.addView(tiles)
 
-        root.addView(section(context, "Create"))
-        root.addView(row(context, R.drawable.ic_dyn_image, "Create image", "Describe it and Jarvis draws it") { run { actions.starter("Create an image of ") } })
-        root.addView(row(context, R.drawable.ic_dyn_file, "Make a PDF", "Notes, reports and study sheets") { run { actions.starter("Make a PDF about ") } })
-        root.addView(row(context, R.drawable.ic_sparkle, "Make slides", "A ready presentation on any topic") { run { actions.starter("Make a presentation about ") } })
+        // #27/#28: Distinct icons + Hinglish headings & natural starter prefixes.
+        root.addView(section(context, "Banao"))
+        root.addView(row(context, R.drawable.ic_sparkle, "Create image", "Describe karo, Jarvis bana dega") { run { actions.starter("Image banao: ") } })
+        root.addView(row(context, R.drawable.ic_dyn_file, "Make a PDF", "Notes, reports aur study sheets") { run { actions.starter("PDF banao: ") } })
+        root.addView(row(context, R.drawable.ic_dyn_video, "Make slides", "Kisi bhi topic par presentation") { run { actions.starter("Presentation banao: ") } })
 
-        root.addView(section(context, "More"))
-        root.addView(row(context, R.drawable.ic_sparkle, "Capabilities", "Agents, skills and tools") { run(actions.capabilities) })
-        root.addView(row(context, R.drawable.ic_chat_voice, "Record voice", "Narration for a video") { run(actions.recordVoice) })
-        root.addView(row(context, R.drawable.ic_dyn_video, "Video and audio", "Pick a background clip or track") { run(actions.media) })
+        root.addView(section(context, "Aur"))
+        root.addView(row(context, R.drawable.ic_sparkle, "Tools & Skills", "Agents, skills aur tools") { run(actions.capabilities) })
+        root.addView(row(context, R.drawable.ic_chat_voice, "Record voice", "Video ke liye apni awaaz") { run(actions.recordVoice) })
+        root.addView(row(context, R.drawable.ic_dyn_video, "Video and audio", "Background clip ya music chuno") { run(actions.media) })
 
         val toggle = SwitchMaterial(context).apply {
             isChecked = actions.speakReplies
             contentDescription = "Speak replies"
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             setOnCheckedChangeListener { _, checked -> actions.onSpeakReplies(checked) }
         }
         ThemeManager.tintSwitch(toggle)
-        root.addView(row(context, R.drawable.ic_cc_volume, "Speak replies", "Jarvis reads answers aloud") { toggle.toggle() }.apply {
+        // #30: Expose the whole row to TalkBack as a proper Switch with ON/OFF state.
+        root.addView(row(context, R.drawable.ic_cc_volume, "Speak replies", "Jarvis jawab bol kar sunayega") { toggle.toggle() }.apply {
             addView(toggle)
+            accessibilityDelegate = object : View.AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.className = android.widget.Switch::class.java.name
+                    info.isCheckable = true
+                    info.isChecked = toggle.isChecked
+                    info.contentDescription = "Speak replies"
+                }
+            }
         })
 
         val scroll = ScrollView(context).apply { addView(root) }
@@ -109,6 +146,8 @@ object ComposerPlusSheet {
                 1f
             )
             contentDescription = label
+            isClickable = true
+            isFocusable = true // D129: Keyboard & Switch Access focusable
             addView(icon(context, icon).apply { imageTintList = ColorStateList.valueOf(ThemeManager.getThemeAccentColor()) },
                 LinearLayout.LayoutParams(dp(context, 26), dp(context, 26)))
             addView(text(context, label, 13f, ChatThemeColors.textPrimary(context)).apply { gravity = Gravity.CENTER },
@@ -128,6 +167,8 @@ object ComposerPlusSheet {
             val ripple = android.util.TypedValue()
             context.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)
             setBackgroundResource(ripple.resourceId)
+            isClickable = true
+            isFocusable = true // D129: Keyboard & Switch Access focusable
             addView(icon(context, icon).apply {
                 setPadding(dp(context, 9), dp(context, 9), dp(context, 9), dp(context, 9))
                 background = ChatThemeColors.circleDrawable(context, ChatThemeColors.sheetSubtleFillColor(context))

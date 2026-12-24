@@ -184,6 +184,7 @@
                     android:textSize="14sp"
                     android:lineSpacingExtra="4dp"
                     android:gravity="end"
+                    android:importantForAccessibility="no"
                     android:paddingEnd="12dp" />
 
                 <TextView

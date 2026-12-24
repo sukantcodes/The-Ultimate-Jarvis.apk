@@ -82,6 +82,7 @@ class JollyPetView @JvmOverloads constructor(
     private val slots = arrayOf(Slot(TextureView(context)), Slot(TextureView(context)))
     private var front = 0
     private var held = false
+    private var reenableOnAttach = false
     private var generation = 0
     private var want: Play? = null
     private var lastPlay: Play? = null
@@ -456,6 +457,11 @@ class JollyPetView @JvmOverloads constructor(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         applyPoster()
+        if (reenableOnAttach && !held) {
+            reenableOnAttach = false
+            enable()
+            return
+        }
         if (held && !anyPlayer()) {
             want = lastPlay ?: Play(resFor(state, isDark()), !state.oneShot)
             tryStart()
@@ -463,8 +469,10 @@ class JollyPetView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
-        generation++
-        slots.forEach { release(it) }
+        // D10: Stop watchdog, pending callbacks, players, and return the decoder slot on detach.
+        val wasHeld = held
+        reenableOnAttach = wasHeld
+        disable()
         super.onDetachedFromWindow()
     }
 

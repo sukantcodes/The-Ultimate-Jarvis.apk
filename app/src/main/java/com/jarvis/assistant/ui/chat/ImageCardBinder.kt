@@ -55,7 +55,7 @@ object ImageCardBinder {
             return
         }
         container.visibility = View.VISIBLE
-        val signature = refs.joinToString("|") { it.path } + "::" + ChatThemeColors.signature()
+        val signature = refs.joinToString("|") { "${it.path}:${File(it.path).lastModified()}" } + "::" + ChatThemeColors.signature()
         if (container.tag == signature) return
         container.tag = signature
         container.removeAllViews()
@@ -99,7 +99,7 @@ object ImageCardBinder {
                         scaleType = ImageView.ScaleType.CENTER_CROP
                         layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                         background = flatSurface(context, 16f)
-                        contentDescription = ref.caption.ifBlank { "Picture" }
+                        contentDescription = ref.caption.ifBlank { "Jarvis generated image ${File(ref.path).nameWithoutExtension}" } // D100
                         clipToOutline = true
                         outlineProvider = object : ViewOutlineProvider() {
                             override fun getOutline(view: View, outline: Outline) { outline.setRoundRect(0, 0, view.width, view.height, 16f * d) }
@@ -145,7 +145,7 @@ object ImageCardBinder {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             background = flatSurface(context, 20f)
             setPadding(dp(10f), dp(10f), dp(10f), dp(10f))
-            contentDescription = ref.caption.ifBlank { "Picture made by Jarvis" }
+            contentDescription = ref.caption.ifBlank { "Jarvis generated image ${file.nameWithoutExtension}" } // D100
             clipToOutline = true
             outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) { outline.setRoundRect(0, 0, view.width, view.height, 20f * d) }
@@ -275,7 +275,9 @@ object ImageCardBinder {
     }
 
     private fun load(view: ImageView, path: String, targetWidth: Int) {
-        cache.get(path)?.let {
+        // D64: Include file mtime in cache key so regenerated images at the same path always refresh.
+        val cacheKey = "$path:${File(path).lastModified()}"
+        cache.get(cacheKey)?.let {
             view.setImageBitmap(it)
             view.alpha = 1f
             return
@@ -290,7 +292,7 @@ object ImageCardBinder {
                 BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
             } catch (_: Throwable) { null }
             if (bitmap != null) {
-                cache.put(path, bitmap)
+                cache.put(cacheKey, bitmap)
                 view.post {
                     if (view.tag == path) {
                         GlassMotion.stopBreathe(view)

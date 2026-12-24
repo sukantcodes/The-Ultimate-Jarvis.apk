@@ -10,8 +10,16 @@ import com.jarvis.assistant.databinding.ItemChatTurnBinding
 
 class ChatAdapter : ListAdapter<ChatTurn, ChatAdapter.ChatViewHolder>(DiffCallback) {
 
-    // Turns that have already sprung in once; recycled holders binding a seen turn stay still.
+    /** Turns that have already sprung in once; pre-existing history stays still (#60). */
     private val animated = HashSet<String>()
+    private var initialSeeded = false
+
+    fun seedSeen(ids: Collection<String>) {
+        synchronized(animated) {
+            animated.addAll(ids)
+            initialSeeded = true
+        }
+    }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ChatViewHolder {
         val binding = ItemChatTurnBinding.inflate(
@@ -24,7 +32,7 @@ class ChatAdapter : ListAdapter<ChatTurn, ChatAdapter.ChatViewHolder>(DiffCallba
 
     override fun onBindViewHolder(holder: ChatViewHolder, position: Int) {
         val turn = getItem(position)
-        val firstShow = synchronized(animated) { animated.add(turn.id) }
+        val firstShow = synchronized(animated) { if (initialSeeded) animated.add(turn.id) else { animated.add(turn.id); false } }
         holder.bind(turn, animate = firstShow)
     }
 
@@ -39,9 +47,14 @@ class ChatAdapter : ListAdapter<ChatTurn, ChatAdapter.ChatViewHolder>(DiffCallba
             val ctx = binding.root.context
             binding.tvTimestamp.text = chatStamp(turn.timestamp)
             binding.tvUserTranscript.text = turn.userTranscript
+            binding.tvUserTranscript.setTextIsSelectable(true)
             // A turn with no spoken/typed request (e.g. a proactive reply) shows only the reply bubble.
             binding.boxUserMessage.visibility =
                 if (turn.userTranscript.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
+            binding.boxJarvisMessage.visibility =
+                if (turn.jarvisResponse.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
+            binding.tvJarvisResponse.setTextIsSelectable(true)
+            MarkdownRenderer.attachLinkTouch(binding.tvJarvisResponse)
             binding.tvJarvisResponse.text = MarkdownRenderer.render(
                 turn.jarvisResponse,
                 binding.root.resources.displayMetrics.density,
@@ -58,11 +71,23 @@ class ChatAdapter : ListAdapter<ChatTurn, ChatAdapter.ChatViewHolder>(DiffCallba
     }
 
     companion object DiffCallback : DiffUtil.ItemCallback<ChatTurn>() {
-        /** The centred time stamp over a turn, e.g. "12:18 pm". */
-        internal fun chatStamp(timestampMillis: Long): String =
-            java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault())
-                .format(java.util.Date(timestampMillis))
-                .lowercase(java.util.Locale.getDefault())
+        /** The centred date/time stamp over a turn, e.g. "Aaj, 12:18 pm" or "24 Dec, 12:18 pm" (#93). */
+        internal fun chatStamp(timestampMillis: Long): String {
+            val locale = java.util.Locale.getDefault()
+            val time = java.text.SimpleDateFormat("h:mm a", locale)
+                .format(java.util.Date(timestampMillis)).lowercase(locale)
+            val cal = java.util.Calendar.getInstance()
+            val todayDay = cal.get(java.util.Calendar.DAY_OF_YEAR)
+            val todayYear = cal.get(java.util.Calendar.YEAR)
+            cal.timeInMillis = timestampMillis
+            val turnDay = cal.get(java.util.Calendar.DAY_OF_YEAR)
+            val turnYear = cal.get(java.util.Calendar.YEAR)
+            return when {
+                turnYear == todayYear && turnDay == todayDay -> "Aaj · $time"
+                turnYear == todayYear && turnDay == todayDay - 1 -> "Kal · $time"
+                else -> "${java.text.SimpleDateFormat("dd MMM", locale).format(java.util.Date(timestampMillis))} · $time"
+            }
+        }
 
         override fun areItemsTheSame(oldItem: ChatTurn, newItem: ChatTurn): Boolean =
             oldItem.id == newItem.id

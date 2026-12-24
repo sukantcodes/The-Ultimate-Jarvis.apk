@@ -174,7 +174,19 @@ object PetNameSheet {
         field.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_DONE) { commit(); true } else false
         }
-        skip.setOnClickListener { dialog.dismiss() }
+        dialog.setCanceledOnTouchOutside(false) // D130: Avoid accidentally dismissing unsaved pet name input.
+        skip.setOnClickListener {
+            if (field.text.isNotBlank() && PetNamePrefs.clean(field.text.toString()) != PetNamePrefs.saved(ui)) {
+                androidx.appcompat.app.AlertDialog.Builder(ui)
+                    .setTitle("Band karein?")
+                    .setMessage("Aapne naam likha hai — bina save kiye band ho jayega.")
+                    .setPositiveButton("Discard") { _, _ -> dialog.dismiss() }
+                    .setNegativeButton("Raho", null)
+                    .show()
+            } else {
+                dialog.dismiss()
+            }
+        }
         // Swiping it away or tapping outside counts as "not now": it is not asked again on its own.
         dialog.setOnDismissListener { if (!done) PetNamePrefs.markAsked(ui) }
         dialog.show()

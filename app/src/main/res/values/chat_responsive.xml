@@ -4,7 +4,7 @@
     <dimen name="chat_content_max_width">2000dp</dimen>
     <dimen name="chat_outer_pad_h">18dp</dimen>
     <dimen name="chat_outer_pad_top">4dp</dimen>
-    <dimen name="chat_code_text">11.5sp</dimen>
+    <dimen name="chat_code_text">12.5sp</dimen>
     <integer name="chat_code_window_lines">7</integer>
     <dimen name="pet_top_size">100dp</dimen>
     <dimen name="pet_header_row">104dp</dimen>

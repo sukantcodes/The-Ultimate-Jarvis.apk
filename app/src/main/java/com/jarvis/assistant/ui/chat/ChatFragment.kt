@@ -99,6 +99,8 @@ class ChatFragment : Fragment() {
     private var retrySnackbar: com.google.android.material.snackbar.Snackbar? = null
     private var autoResumeJob: kotlinx.coroutines.Job? = null
     private var autoResumeCount = 0
+    private var lastHandledResumeSerial: Long = -1L
+    private var lastShownTimeChoiceKey: String? = null
     private var resumeSnackbar: com.google.android.material.snackbar.Snackbar? = null
     private var speechRecognizer: SpeechRecognizer? = null
     private var isVoiceListening: Boolean = false
@@ -178,7 +180,13 @@ class ChatFragment : Fragment() {
         if (granted) {
             takePhotoLauncher.launch(null)
         } else {
-            Toast.makeText(requireContext(), "Camera permission is required to snap photos.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), "Photo lene ke liye Camera permission zaroori hai.", Toast.LENGTH_LONG).show()
+            if (!shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
+                runCatching {
+                    startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.fromParts("package", requireContext().packageName, null)))
+                }
+            }
         }
     }
 
@@ -441,6 +449,14 @@ class ChatFragment : Fragment() {
         binding.btnSendMessage.onSafeClick { sendMessage() }
         com.jarvis.assistant.ui.chat.liquid.LiquidMotion.pressFeel(binding.tvComposerModeLabel)
         binding.tvComposerModeLabel.onSafeClick {
+            fun exportBaseName(): String {
+                val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date())
+                val first = chatAdapter.currentList.firstOrNull { it.userTranscript.isNotBlank() }?.userTranscript
+                    ?.replace(Regex("[^A-Za-z0-9\\s]+"), " ")?.trim()
+                    ?.split(Regex("\\s+"))?.take(4)?.joinToString("-")?.take(32)
+                    ?.takeIf { it.isNotBlank() } ?: "chat"
+                return "Jarvis-$first-$date"
+            }
             ChatboxTools.show(
                 context = requireContext(),
                 input = binding.etMessageInput,
@@ -449,20 +465,20 @@ class ChatFragment : Fragment() {
                     when (format) {
                         ChatboxTools.ExportFormat.MARKDOWN -> {
                             pendingExportMarkdown = content
-                            exportMdLauncher.launch("Jarvis-Chat-${System.currentTimeMillis() / 1000}.md")
+                            exportMdLauncher.launch("${exportBaseName()}.md")
                         }
                         ChatboxTools.ExportFormat.PDF -> {
-                            exportPdfLauncher.launch("Jarvis-Chat-${System.currentTimeMillis() / 1000}.pdf")
+                            exportPdfLauncher.launch("${exportBaseName()}.pdf")
                         }
                         ChatboxTools.ExportFormat.TXT -> {
                             pendingExportText = content
-                            exportLauncher.launch("Jarvis-Chat-${System.currentTimeMillis() / 1000}.txt")
+                            exportLauncher.launch("${exportBaseName()}.txt")
                         }
                     }
                 },
                 onExport = { content ->
                     pendingExportText = content
-                    exportLauncher.launch("Jarvis-Chat-${System.currentTimeMillis() / 1000}.txt")
+                    exportLauncher.launch("${exportBaseName()}.txt")
                 }
             )
         }
@@ -473,14 +489,26 @@ class ChatFragment : Fragment() {
             override fun afterTextChanged(s: android.text.Editable?) {
                 if (_binding == null) return
                 refreshComposerRing()
+                // #2: Auto-save draft silently so app switch / rotate / kill never loses a long prompt.
+                context?.getSharedPreferences("jarvis_chat_draft", Context.MODE_PRIVATE)
+                    ?.edit()?.putString("active_draft", s?.toString().orEmpty())?.apply()
             }
         })
         binding.etMessageInput.setOnFocusChangeListener { _, hasFocus ->
             if (hasFocus) (activity as? MainActivity)?.hideDockForComposerInput()
         }
-        binding.etMessageInput.setOnEditorActionListener { _, actionId, event ->
-            val enterPressed = event?.keyCode == android.view.KeyEvent.KEYCODE_ENTER && event?.action == android.view.KeyEvent.ACTION_DOWN
-            if (actionId == EditorInfo.IME_ACTION_SEND || enterPressed) { sendMessage(); true } else false
+        // #4: Enter inserts a newline in multi-line prompts; only explicit IME_ACTION_SEND or Send button sends.
+        binding.etMessageInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEND) { sendMessage(); true } else false
+        }
+        // #2: Restore auto-saved composer draft on open.
+        runCatching {
+            val draftPrefs = requireContext().getSharedPreferences("jarvis_chat_draft", Context.MODE_PRIVATE)
+            val savedDraft = draftPrefs.getString("active_draft", "").orEmpty()
+            if (savedDraft.isNotBlank() && binding.etMessageInput.text.isNullOrBlank()) {
+                binding.etMessageInput.setText(savedDraft)
+                binding.etMessageInput.setSelection(savedDraft.length)
+            }
         }
         binding.chipSuggestionExplain.onSafeClick { setPrompt("Explain a difficult topic to me in simple language, step by step, with examples.") }
         binding.chipSuggestionWrite.onSafeClick { setPrompt("Help me write something. Ask me what I want to create.") }
@@ -514,6 +542,12 @@ class ChatFragment : Fragment() {
 
         binding.btnStopChat.onSafeClick {
             com.jarvis.assistant.background.ChatboxHandoffTracker.noteUserStop()
+            // D6: Stop MUST cancel any pending auto-resume job/offer so stopped work never restarts itself.
+            autoResumeJob?.cancel()
+            autoResumeJob = null
+            autoResumeCount = 0
+            resumeSnackbar?.dismiss()
+            providerEngine.clearResumeOffer()
             fileAnalysisJob?.cancel()
             fileAnalysisJob = null
             providerEngine.cancel()
@@ -521,7 +555,7 @@ class ChatFragment : Fragment() {
             setChatStatus("● READY", ChatStatusTone.READY)
             setSendEnabled(true)
             JarvisConversationService.stopCurrentResponseImmediately()
-            Toast.makeText(requireContext(), "JARVIS response stopped.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), "JARVIS jawab rok diya gaya.", Toast.LENGTH_SHORT).show()
         }
 
         binding.btnChatAgents.onSafeClick {
@@ -530,16 +564,23 @@ class ChatFragment : Fragment() {
 
         binding.btnChatNew.onSafeClick {
             MaterialAlertDialogBuilder(requireContext(), R.style.ThemeOverlay_Jarvis_MaterialDialog)
-                .setTitle("New Conversation")
-                .setMessage("Start a new conversation and clear current history?")
+                .setTitle("Nayi Chat shuru karein?")
+                .setMessage("Purani chat clear ho jayegi (10 second ke andar Undo kar sakte ho).")
                 .setPositiveButton("New Chat") { _, _ ->
                     if (_binding == null) return@setPositiveButton
+                    // D6/D50: Stop pending auto-resumes & clear engine state before clearing history.
+                    autoResumeJob?.cancel()
+                    autoResumeJob = null
+                    autoResumeCount = 0
+                    resumeSnackbar?.dismiss()
                     fileAnalysisJob?.cancel()
-                    providerEngine.cancel()
+                    fileAnalysisJob = null
+                    providerEngine.clearConversationState()
                     retrySnackbar?.dismiss()
                     JarvisConversationService.stopCurrentResponseImmediately()
                     selectedDocument?.savedPath?.let { path -> runCatching { File(path).delete() } }
-                    JarvisApp.instance.chatRepository.clearHistory()
+                    val archived = JarvisApp.instance.chatRepository.archiveAndClearHistory(clearAttachmentsOnDisk = false)
+                    context?.getSharedPreferences("jarvis_chat_draft", Context.MODE_PRIVATE)?.edit()?.remove("active_draft")?.apply()
                     ChatTokenLedger.reset()
                     selectedDocument = null
                     totalUsedTokens = 0
@@ -548,6 +589,14 @@ class ChatFragment : Fragment() {
                     binding.etMessageInput.hint = workModeHint()
                     setChatStatus("● READY", ChatStatusTone.READY)
                     setSendEnabled(true)
+                    // #6: Offer Snackbar Undo so accidental New Chat never permanently wipes conversation.
+                    if (archived.isNotEmpty()) {
+                        com.google.android.material.snackbar.Snackbar
+                            .make(binding.root, "Purani chat clear ho gayi (${archived.size} messages)", 10_000)
+                            .setAction("Undo") {
+                                JarvisApp.instance.chatRepository.restoreArchivedHistory(archived)
+                            }.show()
+                    }
                 }
                 .setNegativeButton("Cancel", null)
                 .show()
@@ -727,7 +776,19 @@ class ChatFragment : Fragment() {
 
     private fun setStopButtonVisible(visible: Boolean) {
         _binding?.composerAuraRing?.setAnswering(visible)
-        val btn = _binding?.btnStopChat ?: return
+        val b = _binding ?: return
+        // #5: Busy shows ONLY Stop; idle restores mic + always-visible Send.
+        if (visible) {
+            b.btnSendMessage.visibility = View.GONE
+            b.btnVoiceInput.visibility = View.GONE
+        } else {
+            val hasContent = !b.etMessageInput.text.isNullOrBlank() || selectedDocument != null
+            b.btnVoiceInput.visibility = View.VISIBLE
+            b.btnSendMessage.visibility = View.VISIBLE
+            b.btnSendMessage.alpha = if (hasContent) 1f else 0.45f
+            b.btnSendMessage.isEnabled = hasContent
+        }
+        val btn = b.btnStopChat
         val wasVisible = btn.visibility == View.VISIBLE
         if (visible == wasVisible) return
         btn.animate().cancel()
@@ -1259,8 +1320,15 @@ class ChatFragment : Fragment() {
     private fun currentWorkMode(): com.jarvis.assistant.provider.ChatWorkMode =
         com.jarvis.assistant.provider.ChatWorkModeStore.get(requireContext())
 
-    private fun workModeHint(): String =
-        if (selectedDocument != null) "Message JARVIS…" else "Message"
+    private fun workModeHint(): String {
+        if (selectedDocument != null) return "Is file ke baare me puchho…" // #26: clean generic Hinglish hint
+        return when (currentWorkMode()) {
+            com.jarvis.assistant.provider.ChatWorkMode.ASK -> "Koi bhi sawaal puchho…"
+            com.jarvis.assistant.provider.ChatWorkMode.DEBUG -> "Error ya bug paste karo…"
+            com.jarvis.assistant.provider.ChatWorkMode.CODE -> "Kaunsa code likhna/badalna hai?"
+            com.jarvis.assistant.provider.ChatWorkMode.DEVELOP -> "Project idea ya task likho…"
+        }
+    }
 
     // ---------------- Companion name (Muse-style: the person chooses it) ----------------
 
@@ -1504,15 +1572,21 @@ class ChatFragment : Fragment() {
 
     private fun customProviderActive(): Boolean = true
 
+    private var sendingInFlight: Boolean = false
+
     private fun sendViaProvider(text: String) {
         val document = selectedDocument
         if (document == null && text.isBlank()) return
+        if (sendingInFlight) return // D45: prevent double-send during attachment prepare
         if (providerEngine.isBusy) {
-            Toast.makeText(requireContext(), "JARVIS is still answering. Stop it first or wait for it to finish.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), "JARVIS abhi jawab de raha hai. Pehle Stop dabao ya ruko.", Toast.LENGTH_SHORT).show()
             return
         }
+        sendingInFlight = true
         setSendEnabled(false)
+        val sentSnapshot = text
         viewLifecycleOwner.lifecycleScope.launch {
+            try {
             var display = text
             var sendText = text
             var attachments = emptyList<com.jarvis.assistant.provider.ChatAttachment>()
@@ -1598,7 +1672,12 @@ class ChatFragment : Fragment() {
                 (isOffline && (text.contains("video", ignoreCase = true) || text.contains("reel", ignoreCase = true) || hasAudioDoc))
             if (handleVideoDirectly && tryHandleOfflineVideoRequest(text, document, display)) {
                 if (_binding != null) {
-                    binding.etMessageInput.text?.clear()
+                    // #3: Clear ONLY the text that was sent; preserve anything typed during prepare.
+                    val cur = binding.etMessageInput.text?.toString().orEmpty()
+                    if (cur.trim() == sentSnapshot.trim()) {
+                        binding.etMessageInput.text?.clear()
+                        context?.getSharedPreferences("jarvis_chat_draft", Context.MODE_PRIVATE)?.edit()?.remove("active_draft")?.apply()
+                    }
                     if (document != null) {
                         selectedDocument = null
                         updateAttachmentPreview()
@@ -1631,7 +1710,12 @@ class ChatFragment : Fragment() {
             }
             when (outcome) {
                 is SendOutcome.Started -> {
-                    binding.etMessageInput.text?.clear()
+                    // #3: Clear ONLY the exact text that was sent; preserve anything typed during prepare.
+                    val cur = binding.etMessageInput.text?.toString().orEmpty()
+                    if (cur.trim() == sentSnapshot.trim()) {
+                        binding.etMessageInput.text?.clear()
+                        context?.getSharedPreferences("jarvis_chat_draft", Context.MODE_PRIVATE)?.edit()?.remove("active_draft")?.apply()
+                    }
                     if (document != null) {
                         selectedDocument = null
                         updateAttachmentPreview()
@@ -1648,6 +1732,9 @@ class ChatFragment : Fragment() {
                     showBlocked(outcome.reason)
                 }
                 SendOutcome.Busy -> setSendEnabled(false)
+            }
+            } finally {
+                sendingInFlight = false
             }
         }
     }
@@ -1706,22 +1793,31 @@ class ChatFragment : Fragment() {
                         val ctx = context ?: return@collect
                         if (progress.isWorking) {
                             b.layoutWorkProgress.visibility = View.VISIBLE
-                            b.pbWorkProgress.progress = progress.percent
-                            b.tvWorkProgressPercent.text = "${progress.percent}%"
-                            val tAccent = ChatThemeColors.accent(ctx)
-                            val tSecondary = ChatThemeColors.secondary(ctx)
-                            val tSuccess = ChatThemeColors.success(ctx)
-                            val color = when {
-                                progress.percent <= 35 -> tAccent
-                                progress.percent <= 75 -> tSecondary
-                                else -> tSuccess
+                            if (progress.percent > 0) {
+                                // Real measured progress (e.g. video frames).
+                                b.pbWorkProgress.isIndeterminate = false
+                                b.pbWorkProgress.progress = progress.percent
+                                b.tvWorkProgressPercent.text = "${progress.percent}%"
+                                val color = when {
+                                    progress.percent <= 35 -> ChatThemeColors.accent(ctx)
+                                    progress.percent <= 75 -> ChatThemeColors.secondary(ctx)
+                                    else -> ChatThemeColors.success(ctx)
+                                }
+                                b.pbWorkProgress.progressTintList = ColorStateList.valueOf(color)
+                                b.tvWorkProgressPercent.setTextColor(color)
+                            } else {
+                                // #10: Honest indeterminate progress + step/elapsed label (no fake formula %).
+                                b.pbWorkProgress.isIndeterminate = true
+                                b.tvWorkProgressPercent.text = progress.actionText.ifBlank { "Working…" }.take(28)
+                                val activeColor = ChatThemeColors.accent(ctx)
+                                b.pbWorkProgress.indeterminateTintList = ColorStateList.valueOf(activeColor)
+                                b.tvWorkProgressPercent.setTextColor(activeColor)
                             }
-                            b.pbWorkProgress.progressTintList = ColorStateList.valueOf(color)
-                            b.tvWorkProgressPercent.setTextColor(color)
                         } else if (progress.percent == 100) {
                             b.layoutWorkProgress.visibility = View.VISIBLE
+                            b.pbWorkProgress.isIndeterminate = false
                             b.pbWorkProgress.progress = 100
-                            b.tvWorkProgressPercent.text = "100%"
+                            b.tvWorkProgressPercent.text = "Done"
                             val doneColor = ChatThemeColors.success(ctx)
                             b.pbWorkProgress.progressTintList = ColorStateList.valueOf(doneColor)
                             b.tvWorkProgressPercent.setTextColor(doneColor)
@@ -1731,6 +1827,14 @@ class ChatFragment : Fragment() {
                                     binding.layoutWorkProgress.visibility = View.GONE
                                 }
                             }
+                        } else if (progress.failed || progress.actionText.equals("Paused", true) || progress.actionText.equals("Stopped", true)) {
+                            // #74: Keep status bar visible with honest Paused/Stopped/Failed state instead of vanishing.
+                            b.layoutWorkProgress.visibility = View.VISIBLE
+                            b.pbWorkProgress.isIndeterminate = false
+                            b.tvWorkProgressPercent.text = if (progress.failed) "Failed" else progress.actionText
+                            val stateColor = if (progress.failed) ChatThemeColors.error(ctx) else ChatThemeColors.textSecondary(ctx)
+                            b.pbWorkProgress.progressTintList = ColorStateList.valueOf(stateColor)
+                            b.tvWorkProgressPercent.setTextColor(stateColor)
                         } else {
                             b.layoutWorkProgress.visibility = View.GONE
                         }
@@ -1738,12 +1842,20 @@ class ChatFragment : Fragment() {
                 }
                 launch {
                     providerEngine.timeChoice.collect { choice ->
-                        if (_binding == null || choice == null) return@collect
+                        if (_binding == null || choice == null) {
+                            if (choice == null) lastShownTimeChoiceKey = null
+                            return@collect
+                        }
+                        // D42: Guard against repeatOnLifecycle replay re-opening the same TimeCardSheet.
+                        val key = "${choice.display}|${choice.sendText.hashCode()}"
+                        if (lastShownTimeChoiceKey == key) return@collect
+                        lastShownTimeChoiceKey = key
                         TimeCardSheet.show(requireContext(), choice.display, choice.analysis, onPick = { minutes ->
                             when (val o = providerEngine.sendWithTime(choice, minutes)) {
                                 is SendOutcome.Started -> {
                                     if (_binding != null) {
                                         binding.etMessageInput.text?.clear()
+                                        context?.getSharedPreferences("jarvis_chat_draft", Context.MODE_PRIVATE)?.edit()?.remove("active_draft")?.apply()
                                         selectedDocument = null
                                         updateAttachmentPreview()
                                         binding.etMessageInput.hint = workModeHint()
@@ -1762,6 +1874,9 @@ class ChatFragment : Fragment() {
                         resumeSnackbar?.dismiss()
                         autoResumeJob?.cancel()
                         if (offer == null) return@collect
+                        // D42: Never re-increment autoResumeCount on repeatOnLifecycle replay of the same offer.
+                        if (lastHandledResumeSerial == offer.serial) return@collect
+                        lastHandledResumeSerial = offer.serial
                         fun resumeNow() {
                             autoResumeJob?.cancel()
                             resumeSnackbar?.dismiss()
@@ -1772,8 +1887,9 @@ class ChatFragment : Fragment() {
                                 else -> Unit
                             }
                         }
+                        val autoSec = (offer.waitMs.coerceAtLeast(3_000L) / 1000L)
                         resumeSnackbar = com.google.android.material.snackbar.Snackbar
-                            .make(binding.root, offer.reason, com.google.android.material.snackbar.Snackbar.LENGTH_INDEFINITE)
+                            .make(binding.root, "${offer.reason} (${autoSec}s me continue)", com.google.android.material.snackbar.Snackbar.LENGTH_LONG)
                             .setAction("Continue") { resumeNow() }
                         resumeSnackbar?.show()
                         if (autoResumeCount < MAX_AUTO_RESUMES) {
@@ -1797,19 +1913,26 @@ class ChatFragment : Fragment() {
                             setStopButtonVisible(false)
                             setSendEnabled(true)
                             setChatStatus("● ERROR", ChatStatusTone.ERROR)
-                            // Temporary failures (limit, timeout, provider busy) resume by themselves after the wait the provider asked for.
+                            // #84: Auto-retry capped at 5 attempts with visible wait message (never silent 1-hour loop).
                             if (state.error.isTransient && autoResumeCount < MAX_AUTO_RESUMES) {
                                 autoResumeCount++
-                                val waitMs = (state.error.retryAfterMs ?: 8_000L).coerceIn(2_000L, 3_600_000L)
+                                val waitMs = (state.error.retryAfterMs ?: 8_000L).coerceIn(2_000L, 60_000L)
                                 autoResumeJob?.cancel()
                                 autoResumeJob = viewLifecycleOwner.lifecycleScope.launch {
                                     kotlinx.coroutines.delay(waitMs)
                                     if (_binding != null && providerEngine.state.value === state) providerEngine.retry(state.turnId)
                                 }
                             }
+                            // #82/#83: Short dismissible Snackbar with Retry (doesn't stay stuck forever over composer).
+                            val msg = if (state.error.isTransient && autoResumeCount <= MAX_AUTO_RESUMES) {
+                                "Jawab ruk gaya — Retry dabao ya ruko."
+                            } else {
+                                state.error.message.take(110)
+                            }
                             retrySnackbar = com.google.android.material.snackbar.Snackbar
-                                .make(binding.root, state.error.message, com.google.android.material.snackbar.Snackbar.LENGTH_INDEFINITE)
+                                .make(binding.root, msg, 9_000)
                                 .setAction("Retry") {
+                                    autoResumeJob?.cancel()
                                     when (val o = providerEngine.retry(state.turnId)) {
                                         is SendOutcome.Blocked -> showBlocked(o.reason)
                                         SendOutcome.NotActive -> Toast.makeText(requireContext(), "No AI provider or Gemini key is configured in Settings.", Toast.LENGTH_LONG).show()
@@ -1836,6 +1959,8 @@ class ChatFragment : Fragment() {
     private fun attachPictureForEdit(path: String) {
         val file = File(path)
         if (_binding == null || !file.isFile) return
+        // D57: Delete replaced orphan saved attachment if different.
+        selectedDocument?.savedPath?.takeIf { it != file.absolutePath }?.let { old -> runCatching { File(old).delete() } }
         selectedDocument = DocumentAnalysisClient.SelectedDocument(Uri.fromFile(file), file.name, com.jarvis.assistant.tools.image.ImageGenProtocol.mimeFor(file.name), file.absolutePath)
         updateAttachmentPreview()
         binding.etMessageInput.hint = "Tell JARVIS what to change in this picture…"
@@ -2787,6 +2912,29 @@ class ChatFragment : Fragment() {
     }
 
     private fun setPrompt(prompt: String) {
+        val current = binding.etMessageInput.text?.toString().orEmpty()
+        if (current.isNotBlank() && current.trim() != prompt.trim()) {
+            // #12: Never silently overwrite an existing draft!
+            MaterialAlertDialogBuilder(requireContext(), R.style.ThemeOverlay_Jarvis_MaterialDialog)
+                .setTitle("Draft badlein?")
+                .setMessage("Box me pehle se text likha hai. Aage jodein ya replace karein?")
+                .setPositiveButton("Aage jodo") { _, _ ->
+                    if (_binding == null) return@setPositiveButton
+                    val merged = "$current\n\n$prompt"
+                    binding.etMessageInput.setText(merged)
+                    binding.etMessageInput.setSelection(merged.length)
+                    binding.etMessageInput.requestFocus()
+                }
+                .setNeutralButton("Replace") { _, _ ->
+                    if (_binding == null) return@setNeutralButton
+                    binding.etMessageInput.setText(prompt)
+                    binding.etMessageInput.setSelection(prompt.length)
+                    binding.etMessageInput.requestFocus()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+            return
+        }
         binding.etMessageInput.setText(prompt)
         binding.etMessageInput.setSelection(prompt.length)
         binding.etMessageInput.requestFocus()
@@ -2798,11 +2946,19 @@ class ChatFragment : Fragment() {
     private fun refreshComposerRing() {
         val b = _binding ?: return
         val hasContent = !b.etMessageInput.text.isNullOrBlank() || selectedDocument != null
-        val active = hasContent || providerEngine.isBusy
-        // The pill shows the mic alone while empty; the send key joins it once there is something to send.
-        b.btnSendMessage.visibility = if (hasContent) View.VISIBLE else View.GONE
-        // Muse composer: one flat, softly tinted pill. It does not light up with an accent ring
-        // while typing; the send key appearing is the only change.
+        val busy = providerEngine.isBusy
+        // #5: Busy me sirf Stop dikhe. #11: Idle me Send hamesha dikhe (khaali par dim, zero layout shift).
+        if (busy) {
+            b.btnStopChat.visibility = View.VISIBLE
+            b.btnSendMessage.visibility = View.GONE
+            b.btnVoiceInput.visibility = View.GONE
+        } else {
+            b.btnStopChat.visibility = View.GONE
+            b.btnVoiceInput.visibility = View.VISIBLE
+            b.btnSendMessage.visibility = View.VISIBLE
+            b.btnSendMessage.alpha = if (hasContent) 1f else 0.45f
+            b.btnSendMessage.isEnabled = hasContent
+        }
         applyMuseComposerSurface()
     }
 
@@ -3168,10 +3324,12 @@ class ChatFragment : Fragment() {
             }
         }
         totalUsedTokens = totalTokens
+        // D119: Respect device/user default locale for token counts instead of forcing US format.
+        val locale = java.util.Locale.getDefault()
         val number = if (totalTokens < 10_000_000) {
-            java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(totalTokens.toLong())
+            java.text.NumberFormat.getIntegerInstance(locale).format(totalTokens.toLong())
         } else {
-            "${"%.1f".format(java.util.Locale.US, totalTokens / 1_000_000.0)}M"
+            "${"%.1f".format(locale, totalTokens / 1_000_000.0)}M"
         }
         val display = "${if (approximate) "≈" else ""}$number tokens"
         b.tvChatTokens.text = display
@@ -3189,7 +3347,7 @@ class ChatFragment : Fragment() {
         }
     }
 
-    private val MAX_AUTO_RESUMES = 40
+    private val MAX_AUTO_RESUMES = 5
     /**
      * Tap = the pet says Hi (both themes). A quick second tap = Flip, a third = a dance with sound.
      */
@@ -3311,9 +3469,14 @@ class ChatFragment : Fragment() {
             if (polished.isBlank()) {
                 Toast.makeText(app, "I couldn't catch that. Tap the mic and try again.", Toast.LENGTH_SHORT).show()
             } else {
-                lastMessageOriginatedFromVoice = true
-                binding.etMessageInput.setText(polished)
-                sendMessage()
+                // #1 & #34: Put dictated text into the composer (append to existing draft!) — NEVER auto-send without user review.
+                val existing = binding.etMessageInput.text?.toString().orEmpty()
+                val merged = if (existing.isBlank()) polished else "${existing.trimEnd()} $polished"
+                binding.etMessageInput.setText(merged)
+                binding.etMessageInput.setSelection(merged.length)
+                binding.etMessageInput.requestFocus()
+                refreshComposerRing()
+                Toast.makeText(app, "Text ready hai — edit karke Send dabao.", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -3558,9 +3721,14 @@ class ChatFragment : Fragment() {
             hideVoiceListening()
             resetVoiceState()
             if (polished.isNotBlank()) {
-                lastMessageOriginatedFromVoice = true
-                binding.etMessageInput.setText(polished)
-                sendMessage()
+                // #1 & #34: Put dictated text into the composer (append to existing draft!) — NEVER auto-send without user review.
+                val existing = binding.etMessageInput.text?.toString().orEmpty()
+                val merged = if (existing.isBlank()) polished else "${existing.trimEnd()} $polished"
+                binding.etMessageInput.setText(merged)
+                binding.etMessageInput.setSelection(merged.length)
+                binding.etMessageInput.requestFocus()
+                refreshComposerRing()
+                Toast.makeText(app, "Text ready hai — edit karke Send dabao.", Toast.LENGTH_SHORT).show()
             }
         }
     }

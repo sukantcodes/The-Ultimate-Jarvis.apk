@@ -40,7 +40,7 @@ object CodeSyntaxHighlighter {
             functionColor = Color.parseColor("#FFD700"),
             stringColor = Color.parseColor("#00E676"),
             numberColor = Color.parseColor("#FF9100"),
-            commentColor = Color.parseColor("#78909C"),
+            commentColor = Color.parseColor("#99B0BC"), // D112: >= 4.5:1 contrast on #0A0C14
             typeColor = Color.parseColor("#B388FF")
         ),
         DRACULA(
@@ -51,7 +51,7 @@ object CodeSyntaxHighlighter {
             functionColor = Color.parseColor("#50FA7B"),
             stringColor = Color.parseColor("#F1FA8C"),
             numberColor = Color.parseColor("#BD93F9"),
-            commentColor = Color.parseColor("#6272A4"),
+            commentColor = Color.parseColor("#8F9FC9"), // D112: >= 4.5:1 contrast on #282A36
             typeColor = Color.parseColor("#8BE9FD")
         ),
         MONOKAI(
@@ -62,7 +62,7 @@ object CodeSyntaxHighlighter {
             functionColor = Color.parseColor("#A6E22E"),
             stringColor = Color.parseColor("#E6DB74"),
             numberColor = Color.parseColor("#AE81FF"),
-            commentColor = Color.parseColor("#75715E"),
+            commentColor = Color.parseColor("#A8A38E"), // D112: >= 4.5:1 contrast on #272822
             typeColor = Color.parseColor("#66D9EF")
         );
 

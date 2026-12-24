@@ -33,7 +33,21 @@ object ChatboxTools {
         val prefs = context.getSharedPreferences("jarvis_chatbox_tools", Context.MODE_PRIVATE)
         fun toast(s: String) = Toast.makeText(context, s, Toast.LENGTH_SHORT).show()
         fun text() = input.text?.toString().orEmpty()
-        fun set(s: String) { input.setText(s); input.setSelection(s.length); input.requestFocus() }
+        fun set(s: String, allowUndo: Boolean = false) {
+            val prev = text()
+            input.setText(s)
+            input.setSelection(s.length)
+            input.requestFocus()
+            // #19: Offer Undo after formatting/clear edits so accidental taps never wipe drafts.
+            if (allowUndo && prev != s) {
+                runCatching {
+                    com.google.android.material.snackbar.Snackbar
+                        .make(input, "Draft badla gaya", com.google.android.material.snackbar.Snackbar.LENGTH_LONG)
+                        .setAction("Undo") { input.setText(prev); input.setSelection(prev.length); input.requestFocus() }
+                        .show()
+                }
+            }
+        }
         fun prompt(s: String) { val old = text().trim(); set(if (old.isEmpty()) s else "$s\n\n$old"); toast("Prompt added") }
         fun copy(label: String, s: String, sensitive: Boolean = false) {
             if (s.isBlank()) { toast("Nothing to copy"); return }
@@ -99,24 +113,24 @@ object ChatboxTools {
             Action("Add headings and structure") { prompt("Organize this with useful headings and a logical order:") }
         )
         val formatting = listOf(
-            Action("UPPERCASE") { set(text().uppercase(Locale.getDefault())) },
-            Action("lowercase") { set(text().lowercase(Locale.getDefault())) },
-            Action("Title Case") { set(titleCase(text())) },
-            Action("Sentence case") { set(sentenceCase(text())) },
-            Action("Trim extra whitespace") { set(text().trim().replace(Regex("[ \\t]+"), " ")) },
-            Action("Remove blank lines") { set(lines(text()).joinToString("\n")) },
-            Action("Make bullet list") { set(lines(text()).joinToString("\n") { "• $it" }) },
-            Action("Number each line") { set(lines(text()).mapIndexed { i, s -> "${i + 1}. $s" }.joinToString("\n")) },
-            Action("Quote each line") { set(lines(text()).joinToString("\n") { "> $it" }) },
-            Action("Wrap in code block") { set("~~~\n${text().trim()}\n~~~") },
-            Action("Reverse line order") { set(text().lines().reversed().joinToString("\n")) },
-            Action("Sort lines A–Z") { set(text().lines().sortedBy { it.lowercase(Locale.getDefault()) }.joinToString("\n")) },
-            Action("Remove duplicate lines") { set(text().lines().distinct().joinToString("\n")) },
-            Action("Add checkbox markers") { set(lines(text()).joinToString("\n") { "☐ $it" }) },
-            Action("Prefix lines with dash") { set(lines(text()).joinToString("\n") { "- $it" }) }
+            Action("UPPERCASE") { set(text().uppercase(Locale.getDefault()), allowUndo = true) },
+            Action("lowercase") { set(text().lowercase(Locale.getDefault()), allowUndo = true) },
+            Action("Title Case") { set(titleCase(text()), allowUndo = true) },
+            Action("Sentence case") { set(sentenceCase(text()), allowUndo = true) },
+            Action("Trim extra whitespace") { set(text().trim().replace(Regex("[ \\t]+"), " "), allowUndo = true) },
+            Action("Remove blank lines") { set(lines(text()).joinToString("\n"), allowUndo = true) },
+            Action("Make bullet list") { set(lines(text()).joinToString("\n") { "• $it" }, allowUndo = true) },
+            Action("Number each line") { set(lines(text()).mapIndexed { i, s -> "${i + 1}. $s" }.joinToString("\n"), allowUndo = true) },
+            Action("Quote each line") { set(lines(text()).joinToString("\n") { "> $it" }, allowUndo = true) },
+            Action("Wrap in code block") { set("~~~\n${text().trim()}\n~~~", allowUndo = true) },
+            Action("Reverse line order") { set(text().lines().reversed().joinToString("\n"), allowUndo = true) },
+            Action("Sort lines A–Z") { set(text().lines().sortedBy { it.lowercase(Locale.getDefault()) }.joinToString("\n"), allowUndo = true) },
+            Action("Remove duplicate lines") { set(text().lines().distinct().joinToString("\n"), allowUndo = true) },
+            Action("Add checkbox markers") { set(lines(text()).joinToString("\n") { "☐ $it" }, allowUndo = true) },
+            Action("Prefix lines with dash") { set(lines(text()).joinToString("\n") { "- $it" }, allowUndo = true) }
         )
         val composer = listOf(
-            Action("Clear composer") { set(""); toast("Composer cleared") },
+            Action("Clear composer") { set("", allowUndo = true) },
             Action("Copy composer text") { copy("Draft", text()) },
             Action("Paste clipboard text") {
                 val clip = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -169,18 +183,29 @@ object ChatboxTools {
                     else onExport(s)
                 }
             },
-            Action("Copy full conversation") { copy("Conversation", transcript()) },
-            Action("Share full conversation") { share("JARVIS conversation", transcript()) },
+            Action("Copy full conversation") { copy("Conversation", transcript(), sensitive = true) },
+            Action("Share full conversation") { share("JARVIS conversation", com.jarvis.assistant.tools.SecretRedactor().redact(transcript())) },
             Action("Copy latest JARVIS answer") { copy("Latest answer", latest()) },
-            Action("Share latest JARVIS answer") { share("JARVIS latest answer", latest()) },
+            Action("Share latest JARVIS answer") { share("JARVIS latest answer", com.jarvis.assistant.tools.SecretRedactor().redact(latest())) },
             Action("Copy all my messages") { copy("Your messages", turns.joinToString("\n\n") { it.userTranscript }) },
             Action("Copy all JARVIS replies") { copy("JARVIS replies", turns.joinToString("\n\n") { it.jarvisResponse }) },
+            Action("Open full chat history") {
+                // #90: Wire previously unreachable ChatHistoryBottomSheet directly from Tools.
+                val fm = (context as? androidx.fragment.app.FragmentActivity)?.supportFragmentManager
+                if (fm != null) ChatHistoryBottomSheet.newInstance().show(fm, ChatHistoryBottomSheet.TAG)
+                else toast("History unavailable here")
+            },
             Action("Conversation statistics") {
                 val s = transcript(); val w = s.trim().split(Regex("\\s+")).count { it.isNotBlank() }
                 AlertDialog.Builder(context).setTitle("Conversation statistics").setMessage("Turns: ${turns.size}\nMessages: ${turns.size * 2}\nWords: $w\nCharacters: ${s.length}").setPositiveButton("OK", null).show()
             },
             Action("Find text in conversation") {
-                val field = EditText(context).apply { hint = "Enter a word or phrase" }
+                val field = EditText(context).apply {
+                    hint = "Enter a word or phrase"
+                    // D125: Search inputType / imeOptions for search fields.
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                    imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+                }
                 AlertDialog.Builder(context).setTitle("Search conversation").setView(field).setPositiveButton("Search") { _, _ ->
                     val q = field.text.toString().trim()
                     if (q.isBlank()) toast("Enter a search phrase") else {

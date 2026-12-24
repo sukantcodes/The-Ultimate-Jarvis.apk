@@ -76,16 +76,22 @@
             android:hyphenationFrequency="none"
             android:textIsSelectable="true" />
 
-        <!-- Jarvis's emoji reaction, hanging off the bottom-right corner of your bubble. -->
+        <!-- Jarvis's emoji reaction, hanging off the bottom-right corner of your bubble (D121: wrap_content for ZWJ/large font). -->
         <TextView
             android:id="@+id/tvUserReaction"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="28dp"
+            android:minHeight="28dp"
+            android:paddingStart="5dp"
+            android:paddingEnd="5dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
             android:layout_gravity="end"
             android:layout_marginTop="-12dp"
             android:layout_marginEnd="10dp"
             android:gravity="center"
-            android:includeFontPadding="false"
+            android:includeFontPadding="true"
             android:textSize="15sp"
             android:elevation="2dp"
             android:visibility="gone" />
@@ -100,28 +106,28 @@
 
             <ImageView
                 android:id="@+id/btnUserEdit"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:padding="14dp"
-                android:alpha="0.62"
+                android:alpha="1.0"
                 android:scaleType="centerInside"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@drawable/ic_cc_pencil"
-                app:tint="?attr/themeTextMuted"
+                app:tint="?attr/themeTextSecondary"
                 android:contentDescription="Edit your message"
                 android:clickable="true"
                 android:focusable="true" />
 
             <ImageView
                 android:id="@+id/btnUserCopy"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:padding="14dp"
-                android:alpha="0.62"
+                android:alpha="1.0"
                 android:scaleType="centerInside"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@drawable/ic_cc_copy"
-                app:tint="?attr/themeTextMuted"
+                app:tint="?attr/themeTextSecondary"
                 android:contentDescription="Copy your message"
                 android:clickable="true"
                 android:focusable="true" />
@@ -250,51 +256,52 @@
                 android:visibility="gone" />
 
             <LinearLayout
+                android:id="@+id/layoutAssistantActions"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
                 android:layout_marginTop="10dp"
-            android:visibility="gone">
+                android:visibility="visible">
 
                 <ImageView
                     android:id="@+id/btnAssistantCopy"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
                     android:padding="13dp"
-                    android:alpha="0.68"
+                    android:alpha="1.0"
                     android:scaleType="centerInside"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:src="@drawable/ic_cc_copy"
-                    app:tint="?attr/themeTextMuted"
+                    app:tint="?attr/themeTextSecondary"
                     android:contentDescription="Copy assistant response"
                     android:clickable="true"
                     android:focusable="true" />
 
                 <ImageView
                     android:id="@+id/btnAssistantPlay"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
                     android:padding="13dp"
-                    android:alpha="0.68"
+                    android:alpha="1.0"
                     android:scaleType="centerInside"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:src="@drawable/ic_cc_volume"
-                    app:tint="?attr/themeTextMuted"
+                    app:tint="?attr/themeTextSecondary"
                     android:contentDescription="Read response aloud; tap again to stop"
                     android:clickable="true"
                     android:focusable="true" />
 
                 <ImageView
                     android:id="@+id/btnAssistantSave"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
                     android:padding="13dp"
-                    android:alpha="0.68"
+                    android:alpha="1.0"
                     android:scaleType="centerInside"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:src="@drawable/ic_cc_download"
-                    app:tint="?attr/themeTextMuted"
+                    app:tint="?attr/themeTextSecondary"
                     android:contentDescription="Save response as a text file"
                     android:clickable="true"
                     android:focusable="true" />

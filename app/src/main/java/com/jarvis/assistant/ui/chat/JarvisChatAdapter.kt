@@ -276,26 +276,39 @@ class JarvisChatAdapter(
         }
     }
 
-    /** Turns whose reaction already popped in, so it only animates once per message. */
-    private val reactedTurnIds = HashSet<String>()
+    /** Turns whose reaction already popped in (bounded LRU — D55). */
+    private val reactedTurnIds = object : LinkedHashMap<String, Boolean>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>) = size > 512
+    }
 
     /**
-     * Chosen reaction per turn (stable across re-binds) plus the most
-     * recent emojis used, so fresh messages keep getting fresh emojis
-     * instead of the same fixed one for the same kind of message.
+     * Chosen reaction per turn (persisted via [ChatTurn.reactionEmoji] when present so emojis
+     * never drift after 240+ turns — #64, D55).
      */
     private val reactionByTurn = LinkedHashMap<String, String?>()
     private val recentReactions = ArrayDeque<String>()
+    private val reactionPersistExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "jarvis-reaction-save").apply { isDaemon = true }
+    }
 
     private fun reactionFor(turn: ChatTurn): String? {
+        if (!turn.reactionEmoji.isNullOrBlank()) {
+            reactionByTurn[turn.id] = turn.reactionEmoji
+            return turn.reactionEmoji
+        }
         if (reactionByTurn.containsKey(turn.id)) return reactionByTurn[turn.id]
         val emoji = MessageReactions.pick(turn.userTranscript, turn.id, recentReactions)
         reactionByTurn[turn.id] = emoji
-        if (reactionByTurn.size > 240) {
+        if (reactionByTurn.size > 400) {
             val eldest = reactionByTurn.keys.firstOrNull()
             if (eldest != null) reactionByTurn.remove(eldest)
         }
         if (emoji != null) {
+            // #64: Persist chosen reaction asynchronously so scroll stays smooth and emojis never drift after 240+ turns.
+            val turnId = turn.id
+            reactionPersistExecutor.execute {
+                runCatching { com.jarvis.assistant.JarvisApp.instance.chatRepository.setReactionEmoji(turnId, emoji) }
+            }
             recentReactions.addLast(emoji)
             while (recentReactions.size > 8) recentReactions.removeFirst()
         }
@@ -870,13 +883,16 @@ class JarvisChatAdapter(
             badge.animate().cancel()
             if (!show) {
                 badge.visibility = View.GONE
+                badge.alpha = 1f
                 badge.scaleX = 1f
                 badge.scaleY = 1f
                 return
             }
             badge.text = emoji
             badge.contentDescription = "Jarvis reacted with " + emoji
-            if (reactedTurnIds.contains(turn.id)) {
+            // #62: ALWAYS reset alpha on recycle so faded reactions never leak to another row.
+            badge.alpha = 1f
+            if (reactedTurnIds.containsKey(turn.id)) {
                 badge.visibility = View.VISIBLE
                 badge.scaleX = 1f
                 badge.scaleY = 1f
@@ -885,8 +901,8 @@ class JarvisChatAdapter(
             val ageMs = System.currentTimeMillis() - turn.timestamp
             val remainingMs = MessageReactions.delayMs(turn.id, turn.userTranscript) - ageMs
             if (remainingMs <= 0L) {
-                // The moment already passed (history / fast answer): settled.
-                reactedTurnIds.add(turn.id)
+                // The moment already passed (history / fast answer): settled, NO vibration on scroll!
+                reactedTurnIds[turn.id] = true
                 badge.visibility = View.VISIBLE
                 badge.scaleX = 1f
                 badge.scaleY = 1f
@@ -896,8 +912,10 @@ class JarvisChatAdapter(
             val turnId = turn.id
             val runnable = Runnable {
                 if (boundTurn?.id != turnId) return@Runnable
-                reactedTurnIds.add(turnId)
+                reactedTurnIds[turnId] = true
                 badge.visibility = View.VISIBLE
+                // #64A: Muse-style light haptic ONLY on special warm/victory emojis (respects switch + system setting).
+                MessageReactions.vibrateIfEligible(badge, emoji)
                 if (GlassMotion.animationsOn(badge)) {
                     badge.scaleX = 0f
                     badge.scaleY = 0f
@@ -920,18 +938,31 @@ class JarvisChatAdapter(
             applyMessageTheme()
             applyResponsiveWindowSizing()
             binding.tvTurnStamp.text = ChatAdapter.chatStamp(turn.timestamp)
+            binding.tvTurnStamp.visibility = View.VISIBLE // #42: always make timestamp discoverable
             val isLast = bindingAdapterPosition == itemCount - 1
-            val pending = turn.jarvisResponse.isBlank() && turn.userTranscript.isNotBlank() &&
-                isLast && System.currentTimeMillis() - turn.timestamp < 180_000L
+            // #51: Never hide thinking dots after an arbitrary 3-minute cap while the turn is genuinely streaming/pending.
+            val pending = turn.jarvisResponse.isBlank() && turn.userTranscript.isNotBlank() && isLast
             bindActivity(turn)
             binding.layoutThinking.visibility = if (pending) View.VISIBLE else View.GONE
+            binding.layoutAssistantActions.visibility = if (isLast && turn.jarvisResponse.isNotBlank()) View.VISIBLE else View.GONE
             val attachmentPath = turn.attachmentPath
             val attachmentName = turn.attachmentName.orEmpty()
             val attachmentMime = turn.attachmentMimeType.orEmpty()
-            binding.tvUserAttachment.visibility = if (!attachmentPath.isNullOrBlank() && java.io.File(attachmentPath).isFile) View.VISIBLE else View.GONE
-            binding.tvUserAttachment.text = "▣  " + attachmentName.ifBlank { "Open attachment" } + "   ·   Preview"
+            // #33: If a file was attached but is now missing on disk, show an honest broken-file chip instead of silently hiding it.
+            val hasAttachment = !attachmentPath.isNullOrBlank() || attachmentName.isNotBlank()
+            val attachmentExists = !attachmentPath.isNullOrBlank() && java.io.File(attachmentPath).isFile
+            binding.tvUserAttachment.visibility = if (hasAttachment) View.VISIBLE else View.GONE
+            binding.tvUserAttachment.text = if (attachmentExists) {
+                "▣  " + attachmentName.ifBlank { "Open attachment" } + "   ·   Preview"
+            } else {
+                "⚠  " + attachmentName.ifBlank { "Attachment" } + " (file missing)"
+            }
             binding.tvUserAttachment.setOnClickListener {
-                if (!attachmentPath.isNullOrBlank()) onOpenAttachment?.invoke(attachmentPath, attachmentName, attachmentMime)
+                if (attachmentExists && !attachmentPath.isNullOrBlank()) {
+                    onOpenAttachment?.invoke(attachmentPath, attachmentName, attachmentMime)
+                } else {
+                    Toast.makeText(context, "Attachment file ab device par nahi mila.", Toast.LENGTH_SHORT).show()
+                }
             }
 
             if (turn.userTranscript.isNotBlank()) {
@@ -957,9 +988,20 @@ class JarvisChatAdapter(
 
         private fun copyToClipboard(context: Context, label: String, text: String) {
             try {
+                // #45, D23, D122: strip ZWSP streaming caret, redact secrets, and copy clean plain text (no raw **bold**).
+                val cleaned = text.replace("\u200B", "")
+                    .replace(Regex("\\*\\*([^*]+)\\*\\*"), "$1")
+                    .replace(Regex("(?m)^#{1,6}\\s+"), "")
+                    .let { com.jarvis.assistant.tools.SecretRedactor().redact(it) }
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
-                Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+                clipboard.setPrimaryClip(ClipData.newPlainText(label, cleaned))
+                Toast.makeText(
+                    context,
+                    if (cleaned != text.replace("\u200B", "").replace(Regex("\\*\\*([^*]+)\\*\\*"), "$1").replace(Regex("(?m)^#{1,6}\\s+"), "")) {
+                        "Copied (secrets redacted)"
+                    } else "Copied to clipboard",
+                    Toast.LENGTH_SHORT
+                ).show()
             } catch (_: Exception) {
                 Toast.makeText(context, "Couldn't copy this message", Toast.LENGTH_SHORT).show()
             }

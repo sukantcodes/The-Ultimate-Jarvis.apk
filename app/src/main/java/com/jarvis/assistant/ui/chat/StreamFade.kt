@@ -71,9 +71,8 @@ object StreamFade {
             val ghost = ColorUtils.blendARGB(secondary, accent, (alpha * 0.5f).coerceIn(0f, 1f))
             val tintWeight = (inv * 0.22f).coerceIn(0f, 1f)
             val ink = ColorUtils.blendARGB(tp.color, ghost, tintWeight)
-            // Floor at 0.34: freshly streamed words are dimmed, never ghosted away. At a lower floor a stalled
-            // tick left whole paragraphs effectively invisible ("heading only").
-            val easedAlpha = (0.34f + 0.66f * alpha).coerceIn(0f, 1f)
+            // #57: Floor at 0.55 so freshly streamed words stay crisply legible, never ghosted out.
+            val easedAlpha = (0.55f + 0.45f * alpha).coerceIn(0f, 1f)
             tp.color = ColorUtils.setAlphaComponent(ink, (Color.alpha(tp.color) * easedAlpha).toInt().coerceIn(0, 255))
         }
     }
@@ -245,7 +244,8 @@ object StreamFade {
         val prevWords = st.settledWords.coerceAtMost(totalWords)
         val newWordCount = totalWords - prevWords
         val fadeMs = effectiveFadeMs()
-        if (prevWords > 0 && newWordCount in 1..MAX_CHUNK_WORDS) {
+        // #58: Fade the first chunk too (prevWords >= 0) so answers don't abruptly pop in.
+        if (newWordCount in 1..MAX_CHUNK_WORDS) {
             val group = max(1, ceil(newWordCount / MAX_SPANS.toDouble()).toInt())
             val groups = ceil(newWordCount / group.toDouble()).toInt()
             val spread = (st.interval * 0.90f).coerceIn(65f, 340f)

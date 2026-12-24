@@ -161,15 +161,31 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
         val name = intent.getStringExtra(EXTRA_NAME).orEmpty().ifBlank { "Attachment" }
         val mime = intent.getStringExtra(EXTRA_MIME).orEmpty()
         findViewById<TextView>(R.id.tvPreviewTitle).text = name
-        findViewById<TextView>(R.id.tvPreviewSubtitle).text = mime.ifBlank { "LOCAL ATTACHMENT" }.uppercase()
-
         val file = try { File(path).canonicalFile } catch (_: Exception) { null }
         val inAllowedRoot = file != null && isAllowedPreviewFile(this, file)
-        if (file == null || !file.isFile || !inAllowedRoot ||
-            file.length() > MAX_PREVIEW_FILE_BYTES
-        ) {
-            showMessage("This attachment is no longer available or is too large to preview.")
-            return
+        val typeLabel = when {
+            file != null && file.extension.isNotBlank() -> file.extension.uppercase()
+            mime.contains('/') -> mime.substringAfter('/').uppercase()
+            else -> "FILE"
+        }
+        val sizeText = if (file != null && file.isFile) android.text.format.Formatter.formatShortFileSize(this, file.length()) else ""
+        // #31: Clean subtitle ("PDF · 2.4 MB") instead of raw MIME.
+        findViewById<TextView>(R.id.tvPreviewSubtitle).text = if (sizeText.isNotEmpty()) "$typeLabel · $sizeText" else typeLabel
+        // #32: Distinct honest error messages for missing / blocked / oversized files.
+        when {
+            file == null || !file.isFile -> {
+                showMessage("Ye file ab device par nahi mili (ho sakta hai delete ya move ho gayi ho).")
+                return
+            }
+            !inAllowedRoot -> {
+                showMessage("Security wajah se is folder ki file preview nahi ho sakti.")
+                return
+            }
+            file.length() > MAX_PREVIEW_FILE_BYTES -> {
+                val limitMb = MAX_PREVIEW_FILE_BYTES / (1024 * 1024)
+                showMessage("File bahut badi hai ($sizeText). Preview limit ${limitMb} MB hai.")
+                return
+            }
         }
 
         previousButton.setOnClickListener { renderPdfPage(pdfPageIndex - 1) }
@@ -739,7 +755,10 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
             settings.allowContentAccess = false
             settings.domStorageEnabled = false
             settings.textZoom = 100
-            settings.setSupportZoom(false)
+            // D114: Enable pinch-to-zoom for readability on small screens.
+            settings.setSupportZoom(true)
+            settings.builtInZoomControls = true
+            settings.displayZoomControls = false
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
                 override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
@@ -852,6 +871,10 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
                 settings.allowContentAccess = false
                 settings.domStorageEnabled = false
                 settings.textZoom = 100
+                // D114: Enable pinch-to-zoom on slide decks.
+                settings.setSupportZoom(true)
+                settings.builtInZoomControls = true
+                settings.displayZoomControls = false
                 settings.minimumFontSize = 1
                 settings.minimumLogicalFontSize = 1
                 webViewClient = object : WebViewClient() {
@@ -903,8 +926,12 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
                 return@launch
             }
             var index = 0
+            val activeBitmaps = ArrayList<android.graphics.Bitmap>()
             fun render() {
+                // D65: Recycle previous slide bitmaps before allocating new ones to prevent OOM.
                 content.removeAllViews()
+                activeBitmaps.forEach { if (!it.isRecycled) it.recycle() }
+                activeBitmaps.clear()
                 val s = slides[index]
                 val accent = ChatThemeColors.accent(this@ChatAttachmentPreviewActivity)
                 val card = LinearLayout(this@ChatAttachmentPreviewActivity).apply {
@@ -935,12 +962,15 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
                     var sample = 1
                     while (bounds.outWidth / sample > 1600) sample *= 2
                     val bmp = BitmapFactory.decodeByteArray(data, 0, data.size, BitmapFactory.Options().apply { inSampleSize = sample })
-                    if (bmp != null) card.addView(ImageView(this@ChatAttachmentPreviewActivity).apply {
-                        setImageBitmap(bmp)
-                        adjustViewBounds = true
-                        scaleType = ImageView.ScaleType.FIT_CENTER
-                        setPadding(0, dp(12), 0, 0)
-                    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                    if (bmp != null) {
+                        activeBitmaps.add(bmp)
+                        card.addView(ImageView(this@ChatAttachmentPreviewActivity).apply {
+                            setImageBitmap(bmp)
+                            adjustViewBounds = true
+                            scaleType = ImageView.ScaleType.FIT_CENTER
+                            setPadding(0, dp(12), 0, 0)
+                        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                    }
                 }
                 val scroll = ScrollView(this@ChatAttachmentPreviewActivity).apply { setPadding(dp(12), dp(12), dp(12), dp(12)); addView(card) }
                 content.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))

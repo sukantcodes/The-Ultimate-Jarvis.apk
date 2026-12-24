@@ -5,6 +5,9 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
@@ -12,6 +15,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.jarvis.assistant.JarvisApp
 import com.jarvis.assistant.R
 import com.jarvis.assistant.databinding.SheetChatHistoryBinding
+import kotlinx.coroutines.launch
 
 class ChatHistoryBottomSheet : BottomSheetDialogFragment() {
 
@@ -43,15 +47,23 @@ class ChatHistoryBottomSheet : BottomSheetDialogFragment() {
         binding.rvChatHistory.adapter = adapter
 
         val chatRepo = JarvisApp.instance.chatRepository
-        val turns = chatRepo.turns.value
-
-        updateList(turns)
+        adapter.seedSeen(chatRepo.turns.value.map { it.id }) // #60: don't bounce old history on open
+        updateList(chatRepo.turns.value)
+        // #91: Keep history live while open via StateFlow.
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                chatRepo.turns.collect { liveTurns ->
+                    if (_binding != null) updateList(liveTurns)
+                }
+            }
+        }
 
         binding.btnClearHistory.setOnClickListener {
             MaterialAlertDialogBuilder(requireContext(), R.style.ThemeOverlay_Jarvis_MaterialDialog)
                 .setTitle("Clear History")
                 .setMessage("Are you sure you want to clear the conversation history?")
                 .setPositiveButton("Clear") { _, _ ->
+                    com.jarvis.assistant.provider.ProviderRuntime.chatEngine(requireContext()).clearConversationState()
                     chatRepo.clearHistory()
                     updateList(emptyList())
                 }
@@ -68,7 +80,9 @@ class ChatHistoryBottomSheet : BottomSheetDialogFragment() {
             binding.tvEmptyHistory.visibility = View.GONE
             binding.rvChatHistory.visibility = View.VISIBLE
             adapter.submitList(turns) {
-                binding.rvChatHistory.scrollToPosition(turns.size - 1)
+                if (_binding != null && turns.isNotEmpty()) {
+                    binding.rvChatHistory.scrollToPosition(turns.size - 1)
+                }
             }
         }
     }

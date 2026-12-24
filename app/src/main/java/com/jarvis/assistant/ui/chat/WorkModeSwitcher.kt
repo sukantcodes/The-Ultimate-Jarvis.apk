@@ -38,7 +38,9 @@ class WorkModeSwitcher @JvmOverloads constructor(
     private val density = resources.displayMetrics.density
     private val scaledText = resources.displayMetrics.scaledDensity
 
-    private val trackH = 30f * density
+    // D102: Scale pill height slightly with fontScale so 2x system font never clips labels.
+    private val fontScale = (scaledText / density).coerceIn(1f, 2f)
+    private val trackH = (30f * (0.85f + 0.15f * fontScale)) * density
     private val collapsedW = 34f * density
     private val gap = 3f * density
     private val glyph = 13f * density

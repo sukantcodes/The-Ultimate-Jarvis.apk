@@ -240,9 +240,11 @@ object CodeArtifactCardBinder {
             state.shown = minOf(total, state.shown + initialStep)
             render(0, state.shown, cursor = true)
             if (state.shown < total && GlassMotion.animationsOn(binding.root)) {
+                // D56: Cancel any previously scheduled ticker so tickers never stack on rapid updates.
+                state.ticker?.let { ui.removeCallbacks(it) }
                 val tick = object : Runnable {
                     override fun run() {
-                        if (binding.root.tag !== state || !binding.root.isAttachedToWindow) return
+                        if (binding.root.tag !== state || state.ticker !== this || !binding.root.isAttachedToWindow) return
                         val step = maxOf(1, (total - state.shown) / 16)
                         state.shown = minOf(total, state.shown + step)
                         render(0, state.shown, cursor = true)
@@ -256,21 +258,33 @@ object CodeArtifactCardBinder {
                     }
                 }
             } else if (state.shown < total) {
+                state.ticker?.let { ui.removeCallbacks(it) }
+                state.ticker = null
                 state.shown = total
                 render(0, total, cursor = true)
             }
         } else {
+            // D56: Stop any lingering streaming ticker once writing finishes.
+            state.ticker?.let { ui.removeCallbacks(it) }
+            state.ticker = null
             state.lastCode = code
             state.shown = total
-            render(0, minOf(total, 120), cursor = false)
+            val previewLimit = 120
+            render(0, minOf(total, previewLimit), cursor = false)
+            // #49: Tell the user honestly when the preview is truncated instead of silently dropping lines.
+            if (total > previewLimit) {
+                val hidden = total - previewLimit
+                binding.tvPreviewCode.append("\n… (+$hidden more lines — tap full-screen to view all)")
+            }
             val justFinished = state.wasWriting
             if (justFinished) {
                 GlassMotion.pop(binding.tvWritingStatus)
             }
-            targetTerminalVisible = if (!state.userToggled) false else binding.layoutMiniTerminal.visibility == View.VISIBLE
+            // #48: Keep code card open when writing finishes so the user's code doesn't vanish mid-read.
+            targetTerminalVisible = if (!state.userToggled) true else binding.layoutMiniTerminal.visibility == View.VISIBLE
             if (!state.userToggled) {
-                animateChevron = justFinished && binding.layoutMiniTerminal.visibility == View.VISIBLE
-                GlassMotion.setExpanded(binding.layoutMiniTerminal, false, animate = justFinished)
+                animateChevron = false
+                GlassMotion.setExpanded(binding.layoutMiniTerminal, true, animate = false)
             }
             state.wasWriting = false
         }

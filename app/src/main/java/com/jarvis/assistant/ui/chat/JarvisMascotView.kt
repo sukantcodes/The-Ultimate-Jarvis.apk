@@ -67,7 +67,8 @@ class JarvisMascotView @JvmOverloads constructor(
     private var talking = false
 
     init {
-        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        // D87: Keep clickable mascot discoverable by TalkBack when it carries a contentDescription.
+        importantForAccessibility = if (contentDescription.isNullOrBlank()) IMPORTANT_FOR_ACCESSIBILITY_AUTO else IMPORTANT_FOR_ACCESSIBILITY_YES
         setWillNotDraw(true)
         clipChildren = true
         background = null
