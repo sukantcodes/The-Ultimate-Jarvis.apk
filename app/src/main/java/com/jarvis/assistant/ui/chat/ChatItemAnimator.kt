@@ -9,12 +9,12 @@ import com.jarvis.assistant.ui.chat.liquid.LiquidMotion
 
 class ChatItemAnimator : DefaultItemAnimator() {
 
-    /** Fast launch, long soft landing, no bounce: the row glides into place. */
-    private val glide = PathInterpolator(0.16f, 1f, 0.3f, 1f)
+    /** An overshooting curve: the row rises past its resting line, then settles back onto it. */
+    private val land = PathInterpolator(0.34f, 1.42f, 0.45f, 1f)
 
     init {
-        addDuration = 460L
-        moveDuration = 320L
+        addDuration = 320L
+        moveDuration = 220L
         removeDuration = 160L
         supportsChangeAnimations = false
     }
@@ -23,26 +23,30 @@ class ChatItemAnimator : DefaultItemAnimator() {
         val v = item.itemView
         if (!GlassMotion.animationsOn(v)) return
         val answerShown = v.findViewById<View>(R.id.layoutAssistantContainer)?.visibility == View.VISIBLE
+        val activityShown = v.findViewById<View>(R.id.inlineActivity)?.visibility == View.VISIBLE
         val userShown = v.findViewById<View>(R.id.layoutUserContainer)?.visibility == View.VISIBLE
-        val sending = userShown && !answerShown
+        val glass = v.findViewById<View>(R.id.layoutAssistantGlass)?.takeIf { it.visibility == View.VISIBLE }
+        val side = when {
+            userShown && !answerShown && !activityShown -> 1
+            !userShown && (answerShown || activityShown || glass != null) -> -1
+            else -> 0
+        }
         val d = v.resources.displayMetrics.density
         v.animate().cancel()
         v.alpha = 0f
-        // What you send lifts out of the typing box (bottom right); a reply just breathes in from below.
-        v.pivotX = if (sending) v.width.toFloat() else 0f
         v.pivotY = v.height.toFloat()
-        v.translationY = (if (sending) 44f else 12f) * d
-        val from = if (sending) 0.9f else 1f
-        v.scaleX = from
-        v.scaleY = from
+        v.translationY = 26f * d
+        v.translationX = side * 10f * d
+        v.scaleX = 0.96f
+        v.scaleY = 0.92f
         v.animate()
-            .withLayer()
             .alpha(1f)
             .translationY(0f)
+            .translationX(0f)
             .scaleX(1f)
             .scaleY(1f)
             .setDuration(addDuration)
-            .setInterpolator(glide)
+            .setInterpolator(land)
             .start()
     }
 

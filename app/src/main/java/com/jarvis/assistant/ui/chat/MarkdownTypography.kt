@@ -15,10 +15,10 @@ object MarkdownTypography {
     enum class Block { PARAGRAPH, HEADING, LIST, TASK, QUOTE, CODE, TABLE, RULE }
 
     /** One clear breath between paragraphs: wider than a list item, narrower than a heading. */
-    const val PARAGRAPH_GAP_DP = 12
+    const val PARAGRAPH_GAP_DP = 10
 
     /** Items of the same list belong together, so they sit close. */
-    const val TIGHT_GAP_DP = 6
+    const val TIGHT_GAP_DP = 4
 
     /** Extra leading added to every line of an answer so long replies stay easy to read. */
     const val READING_LEADING_DP = 2

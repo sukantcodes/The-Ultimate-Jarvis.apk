@@ -367,11 +367,13 @@ class JarvisChatAdapter(
                     binding.layoutUserContainer.layoutParams = lp
                 }
             }
-            // With no bubble the answer uses the whole reading column; big screens keep a small margin.
+            // Muse proportions: the reply bubble leaves a quiet gap on the opposite side
+            // (about 7% on phones, wider on tablets and foldables) while the column itself
+            // is capped by chat_content_max_width, so big screens keep a readable column.
             val assistantSideFraction = when {
-                screenWidthDp >= 840 -> 0.10f
-                screenWidthDp >= 600 -> 0.06f
-                else -> 0f
+                screenWidthDp >= 840 -> 0.14f
+                screenWidthDp >= 600 -> 0.11f
+                else -> 0.07f
             }
             val assistantSidePx = (effectiveW * assistantSideFraction).toInt()
             (binding.layoutAssistantGlass.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
@@ -501,32 +503,59 @@ class JarvisChatAdapter(
             binding.thinkingIndicator.refreshColors()
             binding.typingDots.refreshColors()
             // Flat deck surfaces: the user slab and JARVIS spine are drawn in the layout, not the glass engine.
-            // Your message: a quiet neutral pill, the theme's text colour faintly washed into its base.
-            fun userBubble() = ChatThemeColors.cardDrawable(
-                ctx,
-                androidx.core.graphics.ColorUtils.blendARGB(
-                    ChatThemeColors.textPrimary(ctx),
-                    ChatThemeColors.opaqueThemeBase(ctx),
-                    if (ChatThemeColors.isLight(ctx)) 0.935f else 0.89f
-                ),
-                android.graphics.Color.TRANSPARENT,
-                24f,
-                1f
-            )
-            binding.tvUserMessage.background = userBubble()
+            binding.tvUserMessage.background =
+                com.jarvis.assistant.ui.chat.ChatThemeColors.cardDrawable(
+                    ctx,
+                    androidx.core.graphics.ColorUtils.blendARGB(
+                        com.jarvis.assistant.ui.chat.ChatThemeColors.accent(ctx),
+                        if (com.jarvis.assistant.ui.chat.ChatThemeColors.isLight(ctx))
+                            android.graphics.Color.WHITE
+                        else com.jarvis.assistant.ui.chat.ChatThemeColors.opaqueThemeBase(ctx),
+                        0.85f
+                    ),
+                    android.graphics.Color.TRANSPARENT,
+                    20f,
+                    1f
+                )
             // Separate drawable instance: sharing one background between two
             // views makes them fight over bounds/state.
-            binding.tvUserAttachment.background = userBubble()
+            binding.tvUserAttachment.background =
+                com.jarvis.assistant.ui.chat.ChatThemeColors.cardDrawable(
+                    ctx,
+                    androidx.core.graphics.ColorUtils.blendARGB(
+                        com.jarvis.assistant.ui.chat.ChatThemeColors.accent(ctx),
+                        if (com.jarvis.assistant.ui.chat.ChatThemeColors.isLight(ctx))
+                            android.graphics.Color.WHITE
+                        else com.jarvis.assistant.ui.chat.ChatThemeColors.opaqueThemeBase(ctx),
+                        0.85f
+                    ),
+                    android.graphics.Color.TRANSPARENT,
+                    20f,
+                    1f
+                )
             binding.tvUserReaction.background = com.jarvis.assistant.ui.chat.ChatThemeColors.circleDrawable(
                 ctx,
                 com.jarvis.assistant.ui.chat.ChatThemeColors.opaqueThemeBase(ctx),
                 com.jarvis.assistant.ui.chat.ChatThemeColors.cardBorder(ctx),
                 1f
             )
-            // JARVIS reply: no bubble. The answer is set straight on the page, ChatGPT-style;
-            // code, cards and pictures inside keep their own surfaces.
+            // JARVIS reply: a soft rounded bubble, Muse-style. The fill is the theme's own text
+            // colour faintly washed into its base, so every colour theme (light or dark) gets
+            // the same quiet, tinted-neutral softness instead of a fixed grey. Cards and
+            // pictures inside keep their own surfaces on top of it.
             binding.tvAssistantMessage.background = null
-            binding.layoutAssistantContainer.background = null
+            binding.layoutAssistantContainer.background =
+                com.jarvis.assistant.ui.chat.ChatThemeColors.cardDrawable(
+                    ctx,
+                    androidx.core.graphics.ColorUtils.blendARGB(
+                        com.jarvis.assistant.ui.chat.ChatThemeColors.textPrimary(ctx),
+                        com.jarvis.assistant.ui.chat.ChatThemeColors.opaqueThemeBase(ctx),
+                        if (com.jarvis.assistant.ui.chat.ChatThemeColors.isLight(ctx)) 0.935f else 0.90f
+                    ),
+                    android.graphics.Color.TRANSPARENT,
+                    22f,
+                    1f
+                )
 
             binding.tvUserMessage.setTextColor(com.jarvis.assistant.ui.chat.ChatThemeColors.textPrimary(ctx))
             binding.tvUserMessage.setLinkTextColor(com.jarvis.assistant.ui.chat.ChatThemeColors.accent(ctx))

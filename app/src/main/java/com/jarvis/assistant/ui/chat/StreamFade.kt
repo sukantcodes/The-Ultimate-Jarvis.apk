@@ -34,7 +34,7 @@ object StreamFade {
 
     private const val KEY = 0x4A4C5346 // "JLSF"
     private const val MAX_SPANS = 64
-    private const val BASE_FADE_MS = 400L
+    private const val BASE_FADE_MS = 320L
     private const val MAX_CHUNK_WORDS = 180
 
     /**
@@ -58,7 +58,7 @@ object StreamFade {
         val dur: Long
     )
 
-    /** A freshly streamed word cluster fades softly into reading ink, with no colour shift. */
+    /** A freshly streamed word cluster resolves from a tinted ghost of the second hue into reading ink. */
     private class FadeSpan(
         val range: Range,
         val accent: Int,
@@ -67,10 +67,14 @@ object StreamFade {
         var alpha = 0f
         override fun updateDrawState(tp: TextPaint) {
             if (alpha >= 1f) return
+            val inv = 1f - alpha
+            val ghost = ColorUtils.blendARGB(secondary, accent, (alpha * 0.5f).coerceIn(0f, 1f))
+            val tintWeight = (inv * 0.22f).coerceIn(0f, 1f)
+            val ink = ColorUtils.blendARGB(tp.color, ghost, tintWeight)
             // Floor at 0.34: freshly streamed words are dimmed, never ghosted away. At a lower floor a stalled
             // tick left whole paragraphs effectively invisible ("heading only").
             val easedAlpha = (0.34f + 0.66f * alpha).coerceIn(0f, 1f)
-            tp.color = ColorUtils.setAlphaComponent(tp.color, (Color.alpha(tp.color) * easedAlpha).toInt().coerceIn(0, 255))
+            tp.color = ColorUtils.setAlphaComponent(ink, (Color.alpha(tp.color) * easedAlpha).toInt().coerceIn(0, 255))
         }
     }
 
