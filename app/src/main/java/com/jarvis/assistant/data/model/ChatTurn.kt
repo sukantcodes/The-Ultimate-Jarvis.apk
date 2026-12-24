@@ -21,7 +21,9 @@ data class ChatTurn(
     /** Interactive Gmail Reply Preview Cards associated with this turn (nullable for Gson legacy compatibility). */
     val emailActions: List<EmailReplyAction>? = null,
     /** Canonical AIIdentityId key for the identity that generated this reply (nullable for legacy history compatibility). */
-    val identityId: String? = null
+    val identityId: String? = null,
+    /** Persisted Jarvis emoji reaction for this user message so reactions never drift after 240+ turns (#64). */
+    val reactionEmoji: String? = null
 ) {
     val resolvedFileArtifacts: List<ChatFileArtifact> get() = fileArtifacts.orEmpty()
     val resolvedEmailActions: List<EmailReplyAction> get() = emailActions.orEmpty()

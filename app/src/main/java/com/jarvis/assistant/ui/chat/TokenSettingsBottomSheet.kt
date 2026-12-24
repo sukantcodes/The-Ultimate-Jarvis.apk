@@ -167,6 +167,52 @@ object TokenSettingsBottomSheet {
         updateUI()
         updateAutoApproveUI()
 
+        // #64A: Simple "Emoji vibration" toggle (default ON), applies immediately.
+        val rootContainer = binding.cardAutoApproveAll.parent as? android.view.ViewGroup
+        if (rootContainer != null) {
+            val prefs = runCatching { com.jarvis.assistant.JarvisApp.instance.preferences }.getOrNull()
+            val vibRow = android.widget.LinearLayout(context).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                minimumHeight = (48 * context.resources.displayMetrics.density).toInt()
+                setPadding(
+                    (14 * context.resources.displayMetrics.density).toInt(),
+                    (8 * context.resources.displayMetrics.density).toInt(),
+                    (14 * context.resources.displayMetrics.density).toInt(),
+                    (8 * context.resources.displayMetrics.density).toInt()
+                )
+            }
+            val vibTextCol = android.widget.LinearLayout(context).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                layoutParams = android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            vibTextCol.addView(android.widget.TextView(context).apply {
+                text = "Emoji vibration"
+                setTextColor(textPrimary)
+                textSize = 14f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+            })
+            vibTextCol.addView(android.widget.TextView(context).apply {
+                text = "Khaas emoji par halki vibration (turant lagu)"
+                setTextColor(textMuted)
+                textSize = 12f
+            })
+            val vibSwitch = com.google.android.material.materialswitch.MaterialSwitch(context).apply {
+                isChecked = prefs?.emojiVibrationEnabled ?: true
+                contentDescription = "Emoji vibration"
+                minimumWidth = (48 * context.resources.displayMetrics.density).toInt()
+                minimumHeight = (48 * context.resources.displayMetrics.density).toInt()
+                setOnCheckedChangeListener { _, checked ->
+                    prefs?.emojiVibrationEnabled = checked
+                }
+            }
+            vibRow.addView(vibTextCol)
+            vibRow.addView(vibSwitch)
+            vibRow.setOnClickListener { vibSwitch.toggle() }
+            val insertAt = (rootContainer.indexOfChild(binding.cardAutoApproveAll) + 1).coerceIn(0, rootContainer.childCount)
+            rootContainer.addView(vibRow, insertAt)
+        }
+
         binding.cardAutoApproveAll.setOnClickListener {
             autoApprove = !autoApprove
             PermissionPreferences.setAutoApproveAll(context, autoApprove)

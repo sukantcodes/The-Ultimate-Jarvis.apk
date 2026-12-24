@@ -45,6 +45,7 @@ class AppPreferences(context: Context) {
         private const val KEY_ELEVENLABS_API_KEY = "key_elevenlabs_api_key"
         private const val KEY_CUMULATIVE_CHAT_TOKENS = "key_cumulative_chat_tokens"
         private const val KEY_CHAT_TOKENS_APPROXIMATE = "key_chat_tokens_approximate"
+        private const val KEY_EMOJI_VIBRATION_ENABLED = "emoji_vibration_enabled"
         private const val KEY_MODEL = "key_model"
         private const val KEY_VOICE = "key_voice"
         private const val KEY_PERSONALITY = "key_personality"
@@ -715,6 +716,11 @@ class AppPreferences(context: Context) {
     var chatTokensApproximate: Boolean
         get() = prefs.getBoolean(KEY_CHAT_TOKENS_APPROXIMATE, false)
         set(value) = prefs.edit().putBoolean(KEY_CHAT_TOKENS_APPROXIMATE, value).apply()
+
+    /** Owner setting (#64A): light Muse-style vibration on special emoji reactions (default ON). */
+    var emojiVibrationEnabled: Boolean
+        get() = prefs.getBoolean(KEY_EMOJI_VIBRATION_ENABLED, true)
+        set(value) { prefs.edit().putBoolean(KEY_EMOJI_VIBRATION_ENABLED, value).commit() }
 
     fun resetChatTokens() {
         prefs.edit().putInt(KEY_CUMULATIVE_CHAT_TOKENS, 0).putBoolean(KEY_CHAT_TOKENS_APPROXIMATE, false).apply()
