@@ -251,7 +251,7 @@ object UniversalBrowserContextProvider {
             append(
                 UntrustedContent.wrap(
                     source = snap.url,
-                    body = snap.pageText.take(MAX_PROMPT_TEXT_CHARS),
+                    text = snap.pageText.take(MAX_PROMPT_TEXT_CHARS),
                     warnings = snap.securityWarnings
                 )
             )
