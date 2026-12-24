@@ -2791,7 +2791,20 @@ class ChatFragment : Fragment() {
 
     private fun sendMessage() {
         val text = binding.etMessageInput.text?.toString()?.trim().orEmpty()
-        if (selectedDocument == null && DancePlayerDialog.isDanceRequest(text)) {
+        // Instant local pet-colour command (no LLM wait); syncs with Settings.
+        if (selectedDocument == null) {
+            val petReply = PetAnimationManager.tryHandleCommand(requireContext(), text)
+            if (petReply != null) {
+                binding.etMessageInput.text?.clear()
+                context?.getSharedPreferences("jarvis_chat_draft", Context.MODE_PRIVATE)?.edit()?.remove("active_draft")?.apply()
+                JarvisApp.instance.chatRepository.addCompletedTurn(userText = text, jarvisText = petReply)
+                binding.mascotHeader.refreshTheme()
+                binding.orbWelcome.refreshTheme()
+                Toast.makeText(requireContext(), petReply, Toast.LENGTH_SHORT).show()
+                return
+            }
+        }
+        if (selectedDocument == null && DancePlayerDialog.isDanceRequest(text) && !PetAnimationManager.shouldBlockCelebration(text)) {
             binding.etMessageInput.text?.clear()
             DancePlayerDialog.show(requireContext(), text)
             return

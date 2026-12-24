@@ -590,6 +590,12 @@ class AppearanceSettingsActivity : SettingsScreenActivity() {
         binding.rowAppTheme.setOnClickListener {
             ThemeSelectionBottomSheet.newInstance().show(supportFragmentManager, ThemeSelectionBottomSheet.TAG)
         }
+        binding.tvCurrentPetColour.text = com.jarvis.assistant.ui.chat.PetAnimationManager.current(this).displayName
+        binding.rowPetColour.setOnClickListener {
+            com.jarvis.assistant.ui.chat.PetAnimationManager.showColourPickerDialog(this) { chosen ->
+                binding.tvCurrentPetColour.text = chosen.displayName
+            }
+        }
         binding.rowOverlayAvatars.setOnClickListener { open(OverlayAvatarActivity::class.java) }
         binding.rowCrystalBackground.setOnClickListener { open(CrystalBackgroundActivity::class.java) }
         binding.rowLauncherIcon.setOnClickListener { open(LauncherIconActivity::class.java) }

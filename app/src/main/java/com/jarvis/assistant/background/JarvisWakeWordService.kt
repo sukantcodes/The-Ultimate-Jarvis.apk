@@ -485,6 +485,19 @@ class JarvisWakeWordService : Service() {
             return
         }
 
+        // Instant background voice pet-colour command ("pet blue kar do", "beige pet lagao", etc.)
+        val petColourReply = com.jarvis.assistant.ui.chat.PetAnimationManager.tryHandleCommand(this, command)
+        if (petColourReply != null) {
+            com.jarvis.assistant.voice.JarvisVoiceController.speakTurnResponse(
+                context = this,
+                turnId = "pet_colour_${System.currentTimeMillis()}",
+                userPrompt = command,
+                fullResponse = petColourReply
+            )
+            scheduleRestart(RESTART_DELAY_AFTER_COMMAND_MS) { startWakeWordListening() }
+            return
+        }
+
         if (tryHandleVoiceReply(command)) {
             scheduleRestart(RESTART_DELAY_AFTER_COMMAND_MS) { startWakeWordListening() }
             return

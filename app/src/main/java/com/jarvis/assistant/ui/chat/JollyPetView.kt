@@ -58,7 +58,8 @@ class JollyPetView @JvmOverloads constructor(
         MAKING(4, false),
         WAKING(5, true),
         FLIP(6, true),
-        MILESTONE(7, true)
+        MILESTONE(7, true),
+        CALL_IDLE(8, false)
     }
 
     /** Called when a clip cannot be played; the poster stays on screen. */
@@ -95,6 +96,15 @@ class JollyPetView @JvmOverloads constructor(
     private var lastSignalAt = 0L
     private var posterDark: Boolean? = null
     private var playingDark = false
+    private var playingColour: PetAnimationManager.PetColour? = null
+    private val colourListener: (PetAnimationManager.PetColour) -> Unit = { newColour ->
+        post {
+            if (held && newColour != playingColour && !state.oneShot) {
+                playingColour = newColour
+                play(PetAnimationManager.resFor(state, isDark(), newColour), true)
+            }
+        }
+    }
 
     private val ease = PathInterpolator(0.2f, 0f, 0f, 1f)
 
@@ -223,13 +233,15 @@ class JollyPetView @JvmOverloads constructor(
         schedule(next, wait)
     }
 
-    /** Re-pick the clip when the light/dark theme changed. */
+    /** Re-pick the clip when the light/dark theme or pet colour changed. */
     fun onThemeChanged() {
         applyPoster()
         if (!held) return
         val dark = isDark()
-        if (dark == playingDark || state.oneShot) return
-        play(resFor(state, dark), true)
+        val colour = PetAnimationManager.current(context)
+        if ((dark == playingDark && colour == playingColour) || state.oneShot) return
+        playingColour = colour
+        play(PetAnimationManager.resFor(state, dark, colour), true)
     }
 
     // ------------------------------------------------------------------
@@ -282,7 +294,9 @@ class JollyPetView @JvmOverloads constructor(
         state = s
         stateStartedAt = SystemClock.elapsedRealtime()
         if (s == State.FLIP || s == State.MILESTONE) bounce()
-        play(resFor(s, isDark()), !s.oneShot)
+        val colour = PetAnimationManager.current(context)
+        playingColour = colour
+        play(PetAnimationManager.resFor(s, isDark(), colour), !s.oneShot)
     }
 
     private fun finishOneShot() {
@@ -456,6 +470,7 @@ class JollyPetView @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        PetAnimationManager.addListener(colourListener)
         applyPoster()
         if (reenableOnAttach && !held) {
             reenableOnAttach = false
@@ -463,12 +478,15 @@ class JollyPetView @JvmOverloads constructor(
             return
         }
         if (held && !anyPlayer()) {
-            want = lastPlay ?: Play(resFor(state, isDark()), !state.oneShot)
+            val colour = PetAnimationManager.current(context)
+            playingColour = colour
+            want = lastPlay ?: Play(PetAnimationManager.resFor(state, isDark(), colour), !state.oneShot)
             tryStart()
         }
     }
 
     override fun onDetachedFromWindow() {
+        PetAnimationManager.removeListener(colourListener)
         // D10: Stop watchdog, pending callbacks, players, and return the decoder slot on detach.
         val wasHeld = held
         reenableOnAttach = wasHeld
@@ -531,17 +549,8 @@ class JollyPetView @JvmOverloads constructor(
             JarvisMascotView.PetTask.LISTENING -> State.IDLE
         }
 
-        /** Raw clip for a state in the white or the black set. */
-        internal fun resFor(state: State, dark: Boolean): Int = when (state) {
-            State.IDLE -> if (dark) R.raw.jolly_idle_dark else R.raw.jolly_idle
-            State.WAKING -> if (dark) R.raw.jolly_waking_dark else R.raw.jolly_waking
-            State.WORKING -> if (dark) R.raw.jolly_working_dark else R.raw.jolly_working
-            State.MAKING -> if (dark) R.raw.jolly_making_dark else R.raw.jolly_making
-            State.TAKING_NOTES -> if (dark) R.raw.jolly_taking_notes_dark else R.raw.jolly_taking_notes
-            State.PLAYING_MUSIC -> if (dark) R.raw.jolly_playing_music_dark else R.raw.jolly_playing_music
-            State.MILESTONE -> if (dark) R.raw.jolly_milestone_dark else R.raw.jolly_milestone
-            State.FLIP -> if (dark) R.raw.pet_flip_dark else R.raw.pet_flip_light
-            State.PAIR -> if (dark) R.raw.pet_pair_dark else R.raw.pet_pair_light
-        }
+        /** Raw clip for a state in the white or the black set (defaults to Beige for legacy callers). */
+        internal fun resFor(state: State, dark: Boolean): Int =
+            PetAnimationManager.resFor(state, dark, PetAnimationManager.PetColour.BEIGE)
     }
 }

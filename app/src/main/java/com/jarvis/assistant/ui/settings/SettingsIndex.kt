@@ -61,6 +61,7 @@ object SettingsIndex {
         Entry("Theme & 3D Orb Colors", "Light Theme", "Appearance", AppearanceSettingsActivity::class.java, "rowAppTheme", ""),
         Entry("Transparent Background", "Daydream 4K scenes • Blur", "Appearance", AppearanceSettingsActivity::class.java, "rowCrystalBackground", ""),
         Entry("Overlay Avatars", "Choose a floating avatar or turn the overlay off", "Appearance", AppearanceSettingsActivity::class.java, "rowOverlayAvatars", ""),
+        Entry("Pet Colour", "Choose Red, Powder Blue, or Beige pet animations", "Appearance", AppearanceSettingsActivity::class.java, "rowPetColour", "pet colour color red blue beige jolly"),
         Entry("Motion & Refresh Rate", "Maximum available • system may adapt", "Appearance", AppearanceSettingsActivity::class.java, "rowRefreshRate", ""),
         Entry("Touch Glow Effect", "Show a soft theme-coloured halo around every touch", "Appearance", AppearanceSettingsActivity::class.java, "rowTouchGlow", ""),
         Entry("Liquid Glass", "On by default. Turning it off restarts the app in its original simple design; the dock bar stays the same", "Appearance", AppearanceSettingsActivity::class.java, "rowLiquidGlass", ""),
