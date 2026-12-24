@@ -163,7 +163,14 @@ class ChatFragment : Fragment() {
         if (granted) {
             startVoiceRecognition()
         } else {
-            Toast.makeText(requireContext(), "Microphone permission is required for voice input.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), "Allow Microphone for Jarvis to use voice typing.", Toast.LENGTH_LONG).show()
+            // After "Don't allow" twice Android stops asking, so take the person to the switch.
+            if (!shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) {
+                runCatching {
+                    startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.fromParts("package", requireContext().packageName, null)))
+                }
+            }
         }
     }
 
@@ -683,6 +690,7 @@ class ChatFragment : Fragment() {
                 recordVoice = { openVideoVoiceRecorder() },
                 media = { mediaAttachmentPicker.launch(arrayOf("audio/*", "video/*", "image/*")) },
                 capabilities = { openCapabilityHub() },
+                starter = { prompt -> if (_binding != null) setPrompt(prompt) },
                 speakReplies = autoVoiceReplyEnabled,
                 onSpeakReplies = { enabled ->
                     autoVoiceReplyEnabled = enabled
@@ -3212,8 +3220,9 @@ class ChatFragment : Fragment() {
 
     private fun startVoiceRecognition() {
         if (_binding == null || voicePolishing) return
-        if (!com.jarvis.assistant.util.SpeechRecognizerFactory.available(requireContext())) {
-            Toast.makeText(requireContext(), "Speech recognition is not available on this device. Install or enable the Google app.", Toast.LENGTH_LONG).show()
+        val system = com.jarvis.assistant.util.SpeechRecognizerFactory.available(requireContext())
+        if (!system && !com.jarvis.assistant.audio.InAppDictation.canTranscribe(requireContext())) {
+            Toast.makeText(requireContext(), "Voice typing needs a Gemini or Groq key, the offline voice model, or the Google app.", Toast.LENGTH_LONG).show()
             return
         }
         resetVoiceState()
@@ -3227,9 +3236,78 @@ class ChatFragment : Fragment() {
             com.jarvis.assistant.background.JarvisWakeWordService.stopService(app)
         }
         if (tookMic || legacyWake) {
-            binding.root.postDelayed({ if (_binding != null && isVoiceListening) beginRecognizer() }, 450L)
+            binding.root.postDelayed({ if (_binding != null && isVoiceListening) beginDictation() }, 450L)
         } else {
+            beginDictation()
+        }
+    }
+
+    private var inAppDictation: com.jarvis.assistant.audio.InAppDictation? = null
+
+    /** Jarvis's own microphone first; the phone's speech service only when we cannot write the words ourselves. */
+    private fun beginDictation() {
+        if (_binding == null || !isVoiceListening || inAppDictation != null) return
+        val ctx = requireContext()
+        if (!com.jarvis.assistant.audio.InAppDictation.canTranscribe(ctx)) {
             beginRecognizer()
+            return
+        }
+        val session = com.jarvis.assistant.audio.InAppDictation(ctx.applicationContext,
+            object : com.jarvis.assistant.audio.InAppDictation.Listener {
+                override fun onLevel(db: Float) {
+                    _binding?.voiceAurora?.updateRms(db)
+                }
+
+                override fun onPartial(text: String) {
+                    if (voicePolishing) return
+                    lastPartialText = text
+                    showVoiceText(text)
+                }
+
+                override fun onEndOfSpeech() {
+                    if (isVoiceListening) finishDictation()
+                }
+
+                override fun onFailed(message: String) {
+                    if (_binding == null) return
+                    Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show()
+                    cancelVoiceRecognition()
+                }
+            })
+        inAppDictation = session
+        session.start()
+    }
+
+    private fun finishInAppDictation(session: com.jarvis.assistant.audio.InAppDictation, tappedSend: Boolean) {
+        voicePolishing = true
+        binding.tvVoiceTranscript.text = "Writing what you said…"
+        binding.voiceAurora.setPolishing()
+        val app = requireContext().applicationContext
+        viewLifecycleOwner.lifecycleScope.launch {
+            val heard = kotlinx.coroutines.withContext(Dispatchers.IO) { session.finish(tappedSend) }
+            // Cancelled, or replaced, while we were writing.
+            if (inAppDictation !== session) return@launch
+            releaseDictationMic()
+            val polished = if (heard.isBlank()) "" else try {
+                com.jarvis.assistant.util.VoiceTextPolisher.polish(app, heard)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                com.jarvis.assistant.util.VoiceTextPolisher.local(heard)
+            }
+            if (inAppDictation !== session) return@launch
+            inAppDictation = null
+            voicePolishing = false
+            if (_binding == null) return@launch
+            hideVoiceListening()
+            resetVoiceState()
+            if (polished.isBlank()) {
+                Toast.makeText(app, "I couldn't catch that. Tap the mic and try again.", Toast.LENGTH_SHORT).show()
+            } else {
+                lastMessageOriginatedFromVoice = true
+                binding.etMessageInput.setText(polished)
+                sendMessage()
+            }
         }
     }
 
@@ -3422,6 +3500,10 @@ class ChatFragment : Fragment() {
 
     private fun stopVoiceRecognitionAndSend() {
         if (!isVoiceListening || voicePolishing) return
+        inAppDictation?.let {
+            finishInAppDictation(it, tappedSend = true)
+            return
+        }
         voiceFinishing = true
         cancelVoiceFinalize()
         try {
@@ -3436,6 +3518,10 @@ class ChatFragment : Fragment() {
     private fun finishDictation() {
         if (_binding == null || voicePolishing) return
         cancelVoiceFinalize()
+        inAppDictation?.let {
+            finishInAppDictation(it, tappedSend = false)
+            return
+        }
         val heard = (voiceCommitted.toString() + " " + lastPartialText).trim()
         try {
             speechRecognizer?.cancel()
@@ -3475,6 +3561,8 @@ class ChatFragment : Fragment() {
     private fun cancelVoiceRecognition() {
         cancelVoiceFinalize()
         voicePolishing = false
+        inAppDictation?.cancel()
+        inAppDictation = null
         try {
             speechRecognizer?.cancel()
         } catch (_: Exception) {}
@@ -3777,6 +3865,8 @@ class ChatFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        inAppDictation?.cancel()
+        inAppDictation = null
         stopPetNameTagSync()
         petStepsCollapseJob?.cancel()
         petStepsCollapseJob = null

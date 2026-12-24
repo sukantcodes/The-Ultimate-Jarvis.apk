@@ -84,7 +84,6 @@ class PetCircleView @JvmOverloads constructor(
     private var running = false
     private var lastFrameNanos = 0L
     private var elapsed = 0f
-    private var frameCount = 0
 
     // Gaze spring: position + velocity chasing a wandering target.
     private var gazeX = 0f
@@ -121,7 +120,18 @@ class PetCircleView @JvmOverloads constructor(
             lastFrameNanos = frameTimeNanos
             elapsed += dt
             step(dt)
-            invalidate()
+            // Only the tap/press spring moves this view (the pet itself is a video). Once it rests, stop:
+            // a loop that ran forever redrew the whole chat at 90-120 fps for nothing.
+            if (!isPressed && kotlin.math.abs(popScale - 1f) < 0.001f && kotlin.math.abs(popVel) < 0.01f &&
+                kotlin.math.abs(pressScale - 1f) < 0.002f
+            ) {
+                popScale = 1f
+                popVel = 0f
+                pressScale = 1f
+                applyScale()
+                stopLoop()
+                return
+            }
             Choreographer.getInstance().postFrameCallback(this)
         }
     }
@@ -437,6 +447,7 @@ class PetCircleView @JvmOverloads constructor(
         } else {
             stopLoop()
         }
+        if (visibility == VISIBLE && themeSignature != ChatThemeColors.signature()) refreshTheme()
     }
 
     private fun startLoop() {
@@ -474,28 +485,6 @@ class PetCircleView @JvmOverloads constructor(
     // ------------------------------------------------------------------
 
     private fun step(dt: Float) {
-        // Theme can change under us (settings); check cheaply, not per frame.
-        if (++frameCount % 30 == 0 && themeSignature != ChatThemeColors.signature()) {
-            refreshTheme()
-        }
-
-        if (elapsed >= nextGazeAt) pickGazeTarget()
-
-        // Slow, well-damped eye-look spring: eyes glide and settle,
-        // the anchored body never gets dragged along.
-        val stiffness = 22f
-        val damping = 2f * 0.95f * kotlin.math.sqrt(stiffness)
-        var remaining = dt
-        while (remaining > 0f) {
-            val h = min(remaining, 0.016f)
-            gazeVelX += (stiffness * (gazeTargetX - gazeX) - damping * gazeVelX) * h
-            gazeVelY += (stiffness * (gazeTargetY - gazeY) - damping * gazeVelY) * h
-            gazeX = (gazeX + gazeVelX * h).coerceIn(-1.15f, 1.15f)
-            gazeY = (gazeY + gazeVelY * h).coerceIn(-1.15f, 1.15f)
-            remaining -= h
-        }
-        applyGaze()
-
         // Pop spring (bouncier than the gaze) + press squash + lean-in.
         val popStiffness = 190f
         val popDamping = 2f * 0.42f * kotlin.math.sqrt(popStiffness)

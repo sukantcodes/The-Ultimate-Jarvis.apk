@@ -18,7 +18,7 @@ import com.google.android.material.switchmaterial.SwitchMaterial
 import com.jarvis.assistant.R
 import com.jarvis.assistant.util.ThemeManager
 
-/** The typing box's "+" menu: big attach tiles on top, then tool rows, in the style of modern chat apps. */
+/** The typing box's "+" menu: three attach tiles, then one clean list of things Jarvis can make or do. */
 object ComposerPlusSheet {
 
     class Actions(
@@ -28,6 +28,8 @@ object ComposerPlusSheet {
         val recordVoice: () -> Unit,
         val media: () -> Unit,
         val capabilities: () -> Unit,
+        /** Puts the opening words of a request in the typing box, ready to finish. */
+        val starter: (String) -> Unit,
         val speakReplies: Boolean,
         val onSpeakReplies: (Boolean) -> Unit,
         val onDismiss: () -> Unit
@@ -57,16 +59,15 @@ object ComposerPlusSheet {
         tiles.addView(tile(context, R.drawable.ic_dyn_file, "Files") { run(actions.files) }, tileParams(context, 10))
         root.addView(tiles)
 
-        root.addView(View(context).apply {
-            setBackgroundColor(ColorUtils.setAlphaComponent(ChatThemeColors.textPrimary(context), 28))
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(context, 1)).apply {
-            topMargin = dp(context, 16)
-            bottomMargin = dp(context, 8)
-        })
+        root.addView(section(context, "Create"))
+        root.addView(row(context, R.drawable.ic_dyn_image, "Create image", "Describe it and Jarvis draws it") { run { actions.starter("Create an image of ") } })
+        root.addView(row(context, R.drawable.ic_dyn_file, "Make a PDF", "Notes, reports and study sheets") { run { actions.starter("Make a PDF about ") } })
+        root.addView(row(context, R.drawable.ic_sparkle, "Make slides", "A ready presentation on any topic") { run { actions.starter("Make a presentation about ") } })
 
+        root.addView(section(context, "More"))
+        root.addView(row(context, R.drawable.ic_sparkle, "Capabilities", "Agents, skills and tools") { run(actions.capabilities) })
         root.addView(row(context, R.drawable.ic_chat_voice, "Record voice", "Narration for a video") { run(actions.recordVoice) })
         root.addView(row(context, R.drawable.ic_dyn_video, "Video and audio", "Pick a background clip or track") { run(actions.media) })
-        root.addView(row(context, R.drawable.ic_sparkle, "Capabilities", "Agents, skills and tools") { run(actions.capabilities) })
 
         val toggle = SwitchMaterial(context).apply {
             isChecked = actions.speakReplies
@@ -87,6 +88,10 @@ object ComposerPlusSheet {
         sheet.show()
     }
 
+    private fun section(context: Context, title: String) = text(context, title, 13f, ChatThemeColors.textMuted(context)).apply {
+        setPadding(dp(context, 6), dp(context, 18), 0, dp(context, 4))
+    }
+
     private fun tileParams(context: Context, start: Int) =
         LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(context, start) }
 
@@ -104,7 +109,8 @@ object ComposerPlusSheet {
                 1f
             )
             contentDescription = label
-            addView(icon(context, icon), LinearLayout.LayoutParams(dp(context, 28), dp(context, 28)))
+            addView(icon(context, icon).apply { imageTintList = ColorStateList.valueOf(ThemeManager.getThemeAccentColor()) },
+                LinearLayout.LayoutParams(dp(context, 26), dp(context, 26)))
             addView(text(context, label, 13f, ChatThemeColors.textPrimary(context)).apply { gravity = Gravity.CENTER },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     topMargin = dp(context, 8)

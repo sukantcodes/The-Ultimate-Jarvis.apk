@@ -7,14 +7,12 @@ import android.graphics.Paint
 import android.util.AttributeSet
 import android.view.View
 import android.view.animation.LinearInterpolator
-import androidx.core.graphics.ColorUtils
 import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.sin
 
 /**
- * Muse-style "Jarvis is typing": three soft dots in a small bubble, rising and fading in a wave.
- * The bubble uses the same tint as a reply bubble, so it turns into the answer without a colour jump.
+ * "Jarvis is typing": three soft dots rising and fading in a wave, on the page itself like the answer that follows.
  * It only animates while it is on screen (and system animations are on).
  */
 class TypingDotsView @JvmOverloads constructor(
@@ -24,7 +22,6 @@ class TypingDotsView @JvmOverloads constructor(
 ) : View(context, attrs, defStyleAttr) {
 
     private val d = resources.displayMetrics.density
-    private val bubblePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var phase = 0f
     private var animator: ValueAnimator? = null
@@ -34,11 +31,6 @@ class TypingDotsView @JvmOverloads constructor(
     }
 
     fun refreshColors() {
-        bubblePaint.color = ColorUtils.blendARGB(
-            ChatThemeColors.textPrimary(context),
-            ChatThemeColors.opaqueThemeBase(context),
-            if (ChatThemeColors.isLight(context)) 0.935f else 0.90f
-        )
         dotPaint.color = ChatThemeColors.textMuted(context)
         invalidate()
     }
@@ -50,10 +42,9 @@ class TypingDotsView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
-        canvas.drawRoundRect(0f, 0f, w, h, h / 2f, h / 2f, bubblePaint)
         val r = 3.6f * d
         val gap = 11f * d
-        val cx = w / 2f
+        val cx = gap + 2f * r
         val cy = h / 2f
         for (i in 0..2) {
             val wave = sin((phase - i * 0.18f) * 2f * PI).toFloat()
