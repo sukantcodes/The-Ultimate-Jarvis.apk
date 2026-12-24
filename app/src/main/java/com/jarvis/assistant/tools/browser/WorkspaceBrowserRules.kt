@@ -243,11 +243,6 @@ object WorkspaceBrowserRules {
                 .setMobile(false)
                 .setWow64(false)
         }
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA_FORM_FACTORS)) {
-            builder.setFormFactors(
-                listOf(if (desktop) UserAgentMetadata.FORM_FACTOR_DESKTOP else UserAgentMetadata.FORM_FACTOR_MOBILE)
-            )
-        }
         return builder.build()
     }
 

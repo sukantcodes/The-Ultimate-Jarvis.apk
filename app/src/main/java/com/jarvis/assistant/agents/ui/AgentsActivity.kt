@@ -680,7 +680,7 @@ class AgentsActivity : AppCompatActivity() {
         }
 
         setupBadge.text = badgeText
-        setupBadge.background = ChatThemeColors.pillDrawable(this, ColorUtils.setAlphaComponent(badgeCol, 34), badgeCol, 16f, 1f)
+        setupBadge.background = ChatThemeColors.cardDrawable(this, ColorUtils.setAlphaComponent(badgeCol, 34), badgeCol, 16f, 1f)
         setupBadge.setTextColor(badgeCol)
 
         setupIconFrame.background = ChatThemeColors.circleDrawable(this, ColorUtils.setAlphaComponent(badgeCol, 28), ColorUtils.setAlphaComponent(badgeCol, 90), 1.2f)
@@ -851,7 +851,7 @@ class AgentsActivity : AppCompatActivity() {
         setupProgressLabel.setTextColor(txtS)
         setupSecondaryBtn.setTextColor(accent)
 
-        usagePill.background = ChatThemeColors.pillDrawable(this, subtle, border, 14f, 1f)
+        usagePill.background = ChatThemeColors.cardDrawable(this, subtle, border, 14f, 1f)
         usagePill.setTextColor(txtS)
         noticeBar.setTextColor(accent)
 
