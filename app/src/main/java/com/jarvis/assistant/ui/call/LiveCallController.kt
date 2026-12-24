@@ -10,6 +10,15 @@ import java.util.Locale
  */
 object LiveCallController {
 
+    /** Process-scoped transcript so minimizing, rotating, or reopening from Chatbox never loses captions. */
+    val activeTranscript: CallTranscriptStore = CallTranscriptStore()
+
+    /**
+     * Perceptual gain for the voice-reactive ring: normal conversational RMS speech
+     * sits around 0.04..0.28 (VAD threshold is 0.035), so linear scaling looks flat.
+     */
+    fun ringAmplitude(rawLevel: Float): Float = (rawLevel.coerceAtLeast(0f) * 3.2f).coerceIn(0f, 1f)
+
     /** Formats call duration cleanly: `02:14` under an hour, `1:02:14` at/over an hour. */
     fun formatDuration(elapsedMs: Long): String {
         val totalSec = (elapsedMs / 1000L).coerceAtLeast(0L)

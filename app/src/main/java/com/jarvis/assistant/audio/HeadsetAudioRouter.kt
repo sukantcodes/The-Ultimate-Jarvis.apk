@@ -177,12 +177,8 @@ class HeadsetAudioRouter(private val context: Context) {
                 }
                 audioManager.isSpeakerphoneOn = false
             } else {
-                // Ensure STRICT routing to LOUDSPEAKER (main speaker).
+                // Ensure STRICT routing to LOUDSPEAKER (main speaker), even if a headset is plugged/paired.
                 Log.i(TAG, "Routing strictly to LOUDSPEAKER (main speaker).")
-
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    audioManager.clearCommunicationDevice()
-                }
 
                 if (isScoStarted) {
                     try {
@@ -192,8 +188,20 @@ class HeadsetAudioRouter(private val context: Context) {
                     isScoStarted = false
                 }
 
-                // Return to MODE_NORMAL so all media audio plays through the main loudspeaker
-                audioManager.mode = AudioManager.MODE_NORMAL
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && targetHeadset != null) {
+                    // Explicit speaker override when a headset is connected (MODE_NORMAL alone routes to BT A2DP).
+                    audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+                    val speaker = audioManager.availableCommunicationDevices
+                        .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+                    if (speaker != null) audioManager.setCommunicationDevice(speaker)
+                    else audioManager.clearCommunicationDevice()
+                } else {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        audioManager.clearCommunicationDevice()
+                    }
+                    // Return to MODE_NORMAL so all media audio plays through the main loudspeaker
+                    audioManager.mode = AudioManager.MODE_NORMAL
+                }
                 audioManager.isSpeakerphoneOn = true
             }
         } catch (e: Exception) {

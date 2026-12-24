@@ -175,14 +175,18 @@ class JarvisConversationService : Service() {
             activeInstance?.headsetAudioRouter?.setPreferredRoute(route)
         }
 
-        /** Ends the active live voice call cleanly from the Chatbox Live Call screen. */
+        /** Ends the active live voice call cleanly from the Chatbox Live Call screen (no orphan foreground notification). */
         fun endLiveCall(context: android.content.Context) {
             _isMicMuted.value = false
             _callStartedAtMs.value = null
             _audioRoute.value = com.jarvis.assistant.audio.HeadsetAudioRouter.AudioRoute.AUTO
             activeInstance?.let { service ->
                 service.headsetAudioRouter?.setPreferredRoute(com.jarvis.assistant.audio.HeadsetAudioRouter.AudioRoute.AUTO)
-                service.stopActiveConversation()
+                if (WakeKeepAlive.isEnabled(service)) {
+                    service.enterStandby(announce = false)
+                } else {
+                    service.fullStop()
+                }
             } ?: run {
                 val i = Intent(context, JarvisConversationService::class.java).setAction(ACTION_STOP_ALL)
                 runCatching { context.startService(i) }
@@ -214,6 +218,7 @@ class JarvisConversationService : Service() {
 
         fun setMicMuted(muted: Boolean) {
             _isMicMuted.value = muted
+            runCatching { com.jarvis.assistant.JarvisApp.instance.preferences.isMicMuted = muted }
             activeInstance?.audioRecorder?.setMuted(muted)
         }
 
@@ -1273,6 +1278,7 @@ class JarvisConversationService : Service() {
 
         _isSessionOn.value = true
         _isStandby.value = false
+        _isMicMuted.value = preferences.isMicMuted
         lastResponseTimedOut = false
         val now = System.currentTimeMillis()
         lastUserSpeechDetectedTime = now
@@ -1289,6 +1295,7 @@ class JarvisConversationService : Service() {
         startInactivityTimer()
         setConversationState(ConversationState.IDLE)
         updateNotification()
+        headsetAudioRouter?.setPreferredRoute(_audioRoute.value)
         headsetAudioRouter?.start()
 
         val sessionGen = liveSessionGeneration.incrementAndGet()

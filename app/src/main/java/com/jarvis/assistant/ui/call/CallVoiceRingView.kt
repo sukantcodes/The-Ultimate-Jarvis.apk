@@ -44,8 +44,9 @@ class CallVoiceRingView @JvmOverloads constructor(
                 running = false
                 return
             }
-            smoothLevel += (targetLevel - smoothLevel) * 0.24f
-            phase += if (activeSpeaking) 0.10f else 0.045f
+            val gain = if (targetLevel > smoothLevel) 0.42f else 0.16f
+            smoothLevel += (targetLevel - smoothLevel) * gain
+            phase += if (activeSpeaking) 0.11f else 0.045f
             invalidate()
             postOnAnimation(this)
         }
@@ -58,7 +59,7 @@ class CallVoiceRingView @JvmOverloads constructor(
     }
 
     fun setVoiceState(level: Float, speaking: Boolean, isMuted: Boolean) {
-        targetLevel = level.coerceIn(0f, 1f)
+        targetLevel = if (isMuted) 0f else LiveCallController.ringAmplitude(level)
         activeSpeaking = speaking
         muted = isMuted
         if (!GlassMotion.animationsOn(this)) {

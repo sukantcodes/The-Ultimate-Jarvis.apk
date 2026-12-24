@@ -66,4 +66,21 @@ class LiveCallLogicTest {
         assertTrue(formatted.contains("Live Call with Jolly · 01:05"))
         assertTrue(formatted.contains("Jolly: I am sorry"))
     }
+
+    @Test
+    fun `ringAmplitude boosts normal speech RMS smoothly and clamps`() {
+        assertEquals(0f, LiveCallController.ringAmplitude(0f), 0.001f)
+        assertEquals(0f, LiveCallController.ringAmplitude(-0.2f), 0.001f)
+        assertTrue(LiveCallController.ringAmplitude(0.15f) > 0.4f)
+        assertEquals(1f, LiveCallController.ringAmplitude(1.5f), 0.001f)
+    }
+
+    @Test
+    fun `activeTranscript singleton preserves captions across minimize and reopen`() {
+        LiveCallController.activeTranscript.clear()
+        LiveCallController.activeTranscript.record(CallTranscriptStore.Speaker.USER, "Hello Jarvis")
+        assertEquals(1, LiveCallController.activeTranscript.snapshot().size)
+        LiveCallController.activeTranscript.clear()
+        assertTrue(LiveCallController.activeTranscript.isEmpty())
+    }
 }

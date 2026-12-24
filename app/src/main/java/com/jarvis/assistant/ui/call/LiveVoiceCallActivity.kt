@@ -59,38 +59,80 @@ import kotlinx.coroutines.launch
 class LiveVoiceCallActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityLiveVoiceCallBinding
-    private val transcript = CallTranscriptStore()
+    private val transcript: CallTranscriptStore get() = LiveCallController.activeTranscript
     private var captionsEnabled = true
     private var connectingRequested = false
     private var endedByUser = false
+    private var sawSessionActive = false
+    private var summaryShown = false
+    private var lastUserCaption = ""
+    private var lastAssistantCaption = ""
+    private var endSummaryDialog: androidx.appcompat.app.AlertDialog? = null
     private var proximityLock: PowerManager.WakeLock? = null
     private var callStartLocalMs = 0L
 
     private val micPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
-            beginLiveServiceCall()
+            ensureMicAndStart()
         } else {
             Toast.makeText(this, "Live call ke liye Mic permission zaroori hai.", Toast.LENGTH_LONG).show()
             finish()
         }
     }
 
+    private val notifPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
+        // Proceed to battery check / call start after user responds to notification prompt.
+        ensureMicAndStart()
+    }
+
     private val screenShareLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data
         if (result.resultCode != RESULT_OK || data == null) {
-            JarvisConversationService.demoteFromMediaProjection()
+            Toast.makeText(this, "Screen share permission cancel ho gayi.", Toast.LENGTH_SHORT).show()
             return@registerForActivityResult
         }
-        val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        val projection = mpm.getMediaProjection(result.resultCode, data) ?: run {
+        try {
+            if (!JarvisConversationService.isSessionOn.value ||
+                !JarvisConversationService.connectionStatus.value.equals("LIVE", ignoreCase = true)
+            ) {
+                Toast.makeText(this, "Pehle call LIVE hone do, phir screen share karo.", Toast.LENGTH_LONG).show()
+                return@registerForActivityResult
+            }
+            // Android 14+ strictly requires calling startForeground(MEDIA_PROJECTION) AFTER consent result.
+            if (!JarvisConversationService.elevateToMediaProjection()) {
+                Toast.makeText(this, "Screen capture service start nahi ho saki.", Toast.LENGTH_LONG).show()
+                return@registerForActivityResult
+            }
+            val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            val projection = mpm.getMediaProjection(result.resultCode, data) ?: run {
+                JarvisConversationService.demoteFromMediaProjection()
+                return@registerForActivityResult
+            }
+            val metrics = DisplayMetrics()
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay.getRealMetrics(metrics)
+            val started = JarvisConversationService.startScreenCapture(projection, metrics)
+            if (!started) {
+                JarvisConversationService.demoteFromMediaProjection()
+                Toast.makeText(this, "Screen share start nahi ho saka.", Toast.LENGTH_SHORT).show()
+                return@registerForActivityResult
+            }
+            Toast.makeText(this, "Screen frames check ho rahe hain…", Toast.LENGTH_SHORT).show()
+            lifecycleScope.launch {
+                delay(2_500L)
+                val cap = com.jarvis.assistant.vision.ScreenCaptureManager.getInstance()
+                if (!cap.isSharing.value) return@launch
+                if (cap.hasReceivedFrame.value) {
+                    Toast.makeText(this@LiveVoiceCallActivity, "Screen sharing live hai.", Toast.LENGTH_SHORT).show()
+                } else {
+                    JarvisConversationService.stopScreenCapture()
+                    JarvisConversationService.demoteFromMediaProjection()
+                    Toast.makeText(this@LiveVoiceCallActivity, "Screen frames nahi mile, sharing band kar di.", Toast.LENGTH_LONG).show()
+                }
+            }
+        } catch (e: Exception) {
             JarvisConversationService.demoteFromMediaProjection()
-            return@registerForActivityResult
-        }
-        val metrics = DisplayMetrics().also { windowManager.defaultDisplay.getMetrics(it) }
-        val ok = JarvisConversationService.startScreenCapture(projection, metrics)
-        if (!ok) {
-            JarvisConversationService.demoteFromMediaProjection()
-            Toast.makeText(this, "Screen share start nahi ho saka.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Screen share fail: ${e.message ?: e.javaClass.simpleName}", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -192,10 +234,7 @@ class LiveVoiceCallActivity : AppCompatActivity() {
                     Toast.makeText(this, "Pehle call connect hone do, phir screen share karo.", Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
-                if (!JarvisConversationService.elevateToMediaProjection()) {
-                    Toast.makeText(this, "Screen share permission ready nahi hai.", Toast.LENGTH_SHORT).show()
-                    return@setOnClickListener
-                }
+                // Launch consent FIRST; elevateToMediaProjection() runs in screenShareLauncher after RESULT_OK (Android 14+).
                 val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 screenShareLauncher.launch(mpm.createScreenCaptureIntent())
             }
@@ -224,6 +263,33 @@ class LiveVoiceCallActivity : AppCompatActivity() {
         if (!PermissionHelper.hasRecordAudioPermission(this)) {
             micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
             return
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+            !PermissionHelper.hasNotificationPermission(this)
+        ) {
+            notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        if (!PermissionHelper.hasBatteryOptimizationPermission(this)) {
+            // JarvisConversationService.beginActiveConversation checks hasAllRequiredPermissions (incl. battery opt).
+            endSummaryDialog?.dismiss()
+            endSummaryDialog = MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
+                .setTitle("Background call permission")
+                .setMessage("Call background me na ruke, iske liye Jarvis ke liye Battery Optimization OFF (Unrestricted) kar do.")
+                .setPositiveButton("Settings kholo") { _, _ ->
+                    PermissionHelper.requestBatteryOptimization(this)
+                }
+                .setNegativeButton("Band karo") { _, _ -> finish() }
+                .show()
+            return
+        }
+        if (!JarvisConversationService.isSessionOn.value) {
+            // Fresh call: clear stale transcript from a previous call.
+            transcript.clear()
+            lastUserCaption = ""
+            lastAssistantCaption = ""
+            summaryShown = false
+            sawSessionActive = false
         }
         beginLiveServiceCall()
     }
@@ -272,8 +338,15 @@ class LiveVoiceCallActivity : AppCompatActivity() {
                         CallUiSnap(on, status, state, muted, level)
                     }.collect { snap ->
                         if (snap.isOn) {
+                            sawSessionActive = true
                             connectingRequested = false
                             JarvisConversationService.callStartedAtMs.value?.let { callStartLocalMs = it }
+                        } else if (sawSessionActive && !endedByUser && !summaryShown) {
+                            // Service stopped externally (notification Stop, incoming call, or error).
+                            sawSessionActive = false
+                            val durMs = System.currentTimeMillis() - callStartLocalMs
+                            releaseProximity()
+                            showCallEndSummary(durMs)
                         }
                         binding.tvCallPhase.text = LiveCallController.phaseLabel(
                             snap.isOn, snap.status, snap.state, snap.muted, connectingRequested
@@ -307,19 +380,31 @@ class LiveVoiceCallActivity : AppCompatActivity() {
                     }
                 }
 
-                // Live transcripts.
+                // Live transcripts (sticky: keep last sentence softly visible until the next utterance starts).
                 launch {
                     JarvisConversationService.liveUserTranscript.collect { text ->
-                        if (text.isNotBlank()) transcript.record(CallTranscriptStore.Speaker.USER, text)
-                        binding.tvCallUserCaption.text = if (text.isNotBlank()) "You: ${SecretRedactor().redact(text)}" else ""
+                        if (text.isNotBlank()) {
+                            transcript.record(CallTranscriptStore.Speaker.USER, text)
+                            lastUserCaption = SecretRedactor().redact(text)
+                            binding.tvCallUserCaption.text = "You: $lastUserCaption"
+                            binding.tvCallUserCaption.alpha = 1f
+                        } else if (lastUserCaption.isNotBlank()) {
+                            binding.tvCallUserCaption.alpha = 0.65f
+                        }
                         refreshCaptionVisibility()
                     }
                 }
                 launch {
                     JarvisConversationService.liveAssistantResponse.collect { text ->
-                        if (text.isNotBlank()) transcript.record(CallTranscriptStore.Speaker.ASSISTANT, text)
-                        val name = PetNamePrefs.displayName(this@LiveVoiceCallActivity)
-                        binding.tvCallAssistantCaption.text = if (text.isNotBlank()) "$name: ${SecretRedactor().redact(text)}" else ""
+                        if (text.isNotBlank()) {
+                            transcript.record(CallTranscriptStore.Speaker.ASSISTANT, text)
+                            lastAssistantCaption = SecretRedactor().redact(text)
+                            val name = PetNamePrefs.displayName(this@LiveVoiceCallActivity)
+                            binding.tvCallAssistantCaption.text = "$name: $lastAssistantCaption"
+                            binding.tvCallAssistantCaption.alpha = 1f
+                        } else if (lastAssistantCaption.isNotBlank()) {
+                            binding.tvCallAssistantCaption.alpha = 0.72f
+                        }
                         refreshCaptionVisibility()
                     }
                 }
@@ -477,6 +562,8 @@ class LiveVoiceCallActivity : AppCompatActivity() {
     }
 
     private fun showCallEndSummary(durationMs: Long) {
+        if (summaryShown || isFinishing || isDestroyed) return
+        summaryShown = true
         val dur = LiveCallController.formatDuration(durationMs)
         val hasLines = !transcript.isEmpty()
         val msg = if (hasLines) {
@@ -488,19 +575,28 @@ class LiveVoiceCallActivity : AppCompatActivity() {
             .setTitle("Call khatm hui")
             .setMessage(msg)
             .setCancelable(false)
-            .setNegativeButton("Band karo") { _, _ -> finish() }
+            .setNegativeButton("Band karo") { _, _ ->
+                transcript.clear()
+                finish()
+            }
             .setNeutralButton("Phir se call") { _, _ ->
                 endedByUser = false
+                summaryShown = false
+                sawSessionActive = false
                 transcript.clear()
+                lastUserCaption = ""
+                lastAssistantCaption = ""
                 ensureMicAndStart()
             }
         if (hasLines) {
             builder.setPositiveButton("Save to ChatBox") { _, _ ->
                 saveTranscriptToChatbox()
+                transcript.clear()
                 finish()
             }
         }
-        builder.show()
+        endSummaryDialog?.dismiss()
+        endSummaryDialog = builder.show()
     }
 
     private fun acquireProximity() {
@@ -521,7 +617,16 @@ class LiveVoiceCallActivity : AppCompatActivity() {
         proximityLock = null
     }
 
+    override fun onResume() {
+        super.onResume()
+        binding.tvCallPetName.text = PetNamePrefs.displayName(this)
+        binding.callPetView.onThemeChanged()
+        binding.callVoiceRing.refreshTheme()
+    }
+
     override fun onDestroy() {
+        endSummaryDialog?.dismiss()
+        endSummaryDialog = null
         releaseProximity()
         super.onDestroy()
     }

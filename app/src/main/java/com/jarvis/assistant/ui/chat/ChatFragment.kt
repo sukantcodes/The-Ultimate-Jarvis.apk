@@ -49,6 +49,7 @@ import com.jarvis.assistant.util.ThemeManager
 import com.jarvis.assistant.voice.JarvisVoiceController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -562,28 +563,48 @@ class ChatFragment : Fragment() {
             com.jarvis.assistant.agents.ui.AgentsActivity.open(requireContext())
         }
 
-        // Chatbox-only Live Voice Call screen launcher + minimized active-call return pill.
+        // Chatbox-only Live Voice Call screen launcher + reactive minimized call return pill (zero idle polling).
         binding.btnChatLiveCall.onSafeClick {
             com.jarvis.assistant.ui.call.LiveVoiceCallActivity.launch(requireContext())
         }
         binding.pillActiveCall.onSafeClick {
             com.jarvis.assistant.ui.call.LiveVoiceCallActivity.launch(requireContext())
         }
+        // Prevent header overlap on ultra-narrow 320dp phones by gently sizing the pet medallion down.
+        binding.layoutChatHeaderRow.post {
+            val b = _binding ?: return@post
+            val rowW = b.layoutChatHeaderRow.width
+            val density = resources.displayMetrics.density
+            if (rowW > 0 && rowW < (325f * density).toInt()) {
+                val target = (78f * density).toInt()
+                b.mascotHeader.layoutParams = b.mascotHeader.layoutParams.apply {
+                    width = target
+                    height = target
+                }
+            }
+        }
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                while (true) {
-                    val b = _binding ?: break
-                    val liveCall = JarvisConversationService.isSessionOn.value && !JarvisConversationService.textOnlySession
-                    if (liveCall) {
-                        val started = JarvisConversationService.callStartedAtMs.value ?: System.currentTimeMillis()
-                        val dur = com.jarvis.assistant.ui.call.LiveCallController.formatDuration(System.currentTimeMillis() - started)
+                kotlinx.coroutines.flow.combine(
+                    JarvisConversationService.isSessionOn,
+                    JarvisConversationService.callStartedAtMs
+                ) { isOn, startedMs -> isOn to startedMs }
+                    .collectLatest { (isOn, startedMs) ->
+                        val b = _binding ?: return@collectLatest
+                        val liveCall = isOn && !JarvisConversationService.textOnlySession
+                        if (!liveCall) {
+                            b.pillActiveCall.visibility = View.GONE
+                            return@collectLatest
+                        }
                         b.pillActiveCall.visibility = View.VISIBLE
-                        b.pillActiveCall.text = "● LIVE $dur · Call par wapas jao"
-                    } else {
-                        b.pillActiveCall.visibility = View.GONE
+                        val baseStart = startedMs ?: System.currentTimeMillis()
+                        while (JarvisConversationService.isSessionOn.value && !JarvisConversationService.textOnlySession) {
+                            val dur = com.jarvis.assistant.ui.call.LiveCallController.formatDuration(System.currentTimeMillis() - baseStart)
+                            _binding?.pillActiveCall?.text = "● LIVE $dur · Call par wapas jao"
+                            kotlinx.coroutines.delay(1_000L)
+                        }
+                        _binding?.pillActiveCall?.visibility = View.GONE
                     }
-                    kotlinx.coroutines.delay(1_000L)
-                }
             }
         }
 
