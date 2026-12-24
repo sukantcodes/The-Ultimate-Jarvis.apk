@@ -20,9 +20,11 @@ import com.jarvis.assistant.agents.model.AgentRuntimeMode
 import com.jarvis.assistant.agents.model.AgentRuntimeStatus
 import com.jarvis.assistant.agents.model.AgentUninstallInfo
 import com.jarvis.assistant.agents.model.OpenCodeReleaseInfo
+import com.jarvis.assistant.auth.AuthManager
 import com.jarvis.assistant.tools.SecretRedactor
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +38,28 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+
+/** Simplified single-source-of-truth setup state for the redesigned Agents Mode UI. */
+enum class AgentsSetupPhase {
+    CHECKING,
+    WORKSPACE_MISSING,
+    BRIDGE_STOPPED,
+    OPENCODE_DISABLED,
+    NOT_INSTALLED,
+    INSTALLING,
+    INSTALL_VERIFIED,
+    STARTING,
+    READY,
+    ERROR
+}
+
+data class AgentsSetupState(
+    val phase: AgentsSetupPhase = AgentsSetupPhase.CHECKING,
+    val title: String = "Connecting to OpenCode",
+    val message: String = "Checking JARVIS WorkSpace runtime…",
+    val progressLabel: String = "",
+    val canRetry: Boolean = false
+)
 
 /**
  * Full production OpenCode [AgentIntegration] backend for JARVIS Agents Mode.
@@ -55,6 +79,7 @@ class OpenCodeAgentBackend private constructor(context: Context) : AgentIntegrat
     private val appContext = context.applicationContext
     val prefs = OpenCodePreferences(appContext)
     val store = OpenCodeSessionStore(appContext)
+    val usageTracker = OpenCodeUsageTracker(appContext)
     private val localRuntime = OpenCodeLocalRuntime(appContext, prefs)
     private val redactor = SecretRedactor()
 
@@ -131,6 +156,11 @@ class OpenCodeAgentBackend private constructor(context: Context) : AgentIntegrat
     private val _cliJob = MutableStateFlow<AgentCliJobSnapshot?>(null)
     override val cliJob: StateFlow<AgentCliJobSnapshot?> = _cliJob.asStateFlow()
 
+    private val _setupState = MutableStateFlow(AgentsSetupState())
+    val setupState: StateFlow<AgentsSetupState> = _setupState.asStateFlow()
+
+    val usageSnapshot: StateFlow<OpenCodeUsageSnapshot?> = usageTracker.snapshot
+
     private val _diagnostics = MutableStateFlow(
         AgentDiagnostics(
             agent = AgentKind.OPENCODE,
@@ -157,10 +187,20 @@ class OpenCodeAgentBackend private constructor(context: Context) : AgentIntegrat
     private var cliPollJob: Job? = null
     private val modelRefreshSeq = AtomicLong(0L)
     private val sessionLoadSeq = AtomicLong(0L)
-    private val initialized = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val initialized = AtomicBoolean(false)
+    private val installVerificationPending = AtomicBoolean(false)
 
     init {
         restoreLocalState()
+        scope.launch {
+            runCatching { AuthManager.init(appContext) }
+            AuthManager.session.collect { session ->
+                usageTracker.syncActiveUser(session?.userId)
+                if (session != null) {
+                    usageTracker.refreshStatus()
+                }
+            }
+        }
     }
 
     private fun restoreLocalState() {
@@ -241,33 +281,201 @@ class OpenCodeAgentBackend private constructor(context: Context) : AgentIntegrat
 
     fun ensureConnectedOnce() {
         if (initialized.compareAndSet(false, true)) {
-            scope.launch {
-                val hasManualEndpoint = prefs.bridgeUrl.value != OpenCodePreferences.DEFAULT_BRIDGE_URL ||
-                    prefs.directServerUrl.value.isNotBlank()
-                if (!prefs.hasExplicitRuntimeMode && !prefs.hasBridgeToken() && !hasManualEndpoint) {
-                    importWorkspaceBridge().onFailure { e ->
-                        addLog("Workspace bridge discovery skipped: ${redactor.redact(e.message.orEmpty())}")
-                    }
+            connect()
+        } else if (_setupState.value.phase != AgentsSetupPhase.READY &&
+            _setupState.value.phase != AgentsSetupPhase.INSTALLING &&
+            _setupState.value.phase != AgentsSetupPhase.STARTING
+        ) {
+            connect()
+        }
+    }
+
+    private fun shouldAutoDiscoverWorkspace(): Boolean {
+        val hasManualDirect = prefs.runtimeMode.value == AgentRuntimeMode.DIRECT_OPENCODE &&
+            prefs.directServerUrl.value.isNotBlank()
+        val hasManualTermux = prefs.hasExplicitRuntimeMode &&
+            prefs.runtimeMode.value == AgentRuntimeMode.TERMUX_LOCAL
+        val hasManualBridge = prefs.hasBridgeToken() &&
+            prefs.bridgeUrl.value != OpenCodePreferences.DEFAULT_BRIDGE_URL
+        return !hasManualDirect && !hasManualTermux && !hasManualBridge
+    }
+
+    private fun applyWorkspaceConfig(config: WorkspaceOpenCodeShareClient.Config): Boolean {
+        val saved = prefs.saveWorkspaceBridgeHeaders(
+            config.framedHeaderName,
+            config.edgeHeaderName.orEmpty(),
+            config.edgeHeaderValue.orEmpty()
+        )
+        if (!saved) return false
+        prefs.setBridgeUrl(config.bridgeUrl)
+        prefs.setRuntimeMode(AgentRuntimeMode.BRIDGE_HTTP)
+        return true
+    }
+
+    suspend fun importWorkspaceBridge(): Result<Unit> = runCatching {
+        when (val disc = WorkspaceOpenCodeShareClient(appContext).discoverState()) {
+            is WorkspaceOpenCodeShareClient.Discovery.Ready -> {
+                check(applyWorkspaceConfig(disc.config)) {
+                    "Secure storage is unavailable; refusing to import Workspace bridge credentials."
                 }
-                connect()
+            }
+            is WorkspaceOpenCodeShareClient.Discovery.NeedsInstall -> {
+                check(applyWorkspaceConfig(disc.config)) {
+                    "Secure storage is unavailable; refusing to import Workspace bridge credentials."
+                }
+            }
+            is WorkspaceOpenCodeShareClient.Discovery.BridgeStopped -> {
+                error("Open JARVIS WorkSpace once so its OpenCode bridge is running.")
+            }
+            WorkspaceOpenCodeShareClient.Discovery.OpenCodeDisabled -> {
+                error("OpenCode is turned off in JARVIS WorkSpace settings.")
+            }
+            WorkspaceOpenCodeShareClient.Discovery.WorkspaceNotInstalled -> {
+                error("JARVIS WorkSpace is not installed on this device.")
+            }
+            is WorkspaceOpenCodeShareClient.Discovery.Unavailable -> {
+                error(disc.reason)
             }
         }
     }
 
-    suspend fun importWorkspaceBridge(): Result<Unit> = runCatching {
-        val config = WorkspaceOpenCodeShareClient(appContext).discover().getOrThrow()
-        check(prefs.saveWorkspaceBridgeHeaders(config.framedHeaderName, config.edgeHeaderName.orEmpty(), config.edgeHeaderValue.orEmpty())) {
-            "Secure storage is unavailable; refusing to import Workspace bridge credentials."
-        }
-        prefs.setBridgeUrl(config.bridgeUrl)
-        prefs.setRuntimeMode(AgentRuntimeMode.BRIDGE_HTTP)
+    private fun updateSetup(
+        phase: AgentsSetupPhase,
+        title: String,
+        message: String,
+        progressLabel: String = "",
+        canRetry: Boolean = false
+    ) {
+        _setupState.value = AgentsSetupState(
+            phase = phase,
+            title = title,
+            message = message,
+            progressLabel = progressLabel,
+            canRetry = canRetry
+        )
     }
 
     override fun connect() {
+        if (_cliJob.value?.running == true) {
+            return
+        }
         _connectionState.value = AgentConnectionState.CHECKING
         _error.value = null
+        updateSetup(
+            phase = AgentsSetupPhase.CHECKING,
+            title = "Checking OpenCode",
+            message = "Connecting to JARVIS WorkSpace runtime…"
+        )
         emitDiagnostics()
         scope.launch {
+            if (shouldAutoDiscoverWorkspace()) {
+                when (val disc = WorkspaceOpenCodeShareClient(appContext).discoverState()) {
+                    is WorkspaceOpenCodeShareClient.Discovery.Ready -> {
+                        if (!applyWorkspaceConfig(disc.config)) {
+                            _connectionState.value = AgentConnectionState.ERROR
+                            _error.value = "Secure storage is unavailable."
+                            updateSetup(
+                                AgentsSetupPhase.ERROR,
+                                "Secure Storage Unavailable",
+                                "Restart JARVIS and try again.",
+                                canRetry = true
+                            )
+                            emitDiagnostics()
+                            return@launch
+                        }
+                    }
+                    is WorkspaceOpenCodeShareClient.Discovery.NeedsInstall -> {
+                        if (!applyWorkspaceConfig(disc.config)) {
+                            _connectionState.value = AgentConnectionState.ERROR
+                            _error.value = "Secure storage is unavailable."
+                            updateSetup(
+                                AgentsSetupPhase.ERROR,
+                                "Secure Storage Unavailable",
+                                "Restart JARVIS and try again.",
+                                canRetry = true
+                            )
+                            emitDiagnostics()
+                            return@launch
+                        }
+                        _runtimeStatus.value = AgentRuntimeStatus(
+                            installed = false,
+                            running = false,
+                            serverUrl = disc.config.bridgeUrl
+                        )
+                        _connectionState.value = AgentConnectionState.OFFLINE
+                        updateSetup(
+                            AgentsSetupPhase.NOT_INSTALLED,
+                            "Install OpenCode",
+                            "Uses JARVIS WorkSpace's runtime — zero duplicate downloads."
+                        )
+                        emitDiagnostics()
+                        return@launch
+                    }
+                    is WorkspaceOpenCodeShareClient.Discovery.BridgeStopped -> {
+                        _runtimeStatus.value = AgentRuntimeStatus(
+                            installed = disc.opencodeInstalled,
+                            running = false
+                        )
+                        _connectionState.value = AgentConnectionState.OFFLINE
+                        val msg = if (disc.opencodeInstalled) {
+                            "Open JARVIS WorkSpace to wake up its OpenCode bridge, then tap Start."
+                        } else {
+                            "Open JARVIS WorkSpace once to initialize its runtime."
+                        }
+                        _error.value = msg
+                        updateSetup(
+                            AgentsSetupPhase.BRIDGE_STOPPED,
+                            "Open WorkSpace",
+                            msg,
+                            canRetry = true
+                        )
+                        emitDiagnostics()
+                        return@launch
+                    }
+                    WorkspaceOpenCodeShareClient.Discovery.OpenCodeDisabled -> {
+                        _connectionState.value = AgentConnectionState.OFFLINE
+                        val msg = "OpenCode is turned off in JARVIS WorkSpace. Enable it in WorkSpace and return."
+                        _error.value = msg
+                        updateSetup(
+                            AgentsSetupPhase.OPENCODE_DISABLED,
+                            "OpenCode Disabled",
+                            msg,
+                            canRetry = true
+                        )
+                        emitDiagnostics()
+                        return@launch
+                    }
+                    WorkspaceOpenCodeShareClient.Discovery.WorkspaceNotInstalled -> {
+                        _connectionState.value = AgentConnectionState.OFFLINE
+                        val msg = "Install JARVIS WorkSpace to use OpenCode with shared providers and zero duplicate setup."
+                        _error.value = msg
+                        updateSetup(
+                            AgentsSetupPhase.WORKSPACE_MISSING,
+                            "WorkSpace Required",
+                            msg,
+                            canRetry = true
+                        )
+                        emitDiagnostics()
+                        return@launch
+                    }
+                    is WorkspaceOpenCodeShareClient.Discovery.Unavailable -> {
+                        addLog("Workspace bridge discovery unavailable: ${disc.reason}")
+                        if (!prefs.hasExplicitRuntimeMode && !prefs.hasBridgeToken()) {
+                            _connectionState.value = AgentConnectionState.OFFLINE
+                            _error.value = disc.reason
+                            updateSetup(
+                                AgentsSetupPhase.ERROR,
+                                "Cannot Reach WorkSpace",
+                                disc.reason,
+                                canRetry = true
+                            )
+                            emitDiagnostics()
+                            return@launch
+                        }
+                    }
+                }
+            }
+
             val mode = prefs.runtimeMode.value
             when (mode) {
                 AgentRuntimeMode.TERMUX_LOCAL -> {
@@ -278,56 +486,177 @@ class OpenCodeAgentBackend private constructor(context: Context) : AgentIntegrat
                         status.running -> {
                             _connectionState.value = AgentConnectionState.CONNECTED
                             _error.value = null
+                            updateSetup(AgentsSetupPhase.READY, "OpenCode Ready", "Connected")
                             startEventStream()
                             refreshAllInternal()
+                            usageTracker.refreshStatus()
                         }
                         status.archTarget == null -> {
                             _connectionState.value = AgentConnectionState.UNSUPPORTED
                             _error.value = status.error
+                            updateSetup(
+                                AgentsSetupPhase.ERROR,
+                                "Unsupported Device",
+                                status.error ?: "This CPU architecture is not supported.",
+                                canRetry = false
+                            )
+                        }
+                        status.installed -> {
+                            _connectionState.value = AgentConnectionState.OFFLINE
+                            _error.value = null
+                            updateSetup(
+                                AgentsSetupPhase.INSTALL_VERIFIED,
+                                "OpenCode Installed",
+                                "Ready to start. Tap Start to begin coding."
+                            )
                         }
                         else -> {
                             _connectionState.value = AgentConnectionState.OFFLINE
                             _error.value = status.error
+                            updateSetup(
+                                AgentsSetupPhase.NOT_INSTALLED,
+                                "Install OpenCode",
+                                status.error ?: "Install OpenCode to get started."
+                            )
                         }
                     }
                 }
                 AgentRuntimeMode.BRIDGE_HTTP, AgentRuntimeMode.DIRECT_OPENCODE -> {
-                    val ep = resolveEndpoint()
-                    if (ep.baseUrl.isBlank()) {
-                        _connectionState.value = AgentConnectionState.DISCONNECTED
-                        _error.value = "Set a ${mode.label} URL in Runtime & Setup."
-                        emitDiagnostics()
-                        return@launch
-                    }
-                    val res = client.status()
-                    res.onSuccess { st ->
-                        _runtimeStatus.value = st
-                        st.logs.forEach { addLog(it) }
-                        if (st.running) {
-                            _connectionState.value = AgentConnectionState.CONNECTED
-                            _error.value = null
-                            startEventStream()
-                            refreshAllInternal()
-                        } else if (!st.installed) {
-                            _connectionState.value = AgentConnectionState.OFFLINE
-                            _error.value = st.error ?: "OpenCode is not installed on the bridge."
-                        } else if (st.starting) {
-                            _connectionState.value = AgentConnectionState.STARTING
-                            _notice.value = "OpenCode server is starting…"
-                        } else {
-                            _connectionState.value = AgentConnectionState.OFFLINE
-                            _error.value = st.error ?: "OpenCode server is stopped."
-                        }
-                    }.onFailure { e ->
-                        val msg = redactor.redact(e.message ?: "Connection failed")
-                        _connectionState.value = if (e is OpenCodeUnavailableException && e.outdated) {
-                            AgentConnectionState.UNSUPPORTED
-                        } else AgentConnectionState.OFFLINE
+                    connectHttpWithAutoRefresh(mode, allowHeaderRefresh = mode == AgentRuntimeMode.BRIDGE_HTTP)
+                }
+            }
+            emitDiagnostics()
+        }
+    }
+
+    private suspend fun connectHttpWithAutoRefresh(mode: AgentRuntimeMode, allowHeaderRefresh: Boolean) {
+        val ep = resolveEndpoint()
+        if (ep.baseUrl.isBlank()) {
+            _connectionState.value = AgentConnectionState.DISCONNECTED
+            _error.value = "Set a ${mode.label} URL in Advanced Options."
+            updateSetup(
+                AgentsSetupPhase.ERROR,
+                "Server Not Configured",
+                "Open WorkSpace or configure a server in Advanced Options.",
+                canRetry = true
+            )
+            return
+        }
+        val res = client.status()
+        res.onSuccess { st ->
+            _runtimeStatus.value = st
+            st.logs.forEach { addLog(it) }
+            val verifyingInstall = installVerificationPending.getAndSet(false)
+            when {
+                st.running -> {
+                    _connectionState.value = AgentConnectionState.CONNECTED
+                    _error.value = null
+                    updateSetup(AgentsSetupPhase.READY, "OpenCode Ready", "Connected")
+                    startEventStream()
+                    refreshAllInternal()
+                    usageTracker.refreshStatus()
+                }
+                !st.installed -> {
+                    _connectionState.value = AgentConnectionState.OFFLINE
+                    if (verifyingInstall) {
+                        val msg = st.error ?: "Installation finished, but OpenCode could not be verified. Please retry."
                         _error.value = msg
-                        addLog("Connect failed: $msg")
+                        updateSetup(AgentsSetupPhase.ERROR, "Verification Failed", msg, canRetry = true)
+                    } else {
+                        _error.value = null
+                        updateSetup(
+                            AgentsSetupPhase.NOT_INSTALLED,
+                            "Install OpenCode",
+                            "Uses JARVIS WorkSpace's runtime — zero duplicate downloads."
+                        )
+                    }
+                }
+                st.starting -> {
+                    _connectionState.value = AgentConnectionState.STARTING
+                    _notice.value = "OpenCode server is starting…"
+                    updateSetup(
+                        AgentsSetupPhase.STARTING,
+                        "Starting OpenCode",
+                        "Preparing your coding environment…"
+                    )
+                    pollUntilStarted()
+                }
+                else -> {
+                    _connectionState.value = AgentConnectionState.OFFLINE
+                    _error.value = null
+                    updateSetup(
+                        AgentsSetupPhase.INSTALL_VERIFIED,
+                        if (verifyingInstall) "Installation Verified" else "OpenCode Ready",
+                        if (verifyingInstall) "OpenCode is installed and verified. Tap Start to begin."
+                        else "Installed${st.version?.let { " (v$it)" } ?: ""}. Tap Start to begin."
+                    )
+                }
+            }
+        }.onFailure { e ->
+            // If WorkSpace restarted and rotated its bridge headers, silently refresh once and retry.
+            if (allowHeaderRefresh && e is OpenCodeAuthException) {
+                val disc = WorkspaceOpenCodeShareClient(appContext).discoverState()
+                if (disc is WorkspaceOpenCodeShareClient.Discovery.Ready ||
+                    disc is WorkspaceOpenCodeShareClient.Discovery.NeedsInstall
+                ) {
+                    val cfg = if (disc is WorkspaceOpenCodeShareClient.Discovery.Ready) disc.config else (disc as WorkspaceOpenCodeShareClient.Discovery.NeedsInstall).config
+                    if (applyWorkspaceConfig(cfg)) {
+                        addLog("Refreshed rotated WorkSpace bridge credentials; retrying.")
+                        connectHttpWithAutoRefresh(mode, allowHeaderRefresh = false)
+                        return
                     }
                 }
             }
+            val msg = redactor.redact(e.message ?: "Connection failed")
+            _connectionState.value = if (e is OpenCodeUnavailableException && e.outdated) {
+                AgentConnectionState.UNSUPPORTED
+            } else AgentConnectionState.OFFLINE
+            _error.value = msg
+            updateSetup(
+                AgentsSetupPhase.ERROR,
+                "Connection Failed",
+                msg,
+                canRetry = true
+            )
+            addLog("Connect failed: $msg")
+        }
+    }
+
+    private fun pollUntilStarted() {
+        pollJob?.cancel()
+        pollJob = scope.launch {
+            repeat(20) {
+                delay(1_200L)
+                val st = client.status().getOrNull() ?: return@repeat
+                _runtimeStatus.value = st
+                if (st.running) {
+                    _connectionState.value = AgentConnectionState.CONNECTED
+                    _error.value = null
+                    _notice.value = null
+                    updateSetup(AgentsSetupPhase.READY, "OpenCode Ready", "Connected")
+                    startEventStream()
+                    refreshAllInternal()
+                    usageTracker.refreshStatus()
+                    emitDiagnostics()
+                    return@launch
+                }
+                if (!st.starting) {
+                    _connectionState.value = AgentConnectionState.OFFLINE
+                    val err = st.error ?: "OpenCode stopped before becoming ready."
+                    _error.value = err
+                    updateSetup(AgentsSetupPhase.ERROR, "Start Failed", err, canRetry = true)
+                    emitDiagnostics()
+                    return@launch
+                }
+            }
+            _connectionState.value = AgentConnectionState.ERROR
+            _error.value = "OpenCode took too long to start. Please try again."
+            updateSetup(
+                AgentsSetupPhase.ERROR,
+                "Startup Timed Out",
+                "OpenCode took too long to start. Tap Retry.",
+                canRetry = true
+            )
             emitDiagnostics()
         }
     }
@@ -608,8 +937,26 @@ class OpenCodeAgentBackend private constructor(context: Context) : AgentIntegrat
         val chosenModel = _selectedModelId.value.ifBlank { activeConv.modelId }
         val chosenVariant = _selectedVariant.value
 
+        if (chosenModel.isBlank()) {
+            _error.value = "Select a model before sending a message."
+            return
+        }
+
         _error.value = null
         scope.launch(worker) {
+            // Check per-user quota when signed in and backend enforces limits.
+            // Never blocks guest / unconfigured / offline BYOK OpenCode usage.
+            when (val reservation = usageTracker.reserveRequest(msgId, chosenModel, source = "agents")) {
+                is UsageReservation.LimitExceeded -> {
+                    val err = "Usage limit reached (${reservation.snapshot.compactLabel()}). Please wait for reset."
+                    fold.addError("Usage limit reached", err)
+                    _error.value = err
+                    emitFoldState(persist = true)
+                    return@launch
+                }
+                is UsageReservation.Allowed, UsageReservation.Unavailable -> Unit
+            }
+
             if (fold.sessionId != activeConv.id) fold.reset(activeConv.id)
             fold.addLocalPrompt(msgId, clean)
             emitFoldState(persist = true)
@@ -840,10 +1187,45 @@ class OpenCodeAgentBackend private constructor(context: Context) : AgentIntegrat
         }
     }
 
+    /**
+     * One-tap install reusing JARVIS WorkSpace's own bridge installer when in BRIDGE_HTTP mode.
+     * Prevents duplicate downloads and verifies installation via `/api/opencode/status`.
+     */
+    fun startBridgeInstall() {
+        if (_cliJob.value?.running == true) return
+        _connectionState.value = AgentConnectionState.INSTALLING
+        _error.value = null
+        updateSetup(
+            AgentsSetupPhase.INSTALLING,
+            "Installing OpenCode",
+            "Downloading and setting up inside JARVIS WorkSpace…",
+            progressLabel = "Starting installer…"
+        )
+        scope.launch {
+            client.startCliJob("install").onSuccess { job ->
+                _cliJob.value = job
+                pollBridgeCliJob()
+            }.onFailure { e ->
+                val msg = redactor.redact(e.message ?: "Failed to start OpenCode installation")
+                _error.value = msg
+                _cliJob.value = AgentCliJobSnapshot(kind = "install", running = false, exitCode = 1, log = msg)
+                _connectionState.value = AgentConnectionState.ERROR
+                updateSetup(AgentsSetupPhase.ERROR, "Install Failed", msg, canRetry = true)
+                emitDiagnostics()
+            }
+        }
+    }
+
     override fun installOrUpdateConfirmed(release: OpenCodeReleaseInfo, isUpdate: Boolean) {
         if (_cliJob.value?.running == true) return
         _connectionState.value = AgentConnectionState.INSTALLING
         val kindLabel = if (isUpdate) "update" else "install"
+        updateSetup(
+            AgentsSetupPhase.INSTALLING,
+            if (isUpdate) "Updating OpenCode" else "Installing OpenCode",
+            "Setting up OpenCode ${release.version}…",
+            progressLabel = "Starting $kindLabel…"
+        )
         scope.launch {
             if (prefs.runtimeMode.value == AgentRuntimeMode.BRIDGE_HTTP) {
                 client.startCliJob(kindLabel).onSuccess { job ->
@@ -854,25 +1236,38 @@ class OpenCodeAgentBackend private constructor(context: Context) : AgentIntegrat
                     _error.value = msg
                     _cliJob.value = AgentCliJobSnapshot(kind = kindLabel, running = false, exitCode = 1, log = msg)
                     _connectionState.value = AgentConnectionState.ERROR
+                    updateSetup(AgentsSetupPhase.ERROR, "Install Failed", msg, canRetry = true)
                     emitDiagnostics()
                 }
             } else {
                 val logBuf = StringBuffer()
                 _cliJob.value = AgentCliJobSnapshot(kind = kindLabel, running = true, log = "Starting $kindLabel…\n")
                 val res = localRuntime.installOrUpdate(release) { chunk ->
-                    logBuf.append(redactor.redact(chunk))
+                    val safe = redactor.redact(chunk)
+                    logBuf.append(safe)
                     _cliJob.value = AgentCliJobSnapshot(kind = kindLabel, running = true, log = logBuf.toString())
+                    val lastLine = safe.lineSequence().lastOrNull { it.isNotBlank() }?.take(80).orEmpty()
+                    if (lastLine.isNotEmpty()) {
+                        updateSetup(
+                            AgentsSetupPhase.INSTALLING,
+                            if (isUpdate) "Updating OpenCode" else "Installing OpenCode",
+                            "Setting up OpenCode ${release.version}…",
+                            progressLabel = lastLine
+                        )
+                    }
                 }
                 val code = if (res.isSuccess) 0 else 1
                 if (res.isFailure) {
                     val err = redactor.redact(res.exceptionOrNull()?.message ?: "Install failed")
                     logBuf.append("\nERROR: ").append(err)
                     _error.value = err
+                    updateSetup(AgentsSetupPhase.ERROR, "Install Failed", err, canRetry = true)
                 } else {
                     _notice.value = "OpenCode ${release.version} installed."
+                    installVerificationPending.set(true)
                 }
                 _cliJob.value = AgentCliJobSnapshot(kind = kindLabel, running = false, exitCode = code, log = logBuf.toString())
-                connect()
+                if (res.isSuccess) connect()
             }
         }
     }
@@ -914,12 +1309,51 @@ class OpenCodeAgentBackend private constructor(context: Context) : AgentIntegrat
     private fun pollBridgeCliJob() {
         cliPollJob?.cancel()
         cliPollJob = scope.launch {
+            var transientFailures = 0
             while (isActive) {
                 delay(1_200L)
-                val job = client.cliJob().getOrNull() ?: break
+                val jobRes = client.cliJob()
+                if (jobRes.isFailure) {
+                    transientFailures++
+                    if (transientFailures >= 5) {
+                        val msg = redactor.redact(jobRes.exceptionOrNull()?.message ?: "Lost connection to installer")
+                        _error.value = msg
+                        _connectionState.value = AgentConnectionState.ERROR
+                        updateSetup(AgentsSetupPhase.ERROR, "Install Interrupted", msg, canRetry = true)
+                        emitDiagnostics()
+                        break
+                    }
+                    continue
+                }
+                transientFailures = 0
+                val job = jobRes.getOrNull() ?: break
                 _cliJob.value = job
-                if (!job.running) {
-                    connect()
+                val latestLine = job.log.lineSequence().lastOrNull { it.isNotBlank() }?.take(80).orEmpty()
+                if (job.running) {
+                    updateSetup(
+                        AgentsSetupPhase.INSTALLING,
+                        if (job.kind == "update") "Updating OpenCode" else "Installing OpenCode",
+                        "Setting up inside JARVIS WorkSpace…",
+                        progressLabel = latestLine.ifBlank { "Installing…" }
+                    )
+                } else {
+                    if (job.exitCode == 0 && (job.kind == "install" || job.kind == "update")) {
+                        installVerificationPending.set(true)
+                        updateSetup(
+                            AgentsSetupPhase.CHECKING,
+                            "Verifying Installation",
+                            "Checking OpenCode runtime…"
+                        )
+                        connect()
+                    } else if (job.exitCode != null && job.exitCode != 0) {
+                        val err = latestLine.ifBlank { "Installation failed (exit ${job.exitCode})." }
+                        _error.value = err
+                        _connectionState.value = AgentConnectionState.ERROR
+                        updateSetup(AgentsSetupPhase.ERROR, "Install Failed", err, canRetry = true)
+                        emitDiagnostics()
+                    } else {
+                        connect()
+                    }
                     break
                 }
             }
@@ -929,22 +1363,31 @@ class OpenCodeAgentBackend private constructor(context: Context) : AgentIntegrat
     override fun startRuntime() {
         _connectionState.value = AgentConnectionState.STARTING
         _error.value = null
+        updateSetup(
+            AgentsSetupPhase.STARTING,
+            "Starting OpenCode",
+            "Preparing your coding environment…"
+        )
         emitDiagnostics()
         scope.launch {
             if (prefs.runtimeMode.value == AgentRuntimeMode.TERMUX_LOCAL) {
                 localRuntime.startOwnedServer(prefs.workingDirectory.value) { line -> addLog(line) }
                     .onSuccess { connect() }
                     .onFailure { e ->
+                        val msg = redactor.redact(e.message ?: "Failed to start Termux OpenCode server")
                         _connectionState.value = AgentConnectionState.ERROR
-                        _error.value = redactor.redact(e.message ?: "Failed to start Termux OpenCode server")
+                        _error.value = msg
+                        updateSetup(AgentsSetupPhase.ERROR, "Start Failed", msg, canRetry = true)
                         emitDiagnostics()
                     }
             } else if (prefs.runtimeMode.value == AgentRuntimeMode.BRIDGE_HTTP) {
                 client.startServer()
                     .onSuccess { connect() }
                     .onFailure { e ->
+                        val msg = redactor.redact(e.message ?: "Failed to start OpenCode on bridge")
                         _connectionState.value = AgentConnectionState.ERROR
-                        _error.value = redactor.redact(e.message ?: "Failed to start OpenCode on bridge")
+                        _error.value = msg
+                        updateSetup(AgentsSetupPhase.ERROR, "Start Failed", msg, canRetry = true)
                         emitDiagnostics()
                     }
             } else {
@@ -1081,6 +1524,10 @@ class OpenCodeAgentBackend private constructor(context: Context) : AgentIntegrat
     // ---- Lifecycle & helpers ----
 
     override fun onAppForegrounded() {
+        scope.launch { usageTracker.refreshStatus() }
+        if (_cliJob.value?.running == true) {
+            return
+        }
         if (_connectionState.value == AgentConnectionState.CONNECTED) {
             refreshSessions()
         } else if (initialized.get()) {

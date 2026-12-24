@@ -45,6 +45,38 @@ class WorkspaceOpenCodeShareClientTest {
         }).isSuccess)
     }
 
+    @Test
+    fun parseDiscoveryReturnsRichStatesForInstallStartAndDisabled() {
+        val ready = WorkspaceOpenCodeShareClient.parseDiscovery(bundle().apply {
+            putInt(WorkspaceOpenCodeShareClient.KEY_PROVIDER_COUNT, 3)
+            putBoolean(WorkspaceOpenCodeShareClient.KEY_HAS_CONNECTED_PROVIDER_HINT, true)
+        })
+        assertTrue(ready is WorkspaceOpenCodeShareClient.Discovery.Ready)
+        assertEquals(3, (ready as WorkspaceOpenCodeShareClient.Discovery.Ready).config.providerCount)
+        assertTrue(ready.config.hasConnectedProviderHint)
+
+        val needsInstall = WorkspaceOpenCodeShareClient.parseDiscovery(bundle().apply {
+            putBoolean(WorkspaceOpenCodeShareClient.KEY_OPENCODE_INSTALLED, false)
+        })
+        assertTrue(needsInstall is WorkspaceOpenCodeShareClient.Discovery.NeedsInstall)
+        assertEquals(
+            "http://127.0.0.1:4321",
+            (needsInstall as WorkspaceOpenCodeShareClient.Discovery.NeedsInstall).config.bridgeUrl
+        )
+
+        val stopped = WorkspaceOpenCodeShareClient.parseDiscovery(bundle().apply {
+            putBoolean(WorkspaceOpenCodeShareClient.KEY_BRIDGE_RUNNING, false)
+            putBoolean(WorkspaceOpenCodeShareClient.KEY_OPENCODE_INSTALLED, true)
+        })
+        assertTrue(stopped is WorkspaceOpenCodeShareClient.Discovery.BridgeStopped)
+        assertTrue((stopped as WorkspaceOpenCodeShareClient.Discovery.BridgeStopped).opencodeInstalled)
+
+        val disabled = WorkspaceOpenCodeShareClient.parseDiscovery(bundle().apply {
+            putBoolean(WorkspaceOpenCodeShareClient.KEY_OPENCODE_ENABLED, false)
+        })
+        assertTrue(disabled is WorkspaceOpenCodeShareClient.Discovery.OpenCodeDisabled)
+    }
+
     private fun bundle() = Bundle().apply {
         putBoolean(WorkspaceOpenCodeShareClient.KEY_OK, true)
         putBoolean(WorkspaceOpenCodeShareClient.KEY_BRIDGE_RUNNING, true)

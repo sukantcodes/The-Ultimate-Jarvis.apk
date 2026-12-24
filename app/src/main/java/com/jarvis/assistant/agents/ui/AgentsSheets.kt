@@ -809,6 +809,11 @@ object AgentsSheets {
         body.addView(sectionTitle(activity, "OPENCODE INSTALLATION"))
         val instRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         instRow.addView(actionPill(activity, if (st.installed) "Check Update" else "Install OpenCode", primary = !st.installed) {
+            if (!st.installed && prefs.runtimeMode.value == AgentRuntimeMode.BRIDGE_HTTP) {
+                backend.startBridgeInstall()
+                dlg.dismiss()
+                return@actionPill
+            }
             lifecycleOwner.lifecycleScope.launch {
                 val res = backend.checkForUpdates()
                 res.onSuccess { rel -> confirmDownloadAndInstall(activity, rel, isUpdate = st.installed) {

@@ -230,6 +230,9 @@ object ChatboxTools {
         val internetOn = PermissionPreferences.isInternetAllowed(context)
         val githubStore = runCatching { ToolRuntime.get(context).githubToken }.getOrNull()
         val workspace = listOf(
+            Action("🌐 In-App Browser (WorkSpace rules)") {
+                com.jarvis.assistant.ui.browser.ChromiumBrowserActivity.launch(context)
+            },
             Action(if (internetOn) "🌐 Internet access for tools: ON (tap to turn off)" else "🌐 Internet access for tools: OFF (tap to turn on)") {
                 PermissionPreferences.setInternetAllowed(context, !internetOn)
                 toast(if (!internetOn) "Internet access ON: web search, GitHub and browser tools can run" else "Internet access OFF: tools can't use the internet")
@@ -256,8 +259,8 @@ object ChatboxTools {
             }
         }
         val pdf = listOf(Action("📄 PDF design: style mode, page size, print or digital") { PdfSettingsDialog.show(context) })
-        val groups = linkedMapOf("Slash commands (${commands.size})" to commands, "PDF design (1)" to pdf, "Workspace tools (3)" to workspace, "Agent & Permissions (2)" to settings, "Writing & AI prompts (30)" to writing, "Text formatting (15)" to formatting, "Composer & drafts (12)" to composer, "Conversation tools (11)" to conversation)
-        AlertDialog.Builder(context).setTitle("JARVIS Chatbox · ${74 + commands.size} tools").setItems(groups.keys.toTypedArray()) { _, index ->
+        val groups = linkedMapOf("Slash commands (${commands.size})" to commands, "PDF design (1)" to pdf, "Workspace tools (4)" to workspace, "Agent & Permissions (2)" to settings, "Writing & AI prompts (30)" to writing, "Text formatting (15)" to formatting, "Composer & drafts (12)" to composer, "Conversation tools (11)" to conversation)
+        AlertDialog.Builder(context).setTitle("JARVIS Chatbox · ${75 + commands.size} tools").setItems(groups.keys.toTypedArray()) { _, index ->
             val title = groups.keys.elementAt(index); val actions = groups.values.elementAt(index)
             AlertDialog.Builder(context).setTitle(title).setItems(actions.map { it.title }.toTypedArray()) { _, i ->
                 runCatching { actions[i].run() }.onFailure { toast("Tool failed: ${it.message ?: "unknown error"}") }

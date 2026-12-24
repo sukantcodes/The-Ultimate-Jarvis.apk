@@ -39,6 +39,12 @@ class OpenCodeUnavailableException(
     val outdated: Boolean = false
 ) : Exception(message)
 
+/** Raised on HTTP 401/403 so the backend can refresh rotated WorkSpace bridge credentials once. */
+class OpenCodeAuthException(
+    val httpCode: Int,
+    message: String
+) : IllegalStateException(message)
+
 /** Parsed live SSE envelope from OpenCode v2 `/event`. */
 data class OpenCodeSseEvent(
     val type: String,
@@ -157,7 +163,10 @@ class OpenCodeProtocolClient(
                     )
                 }
                 if (resp.code == 401 || resp.code == 403) {
-                    throw IllegalStateException("Authentication failed (HTTP ${resp.code}). Verify your token or server password.")
+                    throw OpenCodeAuthException(
+                        resp.code,
+                        "Authentication failed (HTTP ${resp.code}). Verify your token or server password."
+                    )
                 }
                 if (!resp.isSuccessful) {
                     val parsedMsg = runCatching { JsonParser.parseString(text).asObjOrNull() }.getOrNull()
