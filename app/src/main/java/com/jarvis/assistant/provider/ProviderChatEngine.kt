@@ -530,7 +530,7 @@ class ProviderChatEngine(
                 ChatTokenLedger.recordEstimate(inputEstimate + TokenEstimator.estimate(output))
             }
             val mode = turnMode[id] ?: ChatWorkMode.DEFAULT
-            val modeText = "\n\n" + mode.instruction + "\n\n" + dynamicUiDirective(mode)
+            val modeText = "\n\n" + mode.instruction + "\n\n" + ChatWorkMode.REPLY_STYLE + "\n\n" + dynamicUiDirective(mode)
             /** Ask mode never shows code, whatever the model writes. */
             fun shown(raw: String): String {
                 // Raw structured-action JSON is machinery, not answer text: strip complete and

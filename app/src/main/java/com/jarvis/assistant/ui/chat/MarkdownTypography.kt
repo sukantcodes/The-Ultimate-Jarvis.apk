@@ -15,22 +15,22 @@ object MarkdownTypography {
     enum class Block { PARAGRAPH, HEADING, LIST, TASK, QUOTE, CODE, TABLE, RULE }
 
     /** One clear breath between paragraphs: wider than a list item, narrower than a heading. */
-    const val PARAGRAPH_GAP_DP = 5
+    const val PARAGRAPH_GAP_DP = 10
 
     /** Items of the same list belong together, so they sit close. */
-    const val TIGHT_GAP_DP = 1
+    const val TIGHT_GAP_DP = 4
 
     /** Extra leading added to every line of an answer so long replies stay easy to read. */
-    const val READING_LEADING_DP = 1
+    const val READING_LEADING_DP = 2
 
     /**
      * Relative text size of a heading against body text. The editorial scale: a level-1 heading is a display line,
      * level-2 a section title, and the deeper levels stay close to body size so they read as labels, not titles.
      */
     fun headingScale(level: Int): Float = when (level.coerceIn(1, 4)) {
-        1 -> 1.20f
-        2 -> 1.12f
-        3 -> 1.06f
+        1 -> 1.34f
+        2 -> 1.22f
+        3 -> 1.12f
         else -> 1.0f
     }
 
@@ -41,12 +41,6 @@ object MarkdownTypography {
         3 -> -0.007f
         else -> 0f
     }
-
-    /** Only the two top levels get an accent rule under them; deeper headings would turn the answer into a grid. */
-    fun underlined(level: Int): Boolean = level.coerceIn(1, 4) <= 2
-
-    /** Width of that accent rule as a fraction of the text column. */
-    fun underlineWidthFraction(level: Int): Float = if (level <= 1) 0.30f else 0.18f
 
     /**
      * Space above a block.
@@ -64,18 +58,18 @@ object MarkdownTypography {
         if (previous == null) return 0
         return when (kind) {
             Block.HEADING -> when (headingLevel.coerceIn(1, 4)) {
-                1 -> 12
-                2 -> 9
-                3 -> 7
-                else -> 6
+                1 -> 22
+                2 -> 19
+                3 -> 16
+                else -> 13
             }
             Block.LIST, Block.TASK ->
                 if (!blankLineBetween && (previous == Block.LIST || previous == Block.TASK)) TIGHT_GAP_DP
                 else PARAGRAPH_GAP_DP
-            Block.QUOTE -> if (!blankLineBetween && previous == Block.QUOTE) TIGHT_GAP_DP else 7
-            Block.CODE -> if (previous == Block.CODE) TIGHT_GAP_DP else 7
-            Block.TABLE -> 7
-            Block.RULE -> 9
+            Block.QUOTE -> if (!blankLineBetween && previous == Block.QUOTE) TIGHT_GAP_DP else 12
+            Block.CODE -> if (previous == Block.CODE) TIGHT_GAP_DP else 12
+            Block.TABLE -> 12
+            Block.RULE -> 16
             Block.PARAGRAPH -> PARAGRAPH_GAP_DP
         }
     }

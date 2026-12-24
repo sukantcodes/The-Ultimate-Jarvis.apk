@@ -220,12 +220,6 @@ object MarkdownRenderer {
                 val s = open(MarkdownTypography.Block.HEADING, level)
                 appendInline(out, h.groupValues[2], accent)
                 val textEnd = out.length
-                val tone = when (level) {
-                    1 -> accent
-                    2 -> accent2
-                    3 -> ColorUtils.blendARGB(accent, accent2, 0.5f)
-                    else -> 0
-                }
                 out.setSpan(
                     FaceSpan(JarvisFonts.displaySemibold, MarkdownTypography.headingTracking(level)),
                     s, textEnd, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
@@ -235,19 +229,6 @@ object MarkdownRenderer {
                     RelativeSizeSpan(MarkdownTypography.headingScale(level)),
                     s, textEnd, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
                 )
-                if (tone != 0) {
-                    out.setSpan(ForegroundColorSpan(tone), s, textEnd, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                }
-                if (MarkdownTypography.underlined(level)) {
-                    appendDivider(
-                        out = out,
-                        density = density,
-                        color = ColorUtils.setAlphaComponent(if (tone != 0) tone else accent, 230),
-                        thicknessDp = if (level <= 1) 3f else 2f,
-                        widthFraction = MarkdownTypography.underlineWidthFraction(level),
-                        heightScale = 0.5f
-                    )
-                }
                 close(MarkdownTypography.Block.HEADING, s)
                 i++
                 continue
@@ -315,7 +296,7 @@ object MarkdownRenderer {
             if (b != null) {
                 val lv = MarkdownTypography.nestingLevel(b.groupValues[1])
                 val s = open(MarkdownTypography.Block.LIST)
-                out.append(when (lv) { 0 -> "\u2013  "; 1 -> "\u2022  "; else -> "\u25AA  " })
+                out.append(when (lv) { 0 -> "\u2022  "; 1 -> "\u25E6  "; else -> "\u25AA  " })
                 out.setSpan(
                     ForegroundColorSpan(if (lv % 2 == 0) accent else accent2),
                     s, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE

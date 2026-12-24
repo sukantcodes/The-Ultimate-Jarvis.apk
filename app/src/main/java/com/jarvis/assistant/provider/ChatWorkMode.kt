@@ -86,6 +86,13 @@ enum class ChatWorkMode(
     );
 
     companion object {
+        /** How every written chat reply is laid out, whatever the mode. */
+        const val REPLY_STYLE = "REPLY LAYOUT: write replies that are easy to scan, the way the best chat assistants do. " +
+            "Open with the direct answer in one or two sentences. Keep paragraphs to three sentences or fewer, with a blank line between blocks. " +
+            "When there is more than one topic, give each a short ### heading. Use numbered lists for steps and bullets for sets of points, " +
+            "one idea per item, starting the item with a **bold label** when that helps. Use a table to compare things across several attributes. " +
+            "Put a --- rule only between major sections. A greeting or a one-line answer stays plain, with no headings or lists."
+
         val DEFAULT = DEVELOP
         fun fromKey(key: String?): ChatWorkMode = values().firstOrNull { it.key == key } ?: DEFAULT
     }

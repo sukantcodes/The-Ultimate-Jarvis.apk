@@ -2,7 +2,6 @@ package com.jarvis.assistant.ui.chat
 
 import com.jarvis.assistant.ui.chat.MarkdownTypography.Block
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -24,13 +23,6 @@ class MarkdownTypographyTest {
         assertTrue(MarkdownTypography.headingTracking(1) < MarkdownTypography.headingTracking(2))
         assertTrue(MarkdownTypography.headingTracking(2) < MarkdownTypography.headingTracking(3))
         assertEquals(0f, MarkdownTypography.headingTracking(4), 0.0001f)
-    }
-
-    @Test fun only_the_top_two_heading_levels_get_a_rule() {
-        assertTrue(MarkdownTypography.underlined(1))
-        assertTrue(MarkdownTypography.underlined(2))
-        assertFalse(MarkdownTypography.underlined(3))
-        assertFalse(MarkdownTypography.underlined(4))
     }
 
     @Test fun the_first_block_of_an_answer_never_gets_a_gap_above_it() {
