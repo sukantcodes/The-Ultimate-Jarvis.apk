@@ -219,13 +219,13 @@ class AppPreferences(context: Context) {
         }
 
     var elevenLabsApiKey: String
-        get() = secureApiPrefs?.getString(KEY_ELEVENLABS_API_KEY, "")?.trim()
-            ?: prefs.getString(KEY_ELEVENLABS_API_KEY, "")?.trim().orEmpty()
+        get() = secureApiPrefs?.getString(KEY_ELEVENLABS_API_KEY, "")?.trim() ?: ""
         set(value) {
+            val secure = checkNotNull(secureApiPrefs) { "Secure API-key storage is unavailable on this device." }
             val clean = value.trim()
-            val target = secureApiPrefs ?: prefs
-            if (clean.isEmpty()) target.edit().remove(KEY_ELEVENLABS_API_KEY).apply()
-            else target.edit().putString(KEY_ELEVENLABS_API_KEY, clean).apply()
+            val saved = if (clean.isEmpty()) secure.edit().remove(KEY_ELEVENLABS_API_KEY).commit()
+            else secure.edit().putString(KEY_ELEVENLABS_API_KEY, clean).commit()
+            check(saved) { "Could not save ElevenLabs API key to encrypted storage." }
         }
 
     val canStoreApiKeySecurely: Boolean get() = secureApiPrefs != null
@@ -234,7 +234,8 @@ class AppPreferences(context: Context) {
         val legacyKey = prefs.getString(KEY_API_KEY, null)?.trim().orEmpty()
         if (legacyKey.isEmpty()) return
         val secure = secureApiPrefs ?: run {
-            prefs.edit().remove(KEY_API_KEY).commit()
+            // D32: never destroy the user's legacy key when encrypted storage is temporarily unavailable.
+            Log.w(TAG, "Encrypted storage unavailable; keeping legacy API key untouched until retry.")
             return
         }
         try {
@@ -680,17 +681,23 @@ class AppPreferences(context: Context) {
             val type = TypeToken.getParameterized(List::class.java, ChatTurn::class.java).type
             gson.fromJson(json, type) ?: emptyList()
         } catch (e: Exception) {
+            // D30: preserve corrupt history aside so user data is never silently overwritten.
+            runCatching {
+                prefs.edit().putString("${KEY_CHAT_HISTORY}_corrupt_${System.currentTimeMillis()}", json).commit()
+            }
+            Log.e(TAG, "Chat history JSON corrupt; backed up copy before returning empty.", e)
             emptyList()
         }
     }
 
     fun saveChatHistory(history: List<ChatTurn>) {
         val json = gson.toJson(history)
-        prefs.edit().putString(KEY_CHAT_HISTORY, json).apply()
+        // D31: commit synchronously so process kill right after save/delete never reverses history state.
+        prefs.edit().putString(KEY_CHAT_HISTORY, json).commit()
     }
 
     fun clearChatHistory() {
-        prefs.edit().remove(KEY_CHAT_HISTORY).apply()
+        prefs.edit().remove(KEY_CHAT_HISTORY).commit()
         resetChatTokens()
     }
 

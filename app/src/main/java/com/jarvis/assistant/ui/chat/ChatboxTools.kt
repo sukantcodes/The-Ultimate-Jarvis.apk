@@ -35,11 +35,17 @@ object ChatboxTools {
         fun text() = input.text?.toString().orEmpty()
         fun set(s: String) { input.setText(s); input.setSelection(s.length); input.requestFocus() }
         fun prompt(s: String) { val old = text().trim(); set(if (old.isEmpty()) s else "$s\n\n$old"); toast("Prompt added") }
-        fun copy(label: String, s: String) {
+        fun copy(label: String, s: String, sensitive: Boolean = false) {
             if (s.isBlank()) { toast("Nothing to copy"); return }
-            (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
-                .setPrimaryClip(ClipData.newPlainText(label, s))
-            toast("$label copied")
+            val redacted = com.jarvis.assistant.tools.SecretRedactor().redact(s)
+            val clip = ClipData.newPlainText(label, redacted)
+            if (sensitive && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                clip.description.extras = android.os.PersistableBundle().apply {
+                    putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
+                }
+            }
+            (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
+            toast(if (redacted != s) "$label copied (secrets redacted)" else "$label copied")
         }
         fun share(label: String, s: String) {
             if (s.isBlank()) { toast("Nothing to share"); return }

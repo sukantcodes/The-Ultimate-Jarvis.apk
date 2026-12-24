@@ -196,8 +196,19 @@ object CapabilityHub {
             setPadding(dp(context, 22), dp(context, 18), dp(context, 22), dp(context, 18))
         }
         val name = field(context, wrap, "Server name", "e.g. DeepWiki")
-        val url = field(context, wrap, "Server URL", "https://host/mcp")
-        val header = field(context, wrap, "Authorization header (optional)", "Bearer sk-…")
+        val url = field(context, wrap, "Server URL", "https://host/mcp").apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+        }
+        val header = field(context, wrap, "Authorization header (optional)", "Bearer sk-…").apply {
+            // D123: hide MCP token input & prevent keyboard learning.
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD or
+                android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
+                imeOptions = imeOptions or android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            }
+        }
         androidx.appcompat.app.AlertDialog.Builder(context, com.jarvis.assistant.R.style.ThemeOverlay_Jarvis_MaterialDialog)
             .setTitle("Add MCP server")
             .setView(wrap)

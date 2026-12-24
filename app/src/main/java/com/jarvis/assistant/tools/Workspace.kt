@@ -15,8 +15,29 @@ class Workspace(rootDir: File) {
 
     companion object {
         private val RESTRICTED_SYSTEM_PREFIXES = listOf(
-            "/etc", "/proc", "/sys", "/dev", "/root", "/system", "/sbin", "/vendor", "/odm", "/product"
+            "/etc", "/proc", "/sys", "/dev", "/root", "/system", "/sbin", "/vendor", "/odm", "/product",
+            "/data/user_de", "/data/misc", "/data/system"
         )
+
+        /** App-private credential/database/prefs paths that must never be readable or writable by file tools (D3). */
+        private val RESTRICTED_APP_PRIVATE_SEGMENTS = listOf(
+            "/shared_prefs", "/databases", "/no_backup", "/code_cache", "/files/datastore", "/files/vault-backup",
+            "/files/opencode", "/files/.gnupg"
+        )
+
+        private fun isRestrictedAppPrivatePath(canonicalPath: String, workspaceRootPath: String): Boolean {
+            if (canonicalPath == workspaceRootPath || canonicalPath.startsWith("$workspaceRootPath/")) return false
+            val lower = canonicalPath.lowercase()
+            if (RESTRICTED_APP_PRIVATE_SEGMENTS.any { seg -> lower.contains("$seg/") || lower.endsWith(seg) }) {
+                return true
+            }
+            // Block reading/writing arbitrary /data/data/<pkg>/ or /data/user/<n>/<pkg>/ roots unless explicitly inside workspace.
+            if (lower.startsWith("/data/data/") || lower.startsWith("/data/user/")) {
+                val allowedSubDirs = listOf("/files/workspace/", "/files/artifacts/", "/files/chat_attachments/", "/cache/shared_cache/")
+                if (allowedSubDirs.none { lower.contains(it) }) return true
+            }
+            return false
+        }
     }
 
     /**
@@ -48,6 +69,9 @@ class Workspace(rootDir: File) {
             val canonicalPath = canonical.path.replace(File.separatorChar, '/')
             if (RESTRICTED_SYSTEM_PREFIXES.any { prefix -> canonicalPath == prefix || canonicalPath.startsWith("$prefix/") }) {
                 throw PathRejected("Access to system path is restricted: $cleaned")
+            }
+            if (isRestrictedAppPrivatePath(canonicalPath, root.path.replace(File.separatorChar, '/'))) {
+                throw PathRejected("Access to app-private data path is restricted: $cleaned")
             }
             return canonical
         }

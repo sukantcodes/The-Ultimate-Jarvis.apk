@@ -456,26 +456,42 @@ class ChatAttachmentPreviewActivity : AppCompatActivity() {
                 settings.javaScriptEnabled = !isSvg
                 settings.allowFileAccess = false
                 settings.allowContentAccess = false
+                settings.allowFileAccessFromFileURLs = false
+                settings.allowUniversalAccessFromFileURLs = false
+                settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 settings.domStorageEnabled = false
                 webViewClient = object : WebViewClient() {
+                    private val safeStaticExts = setOf("css", "js", "mjs", "png", "jpg", "jpeg", "webp", "gif", "svg", "woff", "woff2", "ttf", "ico", "html", "htm")
                     override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                         val u = request?.url ?: return null
                         if (u.host == "appassets.jarvis.local" && u.scheme == "https") {
                             val rel = u.path?.trimStart('/') ?: return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), "".byteInputStream())
                             val target = runCatching { File(baseRoot, rel).canonicalFile }.getOrNull()
-                            if (target != null && target.isFile && target.path.startsWith(baseRoot.path + File.separator)) {
-                                return WebResourceResponse(PreviewMimeHelper.mimeFor(target), "utf-8", FileInputStream(target))
+                            val ext = target?.extension?.lowercase().orEmpty()
+                            val allowedTarget = target != null && target.isFile &&
+                                (target == file.canonicalFile || ext in safeStaticExts) &&
+                                target.path.startsWith(baseRoot.path + File.separator)
+                            if (allowedTarget && target != null) {
+                                return WebResourceResponse(
+                                    PreviewMimeHelper.mimeFor(target),
+                                    "utf-8",
+                                    200,
+                                    "OK",
+                                    mapOf("Content-Security-Policy" to "default-src 'self' 'unsafe-inline' data: blob:; connect-src 'none'; form-action 'none';"),
+                                    FileInputStream(target)
+                                )
                             }
                             return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), "".byteInputStream())
                         }
-                        return super.shouldInterceptRequest(view, request)
+                        // Block all external network fetches from HTML/SVG previews (D17).
+                        return WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), "".byteInputStream())
                     }
                 }
             }
             webView = wv
             if (isSvg) {
                 val svgText = file.readText(Charsets.UTF_8)
-                val htmlWrap = "<!doctype html><html><body style='margin:0;display:flex;justify-content:center;align-items:center;min-height:100vh;'>$svgText</body></html>"
+                val htmlWrap = "<!doctype html><html><head><meta http-equiv='Content-Security-Policy' content=\"default-src 'none'; img-src data: blob:; style-src 'unsafe-inline';\"></head><body style='margin:0;display:flex;justify-content:center;align-items:center;min-height:100vh;'>$svgText</body></html>"
                 wv.loadDataWithBaseURL("https://appassets.jarvis.local/", htmlWrap, "text/html", "utf-8", null)
             } else {
                 wv.loadUrl("https://appassets.jarvis.local/${file.name}")

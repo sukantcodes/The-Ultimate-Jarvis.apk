@@ -266,7 +266,7 @@ class MemoryManager(
                         key = fact.take(30),
                         value = fact
                     )
-                    Log.i(TAG, "Learned explicit fact: $fact")
+                    Log.i(TAG, "Learned explicit fact (category=${MemoryEntity.CATEGORY_NOTES})")
                 }
             }
 
@@ -282,7 +282,7 @@ class MemoryManager(
                         key = "user_name",
                         value = name
                     )
-                    Log.i(TAG, "Learned user name: $name")
+                    Log.i(TAG, "Learned user name")
                 }
             }
 
@@ -305,7 +305,7 @@ class MemoryManager(
                         key = "user_birthday",
                         value = bday
                     )
-                    Log.i(TAG, "Learned user's birthday: $bday")
+                    Log.i(TAG, "Learned user's birthday")
                 }
             }
 
@@ -321,7 +321,7 @@ class MemoryManager(
                         key = "user_location",
                         value = loc
                     )
-                    Log.i(TAG, "Learned user location: $loc")
+                    Log.i(TAG, "Learned user location")
                 }
             }
 
@@ -336,7 +336,7 @@ class MemoryManager(
                         key = "user_profession",
                         value = job
                     )
-                    Log.i(TAG, "Learned user profession: $job")
+                    Log.i(TAG, "Learned user profession")
                 }
             }
 
@@ -353,7 +353,7 @@ class MemoryManager(
                         key = "favorite_song",
                         value = song
                     )
-                    Log.i(TAG, "Learned user's favorite song: $song")
+                    Log.i(TAG, "Learned user's favorite song")
                 }
             }
 
@@ -369,7 +369,7 @@ class MemoryManager(
                         key = "favorite_app",
                         value = app
                     )
-                    Log.i(TAG, "Learned user's favorite app: $app")
+                    Log.i(TAG, "Learned user's favorite app")
                 }
             }
 
@@ -386,7 +386,7 @@ class MemoryManager(
                         key = "relation_$name",
                         value = relation
                     )
-                    Log.i(TAG, "Learned personal relationship: $name is $relation")
+                    Log.i(TAG, "Learned personal relationship")
                 }
             }
 
@@ -402,7 +402,7 @@ class MemoryManager(
                         key = "pref_${topic.take(20)}",
                         value = prefValue
                     )
-                    Log.i(TAG, "Learned general preference: $topic -> $prefValue")
+                    Log.i(TAG, "Learned general preference")
                 }
             }
         }

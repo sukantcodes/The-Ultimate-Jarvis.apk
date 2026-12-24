@@ -63,7 +63,7 @@ object ApprovalNotifier {
         val n = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(android.R.drawable.ic_lock_lock)
             .setContentTitle(if (request.destructive) "Confirm: ${request.risk.label}" else "Allow ${request.tool}?")
             .setContentText(request.summary).setStyle(NotificationCompat.BigTextStyle().bigText(request.summary + "\n" + request.risk.label))
-            .setPriority(NotificationCompat.PRIORITY_MAX).setCategory(NotificationCompat.CATEGORY_CALL).setAutoCancel(true).setTimeoutAfter(timeoutMs)
+            .setPriority(NotificationCompat.PRIORITY_MAX).setCategory(NotificationCompat.CATEGORY_CALL).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setAutoCancel(true).setTimeoutAfter(timeoutMs)
             .addAction(action("Allow once", Decision.ALLOW_ONCE, 0)).addAction(action("Deny", Decision.DENY, 1)).build()
         try { nm.notify(id, n) } catch (e: SecurityException) { pending.remove(id); return Decision.DENY }
         val result = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { answer.await() } ?: Decision.DENY

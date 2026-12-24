@@ -38,6 +38,11 @@ class ToolExecutor(
         private set
     fun requestCancel() { cancelGeneration++ }
 
+    /** Clears per-turn dedup entries when a brand-new user turn begins (D11). */
+    fun clearTurnCache() {
+        synchronized(done) { done.clear() }
+    }
+
     private fun cacheKey(call: ToolCall): String {
         val digest = MessageDigest.getInstance("SHA-256")
             .digest("${call.source}\u0000${call.id}\u0000${call.name}\u0000${call.args}".toByteArray(Charsets.UTF_8))
@@ -51,8 +56,8 @@ class ToolExecutor(
         val key = cacheKey(call)
         synchronized(done) { done[key] }?.let { return it }
         val result = run(call, timeoutMs)
-        // Only remember real outcomes: a denied call can be asked again and approved.
-        if (result !is ToolResult.Denied) synchronized(done) { done[key] = result }
+        // Only cache successful outcomes (D11): errors & denials must be retriable and never stick permanently.
+        if (result is ToolResult.Ok) synchronized(done) { done[key] = result }
         return result
     }
 
