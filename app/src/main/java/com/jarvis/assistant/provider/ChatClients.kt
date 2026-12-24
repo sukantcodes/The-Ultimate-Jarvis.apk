@@ -5,10 +5,8 @@ import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParseException
 import com.google.gson.JsonParser
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOn
 
 enum class ChatRole { USER, ASSISTANT }
 
@@ -369,7 +367,7 @@ class OpenAiChatClient(private val transport: HttpTransport) : ChatProviderClien
             throw ProviderException(ProviderErrors.invalidResponse("The model returned an empty answer."))
         }
         emit(ChatEvent.Done)
-    }.flowOn(Dispatchers.Default) // D67: Parse SSE JSON off Main thread.
+    }
 
     private fun contentText(content: JsonElement?): String {
         if (content == null || content.isJsonNull) return ""
@@ -508,7 +506,7 @@ class GeminiChatClient(private val transport: HttpTransport) : ChatProviderClien
         }
         if (!emitted) throw ProviderException(ProviderErrors.invalidResponse("The model returned an empty answer."))
         emit(ChatEvent.Done)
-    }.flowOn(Dispatchers.Default) // D67: Parse SSE JSON off Main thread.
+    }
 
     /** Returns the visible text (skipping "thought" parts) and whether the model asked to call a function. */
     private fun extract(root: JsonObject): Pair<String, Boolean> {
