@@ -640,67 +640,68 @@
                     android:contentDescription="Remove attachment" />
             </LinearLayout>
 
-            <!-- Voice listening bar -->
+            <!-- Listening stage: live words, then cancel | voice aurora | send -->
             <LinearLayout
                 android:id="@+id/layoutVoiceListening"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:background="@drawable/deck_attachment_row"
-                android:paddingStart="8dp"
-                android:paddingEnd="6dp"
-                android:paddingTop="5dp"
-                android:paddingBottom="5dp"
-                android:layout_marginTop="2dp"
-                android:layout_marginBottom="4dp"
+                android:orientation="vertical"
+                android:paddingTop="6dp"
                 android:visibility="gone">
-
-                <com.jarvis.assistant.ui.chat.VoiceWaveView
-                    android:id="@+id/voiceWaveView"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
-                    android:layout_marginEnd="8dp" />
 
                 <TextView
                     android:id="@+id/tvVoiceTranscript"
-                    android:layout_width="0dp"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
+                    android:gravity="center_horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
                     android:text="Listening… speak now"
                     android:textColor="?attr/themeTextPrimary"
-                    android:textSize="14sp"
+                    android:textSize="16sp"
                     android:fontFamily="@font/jarvis_sans_medium"
-                    android:maxLines="2"
-                    android:ellipsize="end" />
+                    android:maxLines="3"
+                    android:ellipsize="start" />
 
-                <ImageButton
-                    android:id="@+id/btnVoiceStopAndSend"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
-                    android:background="@drawable/deck_send_key"
-                    android:src="@drawable/ic_cc_arrow_up"
-                    app:tint="?attr/themeTextPrimary"
-                    android:scaleType="centerInside"
-                    android:padding="11dp"
-                    android:layout_marginStart="6dp"
-                    android:contentDescription="Finish and send voice message" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
 
-                <ImageButton
-                    android:id="@+id/btnVoiceCancel"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:src="@drawable/ic_close"
-                    app:tint="?attr/themeTextSecondary"
-                    android:scaleType="centerInside"
-                    android:padding="12dp"
-                    android:layout_marginStart="2dp"
-                    android:contentDescription="Cancel voice recording" />
+                    <ImageButton
+                        android:id="@+id/btnVoiceCancel"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:background="@drawable/deck_icon_key"
+                        android:src="@drawable/ic_close"
+                        app:tint="?attr/themeTextSecondary"
+                        android:scaleType="centerInside"
+                        android:padding="13dp"
+                        android:contentDescription="Cancel voice recording" />
+
+                    <com.jarvis.assistant.ui.chat.VoiceAuroraView
+                        android:id="@+id/voiceAurora"
+                        android:layout_width="0dp"
+                        android:layout_height="84dp"
+                        android:layout_weight="1" />
+
+                    <ImageButton
+                        android:id="@+id/btnVoiceStopAndSend"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:background="@drawable/deck_send_key"
+                        android:src="@drawable/ic_cc_arrow_up"
+                        app:tint="?attr/themeTextPrimary"
+                        android:scaleType="centerInside"
+                        android:padding="12dp"
+                        android:contentDescription="Finish and send voice message" />
+                </LinearLayout>
             </LinearLayout>
 
             <!-- The pill row: + | input | mic | stop | send (camera lives in the + menu; its key stays wired but hidden) -->
             <LinearLayout
+                android:id="@+id/composerPillRow"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:minHeight="48dp"
@@ -805,22 +806,6 @@
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>
-
-    <!-- Premium mic ripple: expanding rings + breathing glow centred
-         on the mic key while listening. Transparent, never clickable. -->
-    <com.jarvis.assistant.ui.chat.MicRippleView
-        android:id="@+id/micRipple"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:clickable="false"
-        android:focusable="false"
-        android:visibility="invisible"
-        android:elevation="18dp"
-        android:importantForAccessibility="no"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
 
     <!-- Shared-element travel layer: on first send the welcome circle
          glides to the reply circle; on tap a circle glides to the

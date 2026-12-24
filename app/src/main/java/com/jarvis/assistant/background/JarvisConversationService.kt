@@ -316,8 +316,26 @@ class JarvisConversationService : Service() {
             else com.jarvis.assistant.automation.agent.AgentTaskEngine.requestCancellation()
         }
 
+        /** True while the chat typing box is dictating and needs the microphone to itself. */
+        @Volatile private var chatDictationActive = false
+
+        private fun micTakenElsewhere(): Boolean =
+            chatDictationActive || com.jarvis.assistant.study.StudyBoardController.isAudioSuppressionActive()
+
+        /**
+         * Releases (true) or restores (false) every microphone stream this service holds. Call on the main thread.
+         * Returns true when a running service had to let go, so the caller can give Android a moment first.
+         */
+        fun setChatDictationActive(active: Boolean): Boolean {
+            if (chatDictationActive == active) return false
+            chatDictationActive = active
+            val instance = activeInstance ?: return false
+            instance.handleChatDictationChanged(active)
+            return true
+        }
+
         fun startWakeWordMonitoring(context: Context) {
-            if (com.jarvis.assistant.study.StudyBoardController.isAudioSuppressionActive()) return
+            if (micTakenElsewhere()) return
             JarvisWakeWordService.startService(context)
         }
 
@@ -2013,7 +2031,7 @@ class JarvisConversationService : Service() {
                         com.jarvis.assistant.ui.ultron.TakeoverSfx.isPlaying() ||
                         (_conversationState.value == ConversationState.SPEAKING) ||
                         com.jarvis.assistant.voice.JarvisVoiceController.isSpeaking() ||
-                        com.jarvis.assistant.study.StudyBoardController.isAudioSuppressionActive()
+                        micTakenElsewhere()
 
                 if (isSpeakerActive) {
                     consecutiveVoicedFrames = 0
@@ -2212,11 +2230,12 @@ class JarvisConversationService : Service() {
         }.apply {
             setMuted(preferences.isMicMuted)
             // Typed ChatBox sessions never open the microphone on their own (see enableVoiceCapture()).
-            if (!textOnlySession) start(serviceScope) else Log.i("JarvisService", "Text-only chat session: microphone left closed")
+            if (!textOnlySession && !chatDictationActive) start(serviceScope) else Log.i("JarvisService", "Text-only chat session: microphone left closed")
         }
     }
 
     private fun startCaptureNow() {
+        if (chatDictationActive) return
         val rec = audioRecorder ?: return
         rec.setMuted(preferences.isMicMuted)
         rec.start(serviceScope)
@@ -4574,7 +4593,7 @@ class JarvisConversationService : Service() {
     // ---------------------------------------------------------------------
 
     private fun enterStandby(announce: Boolean = false) {
-        val studySuppress = com.jarvis.assistant.study.StudyBoardController.isAudioSuppressionActive()
+        val studySuppress = micTakenElsewhere()
         if (_isStandby.value) {
             // Already in standby: ensure wake listener stays paused if Study Board is narrating, otherwise alive.
             if (studySuppress) releaseWakeEngine()
@@ -4600,8 +4619,28 @@ class JarvisConversationService : Service() {
         serviceScope.launch(Dispatchers.Main) {
             delay(500)
             if (_isStandby.value && voskSpeechService == null &&
-                !com.jarvis.assistant.study.StudyBoardController.isAudioSuppressionActive()
+                !micTakenElsewhere()
             ) {
+                startWakeListening()
+            }
+        }
+    }
+
+    private fun handleChatDictationChanged(active: Boolean) {
+        if (active) {
+            releaseWakeEngine()
+            audioRecorder?.stop()
+            consecutiveVoicedFrames = 0
+            preConnectAudioQueue.clear()
+            return
+        }
+        // Give the recogniser time to close its stream before taking the microphone back.
+        serviceScope.launch(Dispatchers.Main) {
+            delay(400L)
+            if (micTakenElsewhere()) return@launch
+            if (_isSessionOn.value) {
+                if (!textOnlySession) startCaptureNow()
+            } else if (_isStandby.value && voskSpeechService == null && !isPhoneCallActive()) {
                 startWakeListening()
             }
         }
@@ -4614,7 +4653,7 @@ class JarvisConversationService : Service() {
                 consecutiveVoicedFrames = 0
                 preConnectAudioQueue.clear()
             } else if (_isStandby.value && voskSpeechService == null && !isPhoneCallActive() &&
-                !com.jarvis.assistant.study.StudyBoardController.isAudioSuppressionActive()
+                !micTakenElsewhere()
             ) {
                 startWakeListening()
             }
@@ -4663,7 +4702,7 @@ class JarvisConversationService : Service() {
         serviceScope.launch(Dispatchers.Main) {
             delay(delayMs)
             if (_isStandby.value && voskSpeechService == null &&
-                !com.jarvis.assistant.study.StudyBoardController.isAudioSuppressionActive()
+                !micTakenElsewhere()
             ) startWakeListening()
         }
     }
@@ -4688,7 +4727,7 @@ class JarvisConversationService : Service() {
             return
         }
         if (_isStandby.value) {
-            if (com.jarvis.assistant.study.StudyBoardController.isAudioSuppressionActive()) {
+            if (micTakenElsewhere()) {
                 if (voskSpeechService != null) releaseWakeEngine()
                 return
             }
@@ -4703,7 +4742,7 @@ class JarvisConversationService : Service() {
 
     private fun startWakeListening() {
         if (!_isStandby.value) return
-        if (com.jarvis.assistant.study.StudyBoardController.isAudioSuppressionActive()) return
+        if (micTakenElsewhere()) return
         if (voskSpeechService != null) return
 
         val model = VoskModelManager.model
@@ -4780,7 +4819,7 @@ class JarvisConversationService : Service() {
 
     private fun checkVoskHypothesis(hypothesisJson: String?) {
         if (hypothesisJson.isNullOrBlank() || !_isStandby.value || isPhoneCallActive()) return
-        if (com.jarvis.assistant.study.StudyBoardController.isAudioSuppressionActive()) return
+        if (micTakenElsewhere()) return
         if (System.currentTimeMillis() - standbyActivatedTime < 800L) return
         try {
             val json = JSONObject(hypothesisJson)
@@ -4950,7 +4989,7 @@ class JarvisConversationService : Service() {
 
     private fun onWakeWordDetected(commandText: String? = null) {
         if (!_isStandby.value) return
-        if (com.jarvis.assistant.study.StudyBoardController.isAudioSuppressionActive()) return
+        if (micTakenElsewhere()) return
         wakeAuthorizationArmed = true
         requestAudioDuckFocus()
         vibrateBriefly()
@@ -4991,7 +5030,7 @@ class JarvisConversationService : Service() {
         }
         if (_isStandby.value) {
             releaseWakeEngine()
-            if (!com.jarvis.assistant.study.StudyBoardController.isAudioSuppressionActive()) {
+            if (!micTakenElsewhere()) {
                 startWakeListening()
             }
         }

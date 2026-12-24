@@ -578,29 +578,7 @@ class ChatFragment : Fragment() {
         listOf(binding.btnAttach, binding.btnVoiceInput, binding.btnSendMessage, binding.btnStopChat, binding.btnCamera)
             .forEach { it.premiumTap() }
 
-        binding.headerAskPill.onSafeClick {
-            com.jarvis.assistant.ui.chat.capability.CapabilityHub.show(
-                requireContext(),
-                binding.etMessageInput,
-                chatAdapter.currentList,
-                onAgentChanged = { updateAskPill() },
-                onExportFormat = { format, content ->
-                    when (format) {
-                        ChatboxTools.ExportFormat.MARKDOWN -> {
-                            pendingExportMarkdown = content
-                            exportMdLauncher.launch("Jarvis-Chat-${System.currentTimeMillis() / 1000}.md")
-                        }
-                        ChatboxTools.ExportFormat.PDF -> {
-                            exportPdfLauncher.launch("Jarvis-Chat-${System.currentTimeMillis() / 1000}.pdf")
-                        }
-                        ChatboxTools.ExportFormat.TXT -> {
-                            pendingExportText = content
-                            exportLauncher.launch("Jarvis-Chat-${System.currentTimeMillis() / 1000}.txt")
-                        }
-                    }
-                }
-            )
-        }
+        binding.headerAskPill.onSafeClick { openCapabilityHub() }
 
         binding.tvChatTokens.onSafeClick {
             TokenSettingsBottomSheet.show(requireContext(), totalUsedTokens) { _ ->
@@ -644,34 +622,7 @@ class ChatFragment : Fragment() {
             }
         }
 
-        binding.btnAttach.onSafeClick {
-            val options = arrayOf(
-                "📷 Take Camera Photo",
-                "🖼️ Pick Screenshot or Image",
-                "🎤 Record Voice for Video",
-                "🎬 Pick Background Video / Audio",
-                "📁 Browse All Files & Code"
-            )
-            MaterialAlertDialogBuilder(requireContext(), R.style.ThemeOverlay_Jarvis_MaterialDialog)
-                .setTitle("Attach to JARVIS Chat")
-                .setItems(options) { _, which ->
-                    when (which) {
-                        0 -> {
-                            val cameraPermission = ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.CAMERA)
-                            if (cameraPermission == PackageManager.PERMISSION_GRANTED) {
-                                takePhotoLauncher.launch(null)
-                            } else {
-                                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                            }
-                        }
-                        1 -> imagePickerLauncher.launch("image/*")
-                        2 -> openVideoVoiceRecorder()
-                        3 -> mediaAttachmentPicker.launch(arrayOf("audio/*", "video/*", "image/*"))
-                        4 -> documentPicker.launch(arrayOf("*/*"))
-                    }
-                }
-                .show()
-        }
+        binding.btnAttach.onSafeClick { openPlusSheet() }
 
         binding.btnVoiceInput.onSafeClick {
             if (isVoiceListening) {
@@ -688,6 +639,65 @@ class ChatFragment : Fragment() {
         }
         observeChatTurns()
         observeProviderEngine()
+    }
+
+    private fun openCapabilityHub() {
+        com.jarvis.assistant.ui.chat.capability.CapabilityHub.show(
+            requireContext(),
+            binding.etMessageInput,
+            chatAdapter.currentList,
+            onAgentChanged = { updateAskPill() },
+            onExportFormat = { format, content ->
+                when (format) {
+                    ChatboxTools.ExportFormat.MARKDOWN -> {
+                        pendingExportMarkdown = content
+                        exportMdLauncher.launch("Jarvis-Chat-${System.currentTimeMillis() / 1000}.md")
+                    }
+                    ChatboxTools.ExportFormat.PDF -> {
+                        exportPdfLauncher.launch("Jarvis-Chat-${System.currentTimeMillis() / 1000}.pdf")
+                    }
+                    ChatboxTools.ExportFormat.TXT -> {
+                        pendingExportText = content
+                        exportLauncher.launch("Jarvis-Chat-${System.currentTimeMillis() / 1000}.txt")
+                    }
+                }
+            }
+        )
+    }
+
+    private fun openPlusSheet() {
+        val ctx = context ?: return
+        rotatePlusKey(45f)
+        ComposerPlusSheet.show(
+            ctx,
+            ComposerPlusSheet.Actions(
+                camera = {
+                    if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                        takePhotoLauncher.launch(null)
+                    } else {
+                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                    }
+                },
+                photos = { imagePickerLauncher.launch("image/*") },
+                files = { documentPicker.launch(arrayOf("*/*")) },
+                recordVoice = { openVideoVoiceRecorder() },
+                media = { mediaAttachmentPicker.launch(arrayOf("audio/*", "video/*", "image/*")) },
+                capabilities = { openCapabilityHub() },
+                speakReplies = autoVoiceReplyEnabled,
+                onSpeakReplies = { enabled ->
+                    autoVoiceReplyEnabled = enabled
+                    ctx.getSharedPreferences("jarvis_voice_prefs", Context.MODE_PRIVATE)
+                        .edit().putBoolean("key_auto_voice_reply", enabled).apply()
+                    updateSpeakerButtonVisual()
+                },
+                onDismiss = { rotatePlusKey(0f) }
+            )
+        )
+    }
+
+    private fun rotatePlusKey(degrees: Float) {
+        val key = _binding?.btnAttach ?: return
+        key.animate().rotation(degrees).setDuration(if (GlassMotion.animationsOn(key)) 260L else 0L).start()
     }
 
     private fun setSendEnabled(enabled: Boolean) {
@@ -3209,9 +3219,14 @@ class ChatFragment : Fragment() {
         resetVoiceState()
         showVoiceListeningUi()
         val app = requireContext().applicationContext
-        if (com.jarvis.assistant.background.JarvisWakeWordService.isRunning()) {
+        // Always-on listening holds the microphone; without this the recogniser only hears silence.
+        val tookMic = JarvisConversationService.setChatDictationActive(true)
+        val legacyWake = com.jarvis.assistant.background.JarvisWakeWordService.isRunning()
+        if (legacyWake) {
             wakePausedForMic = true
             com.jarvis.assistant.background.JarvisWakeWordService.stopService(app)
+        }
+        if (tookMic || legacyWake) {
             binding.root.postDelayed({ if (_binding != null && isVoiceListening) beginRecognizer() }, 450L)
         } else {
             beginRecognizer()
@@ -3263,64 +3278,22 @@ class ChatFragment : Fragment() {
         val ctx = context ?: return
         isVoiceListening = true
         val bar = binding.layoutVoiceListening
-        val accent = activityAccent()
-        // Flat deck row with a live accent rim, matching the attachment row it sits beside.
-        bar.background = ChatThemeColors.cardDrawable(
-            ctx,
-            ColorUtils.blendARGB(ChatThemeColors.opaqueThemeBase(ctx), accent, 0.10f),
-            ColorUtils.setAlphaComponent(accent, 140),
-            14f,
-            1f
-        )
         binding.tvVoiceTranscript.setTextColor(ChatThemeColors.textPrimary(ctx))
         binding.tvVoiceTranscript.text = "Listening… speak now"
-        binding.voiceWaveView.refreshColors()
+        // The listening stage takes over the typing row, so there is one clear place to stop or cancel.
+        binding.composerPillRow.visibility = View.GONE
         bar.animate().cancel()
         bar.visibility = View.VISIBLE
-        val d = resources.displayMetrics.density
-        bar.alpha = 0f; bar.scaleX = 0.96f; bar.scaleY = 0.96f; bar.translationY = 10f * d
-        bar.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f).setDuration(320L)
-            .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)).start()
-        binding.voiceWaveView.start()
-        binding.mascotHeader.setListening(true)
-        // Premium mic moment: ripple rings bloom from the mic key, the
-        // composer pill lifts a touch with an accent rim, and the mic
-        // itself squashes then springs into its listening disc.
-        val animateMic = GlassMotion.animationsOn(binding.btnVoiceInput)
-        if (animateMic) {
-            binding.micRipple.setAccent(accent)
-            binding.micRipple.post {
-                if (_binding != null && isVoiceListening) {
-                    binding.micRipple.centreOn(binding.btnVoiceInput)
-                    binding.micRipple.start()
-                }
-            }
-            binding.cardInputContainer.animate().cancel()
-            binding.cardInputContainer.animate().translationY(-4f * d).scaleX(1.012f).scaleY(1.012f)
-                .setDuration(420L)
+        bar.alpha = 1f; bar.translationY = 0f
+        if (GlassMotion.animationsOn(bar)) {
+            bar.alpha = 0f
+            bar.translationY = 14f * resources.displayMetrics.density
+            bar.animate().alpha(1f).translationY(0f).setDuration(320L)
                 .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)).start()
-            binding.btnVoiceInput.animate().cancel()
-            binding.btnVoiceInput.scaleX = 0.82f; binding.btnVoiceInput.scaleY = 0.82f
-            binding.btnVoiceInput.animate().scaleX(1.14f).scaleY(1.14f).setDuration(380L)
-                .setInterpolator(android.view.animation.OvershootInterpolator(2.2f)).start()
         }
-        com.jarvis.assistant.ui.glass.DockPods.setGlow(binding.btnVoiceInput, true)
-        binding.btnVoiceInput.imageTintList = ColorStateList.valueOf(accent)
-        micPulse?.cancel()
-        micPulse = android.animation.ObjectAnimator.ofPropertyValuesHolder(
-            binding.btnVoiceInput,
-            android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 1.14f, 1.22f),
-            android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 1.14f, 1.22f)
-        ).apply {
-            duration = 650L
-            repeatMode = android.animation.ValueAnimator.REVERSE
-            repeatCount = android.animation.ValueAnimator.INFINITE
-            interpolator = android.view.animation.PathInterpolator(0.42f, 0f, 0.58f, 1f)
-            start()
-        }
+        binding.voiceAurora.start()
+        binding.mascotHeader.setListening(true)
     }
-
-    private var micPulse: android.animation.ObjectAnimator? = null
 
     private fun beginRecognizer() {
         if (_binding == null || !isVoiceListening || voiceFinishing || voicePolishing) return
@@ -3339,8 +3312,7 @@ class ChatFragment : Fragment() {
 
                 override fun onRmsChanged(rmsdB: Float) {
                     if (_binding == null) return
-                    binding.voiceWaveView.updateRms(rmsdB)
-                    binding.micRipple.updateRms(rmsdB)
+                    binding.voiceAurora.updateRms(rmsdB)
                 }
 
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
@@ -3417,6 +3389,7 @@ class ChatFragment : Fragment() {
                     if (_binding == null) return
                     val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim()
                     if (!partial.isNullOrBlank()) {
+                        if (partial != lastPartialText) binding.voiceAurora.kick()
                         lastPartialText = partial
                         cancelVoiceFinalize()
                         showVoiceText(partial)
@@ -3469,18 +3442,15 @@ class ChatFragment : Fragment() {
             speechRecognizer?.destroy()
         } catch (_: Exception) {}
         speechRecognizer = null
+        releaseDictationMic()
         if (heard.isBlank()) {
             hideVoiceListening()
             resetVoiceState()
             return
         }
         voicePolishing = true
-        binding.voiceWaveView.stop()
-        micPulse?.cancel(); micPulse = null
-        binding.btnVoiceInput.scaleX = 1f
-        binding.btnVoiceInput.scaleY = 1f
         binding.tvVoiceTranscript.text = "✨ Polishing…"
-        binding.micRipple.setPolishing()
+        binding.voiceAurora.setPolishing()
         val app = requireContext().applicationContext
         viewLifecycleOwner.lifecycleScope.launch {
             val polished = try {
@@ -3524,45 +3494,17 @@ class ChatFragment : Fragment() {
     private fun hideVoiceListening() {
         isVoiceListening = false
         _binding?.mascotHeader?.setListening(false)
-        micPulse?.cancel(); micPulse = null
+        releaseDictationMic()
         resumeWakeWordIfPaused()
         val b = _binding ?: return
-        val ctx = context ?: return
-        // Mic scale is sprung back below; only snap when animations off.
-        if (!GlassMotion.animationsOn(b.btnVoiceInput)) {
-            b.btnVoiceInput.scaleX = 1f
-            b.btnVoiceInput.scaleY = 1f
-        }
-        val bar = b.layoutVoiceListening
-        if (bar.visibility == View.VISIBLE && GlassMotion.animationsOn(bar)) {
-            val d = resources.displayMetrics.density
-            bar.animate().cancel()
-            bar.animate().alpha(0f).scaleX(0.96f).scaleY(0.96f).translationY(8f * d).setDuration(200L)
-                .withEndAction {
-                    if (_binding != null && !isVoiceListening) {
-                        bar.visibility = View.GONE
-                        bar.alpha = 1f; bar.scaleX = 1f; bar.scaleY = 1f; bar.translationY = 0f
-                    }
-                }.start()
-        } else {
-            bar.visibility = View.GONE
-        }
-        b.voiceWaveView.stop()
-        b.micRipple.stop()
-        if (GlassMotion.animationsOn(b.cardInputContainer)) {
-            b.cardInputContainer.animate().cancel()
-            b.cardInputContainer.animate().translationY(0f).scaleX(1f).scaleY(1f)
-                .setDuration(320L)
-                .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)).start()
-            b.btnVoiceInput.animate().cancel()
-            b.btnVoiceInput.animate().scaleX(1f).scaleY(1f).setDuration(300L)
-                .setInterpolator(android.view.animation.OvershootInterpolator(1.6f)).start()
-        } else {
-            b.cardInputContainer.translationY = 0f
-            b.cardInputContainer.scaleX = 1f; b.cardInputContainer.scaleY = 1f
-        }
-        com.jarvis.assistant.ui.glass.DockPods.setGlow(b.btnVoiceInput, false)
-        b.btnVoiceInput.imageTintList = ColorStateList.valueOf(ChatThemeColors.textSecondary(ctx))
+        b.voiceAurora.stop()
+        b.layoutVoiceListening.animate().cancel()
+        b.layoutVoiceListening.visibility = View.GONE
+        b.composerPillRow.visibility = View.VISIBLE
+    }
+
+    private fun releaseDictationMic() {
+        JarvisConversationService.setChatDictationActive(false)
     }
 
     private fun glideToBottom() {
@@ -3828,6 +3770,12 @@ class ChatFragment : Fragment() {
         )
     }
 
+    override fun onStop() {
+        // Leaving the screen must give the microphone back to always-on listening.
+        if (isVoiceListening && !voicePolishing) cancelVoiceRecognition()
+        super.onStop()
+    }
+
     override fun onDestroyView() {
         stopPetNameTagSync()
         petStepsCollapseJob?.cancel()
@@ -3835,8 +3783,9 @@ class ChatFragment : Fragment() {
         removePetTravelClone()
         cancelPetHiTravel()
         jumpShown = false
-        micPulse?.cancel(); micPulse = null
         cancelVoiceFinalize()
+        isVoiceListening = false
+        releaseDictationMic()
         voiceHandler.removeCallbacksAndMessages(null)
         voicePolishing = false
         JarvisVoiceController.removeSpeakingStateListener(speakingListener)
