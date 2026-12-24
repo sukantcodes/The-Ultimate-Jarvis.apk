@@ -1,6 +1,8 @@
 package com.jarvis.assistant.ui.chat
 
 import android.content.Context
+import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Outline
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
@@ -15,6 +17,7 @@ import android.view.ViewOutlineProvider
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import com.jarvis.assistant.R
+import com.jarvis.assistant.ui.call.LiveCallController
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.min
 
@@ -65,6 +68,31 @@ class JollyPetView @JvmOverloads constructor(
     /** Called when a clip cannot be played; the poster stays on screen. */
     var onFailed: (() -> Unit)? = null
 
+    /**
+     * When true (Live Call full-body portrait hero), clips to a smooth rounded rectangle
+     * instead of a circle, uses solid white/black backdrop matching the non-transparent
+     * MP4 clips, and applies FIT_CENTER Matrix scaling so neither 448x768 CALL_IDLE nor
+     * 480x480 WORKING/MAKING/FLIP clips are ever stretched or cropped.
+     */
+    var usePortraitCardOutline: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            slots.forEach { it.texture.isOpaque = !value }
+            posterDark = null
+            applyPoster()
+            invalidateOutline()
+            slots.forEach { applyVideoTransform(it) }
+        }
+
+    /** Corner radius (in dp) used when [usePortraitCardOutline] is enabled. */
+    var cardCornerRadiusDp: Float = 28f
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidateOutline()
+        }
+
     /** The clip that is playing (or about to). */
     var state: State = State.IDLE
         private set
@@ -75,6 +103,8 @@ class JollyPetView @JvmOverloads constructor(
         var surface: Surface? = null
         var player: MediaPlayer? = null
         var prepared = false
+        var videoW = 0
+        var videoH = 0
     }
 
     private class Play(val res: Int, val loop: Boolean)
@@ -124,20 +154,27 @@ class JollyPetView @JvmOverloads constructor(
         clipChildren = true
         outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
-                val d = min(view.width, view.height)
-                val l = (view.width - d) / 2
-                val t = (view.height - d) / 2
-                outline.setOval(l, t, l + d, t + d)
+                if (usePortraitCardOutline) {
+                    val r = (cardCornerRadiusDp * resources.displayMetrics.density)
+                        .coerceAtMost(min(view.width, view.height) / 2f)
+                    outline.setRoundRect(0, 0, view.width, view.height, r)
+                } else {
+                    val d = min(view.width, view.height)
+                    val l = (view.width - d) / 2
+                    val t = (view.height - d) / 2
+                    outline.setOval(l, t, l + d, t + d)
+                }
             }
         }
         clipToOutline = true
         applyPoster()
         slots.forEach { slot ->
-            slot.texture.isOpaque = true
+            slot.texture.isOpaque = !usePortraitCardOutline
             slot.texture.alpha = 0f
             slot.texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                 override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
                     slot.surface = Surface(st)
+                    applyVideoTransform(slot)
                     if (!held) return
                     when {
                         want != null -> tryStart()
@@ -145,7 +182,9 @@ class JollyPetView @JvmOverloads constructor(
                     }
                 }
 
-                override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) = Unit
+                override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {
+                    applyVideoTransform(slot)
+                }
 
                 override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
                     release(slot)
@@ -324,7 +363,29 @@ class JollyPetView @JvmOverloads constructor(
         val dark = isDark()
         if (posterDark == dark) return
         posterDark = dark
-        setBackgroundResource(if (dark) R.drawable.jolly_poster_dark else R.drawable.jolly_poster_light)
+        if (usePortraitCardOutline) {
+            // MP4 clips are opaque black (dark) or white (light); solid backdrop avoids
+            // stretching square posters and hides FIT_CENTER bars seamlessly on clip switches.
+            setBackgroundColor(if (dark) Color.BLACK else Color.WHITE)
+        } else {
+            setBackgroundResource(if (dark) R.drawable.jolly_poster_dark else R.drawable.jolly_poster_light)
+        }
+    }
+
+    private fun applyVideoTransform(slot: Slot) {
+        val vw = slot.texture.width.takeIf { it > 0 } ?: width
+        val vh = slot.texture.height.takeIf { it > 0 } ?: height
+        if (vw <= 0 || vh <= 0 || slot.videoW <= 0 || slot.videoH <= 0) return
+        val scale = LiveCallController.computeVideoScale(
+            viewW = vw,
+            viewH = vh,
+            videoW = slot.videoW,
+            videoH = slot.videoH,
+            fitCenter = usePortraitCardOutline
+        )
+        val matrix = Matrix()
+        matrix.setScale(scale.scaleX, scale.scaleY, vw / 2f, vh / 2f)
+        slot.texture.setTransform(matrix)
     }
 
     private fun anyPlayer(): Boolean = slots.any { it.player != null }
@@ -360,7 +421,17 @@ class JollyPetView @JvmOverloads constructor(
             mp.setSurface(surf)
             mp.isLooping = p.loop
             mp.setVolume(0f, 0f)
-            mp.setVideoScalingMode(MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING)
+            // Keep scaling uniform across OEMs; applyVideoTransform() owns true aspect-ratio Matrix.
+            mp.setVideoScalingMode(MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT)
+            mp.setOnVideoSizeChangedListener { m, w, h ->
+                if (gen == generation && slot.player === m && w > 0 && h > 0) {
+                    slot.videoW = w
+                    slot.videoH = h
+                    handler.post {
+                        if (gen == generation && slot.player === m) applyVideoTransform(slot)
+                    }
+                }
+            }
             var shown = false
             val reveal = {
                 if (!shown && gen == generation && slot.player === mp) {
@@ -371,6 +442,11 @@ class JollyPetView @JvmOverloads constructor(
             mp.setOnPreparedListener { m ->
                 if (gen != generation || slot.player !== m) return@setOnPreparedListener
                 slot.prepared = true
+                if (m.videoWidth > 0 && m.videoHeight > 0) {
+                    slot.videoW = m.videoWidth
+                    slot.videoH = m.videoHeight
+                    applyVideoTransform(slot)
+                }
                 m.start()
                 // Some devices never report the first frame: show it anyway.
                 handler.postDelayed({ reveal() }, REVEAL_FALLBACK_MS)
@@ -398,6 +474,13 @@ class JollyPetView @JvmOverloads constructor(
 
     /** The new clip has a frame: crossfade it over the old one (250 ms). */
     private fun onFirstFrame(slot: Slot) {
+        slot.player?.let { mp ->
+            if (mp.videoWidth > 0 && mp.videoHeight > 0) {
+                slot.videoW = mp.videoWidth
+                slot.videoH = mp.videoHeight
+            }
+        }
+        applyVideoTransform(slot)
         if (!shouldPlay()) runCatching { slot.player?.pause() }
         val old = slots[front]
         front = slots.indexOf(slot)
@@ -413,8 +496,13 @@ class JollyPetView @JvmOverloads constructor(
                     old.texture.alpha = 0f
                 }
             }
+            val aspectChanged = usePortraitCardOutline &&
+                (old.videoW != slot.videoW || old.videoH != slot.videoH)
             if (fade && old.texture.alpha > 0f) {
-                old.texture.animate().alpha(0f).setDuration(FADE_MS).withEndAction(done).start()
+                old.texture.animate().alpha(0f)
+                    .setDuration(if (aspectChanged) FADE_MS / 2 else FADE_MS)
+                    .withEndAction(done)
+                    .start()
             } else {
                 done()
             }
@@ -433,6 +521,9 @@ class JollyPetView @JvmOverloads constructor(
         val mp = slot.player ?: return
         slot.player = null
         slot.prepared = false
+        slot.videoW = 0
+        slot.videoH = 0
+        runCatching { mp.setOnVideoSizeChangedListener(null) }
         runCatching { mp.setOnPreparedListener(null) }
         runCatching { mp.setOnInfoListener(null) }
         runCatching { mp.setOnCompletionListener(null) }
@@ -466,6 +557,7 @@ class JollyPetView @JvmOverloads constructor(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         invalidateOutline()
+        slots.forEach { applyVideoTransform(it) }
     }
 
     override fun onAttachedToWindow() {

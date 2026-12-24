@@ -134,7 +134,7 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 
-    <!-- Hero Living Pet + Voice-Reactive Ring -->
+    <!-- Hero Living Pet (448:768 portrait card) + Rounded Halo Ring + Name Pill cleanly below -->
     <FrameLayout
         android:id="@+id/layoutCallHero"
         android:layout_width="0dp"
@@ -144,55 +144,77 @@
         app:layout_constraintTop_toBottomOf="@id/tvCallError"
         app:layout_constraintBottom_toTopOf="@id/layoutCallCaptions"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintVertical_bias="0.46">
+        app:layout_constraintEnd_toEndOf="parent">
 
-        <FrameLayout
-            android:layout_width="272dp"
-            android:layout_height="272dp"
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:layout_gravity="center"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
             android:clipChildren="false"
             android:clipToPadding="false">
 
-            <com.jarvis.assistant.ui.call.CallVoiceRingView
-                android:id="@+id/callVoiceRing"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:importantForAccessibility="no" />
+            <FrameLayout
+                android:id="@+id/frameCallPetContainer"
+                android:layout_width="224dp"
+                android:layout_height="356dp"
+                android:clipChildren="false"
+                android:clipToPadding="false">
 
-            <com.jarvis.assistant.ui.chat.JollyPetView
-                android:id="@+id/callPetView"
-                android:layout_width="196dp"
-                android:layout_height="196dp"
-                android:layout_gravity="center"
-                android:clickable="true"
-                android:focusable="true"
-                android:contentDescription="JARVIS live companion. Tap to interrupt or wave." />
+                <com.jarvis.assistant.ui.call.CallVoiceRingView
+                    android:id="@+id/callVoiceRing"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:importantForAccessibility="no" />
 
-            <TextView
-                android:id="@+id/tvCallPetName"
+                <com.jarvis.assistant.ui.chat.JollyPetView
+                    android:id="@+id/callPetView"
+                    android:layout_width="184dp"
+                    android:layout_height="316dp"
+                    android:layout_gravity="center"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:contentDescription="JARVIS live companion. Tap to interrupt or wave." />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/btnCallPetNameWrap"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:minHeight="32dp"
-                android:minWidth="64dp"
-                android:layout_gravity="center_horizontal|bottom"
-                android:layout_marginBottom="24dp"
-                android:gravity="center"
-                android:paddingStart="16dp"
-                android:paddingEnd="16dp"
-                android:paddingTop="4dp"
-                android:paddingBottom="4dp"
-                android:background="@drawable/chat_pet_name_pill"
-                android:text="Jarvis"
-                android:textColor="?attr/themeTextPrimary"
-                android:textSize="13sp"
-                android:textStyle="bold"
-                android:fontFamily="@font/jarvis_sans_semibold"
-                android:includeFontPadding="true"
+                android:minHeight="48dp"
+                android:minWidth="88dp"
+                android:layout_marginTop="4dp"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
                 android:clickable="true"
                 android:focusable="true"
-                android:contentDescription="Companion name. Tap to rename." />
-        </FrameLayout>
+                android:contentDescription="Companion name. Tap to rename.">
+
+                <TextView
+                    android:id="@+id/tvCallPetName"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:minHeight="32dp"
+                    android:minWidth="68dp"
+                    android:gravity="center"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
+                    android:paddingTop="5dp"
+                    android:paddingBottom="5dp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:background="@drawable/chat_pet_name_pill"
+                    android:text="Jarvis"
+                    android:textColor="?attr/themeTextPrimary"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:fontFamily="@font/jarvis_sans_semibold"
+                    android:includeFontPadding="true"
+                    android:importantForAccessibility="no" />
+            </FrameLayout>
+        </LinearLayout>
     </FrameLayout>
 
     <!-- Live Phase + Hinglish/Hindi/English Caption Strip -->

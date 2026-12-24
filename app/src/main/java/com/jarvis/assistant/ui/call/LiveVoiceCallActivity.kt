@@ -70,6 +70,9 @@ class LiveVoiceCallActivity : AppCompatActivity() {
     private var endSummaryDialog: androidx.appcompat.app.AlertDialog? = null
     private var proximityLock: PowerManager.WakeLock? = null
     private var callStartLocalMs = 0L
+    private var lastHeroW = 0
+    private var lastHeroH = 0
+    private var currentCardCornerDp = 28f
 
     private val micPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
@@ -144,8 +147,12 @@ class LiveVoiceCallActivity : AppCompatActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         callStartLocalMs = JarvisConversationService.callStartedAtMs.value ?: System.currentTimeMillis()
+        binding.callPetView.usePortraitCardOutline = true
+        binding.callPetView.cardCornerRadiusDp = currentCardCornerDp
+        binding.callVoiceRing.useRoundedRectMode = true
         styleChrome()
-        binding.tvCallPetName.text = PetNamePrefs.displayName(this)
+        updatePetNameDisplay(PetNamePrefs.displayName(this))
+        setupHeroGeometry()
         binding.callPetView.enable(JollyPetView.State.CALL_IDLE)
 
         // Back minimizes to Chatbox without hanging up.
@@ -188,8 +195,87 @@ class LiveVoiceCallActivity : AppCompatActivity() {
                 setStroke((1f * resources.displayMetrics.density).toInt().coerceAtLeast(1), cardBorder)
             }
         }
+        val d = resources.displayMetrics.density
+        binding.tvCallPetName.background = GradientDrawable().apply {
+            cornerRadius = 20f * d
+            setColor(surfaceFill)
+            setStroke((1f * d).toInt().coerceAtLeast(1), cardBorder)
+        }
+        applyPetCardBorder(currentCardCornerDp)
         binding.callVoiceRing.refreshTheme()
         binding.callPetView.onThemeChanged()
+    }
+
+    private fun applyPetCardBorder(cornerDp: Float) {
+        val d = resources.displayMetrics.density
+        val cardBorder = ChatThemeColors.cardBorder(this)
+        binding.callPetView.foreground = GradientDrawable().apply {
+            cornerRadius = cornerDp * d
+            setColor(Color.TRANSPARENT)
+            setStroke((1f * d).toInt().coerceAtLeast(1), ColorUtils.setAlphaComponent(cardBorder, 150))
+        }
+    }
+
+    private fun updatePetNameDisplay(name: String) {
+        binding.tvCallPetName.text = name
+        binding.btnCallPetNameWrap.contentDescription = "$name. Companion name. Tap to rename."
+    }
+
+    private fun setupHeroGeometry() {
+        binding.layoutCallHero.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+            val w = r - l
+            val h = b - t
+            if (w != oldR - oldL || h != oldB - oldT) {
+                binding.layoutCallHero.post { updateHeroPetGeometry(w, h) }
+            }
+        }
+        binding.layoutCallHero.post {
+            updateHeroPetGeometry(binding.layoutCallHero.width, binding.layoutCallHero.height)
+        }
+    }
+
+    private fun updateHeroPetGeometry(availW: Int, availH: Int) {
+        if (availW <= 0 || availH <= 0) return
+        if (availW == lastHeroW && availH == lastHeroH) return
+        lastHeroW = availW
+        lastHeroH = availH
+
+        val d = resources.displayMetrics.density
+        val ringPadPx = ((if (availH < 280f * d) 12f else 20f) * d).toInt()
+        val nameBlockPx = binding.btnCallPetNameWrap.measuredHeight.takeIf { it > 0 } ?: (52f * d).toInt()
+        val safetyPx = (12f * d).toInt()
+        val maxPetWPx = (212f * d).toInt()
+
+        val size = LiveCallController.computePortraitPetSize(
+            availWidthPx = availW,
+            availHeightPx = availH,
+            ringPadPx = ringPadPx,
+            nameBlockPx = nameBlockPx,
+            maxPetWidthPx = maxPetWPx,
+            safetyMarginPx = safetyPx
+        )
+        val petLp = binding.callPetView.layoutParams
+        if (petLp.width != size.widthPx || petLp.height != size.heightPx) {
+            petLp.width = size.widthPx
+            petLp.height = size.heightPx
+            binding.callPetView.layoutParams = petLp
+        }
+        val boxW = size.widthPx + ringPadPx * 2
+        val boxH = size.heightPx + ringPadPx * 2
+        val boxLp = binding.frameCallPetContainer.layoutParams
+        if (boxLp.width != boxW || boxLp.height != boxH) {
+            boxLp.width = boxW
+            boxLp.height = boxH
+            binding.frameCallPetContainer.layoutParams = boxLp
+        }
+        val maxNameW = (availW - (48f * d).toInt()).coerceAtLeast((88f * d).toInt())
+        binding.tvCallPetName.maxWidth = maxNameW
+
+        val cornerDp = (size.widthPx / d * 0.14f).coerceIn(14f, 28f)
+        currentCardCornerDp = cornerDp
+        binding.callPetView.cardCornerRadiusDp = cornerDp
+        applyPetCardBorder(cornerDp)
+        binding.callVoiceRing.setCardGeometry(size.widthPx, size.heightPx, cornerDp * d)
     }
 
     private fun setupButtons() {
@@ -199,9 +285,9 @@ class LiveVoiceCallActivity : AppCompatActivity() {
 
         binding.btnCallMore.setOnClickListener { showMoreMenu() }
 
-        binding.tvCallPetName.setOnClickListener {
+        binding.btnCallPetNameWrap.setOnClickListener {
             PetNameSheet.show(this, firstTime = false) { name ->
-                binding.tvCallPetName.text = name
+                updatePetNameDisplay(name)
             }
         }
 
@@ -503,7 +589,7 @@ class LiveVoiceCallActivity : AppCompatActivity() {
                     1 -> PetAnimationManager.showColourPickerDialog(this) { binding.callPetView.onThemeChanged() }
                     2 -> {
                         JarvisConversationService.requestPersonaSwitch(this, nextPersona)
-                        binding.tvCallPetName.text = PetNamePrefs.displayName(this)
+                        updatePetNameDisplay(PetNamePrefs.displayName(this))
                         Toast.makeText(this, "Switched to ${nextPersona.display}", Toast.LENGTH_SHORT).show()
                     }
                     3 -> showFullTranscriptDialog()
@@ -619,8 +705,9 @@ class LiveVoiceCallActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        binding.tvCallPetName.text = PetNamePrefs.displayName(this)
+        updatePetNameDisplay(PetNamePrefs.displayName(this))
         binding.callPetView.onThemeChanged()
+        applyPetCardBorder(currentCardCornerDp)
         binding.callVoiceRing.refreshTheme()
     }
 

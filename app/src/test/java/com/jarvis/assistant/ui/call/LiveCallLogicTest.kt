@@ -83,4 +83,49 @@ class LiveCallLogicTest {
         LiveCallController.activeTranscript.clear()
         assertTrue(LiveCallController.activeTranscript.isEmpty())
     }
+
+    @Test
+    fun `computePortraitPetSize preserves 448x768 aspect across phone sizes without overflow`() {
+        val ratio = 448f / 768f
+
+        // 320dp small phone hero (320 x 350)
+        val small = LiveCallController.computePortraitPetSize(320, 350, 20, 52, 212, 12)
+        assertTrue(small.widthPx + 40 <= 320)
+        assertTrue(small.heightPx + 40 + 52 <= 350)
+        assertEquals(ratio, small.widthPx.toFloat() / small.heightPx.toFloat(), 0.02f)
+
+        // 360x800 normal phone hero (360 x 490)
+        val normal = LiveCallController.computePortraitPetSize(360, 490, 20, 52, 212, 12)
+        assertEquals(212, normal.widthPx)
+        assertEquals(363, normal.heightPx)
+        assertTrue(normal.heightPx + 40 + 52 <= 490)
+
+        // Landscape phone hero (800 x 190)
+        val land = LiveCallController.computePortraitPetSize(800, 190, 12, 44, 212, 12)
+        assertTrue(land.heightPx + 24 + 44 <= 190)
+        assertEquals(ratio, land.widthPx.toFloat() / land.heightPx.toFloat(), 0.02f)
+    }
+
+    @Test
+    fun `computeVideoScale prevents stretching for portrait and square clips`() {
+        // Exact portrait match -> no scaling
+        val exact = LiveCallController.computeVideoScale(448, 768, 448, 768, fitCenter = true)
+        assertEquals(1f, exact.scaleX, 0.001f)
+        assertEquals(1f, exact.scaleY, 0.001f)
+
+        // 480x480 square inside 448x768 portrait card (FIT_CENTER) -> shrinks Y to keep 1:1
+        val sqFit = LiveCallController.computeVideoScale(448, 768, 480, 480, fitCenter = true)
+        assertEquals(1f, sqFit.scaleX, 0.001f)
+        assertEquals(448f / 768f, sqFit.scaleY, 0.005f)
+
+        // 448x768 portrait inside 480x480 square (center-crop) -> stretches Y to fill without squish
+        val portCrop = LiveCallController.computeVideoScale(480, 480, 448, 768, fitCenter = false)
+        assertEquals(1f, portCrop.scaleX, 0.001f)
+        assertEquals(768f / 448f, portCrop.scaleY, 0.005f)
+
+        // Invalid dimensions -> safe identity
+        val bad = LiveCallController.computeVideoScale(0, 768, 448, 768, fitCenter = true)
+        assertEquals(1f, bad.scaleX, 0.001f)
+        assertEquals(1f, bad.scaleY, 0.001f)
+    }
 }
