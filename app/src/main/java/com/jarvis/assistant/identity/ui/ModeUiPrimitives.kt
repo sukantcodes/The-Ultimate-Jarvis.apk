@@ -425,29 +425,6 @@ object ModeUiPrimitives {
         }
     }
 
-    /** Wraps a Mode Activity's ScrollView over a slightly overscaled parallax backdrop View driven by [SensorTiltBus]. */
-    fun wrapParallaxBackdrop(
-        activity: Activity,
-        id: AIIdentityId,
-        content: View,
-        maxShiftDp: Float = 20f
-    ): Pair<FrameLayout, SensorTiltBus.Listener> {
-        val root = FrameLayout(activity)
-        val shiftPx = dpf(activity, maxShiftDp)
-        val backdrop = View(activity).apply {
-            background = ModeBackdrops.forIdentity(id)
-            scaleX = 1.12f
-            scaleY = 1.12f
-        }
-        root.addView(backdrop, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        root.addView(content, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        val listener = SensorTiltBus.Listener { tx, ty ->
-            backdrop.translationX = -tx * shiftPx
-            backdrop.translationY = -ty * shiftPx
-        }
-        return root to listener
-    }
-
     fun text(ctx: Context, value: String, sizeSp: Float, color: Int, face: Typeface, spacing: Float = 0f): TextView =
         TextView(ctx).apply {
             text = value

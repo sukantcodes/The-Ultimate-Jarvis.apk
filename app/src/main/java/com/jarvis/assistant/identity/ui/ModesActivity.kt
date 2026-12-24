@@ -40,7 +40,7 @@ import kotlinx.coroutines.launch
  * Single unified Modes hub launched from the ONE "Modes" tile on the Home Screen.
  *
  * Displays all 10 AI identities (JARVIS, ULTRON, KYRAA, VISION, EDITH, ARES, FRIDAY, K2, HAL, VENOM)
- * with live animated HUD previews. Tapping any card launches that mode's own dedicated, bespoke
+ * with lightweight emblems. Tapping any card launches that mode's own dedicated, bespoke
  * full-screen Activity (preserving UltronModeActivity and KyraaModeActivity intact).
  * Long-pressing any card switches to that mode immediately with its full-screen transition overlay.
  *
@@ -88,14 +88,12 @@ class ModesActivity : AppCompatActivity() {
     private lateinit var spotlightOpenBtn: TextView
 
     private val cardViews = LinkedHashMap<AIIdentityId, LinearLayout>()
-    private val cardHuds = LinkedHashMap<AIIdentityId, IdentityHudView>()
     private val cardBadges = LinkedHashMap<AIIdentityId, TextView>()
     private val qualityChips = LinkedHashMap<HudQuality, TextView>()
     private val intensityChips = LinkedHashMap<AnimationIntensity, TextView>()
     private lateinit var switchAudioReactive: SwitchCompat
     private lateinit var switchActivationFx: SwitchCompat
     private lateinit var switchDeactivationFx: SwitchCompat
-    private val revealList = ArrayList<View>()
     private var suppress = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -105,7 +103,6 @@ class ModesActivity : AppCompatActivity() {
         AIIdentityManager.ensureLoaded(this)
         setContentView(buildScreen())
         refreshAll()
-        ModeUiPrimitives.staggerIn3D(revealList, baseDelayMs = 20L, stepMs = 34L, offsetY = 38f, tiltDeg = 20f)
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -158,7 +155,6 @@ class ModesActivity : AppCompatActivity() {
         titles.addView(subtitleTv)
         top.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
         col.addView(top)
-        revealList += top
 
         // Active Mode Spotlight Hero Banner
         spotlightCard = LinearLayout(this).apply {
@@ -170,11 +166,10 @@ class ModesActivity : AppCompatActivity() {
         spotlightHud = IdentityHudView(this).apply {
             configure(cfg.quality, cfg.intensity, cfg.audioReactiveEnabled, preview = false)
             setIdentity(AIIdentityManager.currentId(this@ModesActivity), playActivation = true)
-            setInteractive3D(enabled = true, enableMotionTilt = true, preserveLongClick = false)
         }
         spotlightCard.addView(spotlightHud, LinearLayout.LayoutParams(dp(98), dp(98)))
         val spotCopy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, dp(10), 0) }
-        spotlightActiveTv = ModeUiPrimitives.text(this, "ACTIVE · 3D INTERACTIVE", 9.5f, accent(), JarvisFonts.monoBold, 0.16f)
+        spotlightActiveTv = ModeUiPrimitives.text(this, "ACTIVE NOW", 9.5f, accent(), JarvisFonts.monoBold, 0.16f)
         spotCopy.addView(spotlightActiveTv)
         spotlightName = ModeUiPrimitives.text(this, "", 20f, textPrimary(), JarvisFonts.hudBold, 0.10f).apply {
             setPadding(0, dp(3), 0, 0)
@@ -192,11 +187,9 @@ class ModesActivity : AppCompatActivity() {
             setPadding(dp(14), dp(10), dp(14), dp(10))
             setOnClickListener { openModeScreen(this@ModesActivity, AIIdentityManager.currentId(this@ModesActivity)) }
         }
-        ModeUiPrimitives.attach3DTilt(this, spotlightOpenBtn, textPrimary(), 22f, maxTiltDeg = 7f, liftDp = 8f, applyRipple = true)
-        ModeUiPrimitives.attach3DTilt(this, spotlightCard, accent(), 26f, maxTiltDeg = 5.5f, liftDp = 12f, applyRipple = false)
+        ModeUiPrimitives.springPress(spotlightOpenBtn)
         spotlightCard.addView(spotlightOpenBtn)
         col.addView(spotlightCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
-        revealList += spotlightCard
 
         // 2-Column Responsive Showcase Grid of All 10 Modes
         sectionModesTv = ModeUiPrimitives.text(this, "ALL MODES  ·  HOLD TO QUICK-SWITCH", 10.5f, textSecondary(), JarvisFonts.monoBold, 0.14f).apply {
@@ -219,7 +212,6 @@ class ModesActivity : AppCompatActivity() {
                 setOnLongClickListener {
                     it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                     ModeUiPrimitives.activateIdentity(this@ModesActivity, id)
-                    spotlightHud.applyKineticImpulse(-2.2f, 3.6f, 0f, 0f, 1.2f)
                     refreshSpotlightAndCards()
                     true
                 }
@@ -232,13 +224,15 @@ class ModesActivity : AppCompatActivity() {
             card.addView(badgeRow, LinearLayout.LayoutParams(-1, -2))
             cardBadges[id] = badgeTv
 
-            val miniHud = IdentityHudView(this).apply {
-                configure(HudQuality.PERFORMANCE, cfg.intensity, audioReactiveEnabled = false, preview = true)
-                setIdentity(id, playActivation = false)
+            // A still emblem: eleven live HUDs on one screen is what made this page lag.
+            val emblem = ModeUiPrimitives.text(this, id.shortLabel, 15f, readableOn(p.primary, p.textPrimary, p.background), JarvisFonts.hudBold, 0.06f).apply {
+                gravity = Gravity.CENTER
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(p.primary, ColorUtils.blendARGB(p.primary, p.secondary, 0.45f))
+                ).apply { shape = GradientDrawable.OVAL }
             }
-            card.addView(miniHud, LinearLayout.LayoutParams(dp(76), dp(76)).apply { topMargin = dp(2) })
-            cardHuds[id] = miniHud
-
+            card.addView(emblem, LinearLayout.LayoutParams(dp(64), dp(64)).apply { topMargin = dp(4) })
             card.addView(ModeUiPrimitives.text(this, profile.displayName, 14f, p.textPrimary, JarvisFonts.hudBold, 0.12f).apply {
                 gravity = Gravity.CENTER
                 maxLines = 1
@@ -257,7 +251,8 @@ class ModesActivity : AppCompatActivity() {
                 ellipsize = TextUtils.TruncateAt.END
                 setPadding(0, dp(5), 0, 0)
             })
-            ModeUiPrimitives.attach3DTilt(this, card, p.primary, 22f, maxTiltDeg = 10.5f, liftDp = 14f, applyRipple = true)
+            ModeUiPrimitives.addRipple(this, card, p.primary, 22f)
+            ModeUiPrimitives.springPress(card)
             cardViews[id] = card
             val lp = GridLayout.LayoutParams(
                 GridLayout.spec(GridLayout.UNDEFINED, 1f),
@@ -267,7 +262,6 @@ class ModesActivity : AppCompatActivity() {
                 setMargins(dp(5), dp(6), dp(5), dp(6))
             }
             grid.addView(card, lp)
-            revealList += card
         }
         col.addView(grid)
 
@@ -281,7 +275,7 @@ class ModesActivity : AppCompatActivity() {
             setPadding(dp(16), dp(16), dp(16), dp(16))
             background = ModeUiPrimitives.roundedCard(this@ModesActivity, cardBgColor(), borderColor(), 22f)
         }
-        qualityLabelTv = ModeUiPrimitives.text(this, "Rendering Quality (OPPO K10 4G tuned)", 12f, textSecondary(), JarvisFonts.roundMedium)
+        qualityLabelTv = ModeUiPrimitives.text(this, "Rendering quality", 12f, textSecondary(), JarvisFonts.roundMedium)
         perfCard.addView(qualityLabelTv)
         val qRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         HudQuality.entries.forEach { q ->
@@ -340,7 +334,6 @@ class ModesActivity : AppCompatActivity() {
             perfCard.addView(sw, LinearLayout.LayoutParams(-1, dp(48)))
         }
         col.addView(perfCard)
-        revealList += perfCard
 
         return rootScroll
     }
@@ -444,13 +437,11 @@ class ModesActivity : AppCompatActivity() {
 
     override fun onPause() {
         spotlightHud.pauseRendering()
-        cardHuds.values.forEach { it.pauseRendering() }
         super.onPause()
     }
 
     override fun onResume() {
         super.onResume()
         spotlightHud.resumeRendering()
-        cardHuds.values.forEach { it.resumeRendering() }
     }
 }

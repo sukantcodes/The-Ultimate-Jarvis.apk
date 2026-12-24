@@ -474,6 +474,17 @@
         <item name="themeInfoContainer">#202532</item>
         <item name="themeNeutral">#C8D0DA</item>
         <item name="themeNeutralContainer">#1E222D</item>
+        <item name="colorPrimaryContainer">#595D66</item>
+        <item name="colorOnPrimaryContainer">#FFFFFF</item>
+        <item name="colorTertiaryContainer">#4A2835</item>
+        <item name="colorOnTertiaryContainer">#FFFFFF</item>
+        <item name="colorOutlineVariant">#383A3F</item>
+        <item name="colorError">#FF6B6B</item>
+        <item name="colorOnError">#000000</item>
+        <item name="colorErrorContainer">#5D363E</item>
+        <item name="colorOnErrorContainer">#FFFFFF</item>
+        <item name="android:colorControlActivated">#F0F4F8</item>
+        <item name="android:colorControlHighlight">#33F0F4F8</item>
     </style>
 
     <!-- EDITH: midnight navy, cyan, and ice blue intelligence radar palette. -->
@@ -536,6 +547,20 @@
         <item name="themeInfoContainer">#0C2648</item>
         <item name="themeNeutral">#9BE7FF</item>
         <item name="themeNeutralContainer">#0F2242</item>
+        <item name="colorPrimaryContainer">#0B5477</item>
+        <item name="colorOnPrimaryContainer">#FFFFFF</item>
+        <item name="colorSecondaryContainer">#31516F</item>
+        <item name="colorOnSecondaryContainer">#FFFFFF</item>
+        <item name="colorOnTertiary">#000000</item>
+        <item name="colorTertiaryContainer">#19476E</item>
+        <item name="colorOnTertiaryContainer">#FFFFFF</item>
+        <item name="colorOutlineVariant">#2F3847</item>
+        <item name="colorError">#FF6B6B</item>
+        <item name="colorOnError">#000000</item>
+        <item name="colorErrorContainer">#52364D</item>
+        <item name="colorOnErrorContainer">#FFFFFF</item>
+        <item name="android:colorControlActivated">#00D4FF</item>
+        <item name="android:colorControlHighlight">#3300D4FF</item>
     </style>
 
     <!-- ARES: deep black, electric red, crisp white tactical reactor palette. -->
@@ -598,6 +623,20 @@
         <item name="themeInfoContainer">#2A1016</item>
         <item name="themeNeutral">#FFC1C8</item>
         <item name="themeNeutralContainer">#170B0E</item>
+        <item name="colorPrimaryContainer">#58101A</item>
+        <item name="colorOnPrimaryContainer">#FFFFFF</item>
+        <item name="colorSecondaryContainer">#4F4648</item>
+        <item name="colorOnSecondaryContainer">#FFFFFF</item>
+        <item name="colorOnTertiary">#000000</item>
+        <item name="colorTertiaryContainer">#4F1921</item>
+        <item name="colorOnTertiaryContainer">#FFFFFF</item>
+        <item name="colorOutlineVariant">#323234</item>
+        <item name="colorError">#FF6B6B</item>
+        <item name="colorOnError">#000000</item>
+        <item name="colorErrorContainer">#582628</item>
+        <item name="colorOnErrorContainer">#FFFFFF</item>
+        <item name="android:colorControlActivated">#FF1E38</item>
+        <item name="android:colorControlHighlight">#33FF1E38</item>
     </style>
 
     <!-- FRIDAY: violet, cyan, lavender liquid-glass palette. -->
@@ -660,6 +699,20 @@
         <item name="themeInfoContainer">#241A47</item>
         <item name="themeNeutral">#D6CCFF</item>
         <item name="themeNeutralContainer">#211942</item>
+        <item name="colorPrimaryContainer">#3F2C74</item>
+        <item name="colorOnPrimaryContainer">#FFFFFF</item>
+        <item name="colorSecondaryContainer">#21466B</item>
+        <item name="colorOnSecondaryContainer">#FFFFFF</item>
+        <item name="colorOnTertiary">#000000</item>
+        <item name="colorTertiaryContainer">#483E6F</item>
+        <item name="colorOnTertiaryContainer">#FFFFFF</item>
+        <item name="colorOutlineVariant">#363343</item>
+        <item name="colorError">#FF6B6B</item>
+        <item name="colorOnError">#000000</item>
+        <item name="colorErrorContainer">#5F304D</item>
+        <item name="colorOnErrorContainer">#FFFFFF</item>
+        <item name="android:colorControlActivated">#8B5CF6</item>
+        <item name="android:colorControlHighlight">#338B5CF6</item>
     </style>
 
     <!-- K2: gunmetal, amber, industrial orange mechanical palette. -->
@@ -722,6 +775,20 @@
         <item name="themeInfoContainer">#252A32</item>
         <item name="themeNeutral">#94A3B8</item>
         <item name="themeNeutralContainer">#1C2026</item>
+        <item name="colorPrimaryContainer">#5F4A27</item>
+        <item name="colorOnPrimaryContainer">#FFFFFF</item>
+        <item name="colorSecondaryContainer">#543529</item>
+        <item name="colorOnSecondaryContainer">#FFFFFF</item>
+        <item name="colorOnTertiary">#000000</item>
+        <item name="colorTertiaryContainer">#404752</item>
+        <item name="colorOnTertiaryContainer">#FFFFFF</item>
+        <item name="colorOutlineVariant">#3A3C3F</item>
+        <item name="colorError">#FF6B6B</item>
+        <item name="colorOnError">#000000</item>
+        <item name="colorErrorContainer">#623C42</item>
+        <item name="colorOnErrorContainer">#FFFFFF</item>
+        <item name="android:colorControlActivated">#F59E0B</item>
+        <item name="android:colorControlHighlight">#33F59E0B</item>
     </style>
 
     <!-- HAL: deep black, dark grey, deep restrained red optical console palette. -->
@@ -784,6 +851,20 @@
         <item name="themeInfoContainer">#16161A</item>
         <item name="themeNeutral">#9E9EA8</item>
         <item name="themeNeutralContainer">#16161A</item>
+        <item name="colorPrimaryContainer">#48141D</item>
+        <item name="colorOnPrimaryContainer">#FFFFFF</item>
+        <item name="colorSecondaryContainer">#26262C</item>
+        <item name="colorOnSecondaryContainer">#FFFFFF</item>
+        <item name="colorOnTertiary">#000000</item>
+        <item name="colorTertiaryContainer">#4E1F26</item>
+        <item name="colorOnTertiaryContainer">#FFFFFF</item>
+        <item name="colorOutlineVariant">#2C2C2E</item>
+        <item name="colorError">#FF6B6B</item>
+        <item name="colorOnError">#000000</item>
+        <item name="colorErrorContainer">#572E31</item>
+        <item name="colorOnErrorContainer">#FFFFFF</item>
+        <item name="android:colorControlActivated">#C91024</item>
+        <item name="android:colorControlHighlight">#33C91024</item>
     </style>
 
     <!-- VENOM AI Identity: deep obsidian black, dark arterial crimson, subtle wet silver highlights.
@@ -847,6 +928,20 @@
         <item name="themeInfoContainer">#161119</item>
         <item name="themeNeutral">#C4CAD4</item>
         <item name="themeNeutralContainer">#161119</item>
+        <item name="colorPrimaryContainer">#48121F</item>
+        <item name="colorOnPrimaryContainer">#FFFFFF</item>
+        <item name="colorSecondaryContainer">#424049</item>
+        <item name="colorOnSecondaryContainer">#FFFFFF</item>
+        <item name="colorOnTertiary">#FFFFFF</item>
+        <item name="colorTertiaryContainer">#2F0F1A</item>
+        <item name="colorOnTertiaryContainer">#FFFFFF</item>
+        <item name="colorOutlineVariant">#2E2E31</item>
+        <item name="colorError">#FF6B6B</item>
+        <item name="colorOnError">#000000</item>
+        <item name="colorErrorContainer">#572A30</item>
+        <item name="colorOnErrorContainer">#FFFFFF</item>
+        <item name="android:colorControlActivated">#C81430</item>
+        <item name="android:colorControlHighlight">#33C81430</item>
     </style>
 
     <!-- 4. SUNSET THEME - LIQUID SUNSET GLASS EDITION -->

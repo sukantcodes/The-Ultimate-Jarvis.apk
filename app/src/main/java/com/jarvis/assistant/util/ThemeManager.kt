@@ -431,7 +431,10 @@ object ThemeManager {
     /** Whether the currently active app theme uses a light background canvas. */
     fun isCurrentThemeLight(): Boolean {
         val prefs = try { JarvisApp.instance.preferences } catch (_: Exception) { null }
-        val key = prefs?.appTheme ?: "sunset"
+        // The theme actually on screen: a character skin overrides the one picked in Settings.
+        val key = try {
+            com.jarvis.assistant.persona.PersonaMode.effectiveThemeKey(JarvisApp.instance)
+        } catch (_: Throwable) { prefs?.appTheme ?: "sunset" }
         return isLight(getThemeBgColor(key, null))
     }
 
