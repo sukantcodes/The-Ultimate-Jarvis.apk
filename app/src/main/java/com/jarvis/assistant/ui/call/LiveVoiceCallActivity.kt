@@ -44,6 +44,7 @@ import com.jarvis.assistant.ui.call.lipsync.CallAnimationSpec
 import com.jarvis.assistant.ui.call.lipsync.CallState
 import com.jarvis.assistant.ui.call.lipsync.CallStateMapper
 import com.jarvis.assistant.ui.call.lipsync.LipSyncEngine
+import com.jarvis.assistant.ui.call.lipsync.PetFaceTracker
 import com.jarvis.assistant.ui.call.lipsync.PetGesture
 import com.jarvis.assistant.ui.chat.ChatThemeColors
 import com.jarvis.assistant.ui.chat.GlassMotion
@@ -98,6 +99,7 @@ class LiveVoiceCallActivity : AppCompatActivity() {
     private var dragStartY = 0f
     private var lastGestureAtMs = 0L
 
+    private val petFaceTracker = PetFaceTracker()
     private val lipSyncEngine = LipSyncEngine { open, width, round, teeth, tongue ->
         if (::binding.isInitialized) {
             binding.callMouthOverlay.setMouth(open, width, round, teeth, tongue)
@@ -114,22 +116,47 @@ class LiveVoiceCallActivity : AppCompatActivity() {
             }
             val now = SystemClock.uptimeMillis()
             val speaking = currentCallState == CallState.SPEAKING
-            lipSyncEngine.tick(now, speaking)
+            val acousticFrame = if (speaking) JarvisConversationService.currentPlaybackFrame() else null
 
-            val targetAlpha = if (speaking) 0.92f else 0f
-            mouthOverlayAlpha += (targetAlpha - mouthOverlayAlpha) * if (speaking) 0.35f else 0.28f
+            // Track real pet eyes, smile, head tilt, and exact cream skin tone (~10Hz throttled, zero alloc).
+            if (speaking || mouthOverlayAlpha > 0.05f) {
+                val anchor = petFaceTracker.track(
+                    frameGrabber = { bmp -> binding.callPetView.grabCurrentFrameInto(bmp) },
+                    nowMs = now,
+                    force = mouthOverlayAlpha < 0.05f && speaking
+                )
+                binding.callMouthOverlay.setFaceAnchor(anchor)
+            }
+
+            lipSyncEngine.tick(now, speaking, acousticFrame)
+
+            // Fade smoothly to 1.0 when speaking so the feathered skin mask cleanly replaces the static smile.
+            val targetAlpha = if (speaking) 1f else 0f
+            mouthOverlayAlpha += (targetAlpha - mouthOverlayAlpha) * if (speaking) 0.42f else 0.28f
             if (mouthOverlayAlpha < 0.02f && !speaking) mouthOverlayAlpha = 0f
             binding.callMouthOverlay.setActiveAlpha(mouthOverlayAlpha)
 
-            // Gentle amplitude-driven head bob strictly during SPEAKING (single-layer transform)
-            if (speaking && GlassMotion.animationsOn(binding.frameCallPetContainer)) {
-                val amp = LiveCallController.ringAmplitude(JarvisConversationService.audioLevel.value)
-                val bob = -amp * 5f * resources.displayMetrics.density *
+            // Gentle amplitude-driven head bob on the pet + mouth pair (never fights frameCallPetContainer gestures).
+            if (speaking && GlassMotion.animationsOn(binding.callPetView)) {
+                val rawAmp = acousticFrame?.amplitude ?: JarvisConversationService.audioLevel.value
+                val amp = LiveCallController.ringAmplitude(rawAmp)
+                val bob = -amp * 4.5f * resources.displayMetrics.density *
                     (0.5f + 0.5f * sin((now / 120.0)).toFloat())
-                binding.frameCallPetContainer.translationY = bob
+                binding.callPetView.translationY = bob
+                binding.callMouthOverlay.translationY = bob
+            } else {
+                val curBob = binding.callPetView.translationY
+                if (kotlin.math.abs(curBob) > 0.2f) {
+                    val nextBob = curBob * 0.72f
+                    binding.callPetView.translationY = nextBob
+                    binding.callMouthOverlay.translationY = nextBob
+                } else if (curBob != 0f) {
+                    binding.callPetView.translationY = 0f
+                    binding.callMouthOverlay.translationY = 0f
+                }
             }
 
-            if (speaking || mouthOverlayAlpha > 0.01f || lipSyncEngine.pendingCueCount() > 0) {
+            if (speaking || mouthOverlayAlpha > 0.01f || kotlin.math.abs(binding.callPetView.translationY) > 0.2f) {
                 binding.callMouthOverlay.postOnAnimation(this)
             } else {
                 lipSyncRunning = false
@@ -334,11 +361,14 @@ class LiveVoiceCallActivity : AppCompatActivity() {
             petLp.height = size.heightPx
             binding.callPetView.layoutParams = petLp
         }
+        // Match callMouthOverlay 1:1 with callPetView so normalized (0..1) face coordinates never drift.
         val mouthLp = binding.callMouthOverlay.layoutParams
-        mouthLp.width = (size.widthPx * 0.28f).toInt().coerceAtLeast((36f * d).toInt())
-        mouthLp.height = (size.heightPx * 0.10f).toInt().coerceAtLeast((22f * d).toInt())
-        binding.callMouthOverlay.layoutParams = mouthLp
-        binding.callMouthOverlay.translationY = size.heightPx * 0.04f
+        if (mouthLp.width != size.widthPx || mouthLp.height != size.heightPx) {
+            mouthLp.width = size.widthPx
+            mouthLp.height = size.heightPx
+            binding.callMouthOverlay.layoutParams = mouthLp
+        }
+        binding.callMouthOverlay.translationY = binding.callPetView.translationY
 
         val boxW = size.widthPx + ringPadPx * 2
         val boxH = size.heightPx + ringPadPx * 2
@@ -789,7 +819,12 @@ class LiveVoiceCallActivity : AppCompatActivity() {
                         if (nextState == CallState.SPEAKING) {
                             startLipSyncLoop()
                         } else if (stateChanged) {
-                            lipSyncEngine.toSilence(SystemClock.uptimeMillis())
+                            val clearQueue = nextState == CallState.LISTENING || nextState == CallState.INTERRUPTED || nextState == CallState.ENDED
+                            if (nextState == CallState.INTERRUPTED) {
+                                lipSyncEngine.interrupt(SystemClock.uptimeMillis())
+                            } else {
+                                lipSyncEngine.toSilence(SystemClock.uptimeMillis(), clearQueue = clearQueue)
+                            }
                             startLipSyncLoop()
                         }
 
@@ -879,8 +914,11 @@ class LiveVoiceCallActivity : AppCompatActivity() {
                             binding.tvCallAssistantCaption.alpha = 1f
                             lipSyncEngine.speakStreamingDelta(text, SystemClock.uptimeMillis())
                             startLipSyncLoop()
-                        } else if (lastAssistantCaption.isNotBlank()) {
-                            binding.tvCallAssistantCaption.alpha = 0.72f
+                        } else {
+                            lipSyncEngine.resetTranscript()
+                            if (lastAssistantCaption.isNotBlank()) {
+                                binding.tvCallAssistantCaption.alpha = 0.72f
+                            }
                         }
                         refreshCaptionVisibility()
                     }
@@ -1150,6 +1188,7 @@ class LiveVoiceCallActivity : AppCompatActivity() {
         if (::binding.isInitialized) {
             binding.callMouthOverlay.removeCallbacks(lipSyncTicker)
         }
+        petFaceTracker.release()
         endSummaryDialog?.dismiss()
         endSummaryDialog = null
         releaseProximity()

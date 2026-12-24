@@ -197,13 +197,12 @@
                     android:focusable="true"
                     android:contentDescription="JARVIS live companion. Tap to interrupt or wave; long-press for heart reaction." />
 
-                <!-- Lightweight 60fps Lip-Sync Mouth Overlay inside the pet card -->
+                <!-- Full-card 60fps Lip-Sync Mouth Overlay locked 1:1 onto the pet's real face/smile -->
                 <com.jarvis.assistant.ui.call.lipsync.MouthOverlayView
                     android:id="@+id/callMouthOverlay"
-                    android:layout_width="56dp"
-                    android:layout_height="34dp"
+                    android:layout_width="184dp"
+                    android:layout_height="316dp"
                     android:layout_gravity="center"
-                    android:translationY="4dp"
                     android:visibility="invisible"
                     android:importantForAccessibility="no" />
 

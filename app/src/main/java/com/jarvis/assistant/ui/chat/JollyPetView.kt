@@ -99,6 +99,17 @@ class JollyPetView @JvmOverloads constructor(
 
     val isActive: Boolean get() = held
 
+    /**
+     * Copies the currently displayed video frame (already aspect-ratio transformed via TextureView Matrix)
+     * into [target] so [com.jarvis.assistant.ui.call.lipsync.PetFaceTracker] can lock the speaking mouth
+     * 1:1 onto the pet's face with zero coordinate mismatch.
+     */
+    fun grabCurrentFrameInto(target: android.graphics.Bitmap): Boolean {
+        val tex = slots[front].texture
+        if (!held || !tex.isAvailable || tex.alpha <= 0.1f) return false
+        return runCatching { tex.getBitmap(target) != null }.getOrDefault(false)
+    }
+
     private class Slot(val texture: TextureView) {
         var surface: Surface? = null
         var player: MediaPlayer? = null

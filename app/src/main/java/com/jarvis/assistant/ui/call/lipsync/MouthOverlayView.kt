@@ -4,21 +4,25 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RadialGradient
 import android.graphics.RectF
+import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.View
 import androidx.core.graphics.ColorUtils
 import com.jarvis.assistant.ui.chat.ChatThemeColors
 
 /**
- * Lightweight 60fps mouth lip-sync overlay positioned cleanly inside the pet circle/card.
+ * Full-card 60fps speaking mouth overlay locked 1:1 onto the Jolly pet's real face/mouth.
  *
- * Upgraded from the Muse pack skeleton:
- * - Zero allocations in [onDraw] (reuses Path, Paints, RectF)
- * - Exact quadratic-bezier lip curve driven by continuous `open`, `width`, `round`
- * - Subtle teeth (`fv`/`sz`) and tongue (`th`) cues matching `animation-spec.json`
- * - Theme-synchronized dynamic colors (zero static hex codes; crisp in light & dark themes)
- * - Smoothly fades out when silent/idle so Sukant's pet video face stays completely clean
+ * Key architectural upgrades fixing the "belly mouth" & "double mouth" bugs:
+ * - Sized identically to [JollyPetView] so normalized `(0..1)` coordinates from [PetFaceTracker]
+ *   map 1:1 with zero offset drift across 448x768 CALL_IDLE and 480x480 WORKING/MAKING clips.
+ * - Paints a soft feathered face-skin radial mask directly over the video's static drawn-in smile
+ *   using the **dynamically sampled cream face pixel color** (zero static hex codes!).
+ * - Renders a matching illustration-style curved smile when closed/MBP and a cute dark cavity
+ *   with upper teeth (`fv`/`sz`/`ee`) and lower tongue (`aa`/`th`/`rl`) when open & speaking.
+ * - Zero per-frame heap allocations in [onDraw] (caches `RadialGradient` until anchor/skin changes).
  */
 class MouthOverlayView @JvmOverloads constructor(
     context: Context,
@@ -33,29 +37,75 @@ class MouthOverlayView @JvmOverloads constructor(
     private var tongue = 0f
     private var activeAlpha = 0f
 
+    private var anchor = PetFaceTrackerMath.CALL_IDLE_DEFAULT
+    private var fallbackSkinColor = 0
+    private var cavityColor = 0
+    private var rimColor = 0
+    private var teethColor = 0
+    private var tongueColor = 0
+
+    private val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val smilePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
     private val mouthPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
     private val teethPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val tonguePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
     private val mouthPath = Path()
     private val detailRect = RectF()
     private val density = resources.displayMetrics.density
+
+    private var cachedMaskColor = 0
+    private var cachedMaskRadius = -1f
+    private var cachedMaskShader: RadialGradient? = null
 
     init {
         refreshTheme()
     }
 
     fun refreshTheme() {
+        val textPrimary = ChatThemeColors.textPrimary(context)
         val accent = ChatThemeColors.accent(context)
-        val primary = ChatThemeColors.textPrimary(context)
-        val onAccent = ChatThemeColors.onColor(accent)
+        val error = ChatThemeColors.error(context)
         val isLight = ChatThemeColors.isLight(context)
-        val interior = ColorUtils.blendARGB(primary, accent, if (isLight) 0.18f else 0.35f)
-        mouthPaint.color = interior
-        rimPaint.color = ColorUtils.setAlphaComponent(accent, 190)
-        rimPaint.strokeWidth = 1.6f * density
-        teethPaint.color = ColorUtils.setAlphaComponent(onAccent, 220)
-        tonguePaint.color = ColorUtils.setAlphaComponent(ChatThemeColors.error(context), 185)
+        val bg = ChatThemeColors.opaqueThemeBase(context)
+
+        // Zero static hex colors: every tone derives cleanly from theme + sampled live face pixel color.
+        fallbackSkinColor = if (isLight) {
+            ColorUtils.blendARGB(bg, textPrimary, 0.06f)
+        } else {
+            ColorUtils.blendARGB(textPrimary, error, 0.10f)
+        }
+        cavityColor = ColorUtils.blendARGB(
+            if (isLight) textPrimary else bg,
+            error,
+            0.22f
+        )
+        rimColor = ColorUtils.blendARGB(
+            if (isLight) textPrimary else bg,
+            accent,
+            0.12f
+        )
+        teethColor = if (isLight) {
+            ColorUtils.blendARGB(bg, accent, 0.04f)
+        } else {
+            ColorUtils.blendARGB(textPrimary, accent, 0.05f)
+        }
+        tongueColor = ColorUtils.blendARGB(error, teethColor, 0.32f)
+
+        cachedMaskShader = null
+        invalidate()
+    }
+
+    fun setFaceAnchor(next: MouthAnchor) {
+        anchor = next
         invalidate()
     }
 
@@ -86,42 +136,101 @@ class MouthOverlayView @JvmOverloads constructor(
         super.onDraw(canvas)
         if (activeAlpha <= 0.01f || width <= 0 || height <= 0) return
 
-        val cx = width / 2f
-        val cy = height / 2f
-        val baseW = width * 0.34f
-        val baseH = height * 0.30f
-        val w = baseW * (0.45f + 0.55f * mouthWidth) * (1f - 0.45f * round)
-        val h = baseH * maxOf(0.08f, open)
+        val cx = anchor.centerXNorm * width
+        val cy = anchor.centerYNorm * height
+        val eyeDistPx = (anchor.eyeDistanceNorm * width).coerceAtLeast(18f * density)
+
+        // Proportionally locked to the pet's real smile size (about half of eye distance wide!).
+        val baseW = eyeDistPx * 0.25f
+        val baseH = eyeDistPx * 0.24f
+        val w = baseW * (0.48f + 0.52f * mouthWidth) * (1f - 0.42f * round)
+        val h = baseH * open
+
+        val maskColor = if (anchor.skinColorArgb != 0) anchor.skinColorArgb else fallbackSkinColor
+        val maskRx = (eyeDistPx * 0.38f).coerceAtLeast(10f * density)
 
         val save = canvas.save()
-        // Outer mouth curve (exact quadratic bezier formula from Muse pack guide §2.3)
-        mouthPath.reset()
-        mouthPath.moveTo(cx - w, cy)
-        mouthPath.quadTo(cx, cy + h * 1.65f, cx + w, cy)
-        mouthPath.quadTo(cx, cy - h * 0.48f, cx - w, cy)
-        mouthPath.close()
+        canvas.translate(cx, cy)
+        canvas.rotate(anchor.tiltDeg)
 
-        val fillAlpha = (activeAlpha * 235f).toInt().coerceIn(0, 255)
-        mouthPaint.alpha = fillAlpha
-        rimPaint.alpha = (activeAlpha * 185f).toInt().coerceIn(0, 255)
+        // 1. Seamless feathered skin patch masking the video's static black smile (prevents double-mouth!).
+        val shader = ensureMaskShader(maskColor, maskRx)
+        maskPaint.shader = shader
+        maskPaint.alpha = (activeAlpha * 255f).toInt().coerceIn(0, 255)
+        canvas.save()
+        canvas.scale(1f, 0.72f)
+        canvas.drawCircle(0f, 0f, maskRx, maskPaint)
+        canvas.restore()
 
-        canvas.drawPath(mouthPath, mouthPaint)
+        // 2. Draw native illustration-style closed smile when silent/MBP, or expressive cavity when speaking!
+        if (open < 0.14f) {
+            val smileW = baseW * (0.72f + 0.22f * mouthWidth)
+            val curveDrop = baseH * (0.28f - 0.18f * round).coerceAtLeast(0.06f)
+            mouthPath.reset()
+            mouthPath.moveTo(-smileW, -curveDrop * 0.22f)
+            mouthPath.quadTo(0f, curveDrop * 1.15f, smileW, -curveDrop * 0.22f)
 
-        // Subtle inner details clipped cleanly to the mouth cavity (zero allocation)
-        if (open > 0.14f && (teeth > 0.2f || tongue > 0.2f)) {
+            smilePaint.color = rimColor
+            smilePaint.strokeWidth = (eyeDistPx * 0.055f).coerceIn(1.8f * density, 3.6f * density)
+            smilePaint.alpha = (activeAlpha * 235f).toInt().coerceIn(0, 255)
+            canvas.drawPath(mouthPath, smilePaint)
+        } else {
+            val topLift = h * 0.38f
+            val bottomDrop = h * 1.15f
+            mouthPath.reset()
+            mouthPath.moveTo(-w, -topLift * 0.2f)
+            mouthPath.quadTo(0f, bottomDrop, w, -topLift * 0.2f)
+            mouthPath.quadTo(0f, -topLift, -w, -topLift * 0.2f)
+            mouthPath.close()
+
+            mouthPaint.color = cavityColor
+            mouthPaint.alpha = (activeAlpha * 242f).toInt().coerceIn(0, 255)
+            canvas.drawPath(mouthPath, mouthPaint)
+
+            // Inner clipped tongue & subtle upper teeth for clear readable words.
+            val clipSave = canvas.save()
             canvas.clipPath(mouthPath)
-            if (teeth > 0.2f) {
-                teethPaint.alpha = (activeAlpha * teeth * 210f).toInt().coerceIn(0, 255)
-                detailRect.set(cx - w * 0.72f, cy - h * 0.25f, cx + w * 0.72f, cy + h * 0.22f)
-                canvas.drawRoundRect(detailRect, 3f * density, 3f * density, teethPaint)
-            }
-            if (tongue > 0.2f) {
-                tonguePaint.alpha = (activeAlpha * tongue * 195f).toInt().coerceIn(0, 255)
-                detailRect.set(cx - w * 0.5f, cy + h * 0.22f, cx + w * 0.5f, cy + h * 1.35f)
+            if (tongue > 0.20f || open > 0.45f) {
+                val tAlpha = maxOf(tongue, ((open - 0.42f) / 0.58f).coerceIn(0f, 0.85f))
+                tonguePaint.color = tongueColor
+                tonguePaint.alpha = (activeAlpha * tAlpha * 225f).toInt().coerceIn(0, 255)
+                detailRect.set(-w * 0.58f, h * 0.18f, w * 0.58f, bottomDrop * 1.15f)
                 canvas.drawOval(detailRect, tonguePaint)
             }
+            if (teeth > 0.22f) {
+                teethPaint.color = teethColor
+                teethPaint.alpha = (activeAlpha * teeth * 230f).toInt().coerceIn(0, 255)
+                detailRect.set(-w * 0.72f, -topLift * 0.9f, w * 0.72f, h * 0.08f)
+                canvas.drawRoundRect(detailRect, 2.5f * density, 2.5f * density, teethPaint)
+            }
+            canvas.restoreToCount(clipSave)
+
+            rimPaint.color = rimColor
+            rimPaint.strokeWidth = (eyeDistPx * 0.042f).coerceIn(1.3f * density, 2.8f * density)
+            rimPaint.alpha = (activeAlpha * 215f).toInt().coerceIn(0, 255)
+            canvas.drawPath(mouthPath, rimPaint)
         }
+
         canvas.restoreToCount(save)
-        canvas.drawPath(mouthPath, rimPaint)
+    }
+
+    private fun ensureMaskShader(color: Int, radius: Float): RadialGradient {
+        val existing = cachedMaskShader
+        if (existing != null && cachedMaskColor == color && kotlin.math.abs(cachedMaskRadius - radius) < 1.5f) {
+            return existing
+        }
+        val solid = ColorUtils.setAlphaComponent(color, 248)
+        val mid = ColorUtils.setAlphaComponent(color, 210)
+        val clear = ColorUtils.setAlphaComponent(color, 0)
+        val created = RadialGradient(
+            0f, 0f, radius,
+            intArrayOf(solid, mid, clear),
+            floatArrayOf(0f, 0.58f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        cachedMaskShader = created
+        cachedMaskColor = color
+        cachedMaskRadius = radius
+        return created
     }
 }

@@ -38,9 +38,15 @@ object AudioUtils {
     /**
      * Performs lightweight real-time frequency analysis on 16-bit Mono PCM audio.
      * Returns amplitude, estimated pitch (Hz), and Bass/Mid/High band energies.
+     * Supports zero-allocation sub-slice analysis via [offset] and [length].
      */
-    fun analyzeFrequency(bytes: ByteArray, length: Int, sampleRate: Int = 16000): AudioFrequencyData {
-        if (length <= 0) return AudioFrequencyData()
+    fun analyzeFrequency(
+        bytes: ByteArray,
+        length: Int,
+        sampleRate: Int = 16000,
+        offset: Int = 0
+    ): AudioFrequencyData {
+        if (length <= 0 || offset < 0 || offset + length > bytes.size) return AudioFrequencyData()
         val sampleCount = length / 2
         if (sampleCount < 4) return AudioFrequencyData()
 
@@ -51,13 +57,16 @@ object AudioUtils {
         var lowPassSumSquares = 0.0
         var lowPassFilterState = 0.0
 
-        // Simple single-pole low pass filter coefficient for ~500Hz cutoff at 16kHz
-        // alpha = 2 * pi * dt * fc / (2 * pi * dt * fc + 1) ~= 0.17
-        val alpha = 0.17
+        // Dynamic single-pole low-pass coefficient for ~500Hz cutoff at any sample rate (16kHz mic / 24kHz Gemini Live).
+        val safeRate = sampleRate.coerceAtLeast(8000).toDouble()
+        val rc = 1.0 / (2.0 * Math.PI * 500.0)
+        val dt = 1.0 / safeRate
+        val alpha = dt / (rc + dt)
 
-        var i = 0
+        val end = offset + length
+        var i = offset
         var idx = 0
-        while (i < length - 1) {
+        while (i < end - 1) {
             val low = bytes[i].toInt() and 0xFF
             val high = bytes[i + 1].toInt()
             val sample = (high shl 8) or low
@@ -87,7 +96,7 @@ object AudioUtils {
 
         // Estimate dominant vocal pitch via Zero Crossing Rate
         val zcr = zeroCrossings.toFloat() / (sampleCount - 1).coerceAtLeast(1)
-        val pitchHz = (zcr * (sampleRate / 2.0f)).coerceIn(80f, 3500f)
+        val pitchHz = (zcr * (safeRate.toFloat() / 2.0f)).coerceIn(80f, 4500f)
 
         // Bass energy (from low-pass filtered audio)
         val bassRms = sqrt(lowPassSumSquares / sampleCount)

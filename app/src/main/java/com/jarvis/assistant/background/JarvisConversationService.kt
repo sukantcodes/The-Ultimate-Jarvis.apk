@@ -225,6 +225,10 @@ class JarvisConversationService : Service() {
         fun refreshAmbientContextMode() { activeInstance?.refreshAmbientContextModeInternal() }
         fun clearAmbientContext() { activeInstance?.ambientContextStore?.clear() }
 
+        /** Exact speaker-time-aligned 25ms acoustic frame from the live AudioTrack for crisp lip-sync. */
+        fun currentPlaybackFrame(): com.jarvis.assistant.audio.AudioFrequencyData =
+            activeInstance?.audioPlayer?.currentPlaybackFrame() ?: _audioFrequency.value
+
         fun interruptPlayback() {
             activeInstance?.let { service ->
                 if (_conversationState.value == ConversationState.SPEAKING) {
@@ -1336,17 +1340,16 @@ class JarvisConversationService : Service() {
                 if (activeVoiceSessionGeneration != sessionGen) return@AudioPlayer
                 if (_conversationState.value == ConversationState.SPEAKING) {
                     _audioLevel.value = amp
-                    val freq = com.jarvis.assistant.audio.AudioFrequencyData(
-                        amplitude = amp,
-                        pitchHz = 180f,
-                        bass = (amp * 0.7f).coerceIn(0f, 1f),
-                        mid = (amp * 0.9f).coerceIn(0f, 1f),
-                        high = (amp * 0.4f).coerceIn(0f, 1f)
-                    )
+                }
+            },
+            onPlaybackFrame = { freq ->
+                if (activeVoiceSessionGeneration != sessionGen) return@AudioPlayer
+                if (_conversationState.value == ConversationState.SPEAKING) {
+                    _audioLevel.value = freq.amplitude
                     _audioFrequency.value = freq
                     com.jarvis.assistant.identity.AIIdentityManager.publishAudioSignal(
                         com.jarvis.assistant.identity.AudioSignalFrame(
-                            amplitude = amp,
+                            amplitude = freq.amplitude,
                             bass = freq.bass,
                             mid = freq.mid,
                             high = freq.high,
@@ -4593,6 +4596,7 @@ class JarvisConversationService : Service() {
         setConversationState(ConversationState.IDLE)
         _connectionStatus.value = "READY"
         _audioLevel.value = 0f
+        _audioFrequency.value = com.jarvis.assistant.audio.AudioFrequencyData()
         headsetAudioRouter?.stop()
     }
 
