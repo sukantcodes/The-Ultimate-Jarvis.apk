@@ -107,7 +107,7 @@ class JollyPetView @JvmOverloads constructor(
         var videoH = 0
     }
 
-    private class Play(val res: Int, val loop: Boolean)
+    private class Play(val res: String, val loop: Boolean)
 
     private val handler = Handler(Looper.getMainLooper())
     private val slots = arrayOf(Slot(TextureView(context)), Slot(TextureView(context)))
@@ -390,7 +390,7 @@ class JollyPetView @JvmOverloads constructor(
 
     private fun anyPlayer(): Boolean = slots.any { it.player != null }
 
-    private fun play(res: Int, loop: Boolean) {
+    private fun play(res: String, loop: Boolean) {
         if (!held) return
         generation++
         playingDark = isDark()
@@ -415,9 +415,7 @@ class JollyPetView @JvmOverloads constructor(
         release(slot)
         val mp = MediaPlayer()
         try {
-            resources.openRawResourceFd(p.res).use { afd ->
-                mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
-            }
+            PetClips.setSource(context, mp, p.res)
             mp.setSurface(surf)
             mp.isLooping = p.loop
             mp.setVolume(0f, 0f)
@@ -642,7 +640,7 @@ class JollyPetView @JvmOverloads constructor(
         }
 
         /** Raw clip for a state in the white or the black set (defaults to Beige for legacy callers). */
-        internal fun resFor(state: State, dark: Boolean): Int =
+        internal fun resFor(state: State, dark: Boolean): String =
             PetAnimationManager.resFor(state, dark, PetAnimationManager.PetColour.BEIGE)
     }
 }

@@ -35,6 +35,12 @@ class FaceLockActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.applyTheme(this); super.onCreate(savedInstanceState)
         b = ActivityFaceLockBinding.inflate(layoutInflater); setContentView(b.root); ThemeManager.applyDynamicBackground(b.root); com.jarvis.assistant.ui.glass.LiquidGlass.installBackdrop(b.root, withBase = true); com.jarvis.assistant.ui.glass.LiquidGlass.glassify(b.root)
+        // Ask Google Play services for the detector now, so it is ready by the time the camera is.
+        runCatching {
+            com.google.android.gms.common.moduleinstall.ModuleInstall.getClient(this).installModules(
+                com.google.android.gms.common.moduleinstall.ModuleInstallRequest.newBuilder().addApi(detector).build()
+            )
+        }
         b.btnBack.setOnClickListener { finish() }
         b.btnStartScan.setOnClickListener {
             if (b.etProfileName.text.toString().trim().isEmpty()) { b.etProfileName.error = "Enter a name"; return@setOnClickListener }
@@ -61,6 +67,7 @@ class FaceLockActivity : AppCompatActivity() {
                     if (media == null || !scanning) { proxy.close(); return@setAnalyzer }
                     detector.process(InputImage.fromMediaImage(media, proxy.imageInfo.rotationDegrees))
                         .addOnSuccessListener { faces -> val now=System.currentTimeMillis(); if(now-lastPrompt>500){lastPrompt=now; runOnUiThread { guide(faces) }} }
+                        .addOnFailureListener { runOnUiThread { b.tvScanStatus.text = "Getting the face detector from Google Play services. Stay online, then try again." } }
                         .addOnCompleteListener { proxy.close() }
                 }
                 provider.unbindAll(); provider.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, preview, analysis)

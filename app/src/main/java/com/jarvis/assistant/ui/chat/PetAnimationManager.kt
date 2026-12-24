@@ -98,50 +98,50 @@ object PetAnimationManager {
     }
 
     /**
-     * Resolves the exact `res/raw` clip for [state], light/dark [dark], and [colour].
+     * Resolves the clip name (see [PetClips]) for [state], light/dark [dark], and [colour].
      * Guide fallback rules:
      * - Taking Notes on Blue/Red falls back to Working.
      * - Playing Music on Blue/Red falls back to Idle.
      * - Call Idle, Flip, and Pair are shared special clips (light/dark).
      */
-    fun resFor(state: JollyPetView.State, dark: Boolean, colour: PetColour): Int = when (state) {
-        JollyPetView.State.CALL_IDLE -> if (dark) R.raw.pet_call_idle_dark else R.raw.pet_call_idle_light
-        JollyPetView.State.FLIP -> if (dark) R.raw.pet_flip_dark else R.raw.pet_flip_light
-        JollyPetView.State.PAIR -> if (dark) R.raw.pet_pair_dark else R.raw.pet_pair_light
+    fun resFor(state: JollyPetView.State, dark: Boolean, colour: PetColour): String = when (state) {
+        JollyPetView.State.CALL_IDLE -> if (dark) "pet_call_idle_dark" else "pet_call_idle_light"
+        JollyPetView.State.FLIP -> if (dark) "pet_flip_dark" else "pet_flip_light"
+        JollyPetView.State.PAIR -> if (dark) "pet_pair_dark" else "pet_pair_light"
         JollyPetView.State.IDLE -> when (colour) {
-            PetColour.RED -> if (dark) R.raw.jolly_idle_red_dark else R.raw.jolly_idle_red
-            PetColour.POWDER_BLUE -> if (dark) R.raw.jolly_idle_blue_dark else R.raw.jolly_idle_blue
-            PetColour.BEIGE -> if (dark) R.raw.jolly_idle_dark else R.raw.jolly_idle
+            PetColour.RED -> if (dark) "jolly_idle_red_dark" else "jolly_idle_red"
+            PetColour.POWDER_BLUE -> if (dark) "jolly_idle_blue_dark" else "jolly_idle_blue"
+            PetColour.BEIGE -> if (dark) "jolly_idle_dark" else "jolly_idle"
         }
         JollyPetView.State.WAKING -> when (colour) {
-            PetColour.RED -> if (dark) R.raw.jolly_waking_red_dark else R.raw.jolly_waking_red
-            PetColour.POWDER_BLUE -> if (dark) R.raw.jolly_waking_blue_dark else R.raw.jolly_waking_blue
-            PetColour.BEIGE -> if (dark) R.raw.jolly_waking_dark else R.raw.jolly_waking
+            PetColour.RED -> if (dark) "jolly_waking_red_dark" else "jolly_waking_red"
+            PetColour.POWDER_BLUE -> if (dark) "jolly_waking_blue_dark" else "jolly_waking_blue"
+            PetColour.BEIGE -> if (dark) "jolly_waking_dark" else "jolly_waking"
         }
         JollyPetView.State.WORKING -> when (colour) {
-            PetColour.RED -> if (dark) R.raw.jolly_working_red_dark else R.raw.jolly_working_red
-            PetColour.POWDER_BLUE -> if (dark) R.raw.jolly_working_blue_dark else R.raw.jolly_working_blue
-            PetColour.BEIGE -> if (dark) R.raw.jolly_working_dark else R.raw.jolly_working
+            PetColour.RED -> if (dark) "jolly_working_red_dark" else "jolly_working_red"
+            PetColour.POWDER_BLUE -> if (dark) "jolly_working_blue_dark" else "jolly_working_blue"
+            PetColour.BEIGE -> if (dark) "jolly_working_dark" else "jolly_working"
         }
         JollyPetView.State.MAKING -> when (colour) {
-            PetColour.RED -> if (dark) R.raw.jolly_making_red_dark else R.raw.jolly_making_red
-            PetColour.POWDER_BLUE -> if (dark) R.raw.jolly_making_blue_dark else R.raw.jolly_making_blue
-            PetColour.BEIGE -> if (dark) R.raw.jolly_making_dark else R.raw.jolly_making
+            PetColour.RED -> if (dark) "jolly_making_red_dark" else "jolly_making_red"
+            PetColour.POWDER_BLUE -> if (dark) "jolly_making_blue_dark" else "jolly_making_blue"
+            PetColour.BEIGE -> if (dark) "jolly_making_dark" else "jolly_making"
         }
         JollyPetView.State.MILESTONE -> when (colour) {
-            PetColour.RED -> if (dark) R.raw.jolly_milestone_red_dark else R.raw.jolly_milestone_red
-            PetColour.POWDER_BLUE -> if (dark) R.raw.jolly_milestone_blue_dark else R.raw.jolly_milestone_blue
-            PetColour.BEIGE -> if (dark) R.raw.jolly_milestone_dark else R.raw.jolly_milestone
+            PetColour.RED -> if (dark) "jolly_milestone_red_dark" else "jolly_milestone_red"
+            PetColour.POWDER_BLUE -> if (dark) "jolly_milestone_blue_dark" else "jolly_milestone_blue"
+            PetColour.BEIGE -> if (dark) "jolly_milestone_dark" else "jolly_milestone"
         }
         JollyPetView.State.TAKING_NOTES -> when (colour) {
-            PetColour.BEIGE -> if (dark) R.raw.jolly_taking_notes_dark else R.raw.jolly_taking_notes
-            PetColour.RED -> if (dark) R.raw.jolly_working_red_dark else R.raw.jolly_working_red
-            PetColour.POWDER_BLUE -> if (dark) R.raw.jolly_working_blue_dark else R.raw.jolly_working_blue
+            PetColour.BEIGE -> if (dark) "jolly_taking_notes_dark" else "jolly_taking_notes"
+            PetColour.RED -> if (dark) "jolly_working_red_dark" else "jolly_working_red"
+            PetColour.POWDER_BLUE -> if (dark) "jolly_working_blue_dark" else "jolly_working_blue"
         }
         JollyPetView.State.PLAYING_MUSIC -> when (colour) {
-            PetColour.BEIGE -> if (dark) R.raw.jolly_playing_music_dark else R.raw.jolly_playing_music
-            PetColour.RED -> if (dark) R.raw.jolly_idle_red_dark else R.raw.jolly_idle_red
-            PetColour.POWDER_BLUE -> if (dark) R.raw.jolly_idle_blue_dark else R.raw.jolly_idle_blue
+            PetColour.BEIGE -> if (dark) "jolly_playing_music_dark" else "jolly_playing_music"
+            PetColour.RED -> if (dark) "jolly_idle_red_dark" else "jolly_idle_red"
+            PetColour.POWDER_BLUE -> if (dark) "jolly_idle_blue_dark" else "jolly_idle_blue"
         }
     }
 

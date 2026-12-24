@@ -192,8 +192,13 @@ object CrystalBackdrop {
         val dm = app.resources.displayMetrics
         worker.execute {
             val cached = synchronized(this) { if (sharpId == id) sharpBmp else null }
-            val bmp = cached ?: decode(app, id, dm.widthPixels, dm.heightPixels)?.also {
+            var bmp = cached ?: decode(app, id, dm.widthPixels, dm.heightPixels)?.also {
                 synchronized(this) { sharpId = id; sharpBmp = it; blurKey = null; blurBmp = null }
+            }
+            if (bmp == null) {
+                // Not downloaded yet: show the bundled scene, and do not remember it under this id.
+                com.jarvis.assistant.util.RemoteFiles.fetchMissing(app)
+                bmp = decode(app, OPTIONS[0].id, dm.widthPixels, dm.heightPixels)
             }
             main.post { done(bmp) }
         }
@@ -201,7 +206,7 @@ object CrystalBackdrop {
 
     internal fun requestBlur(sharp: Bitmap, id: String, strength: Int, done: (Bitmap?) -> Unit) {
         worker.execute {
-            val key = "$id@$strength"
+            val key = "$id@$strength@${System.identityHashCode(sharp)}"
             var out = synchronized(this) { if (blurKey == key) blurBmp else null }
             if (out == null) {
                 out = try { makeBlur(sharp, strength) } catch (_: Throwable) { null }
@@ -212,10 +217,15 @@ object CrystalBackdrop {
         }
     }
 
+    /** The bundled scene from assets, any other scene from the downloaded files. */
+    private fun openScene(ctx: Context, id: String): java.io.InputStream =
+        com.jarvis.assistant.util.RemoteFiles.file(ctx, "$ASSET_DIR/$id.webp")?.inputStream()
+            ?: ctx.assets.open("$ASSET_DIR/$id.webp")
+
     private fun decode(ctx: Context, id: String, screenW: Int, screenH: Int): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         try {
-            ctx.assets.open("$ASSET_DIR/$id.webp").use { BitmapFactory.decodeStream(it, null, bounds) }
+            openScene(ctx, id).use { BitmapFactory.decodeStream(it, null, bounds) }
         } catch (_: Throwable) { return null }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         // The scene is shown "cover" style: it only has to be as sharp as the screen needs (a little softer is invisible once it
@@ -231,7 +241,7 @@ object CrystalBackdrop {
                     inSampleSize = sample
                     inPreferredConfig = Bitmap.Config.ARGB_8888
                 }
-                val bmp = ctx.assets.open("$ASSET_DIR/$id.webp").use { BitmapFactory.decodeStream(it, null, opts) }
+                val bmp = openScene(ctx, id).use { BitmapFactory.decodeStream(it, null, opts) }
                 if (bmp != null) return bmp
             } catch (_: OutOfMemoryError) {
                 sample *= 2

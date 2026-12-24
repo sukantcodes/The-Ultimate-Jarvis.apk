@@ -221,7 +221,8 @@ dependencies {
     implementation("androidx.camera:camera-camera2:1.3.4")
     implementation("androidx.camera:camera-lifecycle:1.3.4")
     implementation("androidx.camera:camera-view:1.3.4")
-    implementation("com.google.mlkit:face-detection:16.1.7")
+    // The model comes from Google Play services, so it is not inside the APK.
+    implementation("com.google.android.gms:play-services-mlkit-face-detection:17.1.0")
     implementation("net.java.dev.jna:jna:5.13.0@aar")
     implementation("com.alphacephei:vosk-android:0.3.75@aar")
     // Native on-device WebRTC VAD; accepts the existing 16 kHz / 20 ms PCM frames.

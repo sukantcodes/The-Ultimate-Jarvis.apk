@@ -13,7 +13,6 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
-import com.jarvis.assistant.R
 import java.util.Calendar
 
 /**
@@ -24,7 +23,7 @@ import java.util.Calendar
  */
 class DancePlayerDialog private constructor(
     context: Context,
-    private val clip: Int
+    private val clip: String
 ) : Dialog(context, android.R.style.Theme_Black_NoTitleBar_Fullscreen) {
 
     private var player: MediaPlayer? = null
@@ -88,9 +87,7 @@ class DancePlayerDialog private constructor(
     private fun begin(surface: Surface) {
         val mp = MediaPlayer()
         try {
-            context.resources.openRawResourceFd(clip).use { afd ->
-                mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
-            }
+            PetClips.setSource(context, mp, clip)
             mp.setSurface(surface)
             mp.isLooping = false
             mp.setVideoScalingMode(MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING)
@@ -125,18 +122,18 @@ class DancePlayerDialog private constructor(
         fun isDanceRequest(text: String): Boolean = text.length <= 40 && ASK.containsMatchIn(text)
 
         /** Dance that fits the words (or the season) in [hint]. */
-        fun clipFor(hint: String?): Int {
+        fun clipFor(hint: String?): String {
             val t = hint?.lowercase().orEmpty()
             // Whole words only: "win" must not fire on "window", "dil" not on "dilemma".
             fun has(vararg w: String) = w.any { Regex("\\b" + Regex.escape(it) + "\\b").containsMatchIn(t) }
             return when {
-                has("love", "like", "valentine", "dil", "pyaar", "pyar") -> R.raw.pet_dance_cupid
-                has("workout", "exercise", "gym", "motivation", "motivate") -> R.raw.pet_dance_training
+                has("love", "like", "valentine", "dil", "pyaar", "pyar") -> "pet_dance_cupid"
+                has("workout", "exercise", "gym", "motivation", "motivate") -> "pet_dance_training"
                 has("halloween", "spooky", "october") ||
-                    Calendar.getInstance().get(Calendar.MONTH) == Calendar.OCTOBER -> R.raw.pet_dance_halloween
-                has("music", "party", "song", "gana") -> R.raw.pet_dance_mi_chico
-                has("win", "jeet", "paisa", "money", "success", "premium", "million") -> R.raw.pet_dance_million_dollar
-                else -> R.raw.pet_dance_babydoll
+                    Calendar.getInstance().get(Calendar.MONTH) == Calendar.OCTOBER -> "pet_dance_halloween"
+                has("music", "party", "song", "gana") -> "pet_dance_mi_chico"
+                has("win", "jeet", "paisa", "money", "success", "premium", "million") -> "pet_dance_million_dollar"
+                else -> "pet_dance_babydoll"
             }
         }
 

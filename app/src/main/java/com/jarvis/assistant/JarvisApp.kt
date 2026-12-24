@@ -129,6 +129,8 @@ class JarvisApp : Application() {
         }
 
         VoskModelManager.init(this, CoroutineScope(Dispatchers.Default))
+        // Pet clips and backgrounds that are not in the APK; waits a little so startup stays quick.
+        com.jarvis.assistant.util.RemoteFiles.fetchMissing(this, delayMs = 4_000L)
 
         // Keep the "Hey Jarvis" check-in alarm armed whenever the person wants Jarvis listening.
         com.jarvis.assistant.background.WakeKeepAlive.scheduleWatchdog(this)
