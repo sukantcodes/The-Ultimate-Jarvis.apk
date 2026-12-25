@@ -1014,7 +1014,8 @@ class StudyVoice(context: Context) {
             sessionUsed = false
             openedAt = System.currentTimeMillis()
             val req = Request.Builder()
-                .url("${GeminiConstants.WS_BASE_URL}?key=$key")
+                .url(GeminiConstants.WS_BASE_URL)
+                .header("x-goog-api-key", key)
                 .build()
             ws = liveHttp.newWebSocket(req, object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {

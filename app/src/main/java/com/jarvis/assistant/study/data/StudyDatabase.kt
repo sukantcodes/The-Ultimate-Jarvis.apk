@@ -1,6 +1,7 @@
 package com.jarvis.assistant.study.data
 
 import android.content.Context
+import com.jarvis.assistant.data.DatabaseSafetyNet
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
@@ -84,9 +85,10 @@ abstract class StudyDatabase : RoomDatabase() {
         private var instance: StudyDatabase? = null
 
         fun get(context: Context): StudyDatabase = instance ?: synchronized(this) {
-            instance ?: Room.databaseBuilder(context.applicationContext, StudyDatabase::class.java, NAME)
-                .fallbackToDestructiveMigration()
-                .build()
+            instance ?: DatabaseSafetyNet.snapshotIfVersionChanges(context, NAME, 1)
+                .let { Room.databaseBuilder(context.applicationContext, StudyDatabase::class.java, NAME)
+                    .fallbackToDestructiveMigration()
+                    .build() }
                 .also { instance = it }
         }
     }

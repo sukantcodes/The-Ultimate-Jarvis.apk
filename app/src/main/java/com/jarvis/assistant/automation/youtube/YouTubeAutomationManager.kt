@@ -151,8 +151,8 @@ class YouTubeAutomationManager(
         }
 
         try {
-            val url = "https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=1&q=test&key=$key"
-            val request = Request.Builder().url(url).build()
+            val url = "https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=1&q=test"
+            val request = Request.Builder().url(url).header("x-goog-api-key", key).build()
             httpClient.newCall(request).execute().use { response ->
                 if (response.isSuccessful) {
                     Pair(true, "Key is valid and active!")

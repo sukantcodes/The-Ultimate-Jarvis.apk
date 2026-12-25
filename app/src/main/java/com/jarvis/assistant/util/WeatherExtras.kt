@@ -2,7 +2,6 @@ package com.jarvis.assistant.util
 
 import android.content.Context
 import android.util.Log
-import com.jarvis.assistant.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -30,8 +29,8 @@ data class WeatherAlert(val title: String, val severity: Int, val body: String, 
 
 object WeatherKeys {
     private fun prefs(c: Context) = c.getSharedPreferences("jarvis_weather", Context.MODE_PRIVATE)
-    fun pollen(c: Context): String = prefs(c).getString("key_pollen", null)?.trim().takeUnless { it.isNullOrEmpty() } ?: BuildConfig.GOOGLE_POLLEN_API_KEY
-    fun weatherApi(c: Context): String = prefs(c).getString("key_weatherapi", null)?.trim().takeUnless { it.isNullOrEmpty() } ?: BuildConfig.WEATHERAPI_KEY
+    fun pollen(c: Context): String = prefs(c).getString("key_pollen", null)?.trim().orEmpty()
+    fun weatherApi(c: Context): String = prefs(c).getString("key_weatherapi", null)?.trim().orEmpty()
     fun save(c: Context, pollen: String, weatherApi: String) =
         prefs(c).edit().putString("key_pollen", pollen.trim()).putString("key_weatherapi", weatherApi.trim()).apply()
 }
@@ -57,7 +56,7 @@ object WeatherExtras {
     }
 
     private fun googlePollen(key: String, lat: Double, lon: Double): PollenReport? {
-        val j = get("https://pollen.googleapis.com/v1/forecast:lookup?key=$key&location.latitude=$lat&location.longitude=$lon&days=5&languageCode=en") ?: return null
+        val j = get("https://pollen.googleapis.com/v1/forecast:lookup?location.latitude=$lat&location.longitude=$lon&days=5&languageCode=en", mapOf("x-goog-api-key" to key)) ?: return null
         val days = j.optJSONArray("dailyInfo") ?: return null
         if (days.length() == 0) return null
         fun lvl(o: JSONObject?) = o?.optJSONObject("indexInfo")

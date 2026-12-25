@@ -1,6 +1,7 @@
 package com.jarvis.assistant.artifacts
 
 import android.content.Context
+import com.jarvis.assistant.data.DatabaseSafetyNet
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -186,6 +187,7 @@ abstract class ArtifactDatabase : RoomDatabase() {
                 val cur = instance
                 if (cur != null && cachedContext === appCtx) return@synchronized cur
                 runCatching { cur?.close() }
+                DatabaseSafetyNet.snapshotIfVersionChanges(appCtx, DB_NAME, 1)
                 Room.databaseBuilder(
                     appCtx,
                     ArtifactDatabase::class.java,

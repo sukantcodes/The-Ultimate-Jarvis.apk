@@ -115,7 +115,8 @@ open class GeminiLiveWebSocket(
 
         try {
             val request = if (custom != null) buildCustomRequest(custom) else Request.Builder()
-                .url("${GeminiConstants.WS_BASE_URL}?key=$apiKey")
+                .url(GeminiConstants.WS_BASE_URL)
+                .header("x-goog-api-key", apiKey)
                 .build()
 
             webSocket = client.newWebSocket(request, object : WebSocketListener() {

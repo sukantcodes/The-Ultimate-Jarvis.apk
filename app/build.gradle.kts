@@ -47,11 +47,6 @@ val workspaceSupabasePublishableKey = configuredValue("WORKSPACE_SUPABASE_PUBLIS
 // Optional. The Web application OAuth client ID that Supabase's Google provider uses (public, not a secret). It enables the in-app
 // Google account picker. If unset, the app falls back to the google_web_client_id string resource, and then to browser sign-in.
 val googleWebClientId = configuredValue("GOOGLE_WEB_CLIENT_ID")?.trim().orEmpty()
-// Optional Jarvis Weather keys. Radar (RainViewer), forecast/AQI (Open-Meteo) and US alerts (NWS) need no key.
-// GOOGLE_POLLEN_API_KEY enables pollen worldwide (incl. India); WEATHERAPI_KEY enables official alerts in many countries.
-// Both can also be pasted inside the app (Jarvis Weather > API keys).
-val googlePollenApiKey = configuredValue("GOOGLE_POLLEN_API_KEY")?.trim().orEmpty()
-val weatherApiKey = configuredValue("WEATHERAPI_KEY")?.trim().orEmpty()
 val configuredVersionCode = configuredValue("JARVIS_VERSION_CODE")?.toIntOrNull() ?: 144
 val configuredVersionName = configuredValue("JARVIS_VERSION_NAME")?.trim()
     ?.takeIf { it.isNotEmpty() && it.length <= 40 } ?: "1.8.8"
@@ -84,8 +79,6 @@ android {
         buildConfigField("String", "COPYRIGHT_OWNER", buildConfigString(copyrightOwner.ifBlank { "Unconfigured" }))
         buildConfigField("String", "PINNED_RELEASE_CERT_SHA256", buildConfigString(releaseCertSha256))
         buildConfigField("String", "VERIFICATION_ENDPOINT", buildConfigString(verificationEndpoint))
-        buildConfigField("String", "GOOGLE_POLLEN_API_KEY", buildConfigString(googlePollenApiKey))
-        buildConfigField("String", "WEATHERAPI_KEY", buildConfigString(weatherApiKey))
         buildConfigField("String", "SUPABASE_URL", buildConfigString(supabaseUrl))
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", buildConfigString(supabasePublishableKey))
         buildConfigField("String", "WORKSPACE_SUPABASE_URL", buildConfigString(workspaceSupabaseUrl))

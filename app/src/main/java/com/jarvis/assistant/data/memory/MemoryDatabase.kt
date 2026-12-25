@@ -1,6 +1,7 @@
 package com.jarvis.assistant.data.memory
 
 import android.content.Context
+import com.jarvis.assistant.data.DatabaseSafetyNet
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -18,13 +19,13 @@ abstract class MemoryDatabase : RoomDatabase() {
 
         fun getInstance(context: Context): MemoryDatabase {
             return instance ?: synchronized(this) {
-                instance ?: Room.databaseBuilder(
+                instance ?: DatabaseSafetyNet.snapshotIfVersionChanges(context, DATABASE_NAME, 1).let { Room.databaseBuilder(
                     context.applicationContext,
                     MemoryDatabase::class.java,
                     DATABASE_NAME
                 )
                     .fallbackToDestructiveMigration()
-                    .build()
+                    .build() }
                     .also { instance = it }
             }
         }
