@@ -30,6 +30,7 @@ import com.jarvis.assistant.updates.OtaConfig
 import com.jarvis.assistant.updates.OtaFeed
 import com.jarvis.assistant.updates.OtaFormat
 import com.jarvis.assistant.updates.OtaManager
+import com.jarvis.assistant.updates.OtaOrbitView
 import com.jarvis.assistant.updates.OtaPromptPolicy
 import com.jarvis.assistant.updates.OtaRelease
 import com.jarvis.assistant.updates.OtaScheduler
@@ -65,7 +66,7 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
     private lateinit var checkedLine: TextView
     private lateinit var statusTitle: TextView
     private lateinit var statusDetail: TextView
-    private lateinit var progress: ProgressBar
+    private lateinit var orbit: OtaOrbitView
     private lateinit var progressInfo: TextView
     private lateinit var primaryButton: TextView
     private lateinit var secondaryButton: TextView
@@ -202,12 +203,13 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
         checkedLine = text("", 12f, primary = false).apply { setPadding(0, dp(2), 0, dp(12)) }
         statusTitle = text("", 20f, primary = true, bold = true)
         statusDetail = text("", 13f, primary = false).apply { setPadding(0, dp(4), 0, 0) }
-        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100
+        orbit = OtaOrbitView(
+            this, ThemeManager.getThemeAccentColor(), ThemeManager.getThemeSecondaryColor(),
+            themeColor(R.attr.themeTextPrimary), themeColor(R.attr.themeTextMuted)
+        ).apply {
             visibility = View.GONE
-            progressTintList = ColorStateList.valueOf(ThemeManager.getThemeAccentColor())
-            indeterminateTintList = ColorStateList.valueOf(ThemeManager.getThemeAccentColor())
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(8)).apply { topMargin = dp(14) }
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(12) }
         }
         progressInfo = text("", 12f, primary = false).apply {
             visibility = View.GONE
@@ -220,7 +222,7 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
         card.addView(checkedLine)
         card.addView(statusTitle)
         card.addView(statusDetail)
-        card.addView(progress)
+        card.addView(orbit)
         card.addView(progressInfo)
         card.addView(actions)
         content.addView(card)
@@ -358,7 +360,10 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
         } else {
             getString(R.string.ota_never_checked)
         }
-        progress.visibility = View.GONE
+        // Hidden only for states without work, so a running animation is not restarted on every update.
+        if (state !is OtaState.Downloading && state !is OtaState.Verifying && state !is OtaState.Ready &&
+            state !is OtaState.Installing && state != OtaState.Checking
+        ) orbit.visibility = View.GONE
         progressInfo.visibility = View.GONE
         statusDetail.visibility = View.VISIBLE
         secondaryButton.visibility = View.GONE
@@ -372,8 +377,7 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
             OtaState.Checking -> {
                 statusTitle.text = getString(R.string.ota_status_checking)
                 statusDetail.visibility = View.GONE
-                progress.isIndeterminate = true
-                progress.visibility = View.VISIBLE
+                orbit.show(OtaOrbitView.Mode.WORKING, 0, getString(R.string.ota_orbit_checking))
                 setPrimary(R.string.ota_btn_check, enabled = false)
             }
             is OtaState.UpToDate -> {
@@ -392,9 +396,8 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
                 statusDetail.text = state.note.orEmpty()
                 statusDetail.visibility = if (state.note.isNullOrBlank()) View.GONE else View.VISIBLE
                 val percent = OtaFormat.percent(state.bytes, state.total)
-                progress.isIndeterminate = false
-                progress.progress = percent
-                progress.visibility = View.VISIBLE
+                val fraction = if (state.total > 0L) state.bytes.toFloat() / state.total else 0f
+                orbit.show(OtaOrbitView.Mode.PROGRESS, 0, getString(R.string.ota_step_download), fraction)
                 val remaining = (state.total - state.bytes).coerceAtLeast(0L)
                 val eta = if (state.bytesPerSecond >= 1.0) OtaFormat.eta((remaining / state.bytesPerSecond).toLong()) else ""
                 progressInfo.text = if (eta.isEmpty()) {
@@ -414,13 +417,13 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
             is OtaState.Verifying -> {
                 statusTitle.text = getString(R.string.ota_status_verifying)
                 statusDetail.text = getString(R.string.ota_verifying_detail)
-                progress.isIndeterminate = true
-                progress.visibility = View.VISIBLE
+                orbit.show(OtaOrbitView.Mode.WORKING, 1, getString(R.string.ota_step_verify))
                 setPrimary(R.string.ota_btn_install, enabled = false)
             }
             is OtaState.Ready -> {
                 statusTitle.text = getString(R.string.ota_status_ready, state.release.versionName)
                 statusDetail.text = getString(R.string.ota_ready_detail)
+                orbit.show(OtaOrbitView.Mode.DONE, 1, getString(R.string.ota_orbit_ready))
                 setPrimary(R.string.ota_btn_install, enabled = true)
             }
             is OtaState.NeedsInstallPermission -> {
@@ -434,8 +437,7 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
             is OtaState.Installing -> {
                 statusTitle.text = getString(R.string.ota_status_installing)
                 statusDetail.text = getString(R.string.ota_installing_detail)
-                progress.isIndeterminate = true
-                progress.visibility = View.VISIBLE
+                orbit.show(OtaOrbitView.Mode.WORKING, 2, getString(R.string.ota_step_install))
                 setPrimary(R.string.ota_btn_install, enabled = false)
             }
             is OtaState.Failed -> {

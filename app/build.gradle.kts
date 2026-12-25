@@ -132,6 +132,11 @@ android {
     }
 
     packaging {
+        // Native libraries are compressed inside the APK: a much smaller download. Android unpacks
+        // only this phone's set at install, so 32-bit and 64-bit both stay supported.
+        jniLibs {
+            useLegacyPackaging = true
+        }
         resources {
             // BouncyCastle jars (sshj/Public Link) ship identical META-INF files.
             pickFirsts += setOf(
