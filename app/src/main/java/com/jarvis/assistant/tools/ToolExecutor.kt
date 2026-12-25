@@ -57,7 +57,8 @@ class ToolExecutor(
         synchronized(done) { done[key] }?.let { return it }
         val result = run(call, timeoutMs)
         // Only cache successful outcomes (D11): errors & denials must be retriable and never stick permanently.
-        if (result is ToolResult.Ok) synchronized(done) { done[key] = result }
+        // Agent status changes over time, so it is never served from the cache.
+        if (result is ToolResult.Ok && call.name != "agent_status") synchronized(done) { done[key] = result }
         return result
     }
 

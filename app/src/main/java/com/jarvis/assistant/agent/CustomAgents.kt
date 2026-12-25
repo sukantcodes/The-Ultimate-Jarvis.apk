@@ -16,7 +16,8 @@ data class AgentDefinition(
     val tools: Set<String>,
     val model: String?,
     val maxTurns: Int,
-    val prompt: String
+    val prompt: String,
+    val memory: Boolean = false
 ) {
     val writes: Boolean get() = tools.any { it in RestrictedBackend.WRITE_TOOLS }
 
@@ -53,7 +54,7 @@ object AgentFiles {
         if (tools.isEmpty()) return null
         val model = fields["model"]?.takeIf { it.isNotEmpty() && it != "inherit" }
         val turns = fields["maxTurns"]?.toIntOrNull()?.coerceIn(1, 60) ?: DEFAULT_TURNS
-        return AgentDefinition(name, description, tools, model, turns, prompt)
+        return AgentDefinition(name, description, tools, model, turns, prompt, fields["memory"] == "true")
     }
 
     fun load(dir: File): List<AgentDefinition> =
@@ -72,6 +73,7 @@ object AgentFiles {
 class CustomAgentTool(
     private val writer: Boolean,
     private val definitions: () -> List<AgentDefinition>,
+    private val manager: AgentManager? = null,
     private val runner: suspend (AgentDefinition, prompt: String, claims: List<String>, onActivity: (String) -> Unit) -> String
 ) : Tool {
     private val toolName = if (writer) "agent_custom_writer" else "agent_custom"
@@ -89,6 +91,7 @@ class CustomAgentTool(
                     add(ToolParam("agent", required = true, description = "Which agent", enumValues = agents.map { it.name }))
                     add(ToolParam("task", required = true, description = "The job, with all the context the agent needs."))
                     if (writer) add(ToolParam("files", "array", "Every file or folder the agent may write. It cannot write anywhere else.", required = true))
+                    if (manager != null) add(ToolParam("background", "boolean", "True to keep working without waiting."))
                 },
                 if (writer) Risk.WRITE else Risk.READ, "agent"
             )
@@ -102,6 +105,11 @@ class CustomAgentTool(
     override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult {
         val name = args.get("agent")?.asString.orEmpty()
         val def = available().firstOrNull { it.name == name } ?: return ToolResult.Error("There is no agent named \"$name\".")
-        return SubAgentTool(def.role(toolName)) { prompt, claims, onActivity -> runner(def, prompt, claims, onActivity) }.run(args, ctx)
+        return asTool(def).run(args, ctx)
     }
+
+    fun asTool(def: AgentDefinition): Tool =
+        SubAgentTool(def.role(toolName), manager, "custom:${def.name}") { prompt, claims, onActivity -> runner(def, prompt, claims, onActivity) }
+
+    fun find(name: String): Tool? = available().firstOrNull { it.name == name }?.let(::asTool)
 }

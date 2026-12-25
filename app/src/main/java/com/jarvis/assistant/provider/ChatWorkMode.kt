@@ -53,7 +53,7 @@ enum class ChatWorkMode(
             "list_files", "read_file", "search_files", "read_document", "search_document", "compare_documents", "inspect_archive",
             "edit_file", "write_file", "append_file", "terminal_run", "project_check",
             "web_search", "web_fetch", "memory_search", "github_read_file", "github_search_code",
-            "agent_explore", "agent_review", "agent_plan", "agent_debug", "agent_security", "agent_custom"
+            "agent_explore", "agent_review", "agent_plan", "agent_debug", "agent_security", "agent_custom", "agent_status", "agent_stop"
         ),
         instruction = "MODE: DEBUG. These mode rules override the tool rules above. The user gives you code, or a file or folder path, or only a file or folder name. " +
             "If they give only a name, find it yourself: use list_files on /sdcard, /storage/emulated/0 and the workspace and search_files until you locate it; if several match, list them and ask which one. " +

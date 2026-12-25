@@ -9,7 +9,9 @@ import com.jarvis.assistant.tools.ToolContext
 import com.jarvis.assistant.tools.ToolParam
 import com.jarvis.assistant.tools.ToolResult
 import com.jarvis.assistant.tools.ToolSpec
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withPermit
 
 /**
@@ -28,6 +30,9 @@ class RestrictedBackend(
         if (call.name !in allowed) return ToolResult.Denied("This helper agent can only use its own tools. It cannot use ${call.name}.")
         if (writeScope != null && call.name in WRITE_TOOLS) {
             val path = call.args.get("path")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+            if (path.replace('\\', '/').split('/').any { it.equals(".jarvis", ignoreCase = true) }) {
+                return ToolResult.Denied("Agents cannot change the .jarvis folder.")
+            }
             val target = runCatching { resolve?.invoke(path) }.getOrNull()
             if (target == null || writeScope.none { PathClaims.covers(it, target) }) {
                 return ToolResult.Denied("This worker may only write inside the files it was given. \"$path\" is outside them.")
@@ -137,6 +142,9 @@ object AgentRoles {
     )
 
     val ALL = listOf(EXPLORE, PLAN, DEBUG, SECURITY, REVIEW, WORKER)
+
+    /** The agents another agent may call: read-only ones. */
+    val NESTABLE: Set<String> get() = setOf(EXPLORE, PLAN, DEBUG, SECURITY, REVIEW).map { it.toolName }.toSet()
 }
 
 /**
@@ -145,6 +153,9 @@ object AgentRoles {
  */
 class SubAgentTool(
     private val role: AgentRole,
+    private val manager: AgentManager? = null,
+    /** How agent_send finds this agent again. */
+    private val agentKey: String = role.toolName,
     private val runner: suspend (prompt: String, claims: List<String>, onActivity: (String) -> Unit) -> String
 ) : Tool {
 
@@ -153,6 +164,7 @@ class SubAgentTool(
         buildList {
             add(ToolParam("task", required = true, description = role.taskHelp))
             if (role.scoped) add(ToolParam("files", "array", "Every file or folder this worker may write, as paths. It cannot write anywhere else.", required = true))
+            if (manager != null) add(ToolParam("background", "boolean", "True to keep working without waiting. Read the result later with agent_status."))
         },
         role.risk, "agent"
     )
@@ -172,7 +184,30 @@ class SubAgentTool(
             if (claims.isNotEmpty()) append("\n\nYou may write ONLY these paths: ${claims.joinToString(", ")}. Anything else will be refused.")
             append("\n\nReply with a concise report (under 300 words): what you found or did, exact file paths or links, and anything you could not do. No guesses.")
         }
-        val report = slots.withPermit { runner(prompt, claims) { ctx.progress(it) } }.trim()
+        val depth = currentCoroutineContext()[AgentDepth]?.depth ?: 0
+        val work: suspend ((String) -> Unit) -> String = { onActivity ->
+            val report = withContext(AgentDepth(depth + 1)) {
+                // Only agents started by the main agent take a slot, so a parent waiting for its child can not deadlock.
+                if (depth == 0) slots.withPermit { runner(prompt, claims, onActivity) } else runner(prompt, claims, onActivity)
+            }.trim()
+            finished(report, claims, ctx)
+        }
+        val background = depth == 0 && args.get("background")?.takeIf { it.isJsonPrimitive }?.asString == "true"
+        return try {
+            when {
+                manager == null -> ToolResult.Ok(work { ctx.progress(it) })
+                background -> {
+                    val run = manager.startBackground(agentKey, task, claims, work)
+                    ToolResult.Ok("Agent ${run.id} is working in the background. Use agent_status with this id for its report.")
+                }
+                else -> ToolResult.Ok(manager.runForeground(agentKey, task, claims, { ctx.progress(it) }, work))
+            }
+        } catch (e: IllegalStateException) {
+            ToolResult.Error(e.message ?: "The agent could not start.")
+        }
+    }
+
+    private fun finished(report: String, claims: List<String>, ctx: ToolContext): String {
         val body = if (report.isEmpty()) "The helper agent finished but returned no report." else "$REPORT_HEADER\n$report"
         val check = if (role.scoped) {
             val files = claims.mapNotNull { runCatching { ctx.workspace.resolve(it) }.getOrNull() }
@@ -180,7 +215,7 @@ class SubAgentTool(
             if (problems.isEmpty()) "AUTOMATIC CHECK: every claimed file exists, is not empty, and has no placeholder text."
             else "AUTOMATIC CHECK FOUND PROBLEMS. Fix these now (fix them yourself or send the worker again):\n" + problems.take(12).joinToString("\n") { "- $it" }
         } else ""
-        return ToolResult.Ok(listOf(body, check, role.resultNote).filter { it.isNotEmpty() }.joinToString("\n\n"))
+        return listOf(body, check, role.resultNote).filter { it.isNotEmpty() }.joinToString("\n\n")
     }
 
     companion object {

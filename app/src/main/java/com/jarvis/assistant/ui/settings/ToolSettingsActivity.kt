@@ -47,7 +47,7 @@ class ToolSettingsActivity : AppCompatActivity() {
 
     private fun render() {
         body.removeAllViews()
-        tokenUsage(); voiceTools(); storageAccess(); permissions(); memory(); workspace(); audit()
+        agentRuns(); tokenUsage(); voiceTools(); storageAccess(); permissions(); memory(); workspace(); audit()
     }
 
     private fun storageAccess() {
@@ -91,6 +91,11 @@ class ToolSettingsActivity : AppCompatActivity() {
                 }
             })
         }
+    }
+
+    private fun agentRuns() {
+        val c = section("Agents", "See what your agents are doing, read their reports and stop them.")
+        c.addView(UiKit.button(this, "Open agents") { startActivity(android.content.Intent(this, AgentRunsActivity::class.java)) })
     }
 
     private fun tokenUsage() {

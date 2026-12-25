@@ -45,7 +45,8 @@ object ToolRuntime {
         val audit: AuditLog, val policy: PermissionPolicy, val redactor: SecretRedactor,
         val terminal: TerminalManager?, val servers: ServerTools, val web: WebTools, val githubToken: GitHubTokenStore,
         val memory: com.jarvis.assistant.tools.memory.MemoryStore, val tasks: com.jarvis.assistant.tools.tasks.TaskStore,
-        val tunnels: TunnelManager? = null
+        val tunnels: TunnelManager? = null,
+        val agents: com.jarvis.assistant.agent.AgentManager
     )
 
     /** Token storage in the same Keystore-backed encrypted vault as API keys. Never logged, never shown in full. */
@@ -214,26 +215,46 @@ object ToolRuntime {
                         writeScope = claims.mapNotNull { runCatching { workspace.resolve(it) }.getOrNull() },
                         resolve = { p -> runCatching { workspace.resolve(p) }.getOrNull() }
                     )
-                } else com.jarvis.assistant.agent.RestrictedBackend(backend, role.allowed)
+                } else {
+                    // A first-level agent may ask read-only helpers of its own; they can go no deeper.
+                    val depth = kotlinx.coroutines.currentCoroutineContext()[com.jarvis.assistant.agent.AgentDepth]?.depth ?: 1
+                    val nested = if (depth < com.jarvis.assistant.agent.AgentDepth.MAX) com.jarvis.assistant.agent.AgentRoles.NESTABLE else emptySet()
+                    com.jarvis.assistant.agent.RestrictedBackend(backend, role.allowed + nested)
+                }
                 com.jarvis.assistant.provider.TaskSegmentRunner(
                     ProviderRuntime.manager(app), transport, roleBackend, ProviderRuntime.keyRotation(app),
                     { role.system },
                     maxRounds = role.maxRounds, budgetMs = role.budgetMs, helper = true, modelOverride = model
                 ).run(prompt, onActivity)
             }
-        for (role in com.jarvis.assistant.agent.AgentRoles.ALL) {
-            registry.register(com.jarvis.assistant.agent.SubAgentTool(role) { prompt, claims, onActivity ->
+        val agents = com.jarvis.assistant.agent.AgentManager(File(app.filesDir, "agent-runs"))
+        val builtIn = com.jarvis.assistant.agent.AgentRoles.ALL.associate { role ->
+            role.toolName to com.jarvis.assistant.agent.SubAgentTool(role, agents) { prompt, claims, onActivity ->
                 runAgent(role, null, prompt, claims, onActivity)
-            })
+            }
         }
+        builtIn.values.forEach(registry::register)
         // The user's own agents: Markdown files in .jarvis/agents inside the workspace.
         val agentDir = File(workspace.root, ".jarvis/agents")
-        for (writer in listOf(false, true)) {
-            registry.register(com.jarvis.assistant.agent.CustomAgentTool(writer, { com.jarvis.assistant.agent.AgentFiles.load(agentDir) }) { def, prompt, claims, onActivity ->
-                runAgent(def.role(if (writer) "agent_custom_writer" else "agent_custom"), def.model, prompt, claims, onActivity)
-            })
+        val custom = listOf(false, true).map { writer ->
+            com.jarvis.assistant.agent.CustomAgentTool(writer, { com.jarvis.assistant.agent.AgentFiles.load(agentDir) }, agents) { def, prompt, claims, onActivity ->
+                var role = def.role(if (writer) "agent_custom_writer" else "agent_custom")
+                val notes = File(workspace.root, ".jarvis/agent-memory/${def.name}.md")
+                if (def.memory) role = role.copy(system = com.jarvis.assistant.agent.AgentMemory.prompt(role.system, notes))
+                runAgent(role, def.model, prompt, claims, onActivity)
+                    .also { if (def.memory) com.jarvis.assistant.agent.AgentMemory.absorb(it, notes) }
+            }
         }
-        return Built(workspace, registry, executor, backend, audit, policy, redactor, terminal, servers, web, tokens, memory, tasks, tunnels)
+        custom.forEach(registry::register)
+        registry.register(com.jarvis.assistant.agent.AgentStatusTool(agents))
+        registry.register(com.jarvis.assistant.agent.AgentStopTool(agents))
+        registry.register(com.jarvis.assistant.agent.AgentSendTool(agents) { key ->
+            if (key.startsWith("custom:")) custom.firstNotNullOfOrNull { it.find(key.removePrefix("custom:")) } else builtIn[key]
+        })
+        com.jarvis.assistant.agent.ToolHooks.addPre { call ->
+            com.jarvis.assistant.agent.AgentHooks.blocked(File(workspace.root, ".jarvis/hooks.json"), call)
+        }
+        return Built(workspace, registry, executor, backend, audit, policy, redactor, terminal, servers, web, tokens, memory, tasks, tunnels, agents)
     }
 
     private fun onPath(program: String): Boolean {
