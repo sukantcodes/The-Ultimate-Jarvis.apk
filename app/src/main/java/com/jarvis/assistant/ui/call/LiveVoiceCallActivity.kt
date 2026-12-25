@@ -223,14 +223,15 @@ class LiveVoiceCallActivity : AppCompatActivity() {
 
         // Single unified 60/120fps tick driving lock-free audio-first lip-sync + voice halo!
         binding.callPetStage.onAnimationTick = { nowMs ->
-            val speaking = currentCallState == CallState.SPEAKING
-            val mouthFrame = if (speaking) JarvisConversationService.currentMouthFrame() else null
-            val rawAmp = mouthFrame?.amplitude ?: JarvisConversationService.audioLevel.value
+            // The speaker decides: audible speech moves the mouth even if the state label lags.
+            val mouthFrame = JarvisConversationService.currentMouthFrame()
+            val speaking = mouthFrame.voiced || currentCallState == CallState.SPEAKING
+            val rawAmp = if (speaking) mouthFrame.amplitude else JarvisConversationService.audioLevel.value
             binding.callPetStage.setVoiceLevel(rawAmp)
             lipSyncEngine.tick(
                 nowMs = nowMs,
                 isSpeaking = speaking,
-                acoustic = mouthFrame?.frequencyData,
+                acoustic = mouthFrame.frequencyData,
                 mouthFrame = mouthFrame
             )
         }

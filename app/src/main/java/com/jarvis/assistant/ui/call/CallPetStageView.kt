@@ -725,13 +725,15 @@ class CallPetStageView @JvmOverloads constructor(
         val mx = rect.left + MOUTH_X * petSize
         val my = rect.top + MOUTH_Y * petSize
         val eyeDistPx = EYE_DIST_NORM * petSize
-        val baseW = eyeDistPx * 0.26f
-        val baseH = eyeDistPx * 0.31f
+        val baseW = eyeDistPx * 0.31f
+        val baseH = eyeDistPx * 0.38f
 
         val ink = if (faceInkColor != 0) faceInkColor else ChatThemeColors.textPrimary(context)
-        val openVal = if (happy && mouthOpen < 0.25f) 0.56f else mouthOpen
-        val widthVal = if (happy && mouthOpen < 0.25f) 0.85f else mouthWidth
-        val roundVal = if (happy && mouthOpen < 0.25f) 0.05f else mouthRound
+        // The happy grin must never replace a mouth shape while Jarvis is talking.
+        val grin = happy && callState != CallState.SPEAKING && mouthOpen < 0.25f
+        val openVal = if (grin) 0.56f else mouthOpen
+        val widthVal = if (grin) 0.85f else mouthWidth
+        val roundVal = if (grin) 0.05f else mouthRound
 
         if (openVal < 0.085f) {
             // Crisp closed smile matching original Jolly illustration stroke cleanly.

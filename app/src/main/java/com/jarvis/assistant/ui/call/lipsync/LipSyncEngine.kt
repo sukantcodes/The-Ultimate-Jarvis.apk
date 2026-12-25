@@ -215,7 +215,7 @@ class LipSyncEngine(
     /**
      * Real-time audio-first pipeline used on live calls:
      * Speaker-aligned F1/F2/sibilant acoustics own timing, openness, and silence closure completely.
-     * Fresh queued word cues contribute only subtle teeth/tongue articulation hints (never blocking!).
+     * Transcript word cues are discarded on this path.
      */
     private fun tickAcousticFirst(nowMs: Long, isSpeaking: Boolean, frame: AcousticMouthFrame) {
         setAmplitude(frame.amplitude)
@@ -223,17 +223,9 @@ class LipSyncEngine(
         if (voiced) lastVoicedMs = nowMs
         val inPause = isSpeaking && !voiced && (nowMs - lastVoicedMs > CallAnimationSpec.LIVE_PAUSE_HOLD_MS)
 
-        // Drain queued word hints smoothly in step with live speech (or clear stale backlog).
-        var hint: Viseme? = null
-        if (voiced && queue.isNotEmpty() && nowMs - lastCueAtMs <= MAX_HINT_AGE_MS) {
-            if (nowMs >= nextQueuePopMs) {
-                val cue = queue.removeFirst()
-                hint = cue.viseme
-                nextQueuePopMs = nowMs + CallAnimationSpec.LIVE_MIN_VISEME_INTERVAL_MS
-            }
-        } else if (queue.isNotEmpty() && nowMs - lastCueAtMs > MAX_HINT_AGE_MS) {
-            queue.clear()
-        }
+        // Transcript text arrives well before its audio and carries no timing, so it never shapes
+        // the mouth here: only the sound being heard does.
+        queue.clear()
 
         val dtMs = if (lastAcousticTickMs > 0L) (nowMs - lastAcousticTickMs).coerceIn(1L, 120L) else 20L
         lastAcousticTickMs = nowMs
@@ -246,22 +238,11 @@ class LipSyncEngine(
             targetTongue = 0f
             lastTargetViseme = Viseme.SILENCE
         } else if (voiced) {
-            // Subtle secondary hint: only nudges teeth/tongue/rounding slightly without ever shutting a loud vowel.
-            val blendTeeth = if (hint != null && (hint == Viseme.FV || hint == Viseme.SZ)) {
-                maxOf(frame.teeth, hint.teeth * 0.55f)
-            } else frame.teeth
-            val blendTongue = if (hint == Viseme.TH) {
-                maxOf(frame.tongue, 0.55f)
-            } else frame.tongue
-            val blendRound = if (hint == Viseme.OO) {
-                lerp(frame.round, 0.9f, 0.22f)
-            } else frame.round
-
             targetOpen = frame.open
             targetWidth = frame.width
-            targetRound = blendRound
-            targetTeeth = blendTeeth
-            targetTongue = blendTongue
+            targetRound = frame.round
+            targetTeeth = frame.teeth
+            targetTongue = frame.tongue
             lastTargetViseme = frame.viseme
             lastVisemeSwitchMs = nowMs
         }
@@ -269,10 +250,11 @@ class LipSyncEngine(
         // Frame-rate-independent exponential smoothing (silky co-articulation, zero chatter, snappy onset/close).
         val openTauMs = when {
             !isSpeaking || inPause -> 19.0
-            targetOpen > curOpen -> 14.0
-            else -> 24.0
+            targetOpen > curOpen -> 16.0
+            else -> 30.0
         }
-        val shapeTauMs = if (!isSpeaking || inPause) 22.0 else 20.0
+        // Lips change shape more slowly than the jaw moves; this stops frame-to-frame flicker.
+        val shapeTauMs = if (!isSpeaking || inPause) 22.0 else 40.0
         val openAlpha = (1.0 - kotlin.math.exp(-dtMs.toDouble() / openTauMs)).toFloat().coerceIn(0f, 1f)
         val shapeAlpha = (1.0 - kotlin.math.exp(-dtMs.toDouble() / shapeTauMs)).toFloat().coerceIn(0f, 1f)
 
@@ -340,7 +322,6 @@ class LipSyncEngine(
         const val PAUSE_HOLD_MS = 65L
         const val CATCHUP_THRESHOLD = 18
         const val MAX_QUEUE_SIZE = 200
-        const val MAX_HINT_AGE_MS = 900L
 
         /**
          * Classifies speech formants from 24kHz PCM band energies into mouth shapes
