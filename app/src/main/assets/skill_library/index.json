@@ -1,36 +1,6 @@
 {
  "skills": [
   {
-   "name": "systematic-debugging",
-   "description": "Use when encountering any bug, test failure, or unexpected behavior, before proposing fixes",
-   "category": "Coding & Android",
-   "source": "obra/superpowers (MIT)"
-  },
-  {
-   "name": "test-driven-development",
-   "description": "Use when implementing any feature or bugfix, before writing implementation code",
-   "category": "Coding & Android",
-   "source": "obra/superpowers (MIT)"
-  },
-  {
-   "name": "writing-plans",
-   "description": "Use when you have a spec or requirements for a multi-step task, before touching code",
-   "category": "Coding & Android",
-   "source": "obra/superpowers (MIT)"
-  },
-  {
-   "name": "verification-before-completion",
-   "description": "Use when about to claim work is complete, fixed, or passing, before committing or creating PRs - requires running verification commands…",
-   "category": "Coding & Android",
-   "source": "obra/superpowers (MIT)"
-  },
-  {
-   "name": "requesting-code-review",
-   "description": "Use when completing tasks, implementing major features, or before merging to verify work meets requirements",
-   "category": "Coding & Android",
-   "source": "obra/superpowers (MIT)"
-  },
-  {
    "name": "receiving-code-review",
    "description": "Use when receiving code review feedback, before implementing suggestions, especially if feedback seems unclear or technically…",
    "category": "Coding & Android",
@@ -143,12 +113,6 @@
    "description": "Master TypeScript's advanced type system including generics, conditional types, mapped types, template literals, and utility types for…",
    "category": "Coding & Android",
    "source": "wshobson/agents (MIT)"
-  },
-  {
-   "name": "frontend-design",
-   "description": "Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. Helps with aesthetic direction,…",
-   "category": "Design & Websites",
-   "source": "anthropics/skills (Apache-2.0)"
   },
   {
    "name": "theme-factory",
