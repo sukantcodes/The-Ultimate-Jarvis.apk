@@ -39,14 +39,29 @@ object PetFaceTrackerMath {
         confidence = 0.5f
     )
 
+    /** Calibrated fallback for bundled 480x480 square clips letterboxed `FIT_CENTER` inside a portrait card. */
+    val SQUARE_LETTERBOXED_DEFAULT = MouthAnchor(
+        centerXNorm = 0.500f,
+        centerYNorm = 0.460f,
+        eyeDistanceNorm = 0.205f,
+        tiltDeg = 0f,
+        skinColorArgb = 0,
+        confidence = 0.5f
+    )
+
+    fun defaultForAspect(videoAspect: Float): MouthAnchor =
+        if (videoAspect in 0.85f..1.20f) SQUARE_LETTERBOXED_DEFAULT else CALL_IDLE_DEFAULT
+
     fun locateFaceAndMouth(
         pixels: IntArray,
         width: Int,
         height: Int,
-        previous: MouthAnchor? = null
+        previous: MouthAnchor? = null,
+        videoAspectHint: Float = 0f
     ): MouthAnchor {
+        val fallback = previous ?: defaultForAspect(videoAspectHint)
         if (width < 24 || height < 24 || pixels.size < width * height) {
-            return previous ?: CALL_IDLE_DEFAULT
+            return fallback
         }
 
         val xMin = (width * 0.16f).toInt().coerceAtLeast(2)
@@ -78,8 +93,8 @@ object PetFaceTrackerMath {
             }
         }
 
-        if (skinCount < 35) {
-            return previous ?: CALL_IDLE_DEFAULT
+        if (skinCount < 30) {
+            return fallback
         }
 
         val faceCenterX = faceSumX.toFloat() / skinCount
@@ -237,8 +252,8 @@ object PetFaceTrackerMath {
         val g = (c shr 8) and 0xFF
         val b = c and 0xFF
         val lum = (r * 299 + g * 587 + b * 114) / 1000
-        // Cleanly isolates cream face oval from pure white bg (r-b==0), pure black bg (lum==0), and blue/red fur.
-        return lum in 150..248 && (r - b) >= 12 && r >= g - 4
+        // Tolerates H.264 YUV compression and soft dark-mode shading while rejecting pure white, pure black, and bright blue/red fur.
+        return lum in 135..252 && (r - b) >= 8 && r >= g - 8
     }
 
     private fun luminance(c: Int): Int {
@@ -275,14 +290,31 @@ class PetFaceTracker {
     @Volatile var currentAnchor: MouthAnchor = PetFaceTrackerMath.CALL_IDLE_DEFAULT
         private set
 
-    fun track(frameGrabber: (Bitmap) -> Boolean, nowMs: Long, force: Boolean = false): MouthAnchor {
-        if (!force && nowMs - lastTrackMs < TRACK_INTERVAL_MS) return currentAnchor
+    fun track(
+        frameGrabber: (Bitmap) -> Boolean,
+        nowMs: Long,
+        force: Boolean = false,
+        videoAspectHint: Float = 0f
+    ): MouthAnchor {
+        val interval = if (currentAnchor.confidence >= 0.9f) LOCKED_TRACK_INTERVAL_MS else ACQUIRE_TRACK_INTERVAL_MS
+        if (!force && nowMs - lastTrackMs < interval) return currentAnchor
         lastTrackMs = nowMs
         val bmp = ensureBitmap()
         val ok = runCatching { frameGrabber(bmp) }.getOrDefault(false)
-        if (!ok) return currentAnchor
+        if (!ok) {
+            if (currentAnchor.confidence < 0.6f && videoAspectHint > 0f) {
+                currentAnchor = PetFaceTrackerMath.defaultForAspect(videoAspectHint)
+            }
+            return currentAnchor
+        }
         bmp.getPixels(pixelBuf, 0, SAMPLE_W, 0, 0, SAMPLE_W, SAMPLE_H)
-        currentAnchor = PetFaceTrackerMath.locateFaceAndMouth(pixelBuf, SAMPLE_W, SAMPLE_H, currentAnchor)
+        currentAnchor = PetFaceTrackerMath.locateFaceAndMouth(
+            pixels = pixelBuf,
+            width = SAMPLE_W,
+            height = SAMPLE_H,
+            previous = currentAnchor,
+            videoAspectHint = videoAspectHint
+        )
         return currentAnchor
     }
 
@@ -309,6 +341,7 @@ class PetFaceTracker {
     companion object {
         const val SAMPLE_W = 112
         const val SAMPLE_H = 192
-        const val TRACK_INTERVAL_MS = 95L // ~10.5Hz tracking, smoothed at 60fps
+        const val ACQUIRE_TRACK_INTERVAL_MS = 72L // Fast initial lock
+        const val LOCKED_TRACK_INTERVAL_MS = 160L // Low-overhead ~6Hz tracking once locked
     }
 }

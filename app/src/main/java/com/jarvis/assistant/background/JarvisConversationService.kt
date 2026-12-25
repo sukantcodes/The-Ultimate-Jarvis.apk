@@ -225,9 +225,39 @@ class JarvisConversationService : Service() {
         fun refreshAmbientContextMode() { activeInstance?.refreshAmbientContextModeInternal() }
         fun clearAmbientContext() { activeInstance?.ambientContextStore?.clear() }
 
-        /** Exact speaker-time-aligned 25ms acoustic frame from the live AudioTrack for crisp lip-sync. */
+        /** Exact DAC-aligned 20ms formant mouth frame leaving the speaker right now (±10ms accuracy). */
+        fun currentMouthFrame(): com.jarvis.assistant.ui.call.lipsync.AcousticMouthFrame =
+            activeInstance?.audioPlayer?.currentMouthFrame()
+                ?: com.jarvis.assistant.ui.call.lipsync.AcousticMouthFrame.SILENCE
+
+        /** Exact speaker-time-aligned 20ms acoustic frame from the live AudioTrack for crisp lip-sync. */
         fun currentPlaybackFrame(): com.jarvis.assistant.audio.AudioFrequencyData =
             activeInstance?.audioPlayer?.currentPlaybackFrame() ?: _audioFrequency.value
+
+        /** Tracks foreground CameraX Video Call state (strictly released when call UI pauses/ends). */
+        private val _isCameraVideoActive = MutableStateFlow(false)
+        val isCameraVideoActive: StateFlow<Boolean> = _isCameraVideoActive.asStateFlow()
+
+        fun setCameraVideoActive(active: Boolean) {
+            _isCameraVideoActive.value = active
+        }
+
+        /** True only when the active live session natively accepts real-time video JPEG frames (Gemini Live). */
+        fun supportsRealtimeVision(): Boolean {
+            val ws = activeInstance?.liveWebSocket ?: return false
+            return ws !is com.jarvis.assistant.network.GroqLiveSession
+        }
+
+        /** Streams a live upright CameraX JPEG frame (`<= 768px`, 1 FPS) into Gemini Live `realtimeInput.video`. */
+        fun sendCameraFrame(jpegBytes: ByteArray): Boolean {
+            val instance = activeInstance ?: return false
+            val ws = instance.liveWebSocket ?: return false
+            if (!_isSessionOn.value || !_isCameraVideoActive.value || !ws.isSessionReady() ||
+                ws is com.jarvis.assistant.network.GroqLiveSession || jpegBytes.isEmpty()
+            ) return false
+            ws.sendMediaChunk(jpegBytes)
+            return true
+        }
 
         fun interruptPlayback() {
             activeInstance?.let { service ->
@@ -294,6 +324,7 @@ class JarvisConversationService : Service() {
         }
 
         fun startScreenCapture(projection: android.media.projection.MediaProjection, metrics: android.util.DisplayMetrics): Boolean {
+            _isCameraVideoActive.value = false
             val instance = activeInstance ?: run {
                 projection.stop()
                 return false

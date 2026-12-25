@@ -8,28 +8,36 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.drawable.GradientDrawable
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.DisplayMetrics
+import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import android.view.animation.OvershootInterpolator
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.graphics.ColorUtils
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.jarvis.assistant.JarvisApp
 import com.jarvis.assistant.R
@@ -54,6 +62,7 @@ import com.jarvis.assistant.ui.chat.PetNamePrefs
 import com.jarvis.assistant.ui.chat.PetNameSheet
 import com.jarvis.assistant.ui.glass.ViewSprings
 import com.jarvis.assistant.ui.settings.ApiConnectionActivity
+import com.jarvis.assistant.util.JarvisFonts
 import com.jarvis.assistant.util.PermissionHelper
 import com.jarvis.assistant.util.ThemeManager
 import kotlin.math.sin
@@ -63,17 +72,19 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * Full-screen Muse-style in-app Live Voice Call screen, accessible ONLY from Chatbox.
+ * Flagship liquid-glass in-app Live Voice & Video Call screen (Chatbox-only).
  *
- * Upgraded with the complete Jarvis Live Call Muse Pack:
- * - All 21 theme-tinted `ic_call_*.xml` vector drawables actively wired
- * - 8-state [CallState] machine + single-layer blended [PetGesture] transforms (never double-overlaid)
- * - 60fps [LipSyncEngine] + [MouthOverlayView] (Hindi digraph + Devanagari visemes, 55ms ease-out morph,
- *   14Hz rate cap, amplitude-scaled open, 80ms barge-in close)
- * - 60fps [CallWaveformView] (44dp height, 4dp bars/gaps, 3-dot thinking pulse)
- * - Swipe-down dismiss with spring-back, tap squash-stretch, long-press heart pop reaction
- * - Preserves 100% of existing features (448x768 portrait pet card, MediaProjection Android 14+ screen share,
- *   persistent transcript, audio route picker, proximity wake lock, grief guard, persona & pet colour).
+ * Upgraded across all 3 pillars:
+ * 1. **Immediate, Live, Accurate Lip-Sync:** Driven directly at 60fps from DAC-aligned
+ *    `AudioTrack.getPlaybackHeadPosition()` 20ms Goertzel formant slices ([LipSyncDsp])
+ *    via [LipSyncEngine], with aspect-aware [PetFaceTracker] lock across 448x768 & 480x480 clips.
+ * 2. **Premium Minimal Liquid-Glass UI:** Full-bleed [GlassBackdropView], voice-reactive glow,
+ *    compact combined status/route pill, floating 5-button glass capsule dock, and a sleek
+ *    `More` bottom sheet (zero clutter, zero lost features, zero static hex colors).
+ * 3. **Real Working CameraX Video Call:** Foreground lifecycle-bound [LiveCameraController]
+ *    streaming upright JPEG frames (`<= 768px`, 1 FPS) directly to Gemini Live `realtimeInput.video`,
+ *    with seamless tap-to-swap PiP (full camera ↔ full pet), front/back flip, live privacy badge,
+ *    mutual exclusion with Screen Share, and honest warning on non-vision engines (Groq).
  */
 class LiveVoiceCallActivity : AppCompatActivity() {
 
@@ -91,6 +102,7 @@ class LiveVoiceCallActivity : AppCompatActivity() {
     private var lastUserCaption = ""
     private var lastAssistantCaption = ""
     private var endSummaryDialog: androidx.appcompat.app.AlertDialog? = null
+    private var moreSheetDialog: BottomSheetDialog? = null
     private var proximityLock: PowerManager.WakeLock? = null
     private var callStartLocalMs = 0L
     private var lastHeroW = 0
@@ -99,12 +111,18 @@ class LiveVoiceCallActivity : AppCompatActivity() {
     private var dragStartY = 0f
     private var lastGestureAtMs = 0L
 
+    /** When true and camera video is ON, Camera fills the full backdrop and Pet floats in PiP. */
+    private var cameraFullScreen = true
+    private var pendingStartVideoAfterPerm = false
+
     private val petFaceTracker = PetFaceTracker()
     private val lipSyncEngine = LipSyncEngine { open, width, round, teeth, tongue ->
         if (::binding.isInitialized) {
             binding.callMouthOverlay.setMouth(open, width, round, teeth, tongue)
         }
     }
+
+    private lateinit var cameraController: LiveCameraController
 
     private var mouthOverlayAlpha = 0f
     private var lipSyncRunning = false
@@ -116,32 +134,51 @@ class LiveVoiceCallActivity : AppCompatActivity() {
             }
             val now = SystemClock.uptimeMillis()
             val speaking = currentCallState == CallState.SPEAKING
-            val acousticFrame = if (speaking) JarvisConversationService.currentPlaybackFrame() else null
+            val mouthFrame = if (speaking) JarvisConversationService.currentMouthFrame() else null
 
-            // Track real pet eyes, smile, head tilt, and exact cream skin tone (~10Hz throttled, zero alloc).
+            // Track real pet eyes, smile, head tilt, and exact cream skin tone (aspect-aware, throttled).
             if (speaking || mouthOverlayAlpha > 0.05f) {
                 val anchor = petFaceTracker.track(
                     frameGrabber = { bmp -> binding.callPetView.grabCurrentFrameInto(bmp) },
                     nowMs = now,
-                    force = mouthOverlayAlpha < 0.05f && speaking
+                    force = mouthOverlayAlpha < 0.05f && speaking,
+                    videoAspectHint = binding.callPetView.currentVideoAspect()
                 )
                 binding.callMouthOverlay.setFaceAnchor(anchor)
             }
 
-            lipSyncEngine.tick(now, speaking, acousticFrame)
+            lipSyncEngine.tick(
+                nowMs = now,
+                isSpeaking = speaking,
+                acoustic = mouthFrame?.frequencyData,
+                mouthFrame = mouthFrame
+            )
 
-            // Fade smoothly to 1.0 when speaking so the feathered skin mask cleanly replaces the static smile.
+            // Instant expressive fade-in (~2 frames) so mouth animation starts visibly on word 1.
             val targetAlpha = if (speaking) 1f else 0f
-            mouthOverlayAlpha += (targetAlpha - mouthOverlayAlpha) * if (speaking) 0.42f else 0.28f
+            mouthOverlayAlpha += (targetAlpha - mouthOverlayAlpha) * if (speaking) 0.62f else 0.34f
             if (mouthOverlayAlpha < 0.02f && !speaking) mouthOverlayAlpha = 0f
             binding.callMouthOverlay.setActiveAlpha(mouthOverlayAlpha)
 
-            // Gentle amplitude-driven head bob on the pet + mouth pair (never fights frameCallPetContainer gestures).
+            // Subtle ambient backdrop glow pulsing with real speaker loudness.
+            val rawAmp = mouthFrame?.amplitude ?: JarvisConversationService.audioLevel.value
+            val amp = LiveCallController.ringAmplitude(rawAmp)
+            if (cameraController.isActive.value && cameraFullScreen) {
+                binding.callAmbientGlow.alpha = 0f
+            } else {
+                val targetGlow = when (currentCallState) {
+                    CallState.SPEAKING -> 0.28f + amp * 0.42f
+                    CallState.LISTENING -> 0.18f + amp * 0.22f
+                    CallState.THINKING -> 0.22f
+                    else -> 0.16f
+                }
+                binding.callAmbientGlow.alpha += (targetGlow - binding.callAmbientGlow.alpha) * 0.25f
+            }
+
+            // Gentle amplitude-driven head bob on the pet + mouth pair (synchronized 1:1).
             if (speaking && GlassMotion.animationsOn(binding.callPetView)) {
-                val rawAmp = acousticFrame?.amplitude ?: JarvisConversationService.audioLevel.value
-                val amp = LiveCallController.ringAmplitude(rawAmp)
-                val bob = -amp * 4.5f * resources.displayMetrics.density *
-                    (0.5f + 0.5f * sin((now / 120.0)).toFloat())
+                val bob = -amp * 4.0f * resources.displayMetrics.density *
+                    (0.5f + 0.5f * sin((now / 115.0)).toFloat())
                 binding.callPetView.translationY = bob
                 binding.callMouthOverlay.translationY = bob
             } else {
@@ -177,6 +214,21 @@ class LiveVoiceCallActivity : AppCompatActivity() {
         ensureMicAndStart()
     }
 
+    private val cameraPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val shouldStart = pendingStartVideoAfterPerm
+        pendingStartVideoAfterPerm = false
+        if (granted && shouldStart) {
+            beginCameraVideoCall()
+        } else if (!granted) {
+            MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
+                .setTitle("Camera permission chahiye")
+                .setMessage("Video Call me JARVIS ko aapko aur aas-paas dekhne ke liye Camera permission zaroori hai.")
+                .setPositiveButton("Settings") { _, _ -> PermissionHelper.openAppSettings(this) }
+                .setNegativeButton("Abhi nahi", null)
+                .show()
+        }
+    }
+
     private val screenShareLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data
         if (result.resultCode != RESULT_OK || data == null) {
@@ -189,6 +241,10 @@ class LiveVoiceCallActivity : AppCompatActivity() {
             ) {
                 Toast.makeText(this, "Pehle call LIVE hone do, phir screen share karo.", Toast.LENGTH_LONG).show()
                 return@registerForActivityResult
+            }
+            // Mutual exclusion: stop live camera cleanly before starting screen projection.
+            if (cameraController.isActive.value) {
+                stopCameraVideoCall()
             }
             if (!JarvisConversationService.elevateToMediaProjection()) {
                 Toast.makeText(this, "Screen capture service start nahi ho saki.", Toast.LENGTH_LONG).show()
@@ -234,10 +290,15 @@ class LiveVoiceCallActivity : AppCompatActivity() {
         setContentView(binding.root)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
+        cameraController = LiveCameraController(this) { jpeg ->
+            JarvisConversationService.sendCameraFrame(jpeg)
+        }
+
         callStartLocalMs = JarvisConversationService.callStartedAtMs.value ?: System.currentTimeMillis()
         binding.callPetView.usePortraitCardOutline = true
         binding.callPetView.cardCornerRadiusDp = currentCardCornerDp
         binding.callVoiceRing.useRoundedRectMode = true
+
         styleChrome()
         updatePetNameDisplay(PetNamePrefs.displayName(this))
         setupHeroGeometry()
@@ -261,59 +322,182 @@ class LiveVoiceCallActivity : AppCompatActivity() {
 
     private fun styleChrome() {
         val accent = ChatThemeColors.accent(this)
+        val secondary = ChatThemeColors.secondary(this)
         val error = ChatThemeColors.error(this)
+        val baseBg = ChatThemeColors.opaqueThemeBase(this)
         val cardBorder = ChatThemeColors.cardBorder(this)
-        val surfaceFill = ChatThemeColors.sheetSubtleFillColor(this)
+        val isLight = ChatThemeColors.isLight(this)
+        val glassFill = ColorUtils.setAlphaComponent(
+            ChatThemeColors.sheetSurfaceColor(this),
+            if (isLight) 196 else 168
+        )
+        val buttonFill = ColorUtils.setAlphaComponent(
+            ChatThemeColors.sheetSubtleFillColor(this),
+            if (isLight) 208 else 182
+        )
+        val strokeColor = ColorUtils.setAlphaComponent(cardBorder, if (isLight) 130 else 108)
         val d = resources.displayMetrics.density
 
-        binding.tvCallStatus.setTextColor(accent)
-        binding.layoutCallErrorBanner.background = GradientDrawable().apply {
-            cornerRadius = 14f * d
-            setColor(ColorUtils.setAlphaComponent(error, 34))
-            setStroke((1f * d).toInt().coerceAtLeast(1), ColorUtils.setAlphaComponent(error, 130))
+        // Ambient radial aura behind hero (zero static hex colors).
+        binding.callAmbientGlow.background = GradientDrawable().apply {
+            gradientType = GradientDrawable.RADIAL_GRADIENT
+            gradientRadius = resources.displayMetrics.widthPixels * 0.72f
+            setGradientCenter(0.5f, 0.42f)
+            colors = intArrayOf(
+                ColorUtils.setAlphaComponent(accent, if (isLight) 54 else 72),
+                ColorUtils.setAlphaComponent(secondary, if (isLight) 22 else 34),
+                Color.TRANSPARENT
+            )
         }
+
+        // Camera video readability scrims tinted from active theme base.
+        binding.viewCallTopScrim.background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                ColorUtils.setAlphaComponent(baseBg, 190),
+                Color.TRANSPARENT
+            )
+        )
+        binding.viewCallBottomScrim.background = GradientDrawable(
+            GradientDrawable.Orientation.BOTTOM_TOP,
+            intArrayOf(
+                ColorUtils.setAlphaComponent(baseBg, 224),
+                ColorUtils.setAlphaComponent(baseBg, 130),
+                Color.TRANSPARENT
+            )
+        )
+
+        // Floating liquid-glass status pill + dock capsule.
+        binding.layoutCallStatusPill.background = GradientDrawable().apply {
+            cornerRadius = 22f * d
+            setColor(glassFill)
+            setStroke((1f * d).toInt().coerceAtLeast(1), strokeColor)
+        }
+        binding.viewCallStatusDot.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(accent)
+        }
+        binding.tvCallCamBadge.background = GradientDrawable().apply {
+            cornerRadius = 18f * d
+            setColor(ColorUtils.setAlphaComponent(error, if (isLight) 215 else 198))
+            setStroke((1f * d).toInt().coerceAtLeast(1), ColorUtils.setAlphaComponent(ChatThemeColors.onColor(error), 70))
+        }
+        binding.tvCallCamBadge.setTextColor(ChatThemeColors.onColor(error))
+
+        binding.tvCallWorkChip.background = GradientDrawable().apply {
+            cornerRadius = 18f * d
+            setColor(glassFill)
+            setStroke((1f * d).toInt().coerceAtLeast(1), strokeColor)
+        }
+
+        binding.layoutCallErrorBanner.background = GradientDrawable().apply {
+            cornerRadius = 16f * d
+            setColor(ColorUtils.setAlphaComponent(error, if (isLight) 44 else 58))
+            setStroke((1f * d).toInt().coerceAtLeast(1), ColorUtils.setAlphaComponent(error, 150))
+        }
+
+        binding.layoutCallDockPill.background = GradientDrawable().apply {
+            cornerRadius = 36f * d
+            setColor(glassFill)
+            setStroke((1f * d).toInt().coerceAtLeast(1), strokeColor)
+        }
+
+        binding.btnCallMinimize.background = circleGlassDrawable(buttonFill, strokeColor, d)
+        binding.btnCallMore.background = circleGlassDrawable(buttonFill, strokeColor, d)
+        binding.btnCallCameraFlip.background = circleGlassDrawable(buttonFill, strokeColor, d)
+
+        listOf(
+            binding.btnCallMute,
+            binding.btnCallVideo,
+            binding.btnCallSpeaker,
+            binding.btnCallScreenShare
+        ).forEach { btn ->
+            btn.background = circleGlassDrawable(buttonFill, strokeColor, d)
+        }
+
         binding.btnCallEnd.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(error)
         }
         binding.btnCallEnd.imageTintList = ColorStateList.valueOf(ChatThemeColors.onColor(error))
 
-        listOf(
-            binding.btnCallMute,
-            binding.btnCallSpeaker,
-            binding.btnCallScreenShare,
-            binding.btnCallHeart
-        ).forEach { btn ->
-            btn.background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(surfaceFill)
-                setStroke((1f * d).toInt().coerceAtLeast(1), cardBorder)
-            }
-        }
         binding.tvCallPetName.background = GradientDrawable().apply {
             cornerRadius = 20f * d
-            setColor(surfaceFill)
-            setStroke((1f * d).toInt().coerceAtLeast(1), cardBorder)
+            setColor(glassFill)
+            setStroke((1f * d).toInt().coerceAtLeast(1), strokeColor)
         }
         binding.ivCallPetBadge.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(surfaceFill)
+            setColor(glassFill)
             setStroke((1f * d).toInt().coerceAtLeast(1), ColorUtils.setAlphaComponent(error, 140))
         }
+
         applyPetCardBorder(currentCardCornerDp)
+        refreshDockButtonStates()
         binding.callVoiceRing.refreshTheme()
         binding.callWaveformView.refreshTheme()
         binding.callMouthOverlay.refreshTheme()
+        binding.callGlassBackdrop.refreshScene()
         binding.callPetView.onThemeChanged()
     }
+
+    private fun refreshDockButtonStates() {
+        val accent = ChatThemeColors.accent(this)
+        val error = ChatThemeColors.error(this)
+        val primary = ChatThemeColors.textPrimary(this)
+        val cardBorder = ChatThemeColors.cardBorder(this)
+        val isLight = ChatThemeColors.isLight(this)
+        val neutralFill = ColorUtils.setAlphaComponent(
+            ChatThemeColors.sheetSubtleFillColor(this),
+            if (isLight) 208 else 182
+        )
+        val d = resources.displayMetrics.density
+
+        val muted = JarvisConversationService.isMicMuted.value
+        binding.btnCallMute.setImageResource(if (muted) R.drawable.ic_call_mic_mute else R.drawable.ic_call_mic)
+        binding.btnCallMute.background = circleGlassDrawable(
+            if (muted) ColorUtils.setAlphaComponent(error, 215) else neutralFill,
+            if (muted) error else ColorUtils.setAlphaComponent(cardBorder, 110),
+            d
+        )
+        binding.btnCallMute.imageTintList = ColorStateList.valueOf(if (muted) ChatThemeColors.onColor(error) else primary)
+        binding.tvCallMuteLabel.text = if (muted) "Unmute" else "Mic"
+
+        val camActive = ::cameraController.isInitialized && cameraController.isActive.value
+        binding.btnCallVideo.setImageResource(if (camActive) R.drawable.ic_call_video else R.drawable.ic_call_video_off)
+        binding.btnCallVideo.background = circleGlassDrawable(
+            if (camActive) accent else neutralFill,
+            if (camActive) accent else ColorUtils.setAlphaComponent(cardBorder, 110),
+            d
+        )
+        binding.btnCallVideo.imageTintList = ColorStateList.valueOf(if (camActive) ChatThemeColors.onColor(accent) else primary)
+        binding.tvCallVideoLabel.text = if (camActive) "Stop Vid" else "Video"
+
+        val sharing = JarvisConversationService.isScreenSharing.value
+        binding.btnCallScreenShare.background = circleGlassDrawable(
+            if (sharing) accent else neutralFill,
+            if (sharing) accent else ColorUtils.setAlphaComponent(cardBorder, 110),
+            d
+        )
+        binding.btnCallScreenShare.imageTintList = ColorStateList.valueOf(if (sharing) ChatThemeColors.onColor(accent) else primary)
+        binding.tvCallShareLabel.text = if (sharing) "Sharing" else "Screen"
+    }
+
+    private fun circleGlassDrawable(fill: Int, stroke: Int, d: Float): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(fill)
+            setStroke((1f * d).toInt().coerceAtLeast(1), stroke)
+        }
 
     private fun applyPetCardBorder(cornerDp: Float) {
         val d = resources.displayMetrics.density
         val cardBorder = ChatThemeColors.cardBorder(this)
+        val alpha = if (cameraController.isActive.value && cameraFullScreen) 165 else 88
         binding.callPetView.foreground = GradientDrawable().apply {
             cornerRadius = cornerDp * d
             setColor(Color.TRANSPARENT)
-            setStroke((1f * d).toInt().coerceAtLeast(1), ColorUtils.setAlphaComponent(cardBorder, 150))
+            setStroke((1f * d).toInt().coerceAtLeast(1), ColorUtils.setAlphaComponent(cardBorder, alpha))
         }
     }
 
@@ -327,41 +511,66 @@ class LiveVoiceCallActivity : AppCompatActivity() {
             val w = r - l
             val h = b - t
             if (w != oldR - oldL || h != oldB - oldT) {
-                binding.layoutCallHero.post { updateHeroPetGeometry(w, h) }
+                binding.layoutCallHero.post { updateHeroPetGeometry(w, h, force = false) }
             }
         }
         binding.layoutCallHero.post {
-            updateHeroPetGeometry(binding.layoutCallHero.width, binding.layoutCallHero.height)
+            updateHeroPetGeometry(binding.layoutCallHero.width, binding.layoutCallHero.height, force = true)
         }
     }
 
-    private fun updateHeroPetGeometry(availW: Int, availH: Int) {
+    private fun updateHeroPetGeometry(availW: Int, availH: Int, force: Boolean) {
         if (availW <= 0 || availH <= 0) return
-        if (availW == lastHeroW && availH == lastHeroH) return
+        if (!force && availW == lastHeroW && availH == lastHeroH) return
         lastHeroW = availW
         lastHeroH = availH
 
         val d = resources.displayMetrics.density
-        val ringPadPx = ((if (availH < 260f * d) 12f else 18f) * d).toInt()
-        val nameBlockPx = binding.btnCallPetNameWrap.measuredHeight.takeIf { it > 0 } ?: (52f * d).toInt()
-        val safetyPx = (10f * d).toInt()
-        val maxPetWPx = (224f * d).toInt()
+        val camOn = cameraController.isActive.value
+        val petInPip = camOn && cameraFullScreen
 
-        val size = LiveCallController.computePortraitPetSize(
-            availWidthPx = availW,
-            availHeightPx = availH,
-            ringPadPx = ringPadPx,
-            nameBlockPx = nameBlockPx,
-            maxPetWidthPx = maxPetWPx,
-            safetyMarginPx = safetyPx
-        )
+        // Layout Camera Host (full-bleed vs floating rounded PiP card without rebinding CameraX!).
+        applyCameraLayout(camOn = camOn, fullBleed = cameraFullScreen, d = d)
+
+        val petGroupLp = binding.layoutCallPetGroup.layoutParams as FrameLayout.LayoutParams
+        val ringPadPx: Int
+        val size: LiveCallController.PortraitSize
+
+        if (petInPip) {
+            ringPadPx = (8f * d).toInt()
+            val pipW = (availW * 0.25f).toInt().coerceIn((88f * d).toInt(), (116f * d).toInt())
+            val pipH = (pipW * (LiveCallController.CALL_PORTRAIT_VIDEO_H / LiveCallController.CALL_PORTRAIT_VIDEO_W)).toInt()
+            size = LiveCallController.PortraitSize(pipW, pipH)
+            petGroupLp.gravity = Gravity.TOP or Gravity.END
+            petGroupLp.marginEnd = (14f * d).toInt()
+            petGroupLp.topMargin = (10f * d).toInt()
+            binding.btnCallPetNameWrap.visibility = View.GONE
+        } else {
+            ringPadPx = ((if (availH < 260f * d) 12f else 20f) * d).toInt()
+            val nameBlockPx = binding.btnCallPetNameWrap.measuredHeight.takeIf { it > 0 } ?: (50f * d).toInt()
+            val safetyPx = (12f * d).toInt()
+            val maxPetWPx = (232f * d).toInt()
+            size = LiveCallController.computePortraitPetSize(
+                availWidthPx = availW,
+                availHeightPx = availH,
+                ringPadPx = ringPadPx,
+                nameBlockPx = nameBlockPx,
+                maxPetWidthPx = maxPetWPx,
+                safetyMarginPx = safetyPx
+            )
+            petGroupLp.gravity = Gravity.CENTER
+            petGroupLp.marginEnd = 0
+            petGroupLp.topMargin = 0
+            binding.btnCallPetNameWrap.visibility = View.VISIBLE
+        }
+        binding.layoutCallPetGroup.layoutParams = petGroupLp
+
         val petLp = binding.callPetView.layoutParams
         if (petLp.width != size.widthPx || petLp.height != size.heightPx) {
             petLp.width = size.widthPx
             petLp.height = size.heightPx
             binding.callPetView.layoutParams = petLp
         }
-        // Match callMouthOverlay 1:1 with callPetView so normalized (0..1) face coordinates never drift.
         val mouthLp = binding.callMouthOverlay.layoutParams
         if (mouthLp.width != size.widthPx || mouthLp.height != size.heightPx) {
             mouthLp.width = size.widthPx
@@ -381,14 +590,77 @@ class LiveVoiceCallActivity : AppCompatActivity() {
         val maxNameW = (availW - (48f * d).toInt()).coerceAtLeast((88f * d).toInt())
         binding.tvCallPetName.maxWidth = maxNameW
 
-        val cornerDp = (size.widthPx / d * 0.14f).coerceIn(14f, 28f)
+        val cornerDp = (size.widthPx / d * (if (petInPip) 0.16f else 0.145f)).coerceIn(14f, 30f)
         currentCardCornerDp = cornerDp
         binding.callPetView.cardCornerRadiusDp = cornerDp
         applyPetCardBorder(cornerDp)
         binding.callVoiceRing.setCardGeometry(size.widthPx, size.heightPx, cornerDp * d)
     }
 
-    /** Swipe-down to minimize call cleanly with spring-back if incomplete (`SWIPE_DISMISS` spec: 350ms). */
+    private fun applyCameraLayout(camOn: Boolean, fullBleed: Boolean, d: Float) {
+        val host = binding.frameCallCameraHost
+        if (!camOn) {
+            host.visibility = View.GONE
+            binding.viewCallTopScrim.visibility = View.GONE
+            binding.viewCallBottomScrim.visibility = View.GONE
+            binding.btnCallCameraFlip.visibility = View.GONE
+            binding.tvCallCamBadge.visibility = View.GONE
+            host.setOnClickListener(null)
+            return
+        }
+
+        host.visibility = View.VISIBLE
+        binding.btnCallCameraFlip.visibility = View.VISIBLE
+        binding.tvCallCamBadge.visibility = View.VISIBLE
+        val lp = host.layoutParams as FrameLayout.LayoutParams
+        val cornerPx = if (fullBleed) 0f else 22f * d
+
+        if (fullBleed) {
+            lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+            lp.height = ViewGroup.LayoutParams.MATCH_PARENT
+            lp.gravity = Gravity.CENTER
+            lp.topMargin = 0
+            lp.marginEnd = 0
+            host.elevation = 0f
+            host.foreground = null
+            binding.viewCallTopScrim.visibility = View.VISIBLE
+            binding.viewCallBottomScrim.visibility = View.VISIBLE
+            host.setOnClickListener(null)
+            host.isClickable = false
+        } else {
+            val pipW = (104f * d).toInt()
+            val pipH = (146f * d).toInt()
+            lp.width = pipW
+            lp.height = pipH
+            lp.gravity = Gravity.TOP or Gravity.END
+            lp.topMargin = (96f * d).toInt()
+            lp.marginEnd = (16f * d).toInt()
+            host.elevation = 10f * d
+            host.foreground = GradientDrawable().apply {
+                cornerRadius = cornerPx
+                setColor(Color.TRANSPARENT)
+                setStroke((1.5f * d).toInt().coerceAtLeast(1), ColorUtils.setAlphaComponent(ChatThemeColors.accent(this@LiveVoiceCallActivity), 190))
+            }
+            binding.viewCallTopScrim.visibility = View.GONE
+            binding.viewCallBottomScrim.visibility = View.GONE
+            host.isClickable = true
+            host.contentDescription = "Live camera preview. Tap to expand full screen."
+            host.setOnClickListener {
+                cameraFullScreen = true
+                updateHeroPetGeometry(binding.layoutCallHero.width, binding.layoutCallHero.height, force = true)
+            }
+        }
+
+        host.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                if (cornerPx > 0f) outline.setRoundRect(0, 0, view.width, view.height, cornerPx)
+                else outline.setRect(0, 0, view.width, view.height)
+            }
+        }
+        host.layoutParams = lp
+    }
+
+    /** Swipe-down from top bar minimizes call smoothly with spring-back. */
     @SuppressLint("ClickableViewAccessibility")
     private fun setupSwipeToDismiss() {
         val threshold = 110f * resources.displayMetrics.density
@@ -440,7 +712,7 @@ class LiveVoiceCallActivity : AppCompatActivity() {
         binding.btnAudioRoute.setOnClickListener { showAudioRouteDialog() }
         binding.btnCallMore.setOnClickListener {
             ViewSprings.pop(it, 0.90f, 1f)
-            showMoreMenu()
+            showMoreSheet()
         }
         binding.btnCallErrorDismiss.setOnClickListener {
             errorDismissed = true
@@ -453,10 +725,13 @@ class LiveVoiceCallActivity : AppCompatActivity() {
             }
         }
 
-        // Tap pet: barge-in interrupt if speaking (80ms mouth close), else tap squash-stretch + flip (unless grief active!)
+        // Tap pet: swap PiP in Video Call full-camera mode, else barge-in interrupt when speaking, else squash-stretch wave.
         binding.callPetView.setOnClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-            if (JarvisConversationService.conversationState.value == ConversationState.SPEAKING) {
+            if (cameraController.isActive.value && cameraFullScreen) {
+                cameraFullScreen = false
+                updateHeroPetGeometry(binding.layoutCallHero.width, binding.layoutCallHero.height, force = true)
+            } else if (JarvisConversationService.conversationState.value == ConversationState.SPEAKING) {
                 triggerBargeInInterrupt()
             } else if (!transcript.hasGriefContent()) {
                 playPetGesture(PetGesture.TAP_REACTION)
@@ -464,7 +739,6 @@ class LiveVoiceCallActivity : AppCompatActivity() {
             }
         }
 
-        // Long-press pet: Muse heart pop reaction (guarded during grief)
         binding.callPetView.setOnLongClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             triggerHeartReaction()
@@ -473,12 +747,28 @@ class LiveVoiceCallActivity : AppCompatActivity() {
 
         binding.layoutCallCaptions.setOnClickListener { showFullTranscriptDialog() }
 
-        // Primary 5-button Muse dock
+        // Camera Flip button & privacy badge tap both switch Front <-> Back live.
+        binding.btnCallCameraFlip.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            ViewSprings.pop(it, 0.88f, 1f)
+            cameraController.flipCamera()
+        }
+        binding.tvCallCamBadge.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            cameraController.flipCamera()
+        }
+
+        // Primary 5-button liquid-glass dock
         binding.btnCallMute.setOnClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             ViewSprings.pop(it, 0.90f, 1f)
-            val nextMuted = !JarvisConversationService.isMicMuted.value
-            JarvisConversationService.setMicMuted(nextMuted)
+            JarvisConversationService.setMicMuted(!JarvisConversationService.isMicMuted.value)
+        }
+
+        binding.btnCallVideo.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            ViewSprings.pop(it, 0.90f, 1f)
+            toggleVideoCall()
         }
 
         binding.btnCallSpeaker.setOnClickListener {
@@ -494,6 +784,7 @@ class LiveVoiceCallActivity : AppCompatActivity() {
         }
 
         binding.btnCallScreenShare.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             ViewSprings.pop(it, 0.90f, 1f)
             if (JarvisConversationService.isScreenSharing.value) {
                 JarvisConversationService.stopScreenCapture()
@@ -505,21 +796,20 @@ class LiveVoiceCallActivity : AppCompatActivity() {
                     Toast.makeText(this, "Pehle call connect hone do, phir screen share karo.", Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
+                if (!JarvisConversationService.supportsRealtimeVision()) {
+                    showVisionUnavailableMessage("Screen Share")
+                    return@setOnClickListener
+                }
                 val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 screenShareLauncher.launch(mpm.createScreenCaptureIntent())
             }
-        }
-
-        binding.btnCallHeart.setOnClickListener {
-            it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-            ViewSprings.pop(it, 0.88f, 1f)
-            triggerHeartReaction()
         }
 
         binding.btnCallEnd.setOnClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             endedByUser = true
             connectingRequested = false
+            stopCameraVideoCall()
             lipSyncEngine.interrupt(SystemClock.uptimeMillis())
             playPetGesture(PetGesture.WAVE_HI)
             val durationMs = System.currentTimeMillis() - (JarvisConversationService.callStartedAtMs.value ?: callStartLocalMs)
@@ -528,56 +818,64 @@ class LiveVoiceCallActivity : AppCompatActivity() {
             releaseProximity()
             showCallEndSummary(durationMs)
         }
+    }
 
-        // Secondary Muse actions strip (all 21 icons actively used!)
-        binding.btnCallKeyboard.setOnClickListener {
-            ViewSprings.pop(it, 0.90f, 1f)
-            // Switch smoothly back to Chatbox composer while keeping live session warm
-            finish()
+    private fun toggleVideoCall() {
+        if (cameraController.isActive.value) {
+            stopCameraVideoCall()
+            return
         }
-
-        binding.btnCallChat.setOnClickListener {
-            ViewSprings.pop(it, 0.90f, 1f)
-            showFullTranscriptDialog()
+        if (!JarvisConversationService.isSessionOn.value ||
+            !JarvisConversationService.connectionStatus.value.equals("LIVE", ignoreCase = true)
+        ) {
+            Toast.makeText(this, "Pehle call LIVE hone do, phir Video Call chalu karo.", Toast.LENGTH_SHORT).show()
+            return
         }
-
-        binding.btnCallHand.setOnClickListener {
-            it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-            ViewSprings.pop(it, 0.90f, 1f)
-            triggerBargeInInterrupt()
+        if (!JarvisConversationService.supportsRealtimeVision()) {
+            showVisionUnavailableMessage("Video Call")
+            return
         }
-
-        binding.btnCallPausePlay.setOnClickListener {
-            ViewSprings.pop(it, 0.90f, 1f)
-            when {
-                JarvisConversationService.conversationState.value == ConversationState.SPEAKING -> triggerBargeInInterrupt()
-                !JarvisConversationService.isSessionOn.value -> ensureMicAndStart()
-                JarvisConversationService.isMicMuted.value -> JarvisConversationService.setMicMuted(false)
-                else -> JarvisConversationService.setMicMuted(true)
-            }
+        if (!PermissionHelper.hasCameraPermission(this)) {
+            pendingStartVideoAfterPerm = true
+            cameraPermLauncher.launch(Manifest.permission.CAMERA)
+            return
         }
+        beginCameraVideoCall()
+    }
 
-        binding.btnCallShare.setOnClickListener {
-            ViewSprings.pop(it, 0.90f, 1f)
-            shareTranscript()
+    private fun beginCameraVideoCall() {
+        // Mutual exclusion: Screen Share and Camera Video never fight over realtimeInput.video.
+        if (JarvisConversationService.isScreenSharing.value) {
+            JarvisConversationService.stopScreenCapture()
+            JarvisConversationService.demoteFromMediaProjection()
         }
+        cameraFullScreen = true
+        JarvisConversationService.setCameraVideoActive(true)
+        cameraController.start(this, binding.callCameraPreview, cameraController.isFrontCamera.value)
+        updateHeroPetGeometry(binding.layoutCallHero.width, binding.layoutCallHero.height, force = true)
+    }
 
-        binding.btnCallPlus.setOnClickListener {
-            ViewSprings.pop(it, 0.90f, 1f)
-            showMoreMenu()
-        }
-
-        binding.btnCallCameraFlip.setOnClickListener {
-            ViewSprings.pop(it, 0.90f, 1f)
-            if (JarvisConversationService.isScreenSharing.value) {
-                JarvisConversationService.stopScreenCapture()
-                JarvisConversationService.demoteFromMediaProjection()
-                Toast.makeText(this, "Screen share band kiya gaya.", Toast.LENGTH_SHORT).show()
-            }
+    private fun stopCameraVideoCall() {
+        cameraController.stop()
+        JarvisConversationService.setCameraVideoActive(false)
+        cameraFullScreen = true
+        if (::binding.isInitialized) {
+            updateHeroPetGeometry(binding.layoutCallHero.width, binding.layoutCallHero.height, force = true)
         }
     }
 
-    /** Exact barge-in rule: mouth closes in 80ms, state flashes INTERRUPTED then returns to LISTENING. */
+    private fun showVisionUnavailableMessage(feature: String) {
+        MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
+            .setTitle("$feature vision ke liye Gemini Live chahiye")
+            .setMessage("Abhi active voice engine audio-only hai (e.g. Groq live camera frames receive nahi karta). Settings me Gemini Live engine chuno taaki JARVIS aapko real time me dekh sake.")
+            .setPositiveButton("Settings kholo") { _, _ ->
+                startActivity(Intent(this, ApiConnectionActivity::class.java))
+            }
+            .setNegativeButton("Theek hai", null)
+            .show()
+    }
+
+    /** Exact barge-in rule: mouth closes cleanly within 65–80ms and returns to LISTENING. */
     private fun triggerBargeInInterrupt() {
         lipSyncEngine.interrupt(SystemClock.uptimeMillis())
         JarvisConversationService.interruptPlayback()
@@ -621,10 +919,6 @@ class LiveVoiceCallActivity : AppCompatActivity() {
             .start()
     }
 
-    /**
-     * Single-layer blended gesture driver implementing all 11 gestures from `animation-spec.json`.
-     * Cancels prior animation cleanly before starting a new one so two gestures NEVER overlay.
-     */
     private fun playPetGesture(gesture: PetGesture) {
         if (!GlassMotion.animationsOn(binding.frameCallPetContainer)) return
         val now = SystemClock.uptimeMillis()
@@ -658,17 +952,13 @@ class LiveVoiceCallActivity : AppCompatActivity() {
                 v.scaleY = CallAnimationSpec.TAP_SQUASH_SCALE
                 v.animate().scaleX(CallAnimationSpec.TAP_STRETCH_SCALE).scaleY(CallAnimationSpec.TAP_STRETCH_SCALE)
                     .setDuration(220L)
-                    .withEndAction {
-                        v.animate().scaleX(1f).scaleY(1f).setDuration(260L).start()
-                    }.start()
+                    .withEndAction { v.animate().scaleX(1f).scaleY(1f).setDuration(260L).start() }.start()
             }
             PetGesture.HAPPY_BOUNCE, PetGesture.LONG_PRESS_HEART -> {
                 v.animate().translationY(-CallAnimationSpec.HAPPY_BOUNCE_DP * d)
                     .scaleX(1.03f).scaleY(1.03f).setDuration(240L)
                     .setInterpolator(OvershootInterpolator(1.4f))
-                    .withEndAction {
-                        v.animate().translationY(0f).scaleX(1f).scaleY(1f).setDuration(300L).start()
-                    }.start()
+                    .withEndAction { v.animate().translationY(0f).scaleX(1f).scaleY(1f).setDuration(300L).start() }.start()
             }
             PetGesture.WAVE_HI -> {
                 v.animate().rotation(-5f).setDuration(180L).withEndAction {
@@ -754,13 +1044,13 @@ class LiveVoiceCallActivity : AppCompatActivity() {
                         val started = JarvisConversationService.callStartedAtMs.value ?: callStartLocalMs
                         val on = JarvisConversationService.isSessionOn.value
                         val status = JarvisConversationService.connectionStatus.value
-                        val tag = when {
-                            on && status.equals("LIVE", ignoreCase = true) -> "● LIVE"
-                            on -> "● CONNECTING"
-                            connectingRequested -> "● CALLING"
-                            else -> "● ENDED"
+                        val label = when {
+                            on && status.equals("LIVE", ignoreCase = true) -> "LIVE"
+                            on -> "CONNECTING"
+                            connectingRequested -> "CALLING"
+                            else -> "ENDED"
                         }
-                        binding.tvCallStatus.text = "$tag · ${LiveCallController.formatDuration(System.currentTimeMillis() - started)}"
+                        binding.tvCallStatus.text = "$label · ${LiveCallController.formatDuration(System.currentTimeMillis() - started)}"
                         delay(1_000L)
                     }
                 }
@@ -782,6 +1072,7 @@ class LiveVoiceCallActivity : AppCompatActivity() {
                             JarvisConversationService.callStartedAtMs.value?.let { callStartLocalMs = it }
                         } else if (sawSessionActive && !endedByUser && !summaryShown) {
                             sawSessionActive = false
+                            stopCameraVideoCall()
                             val durMs = System.currentTimeMillis() - callStartLocalMs
                             releaseProximity()
                             showCallEndSummary(durMs)
@@ -808,7 +1099,6 @@ class LiveVoiceCallActivity : AppCompatActivity() {
                             nextState.statusLine
                         }
 
-                        // Voice ring + waveform + lip-sync amplitude
                         binding.callVoiceRing.setVoiceState(
                             level = snap.level,
                             speaking = nextState == CallState.SPEAKING,
@@ -828,24 +1118,45 @@ class LiveVoiceCallActivity : AppCompatActivity() {
                             startLipSyncLoop()
                         }
 
-                        if (stateChanged) {
-                            playPetGesture(nextState.defaultGesture)
-                        }
+                        if (stateChanged) playPetGesture(nextState.defaultGesture)
 
-                        // Dynamic theme tints
                         val accent = ChatThemeColors.accent(this@LiveVoiceCallActivity)
                         val error = ChatThemeColors.error(this@LiveVoiceCallActivity)
+                        val success = ChatThemeColors.success(this@LiveVoiceCallActivity)
                         val primary = ChatThemeColors.textPrimary(this@LiveVoiceCallActivity)
                         val secondary = ChatThemeColors.textSecondary(this@LiveVoiceCallActivity)
+                        val cardBorder = ChatThemeColors.cardBorder(this@LiveVoiceCallActivity)
+                        val isLight = ChatThemeColors.isLight(this@LiveVoiceCallActivity)
+                        val neutralFill = ColorUtils.setAlphaComponent(
+                            ChatThemeColors.sheetSubtleFillColor(this@LiveVoiceCallActivity),
+                            if (isLight) 208 else 182
+                        )
+                        val d = resources.displayMetrics.density
 
+                        // Status dot reflects live connection accurately.
+                        val dotColor = when {
+                            snap.muted || nextState == CallState.ERROR -> error
+                            snap.isOn && snap.status.equals("LIVE", ignoreCase = true) -> success
+                            else -> accent
+                        }
+                        binding.viewCallStatusDot.background = GradientDrawable().apply {
+                            shape = GradientDrawable.OVAL
+                            setColor(dotColor)
+                        }
+
+                        // Mute pill highlights cleanly in error tint when muted.
                         binding.btnCallMute.setImageResource(if (snap.muted) R.drawable.ic_call_mic_mute else R.drawable.ic_call_mic)
-                        binding.btnCallMute.imageTintList = ColorStateList.valueOf(if (snap.muted) error else primary)
+                        binding.btnCallMute.background = circleGlassDrawable(
+                            if (snap.muted) ColorUtils.setAlphaComponent(error, 215) else neutralFill,
+                            if (snap.muted) ColorUtils.setAlphaComponent(error, 255) else ColorUtils.setAlphaComponent(cardBorder, 110),
+                            d
+                        )
+                        binding.btnCallMute.imageTintList = ColorStateList.valueOf(
+                            if (snap.muted) ChatThemeColors.onColor(error) else primary
+                        )
                         binding.tvCallMuteLabel.text = if (snap.muted) "Unmute" else "Mic"
                         binding.btnCallMute.contentDescription = if (snap.muted) "Unmute microphone" else "Mute microphone"
 
-                        binding.btnCallPausePlay.setImageResource(
-                            if (nextState == CallState.SPEAKING) R.drawable.ic_call_pause else R.drawable.ic_call_play
-                        )
                         binding.ivCallWaveformIcon.imageTintList = ColorStateList.valueOf(
                             when (nextState) {
                                 CallState.SPEAKING, CallState.LISTENING -> accent
@@ -854,7 +1165,6 @@ class LiveVoiceCallActivity : AppCompatActivity() {
                             }
                         )
 
-                        // Corner badge on pet card (muted / interrupted / connecting)
                         when (nextState) {
                             CallState.MUTED -> {
                                 binding.ivCallPetBadge.setImageResource(R.drawable.ic_call_mic_mute)
@@ -874,7 +1184,6 @@ class LiveVoiceCallActivity : AppCompatActivity() {
                             else -> binding.ivCallPetBadge.visibility = View.GONE
                         }
 
-                        // Pet video state (CALL_IDLE hero loop; WORKING/MAKING only during active tools/thinking)
                         val workRunning = ProviderRuntime.chatEngine(this@LiveVoiceCallActivity).workProgress.value.isWorking
                         val petTarget = when {
                             workRunning -> JollyPetView.State.MAKING
@@ -884,7 +1193,47 @@ class LiveVoiceCallActivity : AppCompatActivity() {
                         if (binding.callPetView.state != petTarget && !binding.callPetView.state.oneShot) {
                             binding.callPetView.setState(petTarget, immediate = false)
                         }
-                        binding.tvCallStatus.setTextColor(if (snap.muted) error else accent)
+                    }
+                }
+
+                // Live CameraX Video Call visual state
+                launch {
+                    cameraController.isActive.collect { active ->
+                        val accent = ChatThemeColors.accent(this@LiveVoiceCallActivity)
+                        val primary = ChatThemeColors.textPrimary(this@LiveVoiceCallActivity)
+                        val cardBorder = ChatThemeColors.cardBorder(this@LiveVoiceCallActivity)
+                        val isLight = ChatThemeColors.isLight(this@LiveVoiceCallActivity)
+                        val neutralFill = ColorUtils.setAlphaComponent(
+                            ChatThemeColors.sheetSubtleFillColor(this@LiveVoiceCallActivity),
+                            if (isLight) 208 else 182
+                        )
+                        val d = resources.displayMetrics.density
+
+                        binding.btnCallVideo.setImageResource(if (active) R.drawable.ic_call_video else R.drawable.ic_call_video_off)
+                        binding.btnCallVideo.background = circleGlassDrawable(
+                            if (active) accent else neutralFill,
+                            if (active) accent else ColorUtils.setAlphaComponent(cardBorder, 110),
+                            d
+                        )
+                        binding.btnCallVideo.imageTintList = ColorStateList.valueOf(
+                            if (active) ChatThemeColors.onColor(accent) else primary
+                        )
+                        binding.tvCallVideoLabel.text = if (active) "Stop Vid" else "Video"
+                        updateHeroPetGeometry(binding.layoutCallHero.width, binding.layoutCallHero.height, force = true)
+                    }
+                }
+
+                launch {
+                    cameraController.lastError.collect { err ->
+                        if (!err.isNullOrBlank()) {
+                            Toast.makeText(this@LiveVoiceCallActivity, err, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+
+                launch {
+                    cameraController.isFrontCamera.collect { isFront ->
+                        binding.tvCallCamBadge.text = if (isFront) "● CAM · FRONT" else "● CAM · BACK"
                     }
                 }
 
@@ -903,7 +1252,7 @@ class LiveVoiceCallActivity : AppCompatActivity() {
                     }
                 }
 
-                // Live assistant captions -> ALSO feeds real streaming word deltas into LipSyncEngine!
+                // Live assistant captions (feeds secondary word hints only; speaker audio leads timing!)
                 launch {
                     JarvisConversationService.liveAssistantResponse.collect { text ->
                         if (text.isNotBlank()) {
@@ -938,15 +1287,28 @@ class LiveVoiceCallActivity : AppCompatActivity() {
                     }
                 }
 
-                // Screen sharing visual state + Camera/Stop flip button
+                // Screen sharing visual state
                 launch {
                     JarvisConversationService.isScreenSharing.collect { sharing ->
                         val accent = ChatThemeColors.accent(this@LiveVoiceCallActivity)
                         val primary = ChatThemeColors.textPrimary(this@LiveVoiceCallActivity)
-                        binding.btnCallScreenShare.setImageResource(if (sharing) R.drawable.ic_call_video else R.drawable.ic_call_video_off)
-                        binding.btnCallScreenShare.imageTintList = ColorStateList.valueOf(if (sharing) accent else primary)
-                        binding.tvCallShareLabel.text = if (sharing) "Sharing" else "Share"
-                        binding.btnCallCameraFlip.visibility = if (sharing) View.VISIBLE else View.GONE
+                        val cardBorder = ChatThemeColors.cardBorder(this@LiveVoiceCallActivity)
+                        val isLight = ChatThemeColors.isLight(this@LiveVoiceCallActivity)
+                        val neutralFill = ColorUtils.setAlphaComponent(
+                            ChatThemeColors.sheetSubtleFillColor(this@LiveVoiceCallActivity),
+                            if (isLight) 208 else 182
+                        )
+                        val d = resources.displayMetrics.density
+
+                        binding.btnCallScreenShare.background = circleGlassDrawable(
+                            if (sharing) accent else neutralFill,
+                            if (sharing) accent else ColorUtils.setAlphaComponent(cardBorder, 110),
+                            d
+                        )
+                        binding.btnCallScreenShare.imageTintList = ColorStateList.valueOf(
+                            if (sharing) ChatThemeColors.onColor(accent) else primary
+                        )
+                        binding.tvCallShareLabel.text = if (sharing) "Sharing" else "Screen"
                     }
                 }
 
@@ -955,7 +1317,7 @@ class LiveVoiceCallActivity : AppCompatActivity() {
                     ProviderRuntime.chatEngine(this@LiveVoiceCallActivity).workProgress.collect { prog ->
                         if (prog.isWorking) {
                             binding.tvCallWorkChip.visibility = View.VISIBLE
-                            binding.tvCallWorkChip.text = "⚙ ${prog.actionText.ifBlank { "Working…" }.take(38)}"
+                            binding.tvCallWorkChip.text = "⚙ ${prog.actionText.ifBlank { "Working…" }.take(34)}"
                         } else {
                             binding.tvCallWorkChip.visibility = View.GONE
                         }
@@ -1008,40 +1370,156 @@ class LiveVoiceCallActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun showMoreMenu() {
+    /** Clean liquid-glass bottom sheet keeping all secondary call tools uncluttered & accessible. */
+    private fun showMoreSheet() {
+        moreSheetDialog?.dismiss()
+        val sheet = BottomSheetDialog(this)
+        val d = resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+
+        val surface = ChatThemeColors.sheetSurfaceColor(this)
+        val cardFill = ChatThemeColors.sheetCardFillColor(this)
+        val primary = ChatThemeColors.textPrimary(this)
+        val secondary = ChatThemeColors.textSecondary(this)
+        val accent = ChatThemeColors.accent(this)
+        val border = ChatThemeColors.cardBorder(this)
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(10), dp(18), dp(26))
+            background = GradientDrawable().apply {
+                cornerRadii = floatArrayOf(26f * d, 26f * d, 26f * d, 26f * d, 0f, 0f, 0f, 0f)
+                setColor(surface)
+                setStroke(dp(1), ColorUtils.setAlphaComponent(border, 120))
+            }
+        }
+
+        // Drag handle
+        root.addView(View(this).apply {
+            background = GradientDrawable().apply {
+                cornerRadius = 3f * d
+                setColor(ColorUtils.setAlphaComponent(secondary, 100))
+            }
+        }, LinearLayout.LayoutParams(dp(40), dp(4)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            bottomMargin = dp(14)
+        })
+
+        root.addView(TextView(this).apply {
+            text = "Call Controls"
+            textSize = 18f
+            typeface = JarvisFonts.bold
+            setTextColor(primary)
+            setPadding(dp(4), 0, dp(4), dp(12))
+        })
+
+        fun addActionRow(iconRes: Int, title: String, subtitle: String, tint: Int = accent, onClick: () -> Unit) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(54)
+                setPadding(dp(12), dp(10), dp(14), dp(10))
+                background = GradientDrawable().apply {
+                    cornerRadius = 16f * d
+                    setColor(cardFill)
+                    setStroke(dp(1), ColorUtils.setAlphaComponent(border, 95))
+                }
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    sheet.dismiss()
+                    onClick()
+                }
+            }
+            val icon = ImageView(this).apply {
+                setImageResource(iconRes)
+                imageTintList = ColorStateList.valueOf(tint)
+            }
+            row.addView(icon, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(14) })
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(TextView(this).apply {
+                text = title
+                textSize = 14.5f
+                typeface = JarvisFonts.semibold
+                setTextColor(primary)
+            })
+            col.addView(TextView(this).apply {
+                text = subtitle
+                textSize = 11.5f
+                setTextColor(secondary)
+            })
+            row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            root.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
+            })
+        }
+
         val curPersona = PersonaMode.current(this)
         val nextPersona = if (curPersona == PersonaMode.Persona.JARVIS) PersonaMode.Persona.KYRAA else PersonaMode.Persona.JARVIS
         val curColour = PetAnimationManager.current(this).displayName
-        val captionAction = if (captionsEnabled) "Captions band karo" else "Captions chalu karo"
-        val items = arrayOf(
-            captionAction,
-            "Audio output (${binding.btnAudioRoute.text.toString().removeSuffix(" ▾")})",
+        val routeText = binding.btnAudioRoute.text.toString().removeSuffix(" ▾")
+
+        val scroll = ScrollView(this).apply { addView(root) }
+
+        addActionRow(
+            R.drawable.ic_call_hand,
+            "Interrupt / Raise Hand",
+            "Jarvis ko turant roko aur apni baat bolo",
+            ChatThemeColors.warning(this)
+        ) { triggerBargeInInterrupt() }
+
+        addActionRow(
+            R.drawable.ic_call_chat,
+            if (captionsEnabled) "Captions: ON" else "Captions: OFF",
+            "Live text subtitles dikhao ya chhupao"
+        ) {
+            captionsEnabled = !captionsEnabled
+            refreshCaptionVisibility()
+        }
+
+        addActionRow(
+            R.drawable.ic_call_speaker,
+            "Audio Output ($routeText)",
+            "Speaker, Earpiece, ya Bluetooth headset chuno"
+        ) { showAudioRouteDialog() }
+
+        addActionRow(
+            R.drawable.ic_call_heart,
+            "Send Heart Reaction",
+            "Companion ke saath cute reaction play karo"
+        ) { triggerHeartReaction() }
+
+        addActionRow(
+            R.drawable.ic_call_keyboard,
+            "Switch to Chatbox Keyboard",
+            "Call background me chalti rahegi"
+        ) { finish() }
+
+        addActionRow(
+            R.drawable.ic_call_share,
+            "Transcript & Share",
+            "Full transcript dekho, copy ya ChatBox me save karo"
+        ) { showFullTranscriptDialog() }
+
+        addActionRow(
+            R.drawable.ic_call_plus,
             "Pet Colour ($curColour)",
-            "Switch persona to ${nextPersona.display}",
-            "Full transcript dekho",
-            "ChatBox me transcript save karo"
-        )
-        MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
-            .setTitle("Call Settings")
-            .setItems(items) { _, idx ->
-                when (idx) {
-                    0 -> {
-                        captionsEnabled = !captionsEnabled
-                        refreshCaptionVisibility()
-                    }
-                    1 -> showAudioRouteDialog()
-                    2 -> PetAnimationManager.showColourPickerDialog(this) { binding.callPetView.onThemeChanged() }
-                    3 -> {
-                        JarvisConversationService.requestPersonaSwitch(this, nextPersona)
-                        updatePetNameDisplay(PetNamePrefs.displayName(this))
-                        Toast.makeText(this, "Switched to ${nextPersona.display}", Toast.LENGTH_SHORT).show()
-                    }
-                    4 -> showFullTranscriptDialog()
-                    5 -> saveTranscriptToChatbox()
-                }
-            }
-            .setNegativeButton("Band karo", null)
-            .show()
+            "Red, Powder Blue, ya Beige chuno"
+        ) { PetAnimationManager.showColourPickerDialog(this) { binding.callPetView.onThemeChanged() } }
+
+        addActionRow(
+            R.drawable.ic_call_settings,
+            "Switch to ${nextPersona.display}",
+            "Active voice companion persona badlo"
+        ) {
+            JarvisConversationService.requestPersonaSwitch(this, nextPersona)
+            updatePetNameDisplay(PetNamePrefs.displayName(this))
+            Toast.makeText(this, "Switched to ${nextPersona.display}", Toast.LENGTH_SHORT).show()
+        }
+
+        sheet.setContentView(scroll)
+        sheet.show()
+        moreSheetDialog = sheet
     }
 
     private fun shareTranscript() {
@@ -1084,8 +1562,8 @@ class LiveVoiceCallActivity : AppCompatActivity() {
                 cm.setPrimaryClip(ClipData.newPlainText("Call transcript", text))
                 Toast.makeText(this, "Transcript copied", Toast.LENGTH_SHORT).show()
             }
-            .setNeutralButton("Save to ChatBox") { _, _ -> saveTranscriptToChatbox() }
-            .setNegativeButton("Close", null)
+            .setNeutralButton("Share") { _, _ -> shareTranscript() }
+            .setNegativeButton("Save") { _, _ -> saveTranscriptToChatbox() }
             .show()
     }
 
@@ -1165,6 +1643,10 @@ class LiveVoiceCallActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        // Privacy guarantee: foreground-only camera immediately turns OFF when leaving the call screen.
+        if (::cameraController.isInitialized && cameraController.isActive.value) {
+            stopCameraVideoCall()
+        }
         lipSyncRunning = false
         if (::binding.isInitialized) {
             binding.callMouthOverlay.removeCallbacks(lipSyncTicker)
@@ -1175,11 +1657,7 @@ class LiveVoiceCallActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         updatePetNameDisplay(PetNamePrefs.displayName(this))
-        binding.callPetView.onThemeChanged()
-        applyPetCardBorder(currentCardCornerDp)
-        binding.callVoiceRing.refreshTheme()
-        binding.callWaveformView.refreshTheme()
-        binding.callMouthOverlay.refreshTheme()
+        styleChrome()
         if (currentCallState == CallState.SPEAKING) startLipSyncLoop()
     }
 
@@ -1188,7 +1666,13 @@ class LiveVoiceCallActivity : AppCompatActivity() {
         if (::binding.isInitialized) {
             binding.callMouthOverlay.removeCallbacks(lipSyncTicker)
         }
+        if (::cameraController.isInitialized) {
+            cameraController.release()
+            JarvisConversationService.setCameraVideoActive(false)
+        }
         petFaceTracker.release()
+        moreSheetDialog?.dismiss()
+        moreSheetDialog = null
         endSummaryDialog?.dismiss()
         endSummaryDialog = null
         releaseProximity()

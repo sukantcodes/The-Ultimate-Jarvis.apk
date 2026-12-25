@@ -5,11 +5,16 @@ package com.jarvis.assistant.ui.call.lipsync
  * (Jarvis Live Call Muse Pack v1).
  */
 object CallAnimationSpec {
-    // Lip-sync timing & morph rules
+    // Lip-sync timing & morph rules (spec constants preserved + snappy live acoustic timing)
     const val BLEND_MS = 55L
     const val BARGE_IN_CLOSE_MS = 80L
     const val MAX_VISEME_RATE_HZ = 14
     const val MIN_VISEME_INTERVAL_MS = 72L // ~1000 / 14Hz
+    const val LIVE_BLEND_ATTACK_MS = 28L
+    const val LIVE_BLEND_RELEASE_MS = 44L
+    const val LIVE_BARGE_IN_CLOSE_MS = 65L
+    const val LIVE_MIN_VISEME_INTERVAL_MS = 40L // ~25Hz real-time formant tracking
+    const val LIVE_PAUSE_HOLD_MS = 38L
     const val PHONEME_STEP_MS = 110L
     const val SPACE_PAUSE_MS = 95L
     const val PUNCTUATION_PAUSE_MS = 220L

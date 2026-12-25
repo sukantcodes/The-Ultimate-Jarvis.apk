@@ -110,6 +110,12 @@ class JollyPetView @JvmOverloads constructor(
         return runCatching { tex.getBitmap(target) != null }.getOrDefault(false)
     }
 
+    /** Returns the active clip's intrinsic width/height aspect ratio (0 if not yet prepared). */
+    fun currentVideoAspect(): Float {
+        val s = slots[front]
+        return if (s.videoW > 0 && s.videoH > 0) s.videoW.toFloat() / s.videoH.toFloat() else 0f
+    }
+
     private class Slot(val texture: TextureView) {
         var surface: Surface? = null
         var player: MediaPlayer? = null

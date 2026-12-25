@@ -140,14 +140,14 @@ class MouthOverlayView @JvmOverloads constructor(
         val cy = anchor.centerYNorm * height
         val eyeDistPx = (anchor.eyeDistanceNorm * width).coerceAtLeast(18f * density)
 
-        // Proportionally locked to the pet's real smile size (about half of eye distance wide!).
-        val baseW = eyeDistPx * 0.25f
-        val baseH = eyeDistPx * 0.24f
+        // Expressive proportions locked directly to the pet's real eye spacing so every syllable reads clearly.
+        val baseW = eyeDistPx * 0.30f
+        val baseH = eyeDistPx * 0.35f
         val w = baseW * (0.48f + 0.52f * mouthWidth) * (1f - 0.42f * round)
         val h = baseH * open
 
         val maskColor = if (anchor.skinColorArgb != 0) anchor.skinColorArgb else fallbackSkinColor
-        val maskRx = (eyeDistPx * 0.38f).coerceAtLeast(10f * density)
+        val maskRx = (eyeDistPx * 0.44f).coerceAtLeast(11f * density)
 
         val save = canvas.save()
         canvas.translate(cx, cy)
@@ -163,7 +163,7 @@ class MouthOverlayView @JvmOverloads constructor(
         canvas.restore()
 
         // 2. Draw native illustration-style closed smile when silent/MBP, or expressive cavity when speaking!
-        if (open < 0.14f) {
+        if (open < 0.11f) {
             val smileW = baseW * (0.72f + 0.22f * mouthWidth)
             val curveDrop = baseH * (0.28f - 0.18f * round).coerceAtLeast(0.06f)
             mouthPath.reset()

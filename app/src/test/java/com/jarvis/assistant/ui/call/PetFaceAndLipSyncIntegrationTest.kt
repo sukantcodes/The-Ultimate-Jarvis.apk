@@ -151,4 +151,13 @@ class PetFaceAndLipSyncIntegrationTest {
         engine.tick(nowMs = 260L, isSpeaking = false, acoustic = AudioFrequencyData())
         assertEquals(Viseme.SILENCE.open, lastOpen, 0.01f)
     }
+
+    @Test
+    fun `defaultForAspect picks letterboxed square mouth anchor for bundled 480x480 clips`() {
+        val portrait = PetFaceTrackerMath.defaultForAspect(448f / 768f)
+        assertEquals(0.368f, portrait.centerYNorm, 0.001f)
+
+        val square = PetFaceTrackerMath.defaultForAspect(1.0f)
+        assertEquals(0.460f, square.centerYNorm, 0.001f)
+    }
 }

@@ -3,14 +3,15 @@ package com.jarvis.assistant.ui.call.lipsync
 import com.jarvis.assistant.audio.AudioFrequencyData
 
 /**
- * Production 60fps hybrid word + acoustic lip-sync engine implementing `animation-spec.json`:
- * - Single active mouth shape morphed continuously (55ms ease-out blend, max 14 visemes/sec)
- * - Word-level Hindi/Hinglish/English viseme queue (`speakStreamingDelta`, `speakWord`) that is
- *   NEVER discarded while waiting for AudioTrack's 250ms jitter buffer to start speaking
- * - Real 24kHz PCM formant classifier (`classifyAcousticViseme`) when transcript text is delayed
- *   or absent (common with Gemini Live native-audio models)
- * - Real acoustic syllable gating: mouth closes during actual spoken pauses inside a turn
- * - 80ms barge-in close (`interrupt`), zero per-frame heap allocations
+ * Production 60fps audio-first real-time lip-sync engine:
+ * - When a DAC-aligned [AcousticMouthFrame] is supplied (live calls!), REAL speaker formants
+ *   (F1 jaw opening, F2 lip rounding/spread, fricative teeth, nasal closure, adaptive RMS gain)
+ *   drive 100% of mouth timing & openness with ZERO transcript lag and instant silence closure!
+ * - Streaming word cues (`speakStreamingDelta`) act strictly as lightweight articulatory hints
+ *   (subtle teeth/tongue/rounding nudges) when fresh — never hijacking or lagging behind speech.
+ * - Falls back seamlessly to word-queue mode when `mouthFrame == null && acoustic == null`
+ *   (deterministic unit tests / silent TTS preview).
+ * - Zero per-frame heap allocations; smooth forward ease-out morphs; 65–80ms barge-in close.
  */
 class LipSyncEngine(
     private val onMouth: (open: Float, width: Float, round: Float, teeth: Float, tongue: Float) -> Unit
@@ -43,11 +44,12 @@ class LipSyncEngine(
     private var lastVoicedMs = 0L
     private var lastQueuedPhrase = ""
     private var lastTargetViseme: Viseme = Viseme.SILENCE
+    private var lastCueAtMs = 0L
 
-    /** Current active target viseme (useful for diagnostics and unit tests). */
+    /** Current active target viseme (diagnostics & JVM unit tests). */
     val activeViseme: Viseme get() = lastTargetViseme
 
-    /** Schedules visemes for a single spoken word (e.g. from TTS `onRangeStart`). */
+    /** Schedules visemes for a single spoken word (e.g. from TTS `onRangeStart` or tests). */
     fun speakWord(word: String, nowMs: Long) {
         val clean = word.trim()
         if (clean.isEmpty()) return
@@ -56,14 +58,16 @@ class LipSyncEngine(
             queue.addLast(TimedViseme(v, CallAnimationSpec.PHONEME_STEP_MS))
         }
         queue.addLast(TimedViseme(Viseme.SILENCE, CallAnimationSpec.SPACE_PAUSE_MS))
+        lastCueAtMs = nowMs
         if (nextQueuePopMs <= nowMs) {
             popNextIfDue(nowMs, fastCatchup = false)
         }
     }
 
     /**
-     * Queues only the new suffix of a growing streaming transcript so words stay in sync.
-     * Pre-buffered words are preserved cleanly even if they arrive before AudioTrack begins playing.
+     * Queues only the new suffix of a growing streaming transcript.
+     * Pre-buffered words survive AudioTrack startup, and in live acoustic mode they never
+     * block or delay real speaker-aligned formant motion.
      */
     fun speakStreamingDelta(fullText: String, nowMs: Long) {
         val clean = fullText.trim()
@@ -80,6 +84,7 @@ class LipSyncEngine(
             }
         }
         lastQueuedPhrase = clean
+        lastCueAtMs = nowMs
         if (delta.isBlank()) return
         val cues = PhonemeMapper.textToTimedSequence(delta)
         for (cue in cues) {
@@ -90,10 +95,10 @@ class LipSyncEngine(
         }
     }
 
-    /** Updates normalized loudness (0..1) with organic smoothing. */
+    /** Updates normalized loudness (0..1) with instant attack and smooth syllable release. */
     fun setAmplitude(normalizedRms: Float) {
         val clamped = normalizedRms.coerceIn(0f, 1f)
-        val gain = if (clamped > smoothedAmplitude) 0.50f else CallAnimationSpec.AMPLITUDE_SMOOTHING
+        val gain = if (clamped > smoothedAmplitude) 0.72f else 0.34f
         smoothedAmplitude += (clamped - smoothedAmplitude) * gain
     }
 
@@ -104,7 +109,7 @@ class LipSyncEngine(
             lastQueuedPhrase = ""
         }
         if (lastTargetViseme != Viseme.SILENCE) {
-            setTarget(Viseme.SILENCE, nowMs, CallAnimationSpec.BLEND_MS)
+            setTargetParams(Viseme.SILENCE, nowMs, CallAnimationSpec.LIVE_BLEND_RELEASE_MS)
         }
     }
 
@@ -112,68 +117,70 @@ class LipSyncEngine(
         lastQueuedPhrase = ""
     }
 
-    /** Barge-in: immediately cancels queued visemes and closes the mouth within 80ms. */
+    /** Barge-in: immediately cancels queued visemes and closes the mouth cleanly within 65–80ms. */
     fun interrupt(nowMs: Long) {
         queue.clear()
         lastQueuedPhrase = ""
         smoothedAmplitude = 0f
         lastVoicedMs = 0L
-        setTarget(Viseme.SILENCE, nowMs, CallAnimationSpec.BARGE_IN_CLOSE_MS)
+        setTargetParams(Viseme.SILENCE, nowMs, CallAnimationSpec.BARGE_IN_CLOSE_MS)
     }
 
     /**
-     * Advances lip-sync for the current animation frame using both queued word visemes
-     * AND the real-time speaker-aligned 24kHz PCM acoustic frame.
+     * Advances lip-sync using DAC-aligned [mouthFrame] first (zero-lag live calls!),
+     * falling back gracefully to [acoustic] bands and finally to the word queue.
      */
-    fun tick(nowMs: Long, isSpeaking: Boolean, acoustic: AudioFrequencyData? = null) {
+    fun tick(
+        nowMs: Long,
+        isSpeaking: Boolean,
+        acoustic: AudioFrequencyData? = null,
+        mouthFrame: AcousticMouthFrame? = null
+    ) {
+        if (mouthFrame != null) {
+            tickAcousticFirst(nowMs, isSpeaking, mouthFrame)
+            return
+        }
+
         val liveAmp = acoustic?.amplitude?.coerceIn(0f, 1f)
-        if (liveAmp != null) {
-            setAmplitude(liveAmp)
-        }
+        if (liveAmp != null) setAmplitude(liveAmp)
+
         val voiced = isSpeaking && (smoothedAmplitude >= VOICED_THRESHOLD || (liveAmp ?: 0f) >= VOICED_THRESHOLD)
-        if (voiced) {
-            lastVoicedMs = nowMs
-        }
+        if (voiced) lastVoicedMs = nowMs
         val inPause = isSpeaking && !voiced && (nowMs - lastVoicedMs > PAUSE_HOLD_MS)
 
         if (!isSpeaking) {
-            // Smooth forward close to SILENCE — DO NOT wipe pre-buffered text cues that arrived before AudioTrack start!
+            // Preserve pre-buffered text cues that arrived before AudioTrack started!
             if (lastTargetViseme != Viseme.SILENCE) {
-                setTarget(Viseme.SILENCE, nowMs, CallAnimationSpec.BLEND_MS)
+                setTargetParams(Viseme.SILENCE, nowMs, CallAnimationSpec.BLEND_MS)
             }
         } else if (inPause) {
-            // Close the mouth naturally during actual silences inside a sentence.
             if (lastTargetViseme != Viseme.SILENCE) {
-                setTarget(Viseme.SILENCE, nowMs, CallAnimationSpec.BLEND_MS)
+                setTargetParams(Viseme.SILENCE, nowMs, CallAnimationSpec.LIVE_BLEND_RELEASE_MS)
             }
         } else if (queue.isNotEmpty()) {
-            // Word-level Hindi/Hinglish/English viseme mode, paced by real audio loudness.
             popNextIfDue(nowMs, fastCatchup = queue.size > CATCHUP_THRESHOLD)
         } else if (acoustic != null && voiced) {
-            // Native-audio fallback: classify real vowels/consonants directly from 24kHz PCM formants!
-            if (nowMs - lastVisemeSwitchMs >= CallAnimationSpec.MIN_VISEME_INTERVAL_MS) {
+            if (nowMs - lastVisemeSwitchMs >= CallAnimationSpec.LIVE_MIN_VISEME_INTERVAL_MS) {
                 val acousticViseme = classifyAcousticViseme(acoustic)
                 if (acousticViseme != lastTargetViseme) {
-                    setTarget(acousticViseme, nowMs, CallAnimationSpec.BLEND_MS)
+                    setTargetParams(acousticViseme, nowMs, CallAnimationSpec.LIVE_BLEND_ATTACK_MS)
                     lastVisemeSwitchMs = nowMs
                 }
             }
         } else if (voiced) {
-            // Scalar RMS fallback when no transcript and no spectral frame exist yet.
-            if (nowMs - lastVisemeSwitchMs >= CallAnimationSpec.MIN_VISEME_INTERVAL_MS) {
+            if (nowMs - lastVisemeSwitchMs >= CallAnimationSpec.LIVE_MIN_VISEME_INTERVAL_MS) {
                 val v = when {
                     smoothedAmplitude >= 0.55f -> Viseme.AA
                     smoothedAmplitude >= 0.25f -> Viseme.RL
                     else -> Viseme.EE
                 }
                 if (v != lastTargetViseme) {
-                    setTarget(v, nowMs, CallAnimationSpec.BLEND_MS)
+                    setTargetParams(v, nowMs, CallAnimationSpec.LIVE_BLEND_ATTACK_MS)
                     lastVisemeSwitchMs = nowMs
                 }
             }
         }
 
-        // Standard forward ease-out interpolation (fixes the backwards !isSpeaking lerp snap bug).
         val elapsed = (nowMs - blendStartMs).coerceAtLeast(0L)
         val t = (elapsed.toFloat() / blendDurationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
         val eased = 1f - (1f - t) * (1f - t)
@@ -184,7 +191,6 @@ class LipSyncEngine(
         curTeeth = lerp(startTeeth, targetTeeth, eased)
         curTongue = lerp(startTongue, targetTongue, eased)
 
-        // Exact spec scaling gated smoothly by live loudness so silent pauses truly shut the mouth.
         val ampFactor = if (isSpeaking && !inPause) {
             (CallAnimationSpec.AMPLITUDE_BASE + CallAnimationSpec.AMPLITUDE_GAIN * smoothedAmplitude) *
                 (smoothedAmplitude / VOICED_THRESHOLD).coerceIn(0f, 1f)
@@ -195,15 +201,94 @@ class LipSyncEngine(
             !isSpeaking -> curOpen
             inPause -> minOf(curOpen, Viseme.SILENCE.open)
             queue.isEmpty() && smoothedAmplitude > VOICED_THRESHOLD -> {
-                val energyOpen = (0.14f + 0.86f * smoothedAmplitude).coerceIn(0f, 1f)
-                // Respect closed/narrow formant shapes (MBP/SZ/FV) while amplifying open vowels (AA/OO/EE).
-                val shaped = curOpen * ampFactor
-                maxOf(shaped, energyOpen * targetOpen.coerceAtLeast(0.28f))
+                val energyOpen = (0.18f + 0.82f * smoothedAmplitude).coerceIn(0f, 1f)
+                maxOf(curOpen * ampFactor, energyOpen * targetOpen.coerceAtLeast(0.32f))
             }
             else -> curOpen * ampFactor
         }.coerceIn(0f, 1f)
 
         onMouth(effectiveOpen, curWidth, curRound, curTeeth, curTongue)
+    }
+
+    /**
+     * Real-time audio-first pipeline used on live calls:
+     * Speaker-aligned F1/F2/sibilant acoustics own timing, openness, and silence closure completely.
+     * Fresh queued word cues contribute only subtle teeth/tongue articulation hints (never blocking!).
+     */
+    private fun tickAcousticFirst(nowMs: Long, isSpeaking: Boolean, frame: AcousticMouthFrame) {
+        setAmplitude(frame.amplitude)
+        val voiced = isSpeaking && frame.voiced
+        if (voiced) lastVoicedMs = nowMs
+        val inPause = isSpeaking && !voiced && (nowMs - lastVoicedMs > CallAnimationSpec.LIVE_PAUSE_HOLD_MS)
+
+        // Drain queued word hints smoothly in step with live speech (or clear stale backlog).
+        var hint: Viseme? = null
+        if (voiced && queue.isNotEmpty() && nowMs - lastCueAtMs <= MAX_HINT_AGE_MS) {
+            if (nowMs >= nextQueuePopMs) {
+                val cue = queue.removeFirst()
+                hint = cue.viseme
+                nextQueuePopMs = nowMs + CallAnimationSpec.LIVE_MIN_VISEME_INTERVAL_MS
+            }
+        } else if (queue.isNotEmpty() && nowMs - lastCueAtMs > MAX_HINT_AGE_MS) {
+            queue.clear()
+        }
+
+        if (!isSpeaking || inPause) {
+            if (lastTargetViseme != Viseme.SILENCE) {
+                setTargetRaw(
+                    open = Viseme.SILENCE.open,
+                    width = Viseme.SILENCE.width,
+                    round = Viseme.SILENCE.round,
+                    teeth = 0f,
+                    tongue = 0f,
+                    viseme = Viseme.SILENCE,
+                    nowMs = nowMs,
+                    durationMs = CallAnimationSpec.LIVE_BLEND_RELEASE_MS
+                )
+            }
+        } else if (voiced) {
+            // Subtle secondary hint: only nudges teeth/tongue/rounding slightly without ever shutting a loud vowel.
+            val blendTeeth = if (hint != null && (hint == Viseme.FV || hint == Viseme.SZ)) {
+                maxOf(frame.teeth, hint.teeth * 0.55f)
+            } else frame.teeth
+            val blendTongue = if (hint == Viseme.TH) {
+                maxOf(frame.tongue, 0.55f)
+            } else frame.tongue
+            val blendRound = if (hint == Viseme.OO) {
+                lerp(frame.round, 0.9f, 0.22f)
+            } else frame.round
+
+            val dur = if (frame.open > curOpen) {
+                CallAnimationSpec.LIVE_BLEND_ATTACK_MS
+            } else {
+                CallAnimationSpec.LIVE_BLEND_RELEASE_MS
+            }
+            // Update targets smoothly every frame for genuine continuous syllable motion (no 72ms stair-step!).
+            setTargetRaw(
+                open = frame.open,
+                width = frame.width,
+                round = blendRound,
+                teeth = blendTeeth,
+                tongue = blendTongue,
+                viseme = frame.viseme,
+                nowMs = nowMs,
+                durationMs = dur
+            )
+            lastVisemeSwitchMs = nowMs
+        }
+
+        val elapsed = (nowMs - blendStartMs).coerceAtLeast(0L)
+        val t = (elapsed.toFloat() / blendDurationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+        val eased = 1f - (1f - t) * (1f - t)
+
+        curOpen = lerp(startOpen, targetOpen, eased).coerceIn(0f, 1f)
+        curWidth = lerp(startWidth, targetWidth, eased).coerceIn(0f, 1f)
+        curRound = lerp(startRound, targetRound, eased).coerceIn(0f, 1f)
+        curTeeth = lerp(startTeeth, targetTeeth, eased).coerceIn(0f, 1f)
+        curTongue = lerp(startTongue, targetTongue, eased).coerceIn(0f, 1f)
+
+        val liveOpen = if (isSpeaking && !inPause) curOpen else minOf(curOpen, Viseme.SILENCE.open)
+        onMouth(liveOpen, curWidth, curRound, curTeeth, curTongue)
     }
 
     /** Exposes queue depth for diagnostics and JVM unit tests. */
@@ -213,7 +298,7 @@ class LipSyncEngine(
         if (queue.isEmpty() || nowMs < nextQueuePopMs) return
         if (nowMs - lastVisemeSwitchMs < CallAnimationSpec.MIN_VISEME_INTERVAL_MS) return
         val next = queue.removeFirst()
-        setTarget(next.viseme, nowMs, CallAnimationSpec.BLEND_MS)
+        setTargetParams(next.viseme, nowMs, CallAnimationSpec.BLEND_MS)
         lastVisemeSwitchMs = nowMs
         val rawStep = if (fastCatchup) {
             (next.durationMs * 0.72f).toLong()
@@ -223,19 +308,32 @@ class LipSyncEngine(
         nextQueuePopMs = nowMs + rawStep.coerceAtLeast(CallAnimationSpec.MIN_VISEME_INTERVAL_MS)
     }
 
-    private fun setTarget(v: Viseme, nowMs: Long, durationMs: Long) {
+    private fun setTargetParams(v: Viseme, nowMs: Long, durationMs: Long) {
+        setTargetRaw(v.open, v.width, v.round, v.teeth, v.tongue, v, nowMs, durationMs)
+    }
+
+    private fun setTargetRaw(
+        open: Float,
+        width: Float,
+        round: Float,
+        teeth: Float,
+        tongue: Float,
+        viseme: Viseme,
+        nowMs: Long,
+        durationMs: Long
+    ) {
         startOpen = curOpen
         startWidth = curWidth
         startRound = curRound
         startTeeth = curTeeth
         startTongue = curTongue
 
-        targetOpen = v.open
-        targetWidth = v.width
-        targetRound = v.round
-        targetTeeth = v.teeth
-        targetTongue = v.tongue
-        lastTargetViseme = v
+        targetOpen = open
+        targetWidth = width
+        targetRound = round
+        targetTeeth = teeth
+        targetTongue = tongue
+        lastTargetViseme = viseme
 
         blendStartMs = nowMs
         blendDurationMs = durationMs.coerceAtLeast(1L)
@@ -244,14 +342,15 @@ class LipSyncEngine(
     private fun lerp(a: Float, b: Float, t: Float): Float = a + (b - a) * t
 
     companion object {
-        const val VOICED_THRESHOLD = 0.045f
-        const val PAUSE_HOLD_MS = 95L
+        const val VOICED_THRESHOLD = 0.040f
+        const val PAUSE_HOLD_MS = 65L
         const val CATCHUP_THRESHOLD = 18
         const val MAX_QUEUE_SIZE = 200
+        const val MAX_HINT_AGE_MS = 900L
 
         /**
-         * Classifies real speech formants from 24kHz PCM band energies into natural mouth shapes
-         * even when streaming word transcripts are absent or delayed.
+         * Classifies speech formants from 24kHz PCM band energies into mouth shapes
+         * when continuous [AcousticMouthFrame] is unavailable.
          */
         fun classifyAcousticViseme(frame: AudioFrequencyData): Viseme {
             val amp = frame.amplitude
@@ -262,17 +361,11 @@ class LipSyncEngine(
             val pitch = frame.pitchHz
 
             return when {
-                // Strong high-frequency sibilant/fricative: s, sh, ch, z
                 high > 0.24f && high >= bass * 0.90f && pitch >= 1350f -> Viseme.SZ
-                // Soft teeth/lip fricative: f, v
                 high > 0.14f && pitch >= 1000f && amp < 0.22f -> Viseme.FV
-                // Rounded back vowel: o, oo, u
                 bass > mid * 1.08f && bass > high * 1.5f && pitch < 650f -> Viseme.OO
-                // Bright front vowel: e, ee, i
                 mid >= bass * 0.72f && pitch in 650f..1450f && amp < 0.42f -> Viseme.EE
-                // Loud open vowel: a, aa, ah
                 amp >= 0.30f || mid >= 0.24f -> Viseme.AA
-                // Gentle consonant transition
                 amp >= 0.14f -> Viseme.RL
                 else -> Viseme.KG
             }
