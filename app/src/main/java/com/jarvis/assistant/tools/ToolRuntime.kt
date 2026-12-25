@@ -192,7 +192,11 @@ object ToolRuntime {
             com.jarvis.assistant.selfimprove.SelfImproveObserver.install(app),
             com.jarvis.assistant.selfimprove.SelfImproveClient
         ).all().forEach(registry::register)
-        registry.visibility = com.jarvis.assistant.selfimprove.SelfImproveAccess::canSee
+        registry.visibility = { spec ->
+            // A custom agent tool with no agent files behind it is not offered.
+            com.jarvis.assistant.selfimprove.SelfImproveAccess.canSee(spec) &&
+                !(spec.name.startsWith("agent_custom") && spec.params.first().enumValues.isEmpty())
+        }
 
         val executor = ToolExecutor(registry, policy, audit, { AndroidConfirmer }, redactor, workspace)
         val backend = ExecutorBackend(registry, executor)
@@ -202,8 +206,8 @@ object ToolRuntime {
         })
         com.jarvis.assistant.tools.tasks.TaskTools(tasks).runTools(taskRunner, tasks).forEach(registry::register)
         // Helper agents (Claude Code's Task agents): explorer and reviewer are read-only, the worker may write files. None can start another agent.
-        for (role in com.jarvis.assistant.agent.AgentRoles.ALL) {
-            registry.register(com.jarvis.assistant.agent.SubAgentTool(role) { prompt, claims, onActivity ->
+        val runAgent: suspend (com.jarvis.assistant.agent.AgentRole, String?, String, List<String>, (String) -> Unit) -> String =
+            { role, model, prompt, claims, onActivity ->
                 val roleBackend = if (role.scoped) {
                     com.jarvis.assistant.agent.RestrictedBackend(
                         backend, role.allowed,
@@ -214,8 +218,19 @@ object ToolRuntime {
                 com.jarvis.assistant.provider.TaskSegmentRunner(
                     ProviderRuntime.manager(app), transport, roleBackend, ProviderRuntime.keyRotation(app),
                     { role.system },
-                    maxRounds = role.maxRounds, budgetMs = role.budgetMs, helper = true
+                    maxRounds = role.maxRounds, budgetMs = role.budgetMs, helper = true, modelOverride = model
                 ).run(prompt, onActivity)
+            }
+        for (role in com.jarvis.assistant.agent.AgentRoles.ALL) {
+            registry.register(com.jarvis.assistant.agent.SubAgentTool(role) { prompt, claims, onActivity ->
+                runAgent(role, null, prompt, claims, onActivity)
+            })
+        }
+        // The user's own agents: Markdown files in .jarvis/agents inside the workspace.
+        val agentDir = File(workspace.root, ".jarvis/agents")
+        for (writer in listOf(false, true)) {
+            registry.register(com.jarvis.assistant.agent.CustomAgentTool(writer, { com.jarvis.assistant.agent.AgentFiles.load(agentDir) }) { def, prompt, claims, onActivity ->
+                runAgent(def.role(if (writer) "agent_custom_writer" else "agent_custom"), def.model, prompt, claims, onActivity)
             })
         }
         return Built(workspace, registry, executor, backend, audit, policy, redactor, terminal, servers, web, tokens, memory, tasks, tunnels)

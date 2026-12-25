@@ -344,7 +344,7 @@ abstract class ToolChatLoop @JvmOverloads constructor(
                     }
                     val finalOutput = when (c.name) {
                         "todo_write" -> plan.content
-                        "agent_explore" -> res.text
+                        "agent_explore", "agent_plan", "agent_debug", "agent_security", "agent_custom", "agent_custom_writer" -> res.text
                         "terminal_run" -> "$ ${plan.target}\n${res.text}"
                         "web_search" -> "Query: ${plan.target}\n\n${res.text}"
                         "read_file" -> res.text
@@ -514,7 +514,7 @@ abstract class ToolChatLoop @JvmOverloads constructor(
         "read_file", "list_files", "search_files", "web_search", "web_fetch", "search_document", "read_document",
         "github_read_file", "github_list_files", "github_search_code", "github_repo_info",
         // independent helper agents with read-only tools can research side by side
-        "agent_explore", "agent_review"
+        "agent_explore", "agent_review", "agent_plan", "agent_debug", "agent_security", "agent_custom"
     )
 
     private val READ_OR_SEARCH_TOOLS = setOf("read_file", "web_search", "search_document", "list_files", "search_files", "browser_read_page", "web_fetch")

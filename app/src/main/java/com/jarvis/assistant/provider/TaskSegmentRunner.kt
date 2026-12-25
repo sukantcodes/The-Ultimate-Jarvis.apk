@@ -16,7 +16,9 @@ class TaskSegmentRunner(
     /** Helper agents set these so a confused model cannot loop or spend for long. Long tasks keep the defaults. */
     private val maxRounds: Int = DEFAULT_MAX_ROUNDS,
     private val budgetMs: Long? = null,
-    private val helper: Boolean = false
+    private val helper: Boolean = false,
+    /** A model named by the agent's own definition, on the same provider. */
+    private val modelOverride: String? = null
 ) : SegmentRunner {
 
     override suspend fun run(prompt: String, onActivity: (String) -> Unit): String {
@@ -34,12 +36,13 @@ class TaskSegmentRunner(
         val messages = listOf(ChatMessage(ChatRole.USER, prompt))
         while (true) {
             var lease: KeyLease? = null
-            val active = if (pool == null) provider else {
+            val leased = if (pool == null) provider else {
                 lease = pool.lease(provider.profileId, tried) ?: throw ProviderException(ProviderError(ProviderErrorKind.RATE_LIMITED, pool.unavailableSummary(provider.profileId)))
                 provider.copy(auth = AuthSpec(provider.auth.method, provider.auth.name, lease.secret),
                     modelId = lease.modelId.ifBlank { provider.modelId },
                     model = if (lease.modelId.isBlank()) provider.model else (provider.model.takeIf { it.id == lease.modelId } ?: ModelInfo(id = lease.modelId, manual = true)))
             }
+            val active = modelOverride?.let { leased.copy(modelId = it, model = ModelInfo(id = it, manual = true)) } ?: leased
             try {
                 val loop = if (active.protocol == ProviderProtocol.GEMINI) GeminiToolLoop(transport, backend, maxRounds) else OpenAiToolLoop(transport, backend, maxRounds)
                 budgetMs?.let { loop.deadlineMs = System.currentTimeMillis() + it }
