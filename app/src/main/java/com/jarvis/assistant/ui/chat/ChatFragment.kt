@@ -3544,9 +3544,12 @@ class ChatFragment : Fragment() {
             Toast.makeText(requireContext(), "Voice typing needs a Gemini or Groq key, the offline voice model, or the Google app.", Toast.LENGTH_LONG).show()
             return
         }
+        val app = requireContext().applicationContext
+        com.jarvis.assistant.util.MicTrail.clear(app)
+        com.jarvis.assistant.util.MicTrail.mark(app, "mic-tapped")
         resetVoiceState()
         showVoiceListeningUi()
-        val app = requireContext().applicationContext
+        com.jarvis.assistant.util.MicTrail.mark(app, "taking-mic")
         // Always-on listening holds the microphone; without this the recogniser only hears silence.
         val tookMic = JarvisConversationService.setChatDictationActive(true)
         val legacyWake = com.jarvis.assistant.background.JarvisWakeWordService.isRunning()
@@ -3922,6 +3925,8 @@ class ChatFragment : Fragment() {
 
     private fun releaseDictationMic() {
         JarvisConversationService.setChatDictationActive(false)
+        // The mic session ended normally: nothing to report next launch.
+        context?.applicationContext?.let { com.jarvis.assistant.util.MicTrail.clear(it) }
     }
 
     private fun glideToBottom() {

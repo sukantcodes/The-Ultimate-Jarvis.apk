@@ -40,7 +40,7 @@ object ComposerPlusSheet {
         val sheet = BottomSheetDialog(context, R.style.ThemeOverlay_Jarvis_BottomSheet)
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(context, 16), dp(context, 10), dp(context, 16), dp(context, 20))
+            setPadding(dp(context, 16), dp(context, 8), dp(context, 16), dp(context, 12))
         }
         fun run(action: () -> Unit) {
             sheet.dismiss()
@@ -51,51 +51,29 @@ object ComposerPlusSheet {
             background = ChatThemeColors.pillDrawable(context, ColorUtils.setAlphaComponent(ChatThemeColors.textPrimary(context), 60))
         }, LinearLayout.LayoutParams(dp(context, 36), dp(context, 4)).apply {
             gravity = Gravity.CENTER_HORIZONTAL
-            bottomMargin = dp(context, 16)
+            bottomMargin = dp(context, 12)
         })
 
-        // #29: Clear title + accessible close button so beginners know how to close the sheet.
-        val header = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(context, 4), 0, 0, dp(context, 10))
-        }
-        header.addView(text(context, "Kya karna hai?", 18f, ChatThemeColors.textPrimary(context)).apply {
-            typeface = com.jarvis.assistant.util.JarvisFonts.bold
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        header.addView(ImageView(context).apply {
-            setImageResource(R.drawable.ic_close)
-            imageTintList = ColorStateList.valueOf(ChatThemeColors.textSecondary(context))
-            contentDescription = "Band karo"
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
-            setPadding(dp(context, 12), dp(context, 12), dp(context, 12), dp(context, 12))
-            val ripple = android.util.TypedValue()
-            context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, ripple, true)
-            setBackgroundResource(ripple.resourceId)
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { sheet.dismiss() }
-        }, LinearLayout.LayoutParams(dp(context, 48), dp(context, 48)))
-        root.addView(header)
-
-        root.addView(section(context, "Lagao"))
+        // Claude-style: three tiles, one line of quick creates, then a few slim rows. No headings.
         val tiles = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         tiles.addView(tile(context, R.drawable.ic_chat_camera, "Camera") { run(actions.camera) }, tileParams(context, 0))
-        tiles.addView(tile(context, R.drawable.ic_dyn_image, "Photos") { run(actions.photos) }, tileParams(context, 10))
-        tiles.addView(tile(context, R.drawable.ic_dyn_file, "Files") { run(actions.files) }, tileParams(context, 10))
+        tiles.addView(tile(context, R.drawable.ic_dyn_image, "Photos") { run(actions.photos) }, tileParams(context, 8))
+        tiles.addView(tile(context, R.drawable.ic_dyn_file, "Files") { run(actions.files) }, tileParams(context, 8))
         root.addView(tiles)
 
-        // #27/#28: Distinct icons + Hinglish headings & natural starter prefixes.
-        root.addView(section(context, "Banao"))
-        root.addView(row(context, R.drawable.ic_sparkle, "Create image", "Describe karo, Jarvis bana dega") { run { actions.starter("Image banao: ") } })
-        root.addView(row(context, R.drawable.ic_dyn_file, "Make a PDF", "Notes, reports aur study sheets") { run { actions.starter("PDF banao: ") } })
-        root.addView(row(context, R.drawable.ic_dyn_video, "Make slides", "Kisi bhi topic par presentation") { run { actions.starter("Presentation banao: ") } })
+        val chips = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        chips.addView(chip(context, "Create image") { run { actions.starter("Image banao: ") } }, tileParams(context, 0))
+        chips.addView(chip(context, "Make PDF") { run { actions.starter("PDF banao: ") } }, tileParams(context, 8))
+        chips.addView(chip(context, "Make slides") { run { actions.starter("Presentation banao: ") } }, tileParams(context, 8))
+        root.addView(chips, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(context, 8)
+            bottomMargin = dp(context, 6)
+        })
 
-        root.addView(section(context, "Aur"))
-        root.addView(row(context, R.drawable.ic_connectors, "Connectors", "GitHub, Gmail aur baaki apps jodo") { run(actions.connectors) })
-        root.addView(row(context, R.drawable.ic_sparkle, "Tools & Skills", "Agents, skills aur tools") { run(actions.capabilities) })
-        root.addView(row(context, R.drawable.ic_chat_voice, "Record voice", "Video ke liye apni awaaz") { run(actions.recordVoice) })
-        root.addView(row(context, R.drawable.ic_dyn_video, "Video and audio", "Background clip ya music chuno") { run(actions.media) })
+        root.addView(row(context, R.drawable.ic_connectors, "Connectors") { run(actions.connectors) })
+        root.addView(row(context, R.drawable.ic_sparkle, "Tools & skills") { run(actions.capabilities) })
+        root.addView(row(context, R.drawable.ic_chat_voice, "Record voice") { run(actions.recordVoice) })
+        root.addView(row(context, R.drawable.ic_dyn_video, "Video and audio") { run(actions.media) })
 
         val toggle = SwitchMaterial(context).apply {
             isChecked = actions.speakReplies
@@ -105,7 +83,7 @@ object ComposerPlusSheet {
         }
         ThemeManager.tintSwitch(toggle)
         // #30: Expose the whole row to TalkBack as a proper Switch with ON/OFF state.
-        root.addView(row(context, R.drawable.ic_cc_volume, "Speak replies", "Jarvis jawab bol kar sunayega") { toggle.toggle() }.apply {
+        root.addView(row(context, R.drawable.ic_cc_volume, "Speak replies") { toggle.toggle() }.apply {
             addView(toggle)
             accessibilityDelegate = object : View.AccessibilityDelegate() {
                 override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
@@ -127,10 +105,6 @@ object ComposerPlusSheet {
         sheet.show()
     }
 
-    private fun section(context: Context, title: String) = text(context, title, 13f, ChatThemeColors.textMuted(context)).apply {
-        setPadding(dp(context, 6), dp(context, 18), 0, dp(context, 4))
-    }
-
     private fun tileParams(context: Context, start: Int) =
         LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(context, start) }
 
@@ -138,48 +112,58 @@ object ComposerPlusSheet {
         LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            minimumHeight = dp(context, 92)
-            setPadding(dp(context, 6), dp(context, 14), dp(context, 6), dp(context, 14))
+            minimumHeight = dp(context, 68)
+            setPadding(dp(context, 6), dp(context, 10), dp(context, 6), dp(context, 10))
             background = ChatThemeColors.cardDrawable(
                 context,
                 ChatThemeColors.sheetSubtleFillColor(context),
                 ColorUtils.setAlphaComponent(ChatThemeColors.textPrimary(context), 22),
-                22f,
+                16f,
                 1f
             )
             contentDescription = label
             isClickable = true
             isFocusable = true // D129: Keyboard & Switch Access focusable
             addView(icon(context, icon).apply { imageTintList = ColorStateList.valueOf(ThemeManager.getThemeAccentColor()) },
-                LinearLayout.LayoutParams(dp(context, 26), dp(context, 26)))
+                LinearLayout.LayoutParams(dp(context, 22), dp(context, 22)))
             addView(text(context, label, 13f, ChatThemeColors.textPrimary(context)).apply { gravity = Gravity.CENTER },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = dp(context, 8)
+                    topMargin = dp(context, 6)
                 })
             setOnClickListener { onClick() }
             premiumTap()
         }
 
-    private fun row(context: Context, @DrawableRes icon: Int, title: String, subtitle: String, onClick: () -> Unit) =
+    private fun chip(context: Context, label: String, onClick: () -> Unit) =
+        text(context, label, 13f, ChatThemeColors.textPrimary(context)).apply {
+            gravity = Gravity.CENTER
+            minimumHeight = dp(context, 40)
+            background = ChatThemeColors.cardDrawable(
+                context,
+                ChatThemeColors.sheetSubtleFillColor(context),
+                ColorUtils.setAlphaComponent(ChatThemeColors.textPrimary(context), 22),
+                20f,
+                1f
+            )
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+        }
+
+    private fun row(context: Context, @DrawableRes icon: Int, title: String, onClick: () -> Unit) =
         LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(context, 60)
-            setPadding(dp(context, 4), dp(context, 6), dp(context, 4), dp(context, 6))
+            minimumHeight = dp(context, 48)
+            setPadding(dp(context, 6), 0, dp(context, 4), 0)
             val ripple = android.util.TypedValue()
             context.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)
             setBackgroundResource(ripple.resourceId)
             isClickable = true
             isFocusable = true // D129: Keyboard & Switch Access focusable
-            addView(icon(context, icon).apply {
-                setPadding(dp(context, 9), dp(context, 9), dp(context, 9), dp(context, 9))
-                background = ChatThemeColors.circleDrawable(context, ChatThemeColors.sheetSubtleFillColor(context))
-            }, LinearLayout.LayoutParams(dp(context, 42), dp(context, 42)))
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(text(context, title, 16f, ChatThemeColors.textPrimary(context)))
-                addView(text(context, subtitle, 12.5f, ChatThemeColors.textMuted(context)))
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(context, 14) })
+            addView(icon(context, icon), LinearLayout.LayoutParams(dp(context, 20), dp(context, 20)))
+            addView(text(context, title, 15f, ChatThemeColors.textPrimary(context)),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(context, 14) })
             setOnClickListener { onClick() }
         }
 

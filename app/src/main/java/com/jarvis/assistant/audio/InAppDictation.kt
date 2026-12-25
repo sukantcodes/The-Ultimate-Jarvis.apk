@@ -1,5 +1,6 @@
 package com.jarvis.assistant.audio
 
+import com.jarvis.assistant.util.MicTrail
 import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioFormat
@@ -31,6 +32,7 @@ import kotlin.math.sqrt
  * Gemini when a key is set, otherwise by the offline words.
  */
 class InAppDictation(private val context: Context, private val listener: Listener) {
+
 
     interface Listener {
         fun onLevel(db: Float)
@@ -79,12 +81,17 @@ class InAppDictation(private val context: Context, private val listener: Listene
         var record: AudioRecord? = null
         var vosk: Recognizer? = null
         try {
+            MicTrail.mark(context, "open-recorder")
             record = open(SOURCES[0]) ?: open(SOURCES[1]).also { source = 1 }
             if (record == null) {
                 post { listener.onFailed("The microphone is busy. Close other apps that record and tap the mic again.") }
                 return
             }
-            vosk = VoskModelManager.model?.let { runCatching { Recognizer(it, RATE.toFloat()) }.getOrNull() }
+            vosk = if (MicTrail.offlineWordsDisabled(context)) null else VoskModelManager.model?.let {
+                MicTrail.mark(context, "offline-words")
+                runCatching { Recognizer(it, RATE.toFloat()) }.getOrNull()
+            }
+            MicTrail.mark(context, "listening")
             val endpointer = DictationEndpointer()
             val chunk = ByteArray(CHUNK_BYTES)
             val committed = StringBuilder()
@@ -141,7 +148,8 @@ class InAppDictation(private val context: Context, private val listener: Listene
                     break
                 }
             }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            // Errors too (a missing native library, out of memory): report, never take the app down.
             post { listener.onFailed("Could not record: ${e.message}") }
         } finally {
             runCatching { record?.stop() }
@@ -228,7 +236,7 @@ class InAppDictation(private val context: Context, private val listener: Listene
 
         /** True when this phone can turn our own recording into words. */
         fun canTranscribe(context: Context): Boolean =
-            VoskModelManager.model != null || geminiKey().isNotBlank() || AiEngineStore(context).groqKey().isNotBlank()
+            (VoskModelManager.model != null && !MicTrail.offlineWordsDisabled(context)) || geminiKey().isNotBlank() || AiEngineStore(context).groqKey().isNotBlank()
 
         private fun sample(b: ByteArray, i: Int): Int = (b[i].toInt() and 0xFF) or (b[i + 1].toInt() shl 8)
 

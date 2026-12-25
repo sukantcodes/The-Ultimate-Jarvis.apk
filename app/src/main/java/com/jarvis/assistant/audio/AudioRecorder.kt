@@ -175,7 +175,8 @@ class AudioRecorder(
 
     fun stop() {
         isRecording.set(false)
-        recordingJob?.cancel()
+        val readingJob = recordingJob
+        readingJob?.cancel()
         recordingJob = null
 
         try {
@@ -195,7 +196,9 @@ class AudioRecorder(
                 if (it.state == AudioRecord.STATE_INITIALIZED) {
                     it.stop()
                 }
-                it.release()
+                // Releasing while another thread is still inside read() can crash natively.
+                if (readingJob == null || readingJob.isCompleted) it.release()
+                else readingJob.invokeOnCompletion { _ -> runCatching { it.release() } }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error stopping AudioRecord: ${e.message}")

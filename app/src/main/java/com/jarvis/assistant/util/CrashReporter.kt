@@ -37,10 +37,17 @@ object CrashReporter {
 
     /** Asks (once) about the last crash, if there was one. Call from the main screen. */
     fun showIfAny(activity: Activity) {
+        if (activity.isFinishing) return
         val f = file(activity)
-        if (!f.isFile || activity.isFinishing) return
-        val text = try { f.readText() } catch (_: Exception) { return }
-        f.delete()
+        // A Java crash leaves a stack trace; a native one only leaves the mic breadcrumbs.
+        val mic = MicTrail.consumeCrashReport(activity)
+        val text = if (f.isFile) {
+            val java = try { f.readText() } catch (_: Exception) { return }
+            f.delete()
+            java
+        } else {
+            mic ?: return
+        }
         val summary = text.lineSequence().firstOrNull { it.startsWith("java.") || it.startsWith("kotlin.") || it.startsWith("android.") || it.contains("Exception") || it.contains("Error") }.orEmpty()
         try {
             androidx.appcompat.app.AlertDialog.Builder(activity)
