@@ -132,4 +132,81 @@ class LipSyncDspTest {
         engine.tick(nowMs = 310L, isSpeaking = true, mouthFrame = AcousticMouthFrame.SILENCE)
         assertTrue("Expected mouth to close fast during real speaker silence, got $lastOpen", lastOpen <= 0.08f)
     }
+
+    private fun synthHarmonicSpeech(f0: Double, formants: List<Triple<Double, Double, Double>>, targetRms: Double = 4500.0): ByteArray {
+        val buf = DoubleArray(frameSamples)
+        for (i in 0 until frameSamples) {
+            var v = 0.0
+            var k = 1
+            while (k * f0 < 6500.0) {
+                val freq = k * f0
+                var g = 0.0
+                for ((fc, bw, w) in formants) {
+                    val d = (freq - fc) / bw
+                    g += w * kotlin.math.exp(-0.5 * d * d)
+                }
+                val glottal = 1.0 / maxOf(1.0, Math.pow(freq / 250.0, 0.7))
+                v += g * glottal * sin(2.0 * PI * freq * i / sampleRate + k * 0.7)
+                k++
+            }
+            buf[i] = v
+        }
+        val rms = kotlin.math.sqrt(buf.sumOf { it * it } / frameSamples).coerceAtLeast(1e-9)
+        val scale = targetRms / rms
+        for (i in buf.indices) buf[i] *= scale
+        return pcmFromSamples(buf)
+    }
+
+    @Test
+    fun `Goertzel analyzer classifies realistic male and female harmonic speech vowels accurately`() {
+        val ws = LipSyncDsp.Workspace()
+
+        val maleAa = LipSyncDsp.analyzeFrame(
+            synthHarmonicSpeech(125.0, listOf(Triple(730.0, 120.0, 1.0), Triple(1090.0, 150.0, 0.7), Triple(2440.0, 220.0, 0.2))),
+            frameSamples * 2, sampleRate, gain = AdaptiveSpeechGain(), workspace = ws
+        )
+        assertEquals(Viseme.AA, maleAa.viseme)
+
+        val femaleAa = LipSyncDsp.analyzeFrame(
+            synthHarmonicSpeech(220.0, listOf(Triple(850.0, 130.0, 1.0), Triple(1220.0, 160.0, 0.7), Triple(2810.0, 240.0, 0.2))),
+            frameSamples * 2, sampleRate, gain = AdaptiveSpeechGain(), workspace = ws
+        )
+        assertEquals(Viseme.AA, femaleAa.viseme)
+
+        val maleEe = LipSyncDsp.analyzeFrame(
+            synthHarmonicSpeech(125.0, listOf(Triple(270.0, 90.0, 0.9), Triple(2290.0, 180.0, 1.0), Triple(3010.0, 250.0, 0.3))),
+            frameSamples * 2, sampleRate, gain = AdaptiveSpeechGain(), workspace = ws
+        )
+        assertEquals(Viseme.EE, maleEe.viseme)
+
+        val femaleEe = LipSyncDsp.analyzeFrame(
+            synthHarmonicSpeech(220.0, listOf(Triple(310.0, 90.0, 0.9), Triple(2790.0, 220.0, 1.0), Triple(3310.0, 260.0, 0.3))),
+            frameSamples * 2, sampleRate, gain = AdaptiveSpeechGain(), workspace = ws
+        )
+        assertEquals(Viseme.EE, femaleEe.viseme)
+
+        val maleOo = LipSyncDsp.analyzeFrame(
+            synthHarmonicSpeech(125.0, listOf(Triple(300.0, 90.0, 1.0), Triple(870.0, 130.0, 0.6), Triple(2240.0, 200.0, 0.1))),
+            frameSamples * 2, sampleRate, gain = AdaptiveSpeechGain(), workspace = ws
+        )
+        assertEquals(Viseme.OO, maleOo.viseme)
+
+        val femaleOo = LipSyncDsp.analyzeFrame(
+            synthHarmonicSpeech(220.0, listOf(Triple(370.0, 90.0, 1.0), Triple(950.0, 130.0, 0.6), Triple(2670.0, 220.0, 0.1))),
+            frameSamples * 2, sampleRate, gain = AdaptiveSpeechGain(), workspace = ws
+        )
+        assertEquals(Viseme.OO, femaleOo.viseme)
+
+        val maleMbp = LipSyncDsp.analyzeFrame(
+            synthHarmonicSpeech(125.0, listOf(Triple(240.0, 80.0, 1.0), Triple(1000.0, 180.0, 0.15)), targetRms = 2200.0),
+            frameSamples * 2, sampleRate, gain = AdaptiveSpeechGain(), workspace = ws
+        )
+        assertEquals(Viseme.MBP, maleMbp.viseme)
+
+        val femaleMbp = LipSyncDsp.analyzeFrame(
+            synthHarmonicSpeech(220.0, listOf(Triple(260.0, 80.0, 1.0), Triple(1050.0, 180.0, 0.15)), targetRms = 2200.0),
+            frameSamples * 2, sampleRate, gain = AdaptiveSpeechGain(), workspace = ws
+        )
+        assertEquals(Viseme.MBP, femaleMbp.viseme)
+    }
 }

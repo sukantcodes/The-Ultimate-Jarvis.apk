@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The name tag under the masthead pet: a pill in the page colour so it reads as a halo cut-out. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="?attr/themeBg" />
+    <solid android:color="?attr/themeCardBg" />
     <corners android:radius="20dp" />
+    <stroke android:width="0.75dp" android:color="?attr/themeCardBorder" />
 </shape>

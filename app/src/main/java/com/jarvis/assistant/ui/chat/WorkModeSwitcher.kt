@@ -175,10 +175,11 @@ class WorkModeSwitcher @JvmOverloads constructor(
             (startX + total + 3f * density).coerceAtMost(width - 1f * density),
             top + trackH + 2f * density
         )
-        fill.color = if (light) ColorUtils.setAlphaComponent(Color.WHITE, 70) else ColorUtils.setAlphaComponent(textPrimary, 12)
+        val trackFillBase = if (light) ChatThemeColors.opaqueThemeBase(context) else textPrimary
+        fill.color = ColorUtils.setAlphaComponent(trackFillBase, if (light) 115 else 14)
         canvas.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, fill)
         stroke.strokeWidth = 1f * density
-        stroke.color = if (light) ColorUtils.setAlphaComponent(borderColor, 150) else ColorUtils.setAlphaComponent(textPrimary, 64)
+        stroke.color = if (light) ColorUtils.setAlphaComponent(borderColor, 150) else ColorUtils.setAlphaComponent(borderColor, 120)
         canvas.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, stroke)
 
         // The chosen key: a solid flat lozenge in the mode's own colour, with a single clear rim.
@@ -197,14 +198,12 @@ class WorkModeSwitcher @JvmOverloads constructor(
         pill.set(cx - pw / 2f, cy - ph / 2f, cx + pw / 2f, cy + ph / 2f)
 
         val color = pillColor()
+        val activeInk = ChatThemeColors.onColor(color)
         fill.color = color
         canvas.drawRoundRect(pill, ph / 2f, ph / 2f, fill)
-        stroke.strokeWidth = 1f * density
-        stroke.color = ColorUtils.setAlphaComponent(Color.WHITE, if (light) 90 else 60)
+        stroke.strokeWidth = 0.8f * density
+        stroke.color = ColorUtils.setAlphaComponent(activeInk, if (light) 55 else 42)
         canvas.drawRoundRect(pill, ph / 2f, ph / 2f, stroke)
-
-        // Contrast-checked ink for the active key glyph and text, muted theme ink for the rest.
-        val activeInk = ChatThemeColors.onColor(color)
         for (i in modes.indices) {
             segmentRect(i, startX, top, segDraw)
             val open = openness(i)

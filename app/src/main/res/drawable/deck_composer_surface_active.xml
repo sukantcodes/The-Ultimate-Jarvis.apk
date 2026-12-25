@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Pill composer while typing: same pill, with a crisp accent outline. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
     <solid android:color="?attr/themeCardBg" />
-    <corners android:radius="32dp" />
-    <stroke android:width="1.5dp" android:color="?attr/themeAccent" />
+    <corners android:radius="24dp" />
+    <stroke android:width="1.4dp" android:color="?attr/themeAccent" />
 </shape>

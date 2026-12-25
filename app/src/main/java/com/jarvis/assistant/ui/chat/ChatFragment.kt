@@ -497,6 +497,7 @@ class ChatFragment : Fragment() {
         })
         binding.etMessageInput.setOnFocusChangeListener { _, hasFocus ->
             if (hasFocus) (activity as? MainActivity)?.hideDockForComposerInput()
+            applyMuseComposerSurface(force = true)
         }
         // #4: Enter inserts a newline in multi-line prompts; only explicit IME_ACTION_SEND or Send button sends.
         binding.etMessageInput.setOnEditorActionListener { _, actionId, _ ->
@@ -516,6 +517,22 @@ class ChatFragment : Fragment() {
         binding.chipSuggestionAnalyze.onSafeClick { documentPicker.launch(arrayOf("*/*")) }
         listOf(binding.chipSuggestionExplain, binding.chipSuggestionWrite, binding.chipSuggestionAnalyze)
             .forEach { LiquidMotion.pressFeel(it) }
+        styleWelcomeStarterIcons()
+        binding.tvComposerModelPill.onSafeClick {
+            setChatOptionsExpanded(!chatOptionsExpanded)
+        }
+        LiquidMotion.pressFeel(binding.tvComposerModelPill)
+        binding.composerPillRow.post {
+            val pill = _binding?.tvComposerModelPill ?: return@post
+            val row = _binding?.composerPillRow ?: return@post
+            val r = android.graphics.Rect()
+            pill.getHitRect(r)
+            val pad = ((44f * resources.displayMetrics.density).toInt() - r.height()).coerceAtLeast(0) / 2 +
+                (4f * resources.displayMetrics.density).toInt()
+            r.top -= pad
+            r.bottom += pad
+            row.touchDelegate = android.view.TouchDelegate(r, pill)
+        }
         // Flat welcome surfaces: keep the starter menu and emblem out of the global glass-card scanner.
         keepFlat(binding.welcomeStarterMenu)
         keepFlat(binding.orbWelcome)
@@ -1130,8 +1147,13 @@ class ChatFragment : Fragment() {
             cornerRadiusDp = 30f,
             strokeWidthDp = 1f
         )
+        val scrimBase = if (ChatThemeColors.isLight(ctx)) {
+            ChatThemeColors.textPrimary(ctx)
+        } else {
+            ChatThemeColors.opaqueThemeBase(ctx)
+        }
         b.viewChatOptionsScrim.setBackgroundColor(
-            ColorUtils.setAlphaComponent(android.graphics.Color.BLACK, if (ChatThemeColors.isLight(ctx)) 48 else 96)
+            ColorUtils.setAlphaComponent(scrimBase, if (ChatThemeColors.isLight(ctx)) 54 else 112)
         )
         b.tvChatOptionsTitle.setTextColor(ChatThemeColors.textPrimary(ctx))
         b.tvChatOptionsStatusLabel.setTextColor(ChatThemeColors.textMuted(ctx))
@@ -1168,11 +1190,11 @@ class ChatFragment : Fragment() {
                 text = if (selected) "$clean   \u2713" else clean
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
-                textSize = 13f
-                typeface = if (selected) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
-                minHeight = (44f * d).toInt()
+                textSize = 13.5f
+                typeface = if (selected) com.jarvis.assistant.util.JarvisFonts.semibold else com.jarvis.assistant.util.JarvisFonts.medium
+                minHeight = (46f * d).toInt()
                 gravity = android.view.Gravity.CENTER_VERTICAL
-                setPadding((16f * d).toInt(), (8f * d).toInt(), (16f * d).toInt(), (8f * d).toInt())
+                setPadding((16f * d).toInt(), (9f * d).toInt(), (16f * d).toInt(), (9f * d).toInt())
                 val lp = android.widget.LinearLayout.LayoutParams(
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                     android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1183,14 +1205,14 @@ class ChatFragment : Fragment() {
                 isFocusable = true
                 contentDescription = "Use AI model $clean"
                 setTextColor(
-                    if (selected) ChatThemeColors.accent(ctx) else ChatThemeColors.textSecondary(ctx)
+                    if (selected) ChatThemeColors.accent(ctx) else ChatThemeColors.textPrimary(ctx)
                 )
                 background = ChatThemeColors.cardDrawable(
                     context = ctx,
-                    fillColor = if (selected) ColorUtils.setAlphaComponent(ChatThemeColors.accent(ctx), 38) else ChatThemeColors.chipBg(ctx),
-                    strokeColor = if (selected) ChatThemeColors.accent(ctx) else android.graphics.Color.TRANSPARENT,
-                    cornerRadiusDp = 22f,
-                    strokeWidthDp = if (selected) 1.2f else 0f
+                    fillColor = if (selected) ColorUtils.setAlphaComponent(ChatThemeColors.accent(ctx), 32) else ChatThemeColors.chipBg(ctx),
+                    strokeColor = if (selected) ChatThemeColors.accent(ctx) else ChatThemeColors.cardBorder(ctx),
+                    cornerRadiusDp = 14f,
+                    strokeWidthDp = if (selected) 1.25f else 0.75f
                 )
                 setOnClickListener {
                     it.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
@@ -1324,6 +1346,32 @@ class ChatFragment : Fragment() {
         return if (tv.resourceId != 0) ContextCompat.getDrawable(ctx, tv.resourceId) else null
     }
 
+    private fun styleWelcomeStarterIcons() {
+        val b = _binding ?: return
+        val ctx = context ?: return
+        val d = resources.displayMetrics.density
+        val startSize = (18f * d).toInt()
+        val endSize = (16f * d).toInt()
+        val accent = ChatThemeColors.accent(ctx)
+        val muted = ChatThemeColors.textMuted(ctx)
+        val rows = listOf(
+            Triple(b.chipSuggestionExplain, R.drawable.ic_sparkle, R.drawable.ic_chat_chevron_right),
+            Triple(b.chipSuggestionWrite, R.drawable.ic_dyn_pen, R.drawable.ic_chat_chevron_right),
+            Triple(b.chipSuggestionAnalyze, R.drawable.ic_dyn_file, R.drawable.ic_chat_chevron_right)
+        )
+        for ((tv, startRes, endRes) in rows) {
+            val startDrawable = ContextCompat.getDrawable(ctx, startRes)?.mutate()?.apply {
+                setTint(accent)
+                setBounds(0, 0, startSize, startSize)
+            }
+            val endDrawable = ContextCompat.getDrawable(ctx, endRes)?.mutate()?.apply {
+                setTint(muted)
+                setBounds(0, 0, endSize, endSize)
+            }
+            tv.setCompoundDrawablesRelative(startDrawable, null, endDrawable, null)
+        }
+    }
+
     /** Shows which provider and model ChatBox will use, so the user is never unsure which brain is active. */
     private fun refreshProviderLabel() {
         val b = _binding ?: return
@@ -1331,18 +1379,22 @@ class ChatFragment : Fragment() {
         val view = b.tvProviderModel
         val active = providerManager.activeProfile()
         val route = ProviderRuntime.routing(ctx).get(com.jarvis.assistant.provider.WorkCategory.CHAT)
+        val shortModel: String
         view.text = when {
             route != null && route.isCustom -> {
                 val routedProfile = providerManager.profile(route.providerId)
                 if (routedProfile != null) {
                     val model = route.modelId.ifBlank { routedProfile.chatModel?.id ?: "no model selected" }
+                    shortModel = model.removePrefix("models/")
                     "${routedProfile.displayName} · $model"
                 } else {
+                    shortModel = "Select model"
                     "Selected provider deleted"
                 }
             }
             active != null && route?.isGemini != true -> {
                 val model = route?.modelId?.ifBlank { null } ?: active.chatModel?.id ?: "no model selected"
+                shortModel = model.removePrefix("models/")
                 "${active.displayName} · $model"
             }
             else -> {
@@ -1351,13 +1403,23 @@ class ChatFragment : Fragment() {
                 val candidate = route?.modelId?.ifBlank { null } ?: hubModel.ifBlank { prefs.aiModel }
                 val clean = candidate.trim().removePrefix("models/")
                 val model = clean.takeIf { com.jarvis.assistant.study.ai.GeminiModels.isTextModel(it) } ?: "gemini-2.5-flash"
+                shortModel = model
                 "Gemini · $model"
             }
         }
         view.setTextColor(ChatThemeColors.accent(ctx))
-        // The provider/model line lives inside the hidden header card: it only shows when
-        // the single arrow button has revealed the panel.
         view.visibility = if (chatOptionsExpanded) View.VISIBLE else View.GONE
+
+        // Update inline Google Antigravity composer model selector pill cleanly
+        b.tvComposerModelPill.text = shortModel
+        b.tvComposerModelPill.setTextColor(ChatThemeColors.textSecondary(ctx))
+        b.tvComposerModelPill.background = ChatThemeColors.cardDrawable(
+            context = ctx,
+            fillColor = ColorUtils.setAlphaComponent(ChatThemeColors.textPrimary(ctx), if (ChatThemeColors.isLight(ctx)) 12 else 18),
+            strokeColor = ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(ctx), if (ChatThemeColors.isLight(ctx)) 130 else 110),
+            cornerRadiusDp = 16f,
+            strokeWidthDp = 0.75f
+        )
     }
 
     // ---- Ask / Debug / Code / Develop ---------------------------------------------------------------------------
@@ -1497,8 +1559,18 @@ class ChatFragment : Fragment() {
         val err = ChatThemeColors.error(ctx)
         val onErr = ChatThemeColors.onColor(err)
 
+        val d = resources.displayMetrics.density
         b.btnCamera.imageTintList = ColorStateList.valueOf(secondaryInk)
-        b.btnAttach.imageTintList = ColorStateList.valueOf(secondaryInk)
+        b.btnAttach.imageTintList = ColorStateList.valueOf(ChatThemeColors.textPrimary(ctx))
+        b.btnAttach.background = android.graphics.drawable.InsetDrawable(
+            ChatThemeColors.circleDrawable(
+                context = ctx,
+                fillColor = ColorUtils.setAlphaComponent(ChatThemeColors.textPrimary(ctx), if (ChatThemeColors.isLight(ctx)) 14 else 22),
+                strokeColor = android.graphics.Color.TRANSPARENT,
+                strokeWidthDp = 0f
+            ),
+            (4f * d).toInt()
+        )
         if (!isVoiceListening) {
             b.btnVoiceInput.imageTintList = ColorStateList.valueOf(secondaryInk)
         }
@@ -1507,17 +1579,27 @@ class ChatFragment : Fragment() {
 
         b.btnSendMessage.imageTintList = ColorStateList.valueOf(onSendBg)
         b.btnVoiceStopAndSend.imageTintList = ColorStateList.valueOf(onSendBg)
-        val stopInset = (2f * resources.displayMetrics.density).toInt()
-        // Muse-style stop key: a quiet neutral disc with a dark square, not a red alarm button.
+        b.btnSendMessage.background = android.graphics.drawable.InsetDrawable(
+            ChatThemeColors.circleDrawable(
+                context = ctx,
+                fillColor = heroMid,
+                strokeColor = android.graphics.Color.TRANSPARENT,
+                strokeWidthDp = 0f
+            ),
+            (4f * d).toInt()
+        )
+        val stopInset = (4f * d).toInt()
+        // Crisp stop disc matching Antigravity composer action slot.
         val stopCircle = ChatThemeColors.circleDrawable(
             context = ctx,
-            fillColor = ColorUtils.setAlphaComponent(ChatThemeColors.textPrimary(ctx), 30),
+            fillColor = ColorUtils.setAlphaComponent(ChatThemeColors.textPrimary(ctx), if (ChatThemeColors.isLight(ctx)) 26 else 36),
             strokeColor = android.graphics.Color.TRANSPARENT,
-            strokeWidthDp = 1f
+            strokeWidthDp = 0f
         )
         b.btnStopChat.background = android.graphics.drawable.InsetDrawable(stopCircle, stopInset)
         b.btnStopChat.imageTintList = ColorStateList.valueOf(ChatThemeColors.textPrimary(ctx))
-        b.btnSendMessage.alpha = if (b.btnSendMessage.isEnabled) 1f else 0.42f
+        b.btnSendMessage.alpha = if (b.btnSendMessage.isEnabled) 1f else 0.38f
+        b.btnChatLiveCall.imageTintList = ColorStateList.valueOf(accent)
     }
 
     /** Tactile feedback only: the command deck uses flat keys, not glass bubbles. */
@@ -1528,6 +1610,7 @@ class ChatFragment : Fragment() {
         keepFlat(binding.btnVoiceStopAndSend)
         keepFlat(binding.btnVoiceCancel)
         keepFlat(binding.cardInputContainer)
+        keepFlat(binding.tvComposerModelPill)
         keepFlat(binding.layoutAttachmentPreview)
         keepFlat(binding.layoutVoiceListening)
         listOf(binding.headerAskPill, binding.tvChatStatus, binding.tvChatTokens, binding.tvHardwareTelemetry, binding.btnJumpToLatest)
@@ -1536,7 +1619,7 @@ class ChatFragment : Fragment() {
 
     /** Tactile feedback only: the masthead uses flat icon keys, not glass pods. */
     private fun setupHeaderGlass() {
-        listOf(binding.btnChatMenu, binding.btnChatAgents, binding.btnChatNew, binding.btnVoiceSpeaker, binding.btnChatOptionsToggle)
+        listOf(binding.btnChatMenu, binding.btnChatAgents, binding.btnChatLiveCall, binding.btnChatNew, binding.btnVoiceSpeaker, binding.btnChatOptionsToggle)
             .forEach { LiquidMotion.pressFeel(it); keepFlat(it) }
     }
 
@@ -3022,24 +3105,33 @@ class ChatFragment : Fragment() {
         applyMuseComposerSurface()
     }
 
-    /** The composer pill: the theme's text colour faintly washed into its base (same tint family as the reply bubbles). */
-    private fun applyMuseComposerSurface() {
+    /** Google Antigravity composer card: crisp 24dp rounded surface with hairline rim that glows subtly on focus or active text. */
+    private fun applyMuseComposerSurface(force: Boolean = false) {
         val b = _binding ?: return
         val ctx = context ?: return
-        val signature = ChatThemeColors.signature()
-        if (b.cardInputContainer.getTag(R.id.cardInputContainer) == signature) return
+        val active = b.etMessageInput.hasFocus() || !b.etMessageInput.text.isNullOrBlank() || selectedDocument != null
+        val signature = "${ChatThemeColors.signature()}|$active"
+        if (!force && b.cardInputContainer.getTag(R.id.cardInputContainer) == signature) return
         b.cardInputContainer.setTag(R.id.cardInputContainer, signature)
+        val isLight = ChatThemeColors.isLight(ctx)
+        val fill = ColorUtils.blendARGB(
+            ChatThemeColors.textPrimary(ctx),
+            ChatThemeColors.opaqueThemeBase(ctx),
+            if (isLight) 0.96f else 0.91f
+        )
+        val border = if (active) {
+            ColorUtils.setAlphaComponent(ChatThemeColors.accent(ctx), if (isLight) 168 else 185)
+        } else {
+            ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(ctx), if (isLight) 155 else 135)
+        }
         b.cardInputContainer.background = ChatThemeColors.cardDrawable(
             ctx,
-            ColorUtils.blendARGB(
-                ChatThemeColors.textPrimary(ctx),
-                ChatThemeColors.opaqueThemeBase(ctx),
-                if (ChatThemeColors.isLight(ctx)) 0.945f else 0.90f
-            ),
-            android.graphics.Color.TRANSPARENT,
-            32f,
-            1f
+            fill,
+            border,
+            24f,
+            if (active) 1.35f else 1f
         )
+        b.cardInputContainer.elevation = (if (active) 6f else 2f) * resources.displayMetrics.density
     }
 
     private fun updateAttachmentPreview() {
@@ -3295,10 +3387,12 @@ class ChatFragment : Fragment() {
         b.chipSuggestionExplain.setTextColor(starterColor)
         b.chipSuggestionWrite.setTextColor(starterColor)
         b.chipSuggestionAnalyze.setTextColor(starterColor)
+        styleWelcomeStarterIcons()
         b.workModeSwitcher.refreshTheme()
         applyWorkMode(currentWorkMode(), animate = false)
         applyPlainLookIfGlassOff()
         styleComposerActionButtons()
+        applyMuseComposerSurface(force = true)
         styleJumpButton()
         updateSpeakerButtonVisual()
         refreshProviderLabel()

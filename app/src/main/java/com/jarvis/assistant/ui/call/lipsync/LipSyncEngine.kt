@@ -266,13 +266,13 @@ class LipSyncEngine(
             lastVisemeSwitchMs = nowMs
         }
 
-        // Frame-rate-independent exponential smoothing (never resets blend clock per tick!).
+        // Frame-rate-independent exponential smoothing (silky co-articulation, zero chatter, snappy onset/close).
         val openTauMs = when {
-            !isSpeaking || inPause -> 20.0
-            targetOpen > curOpen -> 16.0
-            else -> 26.0
+            !isSpeaking || inPause -> 19.0
+            targetOpen > curOpen -> 14.0
+            else -> 24.0
         }
-        val shapeTauMs = if (!isSpeaking || inPause) 24.0 else 22.0
+        val shapeTauMs = if (!isSpeaking || inPause) 22.0 else 20.0
         val openAlpha = (1.0 - kotlin.math.exp(-dtMs.toDouble() / openTauMs)).toFloat().coerceIn(0f, 1f)
         val shapeAlpha = (1.0 - kotlin.math.exp(-dtMs.toDouble() / shapeTauMs)).toFloat().coerceIn(0f, 1f)
 

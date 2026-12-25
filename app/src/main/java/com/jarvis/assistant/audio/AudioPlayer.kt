@@ -32,7 +32,8 @@ class AudioPlayer(
         private const val WINDOW_BYTES = 960
         private const val PREBUFFER_BYTES = 4800 // ~100ms startup buffer for instant live response without stutter
         private const val PREBUFFER_WAIT_NANOS = 100_000_000L
-        private const val MAX_SCHEDULED_FRAMES = 320
+        private const val MAX_SCHEDULED_FRAMES = 600
+        private const val WRITE_SLICE_BYTES = 4800 // 100ms sub-slices keep playhead fresh during burst writes
         private const val HEAD_STALL_FALLBACK_MS = 120L
     }
 
@@ -54,12 +55,22 @@ class AudioPlayer(
     private val frameLock = Any()
     private val scheduledFrames = ArrayDeque<ScheduledAcousticFrame>()
     private val speechGain = AdaptiveSpeechGain()
+    private val dspWorkspace = LipSyncDsp.Workspace()
+    private val audioTimestamp = android.media.AudioTimestamp()
     private var totalSamplesWritten = 0L
     private var lastRawHead = 0L
     private var hardwareHeadSamples = 0L
     private var lastHeadAdvanceNanos = 0L
     private var headHasMoved = false
     private var lastObservedWriteStartNanos = 0L
+    private var lastTimestampFramePos = 0L
+
+    /** Lock-free snapshot read by the 60-120fps UI thread (never blocks on AudioTrack.write()!). */
+    @Volatile private var publishedSamplePos = 0L
+    @Volatile private var publishedSampleNanos = 0L
+    @Volatile private var publishedTotalWritten = 0L
+    @Volatile private var lastUiEmitNanos = 0L
+    @Volatile private var lastUiEmitAmp = -1f
 
     init {
         initAudioTrack()
@@ -103,61 +114,99 @@ class AudioPlayer(
             lastHeadAdvanceNanos = 0L
             headHasMoved = false
             lastObservedWriteStartNanos = 0L
+            lastTimestampFramePos = 0L
+            publishedSamplePos = 0L
+            publishedSampleNanos = 0L
+            publishedTotalWritten = 0L
+            lastUiEmitNanos = 0L
+            lastUiEmitAmp = -1f
         }
     }
 
     /**
-     * Reads the exact sample position currently leaving the speaker using `AudioTrack.getPlaybackHeadPosition()`,
-     * immune to DMA startup latency, AudioTrack buffer depth, and 32-bit wraparound.
+     * Called ONLY from the playback worker thread (holding `trackLock`).
+     * Uses `AudioTrack.getTimestamp()` when valid so Bluetooth/AudioFlinger DMA latency is
+     * compensated accurately; falls back cleanly to wrap-safe `getPlaybackHeadPosition()`.
      */
-    private fun currentHardwareSampleLocked(): Long {
+    private fun refreshHardwareHeadLocked(): Long {
         val now = System.nanoTime()
         val track = audioTrack
+        var resolvedSample = -1L
+
         if (track != null && track.state == AudioTrack.STATE_INITIALIZED) {
-            val rawUnsigned = runCatching { track.playbackHeadPosition.toLong() and 0xFFFF_FFFFL }.getOrDefault(lastRawHead)
-            if (rawUnsigned != lastRawHead) {
-                val delta = if (rawUnsigned >= lastRawHead) {
-                    rawUnsigned - lastRawHead
-                } else {
-                    // Unsigned 32-bit wraparound protection (~49.7 hours at 24kHz)
-                    (0x1_0000_0000L - lastRawHead) + rawUnsigned
+            val gotTs = runCatching { track.getTimestamp(audioTimestamp) }.getOrDefault(false)
+            if (gotTs && audioTimestamp.framePosition >= 0L && audioTimestamp.nanoTime > 0L) {
+                val ageNanos = now - audioTimestamp.nanoTime
+                if (ageNanos in -20_000_000L..450_000_000L) {
+                    val deltaSamples = (ageNanos.coerceAtLeast(0L) * SAMPLE_RATE) / 1_000_000_000L
+                    val tsPos = (audioTimestamp.framePosition + deltaSamples).coerceAtLeast(lastTimestampFramePos)
+                    lastTimestampFramePos = audioTimestamp.framePosition
+                    resolvedSample = tsPos
+                    hardwareHeadSamples = maxOf(hardwareHeadSamples, audioTimestamp.framePosition)
+                    lastHeadAdvanceNanos = now
+                    headHasMoved = true
                 }
-                lastRawHead = rawUnsigned
-                hardwareHeadSamples += delta
-                lastHeadAdvanceNanos = now
-                headHasMoved = true
+            }
+
+            if (resolvedSample < 0L) {
+                val rawUnsigned = runCatching { track.playbackHeadPosition.toLong() and 0xFFFF_FFFFL }.getOrDefault(lastRawHead)
+                if (rawUnsigned != lastRawHead) {
+                    val delta = if (rawUnsigned >= lastRawHead) {
+                        rawUnsigned - lastRawHead
+                    } else {
+                        (0x1_0000_0000L - lastRawHead) + rawUnsigned
+                    }
+                    lastRawHead = rawUnsigned
+                    hardwareHeadSamples += delta
+                    lastHeadAdvanceNanos = now
+                    headHasMoved = true
+                }
             }
         }
-        // If hardware playhead hasn't reported movement yet (first ~20ms of start or silent OEM HAL),
-        // stay strictly bounded behind totalSamplesWritten without running ahead of speaker output.
-        val extrapolated = when {
+
+        val writtenTotal = synchronized(frameLock) { totalSamplesWritten }
+        val finalSample = when {
+            resolvedSample >= 0L -> resolvedSample
             headHasMoved -> {
                 val sinceAdvanceMs = ((now - lastHeadAdvanceNanos) / 1_000_000L).coerceIn(0L, HEAD_STALL_FALLBACK_MS)
                 hardwareHeadSamples + (sinceAdvanceMs * SAMPLE_RATE / 1000L)
             }
             lastObservedWriteStartNanos > 0L -> {
                 val elapsedMs = ((now - lastObservedWriteStartNanos) / 1_000_000L).coerceIn(0L, 180L)
-                // Compensate conservative ~40ms initial AudioTrack startup latency before first head tick.
                 ((elapsedMs - 40L).coerceAtLeast(0L)) * SAMPLE_RATE / 1000L
             }
             else -> 0L
-        }
-        return extrapolated.coerceIn(0L, totalSamplesWritten)
+        }.coerceIn(0L, writtenTotal)
+
+        publishedSamplePos = finalSample
+        publishedSampleNanos = now
+        publishedTotalWritten = writtenTotal
+        return finalSample
+    }
+
+    /** Non-blocking estimated sample position for the UI thread (zero `trackLock` contention!). */
+    private fun estimatedSamplePosNonBlocking(): Long {
+        val basePos = publishedSamplePos
+        val baseNanos = publishedSampleNanos
+        val maxWritten = publishedTotalWritten
+        if (baseNanos == 0L || maxWritten <= 0L) return 0L
+        val extraNanos = (System.nanoTime() - baseNanos).coerceIn(0L, 35_000_000L)
+        val extraSamples = (extraNanos * SAMPLE_RATE) / 1_000_000_000L
+        return (basePos + extraSamples).coerceIn(0L, maxWritten)
     }
 
     /**
-     * Returns the exact 20ms formant mouth frame leaving the speaker right now (±10ms accuracy).
-     * Never drifts ahead of AudioTrack DMA latency and closes immediately on flush/silence.
+     * Returns the exact 20ms formant mouth frame leaving the speaker right now (±8ms accuracy).
+     * 100% lock-free against `AudioTrack.write()` so the UI thread NEVER stalls while speaking.
      */
     fun currentMouthFrame(): AcousticMouthFrame {
         if (!isPlayingState.get()) return AcousticMouthFrame.SILENCE
-        val samplePos = synchronized(trackLock) { currentHardwareSampleLocked() }
+        val samplePos = estimatedSamplePosNonBlocking()
         synchronized(frameLock) {
             while (scheduledFrames.size > 1 && scheduledFrames.first().endSample <= samplePos) {
                 scheduledFrames.removeFirst()
             }
             val head = scheduledFrames.firstOrNull() ?: return AcousticMouthFrame.SILENCE
-            // If DAC hasn't reached the head slice yet, report silence so mouth never opens before sound.
             if (samplePos + (SAMPLE_RATE / 100L) < head.startSample) return AcousticMouthFrame.SILENCE
             if (samplePos > head.endSample + (SAMPLE_RATE / 12L)) return AcousticMouthFrame.SILENCE
             return head.mouth
@@ -168,10 +217,11 @@ class AudioPlayer(
     fun currentPlaybackFrame(nowNanos: Long = System.nanoTime()): AudioFrequencyData =
         currentMouthFrame().frequencyData
 
-    private fun scheduleAcousticFrames(chunk: ByteArray, writtenBytes: Int, startSample: Long) {
-        if (writtenBytes < 16) return
-        val endOffset = writtenBytes and 1.inv()
-        var offset = 0
+    private fun scheduleAcousticFrames(chunk: ByteArray, writtenBytes: Int, startSample: Long, baseOffset: Int = 0) {
+        if (writtenBytes < 16 || baseOffset < 0 || baseOffset >= chunk.size) return
+        val safeLen = minOf(writtenBytes, chunk.size - baseOffset) and 1.inv()
+        val endOffset = baseOffset + safeLen
+        var offset = baseOffset
         var cursorSample = startSample
         synchronized(frameLock) {
             if (lastObservedWriteStartNanos == 0L) {
@@ -186,7 +236,8 @@ class AudioPlayer(
                     length = len,
                     sampleRate = SAMPLE_RATE,
                     offset = offset,
-                    gain = speechGain
+                    gain = speechGain,
+                    workspace = dspWorkspace
                 )
                 scheduledFrames.addLast(
                     ScheduledAcousticFrame(
@@ -201,7 +252,20 @@ class AudioPlayer(
                 cursorSample += samplesInSlice
                 offset += len
             }
+            publishedTotalWritten = totalSamplesWritten
         }
+    }
+
+    private fun emitUiFrameThrottled(frame: AudioFrequencyData) {
+        val now = System.nanoTime()
+        val amp = frame.amplitude
+        // Emit at ~30Hz max, or immediately when transitioning to/from silence (zero redundant Flow churn).
+        val silenceEdge = (amp <= 0.001f && lastUiEmitAmp > 0.001f) || (amp > 0.001f && lastUiEmitAmp <= 0.001f)
+        if (!silenceEdge && (now - lastUiEmitNanos) < 32_000_000L) return
+        lastUiEmitNanos = now
+        lastUiEmitAmp = amp
+        onPlaybackFrame?.invoke(frame)
+        onPlaybackAmplitude(amp)
     }
 
     private fun clearScheduledFrames() {
@@ -210,10 +274,7 @@ class AudioPlayer(
 
     /** Milliseconds of already-queued or already-written speech still to be heard; 0 when silent. */
     fun remainingMs(): Long {
-        val sampleRemainingMs = synchronized(trackLock) {
-            val head = currentHardwareSampleLocked()
-            ((totalSamplesWritten - head).coerceAtLeast(0L) * 1000L) / SAMPLE_RATE
-        }
+        val sampleRemainingMs = ((publishedTotalWritten - estimatedSamplePosNonBlocking()).coerceAtLeast(0L) * 1000L) / SAMPLE_RATE
         val tail = ((playEndNanos - System.nanoTime()) / 1_000_000L).coerceAtLeast(0L)
         val queuedBytes = audioQueue.sumOf { it.size }
         val queuedMs = queuedBytes * 1000L / (SAMPLE_RATE * 2)
@@ -228,6 +289,7 @@ class AudioPlayer(
         synchronized(frameLock) {
             startSample = totalSamplesWritten
             totalSamplesWritten += (bytes / 2).toLong()
+            publishedTotalWritten = totalSamplesWritten
         }
         return startSample
     }
@@ -282,35 +344,30 @@ class AudioPlayer(
                                 if (generation != flushGeneration.get()) break
                                 writeToTrack(piece)
                             }
-                            val liveFrame = currentPlaybackFrame()
-                            onPlaybackFrame?.invoke(liveFrame)
-                            onPlaybackAmplitude(liveFrame.amplitude)
+                            synchronized(trackLock) { refreshHardwareHeadLocked() }
+                            emitUiFrameThrottled(currentPlaybackFrame())
                         }
                         continue
                     }
 
-                    val chunk = audioQueue.poll(16, TimeUnit.MILLISECONDS)
+                    val chunk = audioQueue.poll(10, TimeUnit.MILLISECONDS)
                     if (chunk != null && chunk.isNotEmpty()) {
                         silenceCounter = 0
                         writeToTrack(chunk)
-                        val liveFrame = currentPlaybackFrame()
-                        onPlaybackFrame?.invoke(liveFrame)
-                        onPlaybackAmplitude(liveFrame.amplitude)
+                        synchronized(trackLock) { refreshHardwareHeadLocked() }
+                        emitUiFrameThrottled(currentPlaybackFrame())
                     } else {
                         silenceCounter++
-                        val remainingSamples = synchronized(trackLock) {
-                            (totalSamplesWritten - currentHardwareSampleLocked()).coerceAtLeast(0L)
-                        }
+                        val headSample = synchronized(trackLock) { refreshHardwareHeadLocked() }
+                        val remainingSamples = (publishedTotalWritten - headSample).coerceAtLeast(0L)
                         if (isPlayingState.get()) {
-                            val liveFrame = currentPlaybackFrame()
-                            onPlaybackFrame?.invoke(liveFrame)
-                            onPlaybackAmplitude(liveFrame.amplitude)
+                            emitUiFrameThrottled(currentPlaybackFrame())
                         }
                         // Finish cleanly once DAC finishes draining after turnComplete (or ~480ms idle safety timeout).
                         val dacDrained = remainingSamples <= (SAMPLE_RATE / 40L) // <= 25ms left
-                        val shouldFinish = (isTurnComplete.get() && dacDrained && silenceCounter >= 4) ||
-                            (isTurnComplete.get() && silenceCounter >= 20) ||
-                            (silenceCounter >= 32)
+                        val shouldFinish = (isTurnComplete.get() && dacDrained && silenceCounter >= 6) ||
+                            (isTurnComplete.get() && silenceCounter >= 32) ||
+                            (silenceCounter >= 48)
 
                         if (shouldFinish && isPlayingState.get()) {
                             clearScheduledFrames()
@@ -395,40 +452,52 @@ class AudioPlayer(
     }
 
     private fun writeToTrack(chunk: ByteArray) {
-        synchronized(trackLock) {
-            var track = audioTrack
-            if (track == null || track.state != AudioTrack.STATE_INITIALIZED) {
-                initAudioTrack()
-                track = audioTrack
-            }
-            track?.let { t ->
-                if (t.state == AudioTrack.STATE_INITIALIZED && t.playState != AudioTrack.PLAYSTATE_PLAYING) {
-                    try { t.play() } catch (_: Exception) {}
-                }
-                val written = t.write(chunk, 0, chunk.size)
-                if (written > 0) {
-                    val startSample = noteWritten(written)
-                    scheduleAcousticFrames(chunk, written, startSample)
-                }
-                if (written < 0) {
-                    Log.w(TAG, "AudioTrack write failed ($written). Reinitializing AudioTrack...")
-                    try { t.release() } catch (_: Exception) {}
+        val gen = flushGeneration.get()
+        var offset = 0
+        while (offset < chunk.size && isRunning.get() && flushGeneration.get() == gen) {
+            val sliceLen = minOf(WRITE_SLICE_BYTES, chunk.size - offset) and 1.inv()
+            if (sliceLen < 2) break
+            synchronized(trackLock) {
+                if (flushGeneration.get() != gen) return
+                var track = audioTrack
+                if (track == null || track.state != AudioTrack.STATE_INITIALIZED) {
                     initAudioTrack()
-                    audioTrack?.let { reloaded ->
-                        try {
-                            if (reloaded.state == AudioTrack.STATE_INITIALIZED) {
-                                reloaded.play()
-                                val retryWritten = reloaded.write(chunk, 0, chunk.size)
-                                if (retryWritten > 0) {
-                                    val startSample = noteWritten(retryWritten)
-                                    scheduleAcousticFrames(chunk, retryWritten, startSample)
-                                }
-                            }
-                        } catch (e: Exception) {
-                            Log.e(TAG, "Error playing recreated track: ${e.message}")
-                        }
-                    }
+                    track = audioTrack
                 }
+                track?.let { t ->
+                    if (t.state == AudioTrack.STATE_INITIALIZED && t.playState != AudioTrack.PLAYSTATE_PLAYING) {
+                        try { t.play() } catch (_: Exception) {}
+                    }
+                    val written = t.write(chunk, offset, sliceLen)
+                    if (written > 0) {
+                        val startSample = noteWritten(written)
+                        scheduleAcousticFrames(chunk, written, startSample, baseOffset = offset)
+                        refreshHardwareHeadLocked()
+                        offset += written
+                    } else if (written < 0) {
+                        Log.w(TAG, "AudioTrack write failed ($written). Reinitializing AudioTrack...")
+                        try { t.release() } catch (_: Exception) {}
+                        initAudioTrack()
+                        audioTrack?.let { reloaded ->
+                            try {
+                                if (reloaded.state == AudioTrack.STATE_INITIALIZED) {
+                                    reloaded.play()
+                                    val retryWritten = reloaded.write(chunk, offset, sliceLen)
+                                    if (retryWritten > 0) {
+                                        val startSample = noteWritten(retryWritten)
+                                        scheduleAcousticFrames(chunk, retryWritten, startSample, baseOffset = offset)
+                                        refreshHardwareHeadLocked()
+                                    }
+                                }
+                            } catch (e: Exception) {
+                                Log.e(TAG, "Error playing recreated track: ${e.message}")
+                            }
+                        }
+                        return
+                    } else {
+                        return
+                    }
+                } ?: return
             }
         }
     }

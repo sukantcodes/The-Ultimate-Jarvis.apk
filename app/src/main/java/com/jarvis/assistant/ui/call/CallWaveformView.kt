@@ -75,9 +75,10 @@ class CallWaveformView @JvmOverloads constructor(
             invalidate()
             return
         }
-        if (waveformMode == CallState.WaveformMode.NONE) {
+        if (waveformMode == CallState.WaveformMode.NONE || waveformMode == CallState.WaveformMode.FLAT) {
             running = false
             removeCallbacks(ticker)
+            smoothLevel = 0f
             invalidate()
             return
         }
