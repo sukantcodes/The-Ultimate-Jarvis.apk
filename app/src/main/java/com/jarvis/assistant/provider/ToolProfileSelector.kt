@@ -146,7 +146,7 @@ object ToolProfileSelector {
                 "project_create", "project_check", "project_validate_browser", "preview_start",
                 "create_document", "read_document", "inspect_3d_model", "asset_search", "asset_import",
                 "creation_skill_select", "terminal_run", "web_search", "web_fetch", "open_url",
-                "todo_write", "agent_explore", "agent_review", "agent_worker"
+                "todo_write", "agent_explore", "agent_review", "agent_worker", "agent_plan"
             )
             selected.filter { it in priority }.toSet().ifEmpty { selected }
         } else {

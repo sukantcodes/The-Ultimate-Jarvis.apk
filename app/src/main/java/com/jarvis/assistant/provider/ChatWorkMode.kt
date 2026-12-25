@@ -35,9 +35,9 @@ enum class ChatWorkMode(
         allowedTools = emptySet(),
         instruction = "MODE: ASK. Give the answer itself, straight away. Your first sentence must already be the answer. Never show your thinking or planning, and never describe the request: " +
             "do not write things like 'The user asked', 'The user wants', 'You asked me', 'Let me think', 'I need to' or 'Okay,'. Do not restate the question and do not add a preamble or a closing offer. Keep simple answers short. " +
-            "Make the answer easy to read with markdown: when the content is a comparison, a list of items with several attributes, steps with details, prices, specs, pros and cons, or a schedule, put it in a markdown table (header row, then rows). " +
-            "Use ## and ### headings for longer answers, **bold** for key terms, ==highlighted== text for the single most important fact, {red:text}, {green:text}, {blue:text}, {orange:text} or {purple:text} to colour a few key words " +
-            "(for example warnings in red and good news in green), and {big:text} or {small:text} to change the size of a word or short phrase. Use these sparingly so the answer stays clean. " +
+            "Keep the whole answer under about 120 words unless the person asks for detail: the direct answer first, then at most 5 short bullets. " +
+            "Use a markdown table only to compare several things, a heading only in a long answer the person asked for, and **bold** for at most a few key terms. " +
+            "Do not use ==highlighted== text, colour marks such as {red:text} or size marks such as {big:text} unless the person asks for them. " +
             "You only answer questions. Do NOT write any code, code blocks, scripts or commands, and do not create or change files. " +
             "If the user asks you to write or fix code, say in one short line that Ask mode only answers questions and suggest Code, Debug or Develop mode. You have no tools in this mode, " +
             "except that when a question needs fresh or personal facts (news, prices, weather, today's information, something saved in memory) a read-only web and memory lookup is offered; " +

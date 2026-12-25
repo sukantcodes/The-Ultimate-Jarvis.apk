@@ -519,7 +519,7 @@ class ChatFragment : Fragment() {
             .forEach { LiquidMotion.pressFeel(it) }
         styleWelcomeStarterIcons()
         binding.tvComposerModelPill.onSafeClick {
-            setChatOptionsExpanded(!chatOptionsExpanded)
+            showModelSheet()
         }
         LiquidMotion.pressFeel(binding.tvComposerModelPill)
         binding.composerPillRow.post {
@@ -1079,7 +1079,7 @@ class ChatFragment : Fragment() {
         arrow.rotation = if (expanded) 180f else 0f
         arrow.alpha = if (expanded) 1f else 0.72f
         styleOptionsCard()
-        if (expanded) buildModelChips(scrollToSelected = true)
+        if (expanded) buildModelChips()
         panel.animate().cancel()
         scrim.animate().cancel()
         val d = resources.displayMetrics.density
@@ -1161,82 +1161,67 @@ class ChatFragment : Fragment() {
         b.btnChatOptionsClose.imageTintList = ColorStateList.valueOf(ChatThemeColors.textMuted(ctx))
     }
 
-    /** Builds the AI model chips inside the revealed header panel from the best available source. */
-    private fun buildModelChips(scrollToSelected: Boolean = false) {
-        val b = _binding ?: return
-        val ctx = context ?: return
-        val container = b.layoutChatModelChips
-        // Rebuilding must not throw the row back to the start after picking a chip on the right.
-        val keepScrollY = b.scrollChatModels.scrollY
-        var selectedChip: View? = null
-        container.removeAllViews()
+    /** Every model the chat can use now, and the one in use. */
+    private fun chatModelChoices(ctx: Context): Pair<List<String>, String> {
         val route = ProviderRuntime.routing(ctx).get(com.jarvis.assistant.provider.WorkCategory.CHAT)
         val active = providerManager.activeProfile()
-        val customIds = active?.models?.map { it.id }?.filter { it.isNotBlank() } ?: emptyList()
+        val customIds = active?.models?.map { it.id } ?: emptyList()
         val geminiIds = listOf("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-3-flash-preview")
-        val allIds = (customIds + geminiIds).distinct()
+        val allIds = (customIds + geminiIds).map { it.trim().removePrefix("models/") }.filter { it.isNotBlank() }.distinct()
         val currentId = when {
             route != null && route.isCustom && route.modelId.isNotBlank() -> route.modelId
             route != null && route.isGemini && route.modelId.isNotBlank() -> route.modelId
             active != null -> active.chatModel?.id ?: active.selectedModelId
             else -> (JarvisApp.instance.preferences.aiModel).removePrefix("models/")
         }.trim().removePrefix("models/")
+        return allIds to currentId
+    }
+
+    private fun modelSheetTitle(): String =
+        providerManager.activeProfile()?.let { "Model · ${it.displayName}" } ?: "Model · Gemini"
+
+    private fun showModelSheet() {
+        val ctx = context ?: return
+        setChatOptionsExpanded(false)
+        androidx.core.view.ViewCompat.getWindowInsetsController(binding.etMessageInput)
+            ?.hide(androidx.core.view.WindowInsetsCompat.Type.ime())
+        val (models, current) = chatModelChoices(ctx)
+        ComposerModelSheet.show(ctx, modelSheetTitle(), models, current) { selectChatModel(it) }
+    }
+
+    /** The options card shows only the model in use; the full list opens in its own sheet, so the card stays small. */
+    private fun buildModelChips() {
+        val b = _binding ?: return
+        val ctx = context ?: return
         val d = resources.displayMetrics.density
-        for (id in allIds) {
-            val clean = id.trim().removePrefix("models/")
-            if (clean.isBlank()) continue
-            val selected = clean.equals(currentId, ignoreCase = true)
-            val chip = android.widget.TextView(ctx).apply {
-                text = if (selected) "$clean   \u2713" else clean
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                textSize = 13.5f
-                typeface = if (selected) com.jarvis.assistant.util.JarvisFonts.semibold else com.jarvis.assistant.util.JarvisFonts.medium
-                minHeight = (46f * d).toInt()
-                gravity = android.view.Gravity.CENTER_VERTICAL
-                setPadding((16f * d).toInt(), (9f * d).toInt(), (16f * d).toInt(), (9f * d).toInt())
-                val lp = android.widget.LinearLayout.LayoutParams(
-                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-                lp.bottomMargin = (6f * d).toInt()
-                layoutParams = lp
-                isClickable = true
-                isFocusable = true
-                contentDescription = "Use AI model $clean"
-                setTextColor(
-                    if (selected) ChatThemeColors.accent(ctx) else ChatThemeColors.textPrimary(ctx)
-                )
-                background = ChatThemeColors.cardDrawable(
-                    context = ctx,
-                    fillColor = if (selected) ColorUtils.setAlphaComponent(ChatThemeColors.accent(ctx), 32) else ChatThemeColors.chipBg(ctx),
-                    strokeColor = if (selected) ChatThemeColors.accent(ctx) else ChatThemeColors.cardBorder(ctx),
-                    cornerRadiusDp = 14f,
-                    strokeWidthDp = if (selected) 1.25f else 0.75f
-                )
-                setOnClickListener {
-                    it.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
-                    selectChatModel(clean)
-                }
-            }
-            if (selected) selectedChip = chip
-            container.addView(chip)
-        }
-        // A tidy list inside the card: up to ~4.5 rows, then it scrolls (never spills past the card).
-        val rows = container.childCount
-        b.scrollChatModels.layoutParams = b.scrollChatModels.layoutParams.apply {
-            height = if (rows > 4) (230f * d).toInt() else android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-        }
-        b.scrollChatModels.post {
-            val sel = selectedChip
-            if (scrollToSelected && sel != null) {
-                b.scrollChatModels.scrollTo(0, (sel.top - (8f * d).toInt()).coerceAtLeast(0))
-            } else {
-                b.scrollChatModels.scrollTo(0, keepScrollY)
-            }
-        }
+        val current = chatModelChoices(ctx).second
+        b.layoutChatModelChips.removeAllViews()
+        b.layoutChatModelChips.addView(android.widget.TextView(ctx).apply {
+            text = "$current   \u203A"
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            textSize = 13.5f
+            typeface = com.jarvis.assistant.util.JarvisFonts.semibold
+            minHeight = (46f * d).toInt()
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding((16f * d).toInt(), (9f * d).toInt(), (16f * d).toInt(), (9f * d).toInt())
+            isClickable = true
+            isFocusable = true
+            contentDescription = "AI model $current. Tap to change."
+            setTextColor(ChatThemeColors.textPrimary(ctx))
+            background = ChatThemeColors.cardDrawable(
+                context = ctx,
+                fillColor = ChatThemeColors.chipBg(ctx),
+                strokeColor = ChatThemeColors.cardBorder(ctx),
+                cornerRadiusDp = 14f,
+                strokeWidthDp = 0.75f
+            )
+            setOnClickListener { showModelSheet() }
+        }, android.widget.LinearLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
         b.tvChatModelLabel.setTextColor(ChatThemeColors.textMuted(ctx))
-        b.tvChatModelLabel.text = if (active != null) "Model · ${active.displayName}" else "Model · Gemini"
+        b.tvChatModelLabel.text = modelSheetTitle()
     }
 
     /** Switches the ChatBox AI model from the header panel chips, then refreshes the label. */
