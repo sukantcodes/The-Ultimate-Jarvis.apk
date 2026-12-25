@@ -12,6 +12,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -22,120 +23,151 @@ data class TeamPlan(val shared: String, val tasks: List<TeamTask>)
 /** Plan by four-way discussion, build in parallel, review, fix, then judge. The order is fixed by code, not left to the model. */
 class AgentTeam(
     private val manager: AgentManager,
+    /** Problems with the files a builder claimed, such as a missing or empty file. */
+    private val check: (List<String>) -> List<String> = { emptyList() },
     private val runner: suspend (AgentRole, prompt: String, claims: List<String>, onActivity: (String) -> Unit) -> String
 ) {
     private val slots = Semaphore(SubAgentTool.MAX_PARALLEL)
+    private val oneTeam = Mutex()
 
-    private suspend fun agent(label: String, system: String, prompt: String, claims: List<String> = emptyList()): String {
+    private class Stopped : RuntimeException()
+
+    private fun checkStopped() {
+        if (manager.teamStopRequested) throw Stopped()
+    }
+
+    private fun failed(reply: String) = reply.startsWith(FAILED)
+
+    private suspend fun agent(member: TeamMember, prompt: String, claims: List<String> = emptyList()): String {
         val writes = claims.isNotEmpty()
         val tools = if (writes) AgentRoles.WORKER.allowed else AgentRoles.EXPLORE.allowed
-        val role = AgentRole("agent_team", label, if (writes) Risk.WRITE else Risk.READ, tools, system, "", maxRounds = 40, budgetMs = 420_000L, scoped = writes)
+        val role = AgentRole(
+            "agent_team", member.name, if (writes) Risk.WRITE else Risk.READ, tools, member.system, "",
+            maxRounds = if (writes) 60 else 30, budgetMs = if (writes) 600_000L else 300_000L, scoped = writes
+        )
         return slots.withPermit {
+            checkStopped()
             try {
-                manager.runForeground("team:$label", prompt, claims, {}) { onActivity ->
+                val reply = manager.runForeground("team:${member.name}", prompt, claims, {}) { onActivity ->
                     // Team members never start helpers of their own.
                     withContext(AgentDepth(AgentDepth.MAX)) { runner(role, prompt, claims, onActivity) }
                 }.trim()
+                when (reply) {
+                    "" -> "$FAILED no reply"
+                    AgentManager.STOPPED_REPLY -> "$FAILED stopped by the user"
+                    else -> reply
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                "FAILED: ${e.message ?: e.javaClass.simpleName}"
+                "$FAILED ${e.message ?: e.javaClass.simpleName}"
             }
         }
     }
 
-    private suspend fun panel(members: List<Pair<String, String>>, prompt: String): List<Pair<String, String>> = coroutineScope {
-        members.map { (name, system) -> async { name to agent(name, system, prompt) } }.awaitAll()
+    private suspend fun panel(members: List<TeamMember>, prompt: String): List<Pair<String, String>> = coroutineScope {
+        members.map { m -> async { m.name to agent(m, prompt) } }.awaitAll()
+    }
+
+    /** A builder gets one more try when it fails or leaves its files missing or unfinished. */
+    private suspend fun build(task: TeamTask, brief: String): Pair<String, String> {
+        val member = TeamRoster.builder(task)
+        var reply = agent(member, brief, task.files)
+        val problems = if (failed(reply)) listOf(reply) else check(task.files)
+        if (problems.isNotEmpty() && !reply.contains("stopped by the user")) {
+            reply = agent(member, "$brief\n\nYour first try had these problems, fix them:\n${problems.take(8).joinToString("\n")}", task.files)
+        }
+        return task.name to reply
     }
 
     private fun join(replies: List<Pair<String, String>>) = replies.joinToString("\n\n") { "## ${it.first}\n${it.second.take(4_000)}" }
 
+    private fun stage(text: String) {
+        checkStopped()
+        manager.headline = text
+    }
+
     suspend fun execute(goal: String, folder: String): String {
-        manager.teamStartedAt = manager.now()
+        if (!oneTeam.tryLock()) return "An agent team is already working. Wait for it or stop it first."
+        var ending: String? = null
         try {
-            manager.headline = "Team 1/5 · Planning talk"
+            manager.teamStopRequested = false
+            manager.teamStartedAt = manager.now()
+
+            stage("Team 1/5 · Planning talk")
             var talk = ""
-            for ((name, angle) in COUNCIL) {
-                val reply = agent(name, "You are the $name in a planning meeting. $angle Answer the others where you disagree. Under 300 words. Change no files.",
-                    "Goal:\n$goal\n\nDiscussion so far:\n${talk.ifEmpty { "You speak first." }}")
-                if (reply.startsWith("FAILED:")) return "The team could not start: ${reply.removePrefix("FAILED: ")}"
-                talk += "\n\n## $name\n${reply.take(2_500)}"
+            for (member in TeamRoster.COUNCIL) {
+                val reply = agent(member, "Goal:\n$goal\n\nDiscussion so far:\n${talk.ifEmpty { "You speak first." }}")
+                // One silent planner does not sink the meeting, but a first speaker who cannot run means none can.
+                if (!failed(reply)) talk += "\n\n## ${member.name}\n${reply.take(2_500)}"
+                else if (talk.isEmpty()) { checkStopped(); return "The team could not start: ${reply.removePrefix(FAILED).trim()}" }
             }
             val planPrompt = "Goal:\n$goal\n\nDiscussion:$talk\n\n" +
                 "Reply with only JSON: {\"shared\":\"names, interfaces and conventions every builder must follow\"," +
                 "\"tasks\":[{\"name\":\"graphics\",\"brief\":\"what to build\",\"files\":[\"graphics.js\"],\"last\":false}]}. " +
                 "Use 2 to 8 specialists. Each task owns different files, relative to the output folder. " +
                 "Set last=true only for the task that joins the others together."
-            val plan = parsePlan(agent("lead-planner", "You are the lead planner. Turn the discussion into a build plan. Change no files.", planPrompt), folder)
-                ?: parsePlan(agent("lead-planner", "Reply with valid JSON only, no other words.", planPrompt), folder)
-                ?: return "The team stopped: the planner did not return a usable plan."
+            var plan = parsePlan(agent(TeamRoster.LEAD, planPrompt), folder)
+            if (plan == null) {
+                checkStopped()
+                plan = parsePlan(agent(TeamRoster.LEAD, "$planPrompt\nYour last reply was not valid JSON. Reply with the JSON only."), folder)
+            }
+            if (plan == null) { checkStopped(); return "The team stopped: the planner did not return a usable plan." }
 
-            manager.headline = "Team 2/5 · Building (${plan.tasks.size} agents)"
+            stage("Team 2/5 · Building (${plan.tasks.size} agents)")
             val built = mutableListOf<Pair<String, String>>()
             for (wave in waves(plan.tasks)) {
+                checkStopped()
                 built += coroutineScope {
                     wave.map { t ->
                         async {
-                            t.name to agent(
-                                t.name, "You are the ${t.name} specialist. Write complete, working files with no placeholders. " +
-                                    "Write only your own files and follow the shared rules exactly.",
-                                "Goal:\n$goal\n\nShared rules:\n${plan.shared}\n\nYour job:\n${t.brief}\n\nYour files:\n${t.files.joinToString("\n")}",
-                                t.files
-                            )
+                            build(t, "Goal:\n$goal\n\nShared rules:\n${plan.shared}\n\nYour job:\n${t.brief}\n\nYour files:\n${t.files.joinToString("\n")}")
                         }
                     }.awaitAll()
                 }
             }
 
-            manager.headline = "Team 3/5 · Reviewing"
+            stage("Team 3/5 · Reviewing")
             val about = "Goal:\n$goal\n\nThe work is in the folder $folder. Read the files.\n\nShared rules:\n${plan.shared}\n\nBuilder reports:\n${join(built)}"
-            val reviews = panel(REVIEWERS.map { (name, focus) ->
-                name to "You are a reviewer. Look only for $focus. Report each problem with file, evidence and fix. " +
-                    "If you find none, reply NO DEFECTS. Change no files."
-            }, about)
+            val reviews = panel(TeamRoster.REVIEWERS, about)
+            val findings = reviews.filter { !failed(it.second) && !it.second.startsWith("NO DEFECTS") }
 
-            manager.headline = "Team 4/5 · Fixing"
-            var fixes = if (reviews.all { it.second.startsWith("NO DEFECTS") }) "Reviewers found nothing to fix."
-            else agent("fixer", "You fix the problems reviewers found. Verify each against the files first.", "$about\n\nFindings:\n${join(reviews)}", listOf(folder))
+            stage("Team 4/5 · Fixing")
+            var fixes = when {
+                findings.isNotEmpty() -> agent(TeamRoster.FIXER, "$about\n\nFindings:\n${join(findings)}", listOf(folder))
+                reviews.all { failed(it.second) } -> "No reviewer could run, so nothing was checked or fixed."
+                else -> "Reviewers found nothing to fix."
+            }
 
-            manager.headline = "Team 5/5 · Judging"
-            var verdicts = judge(about, fixes)
+            stage("Team 5/5 · Judging")
+            var verdicts = panel(TeamRoster.JUDGES, "$about\n\nFixes made:\n${fixes.take(3_000)}")
             var score = average(verdicts.map { it.second })
             if (score != null && score < PASS) {
-                manager.headline = "Team · Second fix round"
-                fixes = agent("fixer", "You fix what the judges marked down.", "$about\n\nJudges said:\n${join(verdicts)}", listOf(folder))
-                manager.headline = "Team · Judging again"
-                verdicts = judge(about, fixes)
+                stage("Team · Second fix round")
+                fixes = agent(TeamRoster.FIXER, "$about\n\nThe judges marked this down:\n${join(verdicts)}", listOf(folder))
+                stage("Team · Judging again")
+                verdicts = panel(TeamRoster.JUDGES, "$about\n\nFixes made:\n${fixes.take(3_000)}")
                 score = average(verdicts.map { it.second })
             }
+            checkStopped()
             val rating = score?.let { String.format(java.util.Locale.US, "%.1f/10", it) } ?: "not scored"
-            manager.headline = "Team finished · $rating"
+            ending = "Team finished · $rating"
+            val broken = built.filter { failed(it.second) }.map { it.first }
             return "Team finished. Judges' average: $rating. Files are in $folder. Nothing was run or played; this was judged by reading the files.\n\n" +
-                "Built by: ${built.joinToString { it.first }}\n\nFixes:\n${fixes.take(2_000)}\n\nJudges:\n${join(verdicts).take(4_000)}"
+                "Built by: ${built.joinToString { it.first }}" + (if (broken.isEmpty()) "" else "\nFAILED builders: ${broken.joinToString()}") +
+                "\n\nFixes:\n${fixes.take(2_000)}\n\nJudges:\n${join(verdicts).take(4_000)}"
+        } catch (e: Stopped) {
+            return "The user stopped the agent team. Files written so far are in $folder."
         } finally {
-            if (manager.headline?.startsWith("Team finished") != true) manager.headline = null
+            manager.headline = ending
+            oneTeam.unlock()
         }
     }
-
-    private suspend fun judge(about: String, fixes: String) = panel(JUDGES.map { (name, view) ->
-        name to "You are a judge who cares about $view. Read the files yourself. Give your reasons briefly, " +
-            "then end with one line: SCORE: n/10. Change no files."
-    }, "$about\n\nFixes made:\n${fixes.take(3_000)}")
 
     companion object {
         private const val PASS = 7.0
         private const val MAX_TASKS = 8
-        private val COUNCIL = listOf(
-            "architect" to "Propose the structure and how the parts connect.",
-            "designer" to "Think about what the user will see and enjoy.",
-            "engineer" to "Point out what is hard and what can really be built.",
-            "critic" to "Find gaps and risks in what was proposed."
-        )
-        private val REVIEWERS = listOf(
-            "bug-reviewer" to "bugs that stop it working", "limits-reviewer" to "limits and edge cases",
-            "integration-reviewer" to "parts that do not fit together", "quality-reviewer" to "missing or weak features against the goal"
-        )
-        private val JUDGES = listOf("judge-function" to "whether it works", "judge-design" to "user experience", "judge-goal" to "whether the goal was met")
+        private const val FAILED = "FAILED:"
 
         fun average(verdicts: List<String>): Double? = verdicts
             .mapNotNull { Regex("SCORE:\\s*(\\d+(?:\\.\\d+)?)\\s*/\\s*10").findAll(it).lastOrNull()?.groupValues?.get(1)?.toDoubleOrNull() }

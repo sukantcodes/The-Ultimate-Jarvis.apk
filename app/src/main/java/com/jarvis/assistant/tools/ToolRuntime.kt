@@ -246,7 +246,10 @@ object ToolRuntime {
             }
         }
         custom.forEach(registry::register)
-        registry.register(com.jarvis.assistant.agent.AgentTeamTool(com.jarvis.assistant.agent.AgentTeam(agents) { role, prompt, claims, onActivity ->
+        registry.register(com.jarvis.assistant.agent.AgentTeamTool(com.jarvis.assistant.agent.AgentTeam(agents, check = { claims ->
+            val files = claims.mapNotNull { runCatching { workspace.resolve(it) }.getOrNull() }
+            com.jarvis.assistant.agent.WorkChecks.verify(files) { runCatching { workspace.relative(it) }.getOrDefault(it.path) }
+        }) { role, prompt, claims, onActivity ->
             runAgent(role, null, prompt, claims, onActivity)
         }))
         registry.register(com.jarvis.assistant.agent.AgentStatusTool(agents))

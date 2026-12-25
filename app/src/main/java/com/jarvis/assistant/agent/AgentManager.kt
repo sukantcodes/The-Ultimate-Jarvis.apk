@@ -12,6 +12,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import java.io.File
@@ -46,11 +49,25 @@ class AgentManager(
     private val runs = LinkedHashMap<String, AgentRun>()
     private val jobs = HashMap<String, Job>()
 
+    private val _changes = MutableStateFlow(0L)
+    /** Goes up whenever a run or the team headline changes, so screens redraw only then. */
+    val changes: StateFlow<Long> = _changes
+    private fun changed() = _changes.update { it + 1 }
+
     init { load() }
 
     /** What the agent team is doing now, shown above the chat box. */
     @Volatile var headline: String? = null
+        set(value) { field = value; changed() }
     @Volatile var teamStartedAt: Long = 0L
+    @Volatile var teamStopRequested = false
+
+    /** Stops the team: nothing new starts and its running members are cancelled. */
+    fun stopTeam() {
+        teamStopRequested = true
+        list().filter { it.status == AgentStatus.RUNNING && it.agent.startsWith("team:") }.forEach { stop(it.id) }
+        changed()
+    }
     fun now(): Long = clock()
 
     @Synchronized fun list(): List<AgentRun> = runs.values.sortedByDescending { it.startedAt }
@@ -68,6 +85,7 @@ class AgentManager(
         refusal(claims)?.let { throw IllegalStateException(it) }
         val run = AgentRun(UUID.randomUUID().toString().take(8), agent, task.take(4_000), claims, clock())
         runs[run.id] = run
+        changed()
         return run
     }
 
@@ -104,7 +122,7 @@ class AgentManager(
                 finish(run.id, AgentStatus.STOPPED, "Stopped.")
                 // Rethrows when the whole turn was stopped; a Stop for this agent alone carries on.
                 currentCoroutineContext().ensureActive()
-                "The user stopped this agent before it finished."
+                STOPPED_REPLY
             } catch (e: Exception) {
                 finish(run.id, AgentStatus.FAILED, e.message ?: e.javaClass.simpleName)
                 throw e
@@ -123,7 +141,7 @@ class AgentManager(
     }
 
     @Synchronized private fun note(id: String, activity: String) {
-        runs[id]?.let { if (it.status == AgentStatus.RUNNING) runs[id] = it.copy(activity = activity.take(200)) }
+        runs[id]?.let { if (it.status == AgentStatus.RUNNING) runs[id] = it.copy(activity = activity.take(200)); changed() }
     }
 
     @Synchronized private fun finish(id: String, status: AgentStatus, report: String) {
@@ -134,6 +152,7 @@ class AgentManager(
         jobs.remove(id)
         save(done)
         prune()
+        changed()
     }
 
     private fun prune() {
@@ -172,6 +191,7 @@ class AgentManager(
 
     companion object {
         const val MAX_RUNNING = 8
+        const val STOPPED_REPLY = "The user stopped this agent before it finished."
         private const val KEEP = 50
     }
 }
