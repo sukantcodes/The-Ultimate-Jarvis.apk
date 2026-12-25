@@ -341,7 +341,8 @@ class ConnectorsActivity : AppCompatActivity() {
 
     private fun accountApps() {
         val saved = McpConfigStore.get(this).all().associateBy { it.key }
-        McpCatalog.APPS.forEach { app ->
+        // Connected apps come first; the rest stay in most-used order.
+        McpCatalog.APPS.sortedByDescending { saved[it.key]?.url == it.url }.forEach { app ->
             val config = saved[app.key]?.takeIf { it.url == app.url }
             if (config != null) connected(app.logo, config)
             else connector(app.logo, app.name, app.about, false) { connect(McpServerConfig(app.key, app.name, app.url)) }
