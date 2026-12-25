@@ -28,6 +28,7 @@ object ComposerPlusSheet {
         val recordVoice: () -> Unit,
         val media: () -> Unit,
         val capabilities: () -> Unit,
+        val connectors: () -> Unit,
         /** Puts the opening words of a request in the typing box, ready to finish. */
         val starter: (String) -> Unit,
         val speakReplies: Boolean,
@@ -91,6 +92,7 @@ object ComposerPlusSheet {
         root.addView(row(context, R.drawable.ic_dyn_video, "Make slides", "Kisi bhi topic par presentation") { run { actions.starter("Presentation banao: ") } })
 
         root.addView(section(context, "Aur"))
+        root.addView(row(context, R.drawable.ic_connectors, "Connectors", "GitHub, Gmail aur baaki apps jodo") { run(actions.connectors) })
         root.addView(row(context, R.drawable.ic_sparkle, "Tools & Skills", "Agents, skills aur tools") { run(actions.capabilities) })
         root.addView(row(context, R.drawable.ic_chat_voice, "Record voice", "Video ke liye apni awaaz") { run(actions.recordVoice) })
         root.addView(row(context, R.drawable.ic_dyn_video, "Video and audio", "Background clip ya music chuno") { run(actions.media) })

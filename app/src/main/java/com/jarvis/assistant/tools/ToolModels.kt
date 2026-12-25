@@ -93,6 +93,9 @@ class ToolRegistry {
         tools[tool.spec.name] = tool
     }
 
+    /** Drops a whole family of tools, e.g. before MCP servers are reconnected. */
+    @Synchronized fun removeGroup(group: String) { tools.values.removeAll { it.spec.group == group } }
+
     @Synchronized fun get(name: String): Tool? = tools[name]?.takeIf { visibility(it.spec) }
     @Synchronized fun all(): List<Tool> = tools.values.filter { visibility(it.spec) }
     @Synchronized fun specs(): List<ToolSpec> = tools.values.map { it.spec }.filter(visibility)

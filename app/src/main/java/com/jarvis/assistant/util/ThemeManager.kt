@@ -119,6 +119,11 @@ object ThemeManager {
         }
     }
 
+    /** The theme on screen right now: an active mode's skin, otherwise the theme picked in Settings. */
+    fun liveThemeKey(): String = try {
+        com.jarvis.assistant.persona.PersonaMode.effectiveThemeKey(JarvisApp.instance)
+    } catch (_: Throwable) { "clean_dark" }
+
     /** Returns the centralized dynamic palette for any of the nine AI identities. */
     fun paletteForIdentity(id: com.jarvis.assistant.identity.AIIdentityId): com.jarvis.assistant.identity.AIIdentityPalette =
         com.jarvis.assistant.identity.AIIdentityRegistry.palette(id)
@@ -128,7 +133,7 @@ object ThemeManager {
         val prefs = try { JarvisApp.instance.preferences } catch (_: Exception) { null }
         val key = themeKey ?: try {
             com.jarvis.assistant.persona.PersonaMode.effectiveThemeKey(JarvisApp.instance)
-        } catch (_: Throwable) { prefs?.appTheme ?: "sunset" }
+        } catch (_: Throwable) { prefs?.appTheme ?: "clean_dark" }
         return when (key) {
             "dark" -> R.style.Theme_JarvisAssistant_Dark
             "red" -> R.style.Theme_JarvisAssistant_Red
@@ -214,7 +219,7 @@ object ThemeManager {
         val prefs = try { JarvisApp.instance.preferences } catch (_: Exception) { null }
         val themeKey = try {
             com.jarvis.assistant.persona.PersonaMode.effectiveThemeKey(activity)
-        } catch (_: Throwable) { prefs?.appTheme ?: "sunset" }
+        } catch (_: Throwable) { prefs?.appTheme ?: "clean_dark" }
         val isCustom = themeKey == "custom"
 
         val (themeRes, isLightStatusBar, bgColor) = when (themeKey) {
@@ -351,7 +356,7 @@ object ThemeManager {
      */
     fun getOrbThemeSpec(themeKey: String? = null): Triple<Boolean, String, String> {
         val prefs = try { JarvisApp.instance.preferences } catch (_: Exception) { null }
-        val key = themeKey ?: prefs?.appTheme ?: "sunset"
+        val key = themeKey ?: liveThemeKey()
         // Pitch Venom Black has no colours at all: the orb is white and grey.
         if (key == "venom") return Triple(false, "#FFFFFF", "#8C8C8C")
         if (key == "ultron") return Triple(false, "#FFB000", "#FF3D00")
@@ -364,8 +369,8 @@ object ThemeManager {
     fun getThemeAccentColor(): Int {
         val prefs = try { JarvisApp.instance.preferences } catch (_: Exception) { null }
         val key = try {
-            if (prefs != null) com.jarvis.assistant.persona.PersonaMode.effectiveThemeKey(JarvisApp.instance) else (prefs?.appTheme ?: "sunset")
-        } catch (_: Throwable) { prefs?.appTheme ?: "sunset" }
+            if (prefs != null) com.jarvis.assistant.persona.PersonaMode.effectiveThemeKey(JarvisApp.instance) else (prefs?.appTheme ?: "clean_dark")
+        } catch (_: Throwable) { prefs?.appTheme ?: "clean_dark" }
         com.jarvis.assistant.identity.AIIdentityRegistry.getByThemeKey(key)?.let { return it.palette.primary }
         return when (key) {
             "clean_dark" -> Color.parseColor("#8AB4F8")
@@ -398,8 +403,8 @@ object ThemeManager {
     fun getThemeSecondaryColor(): Int {
         val prefs = try { JarvisApp.instance.preferences } catch (_: Exception) { null }
         val key = try {
-            if (prefs != null) com.jarvis.assistant.persona.PersonaMode.effectiveThemeKey(JarvisApp.instance) else (prefs?.appTheme ?: "sunset")
-        } catch (_: Throwable) { prefs?.appTheme ?: "sunset" }
+            if (prefs != null) com.jarvis.assistant.persona.PersonaMode.effectiveThemeKey(JarvisApp.instance) else (prefs?.appTheme ?: "clean_dark")
+        } catch (_: Throwable) { prefs?.appTheme ?: "clean_dark" }
         com.jarvis.assistant.identity.AIIdentityRegistry.getByThemeKey(key)?.let { return it.palette.secondary }
         return when (key) {
             "clean_dark" -> Color.parseColor("#C58AF9")
@@ -434,7 +439,7 @@ object ThemeManager {
         // The theme actually on screen: a character skin overrides the one picked in Settings.
         val key = try {
             com.jarvis.assistant.persona.PersonaMode.effectiveThemeKey(JarvisApp.instance)
-        } catch (_: Throwable) { prefs?.appTheme ?: "sunset" }
+        } catch (_: Throwable) { prefs?.appTheme ?: "clean_dark" }
         return isLight(getThemeBgColor(key, null))
     }
 
@@ -554,7 +559,7 @@ object ThemeManager {
      */
     fun applyChatCanvasBackground(view: View) {
         val prefs = try { JarvisApp.instance.preferences } catch (_: Exception) { null }
-        val themeKey = prefs?.appTheme ?: "sunset"
+        val themeKey = liveThemeKey()
         if (themeKey == "crystal") {
             view.background = ColorDrawable(Color.TRANSPARENT)
             return
@@ -564,7 +569,7 @@ object ThemeManager {
 
     fun applyDynamicBackground(view: View) {
         val prefs = try { JarvisApp.instance.preferences } catch (_: Exception) { null }
-        val themeKey = prefs?.appTheme ?: "sunset"
+        val themeKey = liveThemeKey()
         // A screen on the shared glass backdrop must not get a second painted background over it.
         if (com.jarvis.assistant.ui.glass.GlassScreens.coversBackground(view)) { view.background = null; return }
         // Crystal Mirror is painted once by the window (a second veil here would double it and hide the wallpaper).

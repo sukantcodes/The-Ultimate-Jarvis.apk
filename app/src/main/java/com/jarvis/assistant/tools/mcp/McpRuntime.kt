@@ -43,6 +43,8 @@ object McpRuntime {
                 val statuses = ArrayList<ServerStatus>()
                 val transport = ProviderRuntime.transport()
                 var registered = 0
+                // A server that was just disconnected must not leave its tools behind.
+                com.jarvis.assistant.tools.ToolRuntime.get(app).registry.removeGroup("mcp")
                 for (cfg in configs) {
                     try {
                         val client = McpHttpClient(transport, cfg.url, cfg.headers)

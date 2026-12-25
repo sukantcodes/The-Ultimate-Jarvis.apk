@@ -348,10 +348,11 @@ class AppPreferences(context: Context) {
                 "dark", "midnight_onyx", "cyberpunk_neon", "emerald_obsidian" -> "dark"
                 "red" -> "red"
                 "ultron" -> "ultron"
+                "vision", "edith", "ares", "friday", "k2", "hal", "venom_ai" -> stored
                 "sunset", "rose_gold" -> "sunset"
                 "crystal", "crystal_mirror" -> "crystal"
                 "custom" -> "custom"
-                else -> "light"
+                else -> "clean_dark"
             }
         }
         set(value) = prefs.edit().putString(KEY_APP_THEME, value).apply()

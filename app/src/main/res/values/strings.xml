@@ -73,5 +73,6 @@
     <string name="port_forward_stopped">Stopped. %1$s</string>
     <string name="port_forward_copied">Link copied</string>
     <string name="port_forward_share_failed">Sharing is not available</string>
+    <string name="drawer_title_connectors">Connectors</string>
 </resources>
 

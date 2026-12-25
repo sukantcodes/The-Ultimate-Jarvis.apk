@@ -155,7 +155,7 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
     private var appliedVisualSignature: String = ""
 
     private fun visualSignature(prefs: com.jarvis.assistant.data.preferences.AppPreferences): String =
-        "${prefs.appTheme}|${prefs.customThemeSignature}|${prefs.appFont}|${prefs.coloredText}|${prefs.liquidGlassEnabled}|${prefs.crystalBackground}|${prefs.orbAnimation}"
+        "${com.jarvis.assistant.util.ThemeManager.liveThemeKey()}|${prefs.customThemeSignature}|${prefs.appFont}|${prefs.coloredText}|${prefs.liquidGlassEnabled}|${prefs.crystalBackground}|${prefs.orbAnimation}"
 
     fun toggleScreenShare() {
         if (com.jarvis.assistant.vision.ScreenCaptureManager.getInstance().isSharing.value) {
@@ -179,7 +179,7 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
         com.jarvis.assistant.util.ThemeManager.applyTheme(this)
         window.decorView.post { com.jarvis.assistant.util.CrashReporter.showIfAny(this) }
         val prefs = com.jarvis.assistant.JarvisApp.instance.preferences
-        appliedThemeKey = prefs.appTheme
+        appliedThemeKey = com.jarvis.assistant.util.ThemeManager.liveThemeKey()
         appliedCustomHex = prefs.customThemeSignature
         appliedVisualSignature = visualSignature(prefs)
 
@@ -582,8 +582,8 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
         }
         val prefs = com.jarvis.assistant.JarvisApp.instance.preferences
         val sig = visualSignature(prefs)
-        if (appliedThemeKey != prefs.appTheme || appliedCustomHex != prefs.customThemeSignature || appliedVisualSignature != sig) {
-            appliedThemeKey = prefs.appTheme
+        if (appliedThemeKey != com.jarvis.assistant.util.ThemeManager.liveThemeKey() || appliedCustomHex != prefs.customThemeSignature || appliedVisualSignature != sig) {
+            appliedThemeKey = com.jarvis.assistant.util.ThemeManager.liveThemeKey()
             appliedCustomHex = prefs.customThemeSignature
             appliedVisualSignature = sig
             recreate()
@@ -799,6 +799,7 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
             when (itemId) {
                 R.id.drawerHome -> selectTab(TAB_HOME)
                 R.id.drawerChat -> selectTab(TAB_CHAT)
+                R.id.drawerConnectors -> startActivity(Intent(this, com.jarvis.assistant.ui.connectors.ConnectorsActivity::class.java))
                 R.id.drawerJarvisHome -> startActivity(Intent(this, com.jarvis.assistant.ui.jarvishome.HomeActivity::class.java))
                 R.id.drawerStudyBoard -> startActivity(Intent(this, com.jarvis.assistant.ui.studyboard.StudyBoardActivity::class.java))
                 R.id.drawerTerminal -> startActivity(Intent(this, com.jarvis.assistant.ui.terminal.JarvisTerminalActivity::class.java))
@@ -1350,7 +1351,7 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
                     com.jarvis.assistant.util.ThemeManager.themeChanges.collect {
                         if (!isFinishing && !isDestroyed) {
                             val prefs = com.jarvis.assistant.JarvisApp.instance.preferences
-                            appliedThemeKey = prefs.appTheme
+                            appliedThemeKey = com.jarvis.assistant.util.ThemeManager.liveThemeKey()
                             appliedCustomHex = prefs.customThemeSignature
                             appliedVisualSignature = visualSignature(prefs)
                             recreate()

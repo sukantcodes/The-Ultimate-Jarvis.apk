@@ -41,7 +41,7 @@ object DrawerDeck {
     }
 
     private val toneOffsets = mapOf(
-        R.id.drawerHome to 0f, R.id.drawerChat to 50f,
+        R.id.drawerHome to 0f, R.id.drawerChat to 50f, R.id.drawerConnectors to 190f,
         R.id.drawerJarvisHome to 110f, R.id.drawerStudyBoard to 325f, R.id.drawerTerminal to 170f, R.id.drawerJarvisWorkSpace to 140f, R.id.drawerAutomation to 230f,
         R.id.drawerMemories to 290f, R.id.drawerScreenShare to 25f,
         R.id.drawerDeviceNetwork to 80f,

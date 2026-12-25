@@ -22,7 +22,7 @@ import java.text.DateFormat
 import java.util.Date
 
 /**
- * Workspace tools: GitHub connection, what the assistant may do without asking, saved memories, the activity log and
+ * Workspace tools: what the assistant may do without asking, saved memories, the activity log and
  * the workspace itself. Everything shown here is what the shared tool layer really uses for every provider.
  */
 class ToolSettingsActivity : AppCompatActivity() {
@@ -47,7 +47,7 @@ class ToolSettingsActivity : AppCompatActivity() {
 
     private fun render() {
         body.removeAllViews()
-        tokenUsage(); github(); voiceTools(); storageAccess(); permissions(); memory(); workspace(); audit()
+        tokenUsage(); voiceTools(); storageAccess(); permissions(); memory(); workspace(); audit()
     }
 
     private fun storageAccess() {
@@ -109,22 +109,6 @@ class ToolSettingsActivity : AppCompatActivity() {
         hint?.let { c.addView(UiKit.text(this, it, 12f, muted = true)) }
         body.addView(c)
         return c
-    }
-
-    private fun github() {
-        val c = section("GitHub", "Used for repositories, files, commits, pull requests, issues, Actions and releases. The token is kept in encrypted storage and is never shown in full. Use a fine-grained token with only the access you need.")
-        val store = rt.githubToken
-        c.addView(UiKit.text(this, "Status: " + if (store.isSaved) "connected (${store.masked()})" else "not connected", 13f))
-        val input = UiKit.input(this, "Paste a GitHub token", secret = true)
-        c.addView(input)
-        val r = UiKit.row(this)
-        r.addView(UiKit.button(this, "Save token", outlined = false) {
-            val t = input.text.toString().trim()
-            if (t.length < 20) { toast("That does not look like a GitHub token."); return@button }
-            toast(if (store.save(t)) "Token saved securely." else "Secure storage is not available on this device."); render()
-        })
-        if (store.isSaved) r.addView(UiKit.button(this, "Disconnect") { store.remove(); toast("Disconnected."); render() })
-        c.addView(r)
     }
 
     private fun voiceTools() {

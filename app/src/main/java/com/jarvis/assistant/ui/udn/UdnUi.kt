@@ -200,4 +200,4 @@ class StaticBackdrop(private val base: Int, private val glow1: Int, private val 
     }
 }
 
-internal fun currentThemeKey(): String = try { JarvisApp.instance.preferences.appTheme } catch (_: Throwable) { "sunset" }
+internal fun currentThemeKey(): String = com.jarvis.assistant.util.ThemeManager.liveThemeKey()

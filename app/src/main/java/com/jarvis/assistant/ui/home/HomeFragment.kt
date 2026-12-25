@@ -319,7 +319,7 @@ class HomeFragment : Fragment() {
                     }
 
                     // Sync Theme
-                    val currentTheme = pendingThemeKey ?: preferences.appTheme
+                    val currentTheme = pendingThemeKey ?: com.jarvis.assistant.util.ThemeManager.liveThemeKey()
                     val customHex = pendingCustomHex ?: preferences.customThemeColor
                     setOrbTheme(currentTheme, customHex)
                     setOrbStyle(pendingOrbStyle ?: preferences.orbAnimation)
@@ -396,7 +396,7 @@ class HomeFragment : Fragment() {
                 wantsAurora -> "file:///android_asset/aurora_orb.html?hud=0&state=idle"
                 wantsCrystal -> "file:///android_asset/crystal_orb.html"
                 wantsUltron -> {
-                    val themeKey = pendingThemeKey ?: preferences.appTheme
+                    val themeKey = pendingThemeKey ?: com.jarvis.assistant.util.ThemeManager.liveThemeKey()
                     val (uc1, uc2) = ultronColors(themeKey)
                     val isLight = com.jarvis.assistant.util.ThemeManager.getOrbThemeSpec(themeKey).first
                     "file:///android_asset/ultron_orb.html?webview=1&transparent=1&hud=0&light=${if (isLight) 1 else 0}&c1=" + android.net.Uri.encode(uc1) + "&c2=" + android.net.Uri.encode(uc2)
@@ -563,7 +563,7 @@ class HomeFragment : Fragment() {
 
     /** Re-push colours after the manual Ultron colours changed (or were reset to follow the app). */
     fun refreshUltronColors() {
-        setOrbTheme(pendingThemeKey ?: preferences.appTheme, pendingCustomHex ?: preferences.customThemeColor)
+        setOrbTheme(pendingThemeKey ?: com.jarvis.assistant.util.ThemeManager.liveThemeKey(), pendingCustomHex ?: preferences.customThemeColor)
     }
 
     fun setOrbTheme(themeKey: String, customHex: String?) {
@@ -630,7 +630,7 @@ class HomeFragment : Fragment() {
         renderTaskFallback(com.jarvis.assistant.automation.agent.AgentTaskEngine.taskState.value)
 
         // Sync theme with settings
-        setOrbTheme(preferences.appTheme, preferences.customThemeColor)
+        setOrbTheme(com.jarvis.assistant.util.ThemeManager.liveThemeKey(), preferences.customThemeColor)
         setOrbStyle(preferences.orbAnimation)
         applyOrbLook()
         updateHomeHeaderAndVoiceStatus()
@@ -687,7 +687,7 @@ class HomeFragment : Fragment() {
             binding.orbWebView.resumeTimers()
             statusPulse?.let { if (it.isPaused) it.resume() }
             com.jarvis.assistant.util.ThemeManager.applyFragmentBackground(binding.root)
-            setOrbTheme(preferences.appTheme, preferences.customThemeColor)
+            setOrbTheme(com.jarvis.assistant.util.ThemeManager.liveThemeKey(), preferences.customThemeColor)
             updateHomeHeaderAndVoiceStatus()
         } else if (hidden && _binding != null) {
             statusPulse?.pause()

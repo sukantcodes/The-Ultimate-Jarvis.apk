@@ -243,25 +243,15 @@ object PersonaMode {
     }
 }
 
-/** Applies (or removes) the active identity's app theme whenever the active identity changes. */
+/**
+ * Re-skins the app when the active identity changes. A mode's skin is only worn while the mode is active
+ * (see [PersonaMode.effectiveThemeKey]); the theme picked in Settings is never overwritten.
+ */
 object PersonaSync {
-    private val identityThemeKeys = setOf("ultron", "vision", "edith", "ares", "friday", "k2", "hal", "venom_ai")
-
-    /** Applies the active identity's synchronized theme, and restores the user's own theme on JARVIS/KYRAA. */
     fun applyThemeFor(ctx: Context) {
         runCatching {
-            val prefs = com.jarvis.assistant.JarvisApp.instance.preferences
-            val active = PersonaMode.current(ctx)
-            val targetTheme = when (active) {
-                PersonaMode.Persona.VENOM -> "venom_ai"
-                else -> active.key.takeIf { it in identityThemeKeys }
-            }
-            if (targetTheme != null) {
-                if (prefs.appTheme != targetTheme) prefs.appTheme = targetTheme
-            } else if (prefs.appTheme in identityThemeKeys) {
-                prefs.appTheme = PersonaMode.previousTheme(ctx)
-            }
-            com.jarvis.assistant.util.ThemeManager.notifyThemeChanged()
+            // Heals installs where an earlier build stored a mode's skin as the user's own theme.
+            PersonaMode.restorePreviousTheme(ctx)
         }
     }
 }

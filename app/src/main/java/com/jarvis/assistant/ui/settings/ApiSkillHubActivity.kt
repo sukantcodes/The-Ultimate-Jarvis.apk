@@ -123,6 +123,47 @@ class ApiSkillHubActivity : SettingsScreenActivity() {
         setupReplyModeSection()
         setupSundaySchedulerSection()
         applyDynamicHubTheme()
+        showSection(savedInstanceState == null)
+    }
+
+    /** Connectors opens one part of this screen; opened from Settings it shows only the Gemini hub. */
+    private fun showSection(firstOpen: Boolean) {
+        val section = intent.getStringExtra(EXTRA_SECTION)
+        fun show(card: View, visible: Boolean) {
+            val pane = card.parent as? com.jarvis.assistant.ui.glass.LiquidGlassLayout ?: card
+            pane.visibility = if (visible) View.VISIBLE else View.GONE
+        }
+        show(binding.cardGeminiHub, section == null)
+        show(binding.cardGmailOAuth, section == SECTION_GMAIL)
+        show(binding.cardReplyMode, section == SECTION_GMAIL)
+        show(binding.cardSundayReport, section == SECTION_GMAIL)
+        show(binding.cardOptionalApis, section == SECTION_APIS)
+        binding.tvScreenTitle.text = when (section) {
+            SECTION_GMAIL -> "Gmail"
+            SECTION_APIS -> "Search, Webhook & Voice"
+            else -> "Gemini Skill Hub"
+        }
+        if (section == SECTION_APIS) {
+            optionalExpanded = true
+            binding.layoutOptionalBody.visibility = View.VISIBLE
+            binding.tvOptionalChevron.text = "▲"
+            binding.tvOptionalSummary.text = "Custom Search, Webhook, ElevenLabs"
+            // GitHub connects straight from the Connectors screen.
+            val body = binding.layoutOptionalBody
+            val title = body.getChildAt(body.indexOfChild(binding.tvGithubStatus) - 1)
+            listOf(title, binding.tvGithubStatus, binding.etGithubPat, binding.btnGithubSave.parent as View)
+                .forEach { it.visibility = View.GONE }
+        }
+        if (section == SECTION_GMAIL && firstOpen && intent.getBooleanExtra(EXTRA_CONNECT, false)) {
+            binding.btnConnectGmail.post { binding.btnConnectGmail.performClick() }
+        }
+    }
+
+    companion object {
+        const val EXTRA_SECTION = "section"
+        const val EXTRA_CONNECT = "connect_now"
+        const val SECTION_GMAIL = "gmail"
+        const val SECTION_APIS = "apis"
     }
 
     override fun onResume() {

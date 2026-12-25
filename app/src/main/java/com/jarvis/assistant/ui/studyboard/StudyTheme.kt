@@ -93,7 +93,7 @@ internal object StudyTheme {
         val success = runCatching { ThemeManager.getThemeSuccessColor() }.getOrDefault(attrColor(ctx, R.attr.themeSuccess, accent))
         val warning = runCatching { ThemeManager.getThemeWarningColor() }.getOrDefault(attrColor(ctx, R.attr.themeWarning, accent))
         val baseBg = runCatching {
-            ThemeManager.getThemeBgColor(prefs?.appTheme ?: "sunset", prefs?.customThemeColor)
+            ThemeManager.getThemeBgColor(ThemeManager.liveThemeKey(), prefs?.customThemeColor)
         }.getOrDefault(if (light) Color.WHITE else Color.BLACK)
         val cardBg = attrColor(ctx, R.attr.themeCardBg, alpha(baseBg, 0.85f))
         val surface = attrColor(ctx, R.attr.themeSurface, cardBg)

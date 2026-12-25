@@ -33,7 +33,7 @@ object CrystalTheme {
     fun active(): Boolean {
         val now = android.os.SystemClock.uptimeMillis()
         if (now - checkedAt > 400L) {
-            cached = try { JarvisApp.instance.preferences.appTheme == "crystal" } catch (_: Throwable) { false }
+            cached = try { com.jarvis.assistant.util.ThemeManager.liveThemeKey() == "crystal" } catch (_: Throwable) { false }
             checkedAt = now
         }
         return cached

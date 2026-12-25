@@ -76,7 +76,7 @@ class AiSettingsActivity : SettingsScreenActivity() {
         binding.rowAiEngine.setOnClickListener { showAiEngineDialog() }
         binding.rowApiConnection.setOnClickListener { open(ApiConnectionActivity::class.java) }
         binding.rowApiSkillHub.setOnClickListener { open(ApiSkillHubActivity::class.java) }
-        binding.rowCloudflareFlux.setOnClickListener { open(CloudflareFluxActivity::class.java) }
+        binding.rowCloudflareFlux.visibility = android.view.View.GONE // moved to Connectors (navigation drawer)
         binding.rowLanguage.setOnClickListener { showLanguageDialog() }
         binding.rowPersonaVoice.setOnClickListener { open(PersonaActivity::class.java) }
         bindSwitchRow(binding.rowSilentMode, binding.switchSilentMode) { checked ->

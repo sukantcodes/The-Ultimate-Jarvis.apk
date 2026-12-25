@@ -58,7 +58,8 @@ class DrawerMenu(private val container: LinearLayout) {
 
         group(inflater, 0, listOf(
             Entry(R.id.drawerHome, R.layout.drawer_item_home, true),
-            Entry(R.id.drawerChat, R.layout.drawer_item_chat, true)
+            Entry(R.id.drawerChat, R.layout.drawer_item_chat, true),
+            Entry(R.id.drawerConnectors, R.layout.drawer_item_connectors, false)
         ))
         group(inflater, R.string.drawer_section_workspace, listOf(
             Entry(R.id.drawerJarvisHome, R.layout.drawer_item_jarvis_home, false),
