@@ -109,7 +109,15 @@
         <activity android:name=".ui.settings.KeyManagerActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.settings.WorkRoutingActivity" android:exported="false" />
         <activity android:name=".ui.settings.ToolSettingsActivity" android:exported="false" />
-        <activity android:name=".ui.connectors.ConnectorsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.connectors.ConnectorsActivity" android:exported="true" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize">
+            <!-- The browser returns here after signing in to a connector. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.jarvis.assistant" android:host="connected" />
+            </intent-filter>
+        </activity>
         <activity android:name=".agentcore.AgentCoreActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.settings.CloudflareFluxActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <receiver android:name=".tools.ToolApprovalReceiver" android:exported="false" />

@@ -1,6 +1,16 @@
 package com.jarvis.assistant.ui.connectors
 
 import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
+import com.jarvis.assistant.BuildConfig
+import com.jarvis.assistant.provider.ProviderRuntime
+import com.jarvis.assistant.tools.github.GitHubDeviceLogin
+import com.jarvis.assistant.tools.mcp.McpCatalog
+import com.jarvis.assistant.tools.mcp.McpOAuth
+import com.jarvis.assistant.tools.mcp.McpSignIn
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
@@ -35,6 +45,11 @@ import kotlinx.coroutines.launch
  * drawer and from the typing box's "+" menu.
  */
 class ConnectorsActivity : AppCompatActivity() {
+    private companion object {
+        const val PREFS = "connectors"
+        const val KEY_GITHUB_CLIENT = "github_client_id"
+    }
+
     private lateinit var body: LinearLayout
     private val storage by lazy { SkillHubStorage(applicationContext, redactor = ToolRuntime.redactorIfBuilt()) }
 
@@ -65,15 +80,17 @@ class ConnectorsActivity : AppCompatActivity() {
     private fun render() {
         body.removeAllViews()
         body.addView(UiKit.text(this, "Apps jodo, phir Jarvis se chat mein seedha unka kaam karwao.", 13f, muted = true))
-        heading("Apps")
+        heading("Account se login")
         github()
         gmail()
+        accountApps()
+        heading("API key wale")
         cloudflare()
         search()
         webhook()
         elevenLabs()
-        heading("Custom connectors (MCP)")
-        mcpServers()
+        heading("Universal connector")
+        customServers()
     }
 
     private fun heading(title: String) {
@@ -87,7 +104,15 @@ class ConnectorsActivity : AppCompatActivity() {
         row.addView(ImageView(this).apply {
             setImageResource(logo)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, LinearLayout.LayoutParams(dp(32), dp(32)))
+            // Account apps ship full-colour logos (some black), so they sit on a white brand tile.
+            if (McpCatalog.APPS.any { it.logo == logo && it.logo != R.drawable.ic_brand_mcp }) {
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(android.graphics.Color.WHITE)
+                    cornerRadius = dp(10).toFloat()
+                }
+                setPadding(dp(5), dp(5), dp(5), dp(5))
+            }
+        }, LinearLayout.LayoutParams(dp(36), dp(36)))
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         texts.addView(UiKit.text(this, name, 16f, bold = true))
         texts.addView(UiKit.text(this, detail, 12f, muted = true))
@@ -108,31 +133,72 @@ class ConnectorsActivity : AppCompatActivity() {
             R.drawable.ic_brand_github, "GitHub",
             if (store.isSaved) "Connected (${store.masked()})" else "Repos, issues, pull requests aur Actions",
             store.isSaved
-        ) { githubDialog(store) }
+        ) {
+            when {
+                store.isSaved -> manage("GitHub", "Connected (${store.masked()})", onSettings = null, onDisconnect = { store.remove(); render() })
+                githubClientId().isBlank() -> githubSetupDialog(store)
+                else -> githubLogin(store, githubClientId())
+            }
+        }
     }
 
-    private fun githubDialog(store: ToolRuntime.GitHubTokenStore) {
-        val hint = UiKit.text(this, "1. \"Token banao\" dabao aur GitHub par token banao.\n2. Token copy karke yahan paste karo.\nToken encrypted storage mein rehta hai.", 13f, muted = true)
-        val input = UiKit.input(this, "GitHub token", secret = true)
-        val create = UiKit.button(this, "Token banao") { open("https://github.com/settings/personal-access-tokens/new") }
-        val builder = MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
+    private fun githubClientId(): String =
+        getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_GITHUB_CLIENT, null)?.takeIf { it.isNotBlank() }
+            ?: BuildConfig.GITHUB_OAUTH_CLIENT_ID
+
+    private fun githubLogin(store: ToolRuntime.GitHubTokenStore, clientId: String) {
+        val login = GitHubDeviceLogin(ProviderRuntime.transport(), clientId)
+        lifecycleScope.launch {
+            var dialog: androidx.appcompat.app.AlertDialog? = null
+            try {
+                val code = login.requestCode()
+                (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("GitHub code", code.userCode))
+                val waiting = coroutineContext[Job]
+                dialog = MaterialAlertDialogBuilder(this@ConnectorsActivity, R.style.ThemeOverlay_Jarvis_MaterialDialog)
+                    .setTitle(code.userCode)
+                    .setMessage("Code copy ho gaya hai. GitHub par paste karke Authorize dabao, phir yahan wapas aao.")
+                    .setPositiveButton("GitHub kholo", null)
+                    .setNegativeButton("Cancel") { _, _ -> waiting?.cancel() }
+                    .setCancelable(false)
+                    .show()
+                dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener { open(code.verificationUri) }
+                val token = login.awaitToken(code)
+                toast(if (store.save(token)) "GitHub connected" else "Is phone par secure storage available nahi hai")
+                render()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast(e.message ?: "GitHub login fail ho gaya")
+            } finally {
+                dialog?.dismiss()
+            }
+        }
+    }
+
+    /** Account login needs the app owner's public OAuth client id once; a pasted token keeps working without it. */
+    private fun githubSetupDialog(store: ToolRuntime.GitHubTokenStore) {
+        val hint = UiKit.text(this, "Account login ke liye ek baar GitHub OAuth app banao (Device Flow ON) aur uski Client ID yahan daalo. Ya seedha token paste karo.", 13f, muted = true)
+        val create = UiKit.button(this, "OAuth app banao") { open("https://github.com/settings/applications/new") }
+        val client = UiKit.input(this, "Client ID")
+        val token = UiKit.input(this, "Ya GitHub token", secret = true)
+        val dialog = MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
             .setTitle("Connect GitHub")
-            .setView(UiKit.form(this, hint, create, input))
+            .setView(UiKit.form(this, hint, create, client, token))
             .setPositiveButton("Connect", null)
             .setNegativeButton("Cancel", null)
-        if (store.isSaved) builder.setNeutralButton("Disconnect") { _, _ ->
-            store.remove()
-            toast("GitHub disconnected")
-            render()
-        }
-        val dialog = builder.create()
+            .create()
         dialog.setOnShowListener {
             dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
-                val token = input.text.toString().trim()
+                val id = client.text.toString().trim()
+                val secret = token.text.toString().trim()
                 when {
-                    token.length < 20 -> input.error = "Yeh GitHub token nahi lagta"
-                    !store.save(token) -> toast("Is phone par secure storage available nahi hai")
-                    else -> { toast("GitHub connected"); dialog.dismiss(); render() }
+                    id.isNotEmpty() -> {
+                        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_GITHUB_CLIENT, id).apply()
+                        dialog.dismiss()
+                        githubLogin(store, id)
+                    }
+                    secret.length >= 20 && store.save(secret) -> { dialog.dismiss(); render() }
+                    else -> client.error = "Client ID ya token daalo"
                 }
             }
         }
@@ -207,50 +273,91 @@ class ConnectorsActivity : AppCompatActivity() {
         )
     }
 
-    // ---- MCP ------------------------------------------------------------------------------------------------------
+    // ---- account apps and MCP -------------------------------------------------------------------------------------
 
-    private fun mcpServers() {
-        val saved = McpConfigStore.get(this).all()
-        val statuses = McpRuntime.state.servers.associateBy { it.key }
-        saved.forEach { config ->
-            val status = statuses[config.key]
-            val detail = when {
-                status == null -> "Connecting…"
-                status.connected -> "${status.toolCount} tools ready"
-                else -> status.error ?: "Server tak pahunch nahi paaye"
+    private fun accountApps() {
+        val saved = McpConfigStore.get(this).all().associateBy { it.key }
+        McpCatalog.APPS.forEach { app ->
+            val config = saved[app.key]?.takeIf { it.url == app.url }
+            if (config != null) connected(app.logo, config)
+            else connector(app.logo, app.name, app.about, false) { connect(McpServerConfig(app.key, app.name, app.url)) }
+        }
+    }
+
+    private fun customServers() {
+        val catalog = McpCatalog.APPS.associateBy { it.key }
+        McpConfigStore.get(this).all()
+            .filter { catalog[it.key]?.url != it.url }
+            .forEach { connected(R.drawable.ic_brand_mcp, it) }
+        body.addView(UiKit.button(this, "+ Koi bhi app jodo (URL)") { addServerDialog() })
+    }
+
+    private fun connected(@DrawableRes logo: Int, config: McpServerConfig) {
+        val status = McpRuntime.state.servers.firstOrNull { it.key == config.key }
+        val detail = when {
+            status == null -> "Connecting…"
+            status.connected -> "${status.toolCount} tools ready"
+            else -> status.error ?: "Server tak pahunch nahi paaye"
+        }
+        connector(logo, config.label, detail, true) {
+            manage(config.label, config.url, onSettings = { connect(config) }, onDisconnect = {
+                McpConfigStore.get(this).remove(config.key)
+                McpSignIn.oauth(applicationContext).signOut(config.key)
+                McpRuntime.refresh(applicationContext)
+                render()
+            }, settingsLabel = "Dobara login")
+        }
+    }
+
+    /** One tap: ask the server how it wants to be joined, then do exactly that. */
+    private fun connect(config: McpServerConfig) {
+        toast("${config.label} se connect ho raha hai…")
+        lifecycleScope.launch {
+            val probe = try {
+                McpSignIn.oauth(applicationContext).probe(config.url)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                McpOAuth.Probe.Failed(e.message ?: "Server tak pahunch nahi paaye")
             }
-            connector(R.drawable.ic_brand_mcp, config.label, detail, true) {
-                manage(config.label, config.url, onSettings = null, onDisconnect = {
-                    McpConfigStore.get(this).remove(config.key)
-                    McpRuntime.refresh(applicationContext)
-                    render()
-                })
+            when (probe) {
+                is McpOAuth.Probe.Open -> addServer(config)
+                is McpOAuth.Probe.SignIn -> McpSignIn.start(applicationContext, config, probe.server) { problem ->
+                    toast(problem ?: "${config.label} connected")
+                    if (!isDestroyed) render()
+                }
+                is McpOAuth.Probe.TokenOnly -> tokenDialog(config)
+                is McpOAuth.Probe.Failed -> toast("${config.label}: ${probe.reason}")
             }
         }
-        McpConfigStore.TEMPLATES.firstOrNull { it.key == "deepwiki" }
-            ?.takeIf { preset -> saved.none { it.key == preset.key } }
-            ?.let { preset ->
-                connector(R.drawable.ic_brand_mcp, preset.label, "GitHub repos ke docs, bina sign in", false) {
-                    addServer(preset.copy(enabled = true))
-                }
+    }
+
+    private fun tokenDialog(config: McpServerConfig) {
+        val hint = UiKit.text(this, "${config.label} naye apps ko account login nahi deta. Iska access token paste karo.", 13f, muted = true)
+        val token = UiKit.input(this, "Access token", secret = true)
+        MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
+            .setTitle(config.label)
+            .setView(UiKit.form(this, hint, token))
+            .setPositiveButton("Connect") { _, _ ->
+                val secret = token.text.toString().trim().removePrefix("Bearer ")
+                if (secret.isNotBlank()) addServer(config.copy(headers = mapOf("Authorization" to "Bearer $secret")))
             }
-        body.addView(UiKit.button(this, "+ Add custom connector") { addServerDialog() })
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun addServer(config: McpServerConfig) {
         McpConfigStore.get(this).save(config)
         McpRuntime.refresh(applicationContext)
-        toast("${config.label} connect ho raha hai…")
         render()
     }
 
     private fun addServerDialog() {
         val name = UiKit.input(this, "Naam (e.g. My tools)")
-        val url = UiKit.input(this, "Server URL (https://…/mcp)")
-        val token = UiKit.input(this, "Access token (optional)", secret = true)
+        val url = UiKit.input(this, "MCP server URL (https://…/mcp)")
         val dialog = MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
-            .setTitle("Add custom connector")
-            .setView(UiKit.form(this, name, url, token))
+            .setTitle("Koi bhi app jodo")
+            .setView(UiKit.form(this, name, url))
             .setPositiveButton("Connect", null)
             .setNegativeButton("Cancel", null)
             .create()
@@ -258,17 +365,13 @@ class ConnectorsActivity : AppCompatActivity() {
             dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
                 val label = name.text.toString().trim().ifBlank { "Custom" }
                 val address = url.text.toString().trim()
-                if (!address.startsWith("https://") && !address.startsWith("http://")) {
+                if (!address.startsWith("https://")) {
                     url.error = "URL https:// se shuru hona chahiye"
                     return@setOnClickListener
                 }
-                val secret = token.text.toString().trim()
-                val headers = if (secret.isBlank()) emptyMap() else mapOf(
-                    "Authorization" to if (secret.startsWith("Bearer ")) secret else "Bearer $secret"
-                )
-                val key = label.lowercase().replace(Regex("[^a-z0-9_]"), "_").take(24)
+                val key = "custom_" + label.lowercase().replace(Regex("[^a-z0-9_]"), "_").take(16)
                 dialog.dismiss()
-                addServer(McpServerConfig(key, label, address, headers, enabled = true))
+                connect(McpServerConfig(key, label, address))
             }
         }
         dialog.show()
@@ -276,13 +379,13 @@ class ConnectorsActivity : AppCompatActivity() {
 
     // ---- shared ---------------------------------------------------------------------------------------------------
 
-    private fun manage(title: String, message: String, onSettings: (() -> Unit)?, onDisconnect: () -> Unit) {
+    private fun manage(title: String, message: String, onSettings: (() -> Unit)?, onDisconnect: () -> Unit, settingsLabel: String = "Settings") {
         val builder = MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
             .setTitle(title)
             .setMessage(message)
             .setNegativeButton("Close", null)
             .setNeutralButton("Disconnect") { _, _ -> onDisconnect() }
-        if (onSettings != null) builder.setPositiveButton("Settings") { _, _ -> onSettings() }
+        if (onSettings != null) builder.setPositiveButton(settingsLabel) { _, _ -> onSettings() }
         builder.show()
     }
 

@@ -91,6 +91,8 @@ android {
         buildConfigField("String", "WORKSPACE_SUPABASE_URL", buildConfigString(workspaceSupabaseUrl))
         buildConfigField("String", "WORKSPACE_SUPABASE_PUBLISHABLE_KEY", buildConfigString(workspaceSupabasePublishableKey))
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", buildConfigString(googleWebClientId))
+        // Public id of the GitHub OAuth app (device flow). Not a secret.
+        buildConfigField("String", "GITHUB_OAUTH_CLIENT_ID", buildConfigString(System.getenv("JARVIS_GH_CLIENT_ID").orEmpty()))
     }
 
     signingConfigs {

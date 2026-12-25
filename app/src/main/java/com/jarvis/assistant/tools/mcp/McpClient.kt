@@ -29,7 +29,9 @@ class McpHttpClient(
     private val transport: HttpTransport,
     private val endpoint: String,
     private val headers: Map<String, String> = emptyMap(),
-    private val timeoutMs: Long = 45_000L
+    private val timeoutMs: Long = 45_000L,
+    /** A signed-in account's access token, asked for on every request so an expired one is renewed. */
+    private val bearer: (suspend () -> String?)? = null
 ) {
     private val nextId = AtomicLong(1)
 
@@ -126,10 +128,12 @@ class McpHttpClient(
     }
 
     private suspend fun post(body: JsonObject): JsonObject {
+        val token = bearer?.invoke()
         val requestHeaders = LinkedHashMap<String, String>().apply {
             put("Content-Type", "application/json")
             put("Accept", "application/json, text/event-stream")
             headers.forEach { (k, v) -> put(k, v) }
+            token?.let { put("Authorization", "Bearer $it") }
             sessionId?.let { put("Mcp-Session-Id", it) }
             put("MCP-Protocol-Version", protocolVersion)
         }

@@ -23,6 +23,7 @@ object McpRuntime {
 
     @Volatile private var started = false
     @Volatile private var running = false
+    @Volatile private var again = false
     private val scope = kotlinx.coroutines.CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun start(context: Context) {
@@ -32,8 +33,10 @@ object McpRuntime {
     }
 
     fun refresh(context: Context) {
-        if (running) return
+        // A connector added while a refresh is in flight is picked up by one more pass.
+        if (running) { again = true; return }
         running = true
+        again = false
         val app = context.applicationContext
         scope.launch {
             try {
@@ -47,7 +50,8 @@ object McpRuntime {
                 com.jarvis.assistant.tools.ToolRuntime.get(app).registry.removeGroup("mcp")
                 for (cfg in configs) {
                     try {
-                        val client = McpHttpClient(transport, cfg.url, cfg.headers)
+                        val oauth = McpSignIn.oauth(app)
+                        val client = McpHttpClient(transport, cfg.url, cfg.headers, bearer = { oauth.bearer(cfg.key, cfg.url) })
                         val tools = client.initialize()
                         val runtime = com.jarvis.assistant.tools.ToolRuntime.get(app)
                         tools.forEach { remote ->
@@ -64,6 +68,7 @@ object McpRuntime {
                 McpState.publish(snapshot)
             } finally {
                 running = false
+                if (again) refresh(app)
             }
         }
     }
