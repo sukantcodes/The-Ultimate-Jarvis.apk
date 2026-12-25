@@ -45,6 +45,7 @@ class LipSyncEngine(
     private var lastQueuedPhrase = ""
     private var lastTargetViseme: Viseme = Viseme.SILENCE
     private var lastCueAtMs = 0L
+    private var lastAcousticTickMs = 0L
 
     /** Current active target viseme (diagnostics & JVM unit tests). */
     val activeViseme: Viseme get() = lastTargetViseme
@@ -123,6 +124,7 @@ class LipSyncEngine(
         lastQueuedPhrase = ""
         smoothedAmplitude = 0f
         lastVoicedMs = 0L
+        lastAcousticTickMs = 0L
         setTargetParams(Viseme.SILENCE, nowMs, CallAnimationSpec.BARGE_IN_CLOSE_MS)
     }
 
@@ -233,19 +235,16 @@ class LipSyncEngine(
             queue.clear()
         }
 
+        val dtMs = if (lastAcousticTickMs > 0L) (nowMs - lastAcousticTickMs).coerceIn(1L, 120L) else 20L
+        lastAcousticTickMs = nowMs
+
         if (!isSpeaking || inPause) {
-            if (lastTargetViseme != Viseme.SILENCE) {
-                setTargetRaw(
-                    open = Viseme.SILENCE.open,
-                    width = Viseme.SILENCE.width,
-                    round = Viseme.SILENCE.round,
-                    teeth = 0f,
-                    tongue = 0f,
-                    viseme = Viseme.SILENCE,
-                    nowMs = nowMs,
-                    durationMs = CallAnimationSpec.LIVE_BLEND_RELEASE_MS
-                )
-            }
+            targetOpen = Viseme.SILENCE.open
+            targetWidth = Viseme.SILENCE.width
+            targetRound = Viseme.SILENCE.round
+            targetTeeth = 0f
+            targetTongue = 0f
+            lastTargetViseme = Viseme.SILENCE
         } else if (voiced) {
             // Subtle secondary hint: only nudges teeth/tongue/rounding slightly without ever shutting a loud vowel.
             val blendTeeth = if (hint != null && (hint == Viseme.FV || hint == Viseme.SZ)) {
@@ -258,37 +257,32 @@ class LipSyncEngine(
                 lerp(frame.round, 0.9f, 0.22f)
             } else frame.round
 
-            val dur = if (frame.open > curOpen) {
-                CallAnimationSpec.LIVE_BLEND_ATTACK_MS
-            } else {
-                CallAnimationSpec.LIVE_BLEND_RELEASE_MS
-            }
-            // Update targets smoothly every frame for genuine continuous syllable motion (no 72ms stair-step!).
-            setTargetRaw(
-                open = frame.open,
-                width = frame.width,
-                round = blendRound,
-                teeth = blendTeeth,
-                tongue = blendTongue,
-                viseme = frame.viseme,
-                nowMs = nowMs,
-                durationMs = dur
-            )
+            targetOpen = frame.open
+            targetWidth = frame.width
+            targetRound = blendRound
+            targetTeeth = blendTeeth
+            targetTongue = blendTongue
+            lastTargetViseme = frame.viseme
             lastVisemeSwitchMs = nowMs
         }
 
-        val elapsed = (nowMs - blendStartMs).coerceAtLeast(0L)
-        val t = (elapsed.toFloat() / blendDurationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
-        val eased = 1f - (1f - t) * (1f - t)
+        // Frame-rate-independent exponential smoothing (never resets blend clock per tick!).
+        val openTauMs = when {
+            !isSpeaking || inPause -> 20.0
+            targetOpen > curOpen -> 16.0
+            else -> 26.0
+        }
+        val shapeTauMs = if (!isSpeaking || inPause) 24.0 else 22.0
+        val openAlpha = (1.0 - kotlin.math.exp(-dtMs.toDouble() / openTauMs)).toFloat().coerceIn(0f, 1f)
+        val shapeAlpha = (1.0 - kotlin.math.exp(-dtMs.toDouble() / shapeTauMs)).toFloat().coerceIn(0f, 1f)
 
-        curOpen = lerp(startOpen, targetOpen, eased).coerceIn(0f, 1f)
-        curWidth = lerp(startWidth, targetWidth, eased).coerceIn(0f, 1f)
-        curRound = lerp(startRound, targetRound, eased).coerceIn(0f, 1f)
-        curTeeth = lerp(startTeeth, targetTeeth, eased).coerceIn(0f, 1f)
-        curTongue = lerp(startTongue, targetTongue, eased).coerceIn(0f, 1f)
+        curOpen = lerp(curOpen, targetOpen, openAlpha).coerceIn(0f, 1f)
+        curWidth = lerp(curWidth, targetWidth, shapeAlpha).coerceIn(0f, 1f)
+        curRound = lerp(curRound, targetRound, shapeAlpha).coerceIn(0f, 1f)
+        curTeeth = lerp(curTeeth, targetTeeth, shapeAlpha).coerceIn(0f, 1f)
+        curTongue = lerp(curTongue, targetTongue, shapeAlpha).coerceIn(0f, 1f)
 
-        val liveOpen = if (isSpeaking && !inPause) curOpen else minOf(curOpen, Viseme.SILENCE.open)
-        onMouth(liveOpen, curWidth, curRound, curTeeth, curTongue)
+        onMouth(curOpen, curWidth, curRound, curTeeth, curTongue)
     }
 
     /** Exposes queue depth for diagnostics and JVM unit tests. */
