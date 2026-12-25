@@ -1,0 +1,418 @@
+{
+ "skills": [
+  {
+   "name": "systematic-debugging",
+   "description": "Use when encountering any bug, test failure, or unexpected behavior, before proposing fixes",
+   "category": "Coding & Android",
+   "source": "obra/superpowers (MIT)"
+  },
+  {
+   "name": "test-driven-development",
+   "description": "Use when implementing any feature or bugfix, before writing implementation code",
+   "category": "Coding & Android",
+   "source": "obra/superpowers (MIT)"
+  },
+  {
+   "name": "writing-plans",
+   "description": "Use when you have a spec or requirements for a multi-step task, before touching code",
+   "category": "Coding & Android",
+   "source": "obra/superpowers (MIT)"
+  },
+  {
+   "name": "verification-before-completion",
+   "description": "Use when about to claim work is complete, fixed, or passing, before committing or creating PRs - requires running verification commands…",
+   "category": "Coding & Android",
+   "source": "obra/superpowers (MIT)"
+  },
+  {
+   "name": "requesting-code-review",
+   "description": "Use when completing tasks, implementing major features, or before merging to verify work meets requirements",
+   "category": "Coding & Android",
+   "source": "obra/superpowers (MIT)"
+  },
+  {
+   "name": "receiving-code-review",
+   "description": "Use when receiving code review feedback, before implementing suggestions, especially if feedback seems unclear or technically…",
+   "category": "Coding & Android",
+   "source": "obra/superpowers (MIT)"
+  },
+  {
+   "name": "code-review-excellence",
+   "description": "Master effective code review practices to provide constructive feedback, catch bugs early, and foster knowledge sharing while…",
+   "category": "Coding & Android",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "debugging-strategies",
+   "description": "Master systematic debugging techniques, profiling tools, and root cause analysis to efficiently track down bugs across any codebase or…",
+   "category": "Coding & Android",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "error-handling-patterns",
+   "description": "Master error handling patterns across languages including exceptions, Result types, error propagation, and graceful degradation to build…",
+   "category": "Coding & Android",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "git-advanced-workflows",
+   "description": "Master advanced Git workflows including rebasing, cherry-picking, bisect, worktrees, and reflog to maintain clean history and recover…",
+   "category": "Coding & Android",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "mobile-android-design",
+   "description": "Master Material Design 3 and Jetpack Compose patterns for building native Android apps. Use when designing Android interfaces,…",
+   "category": "Coding & Android",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "auth-implementation-patterns",
+   "description": "Master authentication and authorization patterns including JWT, OAuth2, session management, and RBAC to build secure, scalable access…",
+   "category": "Coding & Android",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "api-design-principles",
+   "description": "Master REST and GraphQL API design principles to build intuitive, scalable, and maintainable APIs that delight developers. Use when…",
+   "category": "Coding & Android",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "architecture-patterns",
+   "description": "Implement proven backend architecture patterns including Clean Architecture, Hexagonal Architecture, and Domain-Driven Design. Use this…",
+   "category": "Coding & Android",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "sql-optimization-patterns",
+   "description": "Master SQL query optimization, indexing strategies, and EXPLAIN analysis to dramatically improve database performance and eliminate slow…",
+   "category": "Coding & Android",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "postgresql-table-design",
+   "description": "Use this skill when designing or reviewing a PostgreSQL-specific schema. Covers best-practices, data types, indexing, constraints,…",
+   "category": "Coding & Android",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "github-actions-templates",
+   "description": "Create production-ready GitHub Actions workflows for automated testing, building, and deploying applications. Use when setting up CI/CD…",
+   "category": "Coding & Android",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "secrets-management",
+   "description": "Implement secure secrets management for CI/CD pipelines using Vault, AWS Secrets Manager, or native platform solutions. Use when…",
+   "category": "Coding & Android",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "e2e-testing-patterns",
+   "description": "Master end-to-end testing with Playwright and Cypress to build reliable test suites that catch bugs, improve confidence, and enable fast…",
+   "category": "Coding & Android",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "async-python-patterns",
+   "description": "Master Python asyncio, concurrent programming, and async/await patterns for high-performance applications. Use when building async APIs,…",
+   "category": "Coding & Android",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "python-code-style",
+   "description": "Python code style, linting, formatting, naming conventions, and documentation standards. Use when writing new code, reviewing style,…",
+   "category": "Coding & Android",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "modern-javascript-patterns",
+   "description": "Master ES6+ features including async/await, destructuring, spread operators, arrow functions, promises, modules, iterators, generators,…",
+   "category": "Coding & Android",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "nodejs-backend-patterns",
+   "description": "Build production-ready Node.js backend services with Express/Fastify, implementing middleware patterns, error handling, authentication,…",
+   "category": "Coding & Android",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "typescript-advanced-types",
+   "description": "Master TypeScript's advanced type system including generics, conditional types, mapped types, template literals, and utility types for…",
+   "category": "Coding & Android",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "frontend-design",
+   "description": "Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. Helps with aesthetic direction,…",
+   "category": "Design & Websites",
+   "source": "anthropics/skills (Apache-2.0)"
+  },
+  {
+   "name": "theme-factory",
+   "description": "Toolkit for styling artifacts with a theme. These artifacts can be slides, docs, reportings, HTML landing pages, etc. There are 10…",
+   "category": "Design & Websites",
+   "source": "anthropics/skills (Apache-2.0)"
+  },
+  {
+   "name": "visual-design-foundations",
+   "description": "Apply typography, color theory, spacing systems, and iconography principles to create cohesive visual designs. Use when establishing…",
+   "category": "Design & Websites",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "interaction-design",
+   "description": "Design and implement microinteractions, motion design, transitions, and user feedback patterns. Use when adding polish to UI…",
+   "category": "Design & Websites",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "responsive-design",
+   "description": "Implement modern responsive layouts using container queries, fluid typography, CSS Grid, and mobile-first breakpoint strategies. Use…",
+   "category": "Design & Websites",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "design-system-patterns",
+   "description": "Build scalable design systems with design tokens, theming infrastructure, and component architecture patterns. Use when creating design…",
+   "category": "Design & Websites",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "accessibility-compliance",
+   "description": "Implement WCAG 2.2 compliant interfaces with mobile accessibility, inclusive design patterns, and assistive technology support. Use when…",
+   "category": "Design & Websites",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "wcag-audit-patterns",
+   "description": "Conduct WCAG 2.2 accessibility audits with automated testing, manual verification, and remediation guidance. Use when auditing websites…",
+   "category": "Design & Websites",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "nextjs-app-router-patterns",
+   "description": "Master Next.js 14+ App Router with Server Components, streaming, parallel routes, and advanced data fetching. Use when building Next.js…",
+   "category": "Design & Websites",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "tailwind-design-system",
+   "description": "Build scalable design systems with Tailwind CSS v4, design tokens, component libraries, and responsive patterns. Use when creating…",
+   "category": "Design & Websites",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "web-component-design",
+   "description": "Master React, Vue, and Svelte component patterns including CSS-in-JS, composition strategies, and reusable component architecture. Use…",
+   "category": "Design & Websites",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "marketing-ideas",
+   "description": "When the user wants marketing ideas or growth tactics for a software product, or asks what to try to get attention or the next customers…",
+   "category": "Marketing & Business",
+   "source": "coreyhaines31/marketingskills (MIT)"
+  },
+  {
+   "name": "offers",
+   "description": "When the user wants to design or improve the offer itself, or asks why it isn't selling or how to add urgency honestly: value stacking,…",
+   "category": "Marketing & Business",
+   "source": "coreyhaines31/marketingskills (MIT)"
+  },
+  {
+   "name": "cro",
+   "description": "When the user wants more conversions from a page or form, or asks why a page isn't converting, what to change first, or whether to add…",
+   "category": "Marketing & Business",
+   "source": "coreyhaines31/marketingskills (MIT)"
+  },
+  {
+   "name": "free-tools",
+   "description": "When the user wants to plan or build a free tool as marketing, or asks whether a tool idea is worth building or which one to pick:…",
+   "category": "Marketing & Business",
+   "source": "coreyhaines31/marketingskills (MIT)"
+  },
+  {
+   "name": "referrals",
+   "description": "When the user wants referral and affiliate programs or word of mouth, or asks what to reward, how much to pay, or which loop to start…",
+   "category": "Marketing & Business",
+   "source": "coreyhaines31/marketingskills (MIT)"
+  },
+  {
+   "name": "signup",
+   "description": "When the user wants better signup, registration, and trial start flows, or asks which fields or steps to cut or whether to require a…",
+   "category": "Marketing & Business",
+   "source": "coreyhaines31/marketingskills (MIT)"
+  },
+  {
+   "name": "popups",
+   "description": "When the user wants to create or improve popups, modals, slide-ins, sticky bars, and banners, or asks whether one will help or annoy and…",
+   "category": "Marketing & Business",
+   "source": "coreyhaines31/marketingskills (MIT)"
+  },
+  {
+   "name": "paywalls",
+   "description": "When the user wants to create or improve in-app paywalls and upgrade moments, or asks when or how hard to ask free users to pay (after…",
+   "category": "Marketing & Business",
+   "source": "coreyhaines31/marketingskills (MIT)"
+  },
+  {
+   "name": "community-marketing",
+   "description": "When the user wants to build or grow an online community, or asks whether a community is worth it, where to host it, or why members stay…",
+   "category": "Marketing & Business",
+   "source": "coreyhaines31/marketingskills (MIT)"
+  },
+  {
+   "name": "public-relations",
+   "description": "When the user wants press and media coverage, or asks what to say to a reporter, whether a story is newsworthy, or how to handle a…",
+   "category": "Marketing & Business",
+   "source": "coreyhaines31/marketingskills (MIT)"
+  },
+  {
+   "name": "programmatic-seo",
+   "description": "When the user wants SEO pages at scale from templates and data, or asks whether a page set will rank or look thin: location,…",
+   "category": "Marketing & Business",
+   "source": "coreyhaines31/marketingskills (MIT)"
+  },
+  {
+   "name": "schema",
+   "description": "When the user wants to add, fix, or validate schema markup (JSON-LD), or asks which type fits a page or whether some markup is allowed:…",
+   "category": "Marketing & Business",
+   "source": "coreyhaines31/marketingskills (MIT)"
+  },
+  {
+   "name": "lead-magnets",
+   "description": "When the user wants to plan or improve a lead magnet, or asks what to give away for emails or how much to ask in return (gating, form…",
+   "category": "Marketing & Business",
+   "source": "coreyhaines31/marketingskills (MIT)"
+  },
+  {
+   "name": "co-marketing",
+   "description": "When the user wants co-marketing partners or joint campaigns, or asks whether a partner fits, a size mismatch matters, or how to split…",
+   "category": "Marketing & Business",
+   "source": "coreyhaines31/marketingskills (MIT)"
+  },
+  {
+   "name": "marketing-loops",
+   "description": "When the user wants a recurring marketing job an AI agent runs on a cadence or trigger, or asks what a weekly or daily automated check…",
+   "category": "Marketing & Business",
+   "source": "coreyhaines31/marketingskills (MIT)"
+  },
+  {
+   "name": "market-sizing-analysis",
+   "description": "Calculate TAM/SAM/SOM for market opportunities using top-down, bottom-up, and value theory methodologies. Use this skill when sizing…",
+   "category": "Marketing & Business",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "competitive-landscape",
+   "description": "Analyze competition, identify differentiation opportunities, and develop winning market positioning strategies using Porter's Five…",
+   "category": "Marketing & Business",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "startup-metrics-framework",
+   "description": "Track, calculate, and optimize key performance metrics for SaaS, marketplace, consumer, and B2B startups from seed through Series A,…",
+   "category": "Marketing & Business",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "startup-financial-modeling",
+   "description": "Build comprehensive 3-5 year financial models with revenue projections, cost structures, cash flow analysis, and scenario planning for…",
+   "category": "Marketing & Business",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "avoid-ai-writing",
+   "description": "Audit and rewrite prose so it stops reading as machine-generated. Use this skill when asked to remove AI-isms, clean up AI writing, edit…",
+   "category": "Writing & Data",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "data-storytelling",
+   "description": "Transform data into compelling narratives using visualization, context, and persuasive structure. Use when presenting analytics to…",
+   "category": "Writing & Data",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "kpi-dashboard-design",
+   "description": "Design effective KPI dashboards with metrics selection, visualization best practices, and real-time monitoring patterns. Use this skill…",
+   "category": "Writing & Data",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "internal-comms",
+   "description": "A set of resources to help me write all kinds of internal communications, using the formats that my company likes to use. Claude should…",
+   "category": "Writing & Data",
+   "source": "anthropics/skills (Apache-2.0)"
+  },
+  {
+   "name": "architecture-decision-records",
+   "description": "Write and maintain Architecture Decision Records (ADRs) following best practices for technical decision documentation. Use when…",
+   "category": "Writing & Data",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "changelog-automation",
+   "description": "Automate changelog generation from commits, PRs, and releases following Keep a Changelog format. Use when setting up release workflows,…",
+   "category": "Writing & Data",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "postmortem-writing",
+   "description": "Write effective blameless postmortems with root cause analysis, timelines, and action items. Use when conducting incident reviews,…",
+   "category": "Writing & Data",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "prompt-engineering-patterns",
+   "description": "This skill should be used when the user asks to \"optimize a prompt\", \"improve prompt performance\", \"design a prompt template\", \"write…",
+   "category": "Writing & Data",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "rag-implementation",
+   "description": "Build Retrieval-Augmented Generation (RAG) systems for LLM applications with vector databases and semantic search. Use when implementing…",
+   "category": "Writing & Data",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "llm-evaluation",
+   "description": "Implement comprehensive evaluation strategies for LLM applications using automated metrics, human feedback, and benchmarking. Use when…",
+   "category": "Writing & Data",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "stride-analysis-patterns",
+   "description": "Apply STRIDE methodology to systematically identify threats. Use when analyzing system security, conducting threat modeling sessions, or…",
+   "category": "Security & Privacy",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "attack-tree-construction",
+   "description": "Build comprehensive attack trees to visualize threat paths. Use when mapping attack scenarios, identifying defense gaps, or…",
+   "category": "Security & Privacy",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "security-requirement-extraction",
+   "description": "Derive security requirements from threat models and business context. Use when translating threats into actionable requirements,…",
+   "category": "Security & Privacy",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "gdpr-data-handling",
+   "description": "Implement GDPR-compliant data handling with consent management, data subject rights, and privacy by design. Use when building systems…",
+   "category": "Security & Privacy",
+   "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "pci-compliance",
+   "description": "Implement PCI DSS compliance requirements for secure handling of payment card data and payment systems. Use when securing payment…",
+   "category": "Security & Privacy",
+   "source": "wshobson/agents (MIT)"
+  }
+ ]
+}

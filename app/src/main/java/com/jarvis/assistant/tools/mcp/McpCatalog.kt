@@ -27,6 +27,22 @@ object McpCatalog {
         App("cloudflare_dev", "Cloudflare Developer", "https://bindings.mcp.cloudflare.com/mcp", "Workers, KV aur R2", R.drawable.ic_conn_cloudflare),
         App("openrouter", "OpenRouter", "https://mcp.openrouter.ai/mcp", "AI models aur usage", R.drawable.ic_conn_openrouter),
         App("huggingface", "Hugging Face", "https://huggingface.co/mcp", "Models, datasets aur Spaces", R.drawable.ic_conn_huggingface),
+        App("appwrite", "Appwrite", "https://mcp.appwrite.io/mcp", "Backend projects", R.drawable.ic_conn_appwrite),
+        App("upstash", "Upstash", "https://mcp.upstash.com/mcp", "Redis aur queues", R.drawable.ic_conn_upstash),
+        App("builder", "Builder.io", "https://mcp.builder.io/mcp/sse", "Visual CMS", R.drawable.ic_conn_builder),
+        App("workos", "WorkOS", "https://mcp.workos.com/mcp", "Login aur SSO", R.drawable.ic_conn_workos),
+        App("turso", "Turso", "https://api.turso.tech/mcp", "SQLite databases", R.drawable.ic_brand_mcp),
+        App("cockroach", "CockroachDB", "https://cockroachlabs.cloud/mcp", "Distributed database", R.drawable.ic_brand_mcp),
+        App("bigcommerce", "BigCommerce", "https://api.bigcommerce.com/mcp", "Online store", R.drawable.ic_brand_mcp),
+        App("attio", "Attio", "https://mcp.attio.com/mcp", "CRM records", R.drawable.ic_brand_mcp),
+        App("folk", "folk", "https://mcp.folk.app/mcp", "Contacts CRM", R.drawable.ic_brand_mcp),
+        App("twenty", "Twenty", "https://mcp.twenty.com/mcp", "Open-source CRM", R.drawable.ic_brand_mcp),
+        App("workable", "Workable", "https://mcp.workable.com/mcp", "Hiring", R.drawable.ic_brand_mcp),
+        App("teamtailor", "Teamtailor", "https://mcp.teamtailor.com/mcp", "Recruiting", R.drawable.ic_brand_mcp),
+        App("breezy", "Breezy HR", "https://mcp.breezy.hr/mcp", "Job candidates", R.drawable.ic_brand_mcp),
+        App("digits", "Digits", "https://api.digits.com/mcp", "Accounting", R.drawable.ic_brand_mcp),
+        App("puzzle", "Puzzle", "https://mcp.puzzle.io/mcp", "Accounting", R.drawable.ic_brand_mcp),
+        App("gamma", "Gamma", "https://mcp.gamma.app/mcp", "AI presentations", R.drawable.ic_brand_mcp),
         App("deepwiki", "DeepWiki", "https://mcp.deepwiki.com/mcp", "GitHub repos ke docs, bina login", R.drawable.ic_brand_mcp)
     )
 }

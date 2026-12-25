@@ -16,6 +16,9 @@ data class Skill(
     val builtIn: Boolean
 )
 
+/** A skill that ships inside the app but does nothing until the person installs it. */
+data class LibrarySkill(val name: String, val description: String, val category: String, val source: String)
+
 /** One line of a store's index.json. */
 data class CatalogEntry(val name: String, val description: String, val file: String, val updated: String)
 
@@ -83,6 +86,42 @@ class SkillStore private constructor(context: Context) {
                 SkillParser.parse(text)?.let { Skill(it.name, it.description, it.body, "built-in", true) }
             } catch (_: Exception) { null }
         }
+    }
+
+    // ---- Bundled library and the person's own skills -----------------------------------------
+
+    /** Open-source skills packed with the app (assets/skill_library). Works offline. */
+    fun library(): List<LibrarySkill> = try {
+        val raw = appContext.assets.open("$LIBRARY/index.json").bufferedReader().use { it.readText() }
+        val array = JSONObject(raw).getJSONArray("skills")
+        (0 until array.length()).map { i ->
+            val item = array.getJSONObject(i)
+            LibrarySkill(item.getString("name"), item.getString("description"), item.getString("category"), item.getString("source"))
+        }
+    } catch (_: Exception) { emptyList() }
+
+    fun installFromLibrary(entry: LibrarySkill): Result<Skill> = runCatching {
+        require(SkillParser.isValidName(entry.name)) { "Skill ka naam sahi nahi hai" }
+        val text = appContext.assets.open("$LIBRARY/${entry.name}.md").bufferedReader().use { it.readText() }
+        addLocal(SkillParser.parse(text) ?: error("Yeh skill padhi nahi gayi"))
+    }
+
+    /** Saves a skill the person wrote or imported. Saving under an existing added name replaces it. */
+    fun saveCustom(name: String, description: String, steps: String): Result<Skill> = runCatching {
+        val slug = name.trim().lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(40).trimEnd('-')
+        require(SkillParser.isValidName(slug)) { "Naam mein kam se kam 2 English letters ya numbers likho" }
+        val about = description.replace(Regex("\\s+"), " ").trim()
+        require(about.isNotEmpty()) { "Likho ki skill kab use karni hai" }
+        require(steps.isNotBlank()) { "Steps khaali hain" }
+        addLocal(SkillParser.parse("---\nname: $slug\ndescription: $about\n---\n${steps.trim()}\n") ?: error("Skill save nahi ho paayi"))
+    }
+
+    @Synchronized
+    private fun addLocal(skill: ParsedSkill): Skill {
+        require(builtIns().none { it.name == skill.name }) { "${skill.name} pehle se built-in hai, doosra naam rakho" }
+        File(dir, skill.name + ".md").writeText("---\nname: ${skill.name}\ndescription: ${skill.description}\n---\n${skill.body}\n")
+        setEnabled(skill.name, true)
+        return Skill(skill.name, skill.description, skill.body, "", false)
     }
 
     // ---- Store (network) ---------------------------------------------------------------------
@@ -206,6 +245,7 @@ class SkillStore private constructor(context: Context) {
     companion object {
         const val DEFAULT_REPO = "HunterisLive-1/mobile-maya-skills"
         private const val PREF_NAME = "jarvis_skills"
+        private const val LIBRARY = "skill_library"
         private const val KEY_REPO = "store_repo"
         private const val KEY_ENABLED = "enabled_"
         private const val KEY_UPDATED = "updated_"
