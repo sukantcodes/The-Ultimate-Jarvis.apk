@@ -8,6 +8,7 @@ import com.jarvis.assistant.provider.ProviderRuntime
 import com.jarvis.assistant.skills.SkillParser
 import com.jarvis.assistant.tools.github.GitHubDeviceLogin
 import com.jarvis.assistant.tools.mcp.McpCatalog
+import com.jarvis.assistant.tools.mcp.McpRegistry
 import com.jarvis.assistant.tools.mcp.McpOAuth
 import com.jarvis.assistant.tools.mcp.McpSignIn
 import kotlinx.coroutines.CancellationException
@@ -141,6 +142,7 @@ class ConnectorsActivity : AppCompatActivity() {
         webhook()
         elevenLabs()
         heading("Universal connector")
+        body.addView(UiKit.button(this, "Saare apps dhundo (MCP registry)") { searchRegistryDialog() })
         customServers()
     }
 
@@ -415,6 +417,49 @@ class ConnectorsActivity : AppCompatActivity() {
         McpConfigStore.get(this).save(config)
         McpRuntime.refresh(applicationContext)
         render()
+    }
+
+    private fun searchRegistryDialog() {
+        val query = UiKit.input(this, "App ka naam (e.g. trello)")
+        MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
+            .setTitle("Saare apps dhundo")
+            .setView(UiKit.form(this, query))
+            .setPositiveButton("Search") { _, _ -> searchRegistry(query.text.toString().trim()) }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun searchRegistry(query: String) {
+        if (query.isBlank()) return
+        toast("Dhund rahe hain…")
+        lifecycleScope.launch {
+            val found = try {
+                McpRegistry.search(ProviderRuntime.transport(), query)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast(e.message ?: "Registry tak pahunch nahi paaye")
+                return@launch
+            }
+            if (isDestroyed) return@launch
+            if (found.isEmpty()) return@launch toast("Koi hosted app nahi mila")
+            MaterialAlertDialogBuilder(this@ConnectorsActivity, R.style.ThemeOverlay_Jarvis_MaterialDialog)
+                .setTitle("${found.size} apps")
+                .setItems(found.map { "${it.label}\n${android.net.Uri.parse(it.url).host}" }.toTypedArray()) { _, i -> confirmRegistryApp(found[i]) }
+                .setNegativeButton("Close", null)
+                .show()
+        }
+    }
+
+    /** Registry entries are not vetted, so the address is shown before anything is connected. */
+    private fun confirmRegistryApp(app: McpRegistry.Entry) {
+        val key = "reg_" + app.url.hashCode().toUInt().toString(16)
+        MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
+            .setTitle(app.label)
+            .setMessage("${app.about}\n\n${app.url}\n\nYe registry entry verified nahi hai. Bharosa ho tabhi jodo.")
+            .setPositiveButton("Connect") { _, _ -> connect(McpServerConfig(key, app.label, app.url)) }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun addServerDialog() {

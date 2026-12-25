@@ -57,7 +57,9 @@ object McpRuntime {
                         tools.forEach { remote ->
                             runtime.registry.register(McpHttpClient.asTool(cfg.key, cfg.label, client, remote))
                         }
-                        registered += tools.size
+                        val extras = client.extraTools(cfg.key, cfg.label)
+                        extras.forEach { runtime.registry.register(it) }
+                        registered += tools.size + extras.size
                         statuses.add(ServerStatus(cfg.key, cfg.label, cfg.url, true, tools.size))
                     } catch (e: Exception) {
                         if (e is kotlinx.coroutines.CancellationException) throw e

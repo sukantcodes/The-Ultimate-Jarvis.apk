@@ -39,6 +39,7 @@ class McpHttpClient(
     @Volatile private var protocolVersion: String = LATEST_PROTOCOL
     @Volatile private var serverName: String? = null
     @Volatile private var initialized = false
+    @Volatile private var capabilities: Set<String> = emptySet()
 
     data class RemoteTool(val name: String, val description: String, val inputSchema: JsonObject)
 
@@ -58,6 +59,7 @@ class McpHttpClient(
             val result = call("initialize", params)
             result.get("protocolVersion")?.takeIf { it.isJsonPrimitive }?.asString?.let { protocolVersion = it }
             serverName = result.getAsJsonObject("serverInfo")?.get("name")?.takeIf { it.isJsonPrimitive }?.asString
+            capabilities = (result.get("capabilities") as? JsonObject)?.keySet()?.toSet().orEmpty()
             notify("notifications/initialized")
             initialized = true
         }
@@ -103,6 +105,38 @@ class McpHttpClient(
         if (isError) return "$ERROR_PREFIX ${text.ifBlank { "The tool reported a failure." }}"
         return text.ifBlank { "Done." }
     }
+
+    /** Read-only tools for the server's resources and prompts, only for the ones it says it has. */
+    fun extraTools(serverKey: String, serverLabel: String): List<Tool> = buildList {
+        if ("resources" in capabilities) {
+            add(extra(serverKey, serverLabel, "list_resources", "resources/list", null))
+            add(extra(serverKey, serverLabel, "read_resource", "resources/read", "uri"))
+        }
+        if ("prompts" in capabilities) {
+            add(extra(serverKey, serverLabel, "list_prompts", "prompts/list", null))
+            add(extra(serverKey, serverLabel, "get_prompt", "prompts/get", "name"))
+        }
+    }
+
+    private fun extra(serverKey: String, serverLabel: String, action: String, method: String, argument: String?): Tool =
+        object : Tool {
+            override val spec = ToolSpec(
+                name = toolName(serverKey, "jarvis_$action"),
+                description = "${action.replace('_', ' ')} from $serverLabel (MCP)",
+                params = listOfNotNull(argument?.let { ToolParam(it, "string", "The $it, as returned by the matching list tool", true) }),
+                risk = Risk.NETWORK,
+                group = "mcp"
+            )
+
+            override fun describe(args: JsonObject): String = "$serverLabel → ${action.replace('_', ' ')}"
+
+            override suspend fun run(args: JsonObject, ctx: ToolContext): ToolResult = try {
+                ToolResult.Ok(call(method, args).toString().take(MAX_EXTRA_CHARS))
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                ToolResult.Error(e.message.orEmpty())
+            }
+        }
 
     fun serverLabel(): String = serverName ?: endpoint
 
@@ -174,6 +208,7 @@ class McpHttpClient(
         const val LATEST_PROTOCOL = "2025-06-18"
         const val ERROR_PREFIX = "[mcp-error]"
         private const val MAX_TOOLS = 128
+        private const val MAX_EXTRA_CHARS = 20_000
 
         fun toolName(serverKey: String, remote: String): String =
             ("mcp_" + serverKey + "_" + remote).lowercase().replace(Regex("[^a-z0-9_]"), "_").take(64).trimEnd('_')
