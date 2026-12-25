@@ -43,6 +43,24 @@ class AudioPlayer(
     private val isPlayingState = AtomicBoolean(false)
     private var playbackThread: Thread? = null
 
+    private val isTurnComplete = AtomicBoolean(false)
+    /** Bumped by every flush so audio picked up before an interruption is never played after it. */
+    private val flushGeneration = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /** Wall-clock estimate for remainingMs() tail reporting. */
+    @Volatile private var playEndNanos = 0L
+
+    /** Hardware DAC playhead tracking (wrap-safe unsigned 32-bit -> monotonic 64-bit sample counter). */
+    private val frameLock = Any()
+    private val scheduledFrames = ArrayDeque<ScheduledAcousticFrame>()
+    private val speechGain = AdaptiveSpeechGain()
+    private var totalSamplesWritten = 0L
+    private var lastRawHead = 0L
+    private var hardwareHeadSamples = 0L
+    private var lastHeadAdvanceNanos = 0L
+    private var headHasMoved = false
+    private var lastObservedWriteStartNanos = 0L
+
     init {
         initAudioTrack()
     }
@@ -74,24 +92,6 @@ class AudioPlayer(
         audioTrack = track
         resetPlaybackClockLocked()
     }
-
-    private val isTurnComplete = AtomicBoolean(false)
-    /** Bumped by every flush so audio picked up before an interruption is never played after it. */
-    private val flushGeneration = java.util.concurrent.atomic.AtomicInteger(0)
-
-    /** Wall-clock estimate for remainingMs() tail reporting. */
-    @Volatile private var playEndNanos = 0L
-
-    /** Hardware DAC playhead tracking (wrap-safe unsigned 32-bit -> monotonic 64-bit sample counter). */
-    private val frameLock = Any()
-    private val scheduledFrames = ArrayDeque<ScheduledAcousticFrame>()
-    private val speechGain = AdaptiveSpeechGain()
-    private var totalSamplesWritten = 0L
-    private var lastRawHead = 0L
-    private var hardwareHeadSamples = 0L
-    private var lastHeadAdvanceNanos = 0L
-    private var headHasMoved = false
-    private var lastObservedWriteStartNanos = 0L
 
     private fun resetPlaybackClockLocked() {
         synchronized(frameLock) {
