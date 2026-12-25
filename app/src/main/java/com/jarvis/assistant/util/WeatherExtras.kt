@@ -1,7 +1,10 @@
 package com.jarvis.assistant.util
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.util.Log
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -28,16 +31,40 @@ data class PollenReport(
 data class WeatherAlert(val title: String, val severity: Int, val body: String, val source: String, val period: String = "", val advice: String = "")
 
 object WeatherKeys {
-    private fun prefs(c: Context) = c.getSharedPreferences("jarvis_weather", Context.MODE_PRIVATE)
-    fun pollen(c: Context): String = prefs(c).getString("key_pollen", null)?.trim().orEmpty()
-    fun weatherApi(c: Context): String = prefs(c).getString("key_weatherapi", null)?.trim().orEmpty()
-    fun save(c: Context, pollen: String, weatherApi: String) =
-        prefs(c).edit().putString("key_pollen", pollen.trim()).putString("key_weatherapi", weatherApi.trim()).apply()
+    private fun legacy(c: Context) = c.getSharedPreferences("jarvis_weather", Context.MODE_PRIVATE)
+
+    private fun secure(c: Context): SharedPreferences? = try {
+        val master = MasterKey.Builder(c.applicationContext).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+        EncryptedSharedPreferences.create(
+            c.applicationContext, "jarvis_weather_keys", master,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
+    } catch (e: Exception) {
+        Log.w("WeatherKeys", "Encrypted storage unavailable: ${e.javaClass.simpleName}")
+        null
+    }
+
+    /** Reads the encrypted copy and moves a key saved in plain text by an older version. */
+    private fun read(c: Context, name: String): String {
+        val old = legacy(c).getString(name, null)?.trim().orEmpty()
+        val store = secure(c) ?: return old
+        if (old.isNotEmpty() && store.edit().putString(name, old).commit()) legacy(c).edit().remove(name).apply()
+        return store.getString(name, "").orEmpty()
+    }
+
+    fun pollen(c: Context): String = read(c, "key_pollen")
+    fun weatherApi(c: Context): String = read(c, "key_weatherapi")
+    fun save(c: Context, pollen: String, weatherApi: String) {
+        val store = secure(c) ?: return
+        store.edit().putString("key_pollen", pollen.trim()).putString("key_weatherapi", weatherApi.trim()).apply()
+        legacy(c).edit().remove("key_pollen").remove("key_weatherapi").apply()
+    }
 }
 
 object WeatherExtras {
     private const val TAG = "WeatherExtras"
-    private val http = OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(12, TimeUnit.SECONDS).build()
+    private val http = OkHttpClient.Builder().addInterceptor(com.jarvis.assistant.network.NetworkGuard.shared).callTimeout(20, java.util.concurrent.TimeUnit.SECONDS).connectTimeout(8, TimeUnit.SECONDS).readTimeout(12, TimeUnit.SECONDS).build()
 
     private fun get(url: String, headers: Map<String, String> = emptyMap()): JSONObject? = try {
         val b = Request.Builder().url(url); headers.forEach { (k, v) -> b.header(k, v) }

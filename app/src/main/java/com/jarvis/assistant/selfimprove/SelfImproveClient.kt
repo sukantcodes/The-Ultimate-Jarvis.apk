@@ -44,7 +44,7 @@ interface SelfImproveApi {
  * only exists in memory after the owner typed the password. Bodies are never logged.
  */
 object SelfImproveClient : SelfImproveApi {
-    private val http = OkHttpClient.Builder()
+    private val http = OkHttpClient.Builder().addInterceptor(com.jarvis.assistant.network.NetworkGuard.shared).callTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(20, TimeUnit.SECONDS)

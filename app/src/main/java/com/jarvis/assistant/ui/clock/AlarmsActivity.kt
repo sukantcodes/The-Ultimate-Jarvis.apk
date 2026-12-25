@@ -116,11 +116,12 @@ class AlarmsActivity : ClockPageActivity() {
             minHeight = dp(48)
             setPadding(dp(16), dp(12), dp(16), dp(12))
             background = cardSurface(accent, 16f, 1f)
+            val searchDebouncer = com.jarvis.assistant.ui.Debouncer(this)
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                     searchQuery = s?.toString().orEmpty()
-                    renderAlarmList(engine.settings())
+                    searchDebouncer.submit { renderAlarmList(engine.settings()) }
                 }
                 override fun afterTextChanged(s: Editable?) = Unit
             })

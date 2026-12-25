@@ -87,7 +87,7 @@ class UdnApi(context: Context) {
     companion object {
         private const val TAG = "UdnApi"
         private val client: OkHttpClient by lazy {
-            OkHttpClient.Builder()
+            OkHttpClient.Builder().addInterceptor(com.jarvis.assistant.network.NetworkGuard.shared).callTimeout(45, java.util.concurrent.TimeUnit.SECONDS)
                 .connectTimeout(10, TimeUnit.SECONDS)
                 .readTimeout(20, TimeUnit.SECONDS)
                 .writeTimeout(15, TimeUnit.SECONDS)

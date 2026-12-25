@@ -16,7 +16,7 @@ object YouTubeApiClient {
     data class VideoResult(val videoId: String, val title: String, val channelTitle: String)
 
     private val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        OkHttpClient.Builder().addInterceptor(com.jarvis.assistant.network.NetworkGuard.shared).callTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(8, TimeUnit.SECONDS)
             .build()

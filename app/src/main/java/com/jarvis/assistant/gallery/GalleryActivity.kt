@@ -179,12 +179,13 @@ class GalleryActivity : AppCompatActivity() {
             background = ThemeManager.createDynamicCardDrawable(
                 ColorUtils.setAlphaComponent(accent, 75), colors.cardBg, 14f, 1f, this@GalleryActivity
             )
+            val searchDebouncer = com.jarvis.assistant.ui.Debouncer(this)
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
                 override fun afterTextChanged(s: Editable?) {
                     activeSearch = s?.toString().orEmpty()
-                    applyFiltersAndRender()
+                    searchDebouncer.submit { applyFiltersAndRender() }
                 }
             })
         }

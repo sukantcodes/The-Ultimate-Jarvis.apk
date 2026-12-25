@@ -35,7 +35,7 @@ object MemoryDistiller {
     private const val KEEP_RAW_DAYS = 45L
 
     private val mutex = Mutex()
-    private val http = OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
+    private val http = OkHttpClient.Builder().addInterceptor(com.jarvis.assistant.network.NetworkGuard.shared).callTimeout(90, java.util.concurrent.TimeUnit.SECONDS).connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
     private val zone: ZoneId get() = ZoneId.systemDefault()
 
     suspend fun maybeDistill(ctx: Context, force: Boolean) {

@@ -101,11 +101,12 @@ class MemoryActivity : AppCompatActivity() {
     }
 
     private fun setupSearch() {
+        val searchDebouncer = com.jarvis.assistant.ui.Debouncer(binding.etSearch)
         binding.etSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
                 searchQuery = s?.toString()?.trim() ?: ""
-                filterAndDisplay()
+                searchDebouncer.submit { filterAndDisplay() }
             }
             override fun afterTextChanged(s: Editable?) {}
         })

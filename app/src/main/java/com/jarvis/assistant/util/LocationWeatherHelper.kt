@@ -48,7 +48,7 @@ data class WeatherData(
 object LocationWeatherHelper {
 
     private const val TAG = "LocationWeatherHelper"
-    private val httpClient = OkHttpClient.Builder()
+    private val httpClient = OkHttpClient.Builder().addInterceptor(com.jarvis.assistant.network.NetworkGuard.shared).callTimeout(12, java.util.concurrent.TimeUnit.SECONDS)
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(5, TimeUnit.SECONDS)
         .build()

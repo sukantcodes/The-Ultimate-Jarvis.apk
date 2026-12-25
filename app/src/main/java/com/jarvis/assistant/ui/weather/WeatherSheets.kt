@@ -774,9 +774,8 @@ internal class WeatherSheets(
                 background = WeatherTheme.pillDrawable(act, pal.sheetCardFill, pal.sheetBorder, 14f)
                 layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(10f) }
             }
-            val prefs = act.getSharedPreferences("jarvis_weather", Context.MODE_PRIVATE)
-            val pollenKey = field("Google Pollen API key (optional)", prefs.getString("key_pollen", "") ?: "")
-            val wapiKey = field("WeatherAPI.com key (optional)", prefs.getString("key_weatherapi", "") ?: "")
+            val pollenKey = field("Google Pollen API key (optional)", com.jarvis.assistant.util.WeatherKeys.pollen(act))
+            val wapiKey = field("WeatherAPI.com key (optional)", com.jarvis.assistant.util.WeatherKeys.weatherApi(act))
             col.addView(pollenKey)
             col.addView(wapiKey)
             val row = LinearLayout(act).apply {

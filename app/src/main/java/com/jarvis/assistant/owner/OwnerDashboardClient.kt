@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit
  * Request and response bodies are never logged.
  */
 object OwnerDashboardClient {
-    private val http = OkHttpClient.Builder()
+    private val http = OkHttpClient.Builder().addInterceptor(com.jarvis.assistant.network.NetworkGuard.shared).callTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(20, TimeUnit.SECONDS)

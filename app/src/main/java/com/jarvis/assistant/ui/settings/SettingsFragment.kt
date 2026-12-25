@@ -118,11 +118,12 @@ class SettingsFragment : Fragment() {
     // ------------------------------------------------------------------------------------------
 
     private fun setupSearch() {
+        val searchDebouncer = com.jarvis.assistant.ui.Debouncer(binding.etSettingsSearch)
         binding.etSettingsSearch.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) = Unit
             override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) = Unit
             override fun afterTextChanged(s: android.text.Editable?) {
-                if (_binding != null) showSearchResults(s?.toString().orEmpty())
+                searchDebouncer.submit { if (_binding != null) showSearchResults(s?.toString().orEmpty()) }
             }
         })
         binding.btnSearchClear.setOnClickListener { binding.etSettingsSearch.setText("") }

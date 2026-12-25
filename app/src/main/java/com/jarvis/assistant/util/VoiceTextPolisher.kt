@@ -36,7 +36,7 @@ object VoiceTextPolisher {
         "Keep the speaker's meaning, wording, tone and language; never translate, never add or remove information, never answer or explain. " +
         "Keep names, numbers, code and technical terms as spoken. Reply with ONLY the corrected text, no quotes and no comments."
 
-    private val http = OkHttpClient.Builder()
+    private val http = OkHttpClient.Builder().addInterceptor(com.jarvis.assistant.network.NetworkGuard.shared).callTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
         .connectTimeout(3, TimeUnit.SECONDS)
         .readTimeout(5, TimeUnit.SECONDS)
         .writeTimeout(3, TimeUnit.SECONDS)

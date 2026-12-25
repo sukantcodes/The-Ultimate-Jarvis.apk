@@ -27,7 +27,7 @@ import java.util.concurrent.TimeUnit
  * built-in key). It needs internet; every failure returns null so the caller can fall back to the offline tutor.
  */
 object GameChatClient {
-    private val http = OkHttpClient.Builder()
+    private val http = OkHttpClient.Builder().addInterceptor(com.jarvis.assistant.network.NetworkGuard.shared).callTimeout(18, java.util.concurrent.TimeUnit.SECONDS)
         .connectTimeout(4, TimeUnit.SECONDS)
         .readTimeout(12, TimeUnit.SECONDS)
         .writeTimeout(4, TimeUnit.SECONDS)

@@ -20,7 +20,7 @@ class YouTubeAutomationManager(
         private const val YOUTUBE_PACKAGE = "com.google.android.youtube"
     }
 
-    private val httpClient = OkHttpClient.Builder()
+    private val httpClient = OkHttpClient.Builder().addInterceptor(com.jarvis.assistant.network.NetworkGuard.shared).callTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
         .build()

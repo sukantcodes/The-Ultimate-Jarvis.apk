@@ -385,7 +385,7 @@ data class GeoPlace(val name: String, val admin: String, val country: String, va
 
 object WeatherRepository {
     private const val TAG = "WeatherRepository"
-    private val http = OkHttpClient.Builder()
+    private val http = OkHttpClient.Builder().addInterceptor(com.jarvis.assistant.network.NetworkGuard.shared).callTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
         .connectTimeout(8, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).build()
     private val ISO = DateTimeFormatter.ISO_LOCAL_DATE_TIME
 
