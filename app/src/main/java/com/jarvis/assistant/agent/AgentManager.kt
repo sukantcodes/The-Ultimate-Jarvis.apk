@@ -48,6 +48,11 @@ class AgentManager(
 
     init { load() }
 
+    /** What the agent team is doing now, shown above the chat box. */
+    @Volatile var headline: String? = null
+    @Volatile var teamStartedAt: Long = 0L
+    fun now(): Long = clock()
+
     @Synchronized fun list(): List<AgentRun> = runs.values.sortedByDescending { it.startedAt }
     @Synchronized fun get(id: String): AgentRun? = runs[id]
 

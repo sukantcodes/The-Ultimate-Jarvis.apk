@@ -63,7 +63,7 @@
         android:paddingBottom="16dp"
         android:overScrollMode="ifContentScrolls"
         app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintBottom_toTopOf="@id/portForwardStrip"
+        app:layout_constraintBottom_toTopOf="@+id/agentBoard"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 
@@ -84,6 +84,14 @@
         app:layout_constraintBottom_toBottomOf="@id/rvChatMessages"
         app:layout_constraintStart_toStartOf="@id/rvChatMessages"
         app:layout_constraintEnd_toEndOf="@id/rvChatMessages" />
+
+    <com.jarvis.assistant.ui.chat.AgentBoardView
+        android:id="@+id/agentBoard"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintBottom_toTopOf="@id/portForwardStrip" />
 
     <com.jarvis.assistant.ui.chat.PortForwardStripView
         android:id="@+id/portForwardStrip"

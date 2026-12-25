@@ -30,3 +30,7 @@ Watch and stop agents from Workspace & Tools → Open agents. Android may end ba
 {"block":[{"tool":"write_file","contains":".env","reason":"Secrets stay untouched"}]}
 ```
 A broken file blocks nothing.
+
+## Agent team
+Say "use the agent team to build a car racing game". Four planners talk, specialists build in parallel, four reviewers
+check, a fixer repairs and three judges score. A live board above the chat box shows each agent. It uses many model calls.

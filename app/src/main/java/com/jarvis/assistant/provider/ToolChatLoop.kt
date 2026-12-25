@@ -344,7 +344,7 @@ abstract class ToolChatLoop @JvmOverloads constructor(
                     }
                     val finalOutput = when (c.name) {
                         "todo_write" -> plan.content
-                        "agent_explore", "agent_plan", "agent_debug", "agent_security", "agent_custom", "agent_custom_writer" -> res.text
+                        "agent_explore", "agent_plan", "agent_debug", "agent_security", "agent_custom", "agent_custom_writer", "agent_team" -> res.text
                         "terminal_run" -> "$ ${plan.target}\n${res.text}"
                         "web_search" -> "Query: ${plan.target}\n\n${res.text}"
                         "read_file" -> res.text

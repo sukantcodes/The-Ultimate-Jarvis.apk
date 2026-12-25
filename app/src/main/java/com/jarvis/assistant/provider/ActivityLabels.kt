@@ -126,6 +126,7 @@ private val VERBS = mapOf(
     "agent_status" to Verb("Checking agents", "Checked agents", "check agents"),
     "agent_stop" to Verb("Stopping an agent", "Stopped an agent", "stop an agent"),
     "agent_send" to Verb("Following up with an agent", "Agent followed up", "follow up with an agent"),
+    "agent_team" to Verb("Running the agent team", "Agent team finished", "run the agent team"),
     "agent_worker" to Verb("Working on a subtask", "Finished a subtask", "finish a subtask"),
     "agent_review" to Verb("Reviewing the work", "Reviewed the work", "review the work"),
     "asset_search" to Verb("Searching assets", "Searched assets", "search assets"),

@@ -246,6 +246,9 @@ object ToolRuntime {
             }
         }
         custom.forEach(registry::register)
+        registry.register(com.jarvis.assistant.agent.AgentTeamTool(com.jarvis.assistant.agent.AgentTeam(agents) { role, prompt, claims, onActivity ->
+            runAgent(role, null, prompt, claims, onActivity)
+        }))
         registry.register(com.jarvis.assistant.agent.AgentStatusTool(agents))
         registry.register(com.jarvis.assistant.agent.AgentStopTool(agents))
         registry.register(com.jarvis.assistant.agent.AgentSendTool(agents) { key ->
