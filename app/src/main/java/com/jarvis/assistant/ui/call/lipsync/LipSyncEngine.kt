@@ -18,6 +18,7 @@ class LipSyncEngine(
 ) {
     private val queue = ArrayDeque<TimedViseme>()
     private var nextQueuePopMs = 0L
+    private val aligner = SpeechTextAligner()
 
     private var startOpen = Viseme.SILENCE.open
     private var startWidth = Viseme.SILENCE.width
@@ -86,6 +87,7 @@ class LipSyncEngine(
         }
         lastQueuedPhrase = clean
         lastCueAtMs = nowMs
+        aligner.setText(clean)
         if (delta.isBlank()) return
         val cues = PhonemeMapper.textToTimedSequence(delta)
         for (cue in cues) {
@@ -116,11 +118,13 @@ class LipSyncEngine(
 
     fun resetTranscript() {
         lastQueuedPhrase = ""
+        aligner.endReply()
     }
 
     /** Barge-in: immediately cancels queued visemes and closes the mouth cleanly within 65–80ms. */
     fun interrupt(nowMs: Long) {
         queue.clear()
+        aligner.reset()
         lastQueuedPhrase = ""
         smoothedAmplitude = 0f
         lastVoicedMs = 0L
@@ -215,7 +219,7 @@ class LipSyncEngine(
     /**
      * Real-time audio-first pipeline used on live calls:
      * Speaker-aligned F1/F2/sibilant acoustics own timing, openness, and silence closure completely.
-     * Transcript word cues are discarded on this path.
+     * [SpeechTextAligner] picks mouth shapes from the spoken words.
      */
     private fun tickAcousticFirst(nowMs: Long, isSpeaking: Boolean, frame: AcousticMouthFrame) {
         setAmplitude(frame.amplitude)
@@ -223,12 +227,14 @@ class LipSyncEngine(
         if (voiced) lastVoicedMs = nowMs
         val inPause = isSpeaking && !voiced && (nowMs - lastVoicedMs > CallAnimationSpec.LIVE_PAUSE_HOLD_MS)
 
-        // Transcript text arrives well before its audio and carries no timing, so it never shapes
-        // the mouth here: only the sound being heard does.
+        // The timed word queue is only for the no-audio-frame path; live calls use the aligner.
         queue.clear()
 
+        var closingLips = false
         val dtMs = if (lastAcousticTickMs > 0L) (nowMs - lastAcousticTickMs).coerceIn(1L, 120L) else 20L
         lastAcousticTickMs = nowMs
+
+        val word = aligner.advance(dtMs, voiced)
 
         if (!isSpeaking || inPause) {
             targetOpen = Viseme.SILENCE.open
@@ -244,12 +250,24 @@ class LipSyncEngine(
             targetTeeth = frame.teeth
             targetTongue = frame.tongue
             lastTargetViseme = frame.viseme
+            // The words choose the shape and the voice sets how far the jaw moves. A very loud
+            // frame cannot be closed lips, so there the sound wins.
+            if (word != null && !(word == Viseme.MBP && frame.amplitude >= LOUD_AMPLITUDE)) {
+                closingLips = word == Viseme.MBP
+                targetOpen = word.open * (0.45f + 0.55f * frame.amplitude.coerceIn(0f, 1f))
+                targetWidth = word.width
+                targetRound = word.round
+                targetTeeth = word.teeth
+                targetTongue = word.tongue
+                lastTargetViseme = word
+            }
             lastVisemeSwitchMs = nowMs
         }
 
         // Frame-rate-independent exponential smoothing (silky co-articulation, zero chatter, snappy onset/close).
         val openTauMs = when {
             !isSpeaking || inPause -> 19.0
+            closingLips -> 14.0
             targetOpen > curOpen -> 16.0
             else -> 30.0
         }
@@ -322,6 +340,7 @@ class LipSyncEngine(
         const val PAUSE_HOLD_MS = 65L
         const val CATCHUP_THRESHOLD = 18
         const val MAX_QUEUE_SIZE = 200
+        const val LOUD_AMPLITUDE = 0.7f
 
         /**
          * Classifies speech formants from 24kHz PCM band energies into mouth shapes
