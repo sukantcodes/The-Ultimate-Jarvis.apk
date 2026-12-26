@@ -183,6 +183,12 @@ class ApiConnectionActivity : AppCompatActivity() {
         binding.btnAddProvider.setOnClickListener {
             startActivity(Intent(this, CustomProviderEditorActivity::class.java))
         }
+        binding.btnBrowseFreeProviders.setOnClickListener {
+            startActivity(
+                Intent(this, CustomProviderEditorActivity::class.java)
+                    .putExtra(CustomProviderEditorActivity.EXTRA_OPEN_PRESETS, true)
+            )
+        }
         binding.btnUseBuiltIn.setOnClickListener {
             providerManager.deactivate()
             com.jarvis.assistant.background.JarvisConversationService.clearLiveError()

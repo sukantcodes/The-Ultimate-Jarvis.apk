@@ -69,7 +69,7 @@ object SettingsIndex {
         Entry("API Key & Model", "Gemini key, model and connection test", "AI & Models", ApiConnectionActivity::class.java, null, "api key gemini model groq provider connection"),
         Entry("AI Persona", "Personality and voice tone", "AI & Models", PersonaActivity::class.java, null, "persona personality tone character"),
         Entry("API Key Manager", "Store and switch your provider keys", "AI & Models", KeyManagerActivity::class.java, null, "keys manager provider token"),
-        Entry("Custom AI Provider", "Add your own OpenAI-compatible provider", "AI & Models", CustomProviderEditorActivity::class.java, null, "custom provider endpoint openai"),
+        Entry("Custom AI Provider", "Add free or custom OpenAI-compatible providers (Token Harbor, NVIDIA, Groq, OpenRouter & more)", "AI & Models", CustomProviderEditorActivity::class.java, null, "custom provider endpoint openai free token harbor harbour nvidia nim groq openrouter cerebras gemini mistral sambanova cohere siliconflow cloudflare pollinations api key"),
         Entry("Workspace & Tools", "Folders and tools Jarvis can use", "Permissions", ToolSettingsActivity::class.java, null, "workspace tools folder files"),
         Entry("Work Routing", "Decide which engine handles which job", "AI & Models", WorkRoutingActivity::class.java, null, "routing work engine"),
         Entry("Privacy & Data Shield", "On-device processing and encrypted connections", "About", PrivacyShieldActivity::class.java, null, "privacy shield data encryption"),

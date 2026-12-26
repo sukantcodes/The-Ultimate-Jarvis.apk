@@ -438,8 +438,22 @@
                     android:id="@+id/btnAddProvider"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:layout_marginTop="12dp"
                     android:text="Add provider"
+                    android:textAllCaps="false" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnBrowseFreeProviders"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:layout_marginTop="8dp"
+                    android:text="Free providers &amp; API key guides"
+                    android:textColor="?attr/themeAccent"
+                    app:strokeColor="?attr/themeAccent"
+                    app:strokeWidth="1dp"
                     android:textAllCaps="false" />
 
                 <com.google.android.material.button.MaterialButton

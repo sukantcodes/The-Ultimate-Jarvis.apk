@@ -38,6 +38,7 @@
     </LinearLayout>
 
     <ScrollView
+        android:id="@+id/editorScrollView"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:fillViewport="true"
@@ -52,6 +53,285 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical">
+
+        <LinearLayout
+            android:id="@+id/cardFreeProviders"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@drawable/bg_jarvis_card"
+            android:tag="jarvis_glass_card"
+            android:padding="18dp"
+            android:layout_marginBottom="16dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Free providers &amp; API key guides"
+                    android:textColor="?attr/themeTextPrimary"
+                    android:textSize="16sp"
+                    android:fontFamily="@font/jarvis_sans_medium"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvFreeProvidersCount"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:paddingTop="4dp"
+                    android:paddingBottom="4dp"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:textColor="?attr/themeAccent"
+                    android:fontFamily="@font/jarvis_sans_medium" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvFreeProvidersSubtitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Tap a free provider to auto-fill its endpoint, open the API key page, and follow step-by-step instructions. Includes Token Harbor and high-usage free tiers."
+                android:textColor="?attr/themeTextMuted"
+                android:textSize="12sp"
+                android:lineSpacingExtra="2dp"
+                android:fontFamily="@font/jarvis_sans" />
+
+            <HorizontalScrollView
+                android:id="@+id/hsvPresetQuickPicks"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:scrollbars="none"
+                android:overScrollMode="ifContentScrolls">
+
+                <LinearLayout
+                    android:id="@+id/llPresetQuickPicks"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical" />
+            </HorizontalScrollView>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnBrowseFreePresets"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:layout_marginTop="12dp"
+                android:text="Browse all free providers"
+                android:textColor="?attr/themeAccent"
+                app:strokeColor="?attr/themeAccent"
+                app:strokeWidth="1dp"
+                android:textAllCaps="false" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnShowMatchedPresetGuide"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:layout_marginTop="8dp"
+                android:text="View API key link &amp; setup steps"
+                android:textColor="?attr/themeAccent"
+                app:strokeColor="?attr/themeCardBorder"
+                app:strokeWidth="1dp"
+                android:textAllCaps="false"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/cardSelectedPresetGuide"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:orientation="vertical"
+                android:padding="14dp"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tvPresetGuideTitle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textColor="?attr/themeTextPrimary"
+                            android:textSize="15sp"
+                            android:textStyle="bold"
+                            android:fontFamily="@font/jarvis_sans_medium" />
+
+                        <TextView
+                            android:id="@+id/tvPresetGuideBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:paddingStart="8dp"
+                            android:paddingEnd="8dp"
+                            android:paddingTop="3dp"
+                            android:paddingBottom="3dp"
+                            android:textSize="10sp"
+                            android:textStyle="bold"
+                            android:letterSpacing="0.04"
+                            android:fontFamily="@font/jarvis_sans_medium" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/btnDismissPresetGuide"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:gravity="center"
+                        android:text="✕"
+                        android:textSize="16sp"
+                        android:textColor="?attr/themeTextMuted"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:contentDescription="Hide setup guide" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvPresetGuideAllowance"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:textColor="?attr/themeTextSecondary"
+                    android:textSize="12sp"
+                    android:lineSpacingExtra="2dp"
+                    android:fontFamily="@font/jarvis_sans" />
+
+                <TextView
+                    android:id="@+id/tvPresetGuideEndpoint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:padding="10dp"
+                    android:textColor="?attr/themeTextPrimary"
+                    android:textSize="12sp"
+                    android:textIsSelectable="true"
+                    android:fontFamily="monospace" />
+
+                <TextView
+                    android:id="@+id/tvPresetGuideWarning"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:padding="10dp"
+                    android:textSize="12sp"
+                    android:lineSpacingExtra="2dp"
+                    android:textColor="?attr/themeTextPrimary"
+                    android:fontFamily="@font/jarvis_sans_medium"
+                    android:visibility="gone" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnOpenPresetKeyUrl"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:layout_marginTop="10dp"
+                    android:text="Get API key ↗"
+                    android:textAllCaps="false" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnCopyPresetEndpoint"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:minHeight="48dp"
+                        android:layout_marginEnd="6dp"
+                        android:maxLines="2"
+                        android:text="Copy endpoint"
+                        android:textSize="12sp"
+                        android:textColor="?attr/themeAccent"
+                        app:strokeColor="?attr/themeCardBorder"
+                        app:strokeWidth="1dp"
+                        android:textAllCaps="false" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnOpenPresetWebsite"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:minHeight="48dp"
+                        android:layout_marginStart="6dp"
+                        android:maxLines="2"
+                        android:text="Open website ↗"
+                        android:textSize="12sp"
+                        android:textColor="?attr/themeAccent"
+                        app:strokeColor="?attr/themeCardBorder"
+                        app:strokeWidth="1dp"
+                        android:textAllCaps="false" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="Setup steps"
+                    android:textColor="?attr/themeTextPrimary"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:fontFamily="@font/jarvis_sans_medium" />
+
+                <LinearLayout
+                    android:id="@+id/llPresetSteps"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:orientation="vertical" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnApplyPresetFilter"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:layout_marginTop="10dp"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/themeAccent"
+                    app:strokeColor="?attr/themeAccent"
+                    app:strokeWidth="1dp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/tvPresetGuideTip"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:padding="10dp"
+                    android:textColor="?attr/themeTextSecondary"
+                    android:textSize="12sp"
+                    android:lineSpacingExtra="2dp"
+                    android:fontFamily="@font/jarvis_sans"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </LinearLayout>
 
         <LinearLayout
             android:layout_width="match_parent"
