@@ -299,7 +299,7 @@ class SettingsFragment : Fragment() {
         val sapphire = ContextCompat.getColor(ctx, R.color.accent_sapphire)
 
         binding.tvProfileName.text = preferences.profileNameOverride.ifBlank {
-            preferences.accountDisplayName.ifBlank { preferences.userName.ifBlank { "Sukant" } }
+            preferences.accountDisplayName.ifBlank { preferences.userName.ifBlank { "Operator" } }
         }
         showProfilePhoto()
         binding.tvProfileSubtitle.text = "JARVIS OPERATOR • PRIMARY USER"
@@ -322,7 +322,7 @@ class SettingsFragment : Fragment() {
 
     private fun showEditNameDialog() {
         val current = preferences.profileNameOverride.ifBlank {
-            preferences.accountDisplayName.ifBlank { preferences.userName.ifBlank { "Sukant" } }
+            preferences.accountDisplayName.ifBlank { preferences.userName.ifBlank { "Operator" } }
         }
         PremiumDialog.input(
             requireContext(), "OPERATOR PROFILE", "Operator Name",

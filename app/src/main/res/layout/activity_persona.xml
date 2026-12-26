@@ -630,7 +630,6 @@
             android:background="@drawable/bg_jarvis_pill_button"
             app:backgroundTint="@null"
             android:text="Activate Persona"
-            android:textColor="#FFFFFF"
             android:textSize="16sp"
             android:textStyle="bold"
             android:fontFamily="@font/jarvis_sans_medium"

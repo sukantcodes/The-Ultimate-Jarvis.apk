@@ -165,8 +165,13 @@ class HomeFragment : Fragment() {
             connect(R.id.layoutActionGrid, androidx.constraintlayout.widget.ConstraintSet.BOTTOM,
                 androidx.constraintlayout.widget.ConstraintSet.PARENT_ID, androidx.constraintlayout.widget.ConstraintSet.BOTTOM, dp(8))
 
-            constrainHeight(R.id.homeLaunchpad, dp(64))
-            constrainHeight(R.id.layoutActionGrid, dp(84))
+            // Fit the rail to the real height. Short phones hide the weather chips and
+            // shrink the two fixed rows, so no card sits behind the dock.
+            val railSpace = (height - dp(36)).coerceAtLeast(dp(240))
+            constrainHeight(R.id.homeLaunchpad, (railSpace * 0.20f).toInt().coerceIn(dp(44), dp(64)))
+            constrainHeight(R.id.layoutActionGrid, (railSpace * 0.24f).toInt().coerceIn(dp(56), dp(84)))
+            binding.layoutWeatherChips.visibility =
+                if (height < dp(400)) View.GONE else View.VISIBLE
             constrainHeight(R.id.cardWeather, androidx.constraintlayout.widget.ConstraintSet.WRAP_CONTENT)
             constrainHeight(R.id.layoutStatusIndicator, androidx.constraintlayout.widget.ConstraintSet.WRAP_CONTENT)
 
@@ -250,12 +255,7 @@ class HomeFragment : Fragment() {
         // Weather Card: tap refreshes (or asks for location), long-press opens the full Jarvis Weather screen.
         binding.cardWeather.setOnClickListener {
             if (!PermissionHelper.hasLocationPermission(requireContext())) {
-                locationPermissionLauncher.launch(
-                    arrayOf(
-                        Manifest.permission.ACCESS_FINE_LOCATION,
-                        Manifest.permission.ACCESS_COARSE_LOCATION
-                    )
-                )
+                requestWeatherLocation()
             } else {
                 fetchLiveWeather()
             }
@@ -282,7 +282,8 @@ class HomeFragment : Fragment() {
 
         updateHomeHeaderAndVoiceStatus()
         observeViewModel()
-        checkLocationAndFetchWeather()
+        // Weather never asks for location on its own. The card asks only when the user taps it.
+        if (PermissionHelper.hasLocationPermission(requireContext())) fetchLiveWeather()
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -698,18 +699,56 @@ class HomeFragment : Fragment() {
         }
     }
 
-    private fun checkLocationAndFetchWeather() {
-        if (PermissionHelper.hasLocationPermission(requireContext())) {
-            fetchLiveWeather()
-        } else {
+    /**
+     * Location is asked from a user tap only. After a permanent denial Android hides its
+     * prompt, so the card sends the user to App settings instead of doing nothing.
+     */
+    private fun requestWeatherLocation() {
+        val host = activity ?: return
+        val fine = Manifest.permission.ACCESS_FINE_LOCATION
+        if (!weatherPermissionAsked ||
+            androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(host, fine)
+        ) {
+            weatherPermissionAsked = true
             locationPermissionLauncher.launch(
-                arrayOf(
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                    Manifest.permission.ACCESS_COARSE_LOCATION
-                )
+                arrayOf(fine, Manifest.permission.ACCESS_COARSE_LOCATION)
             )
+        } else {
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(
+                host, com.jarvis.assistant.R.style.ThemeOverlay_Jarvis_MaterialDialog
+            )
+                .setTitle("Location is off")
+                .setMessage("Jarvis needs location for live weather. Allow it in Settings › Permissions › Location.")
+                .setPositiveButton("Open settings") { _, _ -> PermissionHelper.openAppSettings(host) }
+                .setNegativeButton("Not now", null)
+                .show()
         }
     }
+
+    private var weatherPermissionAsked = false
+
+    /** Keeps a status colour readable on the active background and keeps its hue where it can. */
+    private fun statusTone(color: Int): Int {
+        val bg = com.jarvis.assistant.ui.chat.ChatThemeColors.opaqueThemeBase(requireContext())
+        val light = com.jarvis.assistant.ui.chat.ChatThemeColors.isLight(requireContext())
+        var ink = androidx.core.graphics.ColorUtils.setAlphaComponent(color, 255)
+        repeat(10) {
+            if (androidx.core.graphics.ColorUtils.calculateContrast(ink, bg) >= 4.5f) return ink
+            ink = androidx.core.graphics.ColorUtils.blendARGB(
+                ink,
+                if (light) android.graphics.Color.BLACK else android.graphics.Color.WHITE,
+                0.16f
+            )
+        }
+        return com.jarvis.assistant.ui.chat.ChatThemeColors.onColor(bg)
+    }
+
+    private fun toneSuccess() = statusTone(com.jarvis.assistant.ui.chat.ChatThemeColors.success(requireContext()))
+    private fun toneWarning() = statusTone(com.jarvis.assistant.ui.chat.ChatThemeColors.warning(requireContext()))
+    private fun toneError() = statusTone(com.jarvis.assistant.ui.chat.ChatThemeColors.error(requireContext()))
+    private fun toneAccent() = statusTone(com.jarvis.assistant.ui.chat.ChatThemeColors.accent(requireContext()))
+    private fun toneSecondary() = statusTone(com.jarvis.assistant.ui.chat.ChatThemeColors.secondary(requireContext()))
+    private fun toneMuted() = statusTone(com.jarvis.assistant.ui.chat.ChatThemeColors.textSecondary(requireContext()))
 
     /** A stat cell: the value on top (larger, bold) and a quiet label under it, both in the chip's colour. */
     private fun statText(value: String, label: String, color: Int): CharSequence {
@@ -847,7 +886,7 @@ class HomeFragment : Fragment() {
 
     private fun updateHomeHeaderAndVoiceStatus() {
         if (_binding == null) return
-        val userName = preferences.userName.ifBlank { "Sukant" }
+        val userName = preferences.userName.ifBlank { "Operator" }
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         val timeGreeting = when (hour) {
             in 4..11 -> "Good morning"
@@ -899,8 +938,8 @@ class HomeFragment : Fragment() {
                             else -> "Stop sharing"
                         }
                         binding.tvQuickScreenShareStatus.setTextColor(
-                            if (sharing && hasFrame) Color.parseColor("#10B981")
-                            else ContextCompat.getColor(requireContext(), R.color.text_subtle)
+                            if (sharing && hasFrame) toneSuccess()
+                            else toneMuted()
                         )
                     }
                 }
@@ -919,30 +958,30 @@ class HomeFragment : Fragment() {
                             val activeIdentity = com.jarvis.assistant.identity.AIIdentityManager.currentId(requireContext())
                             val accent = com.jarvis.assistant.util.ThemeManager.getThemeAccentColor()
                             binding.tvListeningStatus.text = "${activeIdentity.displayName} OFF • TAP TO START"
-                            binding.tvListeningStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_subtle))
+                            binding.tvListeningStatus.setTextColor(toneMuted())
                             binding.tvHoldHint.text = "Tap orb to start • Hold pill for 10 AI Identities"
                             binding.tvHoldHint.visibility = View.VISIBLE
                             binding.dotStatusGlow.backgroundTintList = ColorStateList.valueOf(
-                                if (activeIdentity.isBuiltInLegacy) Color.parseColor("#64748B") else accent
+                                if (activeIdentity.isBuiltInLegacy) toneMuted() else accent
                             )
                         } else if (status.isMuted) {
                             setOrbState("idle")
                             binding.tvListeningStatus.text = "MIC MUTED (OFF) • TAP TO TALK"
-                            binding.tvListeningStatus.setTextColor(Color.parseColor("#EF4444"))
+                            binding.tvListeningStatus.setTextColor(toneError())
                             binding.tvHoldHint.text = "Microphone is muted • Tap mic to unmute"
                             binding.tvHoldHint.visibility = View.VISIBLE
                             binding.dotStatusGlow.backgroundTintList = ColorStateList.valueOf(
-                                Color.parseColor("#EF4444")
+                                toneError()
                             )
                         } else if (status.isStandby) {
                             setOrbState("idle")
                             val activeIdentity = com.jarvis.assistant.identity.AIIdentityManager.currentId(requireContext())
                             binding.tvListeningStatus.text = "STANDBY • SAY 'HEY ${activeIdentity.displayName}'"
-                            binding.tvListeningStatus.setTextColor(Color.parseColor("#3B82F6"))
+                            binding.tvListeningStatus.setTextColor(toneSecondary())
                             binding.tvHoldHint.text = "Listening for wake word • Hold mic to power off"
                             binding.tvHoldHint.visibility = View.VISIBLE
                             binding.dotStatusGlow.backgroundTintList = ColorStateList.valueOf(
-                                Color.parseColor("#3B82F6")
+                                toneSecondary()
                             )
                         } else {
                             binding.tvHoldHint.visibility = View.VISIBLE
@@ -951,39 +990,39 @@ class HomeFragment : Fragment() {
                                 ConversationState.LISTENING -> {
                                     setOrbState("listening")
                                     binding.tvListeningStatus.text = "${activeIdentity.displayName} • LISTENING..."
-                                    binding.tvListeningStatus.setTextColor(Color.parseColor("#10B981"))
+                                    binding.tvListeningStatus.setTextColor(toneSuccess())
                                     binding.tvHoldHint.text = "Speak now • Tap to mute • Hold to power off"
                                     binding.dotStatusGlow.backgroundTintList = ColorStateList.valueOf(
-                                        Color.parseColor("#10B981")
+                                        toneSuccess()
                                     )
                                 }
                                 ConversationState.SPEAKING -> {
                                     setOrbState("speaking")
                                     binding.tvListeningStatus.text = "${activeIdentity.displayName} SPEAKING..."
-                                    binding.tvListeningStatus.setTextColor(Color.parseColor("#06B6D4"))
+                                    binding.tvListeningStatus.setTextColor(toneAccent())
                                     binding.tvHoldHint.text = "Tap mic to interrupt"
                                     binding.dotStatusGlow.backgroundTintList = ColorStateList.valueOf(
-                                        Color.parseColor("#06B6D4")
+                                        toneAccent()
                                     )
                                 }
                                 ConversationState.THINKING -> {
                                     val taskActive = com.jarvis.assistant.automation.agent.AgentTaskEngine.taskState.value != null
                                     setOrbState(if ((loadedElepticalOrb || loadedAlphaOrb || loadedUltronOrb) && taskActive) "working" else "thinking")
                                     binding.tvListeningStatus.text = if ((loadedElepticalOrb || loadedAlphaOrb || loadedUltronOrb) && taskActive) "WORKING..." else "${activeIdentity.displayName} THINKING..."
-                                    binding.tvListeningStatus.setTextColor(Color.parseColor("#F59E0B"))
+                                    binding.tvListeningStatus.setTextColor(toneWarning())
                                     binding.tvHoldHint.text = "Processing request..."
                                     binding.dotStatusGlow.backgroundTintList = ColorStateList.valueOf(
-                                        Color.parseColor("#F59E0B")
+                                        toneWarning()
                                     )
                                 }
                                 ConversationState.IDLE -> {
                                     val taskActive = com.jarvis.assistant.automation.agent.AgentTaskEngine.taskState.value != null
                                     setOrbState(if ((loadedElepticalOrb || loadedAlphaOrb || loadedUltronOrb) && taskActive) "working" else "idle")
                                     binding.tvListeningStatus.text = if ((loadedElepticalOrb || loadedAlphaOrb || loadedUltronOrb) && taskActive) "WORKING..." else "${activeIdentity.displayName} • READY"
-                                    binding.tvListeningStatus.setTextColor(Color.parseColor("#10B981"))
+                                    binding.tvListeningStatus.setTextColor(toneSuccess())
                                     binding.tvHoldHint.text = "Tap to mute • Hold to power off"
                                     binding.dotStatusGlow.backgroundTintList = ColorStateList.valueOf(
-                                        Color.parseColor("#10B981")
+                                        toneSuccess()
                                     )
                                 }
                             }
@@ -1035,36 +1074,44 @@ class HomeFragment : Fragment() {
                             binding.tvLiveErrorTitle.text = error.title
                             binding.tvLiveErrorMessage.text = error.message
                             binding.btnFixLiveError.text = error.actionText
+                            val fixFill = com.jarvis.assistant.ui.chat.ChatThemeColors.attr(
+                                requireContext(),
+                                R.attr.themeAccent1,
+                                com.jarvis.assistant.ui.chat.ChatThemeColors.accent(requireContext())
+                            )
+                            binding.btnFixLiveError.setTextColor(
+                                com.jarvis.assistant.ui.chat.ChatThemeColors.onColor(fixFill)
+                            )
 
                             when (error.errorCode) {
                                 "API_KEY_INVALID", "API_KEY_MISSING", "CUSTOM_PROVIDER_BLOCKED" -> {
                                     binding.ivLiveErrorIcon.setImageResource(R.drawable.ic_warning)
-                                    binding.ivLiveErrorIcon.imageTintList = ColorStateList.valueOf(Color.parseColor("#EF4444"))
-                                    binding.tvLiveErrorTitle.setTextColor(Color.parseColor("#EF4444"))
+                                    binding.ivLiveErrorIcon.imageTintList = ColorStateList.valueOf(toneError())
+                                    binding.tvLiveErrorTitle.setTextColor(toneError())
                                     binding.btnFixLiveError.setOnClickListener {
                                         startActivity(Intent(requireContext(), com.jarvis.assistant.ui.settings.ApiConnectionActivity::class.java))
                                     }
                                 }
                                 "ACCESSIBILITY_DISABLED" -> {
                                     binding.ivLiveErrorIcon.setImageResource(R.drawable.ic_settings_shield)
-                                    binding.ivLiveErrorIcon.imageTintList = ColorStateList.valueOf(Color.parseColor("#F59E0B"))
-                                    binding.tvLiveErrorTitle.setTextColor(Color.parseColor("#F59E0B"))
+                                    binding.ivLiveErrorIcon.imageTintList = ColorStateList.valueOf(toneWarning())
+                                    binding.tvLiveErrorTitle.setTextColor(toneWarning())
                                     binding.btnFixLiveError.setOnClickListener {
                                         PermissionHelper.openAccessibilitySettings(requireContext())
                                     }
                                 }
                                 "PERMISSIONS_MISSING" -> {
                                     binding.ivLiveErrorIcon.setImageResource(R.drawable.ic_settings_shield)
-                                    binding.ivLiveErrorIcon.imageTintList = ColorStateList.valueOf(Color.parseColor("#F59E0B"))
-                                    binding.tvLiveErrorTitle.setTextColor(Color.parseColor("#F59E0B"))
+                                    binding.ivLiveErrorIcon.imageTintList = ColorStateList.valueOf(toneWarning())
+                                    binding.tvLiveErrorTitle.setTextColor(toneWarning())
                                     binding.btnFixLiveError.setOnClickListener {
                                         startActivity(Intent(requireContext(), com.jarvis.assistant.ui.permission.PermissionActivity::class.java))
                                     }
                                 }
                                 else -> {
                                     binding.ivLiveErrorIcon.setImageResource(R.drawable.ic_warning)
-                                    binding.ivLiveErrorIcon.imageTintList = ColorStateList.valueOf(Color.parseColor("#EF4444"))
-                                    binding.tvLiveErrorTitle.setTextColor(Color.parseColor("#EF4444"))
+                                    binding.ivLiveErrorIcon.imageTintList = ColorStateList.valueOf(toneError())
+                                    binding.tvLiveErrorTitle.setTextColor(toneError())
                                     binding.btnFixLiveError.setOnClickListener {
                                         (activity as? MainActivity)?.handleMicOrOrbClick()
                                     }
@@ -1079,7 +1126,7 @@ class HomeFragment : Fragment() {
                         if (status.startsWith("ERROR")) {
                             binding.tvListeningStatus.text = status
                             binding.dotStatusGlow.backgroundTintList = ColorStateList.valueOf(
-                                Color.parseColor("#EF4444")
+                                toneError()
                             )
                         }
                     }

@@ -101,10 +101,10 @@ object PermissionHelper {
         }
     }
 
+    /** Only the hard permissions. Battery optimisation is a suggestion, never a gate. */
     fun hasAllRequiredPermissions(context: Context): Boolean {
         return hasRecordAudioPermission(context) &&
-               hasNotificationPermission(context) &&
-               hasBatteryOptimizationPermission(context)
+               hasNotificationPermission(context)
     }
 
     fun requestBatteryOptimization(context: Context) {

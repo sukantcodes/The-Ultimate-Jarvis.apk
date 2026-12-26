@@ -68,10 +68,20 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
     private var lastAccessCheckMs = 0L
 
     private var currentTab = TAB_HOME
-    private val homeFragment by lazy { HomeFragment() }
-    private val chatFragment by lazy { ChatFragment() }
-    private val settingsFragment by lazy { SettingsFragment() }
-    private val updatesFragment by lazy { UpdatesFragment() }
+    // Look the screen up by tag first: after a theme recreate the FragmentManager restores its own
+    // instances, and these getters must return those, never a fresh second copy.
+    private val homeFragment: HomeFragment
+        get() = (supportFragmentManager.findFragmentByTag("TAB_$TAB_HOME") as? HomeFragment) ?: homeLazy
+    private val chatFragment: ChatFragment
+        get() = (supportFragmentManager.findFragmentByTag("TAB_$TAB_CHAT") as? ChatFragment) ?: chatLazy
+    private val settingsFragment: SettingsFragment
+        get() = (supportFragmentManager.findFragmentByTag("TAB_$TAB_SETTINGS") as? SettingsFragment) ?: settingsLazy
+    private val updatesFragment: UpdatesFragment
+        get() = (supportFragmentManager.findFragmentByTag("TAB_$TAB_UPDATES") as? UpdatesFragment) ?: updatesLazy
+    private val homeLazy by lazy { HomeFragment() }
+    private val chatLazy by lazy { ChatFragment() }
+    private val settingsLazy by lazy { SettingsFragment() }
+    private val updatesLazy by lazy { UpdatesFragment() }
 
     private val requestAudioPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -153,6 +163,8 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
     private var appliedThemeKey: String = ""
     private var appliedCustomHex: String = ""
     private var appliedVisualSignature: String = ""
+    private var batteryHintShown: Boolean = false
+    private var screenShareHintShown: Boolean = false
 
     private fun visualSignature(prefs: com.jarvis.assistant.data.preferences.AppPreferences): String =
         "${com.jarvis.assistant.util.ThemeManager.liveThemeKey()}|${prefs.customThemeSignature}|${prefs.appFont}|${prefs.coloredText}|${prefs.liquidGlassEnabled}|${prefs.crystalBackground}|${prefs.orbAnimation}"
@@ -288,24 +300,31 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
 
         currentTab = savedInstanceState?.getInt("CURRENT_TAB", TAB_HOME) ?: TAB_HOME
 
-        // Clear any old restored fragments to prevent ghost overlapping
-        val existingFragments = supportFragmentManager.fragments
-        if (existingFragments.isNotEmpty()) {
-            val trans = supportFragmentManager.beginTransaction()
-            for (fragment in existingFragments) {
-                trans.remove(fragment)
+        if (supportFragmentManager.fragments.isEmpty()) {
+            // Fresh start: inflate only the selected tab. The other screens are created on first visit,
+            // avoiding four expensive view trees competing for the first frame on mid-range phones.
+            val initialFragment = fragmentForTab(currentTab)
+            supportFragmentManager.beginTransaction()
+                .setReorderingAllowed(true)
+                .add(R.id.fragmentContainer, initialFragment, "TAB_$currentTab")
+                .setMaxLifecycle(initialFragment, Lifecycle.State.RESUMED)
+                .commitNow()
+        } else {
+            // A recreate (theme, font, glass or a system rotation) restored the real screens.
+            // Keep them: their scroll, draft text and attachments survive. Only sync visibility.
+            val target = fragmentForTab(currentTab)
+            val trans = supportFragmentManager.beginTransaction().setReorderingAllowed(true)
+            supportFragmentManager.fragments.forEach { fragment ->
+                if (fragment === target) {
+                    trans.show(fragment)
+                    trans.setMaxLifecycle(fragment, Lifecycle.State.RESUMED)
+                } else {
+                    trans.hide(fragment)
+                    trans.setMaxLifecycle(fragment, Lifecycle.State.STARTED)
+                }
             }
             trans.commitNowAllowingStateLoss()
         }
-
-        // Inflate only the selected tab. The other screens are created on first visit,
-        // avoiding four expensive view trees competing for the first frame on mid-range phones.
-        val initialFragment = fragmentForTab(currentTab)
-        supportFragmentManager.beginTransaction()
-            .setReorderingAllowed(true)
-            .add(R.id.fragmentContainer, initialFragment, "TAB_$currentTab")
-            .setMaxLifecycle(initialFragment, Lifecycle.State.RESUMED)
-            .commitNow()
 
         // Build the heavy tabs in the background of the main thread, while Home is already on screen and the phone is idle,
         // so the first tap on ChatBox / Settings no longer freezes for a moment while hundreds of views are inflated.
@@ -1156,124 +1175,45 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
         }
 
         if (!PermissionHelper.hasBatteryOptimizationPermission(this)) {
-            showBatteryPermissionDialog()
-            return
+            // Never block voice on a battery setting. Start now and suggest it once.
+            showBatteryHintOnce()
         }
 
         viewModel.toggleSession()
     }
 
     /**
-     * Uses a custom view instead of MaterialAlertDialogBuilder's internal m3_alert_dialog
-     * layout. This avoids the reported layout_width inflation crash on affected devices/themes.
+     * One soft hint per app run. Voice starts no matter what; the user can fix the
+     * battery setting from the action button, or ignore it.
      */
-    private fun showBatteryPermissionDialog() {
-        if (isFinishing || isDestroyed) return
-
-        val dialog = android.app.Dialog(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
-        val dialogContext = dialog.context
-        val density = resources.displayMetrics.density
-        fun dp(value: Int): Int = (value * density + 0.5f).toInt()
-
-        fun resolveColor(attribute: Int, fallback: Int): Int {
-            val value = android.util.TypedValue()
-            if (!dialogContext.theme.resolveAttribute(attribute, value, true)) return fallback
-            if (value.resourceId != 0) {
-                return try {
-                    androidx.core.content.ContextCompat.getColor(dialogContext, value.resourceId)
-                } catch (_: Exception) {
-                    value.data
-                }
-            }
-            return value.data
-        }
-
-        val surfaceColor = resolveColor(
-            com.google.android.material.R.attr.colorSurface,
-            android.graphics.Color.rgb(18, 22, 48)
-        )
-        val titleColor = resolveColor(R.attr.themeTextPrimary, android.graphics.Color.WHITE)
-        val bodyColor = resolveColor(R.attr.themeTextSecondary, android.graphics.Color.LTGRAY)
-        val accentColor = resolveColor(R.attr.themeAccent, android.graphics.Color.rgb(91, 140, 255))
-
-        val content = android.widget.LinearLayout(dialogContext).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            setPadding(dp(24), dp(22), dp(24), dp(12))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-                cornerRadius = dp(28).toFloat()
-                setColor(surfaceColor)
-                setStroke(dp(1), (accentColor and 0x00FFFFFF) or 0x44000000)
-            }
-        }
-
-        content.addView(android.widget.TextView(dialogContext).apply {
-            text = "Unrestricted Battery Required"
-            setTextColor(titleColor)
-            textSize = 21f
-            typeface = android.graphics.Typeface.create(
-                "sans-serif-medium",
-                android.graphics.Typeface.NORMAL
-            )
-            includeFontPadding = false
-        }, android.widget.LinearLayout.LayoutParams(
-            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-            android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
-
-        content.addView(android.widget.TextView(dialogContext).apply {
-            text = "Jarvis requires Unrestricted Battery access so it can stay active in the background and respond to wake words.\n\nPlease allow it or open Settings."
-            setTextColor(bodyColor)
-            textSize = 15f
-            setLineSpacing(dp(3).toFloat(), 1f)
-        }, android.widget.LinearLayout.LayoutParams(
-            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-            android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+    private fun showBatteryHintOnce() {
+        if (batteryHintShown || isFinishing || isDestroyed) return
+        batteryHintShown = true
+        activeSnackbar?.dismiss()
+        activeSnackbar = Snackbar.make(
+            binding.rootMainLayout,
+            "Background access is off. Voice may pause when the screen locks.",
+            Snackbar.LENGTH_LONG
         ).apply {
-            topMargin = dp(14)
-            bottomMargin = dp(10)
-        })
-
-        fun addAction(label: String, action: () -> Unit) {
-            val button = android.widget.Button(dialogContext).apply {
-                text = label
-                isAllCaps = true
-                textSize = 13f
-                setTextColor(accentColor)
-                minHeight = dp(48)
-                setPadding(dp(8), 0, dp(8), 0)
-                background = android.graphics.drawable.ColorDrawable(
-                    android.graphics.Color.TRANSPARENT
-                )
-                setOnClickListener {
-                    dialog.dismiss()
-                    action()
-                }
-            }
-            content.addView(button, android.widget.LinearLayout.LayoutParams(
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(48)
-            ))
+            setAnchorView(binding.bottomDock)
+            setAction("Allow") { PermissionHelper.requestBatteryOptimization(this@MainActivity) }
+            show()
         }
+    }
 
-        addAction("ALLOW") { PermissionHelper.requestBatteryOptimization(this) }
-        addAction("OPEN SETTINGS") { selectTab(TAB_SETTINGS) }
-        addAction("CANCEL") { /* Dismiss only. */ }
-
-        dialog.setContentView(content)
-        dialog.setCancelable(true)
-        dialog.setCanceledOnTouchOutside(true)
-        dialog.setOnShowListener {
-            dialog.window?.apply {
-                setBackgroundDrawableResource(android.R.color.transparent)
-                val screenWidth = resources.displayMetrics.widthPixels
-                val width = minOf(dp(420), screenWidth - dp(40)).coerceAtLeast(dp(280))
-                setLayout(width, android.view.WindowManager.LayoutParams.WRAP_CONTENT)
-                addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-                setDimAmount(0.48f)
-            }
+    /** Explains Screen Awareness once per app run. The user starts sharing from the Screen tile. */
+    private fun showScreenShareHintOnce() {
+        if (screenShareHintShown || isFinishing || isDestroyed) return
+        screenShareHintShown = true
+        activeSnackbar?.dismiss()
+        activeSnackbar = Snackbar.make(
+            binding.rootMainLayout,
+            "Screen awareness is off. Tap the Screen tile to let Jarvis see your screen.",
+            Snackbar.LENGTH_LONG
+        ).apply {
+            setAnchorView(binding.bottomDock)
+            show()
         }
-        if (!isFinishing && !isDestroyed) dialog.show()
     }
 
     private fun observeViewModel() {
@@ -1293,15 +1233,10 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
                             !autoScreenCaptureRequestedForSession &&
                             !com.jarvis.assistant.vision.ScreenCaptureManager.getInstance().isSharing.value
                         ) {
-                            // Launch Android's mandatory consent UI automatically once Jarvis is LIVE.
-                            // The OS prompt cannot be suppressed or permanently pre-approved by an APK.
+                            // Screen awareness is opt-in. Explain it once and let the user pick
+                            // the Screen tile. Never throw Android's consent dialog at the user.
                             autoScreenCaptureRequestedForSession = true
-                            Toast.makeText(
-                                this@MainActivity,
-                                "Allow screen capture to enable JARVIS Screen Awareness. Screen frames are sent to the active AI session for analysis.",
-                                Toast.LENGTH_LONG
-                            ).show()
-                            screenCaptureLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())
+                            showScreenShareHintOnce()
                         }
                     }
                 }

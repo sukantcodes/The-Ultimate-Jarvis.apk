@@ -123,6 +123,11 @@ class ThemeSelectionBottomSheet : BottomSheetDialogFragment() {
                 ?.let { com.jarvis.assistant.ui.glass.SmoothScroll.install(it) }
         }
 
+        // Readable label ink on the accent fill for every theme, including Venom (white accent).
+        val accentInk = com.jarvis.assistant.util.ThemeManager.accentInk()
+        binding.btnUltronColorsApply.setTextColor(accentInk)
+        binding.btnApplyCustom.setTextColor(accentInk)
+
         val customHex = preferences.customThemeColor
         binding.etCustomHex.setText(customHex)
         try {

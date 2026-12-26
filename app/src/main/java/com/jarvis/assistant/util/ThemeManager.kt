@@ -366,6 +366,19 @@ object ThemeManager {
     }
 
     /** Accent used by runtime-tinted UI elements, including custom themes. */
+    /**
+     * Readable label colour for a solid fill in the current accent colour.
+     * Venom (white accent) gets dark ink; a dark accent gets white ink.
+     */
+    @androidx.annotation.ColorInt
+    fun accentInk(): Int {
+        val accent = getThemeAccentColor()
+        val dark = Color.rgb(15, 23, 42)
+        return if (ColorUtils.calculateContrast(Color.WHITE, accent) >=
+            ColorUtils.calculateContrast(dark, accent)
+        ) Color.WHITE else dark
+    }
+
     fun getThemeAccentColor(): Int {
         val prefs = try { JarvisApp.instance.preferences } catch (_: Exception) { null }
         val key = try {

@@ -579,7 +579,7 @@ class ChatFragment : Fragment() {
             setChatStatus("● READY", ChatStatusTone.READY)
             setSendEnabled(true)
             JarvisConversationService.stopCurrentResponseImmediately()
-            Toast.makeText(requireContext(), "JARVIS jawab rok diya gaya.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), R.string.chat_response_stopped, Toast.LENGTH_SHORT).show()
         }
 
         binding.btnChatAgents.onSafeClick {
@@ -633,8 +633,8 @@ class ChatFragment : Fragment() {
 
         binding.btnChatNew.onSafeClick {
             MaterialAlertDialogBuilder(requireContext(), R.style.ThemeOverlay_Jarvis_MaterialDialog)
-                .setTitle("Nayi Chat shuru karein?")
-                .setMessage("Purani chat clear ho jayegi (10 second ke andar Undo kar sakte ho).")
+                .setTitle(R.string.chat_new_title)
+                .setMessage(R.string.chat_new_message)
                 .setPositiveButton("New Chat") { _, _ ->
                     if (_binding == null) return@setPositiveButton
                     // D6/D50: Stop pending auto-resumes & clear engine state before clearing history.
@@ -1285,7 +1285,8 @@ class ChatFragment : Fragment() {
             ChatStatusTone.ACTIVE -> ChatThemeColors.accent(ctx)
             ChatStatusTone.ERROR -> ChatThemeColors.error(ctx)
         }
-        b.tvChatStatus.setTextColor(color)
+        // Status text sits on the chip fill, so keep its ink readable in light themes too.
+        b.tvChatStatus.setTextColor(ChatThemeColors.readableOnBase(ctx, color))
         // One flat capsule: the chip fill with a hairline rim in the live status tone.
         b.tvChatStatus.background = ChatThemeColors.cardDrawable(
             context = ctx,
@@ -3053,16 +3054,16 @@ class ChatFragment : Fragment() {
         if (current.isNotBlank() && current.trim() != prompt.trim()) {
             // #12: Never silently overwrite an existing draft!
             MaterialAlertDialogBuilder(requireContext(), R.style.ThemeOverlay_Jarvis_MaterialDialog)
-                .setTitle("Draft badlein?")
-                .setMessage("Box me pehle se text likha hai. Aage jodein ya replace karein?")
-                .setPositiveButton("Aage jodo") { _, _ ->
+                .setTitle(R.string.chat_draft_title)
+                .setMessage(R.string.chat_draft_message)
+                .setPositiveButton(R.string.chat_draft_append) { _, _ ->
                     if (_binding == null) return@setPositiveButton
                     val merged = "$current\n\n$prompt"
                     binding.etMessageInput.setText(merged)
                     binding.etMessageInput.setSelection(merged.length)
                     binding.etMessageInput.requestFocus()
                 }
-                .setNeutralButton("Replace") { _, _ ->
+                .setNeutralButton(R.string.chat_draft_replace) { _, _ ->
                     if (_binding == null) return@setNeutralButton
                     binding.etMessageInput.setText(prompt)
                     binding.etMessageInput.setSelection(prompt.length)

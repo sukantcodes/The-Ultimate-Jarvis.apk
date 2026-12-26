@@ -58,13 +58,15 @@ class NotificationTriageActivity : AppCompatActivity() {
         binding.tvHeaderBadge.background = ThemeManager.createDynamicBadgeDrawable(
             themeAccent, themeSecondary, 8f, this
         )
-        binding.tvHeaderBadge.setTextColor(Color.WHITE)
+        val accentInk = com.jarvis.assistant.ui.chat.ChatThemeColors.onAccent(this, themeAccent)
+        val warningInk = com.jarvis.assistant.ui.chat.ChatThemeColors.onAccent(this, themeWarning)
+        binding.tvHeaderBadge.setTextColor(accentInk)
 
         // Recommended badge on Smart Urgent card
         binding.badgeSmartUrgent.background = ThemeManager.createDynamicBadgeDrawable(
             themeAccent, themeSecondary, 6f, this
         )
-        binding.badgeSmartUrgent.setTextColor(Color.WHITE)
+        binding.badgeSmartUrgent.setTextColor(accentInk)
 
         // Input field dynamic card styling
         binding.etVipName.background = ThemeManager.createDynamicCardDrawable(
@@ -79,17 +81,17 @@ class NotificationTriageActivity : AppCompatActivity() {
         binding.btnAddVip.background = ThemeManager.createDynamicBadgeDrawable(
             themeAccent, themeSecondary, 12f, this
         )
-        binding.btnAddVip.setTextColor(Color.WHITE)
+        binding.btnAddVip.setTextColor(accentInk)
 
         binding.btnTestAnnouncement.background = ThemeManager.createDynamicBadgeDrawable(
             themeAccent, themeSecondary, 14f, this
         )
-        binding.btnTestAnnouncement.setTextColor(Color.WHITE)
+        binding.btnTestAnnouncement.setTextColor(accentInk)
 
         binding.btnGrantPermission.background = ThemeManager.createDynamicBadgeDrawable(
             themeWarning, themeAccent, 12f, this
         )
-        binding.btnGrantPermission.setTextColor(Color.WHITE)
+        binding.btnGrantPermission.setTextColor(warningInk)
 
         // Tint switches with theme accent
         ThemeManager.tintSwitch(binding.switchReadBody, themeAccent)

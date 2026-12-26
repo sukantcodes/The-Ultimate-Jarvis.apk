@@ -56,6 +56,19 @@
     <string name="category_routines">Routines</string>
     <string name="category_notes">Notes</string>
     <string name="google_web_client_id">684324005847-mqf8reui1gqtu9v70s02dci56dt4j64i.apps.googleusercontent.com</string>
+
+    <!-- Chat and pet dialogs. Plain English, shared by every screen. -->
+    <string name="chat_response_stopped">JARVIS stopped the reply.</string>
+    <string name="chat_new_title">Start a new chat?</string>
+    <string name="chat_new_message">The old chat will be cleared. You can undo for 10 seconds.</string>
+    <string name="chat_draft_title">Replace the draft?</string>
+    <string name="chat_draft_message">The box already has text. Add to it or replace it?</string>
+    <string name="chat_draft_append">Add to it</string>
+    <string name="chat_draft_replace">Replace</string>
+    <string name="pet_discard_title">Discard the name?</string>
+    <string name="pet_discard_message">You typed a name. It will be lost if you close without saving.</string>
+    <string name="pet_discard_confirm">Discard</string>
+    <string name="pet_discard_keep">Keep editing</string>
   
     <string name="get_gemini_api_key">Get your API key</string>
     <string name="get_gemini_api_key_description">Open Google AI Studio to create a Gemini API key</string>

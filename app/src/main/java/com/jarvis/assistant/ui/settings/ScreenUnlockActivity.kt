@@ -51,6 +51,10 @@ class ScreenUnlockActivity : AppCompatActivity() {
         binding = ActivityScreenUnlockBinding.inflate(layoutInflater)
         setContentView(binding.root)
         ThemeManager.applyDynamicBackground(binding.root); com.jarvis.assistant.ui.glass.LiquidGlass.installBackdrop(binding.root, withBase = true); com.jarvis.assistant.ui.glass.LiquidGlass.glassify(binding.root)
+        // Readable label ink on the accent fill for every theme, including Venom (white accent).
+        val accentInk = ThemeManager.accentInk()
+        binding.btnEnableAccessibility.setTextColor(accentInk)
+        binding.btnSave.setTextColor(accentInk)
 
         store = UnlockCredentialStore(applicationContext)
 
@@ -173,7 +177,7 @@ class ScreenUnlockActivity : AppCompatActivity() {
                 setPadding(0, 0, 0, 0)
                 cornerRadius = size / 2
                 backgroundTintList = ColorStateList.valueOf(accent)
-                setTextColor(0xFFFFFFFF.toInt())
+                setTextColor(ThemeManager.accentInk())
                 layoutParams = GridLayout.LayoutParams().apply {
                     width = size
                     height = size

@@ -105,7 +105,7 @@ object PetNameSheet {
                     field.setText(idea)
                     field.setSelection(field.text.length)
                 }
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36f)).apply { marginEnd = dp(8f) })
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44f)).apply { marginEnd = dp(8f) })
         }
         root.addView(HorizontalScrollView(ui).apply {
             isHorizontalScrollBarEnabled = false
@@ -178,10 +178,10 @@ object PetNameSheet {
         skip.setOnClickListener {
             if (field.text.isNotBlank() && PetNamePrefs.clean(field.text.toString()) != PetNamePrefs.saved(ui)) {
                 androidx.appcompat.app.AlertDialog.Builder(ui)
-                    .setTitle("Band karein?")
-                    .setMessage("Aapne naam likha hai — bina save kiye band ho jayega.")
-                    .setPositiveButton("Discard") { _, _ -> dialog.dismiss() }
-                    .setNegativeButton("Raho", null)
+                    .setTitle(ui.getString(com.jarvis.assistant.R.string.pet_discard_title))
+                    .setMessage(ui.getString(com.jarvis.assistant.R.string.pet_discard_message))
+                    .setPositiveButton(ui.getString(com.jarvis.assistant.R.string.pet_discard_confirm)) { _, _ -> dialog.dismiss() }
+                    .setNegativeButton(ui.getString(com.jarvis.assistant.R.string.pet_discard_keep), null)
                     .show()
             } else {
                 dialog.dismiss()

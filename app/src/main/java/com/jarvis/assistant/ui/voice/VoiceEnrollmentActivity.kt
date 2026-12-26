@@ -91,6 +91,10 @@ class VoiceEnrollmentActivity : AppCompatActivity() {
         }
     }
 
+    /** Keeps a status hue readable on the active theme surface. */
+    private fun ink(color: Int): Int =
+        com.jarvis.assistant.ui.chat.ChatThemeColors.readableOnBase(this, color)
+
     private fun applyCyberneticTheme() {
         val themeAccent = ThemeManager.getThemeAccentColor()
         val themeSecondary = ThemeManager.getThemeSecondaryColor()
@@ -99,6 +103,16 @@ class VoiceEnrollmentActivity : AppCompatActivity() {
         // Dynamic badges
         binding.tvHeaderBadge.background = ThemeManager.createDynamicBadgeDrawable(
             themeAccent, themeSecondary, 8f, this
+        )
+        // Badge labels must contrast with the gradient they sit on, in every theme.
+        binding.tvHeaderBadge.setTextColor(
+            com.jarvis.assistant.ui.chat.ChatThemeColors.onAccent(this, themeAccent)
+        )
+        binding.tvStepIndicator.setTextColor(
+            com.jarvis.assistant.ui.chat.ChatThemeColors.onAccent(this, themeAccent)
+        )
+        binding.btnRecordSample.setTextColor(
+            com.jarvis.assistant.ui.chat.ChatThemeColors.onAccent(this, themeAccent)
         )
 
         // Tint toggle switch dynamically
@@ -130,7 +144,7 @@ class VoiceEnrollmentActivity : AppCompatActivity() {
             strokeWidthDp = 1.5f,
             context = this
         )
-        binding.btnTestVoice.setTextColor(themeAccent)
+        binding.btnTestVoice.setTextColor(ink(themeAccent))
 
         binding.btnClearProfile.background = ThemeManager.createDynamicCardDrawable(
             strokeColor = ColorUtils.setAlphaComponent(themeWarning, 130),
@@ -139,7 +153,7 @@ class VoiceEnrollmentActivity : AppCompatActivity() {
             strokeWidthDp = 1.2f,
             context = this
         )
-        binding.btnClearProfile.setTextColor(themeWarning)
+        binding.btnClearProfile.setTextColor(ink(themeWarning))
     }
 
     private fun setupSwitch() {
@@ -187,7 +201,7 @@ class VoiceEnrollmentActivity : AppCompatActivity() {
         if (hasProfile) {
             if (isEnabled) {
                 binding.tvEnrollmentStatus.text = "✓ OWNER VOICE ENROLLED & PROTECTED (3 Samples Stored)"
-                binding.tvEnrollmentStatus.setTextColor(themeSuccess)
+                binding.tvEnrollmentStatus.setTextColor(ink(themeSuccess))
                 binding.tvStatusDescription.text = "Jarvis is calibrated to your voice. Any speech or commands from strangers, family members, or TV are automatically blocked."
 
                 val dot = GradientDrawable().apply {
@@ -202,7 +216,7 @@ class VoiceEnrollmentActivity : AppCompatActivity() {
                 )
             } else {
                 binding.tvEnrollmentStatus.text = "OWNER VOICE: PAUSED"
-                binding.tvEnrollmentStatus.setTextColor(themeWarning)
+                binding.tvEnrollmentStatus.setTextColor(ink(themeWarning))
                 binding.tvStatusDescription.text = "Voice Lock is paused. Jarvis currently responds to all voices. Toggle above to re-activate protection."
 
                 val dot = GradientDrawable().apply {
@@ -218,7 +232,7 @@ class VoiceEnrollmentActivity : AppCompatActivity() {
             }
         } else {
             binding.tvEnrollmentStatus.text = "OWNER VOICE: NOT ENROLLED"
-            binding.tvEnrollmentStatus.setTextColor(themeWarning)
+            binding.tvEnrollmentStatus.setTextColor(ink(themeWarning))
             binding.tvStatusDescription.text = "Enroll 3 voice samples below. Once saved, Jarvis will respond ONLY to you and ignore anyone else."
 
             val dot = GradientDrawable().apply {
@@ -283,30 +297,30 @@ class VoiceEnrollmentActivity : AppCompatActivity() {
         binding.tvStep1Dot.apply {
             if (recordedVectors.size >= 1) {
                 text = "✓ Sample 1"
-                setTextColor(themeSuccess)
+                setTextColor(ink(themeSuccess))
             } else {
                 text = "① Sample 1"
-                setTextColor(if (currentSampleIndex == 0) themeAccent else mutedColor)
+                setTextColor(ink(if (currentSampleIndex == 0) themeAccent else mutedColor))
             }
         }
 
         binding.tvStep2Dot.apply {
             if (recordedVectors.size >= 2) {
                 text = "✓ Sample 2"
-                setTextColor(themeSuccess)
+                setTextColor(ink(themeSuccess))
             } else {
                 text = "② Sample 2"
-                setTextColor(if (currentSampleIndex == 1) themeAccent else mutedColor)
+                setTextColor(ink(if (currentSampleIndex == 1) themeAccent else mutedColor))
             }
         }
 
         binding.tvStep3Dot.apply {
             if (recordedVectors.size >= 3) {
                 text = "✓ Sample 3"
-                setTextColor(themeSuccess)
+                setTextColor(ink(themeSuccess))
             } else {
                 text = "③ Sample 3"
-                setTextColor(if (currentSampleIndex == 2) themeAccent else mutedColor)
+                setTextColor(ink(if (currentSampleIndex == 2) themeAccent else mutedColor))
             }
         }
     }
@@ -485,7 +499,7 @@ class VoiceEnrollmentActivity : AppCompatActivity() {
             strokeWidthDp = 1.5f,
             context = this
         )
-        binding.btnTestVoice.setTextColor(themeWarning)
+        binding.btnTestVoice.setTextColor(ink(themeWarning))
         binding.layoutTestResult.visibility = View.GONE
 
         binding.waveTest.visibility = View.VISIBLE
@@ -516,7 +530,7 @@ class VoiceEnrollmentActivity : AppCompatActivity() {
             strokeWidthDp = 1.5f,
             context = this
         )
-        binding.btnTestVoice.setTextColor(themeAccent)
+        binding.btnTestVoice.setTextColor(ink(themeAccent))
 
         val pcmAudio = recordingBuffer.toByteArray()
         recordingBuffer.reset()
@@ -531,7 +545,7 @@ class VoiceEnrollmentActivity : AppCompatActivity() {
                 context = this
             )
             binding.tvTestVerdict.text = "RECORDING TOO SHORT"
-            binding.tvTestVerdict.setTextColor(themeWarning)
+            binding.tvTestVerdict.setTextColor(ink(themeWarning))
             binding.tvTestDetails.text = "Please speak a full sentence (at least 1-2 seconds) to verify voice match."
             return
         }
@@ -547,7 +561,7 @@ class VoiceEnrollmentActivity : AppCompatActivity() {
 
                 if (result.isMatch) {
                     binding.tvTestVerdict.text = "✓ Authenticated: ${result.similarityPercent}% Match"
-                    binding.tvTestVerdict.setTextColor(themeSuccess)
+                    binding.tvTestVerdict.setTextColor(ink(themeSuccess))
                     binding.layoutTestResult.background = ThemeManager.createDynamicCardDrawable(
                         strokeColor = themeSuccess,
                         fillColor = ColorUtils.setAlphaComponent(themeSuccess, 25),
@@ -562,7 +576,7 @@ class VoiceEnrollmentActivity : AppCompatActivity() {
                     val distStr = String.format(Locale.ROOT, "%.2f", result.distance)
                     val threshStr = String.format(Locale.ROOT, "%.2f", result.threshold)
                     binding.tvTestVerdict.text = "✗ Voice Mismatch: ${result.similarityPercent}% Match (Distance $distStr)"
-                    binding.tvTestVerdict.setTextColor(themeWarning)
+                    binding.tvTestVerdict.setTextColor(ink(themeWarning))
                     binding.layoutTestResult.background = ThemeManager.createDynamicCardDrawable(
                         strokeColor = themeWarning,
                         fillColor = ColorUtils.setAlphaComponent(themeWarning, 25),

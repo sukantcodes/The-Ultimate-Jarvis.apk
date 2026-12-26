@@ -64,7 +64,7 @@
             android:maxLines="2"
             android:text="@string/drawer_account_sign_in"
             android:textAppearance="@style/TextAppearance.Jarvis.DrawerItem"
-            android:textColor="#FF111827" />
+            android:textColor="?attr/themeTextPrimary" />
 
         <View
             android:id="@+id/drawerItemCheck"

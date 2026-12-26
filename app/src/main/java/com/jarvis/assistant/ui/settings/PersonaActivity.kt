@@ -23,6 +23,11 @@ class PersonaActivity : AppCompatActivity() {
         binding = ActivityPersonaBinding.inflate(layoutInflater)
         setContentView(binding.root)
         ThemeManager.applyDynamicBackground(binding.root); com.jarvis.assistant.ui.glass.LiquidGlass.installBackdrop(binding.root, withBase = true); com.jarvis.assistant.ui.glass.LiquidGlass.glassify(binding.root)
+        // Readable label ink on the accent gradient for every theme, including Venom (white accent).
+        val ctaFill = com.jarvis.assistant.ui.chat.ChatThemeColors.attr(
+            this, com.jarvis.assistant.R.attr.themeAccent1, ThemeManager.getThemeAccentColor()
+        )
+        binding.btnActivatePersona.setTextColor(com.jarvis.assistant.ui.chat.ChatThemeColors.onColor(ctaFill))
 
         setupUI()
         loadInitialState()

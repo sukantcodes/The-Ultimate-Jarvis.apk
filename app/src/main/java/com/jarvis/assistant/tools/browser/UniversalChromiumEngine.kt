@@ -918,7 +918,8 @@ class UniversalChromiumEngine(
     }
 
     /** Runs after waitMsAfterLoad and returns the report as a JSON string through evaluateJavascript. */
-    private fun inspectorCollectJs(): String = """
+    private fun inspectorCollectJs(): String {
+        return """
         (function(){
           try {
             const jsErrors = window.__jarvisJsErrors || [];

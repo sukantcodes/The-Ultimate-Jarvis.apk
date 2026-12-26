@@ -23,6 +23,10 @@ class HandsFreeActivity : AppCompatActivity() {
         binding = ActivityHandsFreeBinding.inflate(layoutInflater)
         setContentView(binding.root)
         ThemeManager.applyDynamicBackground(binding.root); com.jarvis.assistant.ui.glass.LiquidGlass.installBackdrop(binding.root, withBase = true); com.jarvis.assistant.ui.glass.LiquidGlass.glassify(binding.root)
+        // Readable label ink on the accent fill for every theme, including Venom (white accent).
+        val accentInk = ThemeManager.accentInk()
+        binding.btnToggleAccessibility.setTextColor(accentInk)
+        binding.btnOpenAccessibilitySettings.setTextColor(accentInk)
 
         setupListeners()
         binding.switchAmbientContext.isChecked = (application as com.jarvis.assistant.JarvisApp).preferences.isAmbientContextEnabled
@@ -84,25 +88,23 @@ class HandsFreeActivity : AppCompatActivity() {
         }
     }
 
+    /** Keeps a status hue readable on the active theme surface. */
+    private fun statusInk(color: Int): Int =
+        com.jarvis.assistant.ui.chat.ChatThemeColors.readableOnBase(this, color)
+
     private fun updateServiceStatus() {
         val isEnabled = PermissionHelper.isAccessibilityServiceEnabled(this)
         if (isEnabled) {
-            binding.dotAccessibilityStatus.backgroundTintList = ColorStateList.valueOf(
-                ContextCompat.getColor(this, R.color.status_green)
-            )
+            val okInk = statusInk(ThemeManager.getThemeSuccessColor())
+            binding.dotAccessibilityStatus.backgroundTintList = ColorStateList.valueOf(okInk)
             binding.tvAccessibilityStatus.text = "HANDS-FREE SERVICE: ACTIVE"
-            binding.tvAccessibilityStatus.setTextColor(
-                ContextCompat.getColor(this, R.color.status_green)
-            )
+            binding.tvAccessibilityStatus.setTextColor(okInk)
             binding.btnToggleAccessibility.text = "Accessibility Service is Active"
         } else {
-            binding.dotAccessibilityStatus.backgroundTintList = ColorStateList.valueOf(
-                ContextCompat.getColor(this, R.color.status_red)
-            )
+            val offInk = statusInk(com.jarvis.assistant.ui.chat.ChatThemeColors.error(this))
+            binding.dotAccessibilityStatus.backgroundTintList = ColorStateList.valueOf(offInk)
             binding.tvAccessibilityStatus.text = "SERVICE DISABLED • TAP TO ENABLE"
-            binding.tvAccessibilityStatus.setTextColor(
-                ContextCompat.getColor(this, R.color.status_red)
-            )
+            binding.tvAccessibilityStatus.setTextColor(offInk)
             binding.btnToggleAccessibility.text = "Enable Accessibility Service"
         }
     }

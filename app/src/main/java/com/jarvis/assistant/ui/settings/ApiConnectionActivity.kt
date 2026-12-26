@@ -44,10 +44,20 @@ class ApiConnectionActivity : AppCompatActivity() {
         setContentView(binding.root)
         com.jarvis.assistant.util.ThemeManager.applyDynamicBackground(binding.root); com.jarvis.assistant.ui.glass.LiquidGlass.installBackdrop(binding.root, withBase = true); com.jarvis.assistant.ui.glass.LiquidGlass.glassify(binding.root)
 
+        // Readable ink on the accent gradient for every theme, including Venom (white accent).
+        val saveFill = com.jarvis.assistant.ui.chat.ChatThemeColors.attr(
+            this, R.attr.themeAccent1, com.jarvis.assistant.util.ThemeManager.getThemeAccentColor()
+        )
+        binding.btnSaveConnection.setTextColor(com.jarvis.assistant.ui.chat.ChatThemeColors.onColor(saveFill))
+
         setupUI()
         loadCurrentPreferences()
         setupListeners()
     }
+
+    /** Keeps a status hue readable on the active theme surface. */
+    private fun ink(color: Int): Int =
+        com.jarvis.assistant.ui.chat.ChatThemeColors.readableOnBase(this, color)
 
     private fun setupUI() {
         binding.btnBack.setOnClickListener {
@@ -61,7 +71,7 @@ class ApiConnectionActivity : AppCompatActivity() {
 
         if (!preferences.canStoreApiKeySecurely) {
             binding.tvLiveStatus.text = "SECURE STORAGE UNAVAILABLE • API KEY DISABLED"
-            binding.viewStatusDot.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#EF4444"))
+            binding.viewStatusDot.backgroundTintList = ColorStateList.valueOf(ink(com.jarvis.assistant.ui.chat.ChatThemeColors.error(this@ApiConnectionActivity)))
         }
 
         when (preferences.aiModel) {
@@ -74,10 +84,10 @@ class ApiConnectionActivity : AppCompatActivity() {
             // Keep the secure-storage warning set above.
         } else if (preferences.apiKey.isNotBlank()) {
             binding.tvLiveStatus.text = "KEY CONFIGURED • READY"
-            binding.viewStatusDot.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#22C55E"))
+            binding.viewStatusDot.backgroundTintList = ColorStateList.valueOf(ink(com.jarvis.assistant.ui.chat.ChatThemeColors.success(this@ApiConnectionActivity)))
         } else {
             binding.tvLiveStatus.text = "NO API KEY • ENTER KEY BELOW"
-            binding.viewStatusDot.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#EAB308"))
+            binding.viewStatusDot.backgroundTintList = ColorStateList.valueOf(ink(com.jarvis.assistant.ui.chat.ChatThemeColors.warning(this)))
         }
 
         if (preferences.customEndpoint.isNotBlank()) {
@@ -110,34 +120,43 @@ class ApiConnectionActivity : AppCompatActivity() {
                 context = this
             )
             binding.tvApiAutoApproveBadge.text = "★ UNRESTRICTED"
-            binding.tvApiAutoApproveBadge.setTextColor(Color.parseColor("#000000"))
+            binding.tvApiAutoApproveBadge.setTextColor(
+                com.jarvis.assistant.ui.chat.ChatThemeColors.onAccent(this, themeAccent)
+            )
             binding.tvApiAutoApproveSubtitle.text = "Zero-prompt autonomy · Complete bypass"
-            binding.tvApiAutoApproveSubtitle.setTextColor(themeAccent)
+            binding.tvApiAutoApproveSubtitle.setTextColor(ink(themeAccent))
             binding.viewApiAutoApproveDot.backgroundTintList = ColorStateList.valueOf(themeSuccess)
             binding.tvApiAutoApproveStatusText.text = "ACTIVE · All actions auto-approved without prompts"
             binding.tvApiAutoApproveStatusText.setTextColor(themeSuccess)
         } else {
+            val cardBg = com.jarvis.assistant.ui.chat.ChatThemeColors.attr(
+                this, R.attr.themeCardBg, Color.parseColor("#121722")
+            )
+            val cardBorder = com.jarvis.assistant.ui.chat.ChatThemeColors.attr(
+                this, R.attr.themeCardBorder, themeSecondary
+            )
             binding.cardApiAutoApproveAll.background = com.jarvis.assistant.util.ThemeManager.createDynamicCardDrawable(
-                strokeColor = Color.parseColor("#232C3D"),
-                fillColor = Color.parseColor("#121722"),
+                strokeColor = cardBorder,
+                fillColor = cardBg,
                 cornerRadiusDp = 14f,
                 strokeWidthDp = 1f,
                 context = this
             )
             binding.tvApiAutoApproveBadge.background = com.jarvis.assistant.util.ThemeManager.createDynamicCardDrawable(
-                strokeColor = Color.parseColor("#2E3A4E"),
-                fillColor = Color.parseColor("#20293D"),
+                strokeColor = cardBorder,
+                fillColor = com.jarvis.assistant.ui.chat.ChatThemeColors.chipBg(this),
                 cornerRadiusDp = 12f,
                 strokeWidthDp = 1f,
                 context = this
             )
+            val mutedInk = com.jarvis.assistant.ui.chat.ChatThemeColors.textSecondary(this)
             binding.tvApiAutoApproveBadge.text = "STANDARD PROMPTS"
-            binding.tvApiAutoApproveBadge.setTextColor(Color.parseColor("#90A4AE"))
+            binding.tvApiAutoApproveBadge.setTextColor(mutedInk)
             binding.tvApiAutoApproveSubtitle.text = "Safety prompts active for write & execute tools"
-            binding.tvApiAutoApproveSubtitle.setTextColor(Color.parseColor("#78909C"))
-            binding.viewApiAutoApproveDot.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#78909C"))
+            binding.tvApiAutoApproveSubtitle.setTextColor(mutedInk)
+            binding.viewApiAutoApproveDot.backgroundTintList = ColorStateList.valueOf(mutedInk)
             binding.tvApiAutoApproveStatusText.text = "INACTIVE · Manual confirmation required"
-            binding.tvApiAutoApproveStatusText.setTextColor(Color.parseColor("#78909C"))
+            binding.tvApiAutoApproveStatusText.setTextColor(mutedInk)
         }
     }
 
@@ -309,13 +328,13 @@ class ApiConnectionActivity : AppCompatActivity() {
         val active = providerManager.activeProfile() ?: return
         binding.btnTestConnection.isEnabled = false
         binding.tvPingResult.text = "Testing ${active.displayName}…"
-        binding.viewStatusDot.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#3B82F6"))
+        binding.viewStatusDot.backgroundTintList = ColorStateList.valueOf(ink(com.jarvis.assistant.ui.chat.ChatThemeColors.accent(this)))
         lifecycleScope.launch {
             try {
                 val report = providerManager.testConnection(active, null, active.selectedModelId)
                 binding.tvPingResult.text = report.summary
                 binding.tvLiveStatus.text = (if (report.ok) "PROVIDER OK • " else "PROVIDER FAILED • ") + active.displayName.uppercase()
-                binding.viewStatusDot.backgroundTintList = ColorStateList.valueOf(Color.parseColor(if (report.ok) "#22C55E" else "#EF4444"))
+                binding.viewStatusDot.backgroundTintList = ColorStateList.valueOf(ink(com.jarvis.assistant.ui.chat.ChatThemeColors.onColor(if (report.ok) com.jarvis.assistant.ui.chat.ChatThemeColors.success(this@ApiConnectionActivity) else com.jarvis.assistant.ui.chat.ChatThemeColors.error(this@ApiConnectionActivity))))
                 Snackbar.make(binding.root, report.steps.joinToString("\n") {
                     val mark = when (it.status) { StepStatus.PASS -> "✓"; StepStatus.WARN -> "!"; StepStatus.FAIL -> "✗"; StepStatus.SKIPPED -> "–" }
                     "$mark ${it.title}: ${it.detail}"
@@ -346,7 +365,7 @@ class ApiConnectionActivity : AppCompatActivity() {
     private fun testConnection(apiKey: String) {
         binding.btnTestConnection.isEnabled = false
         binding.tvPingResult.text = "Testing ping..."
-        binding.viewStatusDot.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#3B82F6"))
+        binding.viewStatusDot.backgroundTintList = ColorStateList.valueOf(ink(com.jarvis.assistant.ui.chat.ChatThemeColors.accent(this)))
 
         lifecycleScope.launch {
             // Shared with the first-launch tutorial: one validator, one place that touches the key.
@@ -362,13 +381,13 @@ class ApiConnectionActivity : AppCompatActivity() {
                 val ping = result.second
                 binding.tvPingResult.text = "Ping: ${ping}ms • Valid"
                 binding.tvLiveStatus.text = "API KEY ACCEPTED • LIVE SESSION NOT TESTED"
-                binding.viewStatusDot.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#22C55E"))
+                binding.viewStatusDot.backgroundTintList = ColorStateList.valueOf(ink(com.jarvis.assistant.ui.chat.ChatThemeColors.success(this@ApiConnectionActivity)))
                 Snackbar.make(binding.root, "Connection verified! Ping: ${ping}ms", Snackbar.LENGTH_LONG).show()
             } else {
                 val code = result.second
                 binding.tvPingResult.text = if (code == -1L) "Network Timeout" else "HTTP $code Error"
                 binding.tvLiveStatus.text = "FAILED • INVALID KEY OR NETWORK"
-                binding.viewStatusDot.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#EF4444"))
+                binding.viewStatusDot.backgroundTintList = ColorStateList.valueOf(ink(com.jarvis.assistant.ui.chat.ChatThemeColors.error(this@ApiConnectionActivity)))
                 Snackbar.make(binding.root, "Connection failed. Please verify API key.", Snackbar.LENGTH_LONG).show()
             }
         }

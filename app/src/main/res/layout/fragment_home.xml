@@ -927,7 +927,7 @@
                 android:layout_weight="1"
                 android:layout_marginStart="10dp"
                 android:text="API KEY ERROR"
-                android:textColor="#EF4444"
+                android:textColor="?attr/themeError"
                 android:textSize="14sp"
                 android:letterSpacing="0.08"
                 android:fontFamily="@font/jarvis_sans_medium"
@@ -965,7 +965,7 @@
             android:textStyle="bold"
             android:background="@drawable/bg_jarvis_pill_button"
             app:backgroundTint="@null"
-            android:textColor="#FFFFFF" />
+            android:textColor="?attr/themeTextPrimary" />
     </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

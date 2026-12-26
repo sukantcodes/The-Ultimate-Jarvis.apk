@@ -270,7 +270,7 @@
                 android:layout_marginTop="12dp"
                 android:gravity="center"
                 android:text="Delete this automation"
-                android:textColor="#FFEF4444" />
+                android:textColor="?attr/themeError" />
         </LinearLayout>
     </ScrollView>
 </FrameLayout>

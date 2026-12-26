@@ -202,7 +202,6 @@
                         android:layout_weight="1"
                         android:text="Apply colours"
                         android:textAllCaps="false"
-                        android:textColor="#FFFFFF"
                         app:backgroundTint="?attr/themeAccent"
                         app:cornerRadius="10dp" />
 
@@ -876,7 +875,6 @@
                         android:layout_width="wrap_content"
                         android:layout_height="44dp"
                         android:text="Apply"
-                        android:textColor="#FFFFFF"
                         app:backgroundTint="?attr/themeAccent"
                         app:cornerRadius="10dp"
                         android:layout_marginStart="10dp" />

@@ -200,6 +200,22 @@ internal object ChatThemeColors {
         return onColor(swatchColor, lightCandidate, darkCandidate)
     }
 
+    /**
+     * Darkens or lightens [color] until it is readable on the active theme surface.
+     * Use it for status text that carries its own hue (green, amber, red).
+     */
+    @ColorInt
+    fun readableOnBase(context: Context, @ColorInt color: Int): Int {
+        val bg = opaqueThemeBase(context)
+        val light = isLight(context)
+        var ink = ColorUtils.setAlphaComponent(color, 255)
+        repeat(10) {
+            if (ColorUtils.calculateContrast(ink, bg) >= 4.5f) return ink
+            ink = ColorUtils.blendARGB(ink, if (light) Color.BLACK else Color.WHITE, 0.15f)
+        }
+        return onColor(bg)
+    }
+
     /** Computes a readable text color on top of a translucent tinted fill composited over [backdropColor]. */
     @ColorInt
     fun readableInkOverTint(

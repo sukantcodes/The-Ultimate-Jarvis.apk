@@ -1023,18 +1023,6 @@ class LiveVoiceCallActivity : AppCompatActivity() {
             notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             return
         }
-        if (!PermissionHelper.hasBatteryOptimizationPermission(this)) {
-            batteryDialog?.dismiss()
-            batteryDialog = MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
-                .setTitle("Background call permission")
-                .setMessage("Call background me na ruke, iske liye Jarvis ke liye Battery Optimization OFF (Unrestricted) kar do.")
-                .setPositiveButton("Settings kholo") { _, _ ->
-                    PermissionHelper.requestBatteryOptimization(this)
-                }
-                .setNegativeButton("Band karo") { _, _ -> finish() }
-                .show()
-            return
-        }
         if (!JarvisConversationService.isSessionOn.value) {
             transcript.clear()
             lastUserCaption = ""

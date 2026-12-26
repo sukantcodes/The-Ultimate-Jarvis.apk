@@ -106,6 +106,12 @@ class HomeUi(private val context: Context) {
         LiquidGlass.applySoft(this, radiusDp)
     }
 
+    /** Readable ink on a solid fill, so light accents never carry white text. */
+    private fun inkOn(fill: Int): Int =
+        if (androidx.core.graphics.ColorUtils.calculateContrast(Color.WHITE, fill) >=
+            androidx.core.graphics.ColorUtils.calculateContrast(android.graphics.Color.rgb(15, 23, 42), fill)
+        ) Color.WHITE else android.graphics.Color.rgb(15, 23, 42)
+
     private fun pill(h: HomeTheme.Hue, filled: Boolean, radiusPx: Float): LayerDrawable {
         val base = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, if (filled) intArrayOf(ColorUtils.setAlphaComponent(h.a, 235), ColorUtils.setAlphaComponent(h.b, 235)) else intArrayOf(chipBg, chipBg)).apply {
             cornerRadius = radiusPx
@@ -121,8 +127,9 @@ class HomeUi(private val context: Context) {
         gravity = Gravity.CENTER
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
         typeface = if (selected) Typeface.create(HomeTheme.body(context), Typeface.BOLD) else HomeTheme.body(context)
-        setTextColor(if (selected) Color.WHITE else muted)
-        if (selected) setShadowLayer(dpf(2f), 0f, dpf(1f), ColorUtils.setAlphaComponent(Color.BLACK, 110))
+        val selectedInk = inkOn(ColorUtils.blendARGB(h.a, h.b, 0.5f))
+        setTextColor(if (selected) selectedInk else muted)
+        if (selected && selectedInk == Color.WHITE) setShadowLayer(dpf(2f), 0f, dpf(1f), ColorUtils.setAlphaComponent(Color.BLACK, 110))
         setPadding(dp(16), 0, dp(16), 0)
         minimumHeight = dp(44)
         background = pill(h, selected, dpf(22f))
@@ -140,8 +147,9 @@ class HomeUi(private val context: Context) {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
         typeface = Typeface.create(HomeTheme.body(context), Typeface.BOLD)
         letterSpacing = 0.02f
-        setTextColor(if (filled) Color.WHITE else primary)
-        if (filled) setShadowLayer(dpf(2f), 0f, dpf(1f), ColorUtils.setAlphaComponent(Color.BLACK, 110))
+        val fillInk = inkOn(ColorUtils.blendARGB(hue.a, hue.b, 0.5f))
+        setTextColor(if (filled) fillInk else primary)
+        if (filled && fillInk == Color.WHITE) setShadowLayer(dpf(2f), 0f, dpf(1f), ColorUtils.setAlphaComponent(Color.BLACK, 110))
         setPadding(dp(18), dp(10), dp(18), dp(10))
         minimumHeight = dp(48)
         background = pill(hue, filled, dpf(24f))

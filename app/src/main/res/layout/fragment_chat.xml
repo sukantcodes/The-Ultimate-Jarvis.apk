@@ -325,7 +325,7 @@
                 android:id="@+id/tvPetName"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:minHeight="24dp"
+                android:minHeight="44dp"
                 android:minWidth="56dp"
                 android:layout_gravity="center_horizontal|bottom"
                 android:layout_marginBottom="-6dp"

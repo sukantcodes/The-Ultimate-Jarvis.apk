@@ -63,6 +63,8 @@ class AuthActivity : AppCompatActivity() {
         binding = ActivityAuthBinding.inflate(layoutInflater)
         setContentView(binding.root)
         ThemeManager.applyDynamicBackground(binding.authRoot)
+        // Readable label ink on the accent fill for every theme, including Venom (white accent).
+        binding.btnPrimary.setTextColor(ThemeManager.accentInk())
 
         mode = savedInstanceState?.getString(STATE_MODE)?.let { runCatching { Mode.valueOf(it) }.getOrNull() }
             ?: Mode.LOGIN
@@ -419,10 +421,10 @@ class AuthActivity : AppCompatActivity() {
     private fun showStatus(message: String, error: Boolean) = with(binding.tvStatus) {
         text = message
         setTextIsSelectable(true)
-        setTextColor(
-            if (error) ContextCompat.getColor(context, R.color.status_red)
-            else ContextCompat.getColor(context, R.color.status_green)
-        )
+        // Status text sits on the auth card. Pick an ink that stays readable in every theme.
+        val tone = com.jarvis.assistant.ui.chat.ChatThemeColors
+        val base = if (error) tone.error(context) else tone.success(context)
+        setTextColor(tone.readableOnBase(context, base))
         visibility = View.VISIBLE
     }
 
