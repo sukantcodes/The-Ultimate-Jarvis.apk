@@ -36,14 +36,15 @@ object MuseCards {
             val title: String,
             val detail: String,
             val options: List<String>,
-            val approval: Boolean
+            val approval: Boolean,
+            val connectKey: String? = null
         ) : Card()
     }
 
     data class Extracted(val clean: String, val cards: List<Card>)
 
-    private val complete = Regex("""\[\[\s*(secure|approve|choice)\s*:([^\]]*)\]\]""", RegexOption.IGNORE_CASE)
-    private val partialTail = Regex("""\[\[\s*(?:(?:secure|approve|choice)\s*:[^\]]*|[a-zA-Z]{0,7})\s*$""", RegexOption.IGNORE_CASE)
+    private val complete = Regex("""\[\[\s*(secure|approve|choice|connect)\s*:([^\]]*)\]\]""", RegexOption.IGNORE_CASE)
+    private val partialTail = Regex("""\[\[\s*(?:(?:secure|approve|choice|connect)\s*:[^\]]*|[a-zA-Z]{0,7})\s*$""", RegexOption.IGNORE_CASE)
 
     fun extract(text: String): Extracted {
         if (!text.contains("[[")) return Extracted(text, emptyList())
@@ -59,6 +60,10 @@ object MuseCards {
                 }
                 "approve" -> parts.firstOrNull()?.let { title ->
                     cards += Card.Choice(key, title, parts.getOrNull(1).orEmpty(), listOf("Approve", "Not now"), approval = true)
+                }
+                // Only catalog apps: a reply can never point the card at an address of its own.
+                "connect" -> com.jarvis.assistant.tools.mcp.McpCatalog.APPS.firstOrNull { it.key == parts.firstOrNull() }?.let { app ->
+                    cards += Card.Choice(key, "Connect " + app.name, app.about, listOf("Connect"), approval = false, connectKey = app.key)
                 }
                 else -> if (parts.size >= 3) {
                     cards += Card.Choice(key, parts[0], "", parts.drop(1), approval = false)

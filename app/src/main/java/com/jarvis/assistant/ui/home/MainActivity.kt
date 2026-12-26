@@ -414,14 +414,20 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
             MotionEvent.ACTION_DOWN -> {
                 swipeStartX = event.rawX
                 swipeStartY = event.rawY
+                swipeMayOpen = com.jarvis.assistant.util.DrawerSwipe.mayStart(
+                    event.rawX, resources.displayMetrics.density,
+                    onDock = listOf(R.id.bottomDock, R.id.micDock).any { id -> findViewById<android.view.View>(id)?.let { isUnder(it, event) } == true },
+                    childScrolls = scrollsSidewaysUnder(binding.rootMainLayout, event)
+                )
             }
+            // A second finger means pinch or pan, never "open the menu".
+            MotionEvent.ACTION_POINTER_DOWN -> swipeMayOpen = false
             MotionEvent.ACTION_UP -> {
                 if (com.jarvis.assistant.util.HorizontalPanGuard.isHeld()) return super.dispatchTouchEvent(event)
                 val dx = event.rawX - swipeStartX
                 val dy = event.rawY - swipeStartY
-                val threshold = (resources.displayMetrics.density * 56f)
-                if (kotlin.math.abs(dx) >= threshold && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.35f) {
-                    if (dx > 0 && !binding.drawerLayout.isDrawerOpen(GravityCompat.START)) {
+                if (com.jarvis.assistant.util.DrawerSwipe.isHorizontal(dx, dy, resources.displayMetrics.density)) {
+                    if (dx > 0 && swipeMayOpen && !binding.drawerLayout.isDrawerOpen(GravityCompat.START)) {
                         binding.drawerLayout.openDrawer(GravityCompat.START, true)
                     } else if (dx < 0 && binding.drawerLayout.isDrawerOpen(GravityCompat.START)) {
                         binding.drawerLayout.closeDrawer(GravityCompat.START, true)
@@ -430,6 +436,21 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
             }
         }
         return super.dispatchTouchEvent(event)
+    }
+
+    private var swipeMayOpen = false
+
+    private fun isUnder(view: android.view.View, event: MotionEvent): Boolean {
+        val area = android.graphics.Rect()
+        return view.isShown && view.getGlobalVisibleRect(area) && area.contains(event.rawX.toInt(), event.rawY.toInt())
+    }
+
+    /** True when the finger is on something that a rightward drag would move: a scrolled carousel, a pager, a slider. */
+    private fun scrollsSidewaysUnder(view: android.view.View, event: MotionEvent): Boolean {
+        if (!isUnder(view, event)) return false
+        if (view is android.widget.SeekBar || view.canScrollHorizontally(-1)) return true
+        val group = view as? android.view.ViewGroup ?: return false
+        return (0 until group.childCount).any { scrollsSidewaysUnder(group.getChildAt(it), event) }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

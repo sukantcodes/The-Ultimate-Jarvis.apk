@@ -233,6 +233,14 @@ class ConnectorsActivity : AppCompatActivity() {
         outState.putBoolean(KEY_SKILLS, showingSkills)
     }
 
+    /** A chat connect card opens this screen and starts that app's sign-in once. */
+    override fun onPostCreate(savedInstanceState: Bundle?) {
+        super.onPostCreate(savedInstanceState)
+        if (savedInstanceState != null) return
+        val key = intent.getStringExtra("connect_app") ?: return
+        McpCatalog.APPS.firstOrNull { it.key == key }?.let { connect(McpServerConfig(it.key, it.name, it.url)) }
+    }
+
     override fun onResume() {
         super.onResume()
         McpRuntime.start(applicationContext)

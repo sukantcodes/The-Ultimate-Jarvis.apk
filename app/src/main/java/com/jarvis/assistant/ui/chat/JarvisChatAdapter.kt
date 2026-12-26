@@ -663,7 +663,14 @@ class JarvisChatAdapter(
             for (card in cards) cardChoices[turn.id + ":" + card.key]?.let { chosen[card.key] = it }
             MuseCards.bind(
                 binding.layoutMuseCards, cards, chosen,
-                onChoice = { card, option ->
+                onChoice = onChoice@{ card, option ->
+                    card.connectKey?.let { app ->
+                        ctx.startActivity(
+                            android.content.Intent(ctx, com.jarvis.assistant.ui.connectors.ConnectorsActivity::class.java)
+                                .putExtra("connect_app", app)
+                        )
+                        return@onChoice
+                    }
                     val message = if (card.approval) {
                         if (option == "Approve") "Approved: " + card.title else "Not now: " + card.title
                     } else {
