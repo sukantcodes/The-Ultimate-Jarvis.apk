@@ -15,7 +15,10 @@ data class ActivityStep(
     val state: StepState,
     val request: String,
     val response: String? = null,
-    val opStatus: OpStatus? = null
+    val opStatus: OpStatus? = null,
+    /** Clock time the step started and ended; 0 when it was never measured. */
+    val startedAt: Long = 0L,
+    val endedAt: Long = 0L
 )
 
 /** Everything Jarvis did for one chat turn. The ChatBox draws this inside that turn's message. */
@@ -41,7 +44,9 @@ data class TurnActivity(
      */
     val phase: String = "",
     /** The user's request for this turn, trimmed to a short summary; empty when it is not known. */
-    val goal: String = ""
+    val goal: String = "",
+    /** The latest plan the model sent with todo_write. The pet card and steps bar both read this one list. */
+    val plan: List<com.jarvis.assistant.agent.TodoItem> = emptyList()
 ) {
     val running: Boolean get() = endedAt == 0L
     fun elapsedMs(now: Long): Long = ((if (endedAt > 0L) endedAt else now) - startedAt).coerceAtLeast(0L)
@@ -118,7 +123,8 @@ class WorkActivityStore(private val clock: () -> Long = System::currentTimeMilli
                     language = step.language,
                     state = StepState.RUNNING,
                     request = requestText(step),
-                    opStatus = step.opStatus ?: OpStatus.RUNNING
+                    opStatus = step.opStatus ?: OpStatus.RUNNING,
+                    startedAt = clock()
                 )
                 val hasCode = step.codeOrOutput.isNotBlank() && (step.toolName in CODE_STREAM_TOOLS)
                 put(cur.copy(
@@ -150,7 +156,8 @@ class WorkActivityStore(private val clock: () -> Long = System::currentTimeMilli
                     target = effectiveTarget,
                     state = settledState,
                     response = response,
-                    opStatus = resolvedOp
+                    opStatus = resolvedOp,
+                    endedAt = clock()
                 )
             } else {
                 val cached = resolvedOp == OpStatus.SKIPPED
@@ -166,8 +173,13 @@ class WorkActivityStore(private val clock: () -> Long = System::currentTimeMilli
                 )
             }
             val hasCode = !failed && step.codeOrOutput.isNotBlank() && (step.toolName in CODE_STREAM_TOOLS)
+            val plan = if (step.toolName == "todo_write" && !failed) {
+                com.jarvis.assistant.agent.TodoBoard.parse(step.codeOrOutput.lines().filter { it.startsWith("[") })
+                    .ifEmpty { cur.plan }
+            } else cur.plan
             put(cur.copy(
                 steps = steps,
+                plan = plan,
                 liveCode = if (hasCode) step.codeOrOutput else cur.liveCode,
                 liveCodeLanguage = if (hasCode) step.language else cur.liveCodeLanguage,
                 liveCodeTarget = if (hasCode) step.target else cur.liveCodeTarget
@@ -212,7 +224,7 @@ class WorkActivityStore(private val clock: () -> Long = System::currentTimeMilli
             // INTERRUPTED (Stop/timeout/limit) or FAILED, never DONE.
             val steps = cur.steps.map {
                 if (it.state == StepState.RUNNING)
-                    it.copy(state = if (failed && !interrupted) StepState.FAILED else StepState.INTERRUPTED, opStatus = OpStatus.FAILED)
+                    it.copy(state = if (failed && !interrupted) StepState.FAILED else StepState.INTERRUPTED, opStatus = OpStatus.FAILED, endedAt = clock())
                 else it
             }
             put(cur.copy(endedAt = clock(), failed = failed, interrupted = interrupted, steps = steps, percent = -1, phase = ""))
