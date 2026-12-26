@@ -268,6 +268,8 @@ class AudioPlayer(
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO)
             } catch (_: Exception) {}
             var silenceCounter = 0
+            var lastHeadSample = -1L
+            var lastHeadMoveNanos = 0L
             while (isRunning.get()) {
                 try {
                     if (!isPlayingState.get()) {
@@ -327,11 +329,17 @@ class AudioPlayer(
                         if (isPlayingState.get()) {
                             emitUiFrameThrottled(currentPlaybackFrame())
                         }
-                        // Finish cleanly once DAC finishes draining after turnComplete (or ~480ms idle safety timeout).
-                        val dacDrained = remainingSamples <= (SAMPLE_RATE / 40L) // <= 25ms left
-                        val shouldFinish = (isTurnComplete.get() && dacDrained && silenceCounter >= 6) ||
-                            (isTurnComplete.get() && silenceCounter >= 32) ||
-                            (silenceCounter >= 48)
+                        val now = System.nanoTime()
+                        if (headSample != lastHeadSample || silenceCounter == 1) {
+                            lastHeadSample = headSample
+                            lastHeadMoveNanos = now
+                        }
+                        val shouldFinish = PlaybackFinishRule.shouldFinish(
+                            turnComplete = isTurnComplete.get(),
+                            idlePolls = silenceCounter,
+                            remainingSamples = remainingSamples,
+                            headStalledMs = (now - lastHeadMoveNanos) / 1_000_000L
+                        )
 
                         if (shouldFinish && isPlayingState.get()) {
                             clearScheduledFrames()
