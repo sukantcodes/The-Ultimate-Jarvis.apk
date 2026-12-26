@@ -26,11 +26,17 @@ export function extractBearer(req: Request): string | null {
   return tok && tok.length >= 16 ? tok : null;
 }
 
+/**
+ * Returns the IP that the hosting edge (Vercel) reports for the caller.
+ * Vercel overwrites `x-forwarded-for` and adds `x-vercel-forwarded-for`, so client-supplied
+ * values (including `cf-connecting-ip`) are not trusted for admin lockout keys.
+ */
 export function getClientIp(req: Request): string {
+  const first = (value: string | null) => value?.split(",")[0]?.trim() || "";
   return (
-    req.headers.get("cf-connecting-ip") ||
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    req.headers.get("x-real-ip") ||
+    first(req.headers.get("x-vercel-forwarded-for")) ||
+    req.headers.get("x-real-ip")?.trim() ||
+    first(req.headers.get("x-forwarded-for")) ||
     "unknown"
   );
 }

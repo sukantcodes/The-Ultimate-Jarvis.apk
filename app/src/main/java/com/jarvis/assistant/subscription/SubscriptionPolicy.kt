@@ -67,7 +67,11 @@ object SubscriptionPolicy {
         if (snapshot.isPermanent && snapshot.planCode == PlanCode.PRO) {
             return snapshot.copy(isProActive = true, status = EntitlementStatus.ACTIVE)
         }
-        if (snapshot.planCode != PlanCode.PRO || snapshot.status == EntitlementStatus.REVOKED) {
+        if (
+            snapshot.planCode != PlanCode.PRO ||
+            snapshot.status == EntitlementStatus.REVOKED ||
+            snapshot.status == EntitlementStatus.EXPIRED
+        ) {
             return snapshot.copy(isProActive = false)
         }
         val endMs = snapshot.currentPeriodEndEpochMs ?: return snapshot.copy(isProActive = false, status = EntitlementStatus.EXPIRED)

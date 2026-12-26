@@ -10,7 +10,6 @@ import android.os.Handler
 import android.os.Looper
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
-import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -481,6 +480,8 @@ class UniversalChromiumEngine(
         @Volatile var loadedUrl: String? = null
         @Volatile var currentOp: BrowserOp? = null
         @Volatile var lastUsedMs: Long = System.currentTimeMillis()
+        /** Native-only callback: inspection data comes back through evaluateJavascript, never a JS bridge. */
+        @Volatile var inspectionHandler: ((String) -> Unit)? = null
     }
 
     private val liveTabs = ConcurrentHashMap<String, LiveTab>()
@@ -497,8 +498,8 @@ class UniversalChromiumEngine(
 
     private fun destroyLive(live: LiveTab) {
         runCatching {
+            live.inspectionHandler = null
             live.webView.stopLoading()
-            live.webView.removeJavascriptInterface("JarvisChromiumBridge")
             live.webView.webChromeClient = null
             live.webView.destroy()
         }
@@ -642,8 +643,7 @@ class UniversalChromiumEngine(
         }
         live = LiveTab(webView, profile.name)
 
-        val bridge = object {
-            @JavascriptInterface
+        val inspectorReporter = object {
             fun reportInspection(jsonPayload: String) {
                 val current = live.currentOp ?: return
                 if (!current.finished.compareAndSet(false, true)) return
@@ -743,7 +743,7 @@ class UniversalChromiumEngine(
             }
         }
 
-        webView.addJavascriptInterface(bridge, "JarvisChromiumBridge")
+        live.inspectionHandler = { json -> inspectorReporter.reportInspection(json) }
         webView.webChromeClient = object : WebChromeClient() {
             override fun onConsoleMessage(msg: ConsoleMessage): Boolean {
                 live.currentOp?.takeIf { !it.finished.get() }?.consoleEvents?.add(
@@ -809,12 +809,62 @@ class UniversalChromiumEngine(
         if (op.finished.get()) return
         if (!op.inspectorStarted.compareAndSet(false, true)) return
         op.awaitingLoad = false
-        live.webView.evaluateJavascript(inspectorJs(op), null)
+        live.webView.evaluateJavascript(inspectorPrepareJs(op), null)
+        val delayMs = op.waitMsAfterLoad.coerceIn(150L, 4_000L)
+        mainHandler.postDelayed({
+            if (op.finished.get()) return@postDelayed
+            runCatching {
+                live.webView.evaluateJavascript(inspectorCollectJs()) { raw ->
+                    val payload = decodeJavascriptString(raw)
+                    if (payload != null) {
+                        live.inspectionHandler?.invoke(payload)
+                    } else {
+                        failInspection(live, op, "Inspection script returned no data.")
+                    }
+                }
+            }.onFailure { err ->
+                failInspection(live, op, err.message ?: "Inspection script failed.")
+            }
+        }, delayMs)
     }
 
-    private fun inspectorJs(op: BrowserOp): String {
+    /** evaluateJavascript returns a JSON-encoded value; a string result is decoded one level here. */
+    private fun decodeJavascriptString(raw: String?): String? {
+        if (raw.isNullOrBlank() || raw == "null") return null
+        return runCatching {
+            val parsed = JsonParser.parseString(raw)
+            if (parsed.isJsonPrimitive && parsed.asJsonPrimitive.isString) parsed.asString else null
+        }.getOrNull()
+    }
+
+    /** Completes the op with an honest error report when the page cannot return inspection data. */
+    private fun failInspection(live: LiveTab, op: BrowserOp, message: String) {
+        if (!op.finished.compareAndSet(false, true)) return
+        if (live.currentOp === op) live.currentOp = null
+        live.lastUsedMs = System.currentTimeMillis()
+        op.deferred.complete(
+            BrowserInspectionReport(
+                tabId = op.tab.id,
+                profile = op.profile.name,
+                requestedUrl = op.url,
+                finalUrl = live.loadedUrl ?: op.url,
+                title = "",
+                viewport = op.viewport,
+                usedLiveWebView = true,
+                webGlSupported = null,
+                horizontalOverflowPx = null,
+                domTextExcerpt = "",
+                interactiveElements = emptyList(),
+                consoleEvents = synchronized(op.consoleEvents) { op.consoleEvents.toList() } +
+                    BrowserConsoleEvent("ERROR", message),
+                networkEvents = synchronized(op.networkEvents) { op.networkEvents.toList() },
+                screenshotFile = null
+            )
+        )
+    }
+
+    private fun inspectorPrepareJs(op: BrowserOp): String {
         val safeUserJsJson = Gson().toJson(op.evalJs.orEmpty())
-        val waitMsAfterLoad = op.waitMsAfterLoad
         return """
             (function(){
   
@@ -862,8 +912,18 @@ class UniversalChromiumEngine(
                   jsErrors.push(evalOut);
                 }
               }
-              setTimeout(function(){
-                try {
+              window.__jarvisEvalOut = evalOut;
+            })();
+        """.trimIndent()
+    }
+
+    /** Runs after waitMsAfterLoad and returns the report as a JSON string through evaluateJavascript. */
+    private fun inspectorCollectJs(): String = """
+        (function(){
+          try {
+            const jsErrors = window.__jarvisJsErrors || [];
+            const netEvents = window.__jarvisNetEvents || [];
+            const evalOut = typeof window.__jarvisEvalOut === 'undefined' ? null : window.__jarvisEvalOut;
                   const overflow = Math.max(0, (document.documentElement.scrollWidth || 0) - (window.innerWidth || 0));
                   let webgl = false;
                   try {
@@ -883,7 +943,7 @@ class UniversalChromiumEngine(
                     interactive.push({ tag: tag, selector: selector, text: txt, type: el.type || '' });
                   }
                   const bodyText = ((document.body && document.body.innerText) || '').replace(/\s+\n/g, '\n').slice(0, 8000);
-                  JarvisChromiumBridge.reportInspection(JSON.stringify({
+                  return JSON.stringify({
                     finalUrl: window.location.href,
                     title: document.title || '',
                     overflowPx: overflow,
@@ -893,9 +953,9 @@ class UniversalChromiumEngine(
                     jsErrors: jsErrors,
                     netEvents: netEvents,
                     evalResult: evalOut
-                  }));
+                  });
                 } catch (err) {
-                  JarvisChromiumBridge.reportInspection(JSON.stringify({
+                  return JSON.stringify({
                     finalUrl: window.location.href,
                     title: document.title || '',
                     overflowPx: null,
@@ -905,10 +965,9 @@ class UniversalChromiumEngine(
                     jsErrors: [String(err)],
                     netEvents: netEvents,
                     evalResult: evalOut
-                  }));
+                  });
                 }
-              }, ${waitMsAfterLoad.coerceIn(150L, 4_000L)});
-            })();
+        })();
         """.trimIndent()
     }
 

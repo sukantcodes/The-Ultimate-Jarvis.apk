@@ -125,9 +125,9 @@ export function resolveEffectiveEntitlement(params: {
     graceUntil = null;
   } else if (rec && rec.planCode === "pro") {
     source = (rec.source as EntitlementSource) || "owner_grant";
-    if (rec.status === "revoked") {
+    if (rec.status === "revoked" || rec.status === "expired") {
       planCode = "free";
-      status = "revoked";
+      status = rec.status;
     } else if (rec.isPermanent) {
       planCode = "pro";
       status = "active";

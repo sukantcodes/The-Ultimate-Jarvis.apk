@@ -223,7 +223,14 @@ create table if not exists public.trial_claims (
   claimed_at timestamptz not null default now()
 );
 
-create index if not exists trial_claims_email_hash_idx on public.trial_claims(email_hash_sha256);
+-- One free trial per canonical email: the unique index closes the concurrent-claim race.
+-- Keep the earliest claim when older duplicate rows exist, then swap the plain index.
+delete from public.trial_claims t
+using public.trial_claims keep
+where t.email_hash_sha256 = keep.email_hash_sha256
+  and (keep.claimed_at < t.claimed_at or (keep.claimed_at = t.claimed_at and keep.id < t.id));
+drop index if exists public.trial_claims_email_hash_idx;
+create unique index if not exists trial_claims_email_hash_uidx on public.trial_claims(email_hash_sha256);
 
 create table if not exists public.invoices (
   id uuid primary key default gen_random_uuid(),

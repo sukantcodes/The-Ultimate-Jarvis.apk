@@ -33,8 +33,9 @@ import java.util.concurrent.TimeUnit
  * Reboot- and DST-safe hybrid scheduler for JARVIS scheduled tasks:
  * 1) WorkManager unique `OneTimeWorkRequest` (`scheduled_task_<id>`) with exponential backoff (2m) and
  *    optional `NetworkType.CONNECTED` constraint.
- * 2) `AlarmManager.setAlarmClock` wakeup hint (exact on API 31–34 without `SCHEDULE_EXACT_ALARM`)
- *    pointing to [ScheduledTaskRescheduleReceiver] (`ACTION_WAKE_TASK`) to enqueue immediate WorkManager execution.
+ * 2) `AlarmManager.setAlarmClock` wakeup hint (exact when the user allows exact alarms, otherwise an
+ *    inexact `setAndAllowWhileIdle` fallback) pointing to [ScheduledTaskRescheduleReceiver]
+ *    (`ACTION_WAKE_TASK`) to enqueue immediate WorkManager execution.
  */
 object ScheduledTaskScheduler {
 
@@ -56,7 +57,11 @@ object ScheduledTaskScheduler {
      * Computes & persists `nextRunAtMs` for [task] and arms both WorkManager and AlarmManager wakeup hint.
      * If disabled, completed, or unschedulable, cancels any pending registrations.
      */
-    suspend fun schedule(context: Context, task: ScheduledTaskEntity): Long {
+    suspend fun schedule(
+        context: Context,
+        task: ScheduledTaskEntity,
+        chainAfterCurrent: Boolean = false
+    ): Long {
         val app = context.applicationContext
         val dao = ScheduledTaskDatabase.get(app).dao()
         val nowMs = System.currentTimeMillis()
@@ -73,7 +78,7 @@ object ScheduledTaskScheduler {
         val slotKey = ScheduledTaskScheduleMath.slotKeyFor(updated, nextAtMs)
         val delayMs = (nextAtMs - nowMs).coerceAtLeast(1_000L)
 
-        enqueueWorker(app, updated, slotKey, delayMs, manualRun = false)
+        enqueueWorker(app, updated, slotKey, delayMs, manualRun = false, chainAfterCurrent = chainAfterCurrent)
         setAlarmClockHint(app, updated.id, slotKey, nextAtMs)
         return nextAtMs
     }
@@ -180,7 +185,8 @@ object ScheduledTaskScheduler {
         task: ScheduledTaskEntity,
         slotKey: String,
         delayMs: Long,
-        manualRun: Boolean
+        manualRun: Boolean,
+        chainAfterCurrent: Boolean = false
     ) {
         val wm = runCatching { WorkManager.getInstance(app) }.getOrNull() ?: return
         val needNetwork = task.requiresNetwork && task.kindEnum() == TaskActionKind.AI_PROMPT
@@ -206,7 +212,9 @@ object ScheduledTaskScheduler {
             // Due now: run ahead of Doze and the ordinary job queue.
             builder.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
         }
-        wm.enqueueUniqueWork(uniqueName, ExistingWorkPolicy.REPLACE, builder.build())
+        // A worker chaining its next slot must not replace itself: REPLACE cancels the running work.
+        val policy = if (chainAfterCurrent) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE
+        wm.enqueueUniqueWork(uniqueName, policy, builder.build())
     }
 
     private fun setAlarmClockHint(app: Context, taskId: String, slotKey: String, triggerAtMs: Long) {

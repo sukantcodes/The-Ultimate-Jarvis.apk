@@ -432,12 +432,19 @@ export async function startFreeTrial(params: {
     const now = new Date();
     const end = new Date(now.getTime() + trialDays * 86_400_000);
 
-    await tx.insert(schema.trialClaims).values({
-      userId: params.userId,
-      emailHashSha256: emailHash,
-      installIdHashSha256: installHash,
-      claimedAt: now,
-    });
+    const claimed = await tx
+      .insert(schema.trialClaims)
+      .values({
+        userId: params.userId,
+        emailHashSha256: emailHash,
+        installIdHashSha256: installHash,
+        claimedAt: now,
+      })
+      .onConflictDoNothing()
+      .returning({ id: schema.trialClaims.id });
+    if (claimed.length === 0) {
+      throw new ServiceError("trial_already_used", "A free trial was already claimed for this email.", 409);
+    }
 
     await tx
       .insert(schema.entitlements)
@@ -741,7 +748,7 @@ export async function redeemFreeDaysPromo(params: { code: string; userId: string
       .where(eq(schema.entitlements.userId, params.userId))
       .for("update");
 
-    addedDays = promo.discountValue;
+    addedDays = Math.max(1, Math.min(3650, promo.discountValue));
     const now = new Date();
     const isPerm = Boolean(ent?.isPermanent);
     const newEnd = isPerm ? null : computeStackedPeriodEnd(ent?.currentPeriodEnd ?? null, addedDays, now);
@@ -1163,7 +1170,7 @@ export async function adminUpdateActivationKey(
         notes: input.notes ?? existing.notes,
         maxRedemptions: input.maxRedemptions ?? existing.maxRedemptions,
         expiresAt: input.expiresAt === undefined ? existing.expiresAt : input.expiresAt ? new Date(input.expiresAt) : null,
-        durationDays: input.durationDays === undefined ? existing.durationDays : existing.durationDays,
+        durationDays: input.durationDays === undefined ? existing.durationDays : input.durationDays,
         updatedAt: now,
       })
       .where(eq(schema.activationKeys.id, keyId));

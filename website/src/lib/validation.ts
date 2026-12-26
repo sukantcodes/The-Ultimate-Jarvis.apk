@@ -28,21 +28,38 @@ export const redeemKeySchema = z.object({
   installId: z.string().trim().max(128).optional().default(""),
 });
 
-export const createPromoSchema = z.object({
-  code: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .regex(/^[A-Z0-9_-]{3,32}$/),
-  description: z.string().trim().max(240).default(""),
-  grantType: z.enum(["percent_off", "fixed_off", "free_days"]),
-  discountValue: z.number().int().min(1).max(10_000_000),
-  currency: z.enum(["INR", "USD"]).nullable().optional(),
-  stackableWithYearly: z.boolean().default(false),
-  maxRedemptions: z.number().int().min(1).max(1_000_000).nullable().optional(),
-  expiresAt: z.string().datetime().nullable().optional(),
-  isActive: z.boolean().default(true),
-});
+export const createPromoSchema = z
+  .object({
+    code: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z0-9_-]{3,32}$/),
+    description: z.string().trim().max(240).default(""),
+    grantType: z.enum(["percent_off", "fixed_off", "free_days"]),
+    discountValue: z.number().int().min(1).max(10_000_000),
+    currency: z.enum(["INR", "USD"]).nullable().optional(),
+    stackableWithYearly: z.boolean().default(false),
+    maxRedemptions: z.number().int().min(1).max(1_000_000).nullable().optional(),
+    expiresAt: z.string().datetime().nullable().optional(),
+    isActive: z.boolean().default(true),
+  })
+  .superRefine((data, ctx) => {
+    if (data.grantType === "free_days" && data.discountValue > 3650) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["discountValue"],
+        message: "Free Pro days must be between 1 and 3650.",
+      });
+    }
+    if (data.grantType === "percent_off" && data.discountValue > 100) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["discountValue"],
+        message: "Percent off must be between 1 and 100.",
+      });
+    }
+  });
 
 export const previewPromoSchema = z.object({
   code: z.string().trim().min(2).max(32),

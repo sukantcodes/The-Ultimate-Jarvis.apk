@@ -33,6 +33,43 @@ export function isPermanentOwner(
   return false;
 }
 
+export interface EntitlementMirrorRow {
+  plan_code?: unknown;
+  status?: unknown;
+  is_permanent?: unknown;
+  current_period_end?: unknown;
+  grace_until?: unknown;
+}
+
+/**
+ * Applies the website entitlement policy to the read-only Supabase mirror used when Neon is
+ * unreachable. Revoked/expired rows, and rows past period end + grace, are never Pro.
+ */
+export function isMirrorProActive(
+  mirror: unknown,
+  ownerPermanent: boolean,
+  nowMs: number = Date.now(),
+  graceHours: number = 72
+): boolean {
+  if (ownerPermanent) return true;
+  if (!mirror || typeof mirror !== "object") return false;
+  const row = mirror as EntitlementMirrorRow;
+  if (row.plan_code !== "pro") return false;
+  const status = typeof row.status === "string" ? row.status.toLowerCase() : "active";
+  if (status === "revoked" || status === "expired") return false;
+  if (row.is_permanent === true) return true;
+  const endMs = typeof row.current_period_end === "string" ? Date.parse(row.current_period_end) : NaN;
+  if (!Number.isFinite(endMs)) return false;
+  if (endMs > nowMs) return true;
+  if (status === "trialing") return false;
+  const graceMs = typeof row.grace_until === "string" ? Date.parse(row.grace_until) : NaN;
+  const graceEnd =
+    Number.isFinite(graceMs) && graceMs > endMs
+      ? graceMs
+      : endMs + Math.max(0, Math.min(720, graceHours)) * 3_600_000;
+  return graceEnd > nowMs;
+}
+
 export function extractBearer(header: string | null): string | null {
   if (!header) return null;
   const m = header.match(/^Bearer\s+(.+)$/i);

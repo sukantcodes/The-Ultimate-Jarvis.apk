@@ -10,6 +10,7 @@ import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
@@ -52,9 +53,9 @@ object DictationCloud {
                     base.contains("generativelanguage.googleapis.com") -> addGemini(key)
                     base.startsWith("https://api.groq.com/") -> addGroq(key)
                     base.startsWith("https://api.openai.com/") ->
-                        openAi += Engine("OpenAI", false, "$base/audio/transcriptions", "whisper-1", key.trim())
+                        openAi += Engine("OpenAI", false, transcriptionUrl(base), "whisper-1", key.trim())
                     profile.sttModelId.isNotBlank() ->
-                        other += Engine(profile.name, false, "$base/audio/transcriptions", profile.sttModelId, key.trim())
+                        other += Engine(profile.name, false, transcriptionUrl(base), profile.sttModelId, key.trim())
                 }
             }
         }
@@ -66,6 +67,16 @@ object DictationCloud {
     /** The words in [wav] ("" when there is no speech). Throws with a readable reason on failure. */
     fun transcribe(engine: Engine, wav: ByteArray): String = if (engine.gemini) gemini(engine, wav) else whisper(engine, wav)
 
+    /** Appends the transcription path unless the saved provider URL already includes it. */
+    private fun transcriptionUrl(base: String): String =
+        base.trimEnd('/').let { if (it.endsWith("/audio/transcriptions")) it else "$it/audio/transcriptions" }
+
+    private fun failureDetail(response: Response): String {
+        val text = runCatching { response.body?.string() }.getOrNull().orEmpty().trim()
+        if (text.isEmpty()) return ""
+        return ": " + text.replace(Regex("\\s+"), " ").take(300)
+    }
+
     private fun whisper(engine: Engine, wav: ByteArray): String {
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("model", engine.model)
@@ -75,7 +86,7 @@ object DictationCloud {
             .build()
         val request = Request.Builder().url(engine.url).header("Authorization", "Bearer ${engine.key}").post(body).build()
         http.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw java.io.IOException("${engine.label} answered ${response.code}")
+            if (!response.isSuccessful) throw java.io.IOException("${engine.label} answered ${response.code}${failureDetail(response)}")
             return JSONObject(response.body?.string().orEmpty()).optString("text").trim()
         }
     }
@@ -96,7 +107,7 @@ object DictationCloud {
             .post(payload.toString().toRequestBody("application/json".toMediaType()))
             .build()
         http.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw java.io.IOException("${engine.label} answered ${response.code}")
+            if (!response.isSuccessful) throw java.io.IOException("${engine.label} answered ${response.code}${failureDetail(response)}")
             val out = JSONObject(response.body?.string().orEmpty()).optJSONArray("candidates")?.optJSONObject(0)
                 ?.optJSONObject("content")?.optJSONArray("parts") ?: return ""
             return (0 until out.length()).joinToString("") { out.optJSONObject(it)?.optString("text").orEmpty() }.trim()

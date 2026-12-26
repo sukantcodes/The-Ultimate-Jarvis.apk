@@ -2,7 +2,7 @@
 // Authenticated gateway between the JARVIS Android app (Supabase Auth JWT)
 // and the Neon-backed website billing & activation-key API (/api/bridge).
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
-import { buildBridgePayload, extractBearer, isPermanentOwner } from "./logic.ts";
+import { buildBridgePayload, extractBearer, isMirrorProActive, isPermanentOwner } from "./logic.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -121,8 +121,7 @@ Deno.serve(async (req: Request) => {
       .eq("user_id", user.id)
       .maybeSingle();
 
-    const isPro = ownerPermanent || (mirror?.plan_code === "pro" && mirror?.is_permanent) ||
-      (mirror?.plan_code === "pro" && mirror?.current_period_end && Date.parse(mirror.current_period_end) > Date.now());
+    const isPro = isMirrorProActive(mirror, ownerPermanent, Date.now());
 
     return json(200, {
       ok: true,
@@ -134,13 +133,13 @@ Deno.serve(async (req: Request) => {
         effectiveTier: isPro ? "pro" : "free",
         status: ownerPermanent ? "active" : mirror?.status ?? "active",
         source: ownerPermanent ? "owner_permanent" : mirror?.source ?? "free",
-        isPermanent: ownerPermanent || Boolean(mirror?.is_permanent),
+        isPermanent: ownerPermanent || (isPro && Boolean(mirror?.is_permanent)),
         isFounder: ownerPermanent || Boolean(mirror?.is_founder),
         isProActive: Boolean(isPro),
         trialEligible: !isPro && !ownerPermanent && Boolean(neonBridgeUrl),
         currentPeriodEnd: ownerPermanent ? null : mirror?.current_period_end ?? null,
-        dailyQuota: isPro ? Number(mirror?.daily_quota ?? 1000) : Number(mirror?.daily_quota ?? 100),
-        monthlyQuota: isPro ? Number(mirror?.monthly_quota ?? 10000) : Number(mirror?.monthly_quota ?? 500),
+        dailyQuota: isPro ? Number(mirror?.daily_quota ?? 1000) : 100,
+        monthlyQuota: isPro ? Number(mirror?.monthly_quota ?? 10000) : 500,
         maxSchedules: isPro ? 9999 : 3,
         maxConnectors: isPro ? 9999 : 5,
         maxDevices: isPro ? 5 : 1,

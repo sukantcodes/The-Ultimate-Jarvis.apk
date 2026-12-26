@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb, isDatabaseConfigured, schema } from "@/db";
 import { getRuntimeConfig } from "@/lib/config";
@@ -36,15 +36,43 @@ export async function POST(req: Request, context: { params: Promise<{ provider: 
     .onConflictDoNothing()
     .returning();
 
-  if (inserted.length === 0) {
-    return NextResponse.json({ ok: true, duplicate: true });
+  let eventRow = inserted[0];
+  if (!eventRow) {
+    const [existing] = await db
+      .select()
+      .from(schema.webhookEvents)
+      .where(
+        and(
+          eq(schema.webhookEvents.providerCode, provider.code),
+          eq(schema.webhookEvents.externalEventId, event.externalEventId)
+        )
+      );
+    if (!existing) {
+      return NextResponse.json({ ok: false, error: "webhook_event_missing" }, { status: 500 });
+    }
+    // Only a finished event is a real duplicate. A "received" or "failed" row left by an
+    // earlier crashed attempt must be processed again, or the paid order is lost.
+    if (existing.status === "processed" || existing.status === "ignored") {
+      return NextResponse.json({ ok: true, duplicate: true });
+    }
+    eventRow = existing;
   }
 
-  if (event.eventType === "payment.paid" && event.orderId) {
-    const [order] = await db.select().from(schema.orders).where(eq(schema.orders.id, event.orderId));
-    if (order && order.status !== "paid") {
+  try {
+    if (event.eventType === "payment.paid" && event.orderId) {
+      const orderId = event.orderId;
       const now = new Date();
+      const paidOrders: Array<{ userId: string; emailSnapshot: string }> = [];
+
       await db.transaction(async (tx) => {
+        const [order] = await tx
+          .select()
+          .from(schema.orders)
+          .where(eq(schema.orders.id, orderId))
+          .for("update");
+        if (!order || order.status === "paid") return;
+        paidOrders.push({ userId: order.userId, emailSnapshot: order.emailSnapshot });
+
         await tx
           .update(schema.orders)
           .set({ status: "paid", providerPaymentId: event.providerPaymentId ?? null, paidAt: now, updatedAt: now })
@@ -103,14 +131,26 @@ export async function POST(req: Request, context: { params: Promise<{ provider: 
           currency: order.currency,
         });
       });
-      await getOrSyncUserEntitlement({ userId: order.userId, email: order.emailSnapshot });
-      void sendOwnerAlert("JARVIS Pro Payment Confirmed", [`Order: ${order.id}`, `Email: ${order.emailSnapshot}`]);
-    }
-  }
 
-  await db
-    .update(schema.webhookEvents)
-    .set({ status: "processed" })
-    .where(eq(schema.webhookEvents.id, inserted[0].id));
-  return NextResponse.json({ ok: true });
+      for (const paid of paidOrders) {
+        await getOrSyncUserEntitlement({ userId: paid.userId, email: paid.emailSnapshot });
+        void sendOwnerAlert("JARVIS Pro Payment Confirmed", [`Order: ${orderId}`, `Email: ${paid.emailSnapshot}`]);
+      }
+    }
+
+    await db
+      .update(schema.webhookEvents)
+      .set({ status: "processed", errorMessage: null, processedAt: new Date() })
+      .where(eq(schema.webhookEvents.id, eventRow.id));
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error("webhook processing failed:", err);
+    const message = err instanceof Error ? err.message.slice(0, 500) : "Webhook processing failed.";
+    await db
+      .update(schema.webhookEvents)
+      .set({ status: "failed", errorMessage: message, processedAt: new Date() })
+      .where(eq(schema.webhookEvents.id, eventRow.id))
+      .catch(() => undefined);
+    return NextResponse.json({ ok: false, error: "processing_failed" }, { status: 500 });
+  }
 }

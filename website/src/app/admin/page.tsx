@@ -17,6 +17,7 @@ import {
   Tag,
   Users,
 } from "lucide-react";
+import { useApp } from "@/components/AppProviders";
 
 type AdminTab = "overview" | "keys" | "users" | "promos" | "releases" | "settings" | "tickets";
 
@@ -81,6 +82,7 @@ interface OverviewPayload {
 }
 
 export default function AdminPage() {
+  const { session } = useApp();
   const [authed, setAuthed] = useState(false);
   const [checking, setChecking] = useState(true);
   const [password, setPassword] = useState("");
@@ -169,7 +171,11 @@ export default function AdminPage() {
     setLoginError("");
     const res = await fetch("/api/admin/login", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        // OWNER_ADMIN_USER_IDS checks this Supabase identity on the server.
+        ...(session?.accessToken ? { Authorization: `Bearer ${session.accessToken}` } : {}),
+      },
       body: JSON.stringify({ password }),
     });
     const j = (await res.json()) as { ok: boolean; error?: string };

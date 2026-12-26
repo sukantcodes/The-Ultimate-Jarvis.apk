@@ -48,6 +48,7 @@ class InAppDictation(private val context: Context, private val listener: Listene
     @Volatile private var closed = false
     @Volatile private var offlineText = ""
     @Volatile private var heardSpeech = false
+    @Volatile private var activeRecord: AudioRecord? = null
     private var thread: Thread? = null
 
     /** Needs RECORD_AUDIO already granted. */
@@ -70,7 +71,13 @@ class InAppDictation(private val context: Context, private val listener: Listene
             record.release(); null
         } else {
             record.startRecording()
-            if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) record else { record.release(); null }
+            if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                activeRecord = record
+                record
+            } else {
+                record.release()
+                null
+            }
         }
     } catch (_: Exception) {
         null
@@ -99,6 +106,8 @@ class InAppDictation(private val context: Context, private val listener: Listene
             var silentMs = 0
             while (recording) {
                 val n = record?.read(chunk, 0, chunk.size) ?: break
+                // stop()/cancel() unblocks read() on purpose; do not report that as a failure.
+                if (!recording) break
                 if (n <= 0) {
                     post { listener.onFailed("The microphone stopped. Tap the mic to try again.") }
                     return
@@ -112,6 +121,7 @@ class InAppDictation(private val context: Context, private val listener: Listene
                 silentMs = if (rms == 0.0) silentMs + ms else 0
                 if (silentMs >= 1500) {
                     silentMs = 0
+                    activeRecord = null
                     record?.release()
                     record = if (source == 0) open(SOURCES[1]).also { source = 1 } else null
                     if (record == null) {
@@ -150,8 +160,9 @@ class InAppDictation(private val context: Context, private val listener: Listene
             }
         } catch (e: Throwable) {
             // Errors too (a missing native library, out of memory): report, never take the app down.
-            post { listener.onFailed("Could not record: ${e.message}") }
+            if (recording) post { listener.onFailed("Could not record: ${e.message}") }
         } finally {
+            activeRecord = null
             runCatching { record?.stop() }
             runCatching { record?.release() }
             runCatching { vosk?.close() }
@@ -187,10 +198,13 @@ class InAppDictation(private val context: Context, private val listener: Listene
     fun cancel() {
         closed = true
         recording = false
+        // Wake the blocking read() at once so the microphone is free for wake-word monitoring.
+        runCatching { activeRecord?.stop() }
     }
 
     private fun stopThread() {
         recording = false
+        runCatching { activeRecord?.stop() }
         runCatching { thread?.join(1500) }
     }
 

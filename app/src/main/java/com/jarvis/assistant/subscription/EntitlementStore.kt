@@ -96,6 +96,12 @@ class EntitlementStore(context: Context) {
         addProperty("serverTime", s.serverTimeEpochMs)
         addProperty("elapsed", s.syncedElapsedRealtimeMs)
         addProperty("graceHours", s.graceHours)
+        add("features", JsonObject().apply {
+            s.features.forEach { (key, enabled) -> addProperty(key, enabled) }
+        })
+        add("featureLimits", JsonObject().apply {
+            s.featureLimits.forEach { (key, limit) -> addProperty(key, limit) }
+        })
     }.toString()
 
     private fun parseJson(raw: String): EntitlementSnapshot {
@@ -121,8 +127,28 @@ class EntitlementStore(context: Context) {
             serverTimeEpochMs = o.get("serverTime")?.asLong ?: 0L,
             syncedElapsedRealtimeMs = o.get("elapsed")?.asLong ?: 0L,
             graceHours = o.get("graceHours")?.asInt ?: 72,
-            degradedOffline = true
+            degradedOffline = true,
+            features = parseBooleanMap(o.get("features")?.takeIf { it.isJsonObject }?.asJsonObject),
+            featureLimits = parseLongMap(o.get("featureLimits")?.takeIf { it.isJsonObject }?.asJsonObject)
         )
+    }
+
+    private fun parseBooleanMap(obj: JsonObject?): Map<String, Boolean> {
+        if (obj == null) return emptyMap()
+        val out = LinkedHashMap<String, Boolean>()
+        obj.entrySet().forEach { (key, value) ->
+            if (value.isJsonPrimitive && value.asJsonPrimitive.isBoolean) out[key] = value.asBoolean
+        }
+        return out
+    }
+
+    private fun parseLongMap(obj: JsonObject?): Map<String, Long> {
+        if (obj == null) return emptyMap()
+        val out = LinkedHashMap<String, Long>()
+        obj.entrySet().forEach { (key, value) ->
+            if (value.isJsonPrimitive && value.asJsonPrimitive.isNumber) out[key] = value.asLong
+        }
+        return out
     }
 
     companion object {

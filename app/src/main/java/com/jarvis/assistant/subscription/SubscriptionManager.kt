@@ -222,12 +222,13 @@ object SubscriptionManager {
         return res
     }
 
+    /** Website URL derived from the configured HTTPS endpoint, or empty when none is configured. */
     fun websiteUrl(path: String = ""): String {
         val base = BuildConfig.VERIFICATION_ENDPOINT
             .takeIf { it.startsWith("https://") }
             ?.substringBefore("/api")
             ?.trimEnd('/')
-            ?: "https://jarvis-pro.vercel.app"
+            ?: return ""
         return if (path.isBlank()) base else "$base/${path.trimStart('/')}"
     }
 }

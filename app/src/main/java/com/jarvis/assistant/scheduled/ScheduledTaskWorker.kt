@@ -199,7 +199,7 @@ class ScheduledTaskWorker(
         )
         dao.upsert(updated)
         if (updated.enabled && !updated.completed && nextAtMs > 0L) {
-            ScheduledTaskScheduler.schedule(app, updated)
+            ScheduledTaskScheduler.schedule(app, updated, chainAfterCurrent = true)
         } else {
             ScheduledTaskScheduler.cancel(app, updated.id)
         }

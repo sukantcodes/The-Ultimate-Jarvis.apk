@@ -55,7 +55,7 @@ export function applyPromoDiscount(input: PromoMathInput): {
     return {
       discountMinor: 0,
       totalMinor: input.subtotalMinor,
-      freeDays: Math.max(1, Math.floor(input.discountValue)),
+      freeDays: Math.max(1, Math.min(3650, Math.floor(input.discountValue))),
       allowed: true,
     };
   }

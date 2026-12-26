@@ -269,7 +269,7 @@ export const trialClaims = pgTable(
     installIdHashSha256: text("install_id_hash_sha256").notNull().default(""),
     claimedAt: timestamp("claimed_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("trial_claims_email_hash_idx").on(t.emailHashSha256)]
+  (t) => [uniqueIndex("trial_claims_email_hash_uidx").on(t.emailHashSha256)]
 );
 
 export const invoices = pgTable("invoices", {
