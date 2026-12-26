@@ -204,4 +204,14 @@ class NaturalScheduleParserTest {
         assertTrue(NaturalScheduleParser.parse("", baseMs, istZone) is ParseResult.Unrecognized)
         assertTrue(NaturalScheduleParser.parse("maybe sometime soon", baseMs, istZone) is ParseResult.Unrecognized)
     }
+
+    @org.junit.Test
+    fun dopaharElevenIsBeforeNoon() {
+        val zone = java.time.ZoneId.of("Asia/Kolkata")
+        val now = java.time.ZonedDateTime.of(2026, 12, 25, 6, 0, 0, 0, zone).toInstant().toEpochMilli()
+        for ((phrase, hour) in listOf("har din dopahar 11 baje" to 11, "har din dopahar 2 baje" to 14, "har din dopahar 12 baje" to 12)) {
+            val parsed = NaturalScheduleParser.parse(phrase, now, zone) as ParseResult.Ok
+            org.junit.Assert.assertEquals(phrase, hour, parsed.spec.hour)
+        }
+    }
 }

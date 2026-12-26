@@ -18,6 +18,8 @@ import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.jarvis.assistant.R
@@ -100,8 +102,15 @@ object ScheduledTaskScheduler {
             schedule(app, task)
             return
         }
+        // The delayed work may have started already; replacing it would cancel the run half way.
+        if (isRunning(app, taskId)) return
         enqueueWorker(app, task, slotKey, delayMs = 0L, manualRun = false)
     }
+
+    private fun isRunning(app: Context, taskId: String): Boolean = runCatching {
+        WorkManager.getInstance(app).getWorkInfosForUniqueWork(uniqueWorkName(taskId)).get()
+            .any { it.state == WorkInfo.State.RUNNING }
+    }.getOrDefault(false)
 
     /** Cancels both WorkManager work and AlarmManager wakeup hint for [taskId]. */
     fun cancel(context: Context, taskId: String) {
@@ -123,6 +132,17 @@ object ScheduledTaskScheduler {
         val nowMs = System.currentTimeMillis()
         val tasks = dao.listEnabled()
         for (task in tasks) {
+            // A run or a retry is under way; it arms the next slot itself.
+            if (isRunning(app, task.id) || task.lastStatus == RunStatus.RETRYING.name) continue
+            // A repeating slot that passed while the phone was off runs now (within a day), not silently next time.
+            val missedAt = task.nextRunAtMs
+            if (task.typeEnum() != ScheduleType.ONCE && missedAt in 1L..nowMs && nowMs - missedAt <= MAX_MISSED_ONCE_GRACE_MS) {
+                val slot = ScheduledTaskScheduleMath.slotKeyFor(task, missedAt)
+                if (slot != task.lastSlotKey) {
+                    enqueueWorker(app, task, slot, delayMs = 0L, manualRun = false)
+                    continue
+                }
+            }
             if (task.typeEnum() == ScheduleType.ONCE && task.onceAtMs != null && task.onceAtMs <= nowMs) {
                 val onceSlot = ScheduledTaskScheduleMath.slotKeyFor(task, task.onceAtMs)
                 if (task.lastSlotKey == onceSlot) {
@@ -182,6 +202,9 @@ object ScheduledTaskScheduler {
             .addTag(UNIQUE_WORK_PREFIX)
         if (delayMs > 0L) {
             builder.setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
+        } else {
+            // Due now: run ahead of Doze and the ordinary job queue.
+            builder.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
         }
         wm.enqueueUniqueWork(uniqueName, ExistingWorkPolicy.REPLACE, builder.build())
     }
@@ -202,12 +225,15 @@ object ScheduledTaskScheduler {
             am.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAtMs, showPi), operation)
         } catch (e: SecurityException) {
             Log.w(TAG, "AlarmClock hint denied for $taskId: ${e.message}")
+            wakePendingIntent(app, taskId, slotKey, create = true)?.let {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, it)
+            }
         } catch (e: Exception) {
             Log.w(TAG, "AlarmClock hint failed for $taskId: ${e.message}")
         }
     }
 
-    private fun cancelAlarmClockHint(app: Context, taskId: String) {
+    fun cancelAlarmClockHint(app: Context, taskId: String) {
         val am = app.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         try {
             val existing = wakePendingIntent(app, taskId, "", create = false) ?: return

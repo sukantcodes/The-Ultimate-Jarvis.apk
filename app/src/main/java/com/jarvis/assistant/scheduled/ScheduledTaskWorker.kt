@@ -1,7 +1,10 @@
 package com.jarvis.assistant.scheduled
 
 import android.content.Context
+import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
+import androidx.work.ForegroundInfo
+import com.jarvis.assistant.R
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.CancellationException
 import java.util.concurrent.ConcurrentHashMap
@@ -15,6 +18,16 @@ class ScheduledTaskWorker(
     appContext: Context,
     params: WorkerParameters
 ) : CoroutineWorker(appContext, params) {
+
+    /** Android 11 and older run expedited work as a short foreground service and ask for this. */
+    override suspend fun getForegroundInfo(): ForegroundInfo {
+        ScheduledTaskScheduler.ensureNotificationChannel(applicationContext)
+        val notification = NotificationCompat.Builder(applicationContext, ScheduledTaskScheduler.CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_jarvis_logo)
+            .setContentTitle("Running a scheduled task")
+            .build()
+        return ForegroundInfo(57999, notification)
+    }
 
     override suspend fun doWork(): Result {
         val app = applicationContext
@@ -154,7 +167,6 @@ class ScheduledTaskWorker(
         val newRunCount = if (incrementRun) fresh.runCount + 1 else fresh.runCount
         val resolvedTurnId = turnId.ifBlank { fresh.lastTurnId }
         if (fresh.typeEnum() == ScheduleType.ONCE) {
-            ScheduledTaskScheduler.cancel(app, fresh.id)
             dao.upsert(
                 fresh.copy(
                     enabled = false,
@@ -169,6 +181,7 @@ class ScheduledTaskWorker(
                     updatedAtMs = finishedAtMs
                 )
             )
+            ScheduledTaskScheduler.cancelAlarmClockHint(app, fresh.id)
             return
         }
 

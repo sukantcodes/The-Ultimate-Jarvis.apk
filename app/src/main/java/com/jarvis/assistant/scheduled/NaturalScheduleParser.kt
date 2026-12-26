@@ -452,7 +452,9 @@ object NaturalScheduleParser {
         if (period == null || hour !in 1..12) return hour
         return when (period) {
             "subah", "morning" -> if (hour == 12) 0 else hour
-            "dopahar", "afternoon", "shaam", "sham", "evening" -> if (hour < 12) hour + 12 else 12
+            // "dopahar 11 baje" is late morning; only 1 to 5 there is after noon.
+            "dopahar", "afternoon" -> if (hour in 1..5) hour + 12 else hour
+            "shaam", "sham", "evening" -> if (hour < 12) hour + 12 else 12
             "raat", "night", "tonight" -> when {
                 hour == 12 -> 0
                 hour in 4..11 -> hour + 12

@@ -156,7 +156,11 @@ object ScheduledTaskMemory {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, dueAt, pending)
+        try {
+            alarms.setAlarmClock(AlarmManager.AlarmClockInfo(dueAt, pending), pending)
+        } catch (_: SecurityException) {
+            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, dueAt, pending)
+        }
     }
 
     internal fun isCallDueAction(action: String?): Boolean = action == ACTION_CALL_DUE
