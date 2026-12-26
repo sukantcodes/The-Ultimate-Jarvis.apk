@@ -250,9 +250,10 @@ class LipSyncEngine(
             targetTeeth = frame.teeth
             targetTongue = frame.tongue
             lastTargetViseme = frame.viseme
-            // The words choose the shape and the voice sets how far the jaw moves. A very loud
-            // frame cannot be closed lips, so there the sound wins.
-            if (word != null && !(word == Viseme.MBP && frame.amplitude >= LOUD_AMPLITUDE)) {
+            // The words choose the shape and the voice sets how far the jaw moves. A loud, open
+            // "aa" is unmistakable in the audio, so there the sound wins.
+            val clearOpenVowel = frame.viseme == Viseme.AA && frame.amplitude >= LOUD_AMPLITUDE
+            if (word != null && !clearOpenVowel) {
                 closingLips = word == Viseme.MBP
                 targetOpen = word.open * (0.45f + 0.55f * frame.amplitude.coerceIn(0f, 1f))
                 targetWidth = word.width
