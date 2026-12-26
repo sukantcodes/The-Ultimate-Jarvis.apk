@@ -39,7 +39,7 @@ class DictationEndpointer(
     }
 
     private companion object {
-        const val MIN_SPEECH_RMS = 180.0
+        const val MIN_SPEECH_RMS = 120.0
         const val MAX_FLOOR = 1500.0
         const val MAX_FIRST_FLOOR = 250.0
         const val START_MS = 200

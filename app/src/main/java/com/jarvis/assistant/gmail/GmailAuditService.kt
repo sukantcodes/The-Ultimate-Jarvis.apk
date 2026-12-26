@@ -244,7 +244,7 @@ class GmailAuditService(
             return GmailEvidenceExtractor.buildDefaultExecutiveSummary(report) to true
         }
         val model = storage.selectedIntelligenceModel
-            .takeIf { GeminiModels.isTextModel(it) } ?: "gemini-2.5-flash"
+            .takeIf { GeminiModels.isTextModel(it) } ?: GeminiModels.DEFAULT_FLASH_MODEL
 
         val reqBody = JsonObject().apply {
             add("contents", JsonArray().apply {

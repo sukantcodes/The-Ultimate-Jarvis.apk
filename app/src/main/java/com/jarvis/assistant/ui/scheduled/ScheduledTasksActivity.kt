@@ -634,7 +634,8 @@ class ScheduledTasksActivity : AppCompatActivity() {
                     postToChatBox = true,
                     notifyOnComplete = true,
                     createdAtMs = nowMs,
-                    updatedAtMs = nowMs
+                    updatedAtMs = nowMs,
+                    announceStyle = com.jarvis.assistant.scheduled.AnnounceStyle.infer(promptText, quickActionKind).name
                 )
                 saveAndSchedule(entity) {
                     quickInput.text?.clear()
@@ -711,6 +712,7 @@ class ScheduledTasksActivity : AppCompatActivity() {
                 lifecycleScope.launch {
                     withContext(Dispatchers.IO) {
                         ScheduledTaskScheduler.cancel(applicationContext, task.id)
+                        ScheduledTaskScheduler.removeLinkedAlarm(applicationContext, task.linkedAlarmId)
                         dao.deleteRunsForTask(task.id)
                         dao.deleteById(task.id)
                     }
@@ -948,6 +950,126 @@ class ScheduledTasksActivity : AppCompatActivity() {
         root.addView(switchRow("Post result to ChatBox", chatSwitch))
         root.addView(switchRow("Notify on completion", notifSwitch))
 
+        var selectedAnnounce = existing?.effectiveAnnounceStyle()
+            ?: com.jarvis.assistant.scheduled.AnnounceStyle.defaultFor(selectedKind)
+        var selectedSnooze = if (existing?.snoozeMinutes == 5) 5 else 10
+
+        val announceTitle = TextView(this).apply {
+            text = "How to announce when due"
+            typeface = JarvisFonts.semibold
+            textSize = 13f
+            setTextColor(ChatThemeColors.textSecondary(this@ScheduledTasksActivity))
+            setPadding(0, dp(12), 0, dp(4))
+        }
+        val announceNote = TextView(this).apply {
+            text = selectedAnnounce.subtitle
+            typeface = JarvisFonts.regular
+            textSize = 12f
+            setTextColor(ChatThemeColors.textMuted(this@ScheduledTasksActivity))
+            setPadding(0, dp(4), 0, dp(8))
+        }
+        val announceRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val announceButtons = LinkedHashMap<com.jarvis.assistant.scheduled.AnnounceStyle, TextView>()
+        fun styleAnnounceChips() {
+            val accent = ChatThemeColors.accent(this@ScheduledTasksActivity)
+            val chipBg = ChatThemeColors.chipBg(this@ScheduledTasksActivity)
+            for ((style, btn) in announceButtons) {
+                val active = style == selectedAnnounce
+                btn.background = ChatThemeColors.pillDrawable(
+                    this@ScheduledTasksActivity,
+                    if (active) ColorUtils.setAlphaComponent(accent, 42) else chipBg,
+                    if (active) ColorUtils.setAlphaComponent(accent, 28) else chipBg,
+                    12f
+                )
+                btn.setTextColor(
+                    if (active) ChatThemeColors.readableInkOverTint(this@ScheduledTasksActivity, accent, 0.16f, ChatThemeColors.sheetCardFillColor(this@ScheduledTasksActivity))
+                    else ChatThemeColors.textSecondary(this@ScheduledTasksActivity)
+                )
+            }
+            announceNote.text = selectedAnnounce.subtitle
+        }
+        com.jarvis.assistant.scheduled.AnnounceStyle.entries.forEachIndexed { idx, style ->
+            val btn = TextView(this).apply {
+                text = style.label
+                typeface = JarvisFonts.semibold
+                textSize = 12.5f
+                gravity = Gravity.CENTER
+                minHeight = dp(48)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    selectedAnnounce = style
+                    styleAnnounceChips()
+                }
+            }
+            announceButtons[style] = btn
+            announceRow.addView(btn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)).apply {
+                if (idx > 0) marginStart = dp(8)
+            })
+        }
+        styleAnnounceChips()
+        val announceScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(announceRow)
+        }
+        root.addView(announceTitle)
+        root.addView(announceScroll)
+        root.addView(announceNote)
+
+        val snoozeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        snoozeRow.addView(TextView(this).apply {
+            text = "Snooze"
+            typeface = JarvisFonts.semibold
+            textSize = 13f
+            setTextColor(ChatThemeColors.textSecondary(this@ScheduledTasksActivity))
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val snoozeButtons = LinkedHashMap<Int, TextView>()
+        fun styleSnoozeChips() {
+            val accent = ChatThemeColors.accent(this@ScheduledTasksActivity)
+            val chipBg = ChatThemeColors.chipBg(this@ScheduledTasksActivity)
+            for ((mins, btn) in snoozeButtons) {
+                val active = mins == selectedSnooze
+                btn.background = ChatThemeColors.pillDrawable(
+                    this@ScheduledTasksActivity,
+                    if (active) ColorUtils.setAlphaComponent(accent, 42) else chipBg,
+                    if (active) ColorUtils.setAlphaComponent(accent, 28) else chipBg,
+                    12f
+                )
+                btn.setTextColor(
+                    if (active) ChatThemeColors.readableInkOverTint(this@ScheduledTasksActivity, accent, 0.16f, ChatThemeColors.sheetCardFillColor(this@ScheduledTasksActivity))
+                    else ChatThemeColors.textSecondary(this@ScheduledTasksActivity)
+                )
+            }
+        }
+        listOf(5, 10).forEach { mins ->
+            val btn = TextView(this).apply {
+                text = "$mins min"
+                typeface = JarvisFonts.semibold
+                textSize = 12.5f
+                gravity = Gravity.CENTER
+                minHeight = dp(48)
+                minWidth = dp(72)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    selectedSnooze = mins
+                    styleSnoozeChips()
+                }
+            }
+            snoozeButtons[mins] = btn
+            snoozeRow.addView(btn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)).apply {
+                marginStart = dp(8)
+            })
+        }
+        styleSnoozeChips()
+        root.addView(snoozeRow)
+
         val saveBtn = TextView(this).apply {
             text = if (existing == null) "Save & Schedule" else "Save Changes"
             typeface = JarvisFonts.bold
@@ -1004,7 +1126,9 @@ class ScheduledTasksActivity : AppCompatActivity() {
                     requiresNetwork = if (selectedKind == TaskActionKind.REMINDER) false else netSwitch.isChecked,
                     postToChatBox = chatSwitch.isChecked,
                     notifyOnComplete = notifSwitch.isChecked,
-                    updatedAtMs = nowMs
+                    updatedAtMs = nowMs,
+                    announceStyle = selectedAnnounce.name,
+                    snoozeMinutes = selectedSnooze
                 )
                 saveAndSchedule(updated) {
                     if (notifSwitch.isChecked) maybeRequestNotificationPermission()
@@ -1485,7 +1609,7 @@ class ScheduledTasksActivity : AppCompatActivity() {
             holder.title.setTextColor(if (task.enabled && !task.completed) textPrimary else textSecondary)
 
             val kindColor = if (task.kindEnum() == TaskActionKind.AI_PROMPT) accent else secondary
-            holder.kindBadge.text = task.kindEnum().label
+            holder.kindBadge.text = "${task.kindEnum().label} · ${task.effectiveAnnounceStyle().label}"
             holder.kindBadge.background = ChatThemeColors.pillDrawable(ctx, ColorUtils.setAlphaComponent(kindColor, 28), ColorUtils.setAlphaComponent(kindColor, 18), 10f)
             holder.kindBadge.setTextColor(ChatThemeColors.readableInkOverTint(ctx, kindColor, 0.14f, base))
 

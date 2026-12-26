@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Landscape: shrink pet and header so messages retain generous vertical reading space. -->
+    <dimen name="pet_top_size">64dp</dimen>
+    <dimen name="pet_header_row">68dp</dimen>
+    <dimen name="pet_reply_size">76dp</dimen>
+    <dimen name="chat_list_pad_top">68dp</dimen>
+    <dimen name="pet_steps_width">320dp</dimen>
+    <dimen name="chat_header_btn_size">44dp</dimen>
+    <dimen name="pet_name_overlap">-8dp</dimen>
+</resources>

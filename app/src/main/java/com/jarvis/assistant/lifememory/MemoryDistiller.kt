@@ -166,22 +166,41 @@ $existing
                     add("parts", JsonArray().apply { add(JsonObject().apply { addProperty("text", transcript) }) })
                 })
             })
-            add("generationConfig", JsonObject().apply {
-                addProperty("temperature", 0.2)
-                addProperty("maxOutputTokens", 1800)
-                addProperty("responseMimeType", "application/json")
-                add("thinkingConfig", JsonObject().apply { addProperty("thinkingBudget", 0) })
-            })
+        }
+        val primaryModel = com.jarvis.assistant.study.ai.GeminiModels.DEFAULT_FLASH_MODEL
+        val fallbackModel = com.jarvis.assistant.study.ai.GeminiModels.FALLBACK_FLASH_MODEL
+        fun buildReq(model: String): Request {
+            val reqBody = JsonObject().apply {
+                add("systemInstruction", body.get("systemInstruction"))
+                add("contents", body.get("contents"))
+                add("generationConfig", JsonObject().apply {
+                    if (!com.jarvis.assistant.study.ai.GeminiModels.usesDeprecatedSamplingParams(model)) {
+                        addProperty("temperature", 0.2)
+                    }
+                    addProperty("maxOutputTokens", 1800)
+                    addProperty("responseMimeType", "application/json")
+                    if (com.jarvis.assistant.study.ai.GeminiModels.supportsMinimalThinkingLevel(model)) {
+                        add("thinkingConfig", JsonObject().apply { addProperty("thinkingLevel", "minimal") })
+                    } else if (model.startsWith("gemini-2.5") && !model.contains("pro", ignoreCase = true)) {
+                        add("thinkingConfig", JsonObject().apply { addProperty("thinkingBudget", 0) })
+                    }
+                })
+            }
+            return Request.Builder()
+                .url(com.jarvis.assistant.study.ai.GeminiModels.generateContentUrl(model = model))
+                .header("x-goog-api-key", key)
+                .post(reqBody.toString().toRequestBody("application/json".toMediaType()))
+                .build()
         }
         return try {
-            val req = Request.Builder()
-                .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent")
-                .header("x-goog-api-key", key)
-                .post(body.toString().toRequestBody("application/json".toMediaType()))
-                .build()
-            http.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) { Log.w(TAG, "Model replied ${resp.code}"); return null }
-                val root = JsonParser.parseString(resp.body?.string().orEmpty()).asJsonObject
+            var resp = http.newCall(buildReq(primaryModel)).execute()
+            if (resp.code == 404 && primaryModel != fallbackModel) {
+                resp.close()
+                resp = http.newCall(buildReq(fallbackModel)).execute()
+            }
+            resp.use { response ->
+                if (!response.isSuccessful) { Log.w(TAG, "Model replied ${response.code}"); return null }
+                val root = JsonParser.parseString(response.body?.string().orEmpty()).asJsonObject
                 val parts = root.getAsJsonArray("candidates")?.get(0)?.asJsonObject?.getAsJsonObject("content")?.getAsJsonArray("parts") ?: return null
                 val sb = StringBuilder()
                 for (p in parts) p.asJsonObject.get("text")?.let { sb.append(it.asString) }

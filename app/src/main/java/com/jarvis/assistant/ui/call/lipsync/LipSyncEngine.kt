@@ -118,6 +118,8 @@ class LipSyncEngine(
 
     fun resetTranscript() {
         lastQueuedPhrase = ""
+        lastAcousticTickMs = 0L
+        lastVoicedMs = 0L
         aligner.endReply()
     }
 
@@ -250,12 +252,13 @@ class LipSyncEngine(
             targetTeeth = frame.teeth
             targetTongue = frame.tongue
             lastTargetViseme = frame.viseme
-            // The words choose the shape and the voice sets how far the jaw moves. A loud, open
-            // "aa" is unmistakable in the audio, so there the sound wins.
-            val clearOpenVowel = frame.viseme == Viseme.AA && frame.amplitude >= LOUD_AMPLITUDE
+            // The words choose the shape and the voice sets how far the jaw moves. Only override
+            // when the audio is unmistakably loud open vowel and the target isn't rounded/bilabial.
+            val clearOpenVowel = frame.viseme == Viseme.AA && frame.amplitude >= 0.85f &&
+                word != Viseme.OO && word != Viseme.MBP && word != Viseme.FV
             if (word != null && !clearOpenVowel) {
                 closingLips = word == Viseme.MBP
-                targetOpen = word.open * (0.45f + 0.55f * frame.amplitude.coerceIn(0f, 1f))
+                targetOpen = word.open * (0.42f + 0.58f * frame.amplitude.coerceIn(0f, 1f))
                 targetWidth = word.width
                 targetRound = word.round
                 targetTeeth = word.teeth

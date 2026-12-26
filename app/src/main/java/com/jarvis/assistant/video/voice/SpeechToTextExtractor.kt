@@ -27,7 +27,7 @@ import kotlin.math.roundToLong
  * - Voice-only priority when online:
  *   1. Sarvam AI codemix (`mode=codemix`, `language_code=hi-IN`) if an encrypted Sarvam key is configured.
  *   2. Groq Whisper (`whisper-large-v3-turbo`, `language=hi`, `verbose_json` word timestamps) via existing [AiEngineStore.groqKey].
- *   3. Gemini (`gemini-2.5-flash`) with strict verbatim **Roman Hinglish** transcription prompt.
+ *   3. Gemini (`GeminiModels.DEFAULT_FLASH_MODEL`) with strict verbatim **Roman Hinglish** transcription prompt.
  * - Offline fallback: uses Vosk ONLY when explicitly allowed offline and no cloud STT key succeeds;
  *   tags source cleanly as `vosk_en_offline` so callers disclose honestly if Hindi voice is likely.
  * - Script + voice mode: uses ONLY word timestamps (from Groq Whisper `language=hi` when online,
@@ -389,35 +389,48 @@ object SpeechToTextExtractor {
                 "Transcribe this voice recording verbatim word for word. Return ONLY the spoken words, no quotes or commentary."
             }
 
-            val payload = JSONObject().put(
-                "contents",
-                JSONArray().put(
-                    JSONObject().put("role", "user").put(
-                        "parts",
-                        JSONArray()
-                            .put(JSONObject().put("text", instruction))
-                            .put(
-                                JSONObject().put(
-                                    "inline_data",
-                                    JSONObject().put("mime_type", "audio/wav").put("data", b64)
+            val primaryModel = com.jarvis.assistant.study.ai.GeminiModels.DEFAULT_FLASH_MODEL
+            val fallbackModel = com.jarvis.assistant.study.ai.GeminiModels.FALLBACK_FLASH_MODEL
+            fun buildReq(model: String): Request {
+                val cfg = JSONObject()
+                if (!com.jarvis.assistant.study.ai.GeminiModels.usesDeprecatedSamplingParams(model)) {
+                    cfg.put("temperature", 0.0)
+                }
+                val payload = JSONObject().put(
+                    "contents",
+                    JSONArray().put(
+                        JSONObject().put("role", "user").put(
+                            "parts",
+                            JSONArray()
+                                .put(JSONObject().put("text", instruction))
+                                .put(
+                                    JSONObject().put(
+                                        "inline_data",
+                                        JSONObject().put("mime_type", "audio/wav").put("data", b64)
+                                    )
                                 )
-                            )
+                        )
                     )
                 )
-            ).put("generationConfig", JSONObject().put("temperature", 0.0))
+                if (cfg.length() > 0) payload.put("generationConfig", cfg)
+                return Request.Builder()
+                    .url(com.jarvis.assistant.study.ai.GeminiModels.generateContentUrl(baseUrl, model))
+                    .header("x-goog-api-key", apiKey)
+                    .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                    .build()
+            }
 
-            val req = Request.Builder()
-                .url("$baseUrl/v1beta/models/gemini-2.5-flash:generateContent")
-                .header("x-goog-api-key", apiKey)
-                .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
-                .build()
-
-            httpClient.newCall(req).execute().use { res ->
-                val raw = res.body?.string().orEmpty()
-                if (!res.isSuccessful) {
+            var res = httpClient.newCall(buildReq(primaryModel)).execute()
+            if (res.code == 404 && primaryModel != fallbackModel) {
+                res.close()
+                res = httpClient.newCall(buildReq(fallbackModel)).execute()
+            }
+            res.use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
                     val errMsg = runCatching { JSONObject(raw).optJSONObject("error")?.optString("message") }
                         .getOrNull().orEmpty()
-                    error("Gemini transcription failed (HTTP ${res.code})${if (errMsg.isNotBlank()) ": $errMsg" else ""}")
+                    error("Gemini transcription failed (HTTP ${response.code})${if (errMsg.isNotBlank()) ": $errMsg" else ""}")
                 }
                 val root = JSONObject(raw)
                 val parts = root.optJSONArray("candidates")?.optJSONObject(0)
@@ -440,30 +453,43 @@ object SpeechToTextExtractor {
         devanagariText: String,
         baseUrl: String = "https://generativelanguage.googleapis.com"
     ): Result<String> = runCatching {
-        val payload = JSONObject().put(
-            "contents",
-            JSONArray().put(
-                JSONObject().put("role", "user").put(
-                    "parts",
-                    JSONArray().put(
-                        JSONObject().put(
-                            "text",
-                            "Transliterate the exact words below from Devanagari into natural Roman Hinglish (same word count and order, NO translation, NO commentary, NO quotes):\n$devanagariText"
+        val primaryModel = com.jarvis.assistant.study.ai.GeminiModels.DEFAULT_FLASH_MODEL
+        val fallbackModel = com.jarvis.assistant.study.ai.GeminiModels.FALLBACK_FLASH_MODEL
+        fun buildReq(model: String): Request {
+            val cfg = JSONObject()
+            if (!com.jarvis.assistant.study.ai.GeminiModels.usesDeprecatedSamplingParams(model)) {
+                cfg.put("temperature", 0.0)
+            }
+            val payload = JSONObject().put(
+                "contents",
+                JSONArray().put(
+                    JSONObject().put("role", "user").put(
+                        "parts",
+                        JSONArray().put(
+                            JSONObject().put(
+                                "text",
+                                "Transliterate the exact words below from Devanagari into natural Roman Hinglish (same word count and order, NO translation, NO commentary, NO quotes):\n$devanagariText"
+                            )
                         )
                     )
                 )
             )
-        ).put("generationConfig", JSONObject().put("temperature", 0.0))
+            if (cfg.length() > 0) payload.put("generationConfig", cfg)
+            return Request.Builder()
+                .url(com.jarvis.assistant.study.ai.GeminiModels.generateContentUrl(baseUrl, model))
+                .header("x-goog-api-key", apiKey)
+                .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+        }
 
-        val req = Request.Builder()
-            .url("$baseUrl/v1beta/models/gemini-2.5-flash:generateContent")
-            .header("x-goog-api-key", apiKey)
-            .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
-            .build()
-
-        httpClient.newCall(req).execute().use { res ->
-            if (!res.isSuccessful) error("Romanize HTTP ${res.code}")
-            val root = JSONObject(res.body?.string().orEmpty())
+        var res = httpClient.newCall(buildReq(primaryModel)).execute()
+        if (res.code == 404 && primaryModel != fallbackModel) {
+            res.close()
+            res = httpClient.newCall(buildReq(fallbackModel)).execute()
+        }
+        res.use { response ->
+            if (!response.isSuccessful) error("Romanize HTTP ${response.code}")
+            val root = JSONObject(response.body?.string().orEmpty())
             val parts = root.optJSONArray("candidates")?.optJSONObject(0)
                 ?.optJSONObject("content")?.optJSONArray("parts")
             val text = buildString {

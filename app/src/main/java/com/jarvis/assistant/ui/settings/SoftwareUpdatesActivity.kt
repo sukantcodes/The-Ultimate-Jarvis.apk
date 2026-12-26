@@ -88,6 +88,7 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
     private lateinit var checkedLine: TextView
     private lateinit var branchChip: TextView
     private lateinit var orbit: OtaOrbitView
+    private var lastProgressInfoMs: Long = 0L
     private lateinit var statusTitle: TextView
     private lateinit var statusDetail: TextView
     private lateinit var stepStrip: LinearLayout
@@ -917,16 +918,20 @@ class SoftwareUpdatesActivity : AppCompatActivity() {
                 GlassMotion.setExpanded(stepStrip, show = true, animate = true)
                 val remaining = (state.total - state.bytes).coerceAtLeast(0L)
                 val eta = if (state.bytesPerSecond >= 1.0) OtaFormat.eta((remaining / state.bytesPerSecond).toLong()) else ""
-                progressInfoPill.text = if (eta.isEmpty()) {
-                    getString(
-                        R.string.ota_progress_line, percent, OtaFormat.bytes(state.bytes),
-                        OtaFormat.bytes(state.total), OtaFormat.speed(state.bytesPerSecond)
-                    )
-                } else {
-                    getString(
-                        R.string.ota_progress_line_eta, percent, OtaFormat.bytes(state.bytes),
-                        OtaFormat.bytes(state.total), OtaFormat.speed(state.bytesPerSecond), eta
-                    )
+                val nowMs = android.os.SystemClock.uptimeMillis()
+                if (nowMs - lastProgressInfoMs >= 500L || percent == 0 || percent >= 100) {
+                    lastProgressInfoMs = nowMs
+                    progressInfoPill.text = if (eta.isEmpty()) {
+                        getString(
+                            R.string.ota_progress_line, percent, OtaFormat.bytes(state.bytes),
+                            OtaFormat.bytes(state.total), OtaFormat.speed(state.bytesPerSecond)
+                        )
+                    } else {
+                        getString(
+                            R.string.ota_progress_line_eta, percent, OtaFormat.bytes(state.bytes),
+                            OtaFormat.bytes(state.total), OtaFormat.speed(state.bytesPerSecond), eta
+                        )
+                    }
                 }
                 GlassMotion.setExpanded(progressInfoPill, show = true, animate = true)
                 setPrimary(R.string.ota_btn_cancel, enabled = true)

@@ -61,6 +61,14 @@ data class TaskSpecification(
         }
         append("Stay 100% anchored to this specification across every tool call and final response. Verify all items above before finishing.")
     }
+
+    /** Short reminder re-injected every 5 rounds or after context compaction so the goal never drifts. */
+    fun formatCompactReminder(): String = buildString {
+        append("[GOAL REMINDER] Intent: ${intent.name}. Objective: ${primaryObjective.take(200)}")
+        if (deliverables.isNotEmpty()) append(" | Deliverables: ${deliverables.take(4).joinToString(", ")}")
+        if (constraints.isNotEmpty()) append(" | Constraints: ${constraints.take(4).joinToString("; ") { it.take(90) }}")
+        if (exclusions.isNotEmpty()) append(" | DO NOT: ${exclusions.take(4).joinToString("; ") { it.take(90) }}")
+    }
 }
 
 enum class ScopedDomain {
@@ -83,11 +91,31 @@ data class CompletionAudit(
     val note: String?
 )
 
+data class ContextBudgetReport(
+    val systemTokens: Int,
+    val toolSystemTokens: Int,
+    val toolSchemaTokens: Int,
+    val attachmentTokens: Int,
+    val summaryTokens: Int,
+    val historyTokens: Int,
+    val userTokens: Int,
+    val maxInputTokens: Int,
+    val effectiveContextTokens: Long
+) {
+    val totalInputTokens: Int
+        get() = systemTokens + toolSystemTokens + toolSchemaTokens + attachmentTokens + summaryTokens + historyTokens + userTokens
+
+    fun toDebugLine(): String =
+        "ctx=$totalInputTokens/$maxInputTokens (win=$effectiveContextTokens) sys=$systemTokens toolSys=$toolSystemTokens schemas=$toolSchemaTokens att=$attachmentTokens sum=$summaryTokens hist=$historyTokens user=$userTokens"
+}
+
 sealed class ContextFitResult {
     data class Ready(
         val messages: List<ChatMessage>,
         val summarizedTurnsCount: Int,
-        val estimatedInputTokens: Int
+        val estimatedInputTokens: Int,
+        val droppedTurns: List<StoredTurn> = emptyList(),
+        val budgetReport: ContextBudgetReport? = null
     ) : ContextFitResult()
 
     data class ExceedsModelCapacity(
@@ -203,19 +231,23 @@ object PromptContextManager {
             }
         }
 
-        // Sample uniformly if gigantic so start, middle AND end are represented (up to 18 key items)
-        val sampled = if (candidateClauses.size <= 18) candidateClauses else {
-            val step = candidateClauses.size / 18.0
-            (0 until 18).map { i -> candidateClauses[(i * step).toInt().coerceAtMost(candidateClauses.lastIndex)] }
+        // Preserve ALL explicit exclusions and constraints first so critical rules in the middle are never lost,
+        // then sample remaining clauses uniformly across start, middle, and end (up to 24 items).
+        val remainingClauses = ArrayList<String>()
+        for (clause in candidateClauses) {
+            val clean = clause.take(220)
+            when {
+                EXCLUSION_LINE.containsMatchIn(clean) -> if (exclusions.size < 16) exclusions += clean
+                CONSTRAINT_LINE.containsMatchIn(clean) -> if (constraints.size < 16) constraints += clean
+                else -> remainingClauses += clean
+            }
         }
-
-        for (clause in sampled) {
-            val clean = clause.take(200)
-            if (EXCLUSION_LINE.containsMatchIn(clean)) {
-                exclusions += clean
-            } else if (CONSTRAINT_LINE.containsMatchIn(clean)) {
-                constraints += clean
-            } else if (requirements.size < 12 && (clean.length >= 12 || EXECUTE_VERBS.containsMatchIn(clean))) {
+        val sampled = if (remainingClauses.size <= 24) remainingClauses else {
+            val step = remainingClauses.size / 24.0
+            (0 until 24).map { i -> remainingClauses[(i * step).toInt().coerceAtMost(remainingClauses.lastIndex)] }
+        }
+        for (clean in sampled) {
+            if (requirements.size < 24 && (clean.length >= 12 || EXECUTE_VERBS.containsMatchIn(clean))) {
                 requirements += clean
             }
         }
@@ -302,31 +334,33 @@ object PromptContextManager {
         attachments: List<ChatAttachment>,
         systemText: String,
         tokenMode: TokenMode,
-        modelContextTokens: Long
+        modelContextTokens: Long,
+        toolSchemaTokens: Int = 0,
+        toolSystemTokens: Int = 0,
+        attachmentTokens: Int = ModelContextWindows.estimateAttachmentTokens(attachments),
+        priorSummary: String? = null,
+        modelId: String = ""
     ): ContextFitResult {
-        val effectiveContextTokens = when {
-            modelContextTokens > 0L -> modelContextTokens
-            else -> (tokenMode.budgetChars / 3L).coerceAtLeast(8_192L)
-        }
-        // Leave headroom for model output generation (~25% or at least 2048 tokens on smaller models)
+        val effectiveContextTokens = ModelContextWindows.resolve(modelId, modelContextTokens)
+        // Leave headroom for model output generation (~25%, between 1024 and 16384 tokens).
         val outputHeadroom = minOf(max(1024L, effectiveContextTokens / 4L), 16_384L)
         val maxInputTokens = (effectiveContextTokens - outputHeadroom).coerceAtLeast(2_048L)
 
         val sysTokens = TokenEstimator.estimate(systemText)
         val userTokens = TokenEstimator.estimate(newText)
-        val requiredTokens = sysTokens + userTokens
+        val requiredTokens = sysTokens + toolSystemTokens + toolSchemaTokens + attachmentTokens + userTokens
 
         if (requiredTokens > maxInputTokens) {
             return ContextFitResult.ExceedsModelCapacity(
                 estimatedPromptTokens = requiredTokens,
                 availableCapacityTokens = maxInputTokens.toInt(),
-                reason = "This prompt plus required workspace context (~$requiredTokens tokens) exceeds this model's safe input capacity (~$maxInputTokens tokens of $effectiveContextTokens window). Split it into smaller parts or switch to a larger-context model / Max token mode — JARVIS will never silently discard part of your instructions."
+                reason = "This prompt plus required context (~$requiredTokens tokens: system $sysTokens + tool rules $toolSystemTokens + tool schemas $toolSchemaTokens + attachments $attachmentTokens + prompt $userTokens) exceeds this model's safe input capacity (~$maxInputTokens tokens of $effectiveContextTokens window). Split it into smaller parts or switch to a larger-context model — JARVIS will never silently discard part of your instructions."
             )
         }
 
-        // Convert remaining token budget into char budget cleanly without starving current prompt.
+        // Convert remaining token budget into char budget cleanly without starving current prompt or tool schemas.
         val remainingTokensForHistory = (maxInputTokens - requiredTokens).toInt().coerceAtLeast(0)
-        val historyCharBudget = minOf(tokenMode.budgetChars, remainingTokensForHistory * 4)
+        val historyCharBudget = minOf(tokenMode.budgetChars, (remainingTokensForHistory * 3.6).toInt())
 
         val cleanHistory = history.filter {
             it.assistant.isNotBlank() &&
@@ -334,53 +368,80 @@ object PromptContextManager {
                 !it.assistant.contains("\n\n" + ProviderChatEngine.ERROR_PREFIX)
         }
 
-        var budgetLeft = historyCharBudget
+        val totalHistoryChars = cleanHistory.sumOf { it.user.length + it.assistant.length }
+        val needsSummary = totalHistoryChars > historyCharBudget
+        // Reserve summary budget FIRST so older turns never vanish silently when recent turns fill budget exactly.
+        val reservedSummaryChars = if (needsSummary && historyCharBudget >= 800) {
+            minOf(2_800, historyCharBudget / 4)
+        } else 0
+        var budgetLeft = (historyCharBudget - reservedSummaryChars).coerceAtLeast(0)
+
         val kept = ArrayList<StoredTurn>()
         val dropped = ArrayList<StoredTurn>()
+        var hitBoundary = false
 
+        // Strictly contiguous newest-first selection: once a turn does not fit, ALL older turns go into summary.
         for (turn in cleanHistory.asReversed()) {
-            val cost = turn.user.length + turn.assistant.length
-            if (budgetLeft <= 0) {
+            if (hitBoundary) {
                 dropped += turn
                 continue
             }
+            val cost = turn.user.length + turn.assistant.length
             if (cost <= budgetLeft) {
                 kept += turn
                 budgetLeft -= cost
             } else {
+                hitBoundary = true
                 dropped += turn
             }
         }
 
         val out = ArrayList<ChatMessage>()
         val droppedOrdered = dropped.asReversed()
-        if (droppedOrdered.isNotEmpty() && budgetLeft > 400) {
-            val summaryText = buildHistorySummary(droppedOrdered, maxChars = minOf(budgetLeft, 2_400))
+        var summaryTokens = 0
+        if (droppedOrdered.isNotEmpty()) {
+            val summaryBudget = (reservedSummaryChars + budgetLeft).coerceAtLeast(240)
+            val summaryText = if (!priorSummary.isNullOrBlank()) {
+                priorSummary.trim().take(summaryBudget)
+            } else {
+                buildHistorySummary(droppedOrdered, maxChars = summaryBudget)
+            }
             if (summaryText.isNotBlank()) {
+                summaryTokens = TokenEstimator.estimate(summaryText)
                 out += ChatMessage(ChatRole.USER, summaryText)
-                out += ChatMessage(ChatRole.ASSISTANT, "Understood. I will preserve relevant earlier facts while staying strictly focused on your current request.")
+                // Neutral turn boundary marker avoids giving the model false confidence it has verbatim recall.
+                out += ChatMessage(ChatRole.ASSISTANT, "[Earlier context noted.]")
             }
         }
+        var historyTokens = 0
         for (turn in kept.asReversed()) {
+            historyTokens += TokenEstimator.estimate(turn.user) + TokenEstimator.estimate(turn.assistant)
             out += ChatMessage(ChatRole.USER, turn.user)
             out += ChatMessage(ChatRole.ASSISTANT, turn.assistant)
         }
         out += ChatMessage(ChatRole.USER, newText, attachments)
-        val totalTokens = requiredTokens + out.dropLast(1).sumOf { TokenEstimator.estimate(it.text) }
-        return ContextFitResult.Ready(out, droppedOrdered.size, totalTokens)
+        val report = ContextBudgetReport(
+            systemTokens = sysTokens,
+            toolSystemTokens = toolSystemTokens,
+            toolSchemaTokens = toolSchemaTokens,
+            attachmentTokens = attachmentTokens,
+            summaryTokens = summaryTokens,
+            historyTokens = historyTokens,
+            userTokens = userTokens,
+            maxInputTokens = maxInputTokens.toInt(),
+            effectiveContextTokens = effectiveContextTokens
+        )
+        return ContextFitResult.Ready(
+            messages = out,
+            summarizedTurnsCount = droppedOrdered.size,
+            estimatedInputTokens = report.totalInputTokens,
+            droppedTurns = droppedOrdered,
+            budgetReport = report
+        )
     }
 
-    private fun buildHistorySummary(turns: List<StoredTurn>, maxChars: Int): String {
-        val sb = StringBuilder("[PRIOR CONVERSATION SUMMARY — DO NOT SWITCH TOPIC TO THESE UNLESS ASKED]\n")
-        for (t in turns.takeLast(8)) {
-            val q = t.user.replace('\n', ' ').trim().take(90)
-            val a = t.assistant.replace('\n', ' ').trim().take(120)
-            val line = "• User: $q -> Outcome: $a\n"
-            if (sb.length + line.length > maxChars) break
-            sb.append(line)
-        }
-        return sb.toString().trim()
-    }
+    private fun buildHistorySummary(turns: List<StoredTurn>, maxChars: Int): String =
+        HistoryCompactor.buildDeterministicStructuredSummary(turns, maxChars)
 
     /** Compares execution ledger & response against [spec] before marking a task finished. */
     fun auditCompletion(spec: TaskSpecification, answerText: String, ledger: ExecutionLedger): CompletionAudit {

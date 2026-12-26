@@ -55,6 +55,8 @@
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
     <!-- Exact alarm access for alarms and scheduled tasks. Android 13+ denies it until the user allows
          "Alarms & reminders" in system settings; tasks fall back to an inexact wakeup when denied. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
@@ -568,6 +570,26 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
+        <activity
+            android:name=".call.incoming.IncomingCallActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@style/Theme.JarvisAssistant.Dark" />
+
+        <service
+            android:name=".call.incoming.JarvisIncomingCallService"
+            android:exported="false"
+            android:foregroundServiceType="phoneCall" />
+
+        <receiver android:name=".call.incoming.CallActionReceiver" android:exported="false" />
+
+        <activity android:name=".ui.goals.GoalsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.usage.UsageDashboardActivity" android:exported="false" />
+
         <receiver android:name=".clock.AlarmReceiver" android:exported="false" />
         <receiver android:name=".clock.TimerAlarmReceiver" android:exported="false" />
 
@@ -610,6 +632,14 @@
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="com.jarvis.assistant.scheduled.ACTION_WAKE_TASK" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".scheduled.ScheduledReminderActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.jarvis.assistant.scheduled.ACTION_SNOOZE_REMINDER" />
             </intent-filter>
         </receiver>
 
@@ -743,11 +773,6 @@
             android:exported="false"
             android:stopWithTask="false"
             android:foregroundServiceType="microphone|mediaPlayback|mediaProjection" />
-
-        <service
-            android:name=".background.JarvisWakeWordService"
-            android:foregroundServiceType="microphone"
-            android:exported="false" />
 
         <service
             android:name=".automation.accessibility.JarvisAccessibilityService"

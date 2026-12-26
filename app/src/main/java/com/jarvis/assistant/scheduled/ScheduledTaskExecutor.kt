@@ -92,15 +92,42 @@ class ScheduledTaskExecutor(private val appContext: Context) {
                 ""
             }
 
-            if (task.notifyOnComplete) {
+            val style = task.effectiveAnnounceStyle()
+            if (task.notifyOnComplete && style != AnnounceStyle.ALARM) {
                 ScheduledTaskScheduler.postTaskNotification(
                     context = app,
                     taskId = task.id,
                     title = task.title,
                     body = cleanOutput,
                     turnId = turnId.ifBlank { null },
-                    isFailure = false
+                    isFailure = false,
+                    announceStyle = style,
+                    snoozeMinutes = task.snoozeMinutes,
+                    isReminder = task.kindEnum() == TaskActionKind.REMINDER
                 )
+            }
+            if (style == AnnounceStyle.TONE_AND_VOICE) {
+                runCatching { ScheduledAnnouncementPlayer.announce(app, task, cleanOutput) }
+            } else if (style == AnnounceStyle.ALARM && (manualRun || task.typeEnum() == ScheduleType.INTERVAL)) {
+                val alarmId = task.linkedAlarmId
+                if (alarmId > 0L) {
+                    runCatching { com.jarvis.assistant.clock.AlarmRingService.start(app, alarmId) }
+                } else {
+                    ScheduledTaskScheduler.postTaskNotification(
+                        context = app,
+                        taskId = task.id,
+                        title = task.title,
+                        body = cleanOutput,
+                        turnId = turnId.ifBlank { null },
+                        isFailure = false,
+                        announceStyle = AnnounceStyle.TONE_AND_VOICE,
+                        snoozeMinutes = task.snoozeMinutes,
+                        isReminder = task.kindEnum() == TaskActionKind.REMINDER
+                    )
+                    runCatching {
+                        ScheduledAnnouncementPlayer.announce(app, task.copy(announceStyle = AnnounceStyle.TONE_AND_VOICE.name), cleanOutput)
+                    }
+                }
             }
 
             dao.updateRun(

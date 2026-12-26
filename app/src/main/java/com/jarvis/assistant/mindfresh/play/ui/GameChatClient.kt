@@ -71,20 +71,39 @@ object GameChatClient {
                     add("parts", JsonArray().apply { add(JsonObject().apply { addProperty("text", user) }) })
                 })
             })
-            add("generationConfig", JsonObject().apply {
-                addProperty("temperature", 0.9)
-                addProperty("maxOutputTokens", maxTokens)
-                add("thinkingConfig", JsonObject().apply { addProperty("thinkingBudget", 0) })
-            })
         }
-        val req = Request.Builder()
-            .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent")
-            .header("x-goog-api-key", key)
-            .post(body.toString().toRequestBody("application/json".toMediaType()))
-            .build()
-        http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return null
-            val root = JsonParser.parseString(resp.body?.string().orEmpty()).asJsonObject
+        val primaryModel = com.jarvis.assistant.study.ai.GeminiModels.DEFAULT_FLASH_MODEL
+        val fallbackModel = com.jarvis.assistant.study.ai.GeminiModels.FALLBACK_FLASH_MODEL
+        fun buildReq(model: String): Request {
+            val reqBody = JsonObject().apply {
+                add("systemInstruction", body.get("systemInstruction"))
+                add("contents", body.get("contents"))
+                add("generationConfig", JsonObject().apply {
+                    if (!com.jarvis.assistant.study.ai.GeminiModels.usesDeprecatedSamplingParams(model)) {
+                        addProperty("temperature", 0.9)
+                    }
+                    addProperty("maxOutputTokens", maxTokens)
+                    if (com.jarvis.assistant.study.ai.GeminiModels.supportsMinimalThinkingLevel(model)) {
+                        add("thinkingConfig", JsonObject().apply { addProperty("thinkingLevel", "minimal") })
+                    } else if (model.startsWith("gemini-2.5") && !model.contains("pro", ignoreCase = true)) {
+                        add("thinkingConfig", JsonObject().apply { addProperty("thinkingBudget", 0) })
+                    }
+                })
+            }
+            return Request.Builder()
+                .url(com.jarvis.assistant.study.ai.GeminiModels.generateContentUrl(model = model))
+                .header("x-goog-api-key", key)
+                .post(reqBody.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+        }
+        var resp = http.newCall(buildReq(primaryModel)).execute()
+        if (resp.code == 404 && primaryModel != fallbackModel) {
+            resp.close()
+            resp = http.newCall(buildReq(fallbackModel)).execute()
+        }
+        resp.use { response ->
+            if (!response.isSuccessful) return null
+            val root = JsonParser.parseString(response.body?.string().orEmpty()).asJsonObject
             val parts = root.getAsJsonArray("candidates")?.get(0)?.asJsonObject
                 ?.getAsJsonObject("content")?.getAsJsonArray("parts") ?: return null
             val sb = StringBuilder()

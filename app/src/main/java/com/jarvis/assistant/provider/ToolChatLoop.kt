@@ -59,7 +59,7 @@ data class LiveToolStep(
 abstract class ToolChatLoop @JvmOverloads constructor(
     protected val backend: ToolBackend,
     private val maxRounds: Int = DEFAULT_MAX_ROUNDS,
-    private val maxResultChars: Int = 32_000,
+    private val maxResultChars: Int = 8_000,
     private val maxToolCalls: Int = DEFAULT_MAX_TOOL_CALLS
 ) {
     protected abstract suspend fun round(request: ChatRequest, state: Any?, results: List<Pair<ToolCall, String>>): Round
@@ -90,10 +90,32 @@ abstract class ToolChatLoop @JvmOverloads constructor(
     /** Optional heartbeat / live progress callback invoked on every round, thinking trace, or tool progress update. */
     var onHeartbeat: ((String?) -> Unit)? = null
 
+    /** Optional streaming text delta callback so Develop/Debug mode shows words as they arrive. */
+    var onStreamDelta: ((String) -> Unit)? = null
+
+    /** Enables SSE streaming during tool rounds with automatic non-streaming fallback before emission. */
+    @Volatile var streamEnabled: Boolean = false
+
+    /** Compact goal/constraint reminder re-injected every 5 rounds and after compaction. */
+    @Volatile var focusReminder: String? = null
+
+    /** Model-window-scaled compaction threshold in chars (replaces fixed 140k limit). */
+    @Volatile var compactThresholdChars: Int = 100_000
+
+    /** Optional directory where oversized tool outputs are saved in full instead of lost on clip. */
+    @Volatile var spilloverDir: java.io.File? = null
+
+    /** Optional queue drain for mid-work user steering messages injected before the next round. */
+    var pendingSteeringProvider: (() -> List<String>)? = null
+
+    /** Set to true when compaction shrinks old tool results so the next round re-injects [focusReminder]. */
+    @Volatile protected var justCompacted: Boolean = false
+
     /** Optional strict wall-clock completion deadline set by the user's selected time card. */
     @Volatile var deadlineMs: Long? = null
     @Volatile var startedAtMs: Long = 0L
     @Volatile var budgetMinutes: Int? = null
+    private var spillCounter = 0
 
     protected fun report(usage: TokenUsage?) {
         if (usage != null) onUsage?.invoke(usage)
@@ -101,6 +123,10 @@ abstract class ToolChatLoop @JvmOverloads constructor(
 
     protected fun pulse(message: String? = null) {
         onHeartbeat?.invoke(message)
+    }
+
+    protected fun emitStreamDelta(delta: String) {
+        if (delta.isNotEmpty()) onStreamDelta?.invoke(delta)
     }
 
     suspend fun run(
@@ -134,8 +160,6 @@ abstract class ToolChatLoop @JvmOverloads constructor(
             if (hardDeadline != null && finalGraceTriggered && nowPre >= hardDeadline + 35_000L) {
                 return ToolChatResult(withPictures(collected.toString(), pictures), total, n - 1, null, producedArtifacts.values.toList(), ledger)
             }
-            // Sane wall-clock cap when the user picked no time budget: a confused model must not
-            // burn tokens/battery for hours. A user-chosen deadline above governs instead.
             if (hardDeadline == null && nowPre - loopStartedAt > MAX_LOOP_WALL_MS) {
                 return ToolChatResult(
                     withPictures(collected.toString(), pictures), total, n - 1,
@@ -143,10 +167,22 @@ abstract class ToolChatLoop @JvmOverloads constructor(
                     producedArtifacts.values.toList(), ledger
                 )
             }
+            // Drain mid-work user steering messages and inject before the next model round.
+            val steering = runCatching { pendingSteeringProvider?.invoke().orEmpty() }.getOrDefault(emptyList())
+            if (steering.isNotEmpty()) {
+                val steerBlock = "[USER STEERING UPDATE — ADJUST YOUR PLAN IMMEDIATELY]\n" +
+                    steering.joinToString("\n") { "- $it" }
+                if (injectNudge(state, steerBlock)) {
+                    onActivity("Applying your mid-work update…")
+                }
+            }
+            // Re-inject compact focus anchor every 5 rounds or right after context compaction so direction never drifts.
+            val reminder = focusReminder
+            if (!reminder.isNullOrBlank() && ((n > 1 && (n - 1) % 5 == 0) || justCompacted)) {
+                justCompacted = false
+                injectNudge(state, reminder)
+            }
             pulse(null)
-            // Heartbeat while the model thinks: a legitimate long round (up to the round timeout)
-            // must not look like a stall to the watchdog. The ticker is capped, so a truly hung
-            // round still goes quiet and the watchdog can pause it.
             val r: Round = withHeartbeat { round(request, state, results) }
             pulse(null)
             state = r.state
@@ -531,21 +567,41 @@ abstract class ToolChatLoop @JvmOverloads constructor(
 
     private val READ_OR_SEARCH_TOOLS = setOf("read_file", "web_search", "search_document", "list_files", "search_files", "browser_read_page", "web_fetch")
 
-    private fun clip(s: String) = if (s.length <= maxResultChars) s else s.take(maxResultChars) + "\n… (${s.length - maxResultChars} more characters were not sent to the model)"
+    private fun clip(s: String): String {
+        if (s.length <= maxResultChars) return s
+        val dir = spilloverDir
+        val savedPath = if (dir != null) {
+            runCatching {
+                dir.mkdirs()
+                val f = java.io.File(dir, "tool_out_${++spillCounter}.txt")
+                f.writeText(s)
+                f.absolutePath
+            }.getOrNull()
+        } else null
+        val headChars = (maxResultChars * 0.72).toInt().coerceAtLeast(200)
+        val tailChars = (maxResultChars - headChars).coerceAtLeast(0)
+        val omitted = (s.length - headChars - tailChars).coerceAtLeast(0)
+        val body = if (tailChars > 0) {
+            s.take(headChars) + "\n… ($omitted more characters were not sent to the model)\n" + s.takeLast(tailChars)
+        } else {
+            s.take(headChars) + "\n… ($omitted more characters were not sent to the model)"
+        }
+        return if (savedPath != null) "$body\n[Full output saved to $savedPath — read specific ranges if needed.]" else body
+    }
 
     private fun ToolCall.copy(source: String) = ToolCall(id, name, args, source, thoughtSignature)
 }
 
 /**
- * OpenAI-compatible tool calling: `tools` + `tool_calls` + `role: tool` messages, one non-streaming request per round.
- * Handles multimodal attachments, `reasoning_content` preservation for thinking models (DeepSeek/Qwen),
- * `max_tokens`/`max_completion_tokens` adaptation, and stale tool-result compaction on long builds.
+ * OpenAI-compatible tool calling: `tools` + `tool_calls` + `role: tool` messages.
+ * Supports SSE streaming (`stream: true` + tool_calls delta aggregation) with automatic fallback
+ * to a single non-streaming completion when a gateway rejects streaming before emitting text.
  */
 class OpenAiToolLoop @JvmOverloads constructor(
     private val transport: HttpTransport,
     backend: ToolBackend,
     maxRounds: Int = DEFAULT_MAX_ROUNDS,
-    maxResultChars: Int = 32_000,
+    maxResultChars: Int = 8_000,
     maxToolCalls: Int = DEFAULT_MAX_TOOL_CALLS
 ) : ToolChatLoop(backend, maxRounds, maxResultChars, maxToolCalls) {
     private class State(val messages: JsonArray)
@@ -598,27 +654,171 @@ class OpenAiToolLoop @JvmOverloads constructor(
             addProperty("content", text)
         })
         applySteering(st)
-        compactOldToolResultsIfNeeded(st.messages)
+        if (compactOldToolResultsIfNeeded(st.messages)) justCompacted = true
         val p = request.provider
         val base = (ProviderUrl.validateBase(p.baseUrl) as? ProviderUrl.Check.Ok)?.url ?: throw ProviderException(ProviderError(ProviderErrorKind.INVALID_ENDPOINT, "The provider's endpoint URL is not valid."))
         val limitTokens = request.maxTokens ?: p.maxTokens
 
-        fun buildSpec(tokenParam: String): HttpRequestSpec {
+        fun buildSpec(tokenParam: String, stream: Boolean, includeUsage: Boolean): HttpRequestSpec {
             val body = JsonObject().apply {
                 addProperty("model", p.modelId); add("messages", st.messages)
                 add("tools", ToolSchemas.toOpenAi(backend.specs())); addProperty("tool_choice", "auto")
                 p.temperature?.let { addProperty("temperature", it) }
                 limitTokens?.let { addProperty(tokenParam, it) }
+                if (stream) {
+                    addProperty("stream", true)
+                    if (includeUsage) add("stream_options", JsonObject().apply { addProperty("include_usage", true) })
+                }
             }
-            return prepare(HttpRequestSpec("POST", ProviderUrl.join(base, "chat/completions"), mapOf("Accept" to "application/json"), HttpBody.Text(JSON_TYPE, body.toString()), TOOL_ROUND_TIMEOUT_MS), p)
+            val accept = if (stream) "text/event-stream" else "application/json"
+            return prepare(HttpRequestSpec("POST", ProviderUrl.join(base, "chat/completions"), mapOf("Accept" to accept), HttpBody.Text(JSON_TYPE, body.toString()), TOOL_ROUND_TIMEOUT_MS), p)
         }
 
-        var resp = try { transport.execute(buildSpec("max_tokens")) } catch (e: TransportException) { throw ProviderException(ProviderErrors.fromTransport(e)) }
+        if (streamEnabled) {
+            val streamed = tryStreamRound(request, st, results, ::buildSpec)
+            if (streamed != null) return streamed
+        }
+
+        var resp = try { transport.execute(buildSpec("max_tokens", false, false)) } catch (e: TransportException) { throw ProviderException(ProviderErrors.fromTransport(e)) }
         if (!resp.isSuccessful && resp.code == 400 && limitTokens != null && resp.body.contains("max_completion_tokens")) {
-            resp = try { transport.execute(buildSpec("max_completion_tokens")) } catch (e: TransportException) { throw ProviderException(ProviderErrors.fromTransport(e)) }
+            resp = try { transport.execute(buildSpec("max_completion_tokens", false, false)) } catch (e: TransportException) { throw ProviderException(ProviderErrors.fromTransport(e)) }
         }
         if (!resp.isSuccessful) throw ProviderException(ProviderErrors.fromHttp(resp.code, resp.body, secretOf(p), ErrorContext.CHAT, resp.headers.entries.firstOrNull { it.key.equals("retry-after", true) }?.value))
         val root = parseObject(resp.body) ?: throw ProviderException(ProviderErrors.invalidResponse("Expected a JSON chat completion."))
+        return finishFromJsonObject(root, st, results)
+    }
+
+    private suspend fun tryStreamRound(
+        request: ChatRequest,
+        st: State,
+        results: List<Pair<ToolCall, String>>,
+        buildSpec: (String, Boolean, Boolean) -> HttpRequestSpec
+    ): Round? {
+        val p = request.provider
+        val textBuf = StringBuilder()
+        val reasoningBuf = StringBuilder()
+        val rawOther = StringBuilder()
+        val streamedCalls = sortedMapOf<Int, Pair<Array<String>, StringBuilder>>()
+        val sseBuf = StringBuilder()
+        var finishReason: String? = null
+        var usage: TokenUsage? = null
+        var emittedAny = false
+        var tokenParam = "max_tokens"
+        var includeUsage = true
+
+        suspend fun flush() {
+            if (sseBuf.isEmpty()) return
+            val payload = sseBuf.toString().trim()
+            sseBuf.setLength(0)
+            if (payload.isEmpty() || payload == "[DONE]") return
+            val obj = parseObject(payload) ?: return
+            if (obj.has("error") && !obj.get("error").isJsonNull) {
+                throw ProviderException(ProviderErrors.fromHttp(400, payload, secretOf(p), ErrorContext.CHAT))
+            }
+            TokenUsageParser.openAi(obj)?.let { usage = it }
+            val choice = obj.getAsJsonArrayOrNull("choices")?.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject ?: return
+            choice.stringOrNull("finish_reason")?.let { if (it.isNotBlank()) finishReason = it }
+            val delta = choice.getAsJsonObjectOrNull("delta") ?: return
+            val rPiece = delta.stringOrNull("reasoning_content") ?: delta.stringOrNull("reasoning")
+            if (!rPiece.isNullOrEmpty() && reasoningBuf.length < 120_000) {
+                reasoningBuf.append(rPiece.take(120_000 - reasoningBuf.length))
+                val snippet = reasoningBuf.toString().trim().lineSequence().lastOrNull().orEmpty().take(90)
+                if (snippet.isNotEmpty()) pulse("Thinking: $snippet")
+            }
+            delta.getAsJsonArrayOrNull("tool_calls")?.forEach { e ->
+                val o = e.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
+                val idx = o.get("index")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt ?: streamedCalls.size
+                val slot = streamedCalls.getOrPut(idx) { arrayOf("", "") to StringBuilder() }
+                o.stringOrNull("id")?.let { if (it.isNotBlank()) slot.first[0] = it }
+                val fn = o.getAsJsonObjectOrNull("function")
+                fn?.stringOrNull("name")?.let { if (it.isNotBlank()) slot.first[1] += it }
+                fn?.stringOrNull("arguments")?.let { slot.second.append(it) }
+            }
+            val piece = delta.stringOrNull("content")
+            if (!piece.isNullOrEmpty()) {
+                emittedAny = true
+                textBuf.append(piece)
+                emitStreamDelta(piece)
+            }
+        }
+
+        while (true) {
+            try {
+                transport.streamLines(buildSpec(tokenParam, true, includeUsage)).collect { line ->
+                    val trimmed = line.trim()
+                    if (trimmed.isEmpty()) { flush(); return@collect }
+                    if (trimmed.startsWith(":") || trimmed.startsWith("event:") || trimmed.startsWith("id:") || trimmed.startsWith("retry:")) return@collect
+                    if (!trimmed.startsWith("data:")) {
+                        if (rawOther.length < 200_000) rawOther.append(trimmed.take(200_000 - rawOther.length))
+                        return@collect
+                    }
+                    val part = trimmed.removePrefix("data:").trimStart()
+                    if (sseBuf.isNotEmpty()) sseBuf.append('\n')
+                    sseBuf.append(part)
+                    if (part == "[DONE]" || (sseBuf.startsWith("{") && part.endsWith("}") && parseObject(sseBuf.toString()) != null)) {
+                        flush()
+                    }
+                }
+                flush()
+                break
+            } catch (e: HttpStatusException) {
+                if (tokenParam == "max_tokens" && !emittedAny && e.code == 400 && e.body.contains("max_completion_tokens")) {
+                    tokenParam = "max_completion_tokens"; continue
+                }
+                if (includeUsage && !emittedAny && (e.code == 400 || e.code == 422) &&
+                    (e.body.contains("stream_options", true) || e.body.contains("include_usage", true))
+                ) {
+                    includeUsage = false; continue
+                }
+                if (!emittedAny && streamedCalls.isEmpty()) return null // graceful fallback to non-streaming
+                throw ProviderException(ProviderErrors.fromHttp(e.code, e.body, secretOf(p), ErrorContext.CHAT, e.retryAfter))
+            } catch (e: TransportException) {
+                if (!emittedAny && streamedCalls.isEmpty()) return null
+                throw ProviderException(ProviderErrors.fromTransport(e))
+            }
+        }
+
+        // Gateway ignored stream=true and replied with plain JSON.
+        if (!emittedAny && streamedCalls.isEmpty() && rawOther.isNotBlank()) {
+            val whole = parseObject(rawOther.toString()) ?: return null
+            return finishFromJsonObject(whole, st, results)
+        }
+        report(usage)
+        val synthMsg = JsonObject().apply {
+            addProperty("role", "assistant")
+            val contentStr = textBuf.toString()
+            if (contentStr.isNotEmpty()) addProperty("content", contentStr) else add("content", com.google.gson.JsonNull.INSTANCE)
+            if (reasoningBuf.isNotEmpty()) addProperty("reasoning_content", reasoningBuf.toString())
+            if (streamedCalls.isNotEmpty()) {
+                val arr = JsonArray()
+                streamedCalls.values.forEach { (meta, argsBuf) ->
+                    arr.add(JsonObject().apply {
+                        addProperty("id", meta[0].ifBlank { "call_${System.nanoTime()}" })
+                        addProperty("type", "function")
+                        add("function", JsonObject().apply {
+                            addProperty("name", meta[1])
+                            addProperty("arguments", argsBuf.toString())
+                        })
+                    })
+                }
+                add("tool_calls", arr)
+            }
+        }
+        val calls = ToolSchemas.parseOpenAiCalls(synthMsg, "custom-api-stream")
+            .map { com.jarvis.assistant.agent.ToolCallRepair.repair(it, backend.specs()) }
+        synthMsg.getAsJsonArrayOrNull("tool_calls")?.forEachIndexed { i, e ->
+            val fn = e.takeIf { it.isJsonObject }?.asJsonObject?.getAsJsonObjectOrNull("function")
+            if (fn != null && i < calls.size) fn.addProperty("name", calls[i].name)
+        }
+        st.messages.add(synthMsg)
+        val contentStr = textBuf.toString()
+        val effectiveContent = if (contentStr.isBlank() && calls.isEmpty() && reasoningBuf.isNotEmpty()) reasoningBuf.toString() else contentStr
+        val blocked = if (finishReason == "content_filter") "the provider's content filter blocked the answer (content_filter)" else null
+        if (effectiveContent.isBlank() && calls.isEmpty() && results.isEmpty() && blocked == null) return null
+        return Round(effectiveContent, calls, st, truncated = finishReason == "length", blockedReason = blocked)
+    }
+
+    private fun finishFromJsonObject(root: JsonObject, st: State, results: List<Pair<ToolCall, String>>): Round {
         report(TokenUsageParser.openAi(root))
         val msg = root.getAsJsonArrayOrNull("choices")?.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject?.getAsJsonObjectOrNull("message")
             ?: throw ProviderException(ProviderErrors.invalidResponse("The answer had no choices."))
@@ -631,8 +831,6 @@ class OpenAiToolLoop @JvmOverloads constructor(
             val snippet = reasoning.trim().lineSequence().lastOrNull().orEmpty().take(90)
             if (snippet.isNotEmpty()) pulse("Thinking: $snippet")
         }
-        // Normalise names at entry and echo the canonical names back, so the tool results the
-        // provider sees next round match the assistant turn it is shown.
         val calls = ToolSchemas.parseOpenAiCalls(msg, "custom-api")
             .map { com.jarvis.assistant.agent.ToolCallRepair.repair(it, backend.specs()) }
         msg.getAsJsonArrayOrNull("tool_calls")?.let { arr ->
@@ -645,7 +843,6 @@ class OpenAiToolLoop @JvmOverloads constructor(
             calls.firstOrNull()?.let { fn.addProperty("name", it.name) }
         }
         val effectiveContent = if (content.isBlank() && calls.isEmpty() && !reasoning.isNullOrBlank()) reasoning else content
-        // Echo the assistant turn (including tool_calls and reasoning_content when present) back to the provider.
         st.messages.add(JsonObject().apply {
             addProperty("role", "assistant")
             if (content.isNotEmpty()) addProperty("content", content) else add("content", com.google.gson.JsonNull.INSTANCE)
@@ -660,51 +857,57 @@ class OpenAiToolLoop @JvmOverloads constructor(
             !refusal.isNullOrBlank() -> "the model refused to continue: ${refusal.take(200)}"
             else -> null
         }
-        // Silence is only an error as the very first answer. After tools have run it just means the model is done.
         if (effectiveContent.isBlank() && calls.isEmpty() && results.isEmpty() && blocked == null) throw ProviderException(ProviderErrors.invalidResponse("The model returned an empty answer."))
         return Round(effectiveContent, calls, st, truncated = finishReason == "length", blockedReason = blocked)
     }
 
-    /** Trims bulky tool outputs older than the most recent 10 messages if total context exceeds 140k chars. */
-    private fun compactOldToolResultsIfNeeded(messages: JsonArray) {
-        if (messages.size() <= 14) return
+    /** Trims bulky tool outputs older than the most recent 10 messages when total context passes [compactThresholdChars]. */
+    private fun compactOldToolResultsIfNeeded(messages: JsonArray): Boolean {
+        if (messages.size() <= 14) return false
         val approxChars = messages.sumOf { it.toString().length }
-        if (approxChars <= 140_000) return
+        if (approxChars <= compactThresholdChars) return false
         val cutoffIndex = messages.size() - 10
+        var compacted = false
         for (i in 2 until cutoffIndex) {
             val obj = messages[i].takeIf { it.isJsonObject }?.asJsonObject ?: continue
             if (obj.stringOrNull("role") != "tool") continue
             val content = obj.stringOrNull("content") ?: continue
-            if (content.length > 1200) {
-                obj.addProperty("content", content.take(800) + "\n… [older tool output compacted to keep context within model limits]")
+            if (content.length > 1000) {
+                obj.addProperty("content", content.take(650) + "\n… [older tool output compacted to keep context within model limits]")
+                compacted = true
             }
         }
+        return compacted
     }
 }
 
-/** Gemini function calling over generateContent: `functionDeclarations`, `functionCall` parts, `functionResponse` parts. */
+/** Gemini function calling over generateContent / streamGenerateContent: `functionDeclarations`, `functionCall` parts, `functionResponse` parts. */
 class GeminiToolLoop @JvmOverloads constructor(
     private val transport: HttpTransport,
     backend: ToolBackend,
     maxRounds: Int = DEFAULT_MAX_ROUNDS,
-    maxResultChars: Int = 32_000,
+    maxResultChars: Int = 8_000,
     maxToolCalls: Int = DEFAULT_MAX_TOOL_CALLS
 ) : ToolChatLoop(backend, maxRounds, maxResultChars, maxToolCalls) {
     private class State(val contents: JsonArray)
 
-    /** Same idea as the OpenAI loop: once the conversation is large, shrink old tool answers so a long build never overflows the model. */
-    private fun compactOldResults(contents: JsonArray) {
-        if (contents.size() <= 14) return
-        if (contents.sumOf { it.toString().length } <= 140_000) return
+    private fun compactOldResults(contents: JsonArray): Boolean {
+        if (contents.size() <= 14) return false
+        if (contents.sumOf { it.toString().length } <= compactThresholdChars) return false
         val cutoff = contents.size() - 10
+        var compacted = false
         for (i in 1 until cutoff) {
             val parts = contents[i].takeIf { it.isJsonObject }?.asJsonObject?.getAsJsonArrayOrNull("parts") ?: continue
             for (part in parts) {
                 val resp = part.takeIf { it.isJsonObject }?.asJsonObject?.getAsJsonObjectOrNull("functionResponse")?.getAsJsonObjectOrNull("response") ?: continue
                 val r = resp.stringOrNull("result") ?: continue
-                if (r.length > 1200) resp.addProperty("result", r.take(800) + "\n… [older tool output compacted to keep context within model limits]")
+                if (r.length > 1000) {
+                    resp.addProperty("result", r.take(650) + "\n… [older tool output compacted to keep context within model limits]")
+                    compacted = true
+                }
             }
         }
+        return compacted
     }
 
     /** Set when the model refused a thinking setting, so later rounds are sent without it. */
@@ -760,7 +963,7 @@ class GeminiToolLoop @JvmOverloads constructor(
             })
         })
         applySteering(st)
-        compactOldResults(st.contents)
+        if (compactOldResults(st.contents)) justCompacted = true
         val p = request.provider
         val base = (ProviderUrl.validateBase(p.baseUrl) as? ProviderUrl.Check.Ok)?.url ?: throw ProviderException(ProviderError(ProviderErrorKind.INVALID_ENDPOINT, "The provider's endpoint URL is not valid."))
         val tools = JsonArray().apply { add(JsonObject().apply { add("functionDeclarations", ToolSchemas.toGemini(backend.specs())) }) }
@@ -769,10 +972,16 @@ class GeminiToolLoop @JvmOverloads constructor(
             add("contents", st.contents)
             add("tools", tools)
             val generation = JsonObject()
-            p.temperature?.let { generation.addProperty("temperature", it) }
+            if (!com.jarvis.assistant.study.ai.GeminiModels.usesDeprecatedSamplingParams(p.modelId)) {
+                p.temperature?.let { generation.addProperty("temperature", it) }
+            }
             (request.maxTokens ?: p.maxTokens)?.let { generation.addProperty("maxOutputTokens", it) }
             if (withThinking) GeminiThinking.config(p.modelId, request.thinking)?.let { generation.add("thinkingConfig", it) }
             if (generation.size() > 0) add("generationConfig", generation)
+        }
+        if (streamEnabled) {
+            val streamed = tryStreamGeminiRound(base, p, st, results, ::bodyJson)
+            if (streamed != null) return streamed
         }
         val url = ProviderUrl.join(base, "${ProviderUrl.geminiModelName(p.modelId)}:generateContent")
         suspend fun send(withThinking: Boolean): HttpResponse {
@@ -812,7 +1021,6 @@ class GeminiToolLoop @JvmOverloads constructor(
         }
         val calls = ToolSchemas.parseGeminiCalls(fcs, "gemini-chat")
             .map { com.jarvis.assistant.agent.ToolCallRepair.repair(it, backend.specs()) }
-        // Echo canonical names in the model's own turn so functionResponse names match next round.
         var callIndex = 0
         content?.getAsJsonArrayOrNull("parts")?.forEach { part ->
             val fc = part.takeIf { it.isJsonObject }?.asJsonObject?.getAsJsonObjectOrNull("functionCall")
@@ -830,8 +1038,93 @@ class GeminiToolLoop @JvmOverloads constructor(
             else -> null
         }
         if (text.isBlank() && calls.isEmpty() && results.isEmpty() && blocked == null) throw ProviderException(ProviderErrors.invalidResponse("The model returned no answer (it may have been blocked)."))
-        // Keep the model's own turn (including its function calls) in the conversation.
         content?.let { st.contents.add(it) }
+        return Round(text.toString(), calls, st, truncated = finishReason == "MAX_TOKENS", blockedReason = blocked)
+    }
+
+    private suspend fun tryStreamGeminiRound(
+        base: String,
+        p: ResolvedProvider,
+        st: State,
+        results: List<Pair<ToolCall, String>>,
+        bodyJson: (Boolean) -> JsonObject
+    ): Round? {
+        val url = ProviderUrl.join(base, "${ProviderUrl.geminiModelName(p.modelId)}:streamGenerateContent") + "?alt=sse"
+        val text = StringBuilder()
+        val fcs = JsonArray()
+        val rawParts = JsonArray()
+        var finishReason: String? = null
+        var blockReason: String? = null
+        var usage: TokenUsage? = null
+        var emittedAny = false
+
+        try {
+            val spec = prepare(HttpRequestSpec("POST", url, mapOf("Accept" to "text/event-stream"), HttpBody.Text(JSON_TYPE, bodyJson(!thinkingRejected).toString()), TOOL_ROUND_TIMEOUT_MS), p)
+            transport.streamLines(spec).collect { line ->
+                val trimmed = line.trim()
+                if (!trimmed.startsWith("data:")) return@collect
+                val payload = trimmed.removePrefix("data:").trim()
+                if (payload.isEmpty() || payload == "[DONE]") return@collect
+                val obj = parseObject(payload) ?: return@collect
+                if (obj.has("error") && !obj.get("error").isJsonNull) {
+                    throw ProviderException(ProviderErrors.fromHttp(400, payload, secretOf(p), ErrorContext.CHAT))
+                }
+                TokenUsageParser.gemini(obj)?.let { usage = it }
+                obj.getAsJsonObjectOrNull("promptFeedback")?.stringOrNull("blockReason")?.let { blockReason = it }
+                val cand = obj.getAsJsonArrayOrNull("candidates")?.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject ?: return@collect
+                cand.stringOrNull("finishReason")?.let { if (it.isNotBlank()) finishReason = it }
+                cand.getAsJsonObjectOrNull("content")?.getAsJsonArrayOrNull("parts")?.forEach { part ->
+                    val o = part.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
+                    rawParts.add(o.deepCopy())
+                    val partText = o.stringOrNull("text")
+                    if (partText != null && o.boolOrNull("thought") != true) {
+                        text.append(partText)
+                        emittedAny = true
+                        emitStreamDelta(partText)
+                    }
+                    o.getAsJsonObjectOrNull("functionCall")?.let { fc ->
+                        val sig = o.stringOrNull("thoughtSignature")
+                        if (sig != null && !fc.has("thoughtSignature")) {
+                            val copyFc = fc.deepCopy()
+                            copyFc.addProperty("thoughtSignature", sig)
+                            fcs.add(copyFc)
+                        } else fcs.add(fc)
+                    }
+                }
+            }
+        } catch (e: HttpStatusException) {
+            if (!thinkingRejected && GeminiThinking.isRejection(e.code, e.body)) thinkingRejected = true
+            if (!emittedAny && fcs.size() == 0) return null
+            throw ProviderException(ProviderErrors.fromHttp(e.code, e.body, secretOf(p), ErrorContext.CHAT, e.retryAfter))
+        } catch (e: TransportException) {
+            if (!emittedAny && fcs.size() == 0) return null
+            throw ProviderException(ProviderErrors.fromTransport(e))
+        }
+
+        report(usage)
+        val calls = ToolSchemas.parseGeminiCalls(fcs, "gemini-chat-stream")
+            .map { com.jarvis.assistant.agent.ToolCallRepair.repair(it, backend.specs()) }
+        var callIndex = 0
+        rawParts.forEach { part ->
+            val fc = part.takeIf { it.isJsonObject }?.asJsonObject?.getAsJsonObjectOrNull("functionCall")
+            if (fc != null && callIndex < calls.size) {
+                fc.addProperty("name", calls[callIndex].name)
+                callIndex++
+            }
+        }
+        val blocked = when {
+            !blockReason.isNullOrBlank() -> "the provider blocked the request ($blockReason)"
+            finishReason != null && finishReason !in setOf("STOP", "MAX_TOKENS", "FINISH_REASON_UNSPECIFIED") ->
+                "the provider stopped the answer ($finishReason)"
+            else -> null
+        }
+        if (text.isBlank() && calls.isEmpty() && results.isEmpty() && blocked == null) return null
+        if (rawParts.size() > 0) {
+            st.contents.add(JsonObject().apply {
+                addProperty("role", "model")
+                add("parts", rawParts)
+            })
+        }
         return Round(text.toString(), calls, st, truncated = finishReason == "MAX_TOKENS", blockedReason = blocked)
     }
 }

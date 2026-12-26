@@ -76,7 +76,7 @@ interface ScheduledTaskDao {
 
 @Database(
     entities = [ScheduledTaskEntity::class, ScheduledTaskRunEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class ScheduledTaskDatabase : RoomDatabase() {
@@ -85,6 +85,14 @@ abstract class ScheduledTaskDatabase : RoomDatabase() {
     companion object {
         const val DB_NAME = "jarvis_scheduled_tasks.db"
 
+        val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE scheduled_tasks ADD COLUMN announceStyle TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE scheduled_tasks ADD COLUMN linkedAlarmId INTEGER NOT NULL DEFAULT -1")
+                db.execSQL("ALTER TABLE scheduled_tasks ADD COLUMN snoozeMinutes INTEGER NOT NULL DEFAULT 10")
+            }
+        }
+
         @Volatile private var instance: ScheduledTaskDatabase? = null
 
         fun get(context: Context): ScheduledTaskDatabase = instance ?: synchronized(this) {
@@ -92,7 +100,7 @@ abstract class ScheduledTaskDatabase : RoomDatabase() {
                 context.applicationContext,
                 ScheduledTaskDatabase::class.java,
                 DB_NAME
-            ).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2).build().also { instance = it }
         }
     }
 }

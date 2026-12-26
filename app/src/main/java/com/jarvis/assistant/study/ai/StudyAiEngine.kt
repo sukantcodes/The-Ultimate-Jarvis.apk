@@ -46,7 +46,7 @@ class StudyAiException(message: String, val retryable: Boolean = true, val offli
 object StudyAiEngine {
 
     private const val GEMINI_BASE = GeminiModels.BASE
-    private const val GEMINI_DEFAULT_MODEL = "gemini-2.5-flash"
+    private const val GEMINI_DEFAULT_MODEL = GeminiModels.DEFAULT_FLASH_MODEL
     private const val MAX_LEASE_ATTEMPTS = 3
 
     class Request(

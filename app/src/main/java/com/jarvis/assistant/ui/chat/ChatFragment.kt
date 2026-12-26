@@ -631,6 +631,20 @@ class ChatFragment : Fragment() {
                     }
             }
         }
+        // Section F #1: One-tap Options Widget (ask_user tool) mounted inside composer stack.
+        val askUserOverlay = AskUserChipOverlay(requireContext()) { choice ->
+            val b = _binding ?: return@AskUserChipOverlay
+            b.etMessageInput.setText(choice)
+            sendMessage()
+        }
+        binding.composerContent.addView(askUserOverlay.view(), 0)
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                com.jarvis.assistant.tools.interaction.AskUserPromptBus.activePrompt.collectLatest { prompt ->
+                    askUserOverlay.render(prompt)
+                }
+            }
+        }
 
         binding.btnChatNew.onSafeClick {
             MaterialAlertDialogBuilder(requireContext(), R.style.ThemeOverlay_Jarvis_MaterialDialog)
@@ -1010,41 +1024,39 @@ class ChatFragment : Fragment() {
         val metrics = ChatOutputWindowSizer.resolve(ctx, imeVisible)
 
         val composerLp = b.cardInputContainer.layoutParams as? ViewGroup.MarginLayoutParams
-        // Dock tucked (default in ChatBox): tight 6dp clearance, no dead gap.
-        // Dock revealed via swipe-up: reserve its footprint so it never covers the composer.
-        val dockExtraDp = if (chatDockTucked || imeVisible) 0 else 86
-        val targetBottomPx = ((metrics.outerPadBottomDp + dockExtraDp) * d).toInt()
+        // Single source of truth: ChatOutputWindowSizer.dockClearanceDp controls composer clearance.
+        val targetBottomDp = if (imeVisible) metrics.outerPadBottomDp else if (chatDockTucked) metrics.outerPadBottomDp else metrics.dockClearanceDp
+        val targetBottomPx = (targetBottomDp * d).toInt()
         if (composerLp != null && composerLp.bottomMargin != targetBottomPx) {
+            composerMarginAnimator?.cancel()
             val from = composerLp.bottomMargin
             if (GlassMotion.animationsOn(b.cardInputContainer)) {
                 val captured = b.cardInputContainer
-                captured.animate().cancel()
-                val start = System.currentTimeMillis()
-                val target = targetBottomPx
-                captured.post(object : Runnable {
-                    override fun run() {
-                        if (_binding?.cardInputContainer !== captured) return
-                        val t = ((System.currentTimeMillis() - start) / 260f).coerceIn(0f, 1f)
-                        val eased = 1f - (1f - t) * (1f - t)
-                        val lp = captured.layoutParams as? ViewGroup.MarginLayoutParams ?: return
-                        lp.bottomMargin = (from + (target - from) * eased).toInt()
+                composerMarginAnimator = android.animation.ValueAnimator.ofInt(from, targetBottomPx).apply {
+                    duration = 220L
+                    interpolator = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+                    addUpdateListener { anim ->
+                        if (_binding?.cardInputContainer !== captured) return@addUpdateListener
+                        val lp = captured.layoutParams as? ViewGroup.MarginLayoutParams ?: return@addUpdateListener
+                        lp.bottomMargin = anim.animatedValue as Int
                         captured.layoutParams = lp
-                        if (t < 1f) captured.post(this)
                     }
-                })
+                    start()
+                }
             } else {
                 composerLp.bottomMargin = targetBottomPx
                 b.cardInputContainer.layoutParams = composerLp
             }
         }
 
-        // Welcome pet: Jolly in a circle. The clips are 480x480, so the circle
-        // is capped (150 / 200 / 260 dp) to stay sharp; the greeting/starters
-        // sit below it and the composer stays fixed and usable. Compact
-        // (keyboard / short screen) shrinks it so everything breathes.
         val screenW = resources.displayMetrics.widthPixels
         val screenH = resources.displayMetrics.heightPixels
         val screenWDp = screenW / d
+        // Compact 320dp phones: hide secondary Agents header button to prevent button/pet overlap (available in menu).
+        val targetAgentsVis = if (screenWDp < 360f) View.GONE else View.VISIBLE
+        if (b.btnChatAgents.visibility != targetAgentsVis) {
+            b.btnChatAgents.visibility = targetAgentsVis
+        }
         val orbLp = b.orbWelcome.layoutParams
         val capDp = when {
             metrics.compactWelcome -> 150f
@@ -1067,6 +1079,10 @@ class ChatFragment : Fragment() {
             chatAdapter.refreshWindowSizing()
         }
     }
+
+    private var composerMarginAnimator: android.animation.ValueAnimator? = null
+    private var petNameAnimator: android.animation.ValueAnimator? = null
+    private var lastPetNameTargetVisible: Boolean = true
 
     /**
      * Long-press the pet: a floating options card (status, tokens, HUD, model) eases in under
@@ -1175,7 +1191,7 @@ class ChatFragment : Fragment() {
         val route = ProviderRuntime.routing(ctx).get(com.jarvis.assistant.provider.WorkCategory.CHAT)
         val active = providerManager.activeProfile()
         val customIds = active?.models?.map { it.id } ?: emptyList()
-        val geminiIds = listOf("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-3-flash-preview")
+        val geminiIds = com.jarvis.assistant.study.ai.GeminiModels.FALLBACK
         val allIds = (customIds + geminiIds).map { it.trim().removePrefix("models/") }.filter { it.isNotBlank() }.distinct()
         val currentId = when {
             route != null && route.isCustom && route.modelId.isNotBlank() -> route.modelId
@@ -1397,7 +1413,8 @@ class ChatFragment : Fragment() {
                 val hubModel = runCatching { com.jarvis.assistant.gmail.SkillHubStorage(ctx).selectedIntelligenceModel }.getOrDefault("")
                 val candidate = route?.modelId?.ifBlank { null } ?: hubModel.ifBlank { prefs.aiModel }
                 val clean = candidate.trim().removePrefix("models/")
-                val model = clean.takeIf { com.jarvis.assistant.study.ai.GeminiModels.isTextModel(it) } ?: "gemini-2.5-flash"
+                val model = clean.takeIf { com.jarvis.assistant.study.ai.GeminiModels.isTextModel(it) }
+                    ?: com.jarvis.assistant.study.ai.GeminiModels.DEFAULT_FLASH_MODEL
                 shortModel = model
                 "Gemini · $model"
             }
@@ -1475,44 +1492,60 @@ class ChatFragment : Fragment() {
     private var petNameSyncObserver: android.view.ViewTreeObserver? = null
 
     /**
-     * The name tag mirrors the pet's alpha and visibility every frame, so the several places that
-     * fade the pet (welcome, travel, hi-wave) never leave the tag floating on its own.
+     * Event-driven Muse-style name pill transition (180ms fade + 4dp slide) replacing the old
+     * per-frame global ViewTreeObserver.OnPreDrawListener.
      */
     private fun startPetNameTagSync() {
         stopPetNameTagSync()
         val b = _binding ?: return
-        val pet = b.mascotHeader
-        val tag = b.tvPetName
-        val steps = b.petSteps
-        val d = resources.displayMetrics.density
-        petNameShown = 1f
-        val listener = android.view.ViewTreeObserver.OnPreDrawListener {
-            // Only the steps while work is up; the name comes back softly when the steps are gone.
-            val stepsUp = steps.visibility == View.VISIBLE && steps.height > (8f * d).toInt()
-            val target = if (stepsUp) 0f else 1f
-            if (petNameShown != target) {
-                petNameShown = if (petNameShown < target) minOf(target, petNameShown + 0.14f)
-                else maxOf(target, petNameShown - 0.14f)
-                tag.postInvalidateOnAnimation()
-            }
-            val a = pet.alpha * petNameShown
-            if (tag.alpha != a) tag.alpha = a
-            val vis = if (pet.visibility != View.VISIBLE) pet.visibility
-            else if (a < 0.02f) View.INVISIBLE else View.VISIBLE
-            if (tag.visibility != vis) tag.visibility = vis
-            true
-        }
-        tag.alpha = pet.alpha
-        tag.visibility = pet.visibility
-        val observer = pet.viewTreeObserver
-        observer.addOnPreDrawListener(listener)
-        petNameSync = listener
-        petNameSyncObserver = observer
+        val stepsUp = b.petSteps.visibility == View.VISIBLE
+        lastPetNameTargetVisible = !stepsUp
+        b.tvPetName.alpha = if (stepsUp) 0f else b.mascotHeader.alpha
+        b.tvPetName.translationY = if (stepsUp) 4f * resources.displayMetrics.density else 0f
+        b.tvPetName.visibility = if (stepsUp || b.mascotHeader.visibility != View.VISIBLE) View.INVISIBLE else View.VISIBLE
     }
 
-    private var petNameShown = 1f
+    private fun animatePetNameForSteps(stepsVisible: Boolean) {
+        val b = _binding ?: return
+        val tag = b.tvPetName
+        val showName = !stepsVisible && b.mascotHeader.visibility == View.VISIBLE
+        if (lastPetNameTargetVisible == showName && petNameAnimator?.isRunning != true) return
+        lastPetNameTargetVisible = showName
+        petNameAnimator?.cancel()
+        val slidePx = 4f * resources.displayMetrics.density
+        val targetAlpha = if (showName) b.mascotHeader.alpha.coerceIn(0f, 1f) else 0f
+        val targetY = if (showName) 0f else slidePx
+        if (!GlassMotion.animationsOn(tag)) {
+            tag.alpha = targetAlpha
+            tag.translationY = targetY
+            tag.visibility = if (showName && targetAlpha > 0.02f) View.VISIBLE else View.INVISIBLE
+            return
+        }
+        if (showName) tag.visibility = View.VISIBLE
+        petNameAnimator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 180L
+            interpolator = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+            val startA = tag.alpha
+            val startY = tag.translationY
+            addUpdateListener { anim ->
+                if (_binding == null) return@addUpdateListener
+                val t = anim.animatedValue as Float
+                tag.alpha = startA + (targetAlpha - startA) * t
+                tag.translationY = startY + (targetY - startY) * t
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (_binding == null) return
+                    if (!showName) tag.visibility = View.INVISIBLE
+                }
+            })
+            start()
+        }
+    }
 
     private fun stopPetNameTagSync() {
+        petNameAnimator?.cancel()
+        petNameAnimator = null
         val listener = petNameSync ?: return
         val observer = petNameSyncObserver
         if (observer != null && observer.isAlive) {
@@ -1529,6 +1562,13 @@ class ChatFragment : Fragment() {
         val b = _binding ?: return
         val ctx = context ?: return
         b.tvPetName.setTextColor(ChatThemeColors.textPrimary(ctx))
+        // Muse-style translucent full pill: alpha ~92%, zero stroke, zero elevation.
+        b.tvPetName.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = 999f * resources.displayMetrics.density
+            setColor(ColorUtils.setAlphaComponent(ChatThemeColors.sheetCardFillColor(ctx), 235))
+        }
+        b.tvPetName.elevation = 0f
         renderPetTag()
         b.layoutChatHeader.background = null
         b.btnChatMenu.imageTintList = ColorStateList.valueOf(ChatThemeColors.textSecondary(ctx))
@@ -1706,7 +1746,19 @@ class ChatFragment : Fragment() {
         if (document == null && text.isBlank()) return
         if (sendingInFlight) return // D45: prevent double-send during attachment prepare
         if (providerEngine.isBusy) {
-            Toast.makeText(requireContext(), "JARVIS abhi jawab de raha hai. Pehle Stop dabao ya ruko.", Toast.LENGTH_SHORT).show()
+            if (document == null && providerEngine.steer(text)) {
+                binding.etMessageInput.setText("")
+                val root = binding.root
+                com.google.android.material.snackbar.Snackbar.make(
+                    root,
+                    "Noted — guiding current work with your update.",
+                    com.google.android.material.snackbar.Snackbar.LENGTH_LONG
+                ).setAction("Stop & run now") {
+                    providerEngine.interruptAndSend(text, text)
+                }.show()
+            } else if (document != null) {
+                Toast.makeText(requireContext(), "Finish the current task or tap Stop before attaching a file.", Toast.LENGTH_SHORT).show()
+            }
             return
         }
         sendingInFlight = true
@@ -2219,11 +2271,14 @@ class ChatFragment : Fragment() {
                     val engineered = com.jarvis.assistant.provider.PromptEngineer.engineer(promptText, isImageIntent = true)
                     engineered.enhancedPrompt
                 }
-                com.jarvis.assistant.notifications.JarvisNotificationHub.postBuildProgress(
-                    app,
-                    title = if (edit) "Editing Image" else "Generating Image",
-                    subtitle = promptText.take(64),
-                    percent = 18
+                val imageJobStartedMs = System.currentTimeMillis()
+                com.jarvis.assistant.notifications.JarvisNotificationHub.onImageJobEvent(
+                    context = app,
+                    title = if (edit) "Editing image" else "Generating image",
+                    body = promptText.take(64),
+                    isProgress = true,
+                    percent = 18,
+                    elapsedMs = 0L
                 )
                 val aspectHint = Regex("""\b(16:9|9:16|4:3|3:4|21:9|1:1)\b""").find(effectivePrompt)?.groupValues?.get(1)
                 when (val outcome = com.jarvis.assistant.tools.image.ImageRuntime.service(app).run(
@@ -2234,11 +2289,13 @@ class ChatFragment : Fragment() {
                     seed = seed,
                     onStage = { stage ->
                         chat.updatePending(turnId, "✦ $stage")
-                        com.jarvis.assistant.notifications.JarvisNotificationHub.postBuildProgress(
-                            app,
-                            title = if (edit) "Editing Image" else "Generating Image",
-                            subtitle = stage,
-                            percent = 65
+                        com.jarvis.assistant.notifications.JarvisNotificationHub.onImageJobEvent(
+                            context = app,
+                            title = if (edit) "Editing image" else "Generating image",
+                            body = stage,
+                            isProgress = true,
+                            percent = 65,
+                            elapsedMs = System.currentTimeMillis() - imageJobStartedMs
                         )
                     }
                 )) {
@@ -2250,16 +2307,14 @@ class ChatFragment : Fragment() {
                         chat.finishPending(turnId, words + "\n\n" + outcome.files.joinToString("\n") { ChatImageRefs.line(it.absolutePath, promptText) })
                         finished = true
                         if (edit) selectedDocument = null
-                        com.jarvis.assistant.notifications.JarvisNotificationHub.cancelBuildProgress(app)
-                        com.jarvis.assistant.notifications.JarvisNotificationHub.postIntelligentAlert(
+                        com.jarvis.assistant.notifications.JarvisNotificationHub.onImageJobEvent(
                             context = app,
-                            id = com.jarvis.assistant.notifications.JarvisNotificationHub.ID_BUILD_DONE,
-                            tag = "IMAGE READY ✓",
-                            title = promptText.take(60).ifBlank { "Image Generated" },
-                            subtitle = "Rendered with ${outcome.engine}. Tap to open preview.",
-                            footer = "Tap to view full resolution image",
-                            kind = com.jarvis.assistant.notifications.JarvisNotifKind.BUILD_DONE,
-                            customIntent = Intent(app, ChatAttachmentPreviewActivity::class.java).apply {
+                            title = promptText.take(60).ifBlank { "Image ready" },
+                            body = "Rendered with ${outcome.engine}.",
+                            isProgress = false,
+                            failed = false,
+                            elapsedMs = System.currentTimeMillis() - imageJobStartedMs,
+                            previewIntent = Intent(app, ChatAttachmentPreviewActivity::class.java).apply {
                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 putExtra(ChatAttachmentPreviewActivity.EXTRA_PATH, firstFile.absolutePath)
                                 putExtra(ChatAttachmentPreviewActivity.EXTRA_NAME, firstFile.name)
@@ -2270,14 +2325,13 @@ class ChatFragment : Fragment() {
                     is com.jarvis.assistant.tools.image.ImageOutcome.Failed -> {
                         chat.finishPending(turnId, "⚠ ${outcome.message}")
                         finished = true
-                        com.jarvis.assistant.notifications.JarvisNotificationHub.cancelBuildProgress(app)
-                        com.jarvis.assistant.notifications.JarvisNotificationHub.postIntelligentAlert(
+                        com.jarvis.assistant.notifications.JarvisNotificationHub.onImageJobEvent(
                             context = app,
-                            id = com.jarvis.assistant.notifications.JarvisNotificationHub.ID_BUILD_DONE,
-                            tag = "IMAGE ERROR",
-                            title = "Image Generation Problem",
-                            subtitle = outcome.message,
-                            kind = com.jarvis.assistant.notifications.JarvisNotifKind.ALERT_WARNING
+                            title = "Image generation stopped",
+                            body = outcome.message,
+                            isProgress = false,
+                            failed = true,
+                            elapsedMs = System.currentTimeMillis() - imageJobStartedMs
                         )
                     }
                 }
@@ -2918,6 +2972,28 @@ class ChatFragment : Fragment() {
 
     private fun sendMessage() {
         val text = binding.etMessageInput.text?.toString()?.trim().orEmpty()
+        // Deterministic local chatbox call intent (Section I): never sent to phone dialer or LLM mood.
+        if (selectedDocument == null && text.isNotBlank()) {
+            val callActive = com.jarvis.assistant.audio.wake.MicOwnershipCoordinator.isChatboxCallActive()
+            when (com.jarvis.assistant.ui.call.ChatCallIntent.parse(text, isCallCurrentlyActive = callActive)) {
+                com.jarvis.assistant.ui.call.ChatCallIntent.Action.START_AUDIO_CALL -> {
+                    binding.etMessageInput.text?.clear()
+                    com.jarvis.assistant.ui.call.LiveVoiceCallActivity.launch(requireContext())
+                    return
+                }
+                com.jarvis.assistant.ui.call.ChatCallIntent.Action.START_VIDEO_CALL -> {
+                    binding.etMessageInput.text?.clear()
+                    com.jarvis.assistant.ui.call.LiveVoiceCallActivity.launchVideo(requireContext())
+                    return
+                }
+                com.jarvis.assistant.ui.call.ChatCallIntent.Action.END_CALL -> {
+                    binding.etMessageInput.text?.clear()
+                    JarvisConversationService.endLiveCall(requireContext())
+                    return
+                }
+                com.jarvis.assistant.ui.call.ChatCallIntent.Action.NONE -> Unit
+            }
+        }
         // A message typed mid-task steers that task instead of starting a new turn.
         if (selectedDocument == null && !text.startsWith("/") && providerEngine.steer(text)) {
             binding.etMessageInput.text?.clear()
@@ -3099,10 +3175,10 @@ class ChatFragment : Fragment() {
         if (busy) {
             popIn(b.btnStopChat)
             b.btnStopChat.visibility = View.VISIBLE
-            val canSteer = hasContent && selectedDocument == null && providerEngine.canSteer
-            b.btnSendMessage.visibility = if (canSteer) View.VISIBLE else View.GONE
+            val canSendSteer = hasContent && selectedDocument == null && !b.etMessageInput.text.isNullOrBlank()
+            b.btnSendMessage.visibility = if (canSendSteer) View.VISIBLE else View.GONE
             b.btnSendMessage.alpha = 1f
-            b.btnSendMessage.isEnabled = canSteer
+            b.btnSendMessage.isEnabled = canSendSteer
             b.btnVoiceInput.visibility = View.GONE
         } else {
             b.btnStopChat.visibility = View.GONE
@@ -3442,8 +3518,18 @@ class ChatFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
+        context?.applicationContext?.let {
+            com.jarvis.assistant.notifications.JarvisNotificationHub.onChatVisibleChanged(it, !isHidden)
+        }
         refreshThemeAppearance()
         maybeAskPetName()
+    }
+
+    override fun onPause() {
+        context?.applicationContext?.let {
+            com.jarvis.assistant.notifications.JarvisNotificationHub.onChatVisibleChanged(it, false)
+        }
+        super.onPause()
     }
 
     private fun updateAutoApproveHeaderStatus() {
@@ -3461,6 +3547,9 @@ class ChatFragment : Fragment() {
 
     override fun onHiddenChanged(hidden: Boolean) {
         super.onHiddenChanged(hidden)
+        context?.applicationContext?.let {
+            com.jarvis.assistant.notifications.JarvisNotificationHub.onChatVisibleChanged(it, !hidden && isResumed)
+        }
         if (!hidden && _binding != null) {
             binding.root.visibility = View.VISIBLE
             // Restyling is heavy: let the tab and dock finish moving first.
@@ -3563,12 +3652,7 @@ class ChatFragment : Fragment() {
         com.jarvis.assistant.util.MicTrail.mark(app, "taking-mic")
         // Always-on listening holds the microphone; without this the recogniser only hears silence.
         val tookMic = JarvisConversationService.setChatDictationActive(true)
-        val legacyWake = com.jarvis.assistant.background.JarvisWakeWordService.isRunning()
-        if (legacyWake) {
-            wakePausedForMic = true
-            com.jarvis.assistant.background.JarvisWakeWordService.stopService(app)
-        }
-        if (tookMic || legacyWake) {
+        if (tookMic) {
             binding.root.postDelayed({ if (_binding != null && isVoiceListening) beginDictation() }, 450L)
         } else {
             beginDictation()
@@ -3584,6 +3668,10 @@ class ChatFragment : Fragment() {
         if (!com.jarvis.assistant.audio.InAppDictation.canTranscribe(ctx)) {
             beginRecognizer()
             return
+        }
+        val hasLivePartial = com.jarvis.assistant.audio.InAppDictation.hasOfflinePartial(ctx)
+        if (!hasLivePartial) {
+            binding.tvVoiceTranscript.text = "Recording… keep speaking, I will write it when you stop"
         }
         val session = com.jarvis.assistant.audio.InAppDictation(ctx.applicationContext,
             object : com.jarvis.assistant.audio.InAppDictation.Listener {
@@ -4115,6 +4203,7 @@ class ChatFragment : Fragment() {
             petStepsSourceId = running.turnId
             b.mascotHeader.endCompletionLift()
             b.petSteps.render(petStepsModel(running))
+            animatePetNameForSteps(true)
             b.mascotHeader.setTask(
                 JarvisMascotView.taskFor(running.mode, running.currentActionLabel())
             )
@@ -4130,6 +4219,7 @@ class ChatFragment : Fragment() {
             petStepsSourceId = agent.taskId
             b.mascotHeader.endCompletionLift()
             b.petSteps.render(petStepsModel(agent))
+            animatePetNameForSteps(true)
             val agentStep = agent.steps.firstOrNull { it.stepId == agent.currentStepId }?.title
             b.mascotHeader.setTask(JarvisMascotView.taskFor("develop", agentStep))
             return
@@ -4143,13 +4233,17 @@ class ChatFragment : Fragment() {
             finishedTurn != null -> finishPetSteps(finishedTurn.turnId, petStepsModel(finishedTurn))
             agent != null && agent.taskId == petStepsSourceId && agent.currentStatus != "IDLE" ->
                 finishPetSteps(agent.taskId, petStepsModel(agent))
-            petStepsFinishingId == null -> b.petSteps.collapse()
+            petStepsFinishingId == null -> {
+                b.petSteps.collapse()
+                animatePetNameForSteps(false)
+            }
         }
     }
 
     private fun finishPetSteps(sourceId: String, model: PetStepsView.Model) {
         val b = _binding ?: return
         b.petSteps.render(model)
+        animatePetNameForSteps(true)
         b.mascotHeader.setTask(
             if (model.status == PetStepsView.Status.FAILED) JarvisMascotView.PetTask.ERROR
             else JarvisMascotView.PetTask.HAPPY

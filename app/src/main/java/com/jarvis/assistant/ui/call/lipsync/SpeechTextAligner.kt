@@ -44,7 +44,7 @@ class SpeechTextAligner {
         newReply = false
     }
 
-    /** Moves on by [dtMs] and returns the shape for this moment, or null when the words do not cover it. */
+    /** Moves on by [dtMs] of real voiced speaker output and returns the shape for this moment. */
     fun advance(dtMs: Long, voiced: Boolean): Viseme? {
         if (ends.isEmpty()) return null
         if (!voiced) {
@@ -57,7 +57,24 @@ class SpeechTextAligner {
         val total = ends.last()
         if (cursorMs >= total) return null
         cursorMs = minOf(cursorMs + dtMs, total)
-        val found = ends.binarySearch(cursorMs)
+        return visemeAt(cursorMs)
+    }
+
+    /**
+     * Locks alignment directly onto a monotonic hardware playhead offset relative to utterance start,
+     * eliminating cumulative drift on long replies and turns 2..N.
+     */
+    fun seekToPlayheadMs(utterancePlayheadMs: Long, voiced: Boolean): Viseme? {
+        if (ends.isEmpty()) return null
+        if (!voiced) return null
+        val total = ends.last()
+        val target = utterancePlayheadMs.coerceIn(0L, total)
+        cursorMs = target
+        return visemeAt(target)
+    }
+
+    private fun visemeAt(timeMs: Long): Viseme? {
+        val found = ends.binarySearch(timeMs)
         val index = if (found >= 0) found else -found - 1
         return visemes.getOrNull(index)
     }
@@ -103,17 +120,34 @@ class SpeechTextAligner {
         breaks = marks.toLongArray()
     }
 
-    /** Devanagari consonants carry an unwritten "a" unless a vowel sign or virama follows. */
+    /**
+     * Devanagari schwa rules:
+     * - Inherent 'a' follows consonants unless followed by a matra, virama ('\u094D'), or end of word.
+     * - Medial schwa deletion: in 3+ consonant stems where a consonant is followed by a consonant+matra
+     *   (e.g. "लड़का" = lad-ka, "करना" = kar-na), suppress the unwritten schwa so lips close naturally.
+     */
     private fun spokenShapes(word: String): List<Viseme> {
-        if (word.none { it in '\u0915'..'\u0939' }) return PhonemeMapper.wordToVisemes(word)
+        val hasDevanagari = word.any { it in '\u0915'..'\u0939' }
+        if (!hasDevanagari) return PhonemeMapper.wordToVisemes(word)
         val out = ArrayList<Viseme>()
-        word.forEachIndexed { i, ch ->
-            out.addAll(PhonemeMapper.wordToVisemes(ch.toString()))
-            val next = word.getOrNull(i + 1)
-            val consonant = ch in '\u0915'..'\u0939'
-            val vowelFollows = next != null && (next in '\u093E'..'\u094D')
-            // Hindi drops the final "a" of a word.
-            if (consonant && !vowelFollows && next != null) out.add(Viseme.AA)
+        val chars = word.toCharArray()
+        for (i in chars.indices) {
+            val ch = chars[i]
+            val vis = PhonemeMapper.wordToVisemes(ch.toString()).filter { it != Viseme.SILENCE }
+            out.addAll(vis)
+            val isConsonant = ch in '\u0915'..'\u0939'
+            if (!isConsonant) continue
+            val next = chars.getOrNull(i + 1)
+            val afterNext = chars.getOrNull(i + 2)
+            val matraOrViramaFollows = next != null && (next in '\u093E'..'\u094D' || next == '\u0902' || next == '\u0901')
+            val isWordFinal = next == null
+            val medialSchwaDeleted = i >= 1 &&
+                next != null && next in '\u0915'..'\u0939' &&
+                afterNext != null && afterNext in '\u093E'..'\u094C' &&
+                chars[i - 1] !in '\u094D'..'\u094D'
+            if (!matraOrViramaFollows && !isWordFinal && !medialSchwaDeleted) {
+                out.add(Viseme.AA)
+            }
         }
         return out
     }
@@ -124,13 +158,14 @@ class SpeechTextAligner {
     }
 
     private fun durationOf(shape: Viseme): Long = when (shape) {
-        Viseme.AA, Viseme.EE, Viseme.OO -> 95L
-        else -> 62L
+        Viseme.AA, Viseme.EE, Viseme.OO -> 92L
+        Viseme.MBP, Viseme.FV -> 54L
+        else -> 60L
     }
 
     private companion object {
-        const val PAUSE_MS = 220L
-        const val SNAP_WINDOW_MS = 900L
+        const val PAUSE_MS = 210L
+        const val SNAP_WINDOW_MS = 850L
         const val PUNCTUATION = ".,!?;:\u0964\n"
         val NUMBER = Regex("[0-9]+")
         val DIGITS = listOf("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")

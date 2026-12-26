@@ -234,82 +234,93 @@ class AuroraFogView @JvmOverloads constructor(
 
     // ---- drawing --------------------------------------------------------------
 
+    private val cloudMatrix = android.graphics.Matrix()
+    private var poolShader: LinearGradient? = null
+    private val cloudShaders = arrayOfNulls<RadialGradient>(6)
+    private val cloudColors = IntArray(6)
+    private val cloudFracs = floatArrayOf(0.12f, 0.88f, 0.50f, 0.26f, 0.74f, 0.54f)
+    private val cloudCycles = floatArrayOf(13f, 16f, 11f, 18f, 14f, 20f)
+    private val cloudPhases = floatArrayOf(0.00f, 0.37f, 0.61f, 0.18f, 0.80f, 0.47f)
+    private val cloudRadii = floatArrayOf(0.95f, 0.88f, 1.00f, 0.82f, 0.80f, 0.74f)
+    private val cloudWeights = floatArrayOf(0.92f, 0.80f, 0.68f, 0.60f, 0.50f, 0.38f)
+    private val poolStops = floatArrayOf(0f, 0.42f, 0.74f, 1f)
+    private val cloudStops = floatArrayOf(0f, 0.42f, 0.76f, 1f)
+    private var cachedW = 0f
+    private var cachedH = 0f
+    private var cachedColorKey = 0
+
+    private fun rebuildShadersIfNeeded(w: Float, h: Float) {
+        val key = blue xor (purple shl 5) xor (pink shl 10) xor (if (lightCanvas) 1 else 0)
+        if (w == cachedW && h == cachedH && key == cachedColorKey && poolShader != null) return
+        cachedW = w; cachedH = h; cachedColorKey = key
+        val peak = if (lightCanvas) 34 else 24
+        poolShader = LinearGradient(
+            0f, h, 0f, h * 0.52f,
+            intArrayOf(
+                withAlpha(purple, (peak * 0.18f).toInt()),
+                withAlpha(blue, (peak * 0.20f).toInt()),
+                withAlpha(pink, (peak * 0.10f).toInt()),
+                withAlpha(blue, 0)
+            ),
+            poolStops,
+            Shader.TileMode.CLAMP
+        )
+        cloudColors[0] = blue; cloudColors[1] = purple; cloudColors[2] = pink
+        cloudColors[3] = teal; cloudColors[4] = green; cloudColors[5] = amber
+        for (i in 0 until 6) {
+            val c = cloudColors[i]
+            cloudShaders[i] = RadialGradient(
+                0f, 0f, 1f,
+                intArrayOf(
+                    withAlpha(c, peak),
+                    withAlpha(c, (peak * 0.44f).toInt()),
+                    withAlpha(c, (peak * 0.15f).toInt()),
+                    withAlpha(c, 0)
+                ),
+                cloudStops,
+                Shader.TileMode.CLAMP
+            )
+        }
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (presence <= 0.001f) return
         val w = width.toFloat(); val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
+        rebuildShadersIfNeeded(w, h)
         val t = fogTime
         val fade = Math.pow(presence.toDouble(), 0.6).toFloat()
         val burn = 0.55f + intensity * 0.45f
-        // Diffuse fog only: low alpha, huge soft clouds, no ribbons/rays/bands.
-        // This view sits BEHIND all text, so readability is never traded away.
-        // Softer than before in both themes — a premium mist behind the
-        // content, never a flat purple wash over it.
-        val baseAlpha = (if (lightCanvas) 34f else 24f) * fade * burn
+        val gain = (fade * burn).coerceIn(0f, 1f)
 
-        // Barely-there colour pool at the very bottom, gone well before
-        // mid-screen — fog rising from the composer and dissolving up.
-        // Uneven multi-colour stops keep it from reading as a flat band.
         paint.style = Paint.Style.FILL
-        paint.shader = LinearGradient(
-            0f, h, 0f, h * 0.52f,
-            intArrayOf(
-                withAlpha(purple, (baseAlpha * 0.18f).toInt()),
-                withAlpha(blue, (baseAlpha * 0.20f).toInt()),
-                withAlpha(pink, (baseAlpha * 0.10f).toInt()),
-                withAlpha(blue, 0)
-            ),
-            floatArrayOf(0f, 0.42f, 0.74f, 1f),
-            Shader.TileMode.CLAMP
-        )
+        paint.alpha = (gain * 255f).toInt()
+        paint.shader = poolShader
         canvas.drawRect(0f, h * 0.52f, w, h, paint)
-        paint.shader = null
 
-        drawCloud(canvas, w, h, t, 0.12f, 13f, 0.00f, 0.95f, blue, baseAlpha * 0.92f)
-        drawCloud(canvas, w, h, t, 0.88f, 16f, 0.37f, 0.88f, purple, baseAlpha * 0.80f)
-        drawCloud(canvas, w, h, t, 0.50f, 11f, 0.61f, 1.00f, pink, baseAlpha * 0.68f)
-        drawCloud(canvas, w, h, t, 0.26f, 18f, 0.18f, 0.82f, teal, baseAlpha * 0.60f)
-        drawCloud(canvas, w, h, t, 0.74f, 14f, 0.80f, 0.80f, green, baseAlpha * 0.50f)
-        drawCloud(canvas, w, h, t, 0.54f, 20f, 0.47f, 0.74f, amber, baseAlpha * 0.38f)
-    }
-
-    /**
-     * One huge diffuse cloud: born low over the composer, drifts slowly up
-     * the full screen while swelling, alpha follows a sine envelope AND a
-     * vertical falloff so fog is strongest at the bottom and blends away
-     * toward the top. Radial stops are very soft — no visible edge, ever.
-     */
-    private fun drawCloud(
-        canvas: Canvas, w: Float, h: Float, t: Float,
-        xFrac: Float, cycleSec: Float, phase: Float,
-        radiusFrac: Float, color: Int, alpha: Float
-    ) {
-        val cycle = ((t / cycleSec + phase) % 1f + 1f) % 1f
-        val envelope = sin(cycle * Math.PI.toFloat()).coerceIn(0f, 1f)
-        if (envelope <= 0.01f) return
-        val cx = w * xFrac + w * 0.09f * sin(t * 0.13f + phase * 6.283f)
-        val cy = h * (1.02f - cycle * 0.47f)
-        val vertical = (cy / h).coerceIn(0f, 1f) // 1 at bottom, 0 at top
-        val radius = max(w, h) * radiusFrac * 0.70f * (0.92f + 0.42f * cycle)
-        // Stronger upward falloff: fog lives low, behind the composer
-        // and latest reply, and is only a whisper higher up.
-        val a = (alpha * envelope * (0.10f + 0.90f * vertical * vertical))
-            .coerceIn(0f, 255f)
-        paint.style = Paint.Style.FILL
-        paint.shader = RadialGradient(
-            cx, cy, radius.coerceAtLeast(1f),
-            intArrayOf(
-                withAlpha(color, a.toInt()),
-                withAlpha(color, (a * 0.44f).toInt()),
-                withAlpha(color, (a * 0.15f).toInt()),
-                withAlpha(color, 0)
-            ),
-            floatArrayOf(0f, 0.42f, 0.76f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawRect(0f, 0f, w, h, paint)
+        val baseDim = max(w, h) * 0.70f
+        for (i in 0 until 6) {
+            val shader = cloudShaders[i] ?: continue
+            val cycle = ((t / cloudCycles[i] + cloudPhases[i]) % 1f + 1f) % 1f
+            val envelope = sin(cycle * Math.PI.toFloat()).coerceIn(0f, 1f)
+            if (envelope <= 0.01f) continue
+            val cx = w * cloudFracs[i] + w * 0.09f * sin(t * 0.13f + cloudPhases[i] * 6.283f)
+            val cy = h * (1.02f - cycle * 0.47f)
+            val vertical = (cy / h).coerceIn(0f, 1f)
+            val radius = (baseDim * cloudRadii[i] * (0.92f + 0.42f * cycle)).coerceAtLeast(1f)
+            val alphaFrac = (gain * cloudWeights[i] * envelope * (0.10f + 0.90f * vertical * vertical)).coerceIn(0f, 1f)
+            if (alphaFrac <= 0.01f) continue
+            cloudMatrix.reset()
+            cloudMatrix.postScale(radius, radius)
+            cloudMatrix.postTranslate(cx, cy)
+            shader.setLocalMatrix(cloudMatrix)
+            paint.shader = shader
+            paint.alpha = (alphaFrac * 255f).toInt()
+            canvas.drawCircle(cx, cy, radius, paint)
+        }
         paint.shader = null
+        paint.alpha = 255
     }
 
     private fun withAlpha(color: Int, alpha: Int): Int =

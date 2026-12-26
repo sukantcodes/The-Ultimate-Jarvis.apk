@@ -97,7 +97,7 @@ class JarvisApp : Application() {
         com.jarvis.assistant.owner.DeviceTelemetry.onAppOpen()
         // Phone home-screen icon: catch up on the daily change if the phone missed it, and keep the nightly job scheduled.
         runCatching { com.jarvis.assistant.util.LauncherIcons.rotateIfDue(this); com.jarvis.assistant.util.LauncherIcons.ensureScheduled(this) }
-        chatRepository = ChatRepository(preferences)
+        chatRepository = ChatRepository(preferences, com.jarvis.assistant.data.repository.ChatDiskStore.forApp(this))
 
         // Memory System
         memoryDatabase = MemoryDatabase.getInstance(this)
@@ -162,7 +162,10 @@ class JarvisApp : Application() {
             }
             override fun onActivityStarted(activity: android.app.Activity) {
                 startedActivities++
-                if (startedActivities == 1) _isAppForeground.value = true
+                if (startedActivities == 1) {
+                    _isAppForeground.value = true
+                    com.jarvis.assistant.notifications.JarvisNotificationHub.onAppForegroundChanged(this@JarvisApp, true)
+                }
             }
             override fun onActivityResumed(activity: android.app.Activity) {
                 currentResumedActivity = activity
@@ -190,6 +193,7 @@ class JarvisApp : Application() {
                 startedActivities = (startedActivities - 1).coerceAtLeast(0)
                 if (startedActivities == 0) {
                     _isAppForeground.value = false
+                    com.jarvis.assistant.notifications.JarvisNotificationHub.onAppForegroundChanged(this@JarvisApp, false)
                     com.jarvis.assistant.security.AppLockManager.get(this@JarvisApp).onAppBackgrounded()
                 }
             }

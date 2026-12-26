@@ -10,19 +10,24 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-class ChatRepository(private val preferences: AppPreferences) {
+class ChatRepository(
+    private val preferences: AppPreferences,
+    private val diskStore: ChatDiskStore? = null
+) {
 
     private val _turns = MutableStateFlow<List<ChatTurn>>(emptyList())
     val turns: StateFlow<List<ChatTurn>> = _turns.asStateFlow()
 
-    /** Turns whose answer is still streaming. They live in memory only and are never written to disk. */
+    /** Turns whose answer is still streaming. Checkpointed to disk asynchronously so process death preserves partial text. */
     private val pendingIds = HashSet<String>()
+    private var lastPendingSaveMs: Long = 0L
 
     init {
+        val loaded = diskStore?.load(preferences) ?: preferences.loadChatHistory()
         // A turn saved without an answer can only come from a process that died mid-answer; show it as
         // interrupted instead of leaving the chat waiting forever.
         // Purge any legacy audio turns from persisted history so ChatBox remains strictly for Work Purpose.
-        _turns.value = preferences.loadChatHistory()
+        _turns.value = loaded
             .filter { it.userTranscript != "(Audio query)" && it.jarvisResponse != "(Audio response)" }
             .map {
                 if (it.jarvisResponse.isBlank()) it.copy(jarvisResponse = "⚠ This answer was interrupted. Tap Retry to ask again.") else it
@@ -30,10 +35,15 @@ class ChatRepository(private val preferences: AppPreferences) {
     }
 
     private fun persist(list: List<ChatTurn>) {
-        preferences.saveChatHistory(list.filter { it.id !in pendingIds })
+        val completed = list.filter { it.id !in pendingIds }
+        if (diskStore != null) {
+            diskStore.saveAsync(completed)
+        } else {
+            preferences.saveChatHistory(completed)
+        }
     }
 
-    /** Starts a text-chat turn whose answer will stream in. Returns its id. Not persisted until [finishPending]. */
+    /** Starts a text-chat turn whose answer will stream in. Returns its id. Checkpointed to disk if [diskStore] is active. */
     @Synchronized
     fun beginPending(userText: String, attachmentPath: String?, attachmentName: String?, attachmentMimeType: String?): String {
         val turn = ChatTurn(
@@ -46,14 +56,24 @@ class ChatRepository(private val preferences: AppPreferences) {
         )
         pendingIds.add(turn.id)
         _turns.value = _turns.value + turn
+        lastPendingSaveMs = System.currentTimeMillis()
+        diskStore?.savePendingAsync(turn)
         return turn.id
     }
 
-    /** Updates the streaming text of a pending turn (memory only). */
+    /** Updates the streaming text of a pending turn (checkpointed off-main at most every ~1.5s). */
     @Synchronized
     fun updatePending(id: String, text: String) {
         if (id !in pendingIds) return
-        _turns.value = _turns.value.map { if (it.id == id) it.copy(jarvisResponse = text) else it }
+        var updatedTurn: ChatTurn? = null
+        _turns.value = _turns.value.map {
+            if (it.id == id) it.copy(jarvisResponse = text).also { c -> updatedTurn = c } else it
+        }
+        val now = System.currentTimeMillis()
+        if (updatedTurn != null && now - lastPendingSaveMs >= 1_500L) {
+            lastPendingSaveMs = now
+            diskStore?.savePendingAsync(updatedTurn!!)
+        }
     }
 
     /** Stores the final answer (or an error notice) of a turn and saves the history. */
@@ -63,15 +83,18 @@ class ChatRepository(private val preferences: AppPreferences) {
         pendingIds.remove(id)
         val list = _turns.value.map { if (it.id == id) it.copy(jarvisResponse = clean) else it }
         _turns.value = list
+        diskStore?.clearPendingAsync()
         persist(list)
     }
 
     /** Clears a failed answer so the same turn can be asked again without adding a duplicate message. */
     @Synchronized
     fun resetPending(id: String): Boolean {
-        if (_turns.value.none { it.id == id }) return false
+        val existing = _turns.value.firstOrNull { it.id == id } ?: return false
         pendingIds.add(id)
-        _turns.value = _turns.value.map { if (it.id == id) it.copy(jarvisResponse = "") else it }
+        val reset = existing.copy(jarvisResponse = "")
+        _turns.value = _turns.value.map { if (it.id == id) reset else it }
+        diskStore?.savePendingAsync(reset)
         return true
     }
 
@@ -329,6 +352,7 @@ class ChatRepository(private val preferences: AppPreferences) {
         }
         pendingIds.clear()
         _turns.value = emptyList()
+        diskStore?.clearAsync()
         preferences.clearChatHistory()
         return snapshot
     }
@@ -351,6 +375,7 @@ class ChatRepository(private val preferences: AppPreferences) {
         }
         pendingIds.clear() // D50: never leak stale pending ids after clearing history
         _turns.value = emptyList()
+        diskStore?.clearAsync()
         preferences.clearChatHistory()
     }
 }

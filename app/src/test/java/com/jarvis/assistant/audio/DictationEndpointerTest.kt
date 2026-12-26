@@ -38,4 +38,19 @@ class DictationEndpointerTest {
         run(e, 300.0, 600)
         assertTrue(e.heardSpeech)
     }
+
+    @Test
+    fun verySoftSpeechOverQuietFloorCountsAsSpeech() {
+        val e = DictationEndpointer()
+        run(e, 25.0, 500)
+        run(e, 140.0, 300)
+        assertTrue(e.heardSpeech)
+    }
+
+    @Test
+    fun steadyModerateNoiseDoesNotTriggerSpeech() {
+        val e = DictationEndpointer()
+        assertEquals(DictationEndpointer.Verdict.NOTHING_HEARD, run(e, 100.0, 10_000))
+        assertFalse(e.heardSpeech)
+    }
 }

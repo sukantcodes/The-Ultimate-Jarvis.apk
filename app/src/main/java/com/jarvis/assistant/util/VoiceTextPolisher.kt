@@ -92,6 +92,16 @@ object VoiceTextPolisher {
     }
 
     private fun geminiClean(key: String, text: String): String? {
+        val primary = com.jarvis.assistant.study.ai.GeminiModels.DEFAULT_FLASH_MODEL
+        val fallback = com.jarvis.assistant.study.ai.GeminiModels.FALLBACK_FLASH_MODEL
+        val first = callGeminiClean(key, text, primary)
+        if (first.first == 404 && primary != fallback) {
+            return callGeminiClean(key, text, fallback).second
+        }
+        return first.second
+    }
+
+    private fun callGeminiClean(key: String, text: String, model: String): Pair<Int, String?> {
         val body = JsonObject().apply {
             add("systemInstruction", JsonObject().apply {
                 add("parts", JsonArray().apply { add(JsonObject().apply { addProperty("text", SYSTEM) }) })
@@ -103,24 +113,30 @@ object VoiceTextPolisher {
                 })
             })
             add("generationConfig", JsonObject().apply {
-                addProperty("temperature", 0.2)
+                if (!com.jarvis.assistant.study.ai.GeminiModels.usesDeprecatedSamplingParams(model)) {
+                    addProperty("temperature", 0.2)
+                }
                 addProperty("maxOutputTokens", 600)
-                add("thinkingConfig", JsonObject().apply { addProperty("thinkingBudget", 0) })
+                if (com.jarvis.assistant.study.ai.GeminiModels.supportsMinimalThinkingLevel(model)) {
+                    add("thinkingConfig", JsonObject().apply { addProperty("thinkingLevel", "minimal") })
+                } else if (model.startsWith("gemini-2.5") && !model.contains("pro", ignoreCase = true)) {
+                    add("thinkingConfig", JsonObject().apply { addProperty("thinkingBudget", 0) })
+                }
             })
         }
         val req = Request.Builder()
-            .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent")
+            .url(com.jarvis.assistant.study.ai.GeminiModels.generateContentUrl(model = model))
             .header("x-goog-api-key", key)
             .post(body.toString().toRequestBody("application/json".toMediaType()))
             .build()
         http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return null
+            if (!resp.isSuccessful) return resp.code to null
             val root = JsonParser.parseString(resp.body?.string().orEmpty()).asJsonObject
             val parts = root.getAsJsonArray("candidates")?.get(0)?.asJsonObject
-                ?.getAsJsonObject("content")?.getAsJsonArray("parts") ?: return null
+                ?.getAsJsonObject("content")?.getAsJsonArray("parts") ?: return resp.code to null
             val sb = StringBuilder()
             for (p in parts) p.asJsonObject.get("text")?.let { sb.append(it.asString) }
-            return sb.toString().trim().trim('"').ifBlank { null }
+            return resp.code to sb.toString().trim().trim('"').ifBlank { null }
         }
     }
 

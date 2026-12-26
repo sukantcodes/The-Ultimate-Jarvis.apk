@@ -441,22 +441,106 @@ class AlertsSettingsActivity : SettingsScreenActivity() {
         bindSwitchRow(binding.rowAutoBatterySaver, binding.switchAutoBatterySaver) { checked ->
             AlertSettings(this).autoBatterySaver = checked
         }
+
+        val notifSettings = com.jarvis.assistant.notifications.JarvisNotificationSettings(this)
+        binding.rowWorkNotifMode.setOnClickListener {
+            val modes = com.jarvis.assistant.notifications.WorkNotificationMode.entries
+            val labels = modes.map { "${it.label} — ${it.subtitle}" }.toTypedArray()
+            val selected = modes.indexOf(notifSettings.workMode).coerceAtLeast(0)
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle("Work notifications")
+                .setSingleChoiceItems(labels, selected) { dlg, which ->
+                    notifSettings.workMode = modes[which]
+                    updateWorkNotifSummary()
+                    dlg.dismiss()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }
+        bindSwitchRow(binding.rowScheduledTone, binding.switchScheduledTone) { checked ->
+            notifSettings.scheduledToneEnabled = checked
+        }
+        bindSwitchRow(binding.rowScheduledVoice, binding.switchScheduledVoice) { checked ->
+            notifSettings.scheduledVoiceEnabled = checked
+        }
+        binding.rowAlarmReminders.setOnClickListener {
+            open(com.jarvis.assistant.ui.clock.AlarmsActivity::class.java)
+        }
+        binding.rowExactAlarmHealth.setOnClickListener {
+            openTimingPermissionSettings()
+        }
     }
 
     override fun onResume() {
         super.onResume()
         val messageSettings = MessageAlertSettings(this)
         val alertSettings = AlertSettings(this)
+        val notifSettings = com.jarvis.assistant.notifications.JarvisNotificationSettings(this)
         syncingUi = true
         try {
             binding.switchMessageAnnounce.isChecked = messageSettings.enabled
             binding.switchMessageJarvisVoice.isChecked = messageSettings.useJarvisVoice
             binding.switchChargingAlerts.isChecked = alertSettings.chargingAlerts
             binding.switchAutoBatterySaver.isChecked = alertSettings.autoBatterySaver
+            binding.switchScheduledTone.isChecked = notifSettings.scheduledToneEnabled
+            binding.switchScheduledVoice.isChecked = notifSettings.scheduledVoiceEnabled
         } finally {
             syncingUi = false
         }
         updateNotificationAccessSubtitle()
+        updateWorkNotifSummary()
+        updateAlarmAndTimingHealth()
+    }
+
+    private fun updateWorkNotifSummary() {
+        val mode = com.jarvis.assistant.notifications.JarvisNotificationSettings(this).workMode
+        binding.tvWorkNotifModeSubtitle.text = "${mode.label} · ${mode.subtitle}"
+    }
+
+    private fun updateAlarmAndTimingHealth() {
+        val alarmCount = runCatching { com.jarvis.assistant.clock.ClockServices.engine(this).alarms().size }.getOrDefault(0)
+        val nm = getSystemService(android.app.NotificationManager::class.java)
+        val fsiOk = android.os.Build.VERSION.SDK_INT < 34 || nm?.canUseFullScreenIntent() == true
+        binding.tvAlarmRemindersSubtitle.text = if (fsiOk) {
+            "$alarmCount alarm(s) configured · Full-screen ringing allowed"
+        } else {
+            "$alarmCount alarm(s) · Full-screen intent denied — tap Alarms to grant so alarms show on lock screen"
+        }
+        val am = getSystemService(android.app.AlarmManager::class.java)
+        val exactOk = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S || am?.canScheduleExactAlarms() == true
+        binding.tvExactAlarmHealthSubtitle.text = if (exactOk) {
+            "Allowed — reminders fire on the exact minute"
+        } else {
+            "Not allowed — tap to allow exact alarms so reminders do not drift"
+        }
+    }
+
+    private fun openTimingPermissionSettings() {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                val am = getSystemService(android.app.AlarmManager::class.java)
+                if (am?.canScheduleExactAlarms() == false) {
+                    startActivity(
+                        Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                            .setData(android.net.Uri.parse("package:$packageName"))
+                    )
+                    return
+                }
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 34) {
+                val nm = getSystemService(android.app.NotificationManager::class.java)
+                if (nm?.canUseFullScreenIntent() == false) {
+                    startActivity(
+                        Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
+                            .setData(android.net.Uri.parse("package:$packageName"))
+                    )
+                    return
+                }
+            }
+            toast("Exact timing and full-screen alarms are already allowed.")
+        } catch (_: Exception) {
+            toast("Open Android Settings > Apps > Jarvis > Alarms & reminders to allow exact timing.", long = true)
+        }
     }
 
     private fun updateNotificationAccessSubtitle() {

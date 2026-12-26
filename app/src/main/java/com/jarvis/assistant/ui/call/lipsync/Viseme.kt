@@ -32,22 +32,47 @@ data class TimedViseme(val viseme: Viseme, val durationMs: Long)
  */
 object PhonemeMapper {
 
-    // Hindi digraphs checked before single letters (exact pack mapping).
+    // Hindi/Hinglish trigraphs & digraphs checked before single letters.
+    private val trigraphs = listOf(
+        "chh" to Viseme.SZ,
+        "ksh" to Viseme.KG,
+        "gya" to Viseme.KG,
+        "shr" to Viseme.SZ,
+        "tch" to Viseme.SZ,
+        "sch" to Viseme.SZ,
+        "igh" to Viseme.AA,
+        "eau" to Viseme.OO,
+        "ooo" to Viseme.OO
+    )
+
     private val digraphs = listOf(
         "kh" to Viseme.KG,
         "gh" to Viseme.KG,
         "bh" to Viseme.MBP,
         "ph" to Viseme.FV,
+        "th" to Viseme.TH,
         "dh" to Viseme.TH,
         "jh" to Viseme.SZ,
         "ch" to Viseme.SZ,
         "sh" to Viseme.SZ,
+        "zh" to Viseme.SZ,
         "aa" to Viseme.AA,
         "ee" to Viseme.EE,
         "oo" to Viseme.OO,
+        "ou" to Viseme.OO,
+        "ow" to Viseme.OO,
         "ai" to Viseme.AA,
+        "ay" to Viseme.EE,
+        "ei" to Viseme.EE,
+        "ea" to Viseme.EE,
+        "ie" to Viseme.EE,
         "au" to Viseme.OO,
-        "ng" to Viseme.KG
+        "aw" to Viseme.OO,
+        "ng" to Viseme.KG,
+        "nk" to Viseme.KG,
+        "rh" to Viseme.RL,
+        "wh" to Viseme.OO,
+        "qu" to Viseme.OO
     )
 
     fun wordToVisemes(word: String): List<Viseme> {
@@ -56,6 +81,15 @@ object PhonemeMapper {
         val out = ArrayList<Viseme>(w.length)
         var i = 0
         while (i < w.length) {
+            if (i + 2 < w.length) {
+                val three = w.substring(i, i + 3)
+                val tg = trigraphs.firstOrNull { it.first == three }
+                if (tg != null) {
+                    out.add(tg.second)
+                    i += 3
+                    continue
+                }
+            }
             if (i + 1 < w.length) {
                 val two = w.substring(i, i + 2)
                 val dg = digraphs.firstOrNull { it.first == two }
@@ -65,7 +99,10 @@ object PhonemeMapper {
                     continue
                 }
             }
-            out.add(mapChar(w[i]))
+            val mapped = mapChar(w[i])
+            if (mapped != Viseme.SILENCE || w[i] == '\u094D') {
+                if (mapped != Viseme.SILENCE) out.add(mapped)
+            }
             i++
         }
         return out.ifEmpty { listOf(Viseme.SILENCE) }
@@ -107,7 +144,7 @@ object PhonemeMapper {
     }
 
     private fun mapChar(ch: Char): Viseme = when (ch) {
-        // Latin letters
+        // Latin letters (English + Roman Hinglish)
         'a' -> Viseme.AA
         'e', 'i', 'y' -> Viseme.EE
         'o', 'u', 'w' -> Viseme.OO
@@ -117,17 +154,18 @@ object PhonemeMapper {
         't', 'd', 'n' -> Viseme.TH
         'r', 'l' -> Viseme.RL
         'k', 'g', 'h', 'q', 'x' -> Viseme.KG
-        // Devanagari Hindi vowels & matras
-        'अ', 'आ', 'ा', 'ऐ', 'ै' -> Viseme.AA
-        'इ', 'ई', 'ि', 'ी', 'ए', 'े', 'य' -> Viseme.EE
-        'उ', 'ऊ', 'ु', 'ू', 'ओ', 'औ', 'ो', 'ौ', 'व' -> Viseme.OO
-        // Devanagari consonants
+        // Devanagari Hindi vowels & matras (including nasal chandrabindu/anusvara)
+        'अ', 'आ', 'ा', 'ऐ', 'ै', 'ऑ', 'ॉ' -> Viseme.AA
+        'इ', 'ई', 'ि', 'ी', 'ए', 'े', 'य', 'ऍ', 'ॅ' -> Viseme.EE
+        'उ', 'ऊ', 'ु', 'ू', 'ओ', 'औ', 'ो', 'ौ', 'व', 'ऋ', 'ृ' -> Viseme.OO
+        'ं', 'ँ', 'ः' -> Viseme.MBP // brief nasal/glottal closure
+        // Devanagari consonants (aspirated, retroflex, dental, labial, velar)
         'म', 'ब', 'भ', 'प', 'फ' -> Viseme.MBP
-        'स', 'श', 'ष', 'च', 'छ', 'ज', 'झ' -> Viseme.SZ
-        '\u093C' -> Viseme.SILENCE // Devanagari nukta modifier
-        'त', 'थ', 'द', 'ध', 'न', 'ट', 'ठ', 'ड', 'ढ', 'ण' -> Viseme.TH
-        'र', 'ल', 'ळ' -> Viseme.RL
-        'क', 'ख', 'ग', 'घ', 'ङ', 'ह' -> Viseme.KG
+        'स', 'श', 'ष', 'च', 'छ', 'ज', 'झ', 'ज़' -> Viseme.SZ
+        '\u093C', '\u094D' -> Viseme.SILENCE // nukta / virama modifiers
+        'त', 'थ', 'द', 'ध', 'न', 'ट', 'ठ', 'ड', 'ढ', 'ण', 'ञ' -> Viseme.TH
+        'र', 'ल', 'ळ', 'ड़', 'ढ़' -> Viseme.RL
+        'क', 'ख', 'ग', 'घ', 'ङ', 'ह', 'क़', 'ख़', 'ग़' -> Viseme.KG
         else -> Viseme.SILENCE
     }
 }

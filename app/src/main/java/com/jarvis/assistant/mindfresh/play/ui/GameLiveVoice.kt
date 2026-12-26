@@ -10,7 +10,6 @@ import com.jarvis.assistant.JarvisApp
 import com.jarvis.assistant.audio.AudioPlayer
 import com.jarvis.assistant.audio.AudioRecorder
 import com.jarvis.assistant.background.JarvisConversationService
-import com.jarvis.assistant.background.JarvisWakeWordService
 import com.jarvis.assistant.network.GeminiLiveWebSocket
 import com.jarvis.assistant.provider.TaskRouteResolution
 import com.jarvis.assistant.provider.TaskRouter
@@ -258,7 +257,6 @@ class GameLiveVoice(context: Context, private val host: Host) {
         wakePaused = true
         runCatching { StudyBoardController.setNarrating(true) }
         runCatching { JarvisConversationService.onStudyBoardNarrationChanged(app, true) }
-        runCatching { if (JarvisWakeWordService.isRunning()) JarvisWakeWordService.stopService(app) }
     }
 
     private fun resumeWake() {

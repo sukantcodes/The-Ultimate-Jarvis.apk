@@ -185,13 +185,13 @@ class UpdatesFragment : Fragment() {
                 GradientDrawable.Orientation.TL_BR,
                 intArrayOf(glassStart, glassEnd)
             ).apply {
-                cornerRadius = dp(22).toFloat()
+                cornerRadius = dp(28).toFloat()
                 setStroke(dp(1), ColorUtils.setAlphaComponent(accent, 110))
             }
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(18) }
+            ).apply { bottomMargin = dp(16) }
             elevation = if (GlassMode.plain()) dp(4).toFloat() else 0f
         }
 
@@ -201,7 +201,7 @@ class UpdatesFragment : Fragment() {
         }
         val eyebrow = TextView(ctx).apply {
             text = getString(R.string.updates_hero_eyebrow)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             letterSpacing = 0.14f
             typeface = JarvisFonts.semibold
             setTextColor(accent)
@@ -211,7 +211,7 @@ class UpdatesFragment : Fragment() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             typeface = JarvisFonts.semibold
             gravity = Gravity.CENTER
-            setPadding(dp(10), dp(4), dp(10), dp(4))
+            setPadding(dp(12), dp(4), dp(12), dp(4))
         }
         topRow.addView(eyebrow)
         topRow.addView(badge)
@@ -220,13 +220,13 @@ class UpdatesFragment : Fragment() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
             typeface = JarvisFonts.bold
             setTextColor(ChatThemeColors.textPrimary(ctx))
-            setPadding(0, dp(10), 0, dp(4))
+            setPadding(0, dp(12), 0, dp(4))
         }
         val subtitle = TextView(ctx).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             typeface = JarvisFonts.regular
             setTextColor(ChatThemeColors.textSecondary(ctx))
-            setLineSpacing(0f, 1.2f)
+            setLineSpacing(0f, 1.35f)
         }
         val meta = TextView(ctx).apply {
             text = getString(R.string.updates_hero_installed_meta, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
@@ -245,7 +245,7 @@ class UpdatesFragment : Fragment() {
             )
             indeterminateTintList = ColorStateList.valueOf(accent)
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(7)
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(8)
             )
         }
         val progressWrap = LinearLayout(ctx).apply {
@@ -259,13 +259,17 @@ class UpdatesFragment : Fragment() {
             addView(progress)
         }
 
+        val stackActions = com.jarvis.assistant.updates.UpdatesLayoutRules.shouldStackHeroActions(
+            ctx.resources.configuration.screenWidthDp,
+            ctx.resources.configuration.fontScale
+        )
         val actionRow = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = if (stackActions) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(14) }
+            ).apply { topMargin = dp(16) }
         }
         val primary = TextView(ctx).apply {
             gravity = Gravity.CENTER
@@ -273,17 +277,21 @@ class UpdatesFragment : Fragment() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             typeface = JarvisFonts.semibold
             setTextColor(ChatThemeColors.onAccent(ctx, accent))
-            setPadding(dp(18), dp(12), dp(18), dp(12))
+            setPadding(dp(16), dp(12), dp(16), dp(12))
             background = ChatThemeColors.pillDrawable(ctx, startColor = accent, cornerRadiusDp = 16f)
             isClickable = true
             isFocusable = true
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            layoutParams = if (stackActions) {
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            } else {
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
             setOnClickListener { onHeroPrimary() }
         }
         val secondary = TextView(ctx).apply {
             gravity = Gravity.CENTER
             minHeight = dp(48)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             typeface = JarvisFonts.medium
             setTextColor(ChatThemeColors.textPrimary(ctx))
             setPadding(dp(16), dp(12), dp(16), dp(12))
@@ -298,10 +306,13 @@ class UpdatesFragment : Fragment() {
             isClickable = true
             isFocusable = true
             visibility = View.GONE
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { marginStart = dp(10) }
+            layoutParams = if (stackActions) {
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    .apply { topMargin = dp(8) }
+            } else {
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    .apply { marginStart = dp(8) }
+            }
             setOnClickListener { openSoftwareUpdates() }
         }
         LiquidMotion.pressFeel(primary)

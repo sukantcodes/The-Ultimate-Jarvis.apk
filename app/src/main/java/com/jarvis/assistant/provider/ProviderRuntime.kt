@@ -82,7 +82,7 @@ object ProviderRuntime {
                 store = ProviderChatBridge(app.chatRepository),
                 // D7: Run engine work off Main thread so long answers never cause typing/scroll jank.
                 scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default),
-                systemPrompt = { buildChatSystemPrompt(app.preferences, TokenModeStore.get(appCtx)) },
+                systemPrompt = { buildChatSystemPrompt(app.preferences, TokenModeStore.get(appCtx), ChatWorkModeStore.get(appCtx)) },
                 keyRotation = keyRotation(context),
                 toolBackend = { com.jarvis.assistant.tools.ToolRuntime.backend(app) },
                 extraContext = { q ->
@@ -134,6 +134,11 @@ object ProviderRuntime {
         runCatching {
             val activeId = com.jarvis.assistant.identity.AIIdentityManager.currentId(appCtx)
             com.jarvis.assistant.identity.AIIdentityManager.recordTurn(activeId, userText, answerText)
+        }
+        // Single memory system: automatically extract durable facts/preferences/rules from every chat turn (incl. Ask mode).
+        runCatching {
+            val memStore = com.jarvis.assistant.tools.ToolRuntime.get(appCtx).memory
+            com.jarvis.assistant.tools.memory.MemoryAutoExtractor.extractAndSave(userText, memStore)
         }
         val registry = com.jarvis.assistant.artifacts.UniversalArtifactRegistry.get(appCtx)
         val coordinator = com.jarvis.assistant.gmail.EmailActionCoordinator(appCtx)
@@ -202,7 +207,7 @@ object ProviderRuntime {
             else -> prefs.aiModel.trim().removePrefix("models/")
         }
         val modelId = candidate.takeIf { com.jarvis.assistant.study.ai.GeminiModels.isTextModel(it) }
-            ?: "gemini-2.5-flash"
+            ?: com.jarvis.assistant.study.ai.GeminiModels.DEFAULT_FLASH_MODEL
         val endpoint = prefs.customEndpoint.trim()
             .ifEmpty { com.jarvis.assistant.study.ai.GeminiModels.BASE }
         val caps = mapOf(
@@ -220,7 +225,13 @@ object ProviderRuntime {
                 protocol = ProviderProtocol.GEMINI,
                 auth = AuthSpec(AuthMethod.X_GOOG_API_KEY, "", ApiKeySecret.of(key)),
                 modelId = modelId,
-                model = ModelInfo(id = modelId, displayName = modelId, capabilities = caps, manual = false),
+                model = ModelInfo(
+                    id = modelId,
+                    displayName = modelId,
+                    capabilities = caps,
+                    contextWindow = ModelContextWindows.resolve(modelId, 0L),
+                    manual = false
+                ),
                 realtimeUrl = "",
                 sttModelId = "",
                 settings = emptyMap()
@@ -228,8 +239,12 @@ object ProviderRuntime {
         )
     }
 
-    private fun buildChatSystemPrompt(prefs: com.jarvis.assistant.data.preferences.AppPreferences, mode: TokenMode): String = buildString {
-        append(ChatContext.systemPrompt(prefs.userName, mode))
+    private fun buildChatSystemPrompt(
+        prefs: com.jarvis.assistant.data.preferences.AppPreferences,
+        mode: TokenMode,
+        workMode: ChatWorkMode = ChatWorkMode.DEVELOP
+    ): String = buildString {
+        append(ChatContext.systemPrompt(prefs.userName, mode, workMode))
         val appCtx = com.jarvis.assistant.JarvisApp.instance.applicationContext
         val activeIdentity = runCatching {
             com.jarvis.assistant.identity.AIIdentityManager.currentId(appCtx)

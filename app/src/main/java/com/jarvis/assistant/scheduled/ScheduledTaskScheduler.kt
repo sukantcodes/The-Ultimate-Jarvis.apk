@@ -73,7 +73,8 @@ object ScheduledTaskScheduler {
             return 0L
         }
 
-        val updated = task.copy(nextRunAtMs = nextAtMs, updatedAtMs = nowMs)
+        val withAlarm = syncLinkedAlarm(app, task, nextAtMs)
+        val updated = withAlarm.copy(nextRunAtMs = nextAtMs, updatedAtMs = nowMs)
         dao.upsert(updated)
         val slotKey = ScheduledTaskScheduleMath.slotKeyFor(updated, nextAtMs)
         val delayMs = (nextAtMs - nowMs).coerceAtLeast(1_000L)
@@ -81,6 +82,76 @@ object ScheduledTaskScheduler {
         enqueueWorker(app, updated, slotKey, delayMs, manualRun = false, chainAfterCurrent = chainAfterCurrent)
         setAlarmClockHint(app, updated.id, slotKey, nextAtMs)
         return nextAtMs
+    }
+
+    /**
+     * Reuses the existing [com.jarvis.assistant.clock.ClockEngine] alarm system for tasks whose
+     * [AnnounceStyle] is [AnnounceStyle.ALARM], so they appear in AlarmsActivity, ring full-screen
+     * through silent/DND, and never duplicate a second alarm engine (Rule 9, Rule 22).
+     */
+    private fun syncLinkedAlarm(app: Context, task: ScheduledTaskEntity, nextAtMs: Long): ScheduledTaskEntity {
+        val engine = runCatching { com.jarvis.assistant.clock.ClockServices.engine(app) }.getOrNull() ?: return task
+        val wantsAlarm = task.enabled && !task.completed &&
+            task.effectiveAnnounceStyle() == AnnounceStyle.ALARM &&
+            task.typeEnum() != ScheduleType.INTERVAL
+        if (!wantsAlarm) {
+            if (task.linkedAlarmId > 0L) {
+                runCatching { engine.delete(task.linkedAlarmId) }
+                return task.copy(linkedAlarmId = -1L)
+            }
+            return task
+        }
+        val zone = task.zoneIdOrDefault()
+        val repeatDays = if (task.typeEnum() == ScheduleType.WEEKLY) {
+            DaysOfWeek.toDays(task.daysOfWeekMask).toSet()
+        } else if (task.typeEnum() == ScheduleType.DAILY) {
+            java.time.DayOfWeek.entries.toSet()
+        } else {
+            emptySet()
+        }
+        val oneTimeDate = if (task.typeEnum() == ScheduleType.ONCE && nextAtMs > 0L) {
+            java.time.Instant.ofEpochMilli(nextAtMs).atZone(zone).toLocalDate()
+        } else null
+        val snooze = task.snoozeMinutes.coerceIn(1, 60)
+        val existing = if (task.linkedAlarmId > 0L) engine.alarm(task.linkedAlarmId) else null
+        if (existing != null) {
+            val res = engine.update(
+                existing.id,
+                com.jarvis.assistant.clock.AlarmPatch(
+                    hour = task.hour.coerceIn(0, 23),
+                    minute = task.minute.coerceIn(0, 59),
+                    label = task.title,
+                    repeatDays = repeatDays,
+                    oneTimeDate = oneTimeDate,
+                    clearOneTimeDate = oneTimeDate == null,
+                    snoozeMinutes = snooze,
+                    enabled = true
+                )
+            )
+            return if (res is com.jarvis.assistant.clock.ClockResult.Ok) task.copy(linkedAlarmId = res.value.id) else task
+        }
+        val created = engine.create(
+            com.jarvis.assistant.clock.AlarmDraft(
+                hour = task.hour.coerceIn(0, 23),
+                minute = task.minute.coerceIn(0, 59),
+                label = task.title,
+                repeatDays = repeatDays,
+                oneTimeDate = oneTimeDate,
+                snoozeMinutes = snooze,
+                enabled = true
+            )
+        )
+        return if (created is com.jarvis.assistant.clock.ClockResult.Ok) {
+            task.copy(linkedAlarmId = created.value.id)
+        } else {
+            task
+        }
+    }
+
+    /** Deletes any linked [com.jarvis.assistant.clock.ClockEngine] alarm for [task]. */
+    fun removeLinkedAlarm(context: Context, linkedAlarmId: Long) {
+        if (linkedAlarmId <= 0L) return
+        runCatching { com.jarvis.assistant.clock.ClockServices.engine(context.applicationContext).delete(linkedAlarmId) }
     }
 
     /** Enqueues an immediate manual execution without disturbing the task's regular recurring slot. */
@@ -266,30 +337,52 @@ object ScheduledTaskScheduler {
 
     private fun requestCodeFor(taskId: String): Int = taskId.hashCode() and 0x7fffffff
 
+    const val CHANNEL_SILENT = "jarvis_scheduled_silent"
+
     fun ensureNotificationChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        if (nm.getNotificationChannel(CHANNEL_ID) != null) return
-        nm.createNotificationChannel(
-            NotificationChannel(
-                CHANNEL_ID,
-                "Scheduled Tasks & Reminders",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Results and reminders delivered by JARVIS scheduled tasks."
-                setShowBadge(true)
-            }
-        )
+        if (nm.getNotificationChannel(CHANNEL_ID) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    "Scheduled tasks & reminders",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "Reminders and scheduled task results from Jarvis."
+                    setShowBadge(true)
+                    lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
+                }
+            )
+        }
+        if (nm.getNotificationChannel(CHANNEL_SILENT) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_SILENT,
+                    "Scheduled tasks (silent)",
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    description = "Quiet scheduled task results with no sound or vibration."
+                    setSound(null, null)
+                    enableVibration(false)
+                    setShowBadge(false)
+                    lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
+                }
+            )
+        }
     }
 
-    /** Posts a theme-accented notification opening ChatBox (and scrolling straight to [turnId] if present). */
+    /** Posts a clean native theme-accented notification opening ChatBox (or Tasks) with optional Snooze actions. */
     fun postTaskNotification(
         context: Context,
         taskId: String,
         title: String,
         body: String,
         turnId: String?,
-        isFailure: Boolean = false
+        isFailure: Boolean = false,
+        announceStyle: AnnounceStyle = AnnounceStyle.NOTIFICATION_ONLY,
+        snoozeMinutes: Int = 10,
+        isReminder: Boolean = false
     ) {
         val app = context.applicationContext
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -319,18 +412,51 @@ object ScheduledTaskScheduler {
             openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val accent = runCatching { ThemeManager.getThemeAccentColor() }.getOrNull()
+        val quiet = announceStyle == AnnounceStyle.SILENT ||
+            (announceStyle == AnnounceStyle.TONE_AND_VOICE && !ScheduledAnnouncementPlayer.shouldPlayToneOrVoice(app))
+        val channelId = if (quiet) CHANNEL_SILENT else CHANNEL_ID
+        val accent = runCatching {
+            if (isFailure) ThemeManager.getThemeWarningColor() else ThemeManager.getThemeAccentColor()
+        }.getOrNull()
         val displayTitle = if (isFailure) "Scheduled task failed: $title" else title
         val preview = body.trim().replace(Regex("\\s+"), " ").take(240)
-            .ifBlank { "Tap to view details in JARVIS." }
-        val builder = NotificationCompat.Builder(app, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_jarvis_logo)
+            .ifBlank { "Tap to view details in Jarvis." }
+
+        val publicVersion = NotificationCompat.Builder(app, channelId)
+            .setSmallIcon(R.drawable.ic_stat_jarvis)
+            .setContentTitle("Jarvis")
+            .setContentText(if (isReminder) "Scheduled reminder" else "Scheduled task update")
+            .build()
+
+        val builder = NotificationCompat.Builder(app, channelId)
+            .setSmallIcon(R.drawable.ic_stat_jarvis)
             .setContentTitle(displayTitle)
             .setContentText(preview)
             .setStyle(NotificationCompat.BigTextStyle().bigText(preview))
             .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setSilent(quiet || announceStyle == AnnounceStyle.TONE_AND_VOICE)
+            .setPriority(if (quiet) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
+            .setCategory(if (isReminder) NotificationCompat.CATEGORY_REMINDER else NotificationCompat.CATEGORY_EVENT)
             .setContentIntent(pi)
+            .addAction(0, "Open", pi)
+        if (isReminder && !isFailure) {
+            val mins = if (snoozeMinutes == 5) 5 else 10
+            val snoozeIntent = Intent(app, ScheduledReminderActionReceiver::class.java).apply {
+                action = ScheduledReminderActionReceiver.ACTION_SNOOZE
+                putExtra(EXTRA_TASK_ID, taskId)
+                putExtra(ScheduledReminderActionReceiver.EXTRA_SNOOZE_MINUTES, mins)
+                putExtra(ScheduledReminderActionReceiver.EXTRA_NOTIF_ID, notifId)
+            }
+            val snoozePi = PendingIntent.getBroadcast(
+                app,
+                notifId + 1,
+                snoozeIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(0, "Snooze ${mins}m", snoozePi)
+        }
         if (accent != null) {
             builder.setColor(accent)
         }

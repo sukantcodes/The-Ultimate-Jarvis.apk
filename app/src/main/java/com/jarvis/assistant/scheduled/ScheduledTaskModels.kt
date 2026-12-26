@@ -114,6 +114,37 @@ object DaysOfWeek {
     }
 }
 
+/** How a scheduled task or reminder announces itself when due (Section H). */
+enum class AnnounceStyle(val label: String, val subtitle: String) {
+    ALARM("Alarm", "Full-screen alarm with rising volume — rings through silent and DND"),
+    TONE_AND_VOICE("Tone + voice", "Long chime then voice wish/reminder — respects silent and DND"),
+    NOTIFICATION_ONLY("Notification only", "Standard notification without voice"),
+    SILENT("Silent", "Quiet notification with no sound or vibration");
+
+    companion object {
+        fun fromName(raw: String?): AnnounceStyle? =
+            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) }
+
+        fun defaultFor(kind: TaskActionKind): AnnounceStyle =
+            if (kind == TaskActionKind.REMINDER) TONE_AND_VOICE else NOTIFICATION_ONLY
+
+        fun infer(text: String, kind: TaskActionKind): AnnounceStyle {
+            val lower = text.lowercase(Locale.ROOT)
+            return when {
+                lower.contains("alarm lagao") || lower.contains("alarm") ||
+                    lower.contains("wake me") || lower.contains("uthana") || lower.contains("utha dena") -> ALARM
+                lower.contains("chup-chaap") || lower.contains("chup chap") ||
+                    lower.contains("silent") || lower.contains("quietly") || lower.contains("no sound") -> SILENT
+                lower.contains("notification only") || lower.contains("sirf notification") ||
+                    lower.contains("no voice") || lower.contains("bina awaaz") -> NOTIFICATION_ONLY
+                lower.contains("yaad dilana") || lower.contains("remind") ||
+                    lower.contains("birthday") || lower.contains("wish") || lower.contains("good morning") -> TONE_AND_VOICE
+                else -> defaultFor(kind)
+            }
+        }
+    }
+}
+
 @Entity(tableName = "scheduled_tasks")
 data class ScheduledTaskEntity(
     @PrimaryKey val id: String = UUID.randomUUID().toString(),
@@ -142,10 +173,15 @@ data class ScheduledTaskEntity(
     val lastTurnId: String = "",
     val runCount: Int = 0,
     val createdAtMs: Long = System.currentTimeMillis(),
-    val updatedAtMs: Long = System.currentTimeMillis()
+    val updatedAtMs: Long = System.currentTimeMillis(),
+    val announceStyle: String = "",
+    val linkedAlarmId: Long = -1L,
+    val snoozeMinutes: Int = 10
 ) {
     fun typeEnum(): ScheduleType = ScheduleType.fromName(scheduleType)
     fun kindEnum(): TaskActionKind = TaskActionKind.fromName(actionKind)
+    fun effectiveAnnounceStyle(): AnnounceStyle =
+        AnnounceStyle.fromName(announceStyle) ?: AnnounceStyle.defaultFor(kindEnum())
     fun lastStatusEnum(): RunStatus? = RunStatus.fromName(lastStatus)
     fun zoneIdOrDefault(): ZoneId = ScheduledTaskScheduleMath.resolveZone(timeZoneId)
     fun humanScheduleSummary(): String = ScheduledTaskScheduleMath.formatScheduleBadge(this)

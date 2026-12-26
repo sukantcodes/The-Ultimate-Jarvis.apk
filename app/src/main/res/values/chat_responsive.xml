@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Phones: content fills width cleanly with slim edge margins. Larger screens override to keep a crisp reading column. -->
+    <!-- Phone defaults (360-599dp): 4/8dp spacing grid, pet 100dp (user preference), steps capped 320dp. -->
     <dimen name="chat_content_max_width">2000dp</dimen>
-    <dimen name="chat_outer_pad_h">18dp</dimen>
+    <dimen name="chat_outer_pad_h">16dp</dimen>
     <dimen name="chat_outer_pad_top">4dp</dimen>
     <dimen name="chat_code_text">12.5sp</dimen>
     <integer name="chat_code_window_lines">7</integer>
@@ -11,4 +11,6 @@
     <dimen name="pet_reply_size">118dp</dimen>
     <dimen name="chat_list_pad_top">100dp</dimen>
     <dimen name="pet_steps_width">320dp</dimen>
+    <dimen name="chat_header_btn_size">44dp</dimen>
+    <dimen name="pet_name_overlap">-12dp</dimen>
 </resources>

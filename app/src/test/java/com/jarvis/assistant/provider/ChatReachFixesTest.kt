@@ -65,9 +65,12 @@ class ChatReachFixesTest {
         assertTrue("phone_set_volume" in hinglish)
     }
 
-    @Test fun aRequestInAnotherScriptHidesNoTool() {
+    @Test fun aRequestInDevanagariMatchesRelevantDomainWithoutDumpingAllTools() {
         val names = ToolProfileSelector.select(ChatWorkMode.DEVELOP, "मम्मी को कॉल करो", specs).allowedToolNames ?: specs.map { it.name }.toSet()
-        assertEquals(specs.map { it.name }.toSet(), names)
+        assertTrue("phone_call must match Devanagari call phrase", "phone_call" in names)
+        assertTrue("memory stays available", "memory_save" in names)
+        assertFalse("unrelated gmail must not be dumped for a phone call", "search_gmail" in names)
+        assertFalse("unrelated github must not be dumped for a phone call", "github_list_repos" in names)
     }
 
     // ---- Ask / Code lookups -----------------------------------------------------------------------------------------

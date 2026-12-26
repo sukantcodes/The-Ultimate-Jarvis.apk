@@ -13,9 +13,13 @@
     <!-- Header: a liquid glass bubble; the version sits in its own 3D pod -->
     <com.jarvis.assistant.ui.glass.LiquidGlassLayout
         android:id="@+id/layoutUpdatesHeader"
-        android:layout_width="match_parent"
-        android:layout_height="84dp"
-        app:lgCornerRadius="30dp"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:minHeight="84dp"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintWidth_max="560dp"
+        app:lgCornerRadius="28"
         app:lgBlur="12"
         app:lgDistortionScale="-220"
         app:lgGreenOffset="28"
@@ -27,12 +31,15 @@
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="84dp"
             android:orientation="horizontal"
             android:gravity="center_vertical"
             android:clipChildren="false"
-            android:paddingStart="22dp"
-            android:paddingEnd="16dp">
+            android:paddingStart="20dp"
+            android:paddingEnd="16dp"
+            android:paddingTop="12dp"
+            android:paddingBottom="12dp">
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -45,20 +52,20 @@
                     android:layout_height="wrap_content"
                     android:text="@string/updates_header_title"
                     android:textColor="?attr/themeTextPrimary"
-                    android:textSize="25sp"
+                    android:textSize="24sp"
                     android:textStyle="bold"
-                    android:maxLines="1"
+                    android:maxLines="2"
                     android:ellipsize="end"
                     android:fontFamily="@font/jarvis_sans_medium" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
+                    android:layout_marginTop="4dp"
                     android:text="@string/updates_header_subtitle"
                     android:textColor="?attr/themeTextMuted"
                     android:textSize="13sp"
-                    android:maxLines="1"
+                    android:maxLines="2"
                     android:ellipsize="end"
                     android:fontFamily="@font/jarvis_sans" />
             </LinearLayout>
@@ -82,20 +89,26 @@
     <!-- Hairline divider under the header -->
     <View
         android:id="@+id/viewHeaderDivider"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="1dp"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="8dp"
         android:visibility="invisible"
         android:background="?attr/themeCardBorder"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintWidth_max="560dp"
         app:layout_constraintTop_toBottomOf="@id/layoutUpdatesHeader" />
 
     <ScrollView
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="0dp"
-        android:layout_marginTop="14dp"
+        android:layout_marginTop="16dp"
         android:clipToPadding="false"
         android:paddingBottom="16dp"
         android:scrollbars="none"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintWidth_max="560dp"
         app:layout_constraintTop_toBottomOf="@id/viewHeaderDivider"
         app:layout_constraintBottom_toBottomOf="parent">
 

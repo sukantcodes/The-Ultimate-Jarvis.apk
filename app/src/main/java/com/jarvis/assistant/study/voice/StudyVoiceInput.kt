@@ -9,7 +9,6 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import com.jarvis.assistant.background.JarvisConversationService
-import com.jarvis.assistant.background.JarvisWakeWordService
 import com.jarvis.assistant.study.StudyBoardController
 import com.jarvis.assistant.util.SpeechRecognizerFactory
 import java.util.Locale
@@ -77,12 +76,9 @@ class StudyVoiceInput(context: Context) {
         }
 
         StudyBoardController.setMicInputActive(true)
+        com.jarvis.assistant.audio.wake.MicOwnershipCoordinator.acquire(com.jarvis.assistant.audio.wake.MicOwner.STUDY_BOARD)
         try { JarvisConversationService.onStudyBoardNarrationChanged(app, true) } catch (_: Throwable) {}
-        if (JarvisWakeWordService.isRunning()) {
-            wakePaused = true
-            JarvisWakeWordService.stopService(app)
-            main.postDelayed(beginRunnable, 550L)
-        } else if (JarvisConversationService.isStandby.value) {
+        if (JarvisConversationService.isStandby.value) {
             wakePaused = true
             main.postDelayed(beginRunnable, 280L)
         } else {
@@ -229,6 +225,7 @@ class StudyVoiceInput(context: Context) {
         try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) {}
         recognizer = null
         StudyBoardController.setMicInputActive(false)
+        com.jarvis.assistant.audio.wake.MicOwnershipCoordinator.release(com.jarvis.assistant.audio.wake.MicOwner.STUDY_BOARD)
         try {
             JarvisConversationService.onStudyBoardNarrationChanged(
                 app,

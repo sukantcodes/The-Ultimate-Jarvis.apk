@@ -146,6 +146,25 @@ object ChatWorkModeStore {
     }
 }
 
+/** Default sampling temperature for work modes (Develop/Code/Debug). Ask mode keeps provider default. */
+object WorkTemperatureStore {
+    private const val PREFS = "jarvis_chat_work_mode"
+    private const val KEY = "work_temperature"
+    const val DEFAULT_WORK_TEMP = 0.3
+
+    fun get(context: Context): Double =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getFloat(KEY, DEFAULT_WORK_TEMP.toFloat()).toDouble().coerceIn(0.0, 1.2)
+
+    fun set(context: Context, temp: Double) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putFloat(KEY, temp.coerceIn(0.0, 1.2).toFloat()).apply()
+    }
+
+    fun effectiveFor(mode: ChatWorkMode, configuredProviderTemp: Double?, workTemp: Double = DEFAULT_WORK_TEMP): Double? {
+        if (configuredProviderTemp != null) return configuredProviderTemp
+        return if (mode == ChatWorkMode.ASK) null else workTemp
+    }
+}
+
 /** Lets the model use only the tools a mode allows. Everything else is neither offered nor executed. */
 class FilteredToolBackend(private val inner: ToolBackend, private val allowed: Set<String>) : ToolBackend {
     override fun specs(): List<ToolSpec> = inner.specs().filter { it.name in allowed }

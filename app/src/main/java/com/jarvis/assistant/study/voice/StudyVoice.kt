@@ -18,7 +18,6 @@ import com.google.gson.JsonParser
 import com.jarvis.assistant.JarvisApp
 import com.jarvis.assistant.audio.AudioUtils
 import com.jarvis.assistant.background.JarvisConversationService
-import com.jarvis.assistant.background.JarvisWakeWordService
 import com.jarvis.assistant.data.model.GeminiConstants
 import com.jarvis.assistant.offline.NetworkStateMonitor
 import com.jarvis.assistant.study.StudyBoardController
@@ -568,7 +567,6 @@ class StudyVoice(context: Context) {
         if (wakePaused) return
         wakePaused = true
         try { JarvisConversationService.onStudyBoardNarrationChanged(app, true) } catch (_: Throwable) {}
-        try { if (JarvisWakeWordService.isRunning()) JarvisWakeWordService.stopService(app) } catch (_: Throwable) {}
     }
 
     private fun scheduleWakeResume(delayMs: Long) {

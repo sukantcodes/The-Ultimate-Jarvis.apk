@@ -964,8 +964,8 @@ class UniversalChromiumEngine(
                     text: '',
                     interactive: [],
                     jsErrors: [String(err)],
-                    netEvents: netEvents,
-                    evalResult: evalOut
+                    netEvents: window.__jarvisNetEvents || [],
+                    evalResult: typeof window.__jarvisEvalOut === 'undefined' ? null : window.__jarvisEvalOut
                   });
                 }
         })();

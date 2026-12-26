@@ -48,20 +48,17 @@ object ChatOutputWindowSizer {
         val h = screenHeightDp.coerceAtLeast(320)
 
         val outerPadH = when {
-            w >= 840 -> 18
-            w >= 600 -> 12
-            w < 360 -> 4
-            else -> 6
+            w >= 840 -> 24
+            w >= 600 -> 24
+            w < 360 -> 8
+            else -> 16
         }
         val outerPadTop = if (w >= 600) 8 else 4
-        // In ChatBox the bottom dock auto-tucks (swipe-up reveals it), so the composer
-        // never reserves dock space — no dead gap. IME-open keeps the same tight clearance.
-        val outerPadBottom = 6
-        val dockClearanceDp = if (imeVisible) 0 else 86
+        // In ChatBox the bottom dock auto-tucks (swipe-up reveals it), so dockClearanceDp is bound directly
+        // as the single source of truth for composer bottom margin (no hardcoded 86dp double-clearance).
+        val outerPadBottom = 8
+        val dockClearanceDp = if (imeVisible) 8 else 86
 
-        // Answers are borderless and full-width: the pane contributes no fixed inset.
-        // Cards paint their own surfaces/padding; remaining breathing room comes only
-        // from the RecyclerView outer padding and the card's internal padding.
         val panePadH = 0
         val panePadTop = 0
         val panePadBottom = 0
@@ -72,17 +69,17 @@ object ChatOutputWindowSizer {
             else -> 0.87f
         }
 
-        // Effective chat reading height excludes header (~78dp) + composer (~104dp) + dock/IME allowance.
-        val chromeBudget = if (imeVisible) 180 else 260
-        val usableH = (h - chromeBudget).coerceAtLeast(180)
+        val chromeBudget = if (imeVisible) 180 else if (h < 480) 148 else 240
+        val usableH = (h - chromeBudget).coerceAtLeast(160)
 
-        val stepsMin = (usableH * 0.24f).roundToInt().coerceIn(96, 150)
+        val stepsMin = (usableH * 0.24f).roundToInt().coerceIn(80, 148)
         val stepsDefault = if (imeVisible) {
-            (usableH * 0.36f).roundToInt().coerceIn(stepsMin, 210)
+            (usableH * 0.36f).roundToInt().coerceIn(stepsMin, 208)
         } else {
-            (usableH * 0.44f).roundToInt().coerceIn(150, 290)
+            (usableH * 0.42f).roundToInt().coerceIn(136, 288)
         }
-        val stepsMax = (h * 0.56f).roundToInt().coerceIn(stepsDefault + 40, 560)
+        val stepsMaxCap = if (h < 480) (h * 0.32f).roundToInt().coerceAtLeast(96) else (h * 0.52f).roundToInt().coerceIn(stepsDefault + 32, 560)
+        val stepsMax = stepsMaxCap.coerceAtLeast(stepsMin)
 
         val liveStream = if (imeVisible) {
             (usableH * 0.34f).roundToInt().coerceIn(110, 195)

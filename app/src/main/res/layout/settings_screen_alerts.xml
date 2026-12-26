@@ -419,6 +419,237 @@
                 </LinearLayout>
             </LinearLayout>
             </com.jarvis.assistant.ui.glass.LiquidGlassLayout>
+
+            <com.jarvis.assistant.ui.glass.LiquidGlassLayout
+                android:id="@+id/glassCardWorkNotifs"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="22dp"
+                app:lgCornerRadius="28dp"
+                app:lgBezel="22"
+                app:lgRefraction="16"
+                app:lgVeil="0.08"
+                app:lgSource="@id/glassBackdrop"
+                app:lgPlainBackground="@drawable/bg_lg_card"
+                app:lgPlainElevation="0dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp">
+
+                    <LinearLayout
+                        android:id="@+id/rowWorkNotifMode"
+                        style="@style/Widget.JarvisSettings.Row"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp">
+
+                        <FrameLayout
+                            style="@style/Widget.JarvisSettings.IconBox"
+                            android:layout_width="40dp"
+                            android:layout_height="40dp">
+
+                            <ImageView
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_gravity="center"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/ic_stat_jarvis"
+                                app:tint="?attr/themeAccent" />
+                        </FrameLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="14dp"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/Widget.JarvisSettings.RowTitle.Alerts"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Work notifications" />
+
+                            <TextView
+                                android:id="@+id/tvWorkNotifModeSubtitle"
+                                style="@style/Widget.JarvisSettings.RowSubtitle.Alerts"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Big work only (default)" />
+                        </LinearLayout>
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_arrow_right"
+                            app:tint="?attr/themeTextMuted" />
+                    </LinearLayout>
+
+                    <View
+                        style="@style/Widget.JarvisSettings.Divider.Alerts"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp" />
+
+                    <LinearLayout
+                        android:id="@+id/rowScheduledTone"
+                        style="@style/Widget.JarvisSettings.Row"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/Widget.JarvisSettings.RowTitle.Alerts"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Scheduled task chime" />
+
+                            <TextView
+                                style="@style/Widget.JarvisSettings.RowSubtitle.Alerts"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Plays a soft 2.5s tone before reminders (respects silent &amp; DND)" />
+                        </LinearLayout>
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchScheduledTone"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+
+                    <View
+                        style="@style/Widget.JarvisSettings.Divider.Alerts"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp" />
+
+                    <LinearLayout
+                        android:id="@+id/rowScheduledVoice"
+                        style="@style/Widget.JarvisSettings.Row"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/Widget.JarvisSettings.RowTitle.Alerts"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Scheduled task voice" />
+
+                            <TextView
+                                style="@style/Widget.JarvisSettings.RowSubtitle.Alerts"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Speaks wishes, reminders, and alarm snooze confirmations" />
+                        </LinearLayout>
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchScheduledVoice"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+
+                    <View
+                        style="@style/Widget.JarvisSettings.Divider.Alerts"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp" />
+
+                    <LinearLayout
+                        android:id="@+id/rowAlarmReminders"
+                        style="@style/Widget.JarvisSettings.Row"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/Widget.JarvisSettings.RowTitle.Alerts"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Alarms &amp; alarm reminders" />
+
+                            <TextView
+                                android:id="@+id/tvAlarmRemindersSubtitle"
+                                style="@style/Widget.JarvisSettings.RowSubtitle.Alerts"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Manage alarms that ring through silent &amp; DND" />
+                        </LinearLayout>
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_arrow_right"
+                            app:tint="?attr/themeTextMuted" />
+                    </LinearLayout>
+
+                    <View
+                        style="@style/Widget.JarvisSettings.Divider.Alerts"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp" />
+
+                    <LinearLayout
+                        android:id="@+id/rowExactAlarmHealth"
+                        style="@style/Widget.JarvisSettings.Row"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/Widget.JarvisSettings.RowTitle.Alerts"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Exact reminder timing" />
+
+                            <TextView
+                                android:id="@+id/tvExactAlarmHealthSubtitle"
+                                style="@style/Widget.JarvisSettings.RowSubtitle.Alerts"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Checking Android permission…" />
+                        </LinearLayout>
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_arrow_right"
+                            app:tint="?attr/themeTextMuted" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.jarvis.assistant.ui.glass.LiquidGlassLayout>
         </LinearLayout>
     </ScrollView>
     </LinearLayout>

@@ -22,8 +22,8 @@ class ScheduledTaskWorker(
     /** Android 11 and older run expedited work as a short foreground service and ask for this. */
     override suspend fun getForegroundInfo(): ForegroundInfo {
         ScheduledTaskScheduler.ensureNotificationChannel(applicationContext)
-        val notification = NotificationCompat.Builder(applicationContext, ScheduledTaskScheduler.CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_jarvis_logo)
+        val notification = NotificationCompat.Builder(applicationContext, ScheduledTaskScheduler.CHANNEL_SILENT)
+            .setSmallIcon(R.drawable.ic_stat_jarvis)
             .setContentTitle("Running a scheduled task")
             .build()
         return ForegroundInfo(57999, notification)
@@ -107,14 +107,15 @@ class ScheduledTaskWorker(
                         Result.retry()
                     } else {
                         val failSummary = outcome.error.take(200)
-                        if (task.notifyOnComplete) {
+                        if (task.notifyOnComplete && task.effectiveAnnounceStyle() != AnnounceStyle.SILENT) {
                             ScheduledTaskScheduler.postTaskNotification(
                                 context = app,
                                 taskId = task.id,
                                 title = task.title,
                                 body = failSummary,
                                 turnId = null,
-                                isFailure = true
+                                isFailure = true,
+                                announceStyle = AnnounceStyle.NOTIFICATION_ONLY
                             )
                         }
                         if (manualRun) {

@@ -2,12 +2,14 @@
 <resources>
     <dimen name="chat_content_max_width">780dp</dimen>
     <dimen name="chat_outer_pad_h">24dp</dimen>
-    <dimen name="chat_outer_pad_top">6dp</dimen>
+    <dimen name="chat_outer_pad_top">8dp</dimen>
     <dimen name="chat_code_text">13sp</dimen>
     <integer name="chat_code_window_lines">12</integer>
     <dimen name="pet_top_size">112dp</dimen>
     <dimen name="pet_header_row">116dp</dimen>
-    <dimen name="pet_reply_size">134dp</dimen>
-    <dimen name="chat_list_pad_top">108dp</dimen>
-    <dimen name="pet_steps_width">340dp</dimen>
+    <dimen name="pet_reply_size">132dp</dimen>
+    <dimen name="chat_list_pad_top">112dp</dimen>
+    <dimen name="pet_steps_width">360dp</dimen>
+    <dimen name="chat_header_btn_size">44dp</dimen>
+    <dimen name="pet_name_overlap">-12dp</dimen>
 </resources>

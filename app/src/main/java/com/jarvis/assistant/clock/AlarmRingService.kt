@@ -181,8 +181,12 @@ class AlarmRingService : Service() {
         // A button on an old notification must not stop a different alarm that is ringing now.
         if (currentId >= 0L && id >= 0L && id != currentId) return
         val target = if (id >= 0L) id else currentId
+        val label = if (target >= 0L) engine.alarm(target)?.label.orEmpty().trim() else ""
         silence()
         if (target >= 0L) engine.dismiss(target)
+        if (label.isNotBlank() && com.jarvis.assistant.notifications.JarvisNotificationSettings(this).scheduledVoiceEnabled) {
+            runCatching { com.jarvis.assistant.util.SpeechAnnouncer(applicationContext).say("Thik hai, $label band kar diya.") }
+        }
         finishService()
     }
 
@@ -190,6 +194,7 @@ class AlarmRingService : Service() {
         if (currentId >= 0L && id >= 0L && id != currentId) return
         val target = if (id >= 0L) id else currentId
         if (target < 0L) { finishService(); return }
+        val snoozeMins = engine.alarm(target)?.snoozeMinutes ?: engine.settings().defaultSnoozeMinutes
         when (val result = engine.snooze(target)) {
             is ClockResult.Ok -> {
                 val at = result.nextRingMillis
@@ -198,6 +203,12 @@ class AlarmRingService : Service() {
                     val zdt = java.time.ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(at), java.time.ZoneId.systemDefault())
                     val text = getString(R.string.clock_snoozed_until, ClockFormat.time(this, zdt.hour, zdt.minute, engine.settings()))
                     Toast.makeText(applicationContext, text, Toast.LENGTH_SHORT).show()
+                }
+                if (com.jarvis.assistant.notifications.JarvisNotificationSettings(this).scheduledVoiceEnabled) {
+                    runCatching {
+                        com.jarvis.assistant.util.SpeechAnnouncer(applicationContext)
+                            .say("Thik hai, $snoozeMins minute baad phir yaad dilaunga.")
+                    }
                 }
                 finishService()
             }

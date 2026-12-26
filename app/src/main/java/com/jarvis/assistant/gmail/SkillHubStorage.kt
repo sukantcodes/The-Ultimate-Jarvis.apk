@@ -26,7 +26,9 @@ class SkillHubStorage @JvmOverloads constructor(
         appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     private fun prefsBackend(): AppPreferences =
-        appPrefs ?: AppPreferences(appContext)
+        appPrefs
+            ?: runCatching { com.jarvis.assistant.JarvisApp.instance.preferences }.getOrNull()
+            ?: AppPreferences(appContext)
 
     // --- Gemini Intelligence Configuration ---
 
@@ -348,7 +350,7 @@ class SkillHubStorage @JvmOverloads constructor(
 
     companion object {
         private const val PREFS_NAME = "jarvis_skill_hub_prefs"
-        private const val DEFAULT_INTELLIGENCE_MODEL = "gemini-2.5-flash"
+        private const val DEFAULT_INTELLIGENCE_MODEL = com.jarvis.assistant.study.ai.GeminiModels.DEFAULT_FLASH_MODEL
 
         private const val VAULT_GEMINI_API_KEY = "hub_secret_gemini_api_key"
         private const val VAULT_GMAIL_ACCESS_TOKEN = "hub_secret_gmail_access_token"

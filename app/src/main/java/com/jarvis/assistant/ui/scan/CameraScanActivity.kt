@@ -311,11 +311,11 @@ class CameraScanActivity : AppCompatActivity() {
                     .put(JSONObject().put("inline_data", JSONObject()
                         .put("mime_type", "image/jpeg")
                         .put("data", imageData)))
-                var response = callGemini(parts, key, "gemini-2.5-flash")
+                var response = callGemini(parts, key, com.jarvis.assistant.study.ai.GeminiModels.DEFAULT_FLASH_MODEL)
                 var responseText = response.second
-                if (response.first == 404) {
-                    // The model name was retired for this key: try the rolling alias instead.
-                    response = callGemini(parts, key, "gemini-flash-latest")
+                if (response.first == 404 && com.jarvis.assistant.study.ai.GeminiModels.DEFAULT_FLASH_MODEL != com.jarvis.assistant.study.ai.GeminiModels.FALLBACK_FLASH_MODEL) {
+                    // The model name was retired for this key: try the fallback Flash model instead.
+                    response = callGemini(parts, key, com.jarvis.assistant.study.ai.GeminiModels.FALLBACK_FLASH_MODEL)
                     responseText = response.second
                 }
                 run {
@@ -388,8 +388,14 @@ class CameraScanActivity : AppCompatActivity() {
 
     /** Sends one frame to Gemini. Returns the HTTP status and the raw body. */
     private fun callGemini(parts: JSONArray, key: String, model: String): Pair<Int, String> {
-        val config = JSONObject().put("temperature", 0.25)
-        if (model == "gemini-2.5-flash") {
+        val config = JSONObject()
+        if (!com.jarvis.assistant.study.ai.GeminiModels.usesDeprecatedSamplingParams(model)) {
+            config.put("temperature", 0.25)
+        }
+        if (com.jarvis.assistant.study.ai.GeminiModels.supportsMinimalThinkingLevel(model)) {
+            config.put("maxOutputTokens", 400)
+                .put("thinkingConfig", JSONObject().put("thinkingLevel", "minimal"))
+        } else if (model.startsWith("gemini-2.5") && !model.contains("pro", ignoreCase = true)) {
             // 2.5 "thinks" by default and the thinking tokens count against the output limit, which
             // used to leave no room for the answer (an empty reply, so the screen never updated).
             config.put("maxOutputTokens", 400)
@@ -401,7 +407,7 @@ class CameraScanActivity : AppCompatActivity() {
             .put("generationConfig", config)
             .toString().toRequestBody("application/json; charset=utf-8".toMediaType())
         val request = Request.Builder()
-            .url("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
+            .url(com.jarvis.assistant.study.ai.GeminiModels.generateContentUrl(model = model))
             .header("x-goog-api-key", key)
             .post(body)
             .build()

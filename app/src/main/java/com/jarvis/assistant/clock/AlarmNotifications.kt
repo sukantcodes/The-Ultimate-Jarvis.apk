@@ -56,8 +56,9 @@ object AlarmNotifications {
     fun ringing(context: Context, alarm: AlarmItem, settings: ClockSettings): Notification {
         ensureChannels(context)
         val screen = ringScreenIntent(context, alarm.id)
-        return NotificationCompat.Builder(context, CHANNEL_RING)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+        val accent = runCatching { com.jarvis.assistant.util.ThemeManager.getThemeAccentColor() }.getOrDefault(0)
+        val builder = NotificationCompat.Builder(context, CHANNEL_RING)
+            .setSmallIcon(R.drawable.ic_stat_jarvis)
             .setContentTitle(ClockFormat.title(context, alarm))
             .setContentText(ClockFormat.time(context, alarm.hour, alarm.minute, settings))
             .setCategory(NotificationCompat.CATEGORY_ALARM)
@@ -70,14 +71,15 @@ object AlarmNotifications {
             .setFullScreenIntent(screen, true)
             .addAction(0, context.getString(R.string.clock_snooze), serviceAction(context, AlarmRingService.ACTION_SNOOZE, alarm.id, 2))
             .addAction(0, context.getString(R.string.clock_stop), serviceAction(context, AlarmRingService.ACTION_STOP, alarm.id, 3))
-            .build()
+        if (accent != 0) builder.setColor(accent)
+        return builder.build()
     }
 
     /** A bare notification used only to satisfy Android while the service shuts down. */
     fun idle(context: Context): Notification {
         ensureChannels(context)
         return NotificationCompat.Builder(context, CHANNEL_INFO)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(R.drawable.ic_stat_jarvis)
             .setContentTitle(context.getString(R.string.clock_alarm_default_label))
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .build()
@@ -89,15 +91,16 @@ object AlarmNotifications {
             context, 4, Intent(context, AlarmsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val n = NotificationCompat.Builder(context, CHANNEL_INFO)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+        val accent = runCatching { com.jarvis.assistant.util.ThemeManager.getThemeAccentColor() }.getOrDefault(0)
+        val builder = NotificationCompat.Builder(context, CHANNEL_INFO)
+            .setSmallIcon(R.drawable.ic_stat_jarvis)
             .setContentTitle(context.getString(R.string.clock_missed_title))
             .setContentText(context.getString(R.string.clock_missed_text, ClockFormat.title(context, alarm), ClockFormat.time(context, alarm.hour, alarm.minute, settings)))
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
             .setContentIntent(open)
-            .build()
-        notify(context, ID_MISSED_BASE + (alarm.id % 90L).toInt(), n)
+        if (accent != 0) builder.setColor(accent)
+        notify(context, ID_MISSED_BASE + (alarm.id % 90L).toInt(), builder.build())
     }
 
     /** Tells the person an alarm could not be set up, so a broken alarm is never silent about it. */
@@ -107,15 +110,16 @@ object AlarmNotifications {
             context, 5, Intent(context, AlarmsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val n = NotificationCompat.Builder(context, CHANNEL_INFO)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+        val accent = runCatching { com.jarvis.assistant.util.ThemeManager.getThemeWarningColor() }.getOrDefault(0)
+        val builder = NotificationCompat.Builder(context, CHANNEL_INFO)
+            .setSmallIcon(R.drawable.ic_stat_jarvis)
             .setContentTitle(context.getString(R.string.clock_problem_title))
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setAutoCancel(true)
             .setContentIntent(open)
-            .build()
-        notify(context, ID_PROBLEM, n)
+        if (accent != 0) builder.setColor(accent)
+        notify(context, ID_PROBLEM, builder.build())
     }
 
     @Suppress("MissingPermission")

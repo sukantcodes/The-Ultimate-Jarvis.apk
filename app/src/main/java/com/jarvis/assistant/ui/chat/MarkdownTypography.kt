@@ -14,14 +14,14 @@ object MarkdownTypography {
     /** The kinds of block an answer is made of. Used to pick the gap between two neighbours. */
     enum class Block { PARAGRAPH, HEADING, LIST, TASK, QUOTE, CODE, TABLE, RULE }
 
-    /** One clear breath between paragraphs: wider than a list item, narrower than a heading. */
-    const val PARAGRAPH_GAP_DP = 10
+    /** One clear breath between paragraphs: aligned to the 4/8dp spacing grid. */
+    const val PARAGRAPH_GAP_DP = 12
 
     /** Items of the same list belong together, so they sit close. */
     const val TIGHT_GAP_DP = 4
 
-    /** Extra leading added to every line of an answer so long replies stay easy to read. */
-    const val READING_LEADING_DP = 2
+    /** Extra leading added to every line of an answer so body line-height sits near 1.45. */
+    const val READING_LEADING_DP = 3
 
     /**
      * Relative text size of a heading against body text. The editorial scale: a level-1 heading is a display line,
@@ -58,10 +58,10 @@ object MarkdownTypography {
         if (previous == null) return 0
         return when (kind) {
             Block.HEADING -> when (headingLevel.coerceIn(1, 4)) {
-                1 -> 22
-                2 -> 19
+                1 -> 24
+                2 -> 20
                 3 -> 16
-                else -> 13
+                else -> 14
             }
             Block.LIST, Block.TASK ->
                 if (!blankLineBetween && (previous == Block.LIST || previous == Block.TASK)) TIGHT_GAP_DP

@@ -480,18 +480,46 @@ class JarvisConversationService : Service() {
         fun setChatDictationActive(active: Boolean): Boolean {
             if (chatDictationActive == active) return false
             chatDictationActive = active
+            if (active) {
+                com.jarvis.assistant.audio.wake.MicOwnershipCoordinator.acquire(com.jarvis.assistant.audio.wake.MicOwner.CHAT_DICTATION)
+            } else {
+                com.jarvis.assistant.audio.wake.MicOwnershipCoordinator.release(com.jarvis.assistant.audio.wake.MicOwner.CHAT_DICTATION)
+            }
             val instance = activeInstance ?: return false
             instance.handleChatDictationChanged(active)
             return true
         }
 
+        /** Hard boundary for Section I chatbox call: suspends standby wake & home mic completely while call runs. */
+        fun setChatboxCallActive(active: Boolean) {
+            if (active) {
+                com.jarvis.assistant.audio.wake.MicOwnershipCoordinator.acquire(com.jarvis.assistant.audio.wake.MicOwner.CHATBOX_CALL)
+                activeInstance?.suspendForExternalMicOwner()
+            } else {
+                com.jarvis.assistant.audio.wake.MicOwnershipCoordinator.release(com.jarvis.assistant.audio.wake.MicOwner.CHATBOX_CALL)
+                activeInstance?.resumeAfterExternalMicOwner()
+            }
+        }
+
         fun startWakeWordMonitoring(context: Context) {
-            if (micTakenElsewhere()) return
-            JarvisWakeWordService.startService(context)
+            if (micTakenElsewhere() || com.jarvis.assistant.audio.wake.MicOwnershipCoordinator.isMicTakenOutsideWake()) return
+            val wakeSettings = com.jarvis.assistant.audio.wake.WakeSettings(context)
+            if (!wakeSettings.alwaysListeningEnabled) return
+            val instance = activeInstance
+            if (instance != null) {
+                if (!instance._isSessionOn.value && !instance._isStandby.value) {
+                    instance.enterStandby(announce = false)
+                }
+            } else {
+                WakeKeepAlive.startStandby(context, "monitoring")
+            }
         }
 
         fun stopWakeWordMonitoring(context: Context) {
-            JarvisWakeWordService.stopService(context)
+            val instance = activeInstance
+            if (instance != null && instance._isStandby.value) {
+                instance.releaseWakeEngine()
+            }
         }
 
         /**
@@ -1471,6 +1499,7 @@ class JarvisConversationService : Service() {
 
         _isSessionOn.value = true
         _isStandby.value = false
+        acquireActiveCallWifiLock()
         _isMicMuted.value = preferences.isMicMuted
         lastResponseTimedOut = false
         val now = System.currentTimeMillis()
@@ -1579,24 +1608,48 @@ class JarvisConversationService : Service() {
                     return@AudioRecorder
                 }
 
-                // Assistant is speaking / AudioTrack or voice engine or Study Board is actively rendering sound:
+                val externalSuppression =
+                    micTakenElsewhere() ||
+                        com.jarvis.assistant.audio.wake.MicOwnershipCoordinator.isMicTakenOutsideWake()
+
+                if (externalSuppression) {
+                    consecutiveVoicedFrames = 0
+                    preConnectAudioQueue.clear()
+                    return@AudioRecorder
+                }
+
+                // Assistant is speaking / AudioTrack or voice engine is actively rendering sound:
                 val isSpeakerActive = (audioPlayer?.isPlaying() == true) ||
                         clashDirector.isSpeaking || (System.currentTimeMillis() - clashDirector.lastSpeechEndMs < 450L) ||
                         com.jarvis.assistant.ui.ultron.TakeoverSfx.isPlaying() ||
                         (_conversationState.value == ConversationState.SPEAKING) ||
-                        com.jarvis.assistant.voice.JarvisVoiceController.isSpeaking() ||
-                        micTakenElsewhere()
-
-                if (isSpeakerActive) {
-                    consecutiveVoicedFrames = 0
-                    preConnectAudioQueue.clear()
-                    // Suppress mic audio from streaming to Gemini while assistant or Study Board is actively speaking.
-                    // Jarvis completes speaking its entire answer first before listening to the next question.
-                    return@AudioRecorder
-                }
+                        com.jarvis.assistant.voice.JarvisVoiceController.isSpeaking()
 
                 // Stream the cleaned microphone audio to the live voice session.
                 val cleanedChunk = cleanForModel(chunk)
+                if (isSpeakerActive) {
+                    // Keep mic alive with hardware AEC; sustained loud speech interrupts cleanly (barge-in).
+                    val bargeThreshold = maxOf(VAD_MIN_THRESHOLD, ambientNoiseFloor * VAD_NOISE_MULTIPLIER) * 1.45f
+                    if (amplitude > bargeThreshold && onDeviceVad.isSpeech(chunk, amplitude, bargeThreshold)) {
+                        consecutiveVoicedFrames++
+                        if (consecutiveVoicedFrames >= 5) {
+                            consecutiveVoicedFrames = 0
+                            audioPlayer?.flush()
+                            com.jarvis.assistant.voice.JarvisVoiceController.stopSpeaking()
+                            if (cleanedChunk.isNotEmpty() && preConnectAudioQueue.size < 1_000) {
+                                preConnectAudioQueue.offer(cleanedChunk.copyOf())
+                            }
+                            lastUserSpeechDetectedTime = now
+                            serviceScope.launch(Dispatchers.Main) {
+                                setConversationState(ConversationState.LISTENING)
+                            }
+                        }
+                    } else {
+                        consecutiveVoicedFrames = (consecutiveVoicedFrames - 1).coerceAtLeast(0)
+                    }
+                    return@AudioRecorder
+                }
+
                 if (!suppressMicUploadUntilVoiceCommandComplete && liveWebSocket?.isSessionReady() == true) {
                     while (!preConnectAudioQueue.isEmpty()) {
                         val queued = preConnectAudioQueue.poll() ?: break
@@ -1604,8 +1657,8 @@ class JarvisConversationService : Service() {
                     }
                     if (cleanedChunk.isNotEmpty()) liveWebSocket?.sendAudioChunk(cleanedChunk)
                 } else if (!suppressMicUploadUntilVoiceCommandComplete) {
-                    // Connection still warming up: buffer up to 60 chunks (~1.2s of audio) so early speech is never lost
-                    if (preConnectAudioQueue.size < 60 && cleanedChunk.isNotEmpty()) {
+                    // Connection warming up: buffer up to 1,000 chunks (~20s of audio) so zero words are lost
+                    if (preConnectAudioQueue.size < 1_000 && cleanedChunk.isNotEmpty()) {
                         preConnectAudioQueue.offer(cleanedChunk.copyOf())
                     }
                 }
@@ -4812,6 +4865,7 @@ class JarvisConversationService : Service() {
 
         liveWebSocket?.disconnect()
         liveWebSocket = null
+        releaseActiveCallWifiLock()
 
         setConversationState(ConversationState.IDLE)
         _connectionStatus.value = "READY"
@@ -4927,6 +4981,27 @@ class JarvisConversationService : Service() {
         }
     }
 
+    /** Hard Section I boundary: fully suspends standby wake listener while chatbox call or Telecom call owns the mic. */
+    private fun suspendForExternalMicOwner() {
+        serviceScope.launch(Dispatchers.Main) {
+            if (_isStandby.value) releaseWakeEngine()
+            MicOwnershipCoordinator.release(com.jarvis.assistant.audio.wake.MicOwner.WAKE_PIPELINE)
+            consecutiveVoicedFrames = 0
+            preConnectAudioQueue.clear()
+        }
+    }
+
+    /** Restores standby wake cleanly after chatbox call or Telecom call disconnects. */
+    private fun resumeAfterExternalMicOwner() {
+        serviceScope.launch(Dispatchers.Main) {
+            delay(300L)
+            if (com.jarvis.assistant.audio.wake.MicOwnershipCoordinator.isMicTakenOutsideWake() || micTakenElsewhere()) return@launch
+            if (!_isSessionOn.value && _isStandby.value && voskSpeechService == null && !isPhoneCallActive()) {
+                startWakeListening()
+            }
+        }
+    }
+
     private fun scheduleStandbyAfterStudyBoardHandoff() {
         serviceScope.launch(Dispatchers.Main) {
             delay(450L)
@@ -5009,8 +5084,18 @@ class JarvisConversationService : Service() {
 
     private fun startWakeListening() {
         if (!_isStandby.value) return
-        if (micTakenElsewhere()) return
+        if (micTakenElsewhere() || com.jarvis.assistant.audio.wake.MicOwnershipCoordinator.isMicTakenOutsideWake()) return
         if (voskSpeechService != null) return
+
+        val wakeSettings = com.jarvis.assistant.audio.wake.WakeSettings(applicationContext)
+        if (!wakeSettings.alwaysListeningEnabled) {
+            Log.i("JarvisService", "Standby wake paused: always-listening disabled in Settings")
+            return
+        }
+        if (wakeSettings.chargingOnlyStandby && !isDeviceCharging()) {
+            Log.i("JarvisService", "Standby wake paused: charging-only option enabled and device is on battery")
+            return
+        }
 
         val model = VoskModelManager.model
         if (model == null) {
@@ -5028,23 +5113,35 @@ class JarvisConversationService : Service() {
 
         try {
             standbyActivatedTime = System.currentTimeMillis()
-            // Ordinary speech recognition is enabled only by explicit user opt-in.
-            // It remains local; the provider session is not created by this listener.
-            val ambientEnabled = preferences.isAmbientContextEnabled
+            // Firm user decision: ambient memory stays OFF by default (only pre-wake buffer around wake enters context).
+            val ambientEnabled = wakeSettings.ambientMemoryOptIn && preferences.isAmbientContextEnabled
+            val grammarJson = if (wakeSettings.bareJarvisEnabled) {
+                (com.jarvis.assistant.audio.JarvisWakeWordGrammar.phrases +
+                    com.jarvis.assistant.audio.JarvisWakeWordGrammar.jarvisNames +
+                    com.jarvis.assistant.audio.JarvisWakeWordGrammar.UNKNOWN_TOKEN)
+                    .joinToString(prefix = "[", postfix = "]", separator = ",") { "\"$it\"" }
+            } else {
+                com.jarvis.assistant.audio.JarvisWakeWordGrammar.VOSK_JSON
+            }
             val rec = if (ambientEnabled) Recognizer(model, 16000.0f)
-                else Recognizer(model, 16000.0f, com.jarvis.assistant.audio.JarvisWakeWordGrammar.VOSK_JSON)
+                else Recognizer(model, 16000.0f, grammarJson)
             voskRecognizer = rec
             rec.setWords(true)
             val spkModel = VoskModelManager.speakerModel
             if (spkModel != null) {
                 rec.setSpeakerModel(spkModel)
-                Log.i("JarvisService", "Attached SpeakerModel to Vosk wake recognizer for owner voice gating")
+                Log.i("JarvisService", "Attached SpeakerModel to wake recognizer for owner voice gating")
             }
             val service = SpeechService(rec, 16000.0f)
             service.startListening(voskListener)
             voskSpeechService = service
             lastWakeRecycleAt = System.currentTimeMillis()
-            Log.i("JarvisService", if (ambientEnabled) "Local ambient context listening active; provider session closed" else "Strict local wake-word listening active")
+            com.jarvis.assistant.audio.wake.MicOwnershipCoordinator.acquire(com.jarvis.assistant.audio.wake.MicOwner.WAKE_PIPELINE)
+            Log.i(
+                "JarvisService",
+                if (ambientEnabled) "Opt-in local ambient listening active; provider closed"
+                else "Strict standby wake active (bareJarvis=${wakeSettings.bareJarvisEnabled}, sherpaInstalled=${com.jarvis.assistant.audio.wake.SherpaKwsSpotter.isModelInstalled(applicationContext)})"
+            )
         } catch (e: Exception) {
             Log.e("JarvisService", "Failed to start Vosk SpeechService: ${e.message}", e)
             releaseWakeEngine()
@@ -5172,10 +5269,13 @@ class JarvisConversationService : Service() {
                 if (speaker == null || speaker.length() == 0) return
                 val vector = FloatArray(speaker.length()) { i -> speaker.getDouble(i).toFloat() }
                 val match = com.jarvis.assistant.audio.OwnerVoiceManager.verifySpeakerVector(vector, preferences)
+                val wakeSettings = com.jarvis.assistant.audio.wake.WakeSettings(applicationContext)
                 if (!match.isMatch) {
-                    Log.w("JarvisService", "Standby wake word rejected: Stranger voice (distance=${match.distance}, thr=${match.threshold})")
+                    wakeSettings.recordSpeakerReject(match.distance)
+                    Log.w("JarvisService", "Standby wake word silently rejected: Stranger voice (distance=${match.distance}, thr=${match.threshold})")
                     return
                 }
+                wakeSettings.recordSpeakerAccept(match.distance)
                 Log.i("JarvisService", "Standby wake word accepted: Owner confirmed (distance=${match.distance}, sim=${match.similarityPercent}%)")
                 lastOwnerVerifiedTimestamp = System.currentTimeMillis()
                 strictOwnerMatchedThisTurn = true
@@ -5345,17 +5445,33 @@ class JarvisConversationService : Service() {
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:JarvisConversation")
                 .also { it.setReferenceCounted(false); it.acquire(WAKE_LOCK_MS) }
         }
-        if (wifiLock?.isHeld != true) {
-            val wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
-            wifiLock = wifiManager?.createWifiLock(
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                    android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-                } else {
-                    android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF
-                },
-                "$packageName:JarvisWifi"
-            )?.also { it.acquire() }
-        }
+    }
+
+    /** WiFi lock held ONLY while an active live WebSocket session/call is running (never in standby). */
+    private fun acquireActiveCallWifiLock() {
+        if (wifiLock?.isHeld == true) return
+        val wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+        wifiLock = wifiManager?.createWifiLock(
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            } else {
+                android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            },
+            "$packageName:JarvisWifi"
+        )?.also { it.setReferenceCounted(false); it.acquire() }
+    }
+
+    private fun releaseActiveCallWifiLock() {
+        runCatching { wifiLock?.takeIf { it.isHeld }?.release() }
+        wifiLock = null
+    }
+
+    private fun isDeviceCharging(): Boolean {
+        val intent = registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+            ?: return false
+        val status = intent.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1)
+        return status == android.os.BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == android.os.BatteryManager.BATTERY_STATUS_FULL
     }
 
     /** Extends the CPU wake lock; called every heartbeat so it never expires while Jarvis is meant to be listening. */
@@ -5367,8 +5483,7 @@ class JarvisConversationService : Service() {
     private fun releaseWakeLock() {
         wakeLock?.takeIf { it.isHeld }?.release()
         wakeLock = null
-        wifiLock?.takeIf { it.isHeld }?.release()
-        wifiLock = null
+        releaseActiveCallWifiLock()
     }
 
     override fun onDestroy() {

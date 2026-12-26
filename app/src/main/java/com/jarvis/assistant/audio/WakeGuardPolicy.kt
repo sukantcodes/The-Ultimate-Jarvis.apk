@@ -40,6 +40,11 @@ object WakeGuardPolicy {
     const val MEDIA_MIN_WORD_CONFIDENCE = 0.80
     const val MEDIA_MAX_WORDS = 3
 
+    // Bare "Jarvis" (enabled by default in WakeAudioPipeline, held to stricter confidence & timing checks)
+    const val BARE_JARVIS_NAME_CONFIDENCE = 0.88
+    const val BARE_JARVIS_MEDIA_CONFIDENCE = 0.94
+    const val BARE_JARVIS_MAX_SECONDS = 1.40
+
     /** A real call lasts at least this long; shorter blips are clicks and noise. */
     const val MIN_SECONDS = 0.30
 
@@ -73,10 +78,24 @@ object WakeGuardPolicy {
         val kyraa: Boolean
     )
 
-    fun evaluate(heard: Heard, mediaPlaying: Boolean): Verdict {
+    fun evaluate(heard: Heard, mediaPlaying: Boolean, allowBareJarvis: Boolean = false): Verdict {
         if (heard.words.isEmpty()) return Verdict.REJECT_LOW_CONFIDENCE
         if (heard.leadingUnknownCount > 0) return Verdict.REJECT_LEADING_NOISE
         if (!heard.strictWakePhrase) return Verdict.REJECT_NOT_A_WAKE_PHRASE
+
+        val isBareJarvis = heard.words.size == 1 && !heard.kyraa && heard.words[0] in JarvisWakeWordGrammar.jarvisNames
+        if (isBareJarvis) {
+            if (!allowBareJarvis) return Verdict.REJECT_NOT_A_WAKE_PHRASE
+            if (heard.totalUnknownCount > 0) return Verdict.REJECT_TOO_MUCH_NOISE
+            if (heard.durationSeconds < MIN_SECONDS || heard.durationSeconds > BARE_JARVIS_MAX_SECONDS) {
+                return Verdict.REJECT_BAD_TIMING
+            }
+            val bar = if (mediaPlaying) BARE_JARVIS_MEDIA_CONFIDENCE else BARE_JARVIS_NAME_CONFIDENCE
+            if (heard.nameConfidence < bar || heard.minWordConfidence < bar) {
+                return if (mediaPlaying) Verdict.REJECT_MEDIA_PLAYING else Verdict.REJECT_LOW_CONFIDENCE
+            }
+            return Verdict.ACCEPT
+        }
 
         val maxSeconds = if (heard.kyraa) KYRAA_MAX_SECONDS else JARVIS_MAX_SECONDS
         if (heard.durationSeconds < MIN_SECONDS || heard.durationSeconds > maxSeconds) {
@@ -114,10 +133,19 @@ object WakeGuardPolicy {
     /**
      * Policy for the Google SpeechRecognizer wake path, which has no per-word confidence.
      * It never wakes on partial text. On a final result it accepts only "hey / hello / suno" followed by
-     * the name, and while other apps are playing audio it also requires a wake-only utterance.
+     * the name, or bare "Jarvis" when [allowBareJarvis] is explicitly enabled while no media is playing.
      */
-    fun acceptRecognizerFinalText(text: String, mediaPlaying: Boolean): Boolean {
-        if (!VoiceIntentGate.hasStandbyWakePrefix(text)) return false
-        return !mediaPlaying || VoiceIntentGate.isWakeOnly(text)
+    fun acceptRecognizerFinalText(
+        text: String,
+        mediaPlaying: Boolean,
+        allowBareJarvis: Boolean = false
+    ): Boolean {
+        if (VoiceIntentGate.hasStandbyWakePrefix(text)) {
+            return !mediaPlaying || VoiceIntentGate.isWakeOnly(text)
+        }
+        if (allowBareJarvis && !mediaPlaying && VoiceIntentGate.wakeTarget(text) == VoiceIntentGate.WakeTarget.JARVIS) {
+            return VoiceIntentGate.isWakeOnly(text)
+        }
+        return false
     }
 }

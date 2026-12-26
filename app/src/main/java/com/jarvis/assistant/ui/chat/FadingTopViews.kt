@@ -119,17 +119,32 @@ private class TopAlphaFade(context: Context) {
                 )
             }
         }
-        val layer = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
-        drawContent(canvas)
-        // DST_IN keeps destination alpha * mask alpha; CLAMP keeps everything
-        // below the fade fully opaque, so one full-bounds rect is enough.
-        if (fadePx > 0f) canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), maskPaint)
-        if (bottomPx > 0f) {
-            val key = bottomPx + height * 1000f
+        // Only allocate offscreen layers for the thin top and bottom dissolve strips;
+        // the large middle reading area draws straight to the main canvas with zero extra overdraw.
+        val wf = width.toFloat()
+        val hf = height.toFloat()
+        val topEnd = fadePx.coerceIn(0f, hf)
+        val botStart = (hf - bottomPx).coerceIn(topEnd, hf)
+
+        if (topEnd > 0f) {
+            val lTop = canvas.saveLayer(0f, 0f, wf, topEnd, null)
+            canvas.clipRect(0f, 0f, wf, topEnd)
+            drawContent(canvas)
+            canvas.drawRect(0f, 0f, wf, topEnd, maskPaint)
+            canvas.restoreToCount(lTop)
+        }
+        if (botStart > topEnd) {
+            val lMid = canvas.save()
+            canvas.clipRect(0f, topEnd, wf, botStart)
+            drawContent(canvas)
+            canvas.restoreToCount(lMid)
+        }
+        if (bottomPx > 0f && botStart < hf) {
+            val key = bottomPx + hf * 1000f
             if (bottomShaderKey != key) {
                 bottomShaderKey = key
                 bottomPaint.shader = LinearGradient(
-                    0f, height - bottomPx, 0f, height.toFloat(),
+                    0f, botStart, 0f, hf,
                     intArrayOf(
                         Color.argb(255, 0, 0, 0),
                         Color.argb(215, 0, 0, 0),
@@ -140,9 +155,12 @@ private class TopAlphaFade(context: Context) {
                     Shader.TileMode.CLAMP
                 )
             }
-            canvas.drawRect(0f, height - bottomPx, width.toFloat(), height.toFloat(), bottomPaint)
+            val lBot = canvas.saveLayer(0f, botStart, wf, hf, null)
+            canvas.clipRect(0f, botStart, wf, hf)
+            drawContent(canvas)
+            canvas.drawRect(0f, botStart, wf, hf, bottomPaint)
+            canvas.restoreToCount(lBot)
         }
-        canvas.restoreToCount(layer)
     }
 
     companion object {

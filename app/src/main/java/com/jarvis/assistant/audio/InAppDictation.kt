@@ -94,7 +94,7 @@ class InAppDictation(private val context: Context, private val listener: Listene
                 post { listener.onFailed("The microphone is busy. Close other apps that record and tap the mic again.") }
                 return
             }
-            vosk = if (DictationCloud.engines(context).isNotEmpty() || MicTrail.offlineWordsDisabled(context)) null else VoskModelManager.model?.let {
+            vosk = if (MicTrail.offlineWordsDisabled(context)) null else VoskModelManager.model?.let {
                 MicTrail.mark(context, "offline-words")
                 runCatching { Recognizer(it, RATE.toFloat()) }.getOrNull()
             }
@@ -176,18 +176,25 @@ class InAppDictation(private val context: Context, private val listener: Listene
     fun finish(tappedSend: Boolean): String {
         stopThread()
         val audio = synchronized(pcm) { pcm.toByteArray() }
-        if (audio.size < RATE / 2) return offlineText
-        if (!heardSpeech && !tappedSend) return offlineText
-        if (!heardSpeech && peak(audio) < 250) return offlineText
+        val engines = DictationCloud.engines(context)
+        if (audio.size < RATE / 2) return if (engines.isEmpty()) offlineText.trim() else ""
+        val audioPeak = peak(audio)
+        val minPeak = if (tappedSend) MIN_SEND_PEAK else MIN_FALLBACK_PEAK
+        if (!heardSpeech && audioPeak < minPeak) return if (engines.isEmpty()) offlineText.trim() else ""
+        if (engines.isEmpty()) return offlineText.trim()
+
         val wav = StudyVoiceCodec.pcm16ToWav(amplify(audio), RATE, 1)
         lastError = null
-        for (engine in DictationCloud.engines(context)) {
+        val errors = ArrayList<String>()
+        for (engine in engines) {
             val result = runCatching { DictationCloud.transcribe(engine, wav) }
             val text = result.getOrNull()
-            if (text != null) return text.ifBlank { offlineText }.trim()
-            lastError = result.exceptionOrNull()?.message ?: "${engine.label} failed"
+            if (text != null) return text.trim()
+            val reason = result.exceptionOrNull()?.message ?: "${engine.label} failed"
+            errors += reason.replace(engine.key, "***")
         }
-        return offlineText.trim()
+        lastError = errors.joinToString(" | ").ifBlank { null }
+        return ""
     }
 
     /** Why the online writers failed on the last [finish], if they did. */
@@ -212,7 +219,13 @@ class InAppDictation(private val context: Context, private val listener: Listene
         private const val RATE = 16_000
         private const val BYTES_PER_MS = 32
         private const val CHUNK_BYTES = 3_200
+        private const val MIN_FALLBACK_PEAK = 150
+        private const val MIN_SEND_PEAK = 100
         private val SOURCES = intArrayOf(MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC)
+
+        /** True when offline Vosk partial words can be shown live while recording. */
+        fun hasOfflinePartial(context: Context): Boolean =
+            VoskModelManager.model != null && !MicTrail.offlineWordsDisabled(context)
 
         /**
          * True when our own recording should be used: an online writer is available, or (only when the
@@ -221,7 +234,7 @@ class InAppDictation(private val context: Context, private val listener: Listene
         fun canTranscribe(context: Context): Boolean =
             DictationCloud.engines(context).isNotEmpty() ||
                 (!android.speech.SpeechRecognizer.isRecognitionAvailable(context) &&
-                    VoskModelManager.model != null && !MicTrail.offlineWordsDisabled(context))
+                    hasOfflinePartial(context))
 
         private fun sample(b: ByteArray, i: Int): Int = (b[i].toInt() and 0xFF) or (b[i + 1].toInt() shl 8)
 

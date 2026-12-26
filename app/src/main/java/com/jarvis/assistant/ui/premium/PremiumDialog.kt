@@ -71,7 +71,15 @@ internal class PremiumDialog private constructor(private val ctx: Context) {
     private var dialog: Dialog? = null
     private var card: View? = null
     private var orb: View? = null
+    private var eyebrowViewRef: TextView? = null
+    private var titleViewRef: TextView? = null
+    private var messageViewRef: TextView? = null
+    private var bodyContainerRef: LinearLayout? = null
+    private var buttonsRowRef: LinearLayout? = null
     private var closing = false
+    private var dragToDismissEnabled = false
+    private var dragDismissActive = false
+    private var onDragDismissAction: (() -> Unit)? = null
 
     fun eyebrow(text: String) = apply { eyebrowText = text }
     fun title(text: CharSequence) = apply { titleText = text }
@@ -79,6 +87,12 @@ internal class PremiumDialog private constructor(private val ctx: Context) {
     fun destructive(value: Boolean = true) = apply { danger = value }
     fun add(view: View) = apply { bodyViews.add(view) }
     fun focus(view: View) = apply { focusView = view }
+    fun enableDragToDismiss(enabled: Boolean = true, onDragDismiss: (() -> Unit)? = null) = apply {
+        dragToDismissEnabled = enabled
+        dragDismissActive = enabled
+        onDragDismissAction = onDragDismiss
+    }
+    fun setDragActive(active: Boolean) { dragDismissActive = active && dragToDismissEnabled }
 
     /** Called once when the popup is gone for any reason (button, tap outside, back). */
     fun onDismissed(action: () -> Unit) = apply { dismissedAction = action }
@@ -94,21 +108,107 @@ internal class PremiumDialog private constructor(private val ctx: Context) {
         negativeAction = action
     }
 
+    /** Fires a tactile confirmation or error haptic when supported on the device. */
+    fun hapticConfirm() {
+        val v = card ?: return
+        if (Build.VERSION.SDK_INT >= 30) {
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+        } else {
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
+        }
+    }
+
+    fun hapticReject() {
+        val v = card ?: return
+        if (Build.VERSION.SDK_INT >= 30) {
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.REJECT)
+        } else {
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        }
+    }
+
+    /** Morphs content inside the existing dialog card (160ms fade) instead of stacking a new dialog. */
+    fun morphContent(
+        eyebrow: String? = eyebrowText,
+        title: CharSequence = titleText,
+        message: CharSequence? = null,
+        body: View? = null,
+        destructive: Boolean = false,
+        negLabel: String? = null,
+        negAction: (() -> Unit)? = null,
+        posLabel: String? = null,
+        posAction: (() -> Boolean)? = null
+    ) {
+        val c = card ?: return
+        val animOn = com.jarvis.assistant.ui.chat.GlassMotion.animationsOn(c)
+        val swapBlock = {
+            eyebrowText = eyebrow
+            titleText = title
+            messageText = message
+            danger = destructive
+            val a1 = if (danger) PremiumPalette.DANGER_1 else palette.accent1
+            val a2 = if (danger) PremiumPalette.DANGER_2 else palette.accent2
+            eyebrowViewRef?.apply {
+                text = eyebrow.orEmpty().uppercase()
+                visibility = if (eyebrow.isNullOrBlank()) View.GONE else View.VISIBLE
+                setTextColor(DialogInk.accent(ctx, a1, 0.25f))
+            }
+            titleViewRef?.apply {
+                text = title
+                gradientText(this, intArrayOf(DialogInk.primary(ctx), DialogInk.accent(ctx, a1, 0.55f), DialogInk.accent(ctx, a2, 0.45f)))
+            }
+            messageViewRef?.apply {
+                text = message.orEmpty()
+                visibility = if (message.isNullOrBlank()) View.GONE else View.VISIBLE
+            }
+            bodyContainerRef?.let { container ->
+                container.removeAllViews()
+                if (body != null) {
+                    container.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                    container.visibility = View.VISIBLE
+                } else {
+                    container.visibility = View.GONE
+                }
+            }
+            buttonsRowRef?.let { row ->
+                row.removeAllViews()
+                populateButtons(row, negLabel, negAction, posLabel, posAction, a1, a2)
+                row.visibility = if (row.childCount > 0) View.VISIBLE else View.GONE
+            }
+            if (destructive) shake(c)
+            titleViewRef?.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED)
+        }
+        if (!animOn) {
+            swapBlock()
+            return
+        }
+        val targets = listOfNotNull<View>(bodyContainerRef, buttonsRowRef, messageViewRef, titleViewRef)
+        targets.forEach { it.animate().alpha(0f).setDuration(110L).start() }
+        c.postDelayed({
+            if (closing || dialog?.isShowing != true) return@postDelayed
+            swapBlock()
+            targets.forEach { v ->
+                v.alpha = 0f
+                v.animate().alpha(1f).setDuration(160L).setInterpolator(DecelerateInterpolator()).start()
+            }
+        }, 110L)
+    }
+
     fun dismiss() {
         val d = dialog ?: return
         val c = card
         if (closing || !d.isShowing) return
         closing = true
-        if (c == null) {
+        if (c == null || !com.jarvis.assistant.ui.chat.GlassMotion.animationsOn(c)) {
             d.dismiss()
             return
         }
         orb?.animate()?.alpha(0f)?.scaleX(0.6f)?.scaleY(0.6f)?.setDuration(140L)?.start()
         c.animate()
-            .alpha(0f).scaleX(0.94f).scaleY(0.94f).rotationX(-8f)
-            .translationY(ctx.dp(10f))
-            .setDuration(170L)
-            .setInterpolator(DecelerateInterpolator())
+            .alpha(0f).scaleX(0.96f).scaleY(0.96f)
+            .translationY(ctx.dp(12f))
+            .setDuration(180L)
+            .setInterpolator(android.view.animation.AccelerateInterpolator())
             .withEndAction { if (d.isShowing) d.dismiss() }
             .start()
     }
@@ -142,9 +242,115 @@ internal class PremiumDialog private constructor(private val ctx: Context) {
         d.onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
     }
 
+    private fun populateButtons(
+        buttons: LinearLayout,
+        negLabel: String?,
+        negAction: (() -> Unit)?,
+        posLabel: String?,
+        posAction: (() -> Boolean)?,
+        a1: Int,
+        a2: Int
+    ) {
+        val stack = com.jarvis.assistant.updates.UpdatesLayoutRules.shouldStackPopupButtons(
+            ctx.resources.configuration.screenWidthDp,
+            ctx.resources.configuration.fontScale
+        )
+        buttons.orientation = if (stack) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        buttons.gravity = Gravity.CENTER
+
+        val makePos = { label: String ->
+            keycapButton(ctx, label, primary = true, a1 = a1, a2 = a2).apply {
+                setOnClickListener {
+                    val close = posAction?.invoke() ?: true
+                    if (close) dismiss() else if (!danger) Unit else card?.let(::shake)
+                }
+            }
+        }
+        val makeNeg = { label: String ->
+            keycapButton(ctx, label, primary = false, a1 = a1, a2 = a2).apply {
+                setOnClickListener {
+                    negAction?.invoke()
+                    dismiss()
+                }
+            }
+        }
+        if (stack) {
+            posLabel?.let { text ->
+                buttons.addView(makePos(text), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ctx.dp(52f).toInt()))
+            }
+            negLabel?.let { text ->
+                buttons.addView(makeNeg(text), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ctx.dp(48f).toInt()).apply {
+                    if (posLabel != null) topMargin = ctx.dp(8f).toInt()
+                })
+            }
+        } else {
+            negLabel?.let { text ->
+                buttons.addView(makeNeg(text), LinearLayout.LayoutParams(0, ctx.dp(52f).toInt(), 1f).apply {
+                    if (posLabel != null) marginEnd = ctx.dp(6f).toInt()
+                })
+            }
+            posLabel?.let { text ->
+                buttons.addView(makePos(text), LinearLayout.LayoutParams(0, ctx.dp(52f).toInt(), 1.25f).apply {
+                    if (negLabel != null) marginStart = ctx.dp(6f).toInt()
+                })
+            }
+        }
+    }
+
+    private fun attachDragToDismiss(cardView: View, orbView: View, d: Dialog) {
+        var downY = 0f
+        var downTime = 0L
+        var dragging = false
+        val slop = android.view.ViewConfiguration.get(ctx).scaledTouchSlop
+        val density = ctx.resources.displayMetrics.density
+        val dismissDistPx = com.jarvis.assistant.updates.UpdatesLayoutRules.DRAG_DISMISS_DISTANCE_DP * density
+        cardView.setOnTouchListener { _, event ->
+            if (!dragDismissActive || closing) return@setOnTouchListener false
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downY = event.rawY
+                    downTime = event.eventTime
+                    dragging = false
+                    false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dy = event.rawY - downY
+                    if (!dragging && dy > slop) dragging = true
+                    if (dragging && dy >= 0f) {
+                        cardView.translationY = dy
+                        orbView.translationY = dy
+                        val frac = (dy / (dismissDistPx * 2f)).coerceIn(0f, 1f)
+                        d.window?.setDimAmount((0.48f - 0.30f * frac).coerceIn(0.12f, 0.48f))
+                        true
+                    } else false
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (!dragging) return@setOnTouchListener false
+                    dragging = false
+                    val dy = (event.rawY - downY).coerceAtLeast(0f)
+                    val dtSec = ((event.eventTime - downTime).coerceAtLeast(16L)) / 1000f
+                    val velDpPerSec = (dy / density) / dtSec
+                    if (dy >= dismissDistPx || velDpPerSec >= com.jarvis.assistant.updates.UpdatesLayoutRules.DRAG_DISMISS_VELOCITY_DP_S) {
+                        onDragDismissAction?.invoke()
+                        dismiss()
+                    } else {
+                        cardView.animate().translationY(0f).setDuration(320L).setInterpolator(DecelerateInterpolator()).start()
+                        orbView.animate().translationY(0f).setDuration(320L).setInterpolator(DecelerateInterpolator()).start()
+                        d.window?.setDimAmount(0.48f)
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
     fun show(): PremiumDialog {
         val a1 = if (danger) PremiumPalette.DANGER_1 else palette.accent1
         val a2 = if (danger) PremiumPalette.DANGER_2 else palette.accent2
+        val screenHeightDp = ctx.resources.configuration.screenHeightDp
+        val screenWidthDp = ctx.resources.configuration.screenWidthDp
+        val isLandscape = screenHeightDp in 1..480
 
         val d = Dialog(ctx)
         d.requestWindowFeature(Window.FEATURE_NO_TITLE)
@@ -152,7 +358,7 @@ internal class PremiumDialog private constructor(private val ctx: Context) {
         dialog = d
         d.setOnDismissListener { dismissedAction?.invoke() }
 
-        val badgeSize = ctx.dp(76f).toInt()
+        val badgeSize = ctx.dp(com.jarvis.assistant.updates.UpdatesLayoutRules.popupOrbSizeDp(screenHeightDp).toFloat()).toInt()
         val overhang = badgeSize / 2
 
         val root = FrameLayout(ctx).apply {
@@ -163,32 +369,29 @@ internal class PremiumDialog private constructor(private val ctx: Context) {
         val cardView = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(ctx.dp(22f).toInt(), overhang + ctx.dp(8f).toInt(), ctx.dp(22f).toInt(), ctx.dp(20f).toInt())
-            elevation = ctx.dp(22f)
+            setPadding(ctx.dp(20f).toInt(), overhang + ctx.dp(8f).toInt(), ctx.dp(20f).toInt(), ctx.dp(20f).toInt())
+            elevation = ctx.dp(18f)
             clipChildren = false
             cameraDistance = ctx.dp(9000f)
             if (Build.VERSION.SDK_INT >= 28) {
-                outlineAmbientShadowColor = Color.argb(230, Color.red(a1), Color.green(a1), Color.blue(a1))
-                outlineSpotShadowColor = Color.argb(230, Color.red(a2), Color.green(a2), Color.blue(a2))
+                outlineAmbientShadowColor = Color.argb(190, Color.red(a1), Color.green(a1), Color.blue(a1))
+                outlineSpotShadowColor = Color.argb(190, Color.red(a2), Color.green(a2), Color.blue(a2))
             }
         }
         card = cardView
-        // iOS-style liquid glass body: a dark scrim keeps the light text readable on any theme, and the glass
-        // material (lens, prism rim, specular highlight) sits on top of it.
-        com.jarvis.assistant.ui.glass.LiquidGlass.apply(cardView, 30f, a2, elevationDp = 10f)
+        com.jarvis.assistant.ui.glass.LiquidGlass.apply(cardView, 28f, a2, elevationDp = 8f)
         val glassBody = cardView.background
         val scrim = GradientDrawable().apply {
-            setColor(DialogInk.scrim())
-            cornerRadius = ctx.dp(30f)
+            setColor(DialogInk.scrim(ctx))
+            cornerRadius = ctx.dp(28f)
         }
         cardView.background = LayerDrawable(arrayOf(scrim, glassBody))
 
-        val screenW = ctx.resources.displayMetrics.widthPixels
-        val cardW = min(screenW - ctx.dp(36f).toInt(), ctx.dp(420f).toInt())
+        val cardW = ctx.dp(com.jarvis.assistant.updates.UpdatesLayoutRules.popupCardWidthDp(screenWidthDp).toFloat()).toInt()
         root.addView(
             cardView,
             FrameLayout.LayoutParams(cardW, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
-                .apply { topMargin = overhang; bottomMargin = ctx.dp(10f).toInt() }
+                .apply { topMargin = overhang; bottomMargin = ctx.dp(8f).toInt() }
         )
 
         val orbView = PremiumOrbView(ctx, a1, a2, palette.accent3)
@@ -198,90 +401,86 @@ internal class PremiumDialog private constructor(private val ctx: Context) {
             FrameLayout.LayoutParams(badgeSize, badgeSize, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
         )
 
-        eyebrowText?.let {
-            cardView.addView(
-                label(ctx, it.uppercase(), 11f, DialogInk.accent(a1, 0.25f), "sans-serif-medium", 0.26f),
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            )
+        val eyeView = label(ctx, eyebrowText.orEmpty().uppercase(), 11f, DialogInk.accent(ctx, a1, 0.25f), "sans-serif-medium", 0.14f).apply {
+            visibility = if (eyebrowText.isNullOrBlank()) View.GONE else View.VISIBLE
         }
+        eyebrowViewRef = eyeView
+        cardView.addView(eyeView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        val titleView = label(ctx, titleText.toString(), 25f, DialogInk.primary, "sans-serif-black", 0.015f).apply {
+        val titleView = label(
+            ctx,
+            titleText.toString(),
+            com.jarvis.assistant.updates.UpdatesLayoutRules.popupTitleSp(screenHeightDp),
+            DialogInk.primary(ctx),
+            "sans-serif-black",
+            0.01f
+        ).apply {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(0, ctx.dp(5f).toInt(), 0, 0)
+            setPadding(0, ctx.dp(4f).toInt(), 0, 0)
         }
-        gradientText(titleView, intArrayOf(DialogInk.primary, DialogInk.accent(a1, 0.55f), DialogInk.accent(a2, 0.45f)))
+        titleViewRef = titleView
+        gradientText(titleView, intArrayOf(DialogInk.primary(ctx), DialogInk.accent(ctx, a1, 0.55f), DialogInk.accent(ctx, a2, 0.45f)))
         cardView.addView(titleView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        messageText?.let {
-            val m = TextView(ctx).apply {
-                text = it
-                gravity = Gravity.CENTER
-                setTextColor(DialogInk.muted)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
-                typeface = com.jarvis.assistant.util.JarvisFonts.regular
-                setLineSpacing(ctx.dp(3f), 1f)
-                setPadding(0, ctx.dp(10f).toInt(), 0, 0)
-            }
-            cardView.addView(m, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val msgView = TextView(ctx).apply {
+            text = messageText.orEmpty()
+            gravity = Gravity.CENTER
+            setTextColor(DialogInk.muted(ctx))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            typeface = com.jarvis.assistant.util.JarvisFonts.regular
+            setLineSpacing(ctx.dp(2f), 1.25f)
+            setPadding(0, ctx.dp(8f).toInt(), 0, 0)
+            visibility = if (messageText.isNullOrBlank()) View.GONE else View.VISIBLE
         }
+        messageViewRef = msgView
+        cardView.addView(msgView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        val body = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        val body = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (bodyViews.isEmpty()) View.GONE else View.VISIBLE
+        }
         for (v in bodyViews) {
             body.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
-        if (bodyViews.isNotEmpty()) {
-            cardView.addView(
-                scrollOf(ctx, body, 0.5f),
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                    .apply { topMargin = ctx.dp(18f).toInt() }
-            )
-        }
+        bodyContainerRef = body
+        cardView.addView(
+            scrollOf(ctx, body, if (isLandscape) 0.40f else 0.54f),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = ctx.dp(16f).toInt() }
+        )
 
-        val buttons = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        negativeLabel?.let { text ->
-            val b = keycapButton(ctx, text, primary = false, a1 = a1, a2 = a2)
-            b.setOnClickListener {
-                negativeAction?.invoke()
-                dismiss()
-            }
-            buttons.addView(b, LinearLayout.LayoutParams(0, ctx.dp(54f).toInt(), 1f).apply {
-                if (positiveLabel != null) marginEnd = ctx.dp(6f).toInt()
-            })
-        }
-        positiveLabel?.let { text ->
-            val b = keycapButton(ctx, text, primary = true, a1 = a1, a2 = a2)
-            b.setOnClickListener {
-                val close = positiveAction?.invoke() ?: true
-                if (close) dismiss() else shake(cardView)
-            }
-            buttons.addView(b, LinearLayout.LayoutParams(0, ctx.dp(54f).toInt(), 1.25f).apply {
-                if (negativeLabel != null) marginStart = ctx.dp(6f).toInt()
-            })
-        }
+        val buttons = LinearLayout(ctx)
+        buttonsRowRef = buttons
+        populateButtons(buttons, negativeLabel, negativeAction, positiveLabel, positiveAction, a1, a2)
         if (buttons.childCount > 0) {
             cardView.addView(
                 buttons,
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                    .apply { topMargin = ctx.dp(22f).toInt() }
+                    .apply { topMargin = ctx.dp(20f).toInt() }
             )
         }
 
+        if (dragToDismissEnabled) attachDragToDismiss(cardView, orbView, d)
+
         d.setContentView(root)
         if (Build.VERSION.SDK_INT >= 34) {
-            d.setOnShowListener { registerPredictiveBack(d, cardView) }
+            d.setOnShowListener {
+                registerPredictiveBack(d, cardView)
+                titleView.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED)
+            }
         }
         d.window?.let { w ->
             w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             w.setGravity(Gravity.CENTER)
             w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            w.setDimAmount(0.42f)
+            w.setDimAmount(0.48f)
             w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            if (Build.VERSION.SDK_INT >= 31) {
+            val isLowRam = runCatching {
+                (ctx.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.isLowRamDevice == true
+            }.getOrDefault(false)
+            if (Build.VERSION.SDK_INT >= 31 && !isLowRam) {
                 try {
                     w.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
                     val attrs = w.attributes
@@ -292,41 +491,44 @@ internal class PremiumDialog private constructor(private val ctx: Context) {
             }
         }
 
-        // Entrance: a tilted card swings up into place, the orb pops, content cascades in.
+        val animateEntrance = ValueAnimator.areAnimatorsEnabled() && com.jarvis.assistant.ui.chat.GlassMotion.animationsOn(cardView)
+        if (!animateEntrance) {
+            d.show()
+            return this
+        }
+
         cardView.alpha = 0f
-        cardView.scaleX = 0.86f
-        cardView.scaleY = 0.86f
-        cardView.rotationX = 16f
-        cardView.translationY = ctx.dp(36f)
+        cardView.scaleX = 0.92f
+        cardView.scaleY = 0.92f
+        cardView.rotationX = 8f
+        cardView.translationY = ctx.dp(24f)
         orbView.alpha = 0f
         orbView.scaleX = 0f
         orbView.scaleY = 0f
         for (i in 0 until body.childCount) {
-            body.getChildAt(i).apply {
-                alpha = 0f
-                translationY = ctx.dp(14f)
-            }
+            body.getChildAt(i).apply { alpha = 0f; translationY = ctx.dp(12f) }
         }
         buttons.alpha = 0f
-        buttons.translationY = ctx.dp(14f)
+        buttons.translationY = ctx.dp(12f)
 
         d.show()
         cardView.post {
+            val ease = android.view.animation.PathInterpolator(0.16f, 1f, 0.3f, 1f)
             cardView.animate()
                 .alpha(1f).scaleX(1f).scaleY(1f).rotationX(0f).translationY(0f)
-                .setDuration(460L).setInterpolator(OvershootInterpolator(0.9f)).start()
+                .setDuration(380L).setInterpolator(ease).start()
             orbView.animate()
                 .alpha(1f).scaleX(1f).scaleY(1f)
-                .setStartDelay(150L).setDuration(520L).setInterpolator(OvershootInterpolator(1.7f)).start()
+                .setStartDelay(120L).setDuration(440L).setInterpolator(OvershootInterpolator(1.4f)).start()
             for (i in 0 until body.childCount) {
                 body.getChildAt(i).animate()
                     .alpha(1f).translationY(0f)
-                    .setStartDelay(170L + 45L * i).setDuration(340L)
+                    .setStartDelay(140L + 40L * i).setDuration(280L)
                     .setInterpolator(DecelerateInterpolator()).start()
             }
             buttons.animate()
                 .alpha(1f).translationY(0f)
-                .setStartDelay(220L + 45L * body.childCount).setDuration(340L)
+                .setStartDelay(180L + 40L * body.childCount).setDuration(280L)
                 .setInterpolator(DecelerateInterpolator()).start()
         }
 
@@ -819,15 +1021,27 @@ private fun gradientText(tv: TextView, colors: IntArray) {
     tv.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> paintGradient() }
 }
 
-/** Presses a view down like a physical key and springs it back. Clicks still go through. */
+/** Presses a view down like a physical key (scale 0.97 + 1.5dp + haptic) and springs back. */
 private fun pressable(view: View) {
     val ctx = view.context
+    val spring = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
     view.setOnTouchListener { v, e ->
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> v.animate().translationY(ctx.dp(2.5f)).scaleX(0.985f).scaleY(0.985f)
-                .setDuration(70L).setInterpolator(DecelerateInterpolator()).start()
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.animate().translationY(0f).scaleX(1f).scaleY(1f)
-                .setDuration(180L).setInterpolator(OvershootInterpolator(2.2f)).start()
+            MotionEvent.ACTION_DOWN -> {
+                v.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
+                if (com.jarvis.assistant.ui.chat.GlassMotion.animationsOn(v)) {
+                    v.animate().translationY(ctx.dp(1.5f)).scaleX(0.97f).scaleY(0.97f)
+                        .setDuration(80L).setInterpolator(DecelerateInterpolator()).start()
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (com.jarvis.assistant.ui.chat.GlassMotion.animationsOn(v)) {
+                    v.animate().translationY(0f).scaleX(1f).scaleY(1f)
+                        .setDuration(260L).setInterpolator(spring).start()
+                } else {
+                    v.translationY = 0f; v.scaleX = 1f; v.scaleY = 1f
+                }
+            }
         }
         false
     }
@@ -837,19 +1051,20 @@ private fun keycapButton(ctx: Context, text: String, primary: Boolean, a1: Int, 
     TextView(ctx).apply {
         this.text = text.uppercase()
         gravity = Gravity.CENTER
-        setTextColor(if (primary) Color.WHITE else DialogInk.option)
+        setTextColor(if (primary) com.jarvis.assistant.ui.chat.ChatThemeColors.onAccent(ctx, a1) else DialogInk.option(ctx))
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
         typeface = com.jarvis.assistant.util.JarvisFonts.bold
-        letterSpacing = 0.09f
+        letterSpacing = 0.08f
         includeFontPadding = false
-        setPadding(ctx.dp(12f).toInt(), 0, ctx.dp(12f).toInt(), ctx.dp(4f).toInt())
+        maxLines = 2
+        ellipsize = TextUtils.TruncateAt.END
+        setPadding(ctx.dp(12f).toInt(), ctx.dp(4f).toInt(), ctx.dp(12f).toInt(), ctx.dp(4f).toInt())
         isClickable = true
         isFocusable = true
-        maxLines = 1
         background = if (primary) {
-            keycap(ctx, blend(a1, Color.BLACK, 0.10f), blend(a2, Color.BLACK, 0.30f), blend(a2, Color.BLACK, 0.68f), ctx.dp(18f), glossAlpha = 95)
+            keycap(ctx, blend(a1, Color.BLACK, 0.10f), blend(a2, Color.BLACK, 0.30f), blend(a2, Color.BLACK, 0.68f), ctx.dp(16f), glossAlpha = 95)
         } else {
-            keycap(ctx, Color.argb(70, 255, 255, 255), Color.argb(26, 255, 255, 255), Color.argb(90, 0, 0, 0), ctx.dp(18f), glossAlpha = 30)
+            keycap(ctx, ColorUtils.setAlphaComponent(DialogInk.primary(ctx), 26), ColorUtils.setAlphaComponent(DialogInk.primary(ctx), 10), ColorUtils.setAlphaComponent(Color.BLACK, 90), ctx.dp(16f), glossAlpha = 30)
         }
         pressable(this)
     }
@@ -875,7 +1090,7 @@ private fun keycap(ctx: Context, top: Int, bottom: Int, edge: Int, radius: Float
 }
 
 private fun rowDrawable(ctx: Context, palette: PremiumPalette, selected: Boolean): Drawable {
-    val radius = ctx.dp(18f)
+    val radius = ctx.dp(16f)
     val lift = ctx.dp(3f).toInt()
     return if (selected) {
         val edge = GradientDrawable().apply { setColor(blend(palette.accent2, Color.BLACK, 0.62f)); cornerRadius = radius }
@@ -910,15 +1125,16 @@ private fun rowDrawable(ctx: Context, palette: PremiumPalette, selected: Boolean
 }
 
 private fun radioDrawable(ctx: Context, on: Boolean): Drawable {
+    val ink = DialogInk.primary(ctx)
     val outer = GradientDrawable().apply {
         shape = GradientDrawable.OVAL
         setColor(Color.TRANSPARENT)
-        setStroke(ctx.dp(2f).toInt(), if (on) Color.WHITE else Color.argb(105, 200, 212, 240))
+        setStroke(ctx.dp(2f).toInt(), if (on) ink else ColorUtils.setAlphaComponent(ink, 110))
     }
     if (!on) return outer
     val inner = GradientDrawable().apply {
         shape = GradientDrawable.OVAL
-        setColor(Color.WHITE)
+        setColor(ink)
     }
     return LayerDrawable(arrayOf(outer, inner)).apply {
         val i = ctx.dp(5f).toInt()
@@ -927,18 +1143,19 @@ private fun radioDrawable(ctx: Context, on: Boolean): Drawable {
 }
 
 private fun checkBoxDrawable(ctx: Context, palette: PremiumPalette, on: Boolean): Drawable {
+    val ink = DialogInk.primary(ctx)
     val box = GradientDrawable(
         GradientDrawable.Orientation.TL_BR,
         if (on) intArrayOf(palette.accent1, palette.accent2) else intArrayOf(Color.TRANSPARENT, Color.TRANSPARENT)
     ).apply {
         cornerRadius = ctx.dp(8f)
-        setStroke(ctx.dp(2f).toInt(), if (on) Color.WHITE else Color.argb(105, 200, 212, 240))
+        setStroke(ctx.dp(2f).toInt(), if (on) ink else ColorUtils.setAlphaComponent(ink, 110))
     }
     if (!on) return box
     val tick = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
         cornerRadius = ctx.dp(2f)
-        setColor(Color.WHITE)
+        setColor(com.jarvis.assistant.ui.chat.ChatThemeColors.onAccent(ctx, palette.accent1))
     }
     return LayerDrawable(arrayOf(box, tick)).apply {
         val i = ctx.dp(7f).toInt()
@@ -949,29 +1166,37 @@ private fun checkBoxDrawable(ctx: Context, palette: PremiumPalette, on: Boolean)
 private fun fieldBackground(ctx: Context, accent: Int, focused: Boolean): Drawable =
     GradientDrawable(
         GradientDrawable.Orientation.TOP_BOTTOM,
-        intArrayOf(Color.argb(if (focused) 44 else 28, 255, 255, 255), Color.argb(if (focused) 18 else 8, 255, 255, 255))
+        intArrayOf(
+            ColorUtils.setAlphaComponent(DialogInk.primary(ctx), if (focused) 28 else 16),
+            ColorUtils.setAlphaComponent(DialogInk.primary(ctx), if (focused) 12 else 6)
+        )
     ).apply {
-        cornerRadius = ctx.dp(17f)
+        cornerRadius = ctx.dp(16f)
         setStroke(
             ctx.dp(if (focused) 2f else 1f).toInt(),
-            if (focused) withAlpha(brighten(accent, 0.1f), 235) else Color.argb(48, 255, 255, 255)
+            if (focused) withAlpha(brighten(accent, 0.1f), 235) else ColorUtils.setAlphaComponent(DialogInk.primary(ctx), 42)
         )
     }
 
-/** Ink for the white glass dialogs: near-black on light themes, white on dark ones. Read when each dialog is built. */
+/** Theme-backed ink tokens for glass dialogs (zero static RGB/hex colors). */
 internal object DialogInk {
-    private fun light() = com.jarvis.assistant.ui.glass.GlassStyle.isLight()
+    private fun fallbackCtx(): Context = com.jarvis.assistant.JarvisApp.instance
 
-    val primary: Int get() = if (light()) Color.rgb(15, 23, 42) else Color.WHITE
-    val body: Int get() = if (light()) Color.rgb(30, 41, 59) else Color.rgb(206, 216, 238)
-    val muted: Int get() = if (light()) Color.rgb(71, 85, 105) else Color.rgb(176, 189, 216)
-    val option: Int get() = if (light()) Color.rgb(30, 41, 59) else Color.rgb(214, 223, 245)
-    val hint: Int get() = if (light()) Color.argb(150, 71, 85, 105) else Color.argb(120, 200, 212, 240)
+    fun primary(ctx: Context): Int = com.jarvis.assistant.ui.chat.ChatThemeColors.textPrimary(ctx)
+    fun body(ctx: Context): Int = com.jarvis.assistant.ui.chat.ChatThemeColors.textSecondary(ctx)
+    fun muted(ctx: Context): Int = com.jarvis.assistant.ui.chat.ChatThemeColors.textMuted(ctx)
+    fun option(ctx: Context): Int = com.jarvis.assistant.ui.chat.ChatThemeColors.textSecondary(ctx)
+    fun hint(ctx: Context): Int = ColorUtils.setAlphaComponent(com.jarvis.assistant.ui.chat.ChatThemeColors.textMuted(ctx), 160)
+    fun accent(ctx: Context, color: Int, amount: Float): Int =
+        if (com.jarvis.assistant.ui.chat.ChatThemeColors.isLight(ctx)) blend(color, Color.BLACK, 0.35f) else brighten(color, amount)
+    fun scrim(ctx: Context): Int =
+        ColorUtils.setAlphaComponent(com.jarvis.assistant.ui.chat.ChatThemeColors.sheetCardFillColor(ctx), if (com.jarvis.assistant.ui.chat.ChatThemeColors.isLight(ctx)) 230 else 210)
 
-    /** A theme accent that stays readable: lightened on dark themes, darkened on light ones. */
-    fun accent(color: Int, amount: Float): Int =
-        if (light()) blend(color, Color.BLACK, 0.42f) else brighten(color, amount)
-
-    /** Light scrim under the glass: strong white on light themes, a gentle white lift on dark ones. */
-    fun scrim(): Int = if (light()) Color.argb(215, 255, 255, 255) else Color.argb(70, 255, 255, 255)
+    val primary: Int get() = primary(fallbackCtx())
+    val body: Int get() = body(fallbackCtx())
+    val muted: Int get() = muted(fallbackCtx())
+    val option: Int get() = option(fallbackCtx())
+    val hint: Int get() = hint(fallbackCtx())
+    fun accent(color: Int, amount: Float): Int = accent(fallbackCtx(), color, amount)
+    fun scrim(): Int = scrim(fallbackCtx())
 }

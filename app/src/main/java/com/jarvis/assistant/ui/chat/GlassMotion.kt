@@ -46,7 +46,7 @@ object GlassMotion {
     private val emphasized = PathInterpolator(0.2f, 0f, 0f, 1f)
 
     fun animationsOn(view: View): Boolean = try {
-        Settings.Global.getFloat(view.context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+        ValueAnimator.areAnimatorsEnabled()
     } catch (_: Exception) { true }
 
     private fun sheenColors(): Pair<Int, Int> = try {

@@ -231,7 +231,8 @@ class OtaOrbitView @JvmOverloads constructor(
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val desiredDp = if (showSteps) 244f else 188f
+        val screenHeightDp = resources.configuration.screenHeightDp
+        val desiredDp = UpdatesLayoutRules.orbitHeightDp(screenHeightDp, showSteps).toFloat()
         setMeasuredDimension(
             MeasureSpec.getSize(widthMeasureSpec),
             resolveSize((desiredDp * d).toInt(), heightMeasureSpec)

@@ -413,7 +413,9 @@ class GeminiChatClient(private val transport: HttpTransport) : ChatProviderClien
         }
         root.add("contents", contents)
         val generation = JsonObject()
-        p.temperature?.let { generation.addProperty("temperature", it) }
+        if (!com.jarvis.assistant.study.ai.GeminiModels.usesDeprecatedSamplingParams(p.modelId)) {
+            p.temperature?.let { generation.addProperty("temperature", it) }
+        }
         (request.maxTokens ?: p.maxTokens)?.let { generation.addProperty("maxOutputTokens", it) }
         GeminiThinking.config(p.modelId, request.thinking)?.let { generation.add("thinkingConfig", it) }
         if (generation.size() > 0) root.add("generationConfig", generation)

@@ -39,7 +39,18 @@ class OrbView(context: Context) : View(context) {
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = com.jarvis.assistant.util.JarvisFonts.bold }
     private val oval = RectF()
 
-    fun configure(hue: HomeTheme.Hue, glyph: String): OrbView { this.hue = hue; this.glyph = glyph; invalidate(); return this }
+    private var cachedW = 0
+    private var cachedH = 0
+    private var cachedLitStep = -1
+    private var cachedHue: HomeTheme.Hue? = null
+    private var rimShader: LinearGradient? = null
+    private var specTopShader: LinearGradient? = null
+    private var specBotShader: LinearGradient? = null
+    private var bodyShader: RadialGradient? = null
+    private val topOval = RectF()
+    private val botOval = RectF()
+
+    fun configure(hue: HomeTheme.Hue, glyph: String): OrbView { this.hue = hue; this.glyph = glyph; cachedHue = null; invalidate(); return this }
 
     fun setLit(on: Boolean, animate: Boolean = true) {
         val target = if (on) 1f else 0f
@@ -66,7 +77,43 @@ class OrbView(context: Context) : View(context) {
         invalidate()
     }
 
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (visibility != VISIBLE) {
+            spinAnim?.pause()
+        } else if (busy) {
+            spinAnim?.resume()
+        }
+    }
+
     override fun onDetachedFromWindow() { litAnim?.cancel(); spinAnim?.cancel(); super.onDetachedFromWindow() }
+
+    private fun ensureShaders(w: Float, h: Float, r: Float, k: Float) {
+        val litStep = (k * 32f).toInt()
+        val iw = w.toInt()
+        val ih = h.toInt()
+        if (iw == cachedW && ih == cachedH && litStep == cachedLitStep && cachedHue === hue) return
+        cachedW = iw
+        cachedH = ih
+        cachedLitStep = litStep
+        cachedHue = hue
+
+        val cx = w / 2f
+        val cy = h / 2f
+        val offLight = ColorUtils.setAlphaComponent(Color.WHITE, 70)
+        val offDark = ColorUtils.setAlphaComponent(Color.WHITE, 22)
+        val light = ColorUtils.blendARGB(offLight, ColorUtils.blendARGB(Color.WHITE, hue.a, 0.55f), k)
+        val mid = ColorUtils.blendARGB(ColorUtils.setAlphaComponent(Color.WHITE, 40), hue.a, k)
+        val dark = ColorUtils.blendARGB(offDark, hue.b, k)
+
+        bodyShader = RadialGradient(cx - r * 0.32f, cy - r * 0.38f, r * 1.45f, intArrayOf(light, mid, dark), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+        rimShader = LinearGradient(cx, cy - r, cx, cy + r, ColorUtils.setAlphaComponent(Color.WHITE, 170), ColorUtils.setAlphaComponent(Color.WHITE, 26), Shader.TileMode.CLAMP)
+        topOval.set(cx - r * 0.66f, cy - r * 0.92f, cx + r * 0.1f, cy - r * 0.28f)
+        specTopShader = LinearGradient(0f, topOval.top, 0f, topOval.bottom, ColorUtils.setAlphaComponent(Color.WHITE, (150 + 60 * k).toInt().coerceAtMost(220)), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+        botOval.set(cx - r * 0.45f, cy + r * 0.52f, cx + r * 0.45f, cy + r * 0.9f)
+        specBotShader = LinearGradient(0f, botOval.bottom, 0f, botOval.top, ColorUtils.setAlphaComponent(hue.a, (70 * k).toInt()), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+        text.setShadowLayer(3f * d, 0f, 1.5f * d, ColorUtils.setAlphaComponent(Color.BLACK, 90))
+    }
 
     override fun onDraw(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
@@ -74,35 +121,28 @@ class OrbView(context: Context) : View(context) {
         val r = min(w, h) / 2f - 3f * d
         if (r <= 0f) return
         val k = lit.coerceIn(0f, 1f)
+        ensureShaders(w, h, r, k)
 
         if (k > 0.01f) for (i in 3 downTo 1) {
             glow.color = ColorUtils.setAlphaComponent(hue.a, (46 * k / i).toInt())
             c.drawCircle(cx, cy, r + i * 2.2f * d, glow)
         }
 
-        val offLight = ColorUtils.setAlphaComponent(Color.WHITE, 70)
-        val offDark = ColorUtils.setAlphaComponent(Color.WHITE, 22)
-        val light = ColorUtils.blendARGB(offLight, ColorUtils.blendARGB(Color.WHITE, hue.a, 0.55f), k)
-        val mid = ColorUtils.blendARGB(ColorUtils.setAlphaComponent(Color.WHITE, 40), hue.a, k)
-        val dark = ColorUtils.blendARGB(offDark, hue.b, k)
-        body.shader = RadialGradient(cx - r * 0.32f, cy - r * 0.38f, r * 1.45f, intArrayOf(light, mid, dark), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+        body.shader = bodyShader
         c.drawCircle(cx, cy, r, body)
 
-        rim.shader = LinearGradient(cx, cy - r, cx, cy + r, ColorUtils.setAlphaComponent(Color.WHITE, 170), ColorUtils.setAlphaComponent(Color.WHITE, 26), Shader.TileMode.CLAMP)
+        rim.shader = rimShader
         c.drawCircle(cx, cy, r - rim.strokeWidth / 2f, rim)
 
-        oval.set(cx - r * 0.66f, cy - r * 0.92f, cx + r * 0.1f, cy - r * 0.28f)
-        spec.shader = LinearGradient(0f, oval.top, 0f, oval.bottom, ColorUtils.setAlphaComponent(Color.WHITE, (150 + 60 * k).toInt().coerceAtMost(220)), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-        c.drawOval(oval, spec)
+        spec.shader = specTopShader
+        c.drawOval(topOval, spec)
 
-        oval.set(cx - r * 0.45f, cy + r * 0.52f, cx + r * 0.45f, cy + r * 0.9f)
-        spec.shader = LinearGradient(0f, oval.bottom, 0f, oval.top, ColorUtils.setAlphaComponent(hue.a, (70 * k).toInt()), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-        c.drawOval(oval, spec)
+        spec.shader = specBotShader
+        c.drawOval(botOval, spec)
 
         if (glyph.isNotEmpty()) {
             text.textSize = r * 0.95f
             text.color = ColorUtils.setAlphaComponent(Color.WHITE, (170 + 85 * k).toInt().coerceAtMost(255))
-            text.setShadowLayer(3f * d, 0f, 1.5f * d, ColorUtils.setAlphaComponent(Color.BLACK, 90))
             c.drawText(glyph, cx, cy - (text.descent() + text.ascent()) / 2f, text)
         }
         if (busy) {

@@ -111,6 +111,7 @@ object ToolRuntime {
         com.jarvis.assistant.pdfintel.StyledPdfTools(app).all().forEach(registry::register)
         registry.register(OpenUrlTool(app, servers.servers))
         registry.register(com.jarvis.assistant.tools.mcp.ConnectorsTool(app))
+        registry.register(com.jarvis.assistant.tools.interaction.AskUserTool)
         AndroidConfirmer.init(app)
         // Connect any configured MCP servers in the background; their tools join this same registry once discovered.
         com.jarvis.assistant.tools.mcp.McpRuntime.start(app)

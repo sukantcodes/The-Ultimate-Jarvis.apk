@@ -52,7 +52,9 @@ object ScheduledTaskTools {
                 ToolParam("action_kind", "string", "Run an AI prompt or show a simple reminder", enumValues = listOf("AI_PROMPT", "REMINDER")),
                 ToolParam("requires_network", "boolean", "Whether AI prompt requires internet (default true)"),
                 ToolParam("post_to_chatbox", "boolean", "Deliver result into ChatBox (default true)"),
-                ToolParam("notify", "boolean", "Post Android notification when complete (default true)")
+                ToolParam("notify", "boolean", "Post Android notification when complete (default true)"),
+                ToolParam("announce_style", "string", "How to announce when due: ALARM (bypasses silent/DND), TONE_AND_VOICE (respects silent/DND), NOTIFICATION_ONLY, or SILENT", enumValues = listOf("ALARM", "TONE_AND_VOICE", "NOTIFICATION_ONLY", "SILENT")),
+                ToolParam("snooze_minutes", "integer", "Snooze duration in minutes (5 or 10)")
             ),
             risk = Risk.WRITE,
             group = GROUP
@@ -114,6 +116,9 @@ object ScheduledTaskTools {
             }
 
             val kind = TaskActionKind.fromName(args.str("action_kind").ifBlank { "AI_PROMPT" })
+            val announceStyle = AnnounceStyle.fromName(args.str("announce_style"))
+                ?: AnnounceStyle.infer("$title $prompt $natural", kind)
+            val snoozeMinutes = (args.int("snooze_minutes") ?: 10).coerceIn(5, 60)
             val entity = ScheduledTaskEntity(
                 title = title,
                 prompt = prompt,
@@ -132,7 +137,9 @@ object ScheduledTaskTools {
                 postToChatBox = args.bool("post_to_chatbox", true),
                 notifyOnComplete = args.bool("notify", true),
                 createdAtMs = nowMs,
-                updatedAtMs = nowMs
+                updatedAtMs = nowMs,
+                announceStyle = announceStyle.name,
+                snoozeMinutes = snoozeMinutes
             )
 
             val nextRunAtMs = ScheduledTaskScheduler.schedule(app, entity)
@@ -183,7 +190,9 @@ object ScheduledTaskTools {
                 ToolParam("action_kind", "string", "AI_PROMPT or REMINDER", enumValues = listOf("AI_PROMPT", "REMINDER")),
                 ToolParam("requires_network", "boolean", "Whether AI task requires internet"),
                 ToolParam("post_to_chatbox", "boolean", "Post output to ChatBox"),
-                ToolParam("notify", "boolean", "Send notification when complete")
+                ToolParam("notify", "boolean", "Send notification when complete"),
+                ToolParam("announce_style", "string", "ALARM (bypasses silent/DND), TONE_AND_VOICE (respects silent/DND), NOTIFICATION_ONLY, or SILENT", enumValues = listOf("ALARM", "TONE_AND_VOICE", "NOTIFICATION_ONLY", "SILENT")),
+                ToolParam("snooze_minutes", "integer", "Snooze duration in minutes (5 or 10)")
             ),
             risk = Risk.WRITE,
             group = GROUP
@@ -204,6 +213,8 @@ object ScheduledTaskTools {
                 requiresNetwork = if (args.has("requires_network")) args.bool("requires_network", existing.requiresNetwork) else existing.requiresNetwork,
                 postToChatBox = if (args.has("post_to_chatbox")) args.bool("post_to_chatbox", existing.postToChatBox) else existing.postToChatBox,
                 notifyOnComplete = if (args.has("notify")) args.bool("notify", existing.notifyOnComplete) else existing.notifyOnComplete,
+                announceStyle = args.str("announce_style").takeIf { it.isNotBlank() }?.let { AnnounceStyle.fromName(it)?.name } ?: existing.announceStyle,
+                snoozeMinutes = args.int("snooze_minutes")?.coerceIn(5, 60) ?: existing.snoozeMinutes,
                 updatedAtMs = nowMs
             )
 
@@ -284,6 +295,7 @@ object ScheduledTaskTools {
             val existing = findTask(app, args.str("id"))
                 ?: return ToolResult.Error("No scheduled task found matching '${args.str("id")}'.")
             ScheduledTaskScheduler.cancel(app, existing.id)
+            ScheduledTaskScheduler.removeLinkedAlarm(app, existing.linkedAlarmId)
             val dao = ScheduledTaskDatabase.get(app).dao()
             dao.deleteRunsForTask(existing.id)
             dao.deleteById(existing.id)
@@ -387,6 +399,9 @@ object ScheduledTaskTools {
         addProperty("requires_network", task.requiresNetwork)
         addProperty("post_to_chatbox", task.postToChatBox)
         addProperty("notify", task.notifyOnComplete)
+        addProperty("announce_style", task.effectiveAnnounceStyle().name)
+        addProperty("snooze_minutes", task.snoozeMinutes)
+        if (task.linkedAlarmId > 0L) addProperty("linked_alarm_id", task.linkedAlarmId)
         addProperty("run_count", task.runCount)
         if (task.nextRunAtMs > 0L) {
             addProperty("next_run_at", Instant.ofEpochMilli(task.nextRunAtMs).atZone(zone).format(TS_FMT))

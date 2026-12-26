@@ -23,9 +23,28 @@ object OwnerVoiceManager {
     // Across mobile device microphones with natural variations in distance, speech volume,
     // room acoustic reflections, and pitch, genuine owner cosine distance typically ranges 0.40f to 0.80f.
     // Strangers measure significantly higher: 1.05f to 1.40f+.
-    const val STRICT_THRESHOLD = 0.72f    // Strict: maximum security
-    const val DEFAULT_THRESHOLD = 0.80f   // Balanced: highly reliable owner match, 100% blocks strangers
-    const val RELAXED_THRESHOLD = 0.88f   // Tolerant of noisy rooms / background audio
+    const val STRICT_THRESHOLD = 0.72f    // Strict: fewer false accepts; may require repeating yourself
+    const val DEFAULT_THRESHOLD = 0.80f   // Balanced: good trade-off; speaker verification is never 100%
+    const val RELAXED_THRESHOLD = 0.88f   // Tolerant of noisy rooms / background audio; higher false-accept risk
+
+    /** Quality gate result for an enrollment clip (Phase 7: 5 clips — near, far, soft, loud, Hinglish). */
+    data class ClipQuality(
+        val accepted: Boolean,
+        val rms: Double,
+        val durationSeconds: Double,
+        val message: String
+    )
+
+    fun evaluateEnrollmentClip(pcmAudio: ByteArray): ClipQuality {
+        val durationSec = pcmAudio.size.toDouble() / (16_000.0 * 2.0)
+        val rms = calculatePcmRms(pcmAudio)
+        return when {
+            durationSec < 0.8 -> ClipQuality(false, rms, durationSec, "Clip too short (${String.format("%.1f", durationSec)}s). Speak for at least 1 second.")
+            rms < 180.0 -> ClipQuality(false, rms, durationSec, "Too quiet or silent (RMS ${rms.toInt()}). Move closer or speak slightly louder.")
+            rms > 24_000.0 -> ClipQuality(false, rms, durationSec, "Audio clipped/distorted. Hold the phone slightly farther away.")
+            else -> ClipQuality(true, rms, durationSec, "Good clip (${String.format("%.1f", durationSec)}s, RMS ${rms.toInt()}).")
+        }
+    }
 
     /**
      * Calculates the cosine distance between two speaker embedding vectors:

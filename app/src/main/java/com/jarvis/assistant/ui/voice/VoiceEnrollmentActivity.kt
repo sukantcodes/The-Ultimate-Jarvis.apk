@@ -41,9 +41,11 @@ class VoiceEnrollmentActivity : AppCompatActivity() {
     private val preferences by lazy { JarvisApp.instance.preferences }
 
     private val samplePrompts = listOf(
-        "Hey Jarvis, wake up",
-        "Jarvis, turn on the flashlight",
-        "Jarvis, create a website for my project"
+        "Near (normal): Hey Jarvis, wake up",
+        "Far (arm's length): Jarvis, aaj ka plan batao",
+        "Soft voice: Jarvis, light band kar do",
+        "Loud voice: Hey Jarvis, start my project now",
+        "Hinglish sentence: Jarvis, kal subah saat baje alarm laga dena"
     )
 
     private val recordedVectors = mutableListOf<FloatArray>()
@@ -198,11 +200,19 @@ class VoiceEnrollmentActivity : AppCompatActivity() {
         binding.switchOwnerOnly.isChecked = isEnabled
         isUpdatingSwitchState = false
 
+        val sampleCount = preferences.ownerVoiceSampleCount.coerceAtLeast(if (hasProfile) 1 else 0)
+        val stats = com.jarvis.assistant.audio.wake.WakeSettings(this).readVerificationStats()
+        val lastReject = if (stats.lastRejectAtMs > 0L) {
+            android.text.format.DateFormat.format("dd MMM HH:mm", stats.lastRejectAtMs).toString()
+        } else "never"
+        val statsLine = "\nAccepted: ${stats.acceptCount} • Silent stranger blocks: ${stats.rejectCount} (last: $lastReject)"
+
         if (hasProfile) {
             if (isEnabled) {
-                binding.tvEnrollmentStatus.text = "✓ OWNER VOICE ENROLLED & PROTECTED (3 Samples Stored)"
+                binding.tvEnrollmentStatus.text = "✓ OWNER VOICE ENROLLED ($sampleCount encrypted embeddings)"
                 binding.tvEnrollmentStatus.setTextColor(ink(themeSuccess))
-                binding.tvStatusDescription.text = "Jarvis is calibrated to your voice. Any speech or commands from strangers, family members, or TV are automatically blocked."
+                binding.tvStatusDescription.text =
+                    "Voiceprint stays encrypted on-device (raw audio deleted). Unknown voices stay completely silent. Note: voice matching reduces false wakes but is not 100%; sensitive actions need extra confirmation.$statsLine"
 
                 val dot = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
@@ -217,7 +227,7 @@ class VoiceEnrollmentActivity : AppCompatActivity() {
             } else {
                 binding.tvEnrollmentStatus.text = "OWNER VOICE: PAUSED"
                 binding.tvEnrollmentStatus.setTextColor(ink(themeWarning))
-                binding.tvStatusDescription.text = "Voice Lock is paused. Jarvis currently responds to all voices. Toggle above to re-activate protection."
+                binding.tvStatusDescription.text = "Voice Lock is paused. Jarvis currently responds to all voices. Toggle above to re-activate protection.$statsLine"
 
                 val dot = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
@@ -233,7 +243,7 @@ class VoiceEnrollmentActivity : AppCompatActivity() {
         } else {
             binding.tvEnrollmentStatus.text = "OWNER VOICE: NOT ENROLLED"
             binding.tvEnrollmentStatus.setTextColor(ink(themeWarning))
-            binding.tvStatusDescription.text = "Enroll 3 voice samples below. Once saved, Jarvis will respond ONLY to you and ignore anyone else."
+            binding.tvStatusDescription.text = "Enroll ${samplePrompts.size} short clips (near, far, soft, loud, Hinglish). Raw audio is deleted immediately after creating your encrypted voiceprint."
 
             val dot = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
@@ -412,21 +422,28 @@ class VoiceEnrollmentActivity : AppCompatActivity() {
         val pcmAudio = recordingBuffer.toByteArray()
         recordingBuffer.reset()
 
-        if (pcmAudio.size < 16000 * 2 * 0.4) {
+        val quality = OwnerVoiceManager.evaluateEnrollmentClip(pcmAudio)
+        if (!quality.accepted) {
+            pcmAudio.fill(0)
             binding.btnRecordSample.isEnabled = true
             binding.btnRecordSample.background = ThemeManager.createDynamicBadgeDrawable(
                 themeAccent, themeSecondary, 28f, this
             )
-            binding.tvRecordFeedback.text = "Recording was too short. Please speak the full phrase and tap Stop."
+            binding.tvRecordFeedback.text = quality.message
             binding.btnRecordSample.text = "RETRY SAMPLE ${currentSampleIndex + 1}"
             return
         }
 
         binding.btnRecordSample.isEnabled = false
-        binding.tvRecordFeedback.text = "Analyzing vocal acoustic signature with Kaldi x-vector..."
+        binding.tvRecordFeedback.text = "Extracting encrypted voiceprint embedding (raw audio discarded)..."
 
         lifecycleScope.launch(Dispatchers.Default) {
-            val vector = OwnerVoiceManager.extractSpeakerVector(pcmAudio)
+            val vector = try {
+                OwnerVoiceManager.extractSpeakerVector(pcmAudio)
+            } finally {
+                // Firm privacy guarantee: zero raw enrollment audio kept on disk or in memory.
+                pcmAudio.fill(0)
+            }
 
             withContext(Dispatchers.Main) {
                 binding.btnRecordSample.isEnabled = true
@@ -443,9 +460,11 @@ class VoiceEnrollmentActivity : AppCompatActivity() {
                         if (centroid != null) {
                             preferences.setOwnerVoiceProfile(centroid, recordedVectors)
                             preferences.isOwnerVoiceEnabled = true
+                            val stats = com.jarvis.assistant.audio.wake.WakeSettings(this@VoiceEnrollmentActivity)
+                            stats.resetVerificationStats()
                             Toast.makeText(
                                 this@VoiceEnrollmentActivity,
-                                "OWNER VOICE ENROLLED & PROTECTED (3 Samples Stored)",
+                                "OWNER VOICE ENROLLED (${samplePrompts.size} Encrypted Embeddings, Audio Deleted)",
                                 Toast.LENGTH_LONG
                             ).show()
                             setupUI()
@@ -459,7 +478,7 @@ class VoiceEnrollmentActivity : AppCompatActivity() {
                     } else {
                         Toast.makeText(
                             this@VoiceEnrollmentActivity,
-                            "Sample $currentSampleIndex saved! Say next phrase.",
+                            "Sample $currentSampleIndex/${samplePrompts.size} saved! ${quality.message}",
                             Toast.LENGTH_SHORT
                         ).show()
                         updateEnrollmentStepUI()
@@ -614,6 +633,10 @@ class VoiceEnrollmentActivity : AppCompatActivity() {
     private fun startAudioCapture(onChunk: (ByteArray) -> Unit) {
         stopAudioCapture()
         recordingBuffer.reset()
+        com.jarvis.assistant.audio.wake.MicOwnershipCoordinator.acquire(
+            com.jarvis.assistant.audio.wake.MicOwner.VOICE_ENROLLMENT
+        )
+        com.jarvis.assistant.background.JarvisConversationService.stopWakeWordMonitoring(applicationContext)
 
         recordingJob = lifecycleScope.launch(Dispatchers.IO) {
             val sampleRate = 16000
@@ -688,6 +711,9 @@ class VoiceEnrollmentActivity : AppCompatActivity() {
             audioRecord?.release()
         } catch (_: Exception) {}
         audioRecord = null
+        com.jarvis.assistant.audio.wake.MicOwnershipCoordinator.release(
+            com.jarvis.assistant.audio.wake.MicOwner.VOICE_ENROLLMENT
+        )
     }
 
     override fun onDestroy() {

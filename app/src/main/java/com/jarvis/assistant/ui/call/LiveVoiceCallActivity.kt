@@ -143,6 +143,12 @@ class LiveVoiceCallActivity : AppCompatActivity() {
     private var pendingAutoStartVideo = false
     private var pendingAutoStartVideoFront: Boolean? = null
 
+    private lateinit var callSoundEngine: com.jarvis.assistant.ui.call.CallSoundEngine
+    private val proactiveCoach = com.jarvis.assistant.ui.call.ProactiveCallCoach()
+    private var isIncomingJarvisCall = false
+    private var incomingReasonSummary: String? = null
+    private var incomingGreetingSent = false
+
     private val lipSyncEngine = LipSyncEngine { open, width, round, teeth, tongue ->
         if (::binding.isInitialized) {
             binding.callPetStage.setMouth(open, width, round, teeth, tongue)
@@ -241,8 +247,35 @@ class LiveVoiceCallActivity : AppCompatActivity() {
         setContentView(binding.root)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
+        callSoundEngine = com.jarvis.assistant.ui.call.CallSoundEngine(this)
+        isIncomingJarvisCall = intent?.getBooleanExtra(EXTRA_IS_INCOMING_JARVIS_CALL, false) == true
+        incomingReasonSummary = intent?.getStringExtra(EXTRA_INCOMING_REASON)
+        JarvisConversationService.setChatboxCallActive(true)
+
         cameraController = LiveCameraController(this) { jpeg ->
             JarvisConversationService.sendCameraFrame(jpeg)
+            val proactiveOn = com.jarvis.assistant.audio.wake.WakeSettings(this).callProactiveTalkEnabled
+            val userSpeaking = currentCallState == CallState.LISTENING && JarvisConversationService.audioLevel.value > 0.14f
+            if (proactiveCoach.allowCameraReaction(System.currentTimeMillis(), proactiveOn, userSpeaking)) {
+                JarvisConversationService.sendTextMessage(
+                    "Camera shows a new view. Briefly comment on what you see and ask one friendly question in their language (Hinglish/English)."
+                )
+            }
+        }
+
+        // Two-way proactive silence check (6-10s pause -> max 2 gentle prompts, then peaceful wait).
+        lifecycleScope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(2_000L)
+                val proactiveOn = com.jarvis.assistant.audio.wake.WakeSettings(this@LiveVoiceCallActivity).callProactiveTalkEnabled
+                val busy = currentCallState != CallState.LISTENING ||
+                    !JarvisConversationService.isSessionOn.value ||
+                    JarvisConversationService.audioLevel.value > 0.10f
+                val nudge = proactiveCoach.checkSilenceNudge(System.currentTimeMillis(), proactiveOn, busy)
+                if (nudge != null) {
+                    JarvisConversationService.sendTextMessage(nudge)
+                }
+            }
         }
 
         callStartLocalMs = JarvisConversationService.callStartedAtMs.value ?: System.currentTimeMillis()
@@ -888,9 +921,13 @@ class LiveVoiceCallActivity : AppCompatActivity() {
         connectingRequested = false
         stopStatusDotPulse()
         stopCameraVideoCall()
+        if (::callSoundEngine.isInitialized) {
+            callSoundEngine.play(com.jarvis.assistant.ui.call.CallSoundEngine.Sound.DISCONNECT)
+        }
         lipSyncEngine.interrupt(SystemClock.uptimeMillis())
         JarvisConversationService.stopScreenCapture()
         JarvisConversationService.endLiveCall(this)
+        JarvisConversationService.setChatboxCallActive(false)
         releaseProximity()
         finish()
     }
@@ -1110,7 +1147,44 @@ class LiveVoiceCallActivity : AppCompatActivity() {
                         )
 
                         val stateChanged = nextState != currentCallState
+                        val prevState = currentCallState
                         currentCallState = nextState
+
+                        if (stateChanged && ::callSoundEngine.isInitialized) {
+                            when (nextState) {
+                                CallState.CONNECTING -> callSoundEngine.startRinging()
+                                CallState.LISTENING -> {
+                                    if (prevState == CallState.CONNECTING) {
+                                        callSoundEngine.play(com.jarvis.assistant.ui.call.CallSoundEngine.Sound.CONNECT)
+                                        proactiveCoach.onCallConnected(System.currentTimeMillis())
+                                        if (isIncomingJarvisCall && !incomingGreetingSent) {
+                                            incomingGreetingSent = true
+                                            val opening = com.jarvis.assistant.ui.call.ProactiveCallCoach.callBehaviorInstruction(
+                                                isIncomingJarvisCall = true,
+                                                incomingReasonSummary = incomingReasonSummary
+                                            )
+                                            JarvisConversationService.sendTextMessage(opening)
+                                        }
+                                    } else {
+                                        callSoundEngine.stopRinging()
+                                    }
+                                }
+                                CallState.INTERRUPTED -> {
+                                    callSoundEngine.play(com.jarvis.assistant.ui.call.CallSoundEngine.Sound.BARGE_IN)
+                                    proactiveCoach.onUserSpoke(System.currentTimeMillis())
+                                }
+                                CallState.ERROR -> callSoundEngine.play(com.jarvis.assistant.ui.call.CallSoundEngine.Sound.ERROR)
+                                CallState.MUTED -> callSoundEngine.play(com.jarvis.assistant.ui.call.CallSoundEngine.Sound.MUTE)
+                                else -> {
+                                    if (prevState == CallState.MUTED && nextState != CallState.ENDED) {
+                                        callSoundEngine.play(com.jarvis.assistant.ui.call.CallSoundEngine.Sound.UNMUTE)
+                                    }
+                                }
+                            }
+                        }
+                        if (nextState == CallState.SPEAKING) {
+                            proactiveCoach.onAssistantSpoke(System.currentTimeMillis())
+                        }
 
                         binding.tvCallPhase.text = if (nextState == CallState.SPEAKING) {
                             LiveCallController.phaseLabel(snap.isOn, snap.status, snap.state, snap.muted, connectingRequested)
@@ -1978,6 +2052,10 @@ class LiveVoiceCallActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         stopStatusDotPulse()
+        if (::callSoundEngine.isInitialized) {
+            callSoundEngine.release()
+        }
+        JarvisConversationService.setChatboxCallActive(false)
         if (::binding.isInitialized) {
             binding.callPetStage.onAnimationTick = null
         }
@@ -2008,10 +2086,30 @@ class LiveVoiceCallActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_AUTO_START_VIDEO = "extra_auto_start_video"
         const val EXTRA_CAMERA_FACING_FRONT = "extra_camera_facing_front"
+        const val EXTRA_IS_INCOMING_JARVIS_CALL = "extra_is_incoming_jarvis_call"
+        const val EXTRA_INCOMING_REASON = "extra_incoming_reason"
 
         fun launch(context: Context) {
             val intent = Intent(context, LiveVoiceCallActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            if (context !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        }
+
+        fun launchVideo(context: Context, useFrontCamera: Boolean = true) {
+            val intent = Intent(context, LiveVoiceCallActivity::class.java)
+                .putExtra(EXTRA_AUTO_START_VIDEO, true)
+                .putExtra(EXTRA_CAMERA_FACING_FRONT, useFrontCamera)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            if (context !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        }
+
+        fun launchIncomingCall(context: Context, reasonSummary: String) {
+            val intent = Intent(context, LiveVoiceCallActivity::class.java)
+                .putExtra(EXTRA_IS_INCOMING_JARVIS_CALL, true)
+                .putExtra(EXTRA_INCOMING_REASON, reasonSummary)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             context.startActivity(intent)
         }
     }

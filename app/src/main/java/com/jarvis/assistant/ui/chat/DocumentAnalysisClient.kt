@@ -166,20 +166,36 @@ object DocumentAnalysisClient {
                 val text = extractText(bytes, extension, mime)
                 userParts.put(JSONObject().put("text", fenceUntrustedContent(text)))
             }
-            val payload = JSONObject().put("contents", JSONArray().put(
-                JSONObject().put("role", "user").put("parts", userParts)
-            )).put("generationConfig", JSONObject().put("temperature", 0.2))
-            val request = Request.Builder()
-                .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent")
-                .header("x-goog-api-key", apiKey)
-                .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
-                .build()
+            val primaryModel = com.jarvis.assistant.study.ai.GeminiModels.DEFAULT_FLASH_MODEL
+            val fallbackModel = com.jarvis.assistant.study.ai.GeminiModels.FALLBACK_FLASH_MODEL
+            fun buildRequest(model: String): Request {
+                val config = JSONObject()
+                if (!com.jarvis.assistant.study.ai.GeminiModels.usesDeprecatedSamplingParams(model)) {
+                    config.put("temperature", 0.2)
+                }
+                val payload = JSONObject().put("contents", JSONArray().put(
+                    JSONObject().put("role", "user").put("parts", userParts)
+                ))
+                if (config.length() > 0) payload.put("generationConfig", config)
+                return Request.Builder()
+                    .url(com.jarvis.assistant.study.ai.GeminiModels.generateContentUrl(model = model))
+                    .header("x-goog-api-key", apiKey)
+                    .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                    .build()
+            }
             try {
-                http.newCall(request).execute().use { response ->
-                    val body = response.body?.string().orEmpty()
-                    if (!response.isSuccessful) {
+                var modelUsed = primaryModel
+                var response = http.newCall(buildRequest(modelUsed)).execute()
+                if (response.code == 404 && modelUsed != fallbackModel) {
+                    response.close()
+                    modelUsed = fallbackModel
+                    response = http.newCall(buildRequest(modelUsed)).execute()
+                }
+                response.use { resp ->
+                    val body = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) {
                         val message = try { JSONObject(body).optJSONObject("error")?.optString("message") } catch (_: Exception) { null }
-                        throw IllegalStateException("Gemini couldn't analyze this file (${response.code}): ${message ?: "Request failed"}")
+                        throw IllegalStateException("Gemini couldn't analyze this file (${resp.code}): ${message ?: "Request failed"}")
                     }
                     val json = JSONObject(body)
                     val candidates = json.optJSONArray("candidates") ?: JSONArray()
