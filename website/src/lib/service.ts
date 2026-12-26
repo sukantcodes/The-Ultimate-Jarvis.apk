@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { getDb, isDatabaseConfigured, schema } from "@/db";
 import { getRuntimeConfig, isPermanentOwnerAccount } from "./config";
 import {
@@ -157,7 +157,7 @@ export async function getPublicPlans(): Promise<PublicPlanPayload> {
   const db = getDb();
   const cfgRuntime = getRuntimeConfig();
   const [planRows, priceRows, featRows, cfgRows] = await Promise.all([
-    db.select().from(schema.plans).orderBy(schema.plans.sortOrder),
+    db.select().from(schema.plans).where(eq(schema.plans.isActive, true)).orderBy(schema.plans.sortOrder),
     db.select().from(schema.planPrices).where(eq(schema.planPrices.isActive, true)),
     db.select().from(schema.planFeatures).orderBy(schema.planFeatures.sortOrder),
     db.select().from(schema.appConfig),
@@ -842,13 +842,24 @@ export async function createCheckoutOrder(params: {
   }
 
   const db = getDb();
+  if (appliedPromo) {
+    const [dupPromo] = await db
+      .select()
+      .from(schema.promoRedemptions)
+      .where(and(eq(schema.promoRedemptions.promoCode, appliedPromo), eq(schema.promoRedemptions.userId, params.userId)))
+      .limit(1);
+    if (dupPromo) {
+      throw new ServiceError("promo_already_used", "You have already used this promo code.", 409);
+    }
+  }
   const provider = getPaymentProvider(catalog.config.freeGatewayMode);
+  const priceIdIsUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(price.id);
   const [order] = await db
     .insert(schema.orders)
     .values({
       userId: params.userId,
       emailSnapshot: params.email,
-      planPriceId: price.id.includes("-") && price.id.length < 20 ? null : price.id,
+      planPriceId: priceIdIsUuid ? price.id : null,
       planCode: "pro",
       interval: params.interval,
       durationDays: price.durationDays,
@@ -936,47 +947,55 @@ export async function registerUserDevice(params: {
   if (!isDatabaseConfigured()) return { allowed: true, devices: [], maxDevices: 1 };
   const { entitlement } = await getOrSyncUserEntitlement(params);
   const db = getDb();
-  const activeDevices = await db
-    .select()
-    .from(schema.userDevices)
-    .where(and(eq(schema.userDevices.userId, params.userId), isNull(schema.userDevices.revokedAt)));
+  return db.transaction(async (tx) => {
+    // Serialize seat checks per account so two simultaneous registrations cannot both take the last seat.
+    await tx
+      .select({ userId: schema.entitlements.userId })
+      .from(schema.entitlements)
+      .where(eq(schema.entitlements.userId, params.userId))
+      .for("update");
+    const activeDevices = await tx
+      .select()
+      .from(schema.userDevices)
+      .where(and(eq(schema.userDevices.userId, params.userId), isNull(schema.userDevices.revokedAt)));
 
-  const alreadyRegistered = activeDevices.some((d) => d.installId === params.installId);
-  if (!alreadyRegistered && activeDevices.length >= entitlement.maxDevices) {
-    return {
-      allowed: false,
-      maxDevices: entitlement.maxDevices,
-      devices: activeDevices,
-      reason: `Device seat limit reached (${activeDevices.length}/${entitlement.maxDevices}). Remove an old device or upgrade to Pro.`,
-    };
-  }
+    const alreadyRegistered = activeDevices.some((d) => d.installId === params.installId);
+    if (!alreadyRegistered && activeDevices.length >= entitlement.maxDevices) {
+      return {
+        allowed: false,
+        maxDevices: entitlement.maxDevices,
+        devices: activeDevices,
+        reason: `Device seat limit reached (${activeDevices.length}/${entitlement.maxDevices}). Remove an old device or upgrade to Pro.`,
+      };
+    }
 
-  await db
-    .insert(schema.userDevices)
-    .values({
-      userId: params.userId,
-      installId: params.installId,
-      deviceLabel: params.deviceLabel,
-      platform: params.platform,
-      appVersion: params.appVersion,
-      lastSeenAt: new Date(),
-      revokedAt: null,
-    })
-    .onConflictDoUpdate({
-      target: [schema.userDevices.userId, schema.userDevices.installId],
-      set: {
+    await tx
+      .insert(schema.userDevices)
+      .values({
+        userId: params.userId,
+        installId: params.installId,
         deviceLabel: params.deviceLabel,
+        platform: params.platform,
         appVersion: params.appVersion,
         lastSeenAt: new Date(),
         revokedAt: null,
-      },
-    });
+      })
+      .onConflictDoUpdate({
+        target: [schema.userDevices.userId, schema.userDevices.installId],
+        set: {
+          deviceLabel: params.deviceLabel,
+          appVersion: params.appVersion,
+          lastSeenAt: new Date(),
+          revokedAt: null,
+        },
+      });
 
-  const updated = await db
-    .select()
-    .from(schema.userDevices)
-    .where(and(eq(schema.userDevices.userId, params.userId), isNull(schema.userDevices.revokedAt)));
-  return { allowed: true, maxDevices: entitlement.maxDevices, devices: updated };
+    const updated = await tx
+      .select()
+      .from(schema.userDevices)
+      .where(and(eq(schema.userDevices.userId, params.userId), isNull(schema.userDevices.revokedAt)));
+    return { allowed: true, maxDevices: entitlement.maxDevices, devices: updated };
+  });
 }
 
 // ── OWNER ADMIN OPERATIONS ──────────────────────────────────────────────────────────────────────
@@ -1134,7 +1153,8 @@ export async function adminUpdateActivationKey(
             .from(schema.entitlements)
             .where(eq(schema.entitlements.userId, r.userId))
             .for("update");
-          if (ent && ent.source !== "owner_permanent") {
+          // Only clear the entitlement when it still comes from this key; newer keys, promos or gateways stay intact.
+          if (ent && ent.source !== "owner_permanent" && ent.sourceRef === existing.id) {
             await tx
               .update(schema.entitlements)
               .set({
@@ -1327,8 +1347,20 @@ export async function adminGetOverview() {
   }
 
   const db = getDb();
-  const [ents, keys, keyRedemptions, promos, orders, tickets, auditLog, releases, catalog] = await Promise.all([
-    db.select().from(schema.entitlements).orderBy(desc(schema.entitlements.updatedAt)).limit(200),
+  const [
+    entRows,
+    keys,
+    keyRedemptions,
+    promos,
+    orders,
+    tickets,
+    auditLog,
+    releases,
+    catalog,
+    pendingOrdersCount,
+    openTicketsCount,
+  ] = await Promise.all([
+    db.select().from(schema.entitlements).orderBy(desc(schema.entitlements.updatedAt)),
     db.select().from(schema.activationKeys),
     db.select({ count: sql<number>`count(*)::int` }).from(schema.activationKeyRedemptions),
     db.select().from(schema.promoCodes).orderBy(desc(schema.promoCodes.createdAt)),
@@ -1337,21 +1369,43 @@ export async function adminGetOverview() {
     db.select().from(schema.adminAuditLog).orderBy(desc(schema.adminAuditLog.createdAt)).limit(100),
     getPublicReleases(),
     getPublicPlans(),
+    db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(schema.orders)
+      .where(inArray(schema.orders.status, ["pending", "awaiting_verification"])),
+    db.select({ count: sql<number>`count(*)::int` }).from(schema.supportTickets).where(eq(schema.supportTickets.status, "open")),
   ]);
+  const ents = entRows.slice(0, 200);
 
   const now = new Date();
+  const nowMs = now.getTime();
+  const graceMs = catalog.config.gracePeriodHours * 3_600_000;
   let freeAccounts = 0;
   let trialAccounts = 0;
   let proAccounts = 0;
   let permanentAccounts = 0;
-  for (const e of ents) {
+  for (const e of entRows) {
     if (e.isPermanent || isPermanentOwnerAccount(e.userId, e.emailSnapshot, cfg)) {
       permanentAccounts++;
       proAccounts++;
-    } else if (e.planCode === "pro" && e.status === "trialing" && e.currentPeriodEnd && e.currentPeriodEnd > now) {
-      trialAccounts++;
-    } else if (e.planCode === "pro" && e.status === "active" && e.currentPeriodEnd && e.currentPeriodEnd > now) {
-      proAccounts++;
+      continue;
+    }
+    const isProPlan = e.planCode === "pro" && e.status !== "revoked" && e.status !== "expired";
+    let activePro = false;
+    if (isProPlan && e.currentPeriodEnd) {
+      if (e.currentPeriodEnd.getTime() > nowMs) {
+        activePro = true;
+      } else if (e.status !== "trialing") {
+        const graceEnd =
+          e.graceUntil && e.graceUntil.getTime() > e.currentPeriodEnd.getTime()
+            ? e.graceUntil
+            : new Date(e.currentPeriodEnd.getTime() + graceMs);
+        activePro = graceEnd.getTime() > nowMs;
+      }
+    }
+    if (activePro) {
+      if (e.status === "trialing") trialAccounts++;
+      else proAccounts++;
     } else {
       freeAccounts++;
     }
@@ -1361,15 +1415,15 @@ export async function adminGetOverview() {
   return {
     configured: true,
     kpis: {
-      totalAccounts: ents.length,
+      totalAccounts: entRows.length,
       freeAccounts,
       trialAccounts,
       proAccounts,
       permanentAccounts,
       activeKeys,
       totalKeyRedemptions: keyRedemptions[0]?.count ?? 0,
-      pendingOrders: orders.filter((o) => o.status === "pending" || o.status === "awaiting_verification").length,
-      openTickets: tickets.filter((t) => t.status === "open").length,
+      pendingOrders: pendingOrdersCount[0]?.count ?? 0,
+      openTickets: openTicketsCount[0]?.count ?? 0,
     },
     ownerPermanentConfiguredCount: cfg.ownerPermanentProEmails.length + cfg.ownerPermanentProUserIds.length,
     entitlements: ents,

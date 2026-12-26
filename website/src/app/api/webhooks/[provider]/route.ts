@@ -120,6 +120,21 @@ export async function POST(req: Request, context: { params: Promise<{ provider: 
             },
           });
 
+        if (order.promoCode) {
+          // Count each paid discount promo once so maxRedemptions and admin usage stay truthful.
+          const promoInserted = await tx
+            .insert(schema.promoRedemptions)
+            .values({ promoCode: order.promoCode, userId: order.userId, orderId: order.id, redeemedAt: now })
+            .onConflictDoNothing()
+            .returning({ id: schema.promoRedemptions.id });
+          if (promoInserted.length > 0) {
+            await tx
+              .update(schema.promoCodes)
+              .set({ redeemedCount: sql`${schema.promoCodes.redeemedCount} + 1` })
+              .where(eq(schema.promoCodes.code, order.promoCode));
+          }
+        }
+
         const seqRes = await tx.execute(sql`select nextval('public.jarvis_invoice_seq')::bigint as num`);
         const seqNum = String((seqRes.rows[0] as { num?: string } | undefined)?.num ?? "1").padStart(4, "0");
         await tx.insert(schema.invoices).values({

@@ -76,27 +76,74 @@ export const checkoutCreateSchema = z.object({
   }),
 });
 
-export const entitlementMutationSchema = z.object({
-  action: z.enum(["grant_days", "grant_permanent", "revoke", "set_founder"]),
-  userId: z.string().trim().min(4).max(128),
-  email: z.string().trim().email().max(200).optional().or(z.literal("")),
-  durationDays: z.number().int().min(1).max(3650).optional(),
-  isFounder: z.boolean().optional(),
-  reason: z.string().trim().max(240).default("Owner dashboard action"),
-});
+export const entitlementMutationSchema = z
+  .object({
+    action: z.enum(["grant_days", "grant_permanent", "revoke", "set_founder"]),
+    userId: z.string().trim().min(4).max(128),
+    email: z.string().trim().email().max(200).optional().or(z.literal("")),
+    durationDays: z.number().int().min(1).max(3650).optional(),
+    isFounder: z.boolean().optional(),
+    reason: z.string().trim().max(240).default("Owner dashboard action"),
+  })
+  .superRefine((data, ctx) => {
+    if (data.action === "set_founder" && typeof data.isFounder !== "boolean") {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["isFounder"],
+        message: "isFounder is required for set_founder.",
+      });
+    }
+  });
 
-export const configUpdateSchema = z.object({
-  key: z.enum([
-    "trial_enabled",
-    "trial_days",
-    "grace_period_hours",
-    "checkout_enabled",
-    "free_gateway_mode",
-    "announcement_banner",
-    "no_refund_policy_text",
-  ]),
-  value: z.unknown(),
-});
+export const configUpdateSchema = z
+  .object({
+    key: z.enum([
+      "trial_enabled",
+      "trial_days",
+      "grace_period_hours",
+      "checkout_enabled",
+      "free_gateway_mode",
+      "announcement_banner",
+      "no_refund_policy_text",
+    ]),
+    value: z.unknown(),
+  })
+  .superRefine((data, ctx) => {
+    const fail = (message: string) =>
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["value"], message });
+    const v = data.value;
+    switch (data.key) {
+      case "trial_enabled":
+      case "checkout_enabled":
+        if (typeof v !== "boolean") fail(`${data.key} must be true or false.`);
+        break;
+      case "trial_days":
+        if (typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 30) {
+          fail("trial_days must be a whole number from 1 to 30.");
+        }
+        break;
+      case "grace_period_hours":
+        if (typeof v !== "number" || !Number.isInteger(v) || v < 0 || v > 720) {
+          fail("grace_period_hours must be a whole number from 0 to 720.");
+        }
+        break;
+      case "free_gateway_mode":
+        if (typeof v !== "string" || !/^[a-z0-9_]{1,64}$/.test(v.trim())) {
+          fail("free_gateway_mode must be a short adapter name.");
+        }
+        break;
+      case "announcement_banner":
+        if (typeof v !== "string" || v.length > 300) {
+          fail("announcement_banner must be text up to 300 characters.");
+        }
+        break;
+      case "no_refund_policy_text":
+        if (typeof v !== "string" || v.length < 1 || v.length > 1000) {
+          fail("no_refund_policy_text must be text from 1 to 1000 characters.");
+        }
+        break;
+    }
+  });
 
 export const createReleaseSchema = z.object({
   versionName: z.string().trim().min(1).max(40),

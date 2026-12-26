@@ -20,6 +20,12 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
+  if (!user && !parsed.data.email) {
+    return NextResponse.json(
+      { ok: false, error: "email_required", message: "Please provide your email so we can reply." },
+      { status: 400 }
+    );
+  }
   if (!isDatabaseConfigured()) {
     return NextResponse.json({ ok: false, error: "db_unavailable", message: "Support queue is offline right now." }, { status: 503 });
   }

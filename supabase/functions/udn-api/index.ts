@@ -82,11 +82,13 @@ Deno.serve(async (req: Request) => {
 
     const limitKey = `${user.id}:${device?.id ?? "register"}:${action === "send_command" ? "cmd" : action === "redeem_pairing" ? "pair" : "gen"}`;
     const [max, windowS] = action === "send_command" ? [30, 60] : action === "redeem_pairing" ? [8, 600] : action === "register" ? [10, 600] : [240, 60];
-    const { data: allowed } = await admin.rpc("udn_rate_check", { p_key: limitKey, p_max: max, p_window_seconds: windowS });
+    const { data: allowed, error: rateError } = await admin.rpc("udn_rate_check", { p_key: limitKey, p_max: max, p_window_seconds: windowS });
+    if (rateError) fail(500, "server_error");
     if (allowed === false) fail(429, "rate_limited");
 
     // Banned accounts are refused everywhere (parents can never be banned: the ban function refuses them).
-    const { data: banned } = await admin.from("udn_bans").select("account_id").eq("account_id", user.id).maybeSingle();
+    const { data: banned, error: banError } = await admin.from("udn_bans").select("account_id").eq("account_id", user.id).maybeSingle();
+    if (banError) fail(500, "server_error");
     if (banned) fail(403, "account_banned");
 
     const email = typeof user.email === "string" ? user.email.trim().toLowerCase() : null;
@@ -246,6 +248,10 @@ const HANDLERS: Record<string, (c: Ctx) => Promise<Row>> = {
   async set_policy(c) {
     requireParent(c);
     const target = UUID.test(c.body.target) ? c.body.target : fail(400, "bad_request");
+    const { data: targetDevice, error: targetError } = await c.admin.from("udn_devices")
+      .select("id").eq("id", target).eq("owner_id", c.ownerId).maybeSingle();
+    if (targetError) fail(500, "server_error");
+    if (!targetDevice) fail(404, "not_found");
     const cap = str(c.body.capability, 60);
     const policy = ["default", "allow", "confirm", "deny"].includes(c.body.policy) ? c.body.policy : fail(400, "bad_request");
     if (!cap || !isKnownCapability(cap)) fail(400, "unknown_capability");
@@ -423,20 +429,23 @@ const HANDLERS: Record<string, (c: Ctx) => Promise<Row>> = {
     const text = str(c.body.text, 500) ?? fail(400, "bad_request");
     const wanted: string[] = Array.isArray(c.body.targets) ? c.body.targets.filter((t: unknown) => typeof t === "string" && UUID.test(t)).slice(0, 50) : [];
     if (!wanted.length) fail(400, "bad_request");
-    const { data: ok } = await c.admin.rpc("udn_rate_check", { p_key: `${c.device!.id}:msg`, p_max: 30, p_window_seconds: 600 });
+    const { data: ok, error: msgRateError } = await c.admin.rpc("udn_rate_check", { p_key: `${c.device!.id}:msg`, p_max: 30, p_window_seconds: 600 });
+    if (msgRateError) fail(500, "server_error");
     if (ok === false) fail(429, "rate_limited");
-    const { data: targets } = await c.admin.from("udn_devices").select("id,name,platform,status")
+    const { data: targets, error: targetsError } = await c.admin.from("udn_devices").select("id,name,platform,status")
       .eq("owner_id", c.ownerId).eq("status", "authorized").in("id", wanted).neq("id", c.device!.id);
+    if (targetsError) fail(500, "server_error");
+    const targetList: Row[] = targets ?? [];
     if (!c.isParent) {
       const keep: Row[] = [];
-      for (const t of targets ?? []) if (await mayCommand(c, c.device!.id, t.id)) keep.push(t);
-      targets!.splice(0, targets!.length, ...keep);
+      for (const t of targetList) if (await mayCommand(c, c.device!.id, t.id)) keep.push(t);
+      targetList.splice(0, targetList.length, ...keep);
     }
-    if (!targets?.length) fail(404, "target_not_found");
+    if (!targetList.length) fail(404, "target_not_found");
     const title = `Message from ${c.device!.name}`.slice(0, 60);
     const now = Date.now();
     const results: Row[] = [];
-    for (const t of targets!) {
+    for (const t of targetList) {
       let commandId: string | null = null;
       const { data: cmd } = await c.admin.from("udn_command_queue").insert({
         owner_id: c.ownerId, source_device_id: c.device!.id, target_device_id: t.id, capability: "notify.show",

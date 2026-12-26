@@ -25,8 +25,11 @@ Deno.serve(async (req: Request) => {
     admin.from("access_blocks").select("id").eq("block_type", "user").eq("target_value", user.id).maybeSingle(),
     admin.from("access_blocks").select("id").eq("block_type", "device").eq("target_value", installId).maybeSingle(),
     ip ? admin.from("access_blocks").select("id").eq("block_type", "ip").eq("target_value", ip).maybeSingle()
-      : Promise.resolve({ data: null }),
+      : Promise.resolve({ data: null, error: null }),
   ]);
+  if (userBlock.error || deviceBlock.error || ipBlock.error) {
+    return json({ error: "server_error" }, 500);
+  }
   if (userBlock.data || deviceBlock.data || ipBlock.data) {
     return json({ error: "access_blocked", message: "Access to JARVIS has been restricted. Contact the app owner." }, 403);
   }

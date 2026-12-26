@@ -17,21 +17,22 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json(405, { ok: false, error: "Method not allowed" });
 
-  // Authenticate caller via Supabase user session when public anon is restricted
+  // Always authenticate the caller. Missing server auth config must fail closed, never open the proxy.
   const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-  const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY") ?? "";
   const authHeader = req.headers.get("authorization") ?? "";
-  if (supabaseUrl && anonKey) {
-    if (!authHeader.startsWith("Bearer ")) {
-      return json(401, { ok: false, error: "Missing Supabase authentication token." });
-    }
-    const client = createClient(supabaseUrl, anonKey, {
-      global: { headers: { Authorization: authHeader } },
-    });
-    const { data, error } = await client.auth.getUser();
-    if (error || !data?.user) {
-      return json(401, { ok: false, error: "Unauthorized session." });
-    }
+  if (!supabaseUrl || !anonKey) {
+    return json(503, { ok: false, error: "Server auth configuration is missing." });
+  }
+  if (!authHeader.startsWith("Bearer ")) {
+    return json(401, { ok: false, error: "Missing Supabase authentication token." });
+  }
+  const client = createClient(supabaseUrl, anonKey, {
+    global: { headers: { Authorization: authHeader } },
+  });
+  const { data, error } = await client.auth.getUser();
+  if (error || !data?.user) {
+    return json(401, { ok: false, error: "Unauthorized session." });
   }
 
   const cfAccountId = (Deno.env.get("CLOUDFLARE_ACCOUNT_ID") ?? req.headers.get("x-flux-account-id") ?? "").trim();

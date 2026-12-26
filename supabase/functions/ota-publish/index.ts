@@ -92,6 +92,7 @@ async function handle(req: Request): Promise<Response> {
   const action = typeof body.action === "string" ? body.action : "";
 
   if (action === "check_branch") {
+    if (!isWorkflowFile(claims, REPOSITORY, PUBLISH_WORKFLOW_FILE)) throw new OtaError("workflow_not_allowed", 403);
     const branch = branchFromRef(claims.ref);
     const row = await branchRow(db, branch);
     const eligible = !!row && row.is_enabled;

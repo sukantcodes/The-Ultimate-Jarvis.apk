@@ -31,9 +31,13 @@ const IPV6 = /^[0-9a-fA-F:]+$/;
  * null (not stored) when no valid address is present.
  */
 export function clientIp(req: Request): string | null {
-  const raw = req.headers.get("cf-connecting-ip") ??
-    req.headers.get("x-forwarded-for")?.split(",")[0] ?? "";
-  const ip = raw.trim();
+  // Use the IP appended by the Supabase edge gateway (last x-forwarded-for entry).
+  // Client-only headers such as cf-connecting-ip are ignored because callers can spoof them.
+  const forwarded = (req.headers.get("x-forwarded-for") ?? "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const ip = forwarded[forwarded.length - 1] ?? "";
   if (IPV4.test(ip) && ip.split(".").every((p) => Number(p) <= 255)) return ip;
   if (ip.includes(":") && ip.length <= 45 && IPV6.test(ip)) return ip;
   return null;

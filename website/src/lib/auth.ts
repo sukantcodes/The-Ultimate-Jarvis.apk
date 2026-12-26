@@ -1,5 +1,5 @@
 import bcrypt from "bcryptjs";
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { getDb, isDatabaseConfigured, schema } from "@/db";
 import { getRuntimeConfig } from "./config";
@@ -122,13 +122,17 @@ export async function loginAdminWithPassword(
   const lockKeys = [`ip:${ip}`, `owner:${ownerUserId}`];
   const now = new Date();
 
-  for (const key of lockKeys) {
-    const [row] = await db
-      .select()
-      .from(schema.adminLockouts)
-      .where(and(eq(schema.adminLockouts.lockKey, key), gt(schema.adminLockouts.lockedUntil, now)));
-    if (row) {
+  const lockRows = await db
+    .select()
+    .from(schema.adminLockouts)
+    .where(inArray(schema.adminLockouts.lockKey, lockKeys));
+  for (const row of lockRows) {
+    if (row.lockedUntil && row.lockedUntil.getTime() > now.getTime()) {
       return { ok: false, status: 429, error: "Too many failed attempts. Please wait and try again." };
+    }
+    if (row.lockedUntil && row.lockedUntil.getTime() <= now.getTime()) {
+      // Lockout expired: clear the old failure count so the next failure starts again at 1.
+      await db.delete(schema.adminLockouts).where(eq(schema.adminLockouts.lockKey, row.lockKey));
     }
   }
 

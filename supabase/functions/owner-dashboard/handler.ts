@@ -88,7 +88,7 @@ export function createHandler(d: Deps) {
       return json(GENERIC_DENIED, 401);
     }
 
-    await d.admin.rpc("clear_owner_failures", { p_key: `u:${user.id}` });
+    for (const key of keys) await d.admin.rpc("clear_owner_failures", { p_key: key });
     const token = d.randomToken();
     const expires = new Date(d.now().getTime() + s.ttl * 1000);
     const { error } = await d.admin.from("dashboard_sessions").insert({
@@ -126,14 +126,23 @@ export function createHandler(d: Deps) {
     try {
       const { data: entRows, error: entErr } = await d.admin
         .from("user_entitlements")
-        .select("plan_code,status,is_permanent,current_period_end");
+        .select("plan_code,status,is_permanent,current_period_end,grace_until");
       if (!entErr && Array.isArray(entRows)) {
         entitlementBackend = true;
         const nowMs = d.now().getTime();
-        const activePro = entRows.filter((e: Record<string, unknown>) =>
-          e.plan_code === "pro" &&
-          (e.is_permanent === true || (typeof e.current_period_end === "string" && Date.parse(e.current_period_end) > nowMs))
-        ).length;
+        const activePro = entRows.filter((e: Record<string, unknown>) => {
+          if (e.plan_code !== "pro") return false;
+          const status = typeof e.status === "string" ? e.status.toLowerCase() : "active";
+          if (status === "revoked" || status === "expired") return false;
+          if (e.is_permanent === true) return true;
+          const endMs = typeof e.current_period_end === "string" ? Date.parse(e.current_period_end) : NaN;
+          if (!Number.isFinite(endMs)) return false;
+          if (endMs > nowMs) return true;
+          if (status === "trialing") return false;
+          const graceMs = typeof e.grace_until === "string" ? Date.parse(e.grace_until) : NaN;
+          const graceEnd = Number.isFinite(graceMs) && graceMs > endMs ? graceMs : endMs + 72 * 3_600_000;
+          return graceEnd > nowMs;
+        }).length;
         proCount = activePro;
         freeCount = Math.max(0, total - activePro);
       }
@@ -239,11 +248,17 @@ export function createHandler(d: Deps) {
       d.admin.from("access_blocks").select("block_type,target_value"),
       d.admin.from("ip_observations").select("user_id,ip"),
     ]);
-    const { data: authPage, error } = await d.admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
-    if (error) throw new Error("users");
+    const authUsers: Record<string, unknown>[] = [];
+    for (let pageNum = 1; pageNum <= 50; pageNum++) {
+      const { data: authPage, error } = await d.admin.auth.admin.listUsers({ page: pageNum, perPage: 1000 });
+      if (error) throw new Error("users");
+      const pageUsers = (authPage?.users ?? []) as Record<string, unknown>[];
+      authUsers.push(...pageUsers);
+      if (pageUsers.length < 1000) break;
+    }
     const deviceRows = devices ?? [];
     const blockRows = blocks ?? [];
-    const items = (authPage?.users ?? []).map((u: Record<string, unknown>) => {
+    const items = authUsers.map((u: Record<string, unknown>) => {
       const id = String(u.id ?? "");
       const ownDevices = deviceRows.filter((x: Record<string, unknown>) => x.user_id === id);
       const ips = [...new Set((ipRows ?? []).filter((x: Record<string, unknown>) => x.user_id === id).map((x: Record<string, unknown>) => String(x.ip)))];
