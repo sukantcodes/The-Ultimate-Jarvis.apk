@@ -139,6 +139,9 @@ class JarvisApp : Application() {
         Thread({
             try { com.jarvis.assistant.provider.ProviderRuntime.manager(this) } catch (_: Throwable) { }
             try { com.jarvis.assistant.gmail.GmailReportScheduler.syncSchedule(this) } catch (_: Throwable) { }
+            appScope.launch(Dispatchers.IO) {
+                runCatching { com.jarvis.assistant.scheduled.ScheduledTaskScheduler.rescheduleAll(this@JarvisApp) }
+            }
             try {
                 val universalEngine = com.jarvis.assistant.creation.skills.UniversalSkillRuntime.get(this)
                 val isRobolectric = android.os.Build.FINGERPRINT.equals("robolectric", ignoreCase = true)

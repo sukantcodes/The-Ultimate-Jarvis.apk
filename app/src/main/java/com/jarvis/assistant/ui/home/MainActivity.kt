@@ -808,6 +808,7 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
                 R.id.drawerDeviceNetwork -> startActivity(Intent(this, com.jarvis.assistant.ui.udn.UdnActivity::class.java))
                 R.id.drawerUpdates -> selectTab(TAB_UPDATES)
                 R.id.drawerAutomation -> startActivity(Intent(this, com.jarvis.assistant.studio.ui.AutomationStudioActivity::class.java))
+                R.id.drawerScheduledTasks -> startActivity(Intent(this, com.jarvis.assistant.ui.scheduled.ScheduledTasksActivity::class.java))
                 R.id.drawerMemories -> startActivity(Intent(this, com.jarvis.assistant.ui.memory.MemoryActivity::class.java))
                 R.id.drawerScreenShare -> toggleScreenShare()
                 R.id.drawerAccount -> onAccountClicked()

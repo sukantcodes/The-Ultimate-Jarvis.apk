@@ -74,6 +74,7 @@
     <string name="port_forward_copied">Link copied</string>
     <string name="port_forward_share_failed">Sharing is not available</string>
     <string name="drawer_title_connectors">Connectors</string>
+    <string name="drawer_title_scheduled_tasks">Scheduled Tasks</string>
     <string name="ota_step_download" translatable="false">Download</string>
     <string name="ota_step_verify" translatable="false">Verify</string>
     <string name="ota_step_install" translatable="false">Install</string>

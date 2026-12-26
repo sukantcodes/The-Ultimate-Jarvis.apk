@@ -99,4 +99,117 @@
     <string name="ws_ota_btn_launch">Open WorkSpace</string>
     <string name="ws_ota_home_btn">Install JARVIS WorkSpace</string>
     <string name="ws_ota_home_btn_open">Open JARVIS WorkSpace</string>
+
+    <!-- Additional Software Updates & hero UI strings -->
+    <string name="ota_refresh">Refresh updates</string>
+    <string name="ota_version_pill" formatted="true">v%1$s</string>
+    <string name="ota_installed_pill" formatted="true">v%1$s · %2$d</string>
+    <string name="ota_status_idle_sub">Tap below to look for the latest verified JARVIS build.</string>
+    <string name="ota_status_checking_sub">Contacting your update branch securely…</string>
+    <string name="ota_status_available_sub" formatted="true">Verified release ready to download · %1$s</string>
+    <string name="ota_orbit_idle">Ready</string>
+    <string name="ota_orbit_uptodate">Up to date</string>
+    <string name="ota_orbit_available">Available</string>
+    <string name="ota_orbit_installing">Installing</string>
+    <string name="ota_orbit_error">Issue</string>
+    <string name="ota_notes_expand">Show release notes</string>
+    <string name="ota_notes_collapse">Hide release notes</string>
+    <string name="ota_notes_toggle_sub" formatted="true">%1$d highlights · v%2$s</string>
+    <string name="ota_history_show_all" formatted="true">Show all (%1$d)</string>
+    <string name="ota_history_show_less">Show less</string>
+    <string name="ota_history_branch_meta" formatted="true">%1$s · %2$s</string>
+    <string name="ota_branch_sheet_subtitle">Choose which JARVIS branch to check for updates.</string>
+    <string name="ota_branch_badge_default">Default</string>
+    <string name="ota_branch_badge_active">Active</string>
+    <string name="ota_branch_desc_default">Recommended release stream for this app.</string>
+    <string name="ota_branch_desc_custom" formatted="true">Updates published for branch %1$s.</string>
+    <string name="ota_event_installed">Installed</string>
+    <string name="ota_event_downloaded">Verified</string>
+    <string name="ota_event_download_started">Download started</string>
+    <string name="ota_event_available">Update found</string>
+    <string name="ota_event_cancelled">Cancelled</string>
+    <string name="ota_event_failed">Failed</string>
+
+    <!-- WorkSpace OTA dynamic labels, badges, and channel picker -->
+    <string name="ws_ota_card_title">JARVIS WorkSpace</string>
+    <string name="ws_ota_status_ready_install" formatted="true">Ready to install v%1$s</string>
+    <string name="ws_ota_detail_ready_install" formatted="true">%1$s · Independent package %2$s</string>
+    <string name="ws_ota_status_update_available" formatted="true">Update available: v%1$s</string>
+    <string name="ws_ota_detail_update_available" formatted="true">v%1$s → v%2$s · %3$s</string>
+    <string name="ws_ota_detail_verifying" formatted="true">Checking SHA-256, package %1$s, and signing certificate…</string>
+    <string name="ws_ota_status_installed_ready">JARVIS WorkSpace installed</string>
+    <string name="ws_ota_detail_installed_ready" formatted="true">Android confirmed installation of JARVIS WorkSpace %1$s. Tap Open WorkSpace below to launch.</string>
+    <string name="ws_ota_detail_installed_ready_short">Android confirmed installation. Tap Open WorkSpace below to launch.</string>
+    <string name="ws_ota_badge_idle">Standalone</string>
+    <string name="ws_ota_badge_checking">Checking</string>
+    <string name="ws_ota_badge_available">Available</string>
+    <string name="ws_ota_badge_update">Update</string>
+    <string name="ws_ota_badge_uptodate">Up to date</string>
+    <string name="ws_ota_badge_none">No release</string>
+    <string name="ws_ota_badge_downloading" formatted="true">%1$d%%</string>
+    <string name="ws_ota_badge_verifying">Verifying</string>
+    <string name="ws_ota_badge_ready">Verified</string>
+    <string name="ws_ota_badge_permission">Permission</string>
+    <string name="ws_ota_badge_installing">Installing</string>
+    <string name="ws_ota_badge_installed">Installed</string>
+    <string name="ws_ota_badge_failed">Issue</string>
+    <string name="ws_ota_channel_chip" formatted="true">Channel: %1$s</string>
+    <string name="ws_ota_channel_sheet_title">WorkSpace Release Channel</string>
+    <string name="ws_ota_channel_sheet_subtitle">Choose which JARVIS WorkSpace builds to receive.</string>
+    <string name="ws_ota_channel_stable_key">stable</string>
+    <string name="ws_ota_channel_beta_key">beta</string>
+    <string name="ws_ota_channel_stable_title">Stable</string>
+    <string name="ws_ota_channel_stable_desc">Recommended production builds.</string>
+    <string name="ws_ota_channel_beta_title">Beta</string>
+    <string name="ws_ota_channel_beta_desc">Early testing builds with newer features.</string>
+    <string name="ws_ota_notes_expand">Release notes</string>
+    <string name="ws_ota_notes_collapse">Hide notes</string>
+    <string name="ws_ota_unknown_version">?</string>
+
+    <!-- UpdatesFragment home tab -->
+    <string name="updates_header_title">Updates</string>
+    <string name="updates_header_subtitle">Live status &amp; release highlights</string>
+    <string name="updates_version_cd" formatted="true">JARVIS version %1$s</string>
+    <string name="updates_hero_eyebrow">JARVIS SOFTWARE</string>
+    <string name="updates_hero_title_default">Software Updates</string>
+    <string name="updates_hero_sub_default">Verified updates install in place without touching your data or settings.</string>
+    <string name="updates_hero_sub_checking">Checking for new verified builds…</string>
+    <string name="updates_hero_sub_uptodate">Running the latest verified build on your channel.</string>
+    <string name="updates_hero_sub_available" formatted="true">v%1$s is ready to download · %2$s</string>
+    <string name="updates_hero_sub_downloading" formatted="true">%1$d%% · %2$s of %3$s</string>
+    <string name="updates_hero_sub_verifying">Checking checksum and signature…</string>
+    <string name="updates_hero_sub_ready" formatted="true">v%1$s is verified and ready to install.</string>
+    <string name="updates_hero_sub_permission">Allow JARVIS to install updates to continue.</string>
+    <string name="updates_hero_sub_installing">Handing over to Android installer…</string>
+    <string name="updates_hero_installed_meta" formatted="true">Installed v%1$s · build %2$d</string>
+    <string name="updates_hero_badge_idle">Ready</string>
+    <string name="updates_hero_badge_checking">Checking</string>
+    <string name="updates_hero_badge_uptodate">Up to date</string>
+    <string name="updates_hero_badge_available">Update</string>
+    <string name="updates_hero_badge_downloading" formatted="true">%1$d%%</string>
+    <string name="updates_hero_badge_verifying">Verifying</string>
+    <string name="updates_hero_badge_ready">Ready</string>
+    <string name="updates_hero_badge_permission">Permission</string>
+    <string name="updates_hero_badge_installing">Installing</string>
+    <string name="updates_hero_badge_failed">Issue</string>
+    <string name="updates_hero_btn_check">Check</string>
+    <string name="updates_hero_btn_update">Update Now</string>
+    <string name="updates_hero_btn_install">Install</string>
+    <string name="updates_hero_btn_open_updates">Open Updates</string>
+    <string name="updates_hero_btn_details">Details</string>
+    <string name="updates_hero_ws_prefix">WorkSpace</string>
+    <string name="updates_hero_ws_not_installed">Not installed · Tap to set up</string>
+    <string name="updates_hero_ws_installed" formatted="true">v%1$s · Tap to open</string>
+    <string name="updates_hero_ws_update" formatted="true">Update v%1$s available</string>
+    <string name="updates_hero_ws_downloading" formatted="true">Downloading %1$d%%</string>
+    <string name="updates_highlights_title">Release Highlights</string>
+    <string name="updates_highlights_count" formatted="true">%1$d highlights in this build</string>
+    <string name="updates_highlights_show">Show</string>
+    <string name="updates_highlights_hide">Hide</string>
+
+    <!-- UpdatePromptController step labels -->
+    <string name="ota_popup_step_download">Download</string>
+    <string name="ota_popup_step_verify">Verify</string>
+    <string name="ota_popup_step_install">Install</string>
+    <string name="ota_popup_arrow_meta" formatted="true">v%1$s  →  v%2$s</string>
 </resources>

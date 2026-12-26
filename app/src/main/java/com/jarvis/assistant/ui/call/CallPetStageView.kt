@@ -161,6 +161,9 @@ class CallPetStageView @JvmOverloads constructor(
     private var waveUntilMs = 0L
     private var bounceUntilMs = 0L
     private var surprisedUntilMs = 0L
+    private var currentRingColor = 0
+    private var targetRingColor = 0
+    private var ringColorReady = false
 
     // Natural independent blinking state
     private var nextBlinkMs = 0L
@@ -204,6 +207,7 @@ class CallPetStageView @JvmOverloads constructor(
         borderColor = ChatThemeColors.cardBorder(context)
         isLight = ChatThemeColors.isLight(context)
         deriveFaceTones()
+        ringColorReady = false
         cachedMedallionThemeSig = 0
         cachedAuraColor = 0
         cachedBlushRadius = -1f
@@ -363,10 +367,42 @@ class CallPetStageView @JvmOverloads constructor(
         nextBlinkMs = nowMs + delay
     }
 
+    private fun desiredRingColor(): Int = when {
+        isMuted || callState == CallState.ERROR -> errorColor
+        callState == CallState.INTERRUPTED -> warningColor
+        else -> accentColor
+    }
+
+    private fun lerpColor(from: Int, to: Int, t: Float): Int {
+        val k = t.coerceIn(0f, 1f)
+        val a = (Color.alpha(from) + (Color.alpha(to) - Color.alpha(from)) * k).toInt()
+        val r = (Color.red(from) + (Color.red(to) - Color.red(from)) * k).toInt()
+        val g = (Color.green(from) + (Color.green(to) - Color.green(from)) * k).toInt()
+        val b = (Color.blue(from) + (Color.blue(to) - Color.blue(from)) * k).toInt()
+        return Color.argb(a, r, g, b)
+    }
+
+    private fun colorDistance(c1: Int, c2: Int): Int =
+        abs(Color.red(c1) - Color.red(c2)) +
+            abs(Color.green(c1) - Color.green(c2)) +
+            abs(Color.blue(c1) - Color.blue(c2))
+
     private fun stepMotion(nowMs: Long, dt: Float) {
         val animate = GlassMotion.animationsOn(this)
         val levelGain = if (targetLevel > smoothLevel) 0.42f else 0.16f
         smoothLevel += (targetLevel - smoothLevel) * levelGain
+        val wantedRing = desiredRingColor()
+        targetRingColor = wantedRing
+        if (!ringColorReady || currentRingColor == 0 || !animate) {
+            currentRingColor = wantedRing
+            ringColorReady = true
+        } else if (currentRingColor != wantedRing) {
+            currentRingColor = if (colorDistance(currentRingColor, wantedRing) <= 6) {
+                wantedRing
+            } else {
+                lerpColor(currentRingColor, wantedRing, (dt * 7.5f).coerceIn(0f, 1f))
+            }
+        }
         if (!animate) {
             blinkAmount = 0f
             curTilt = 0f
@@ -479,18 +515,18 @@ class CallPetStageView @JvmOverloads constructor(
         val medallionR = (minSide * 0.5f * (1f - padFrac)).coerceAtLeast(16f * density)
         val maxHaloR = minSide * 0.5f - 2f * density
         val now = SystemClock.uptimeMillis()
-        val activeRingColor = when {
-            isMuted || callState == CallState.ERROR -> errorColor
-            callState == CallState.INTERRUPTED -> warningColor
-            else -> accentColor
-        }
+        val activeRingColor = if (ringColorReady && currentRingColor != 0) currentRingColor else desiredRingColor()
         val amp = if (isMuted) 0f else smoothLevel
         val breath = (0.5f + 0.5f * sin((now / 1450.0)).toFloat())
 
         // 1. Soft localized radial voice-reactive aura behind the medallion (zero full-screen alpha layer!).
         if (!pipMode) {
             val auraR = (medallionR * (1.28f + amp * 0.14f)).coerceAtMost(maxHaloR * 1.18f)
-            if (auraShader == null || abs(auraR - cachedAuraRadius) > 2f || cachedAuraColor != activeRingColor) {
+            val needAuraRebuild = auraShader == null ||
+                abs(auraR - cachedAuraRadius) > 2f ||
+                colorDistance(cachedAuraColor, activeRingColor) > 36 ||
+                (activeRingColor == targetRingColor && cachedAuraColor != activeRingColor)
+            if (needAuraRebuild) {
                 cachedAuraRadius = auraR
                 cachedAuraColor = activeRingColor
                 auraShader = RadialGradient(

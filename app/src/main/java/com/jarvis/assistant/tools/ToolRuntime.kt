@@ -187,6 +187,8 @@ object ToolRuntime {
         val tasks = com.jarvis.assistant.tools.tasks.TaskStore(File(workspace.root, ".jarvis/tasks"))
         com.jarvis.assistant.tools.tasks.TaskTools(tasks).all().forEach(registry::register)
         com.jarvis.assistant.agent.TodoTools().all().forEach(registry::register)
+        registry.register(com.jarvis.assistant.tools.call.LiveCallControlTool(app))
+        com.jarvis.assistant.scheduled.ScheduledTaskTools.all(app).forEach(registry::register)
 
         // Self-improvement exists for the owner account only: the filter hides these tools from everyone else.
         com.jarvis.assistant.selfimprove.SelfImproveTools(

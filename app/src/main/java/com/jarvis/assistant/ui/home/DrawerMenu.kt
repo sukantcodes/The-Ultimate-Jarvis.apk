@@ -67,6 +67,7 @@ class DrawerMenu(private val container: LinearLayout) {
             Entry(R.id.drawerTerminal, R.layout.drawer_item_terminal, false),
             Entry(R.id.drawerJarvisWorkSpace, R.layout.drawer_item_jarvis_workspace, false),
             Entry(R.id.drawerAutomation, R.layout.drawer_item_automation, false),
+            Entry(R.id.drawerScheduledTasks, R.layout.drawer_item_scheduled_tasks, false),
             Entry(R.id.drawerMemories, R.layout.drawer_item_memories, false),
             Entry(R.id.drawerScreenShare, R.layout.drawer_item_screen_share, false)
         ))

@@ -803,6 +803,7 @@ class ChatFragment : Fragment() {
                 media = { mediaAttachmentPicker.launch(arrayOf("audio/*", "video/*", "image/*")) },
                 capabilities = { openCapabilityHub() },
                 connectors = { startActivity(android.content.Intent(ctx, com.jarvis.assistant.ui.connectors.ConnectorsActivity::class.java)) },
+                scheduledTasks = { startActivity(android.content.Intent(ctx, com.jarvis.assistant.ui.scheduled.ScheduledTasksActivity::class.java)) },
                 starter = { prompt -> if (_binding != null) setPrompt(prompt) },
                 speakReplies = autoVoiceReplyEnabled,
                 onSpeakReplies = { enabled ->

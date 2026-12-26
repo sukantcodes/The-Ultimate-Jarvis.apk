@@ -1,7 +1,5 @@
 package com.jarvis.assistant.tools.mcp
 
-import com.google.gson.JsonArray
-import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.jarvis.assistant.provider.HttpBody
@@ -43,10 +41,15 @@ class McpHttpClient(
 
     data class RemoteTool(val name: String, val description: String, val inputSchema: JsonObject)
 
+    data class ToolMetadata(val name: String, val description: String, val enabled: Boolean)
+
     private class RpcError(val code: Int, override val message: String) : Exception(message)
 
     /** Handshake once per client. Safe to call repeatedly; later calls are cheap. */
-    suspend fun initialize(): List<RemoteTool> {
+    suspend fun initialize(): List<RemoteTool> = initialize(enabledToolFilter = null)
+
+    /** Handshake once per client and optionally filter the returned tool list using [enabledToolFilter]. */
+    suspend fun initialize(enabledToolFilter: ((String) -> Boolean)?): List<RemoteTool> {
         if (!initialized) {
             val params = JsonObject().apply {
                 addProperty("protocolVersion", LATEST_PROTOCOL)
@@ -63,7 +66,8 @@ class McpHttpClient(
             notify("notifications/initialized")
             initialized = true
         }
-        return listTools()
+        val tools = listTools()
+        return if (enabledToolFilter == null) tools else tools.filter { enabledToolFilter(it.name) }
     }
 
     suspend fun listTools(): List<RemoteTool> {
@@ -83,6 +87,16 @@ class McpHttpClient(
         } while (!cursor.isNullOrBlank() && all.size < MAX_TOOLS)
         return all.take(MAX_TOOLS)
     }
+
+    /** Returns discovered tool metadata (`name`, `description`, `enabled`) using [enabledToolFilter]. */
+    suspend fun listToolMetadata(enabledToolFilter: (String) -> Boolean = { true }): List<ToolMetadata> =
+        initialize().map { remote ->
+            ToolMetadata(
+                name = remote.name,
+                description = remote.description,
+                enabled = enabledToolFilter(remote.name)
+            )
+        }
 
     /** Runs one remote tool. Returns its text content joined, or an error string prefixed with [ERROR_PREFIX]. */
     suspend fun callTool(name: String, arguments: JsonObject): String {
@@ -221,7 +235,7 @@ class McpHttpClient(
                 val o = e as? JsonObject ?: return@mapNotNull ToolParam(name, "string", "", name in required)
                 val type = o.get("type")?.takeIf { it.isJsonPrimitive }?.asString ?: "string"
                 val safe = when (type) {
-                    "string", "number", "integer", "boolean", "array", "object" -> if (type == "number") "integer" else type
+                    "string", "number", "integer", "boolean", "array", "object" -> type
                     else -> "string"
                 }
                 val enumValues = o.getAsJsonArray("enum")?.mapNotNull { v -> v.takeIf { it.isJsonPrimitive }?.asString }.orEmpty()

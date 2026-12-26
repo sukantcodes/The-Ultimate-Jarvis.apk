@@ -69,7 +69,9 @@ object AppNavigator {
         AppDestination("universal_files", "Universal File Hub", "Features", "Search, organize & clean storage across Internal, Downloads, SD & USB OTG.", P + "ui.files.UniversalFilesActivity"),
         AppDestination("presentation_studio", "Presentation Studio", "Features", "AI 3D Presentation Studio & PPTX/PDF exporter.", P + "ui.presentation.PresentationStudioActivity"),
         AppDestination("app_lock", "App Lock & Biometrics", "Settings", "Protect JARVIS with BiometricPrompt & fallback PIN.", P + "ui.settings.AppLockSettingsActivity"),
-        AppDestination("cloudflare_flux", "Cloudflare FLUX", "Settings", "Configure Cloudflare FLUX Workers AI image engine.", P + "ui.settings.CloudflareFluxActivity")
+        AppDestination("cloudflare_flux", "Cloudflare FLUX", "Settings", "Configure Cloudflare FLUX Workers AI image engine.", P + "ui.settings.CloudflareFluxActivity"),
+        AppDestination("live_call", "Live Call", "Features", "Open Jarvis live voice and video call screen.", P + "ui.call.LiveVoiceCallActivity"),
+        AppDestination("scheduled_tasks", "Scheduled Tasks", "Features", "Create and manage recurring AI tasks and reminders.", P + "ui.scheduled.ScheduledTasksActivity")
     )
 
     private val byId: Map<String, AppDestination> = destinations.associateBy { it.id }

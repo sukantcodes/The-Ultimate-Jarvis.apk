@@ -5,17 +5,17 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="?attr/themeBg"
-    android:paddingStart="22dp"
-    android:paddingEnd="22dp"
-    android:paddingTop="24dp"
+    android:paddingStart="20dp"
+    android:paddingEnd="20dp"
+    android:paddingTop="20dp"
     android:paddingBottom="100dp">
 
     <!-- Header: a liquid glass bubble; the version sits in its own 3D pod -->
     <com.jarvis.assistant.ui.glass.LiquidGlassLayout
         android:id="@+id/layoutUpdatesHeader"
         android:layout_width="match_parent"
-        android:layout_height="88dp"
-        app:lgCornerRadius="32dp"
+        android:layout_height="84dp"
+        app:lgCornerRadius="30dp"
         app:lgBlur="12"
         app:lgDistortionScale="-220"
         app:lgGreenOffset="28"
@@ -31,8 +31,8 @@
             android:orientation="horizontal"
             android:gravity="center_vertical"
             android:clipChildren="false"
-            android:paddingStart="24dp"
-            android:paddingEnd="18dp">
+            android:paddingStart="22dp"
+            android:paddingEnd="16dp">
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -43,19 +43,23 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Updates"
+                    android:text="@string/updates_header_title"
                     android:textColor="?attr/themeTextPrimary"
-                    android:textSize="26sp"
+                    android:textSize="25sp"
                     android:textStyle="bold"
+                    android:maxLines="1"
+                    android:ellipsize="end"
                     android:fontFamily="@font/jarvis_sans_medium" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="Jarvis updates &amp; announcements"
+                    android:text="@string/updates_header_subtitle"
                     android:textColor="?attr/themeTextMuted"
-                    android:textSize="14sp"
+                    android:textSize="13sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
                     android:fontFamily="@font/jarvis_sans" />
             </LinearLayout>
 
@@ -65,11 +69,10 @@
                 android:layout_height="wrap_content"
                 android:fontFamily="@font/jarvis_sans_medium"
                 android:gravity="center"
-                android:paddingStart="16dp"
-                android:paddingEnd="16dp"
-                android:paddingTop="7dp"
-                android:paddingBottom="7dp"
-                android:text="v1.8.7"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
                 android:textColor="?attr/themeAccent"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -89,7 +92,10 @@
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="16dp"
+        android:layout_marginTop="14dp"
+        android:clipToPadding="false"
+        android:paddingBottom="16dp"
+        android:scrollbars="none"
         app:layout_constraintTop_toBottomOf="@id/viewHeaderDivider"
         app:layout_constraintBottom_toBottomOf="parent">
 

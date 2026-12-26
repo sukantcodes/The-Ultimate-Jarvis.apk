@@ -29,6 +29,7 @@ object ComposerPlusSheet {
         val media: () -> Unit,
         val capabilities: () -> Unit,
         val connectors: () -> Unit,
+        val scheduledTasks: () -> Unit = {},
         /** Puts the opening words of a request in the typing box, ready to finish. */
         val starter: (String) -> Unit,
         val speakReplies: Boolean,
@@ -72,6 +73,7 @@ object ComposerPlusSheet {
 
         root.addView(row(context, R.drawable.ic_connectors, "Connectors") { run(actions.connectors) })
         root.addView(row(context, R.drawable.ic_sparkle, "Tools & skills") { run(actions.capabilities) })
+        root.addView(row(context, R.drawable.ic_dyn_clock, "Scheduled tasks") { run(actions.scheduledTasks) })
         root.addView(row(context, R.drawable.ic_chat_voice, "Record voice") { run(actions.recordVoice) })
         root.addView(row(context, R.drawable.ic_dyn_video, "Video and audio") { run(actions.media) })
 

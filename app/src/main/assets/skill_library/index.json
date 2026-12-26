@@ -377,6 +377,90 @@
    "description": "Implement PCI DSS compliance requirements for secure handling of payment card data and payment systems. Use when securing payment…",
    "category": "Security & Privacy",
    "source": "wshobson/agents (MIT)"
+  },
+  {
+   "name": "gravitas-evidence-workflow",
+   "description": "Enforce read-first grounding, strict scope control, and fresh post-change verification evidence before claiming any task is done.",
+   "category": "Agent & Workflows",
+   "source": "JARVIS Curated (MIT)"
+  },
+  {
+   "name": "gsd-fresh-context-plan",
+   "description": "Break large multi-phase builds into written specs and isolated slices to prevent context drift and keep orchestration lean.",
+   "category": "Agent & Workflows",
+   "source": "JARVIS Curated (MIT)"
+  },
+  {
+   "name": "superpowers-brainstorm-debug",
+   "description": "Design before coding, trace root causes systematically, build minimal reproducers, and apply red-green verification loops.",
+   "category": "Agent & Workflows",
+   "source": "JARVIS Curated (MIT)"
+  },
+  {
+   "name": "mcp-connector-architect",
+   "description": "Design, verify, and secure remote Streamable HTTP MCP connectors with OAuth 2.1 PKCE, tool filtering, and session handling.",
+   "category": "Agent & Workflows",
+   "source": "JARVIS Curated (MIT)"
+  },
+  {
+   "name": "scheduled-automation-design",
+   "description": "Design reliable recurring or one-shot automations with idempotency, backoff retries, quiet hours, and explicit approval gates.",
+   "category": "Agent & Workflows",
+   "source": "JARVIS Curated (MIT)"
+  },
+  {
+   "name": "android-compose-state-perf",
+   "description": "Optimize Jetpack Compose state hoisting, stability, derivedStateOf, lazy lists, and recomposition cost for smooth 60-120fps UI.",
+   "category": "Coding & Android",
+   "source": "JARVIS Curated (MIT)"
+  },
+  {
+   "name": "kotlin-coroutines-flow",
+   "description": "Apply safe Kotlin Coroutines and Flow patterns: structured concurrency, CancellationException rethrow, StateFlow, and dispatcher rules.",
+   "category": "Coding & Android",
+   "source": "JARVIS Curated (MIT)"
+  },
+  {
+   "name": "mobile-touch-accessibility",
+   "description": "Audit and design Android/mobile UIs for 48dp touch targets, TalkBack labels, dynamic theme contrast, font scaling, and 320dp+ layout.",
+   "category": "Design & Websites",
+   "source": "JARVIS Curated (MIT)"
+  },
+  {
+   "name": "android-adb-ui-testing",
+   "description": "Run repeatable Android UI journey checks with ADB, uiautomator dumps, bounded polling, screenshots, and redacted JSON reports.",
+   "category": "Coding & Android",
+   "source": "JARVIS Curated (MIT)"
+  },
+  {
+   "name": "android-release-signing-audit",
+   "description": "Audit Android APK signing consistency, split APK ABI coverage, App Links assetlinks.json matching, and release manifest hygiene.",
+   "category": "Coding & Android",
+   "source": "JARVIS Curated (MIT)"
+  },
+  {
+   "name": "android-thermal-battery-audit",
+   "description": "Diagnose Android overheating, idle heat, throttling, and battery drain read-only via ADB thermal, battery, and wakelock signals.",
+   "category": "Coding & Android",
+   "source": "JARVIS Curated (MIT)"
+  },
+  {
+   "name": "room-sqlite-migration-safe",
+   "description": "Write safe Room/SQLite schema migrations with explicit SQL, foreign-key integrity, indexes, WAL settings, and migration tests.",
+   "category": "Coding & Android",
+   "source": "JARVIS Curated (MIT)"
+  },
+  {
+   "name": "android-offline-first-sync",
+   "description": "Design offline-first Android data sync with local single source of truth, outbox queues, WorkManager backoff, and conflict rules.",
+   "category": "Coding & Android",
+   "source": "JARVIS Curated (MIT)"
+  },
+  {
+   "name": "android-webview-security",
+   "description": "Harden Android WebViews and in-app browsers with origin allowlists, safe JS bridges, blocked file access, and URL validation.",
+   "category": "Security & Privacy",
+   "source": "JARVIS Curated (MIT)"
   }
  ]
 }

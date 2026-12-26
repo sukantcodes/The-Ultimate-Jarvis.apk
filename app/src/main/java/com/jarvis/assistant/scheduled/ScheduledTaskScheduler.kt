@@ -1,0 +1,305 @@
+package com.jarvis.assistant.scheduled
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.workDataOf
+import com.jarvis.assistant.R
+import com.jarvis.assistant.gmail.GmailReportScheduler
+import com.jarvis.assistant.ui.home.MainActivity
+import com.jarvis.assistant.ui.scheduled.ScheduledTasksActivity
+import com.jarvis.assistant.util.ThemeManager
+import java.util.concurrent.TimeUnit
+
+/**
+ * Reboot- and DST-safe hybrid scheduler for JARVIS scheduled tasks:
+ * 1) WorkManager unique `OneTimeWorkRequest` (`scheduled_task_<id>`) with exponential backoff (2m) and
+ *    optional `NetworkType.CONNECTED` constraint.
+ * 2) `AlarmManager.setAlarmClock` wakeup hint (exact on API 31–34 without `SCHEDULE_EXACT_ALARM`)
+ *    pointing to [ScheduledTaskRescheduleReceiver] (`ACTION_WAKE_TASK`) to enqueue immediate WorkManager execution.
+ */
+object ScheduledTaskScheduler {
+
+    private const val TAG = "ScheduledTaskScheduler"
+
+    const val ACTION_WAKE_TASK = "com.jarvis.assistant.scheduled.ACTION_WAKE_TASK"
+    const val EXTRA_TASK_ID = "task_id"
+    const val EXTRA_SLOT_KEY = "slot_key"
+    const val CHANNEL_ID = "jarvis_scheduled_tasks"
+
+    private const val UNIQUE_WORK_PREFIX = "scheduled_task_"
+    private const val UNIQUE_MANUAL_PREFIX = "scheduled_task_manual_"
+    private const val MAX_MISSED_ONCE_GRACE_MS = 24L * 60L * 60L * 1_000L
+
+    fun uniqueWorkName(taskId: String): String = "$UNIQUE_WORK_PREFIX$taskId"
+    fun uniqueManualWorkName(taskId: String): String = "$UNIQUE_MANUAL_PREFIX$taskId"
+
+    /**
+     * Computes & persists `nextRunAtMs` for [task] and arms both WorkManager and AlarmManager wakeup hint.
+     * If disabled, completed, or unschedulable, cancels any pending registrations.
+     */
+    suspend fun schedule(context: Context, task: ScheduledTaskEntity): Long {
+        val app = context.applicationContext
+        val dao = ScheduledTaskDatabase.get(app).dao()
+        val nowMs = System.currentTimeMillis()
+        val nextAtMs = ScheduledTaskScheduleMath.computeNextRunAtMs(task, nowMs)
+        if (nextAtMs == null || !task.enabled || task.completed) {
+            cancel(app, task.id)
+            val cleared = task.copy(nextRunAtMs = 0L, updatedAtMs = nowMs)
+            dao.upsert(cleared)
+            return 0L
+        }
+
+        val updated = task.copy(nextRunAtMs = nextAtMs, updatedAtMs = nowMs)
+        dao.upsert(updated)
+        val slotKey = ScheduledTaskScheduleMath.slotKeyFor(updated, nextAtMs)
+        val delayMs = (nextAtMs - nowMs).coerceAtLeast(1_000L)
+
+        enqueueWorker(app, updated, slotKey, delayMs, manualRun = false)
+        setAlarmClockHint(app, updated.id, slotKey, nextAtMs)
+        return nextAtMs
+    }
+
+    /** Enqueues an immediate manual execution without disturbing the task's regular recurring slot. */
+    suspend fun runNow(context: Context, taskId: String): Boolean {
+        val app = context.applicationContext
+        val task = ScheduledTaskDatabase.get(app).dao().getById(taskId) ?: return false
+        val slotKey = "manual:${System.currentTimeMillis()}"
+        enqueueWorker(app, task, slotKey, delayMs = 0L, manualRun = true)
+        return true
+    }
+
+    /** Called from [ScheduledTaskRescheduleReceiver] on `ACTION_WAKE_TASK` to trigger immediate WorkManager run. */
+    suspend fun enqueueWakeRun(context: Context, taskId: String, expectedSlotKey: String?) {
+        val app = context.applicationContext
+        val task = ScheduledTaskDatabase.get(app).dao().getById(taskId) ?: return
+        if (!task.enabled || task.completed) {
+            cancel(app, taskId)
+            return
+        }
+        val slotKey = expectedSlotKey?.takeIf { it.isNotBlank() }
+            ?: ScheduledTaskScheduleMath.slotKeyFor(task, System.currentTimeMillis())
+        if (task.lastSlotKey == slotKey && task.lastStatus == RunStatus.SUCCEEDED.name) {
+            // Already executed for this slot; just advance the next slot cleanly.
+            schedule(app, task)
+            return
+        }
+        enqueueWorker(app, task, slotKey, delayMs = 0L, manualRun = false)
+    }
+
+    /** Cancels both WorkManager work and AlarmManager wakeup hint for [taskId]. */
+    fun cancel(context: Context, taskId: String) {
+        val app = context.applicationContext
+        runCatching {
+            val wm = WorkManager.getInstance(app)
+            wm.cancelUniqueWork(uniqueWorkName(taskId))
+        }
+        cancelAlarmClockHint(app, taskId)
+    }
+
+    /**
+     * Re-plans every enabled task after app startup, reboot, app upgrade, timezone change, or manual clock shift.
+     * Missed `ONCE` tasks within 24 hours are fired right away; older ones are marked `SKIPPED` + `completed`.
+     */
+    suspend fun rescheduleAll(context: Context) {
+        val app = context.applicationContext
+        val dao = ScheduledTaskDatabase.get(app).dao()
+        val nowMs = System.currentTimeMillis()
+        val tasks = dao.listEnabled()
+        for (task in tasks) {
+            if (task.typeEnum() == ScheduleType.ONCE && task.onceAtMs != null && task.onceAtMs <= nowMs) {
+                val onceSlot = ScheduledTaskScheduleMath.slotKeyFor(task, task.onceAtMs)
+                if (task.lastSlotKey == onceSlot) {
+                    dao.upsert(task.copy(enabled = false, completed = true, nextRunAtMs = 0L, updatedAtMs = nowMs))
+                    cancel(app, task.id)
+                    continue
+                }
+                val overdueMs = nowMs - task.onceAtMs
+                if (overdueMs <= MAX_MISSED_ONCE_GRACE_MS) {
+                    enqueueWorker(app, task, onceSlot, delayMs = 0L, manualRun = false)
+                } else {
+                    dao.upsert(
+                        task.copy(
+                            enabled = false,
+                            completed = true,
+                            nextRunAtMs = 0L,
+                            lastRunAtMs = nowMs,
+                            lastStatus = RunStatus.SKIPPED.name,
+                            lastSummary = "Missed scheduled time while device was offline",
+                            updatedAtMs = nowMs
+                        )
+                    )
+                    cancel(app, task.id)
+                }
+                continue
+            }
+            // Refresh with system default timezone only when task used the previous system zone? No:
+            // preserve each task's stored zoneId, recompute epoch ms cleanly for DST/clock shifts.
+            schedule(app, task)
+        }
+    }
+
+    private fun enqueueWorker(
+        app: Context,
+        task: ScheduledTaskEntity,
+        slotKey: String,
+        delayMs: Long,
+        manualRun: Boolean
+    ) {
+        val wm = runCatching { WorkManager.getInstance(app) }.getOrNull() ?: return
+        val needNetwork = task.requiresNetwork && task.kindEnum() == TaskActionKind.AI_PROMPT
+        val constraints = Constraints.Builder().apply {
+            if (needNetwork) setRequiredNetworkType(NetworkType.CONNECTED)
+        }.build()
+
+        val data = workDataOf(
+            ScheduledTaskWorker.KEY_TASK_ID to task.id,
+            ScheduledTaskWorker.KEY_SLOT_KEY to slotKey,
+            ScheduledTaskWorker.KEY_MANUAL_RUN to manualRun
+        )
+        val uniqueName = if (manualRun) uniqueManualWorkName(task.id) else uniqueWorkName(task.id)
+        val builder = OneTimeWorkRequestBuilder<ScheduledTaskWorker>()
+            .setConstraints(constraints)
+            .setInputData(data)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 2, TimeUnit.MINUTES)
+            .addTag(uniqueName)
+            .addTag(UNIQUE_WORK_PREFIX)
+        if (delayMs > 0L) {
+            builder.setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
+        }
+        wm.enqueueUniqueWork(uniqueName, ExistingWorkPolicy.REPLACE, builder.build())
+    }
+
+    private fun setAlarmClockHint(app: Context, taskId: String, slotKey: String, triggerAtMs: Long) {
+        val am = app.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        try {
+            val operation = wakePendingIntent(app, taskId, slotKey, create = true) ?: return
+            val showIntent = Intent(app, ScheduledTasksActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val showPi = PendingIntent.getActivity(
+                app,
+                requestCodeFor(taskId),
+                showIntent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            am.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAtMs, showPi), operation)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "AlarmClock hint denied for $taskId: ${e.message}")
+        } catch (e: Exception) {
+            Log.w(TAG, "AlarmClock hint failed for $taskId: ${e.message}")
+        }
+    }
+
+    private fun cancelAlarmClockHint(app: Context, taskId: String) {
+        val am = app.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        try {
+            val existing = wakePendingIntent(app, taskId, "", create = false) ?: return
+            am.cancel(existing)
+            existing.cancel()
+        } catch (e: Exception) {
+            Log.w(TAG, "Cancel alarm hint failed for $taskId: ${e.message}")
+        }
+    }
+
+    private fun wakePendingIntent(app: Context, taskId: String, slotKey: String, create: Boolean): PendingIntent? {
+        val intent = Intent(app, ScheduledTaskRescheduleReceiver::class.java).apply {
+            action = ACTION_WAKE_TASK
+            data = Uri.parse("jarvis-scheduled-task://$taskId")
+            putExtra(EXTRA_TASK_ID, taskId)
+            putExtra(EXTRA_SLOT_KEY, slotKey)
+        }
+        val flags = PendingIntent.FLAG_IMMUTABLE or
+            if (create) PendingIntent.FLAG_UPDATE_CURRENT else PendingIntent.FLAG_NO_CREATE
+        return PendingIntent.getBroadcast(app, requestCodeFor(taskId), intent, flags)
+    }
+
+    private fun requestCodeFor(taskId: String): Int = taskId.hashCode() and 0x7fffffff
+
+    fun ensureNotificationChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        if (nm.getNotificationChannel(CHANNEL_ID) != null) return
+        nm.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_ID,
+                "Scheduled Tasks & Reminders",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Results and reminders delivered by JARVIS scheduled tasks."
+                setShowBadge(true)
+            }
+        )
+    }
+
+    /** Posts a theme-accented notification opening ChatBox (and scrolling straight to [turnId] if present). */
+    fun postTaskNotification(
+        context: Context,
+        taskId: String,
+        title: String,
+        body: String,
+        turnId: String?,
+        isFailure: Boolean = false
+    ) {
+        val app = context.applicationContext
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                app,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) return
+        }
+        ensureNotificationChannel(app)
+        val nm = app.getSystemService(NotificationManager::class.java) ?: return
+        val openIntent = if (!turnId.isNullOrBlank()) {
+            Intent(app, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_CHAT)
+                putExtra(GmailReportScheduler.EXTRA_SCROLL_TO_TURN_ID, turnId)
+            }
+        } else {
+            Intent(app, ScheduledTasksActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            }
+        }
+        val notifId = 58000 + (taskId.hashCode() and 0x3fff)
+        val pi = PendingIntent.getActivity(
+            app,
+            notifId,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val accent = runCatching { ThemeManager.getThemeAccentColor() }.getOrNull()
+        val displayTitle = if (isFailure) "Scheduled task failed: $title" else title
+        val preview = body.trim().replace(Regex("\\s+"), " ").take(240)
+            .ifBlank { "Tap to view details in JARVIS." }
+        val builder = NotificationCompat.Builder(app, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_jarvis_logo)
+            .setContentTitle(displayTitle)
+            .setContentText(preview)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(preview))
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(pi)
+        if (accent != null) {
+            builder.setColor(accent)
+        }
+        runCatching { nm.notify(notifId, builder.build()) }
+    }
+}

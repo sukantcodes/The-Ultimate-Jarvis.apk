@@ -75,23 +75,31 @@ object AIVoiceManager {
     }
 
     /**
+     * Resolves a Gemini voice name case-insensitively against [VoiceCatalog] (single source of truth),
+     * returning the canonical voice name or null if unrecognized.
+     */
+    fun findCatalogVoiceName(name: String?): String? {
+        val clean = name?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return VoiceCatalog.male.firstOrNull { it.name.equals(clean, ignoreCase = true) }?.name
+            ?: VoiceCatalog.female.firstOrNull { it.name.equals(clean, ignoreCase = true) }?.name
+    }
+
+    /**
      * Returns the exact Gemini Live / Gemini TTS voice identifier bound to [identityId].
-     * For JARVIS when the user selected an explicit voice preference, honours it; otherwise uses
-     * that identity's dedicated default voice from [AIIdentityRegistry].
+     * An explicit user override in [AIIdentityManager] always wins. When unset for JARVIS,
+     * honours legacy [JarvisApp.preferences.voice]; otherwise uses that identity's default voice.
      */
     fun resolveGeminiVoiceName(context: Context, identityId: AIIdentityId): String {
         val profile = AIIdentityRegistry.voiceProfile(identityId)
-        val saved = AIIdentityManager.voiceSettings(context, identityId).selectedGeminiVoice?.trim()
-        val isValidCatalogVoice = !saved.isNullOrBlank() &&
-            (VoiceCatalog.male.any { it.name == saved } || VoiceCatalog.female.any { it.name == saved })
-        if (isValidCatalogVoice && saved != null) return saved
+        val savedCanonical = findCatalogVoiceName(
+            AIIdentityManager.voiceSettings(context, identityId).selectedGeminiVoice
+        )
+        if (savedCanonical != null) return savedCanonical
         if (identityId == AIIdentityId.JARVIS) {
-            val userJarvisVoice = runCatching { (context.applicationContext as? JarvisApp)?.preferences?.voice?.trim() }.getOrNull()
-            if (!userJarvisVoice.isNullOrBlank() &&
-                (VoiceCatalog.male.any { it.name == userJarvisVoice } || VoiceCatalog.female.any { it.name == userJarvisVoice })
-            ) {
-                return userJarvisVoice
-            }
+            val userJarvisVoice = runCatching {
+                findCatalogVoiceName((context.applicationContext as? JarvisApp)?.preferences?.voice)
+            }.getOrNull()
+            if (userJarvisVoice != null) return userJarvisVoice
         }
         return profile.defaultGeminiVoice
     }

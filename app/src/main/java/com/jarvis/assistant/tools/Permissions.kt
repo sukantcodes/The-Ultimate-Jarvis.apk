@@ -121,6 +121,12 @@ class PermissionPolicy(private val store: SettingsStore) {
         /** Tool group for on-device animated typography MP4 video rendering. */
         const val VIDEO_GROUP = "video"
 
+        /** Tool group for JARVIS live voice/video call self-control. */
+        const val LIVE_CALL_GROUP = "live_call"
+
+        /** Tool group for JARVIS Scheduled Tasks & reminders. */
+        const val SCHEDULED_TASKS_GROUP = "scheduled_tasks"
+
         private val TRUSTED_WRITE_GROUPS = setOf(
             APP_CONTROL_GROUP,
             MAPS_GROUP,
@@ -130,7 +136,9 @@ class PermissionPolicy(private val store: SettingsStore) {
             IMAGE_GROUP,
             PRESENTATION_GROUP,
             DOCUMENTS_GROUP,
-            VIDEO_GROUP
+            VIDEO_GROUP,
+            LIVE_CALL_GROUP,
+            SCHEDULED_TASKS_GROUP
         )
 
         /** Tool groups that reach the internet whatever their risk label says (GitHub pushes are "destructive", not "network"). */

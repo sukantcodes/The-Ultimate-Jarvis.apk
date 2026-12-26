@@ -110,15 +110,20 @@ class LiveCameraController(
     }
 
     fun flipCamera() {
-        val nextFront = !_isFrontCamera.value
-        _isFrontCamera.value = nextFront
+        setFrontCamera(!_isFrontCamera.value)
+    }
+
+    fun setFrontCamera(useFront: Boolean) {
+        val changed = _isFrontCamera.value != useFront
+        _isFrontCamera.value = useFront
         val owner = boundLifecycle ?: return
         val view = boundPreview ?: return
         val provider = cameraProvider ?: return
         if (!activeFlag.get()) return
+        if (!changed) return
         sendImmediateNext.set(true)
         lastFrameSentAtMs = 0L
-        bindUseCases(provider, owner, view, nextFront)
+        bindUseCases(provider, owner, view, useFront)
     }
 
     fun stop() {

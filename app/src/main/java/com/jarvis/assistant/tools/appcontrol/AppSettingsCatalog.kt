@@ -64,10 +64,41 @@ object AppSettingsCatalog {
             // ---- Assistant ----
             text("user_name", "Assistant", "Your name", "What Jarvis calls you.", { p.userName }, { p.userName = it }),
             text("language", "Assistant", "Language", "Speech language, or Auto.", { p.language }, { p.language = it }),
-            text("voice", "Assistant", "Voice", "The voice Jarvis speaks with.", { p.voice }, { p.voice = it }),
+            text(
+                "voice",
+                "Assistant",
+                "Voice",
+                "The Gemini voice Jarvis speaks with (any of the 30 VoiceCatalog voices).",
+                {
+                    runCatching {
+                        val app = com.jarvis.assistant.JarvisApp.instance
+                        com.jarvis.assistant.identity.AIVoiceManager.resolveGeminiVoiceName(
+                            app,
+                            com.jarvis.assistant.identity.AIIdentityManager.currentId(app)
+                        )
+                    }.getOrDefault(p.voice)
+                },
+                { raw ->
+                    val canonical = com.jarvis.assistant.identity.AIVoiceManager.findCatalogVoiceName(raw) ?: raw.trim()
+                    p.voice = canonical
+                    runCatching {
+                        com.jarvis.assistant.background.JarvisConversationService.switchVoiceLive(
+                            com.jarvis.assistant.JarvisApp.instance,
+                            canonical
+                        )
+                    }
+                },
+                validator = { candidate ->
+                    if (com.jarvis.assistant.identity.AIVoiceManager.findCatalogVoiceName(candidate) != null) null
+                    else "Unknown voice '$candidate'. Use a valid VoiceCatalog voice (e.g. Charon, Puck, Aoede, Kore, Sulafat)."
+                }
+            ),
             text("personality", "Assistant", "Personality", "Personality style.", { p.personality }, { p.personality = it }),
             text("ai_model", "Assistant", "Gemini model", "The built-in Gemini model. The app keeps only models it supports.", { p.aiModel }, { p.aiModel = it }),
-            bool("mic_muted", "Assistant", "Microphone muted", "Mutes Jarvis's microphone.", { p.isMicMuted }, { p.isMicMuted = it }),
+            bool("mic_muted", "Assistant", "Microphone muted", "Mutes Jarvis's microphone.", { p.isMicMuted }, { muted ->
+                p.isMicMuted = muted
+                runCatching { com.jarvis.assistant.background.JarvisConversationService.setMicMuted(muted) }
+            }),
             bool("ambient_context", "Assistant", "Ambient conversation context", "Lets Jarvis use recent surroundings as context.", { p.isAmbientContextEnabled }, { p.isAmbientContextEnabled = it }),
             bool("silent_execution", "Assistant", "Silent execution", "Runs tasks without speaking each step.", { p.isSilentExecutionMode }, { p.isSilentExecutionMode = it }),
             bool("voice_workspace_tools", "Assistant", "Workspace tools in voice", "Lets voice sessions use files, web, previews and GitHub tools.", { p.voiceWorkspaceTools }, { p.voiceWorkspaceTools = it }),

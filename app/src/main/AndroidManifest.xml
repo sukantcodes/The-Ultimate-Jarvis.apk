@@ -572,6 +572,24 @@
         </receiver>
 
         <activity
+            android:name=".ui.scheduled.ScheduledTasksActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
+            android:windowSoftInputMode="adjustResize" />
+
+        <receiver
+            android:name=".scheduled.ScheduledTaskRescheduleReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="com.jarvis.assistant.scheduled.ACTION_WAKE_TASK" />
+            </intent-filter>
+        </receiver>
+
+        <activity
             android:name=".studio.ui.AutomationStudioActivity"
             android:exported="false" />
 

@@ -242,11 +242,12 @@ object AIIdentityManager {
         val enabled = p.getBoolean(voiceKey(id, "enabled"), true)
         val rawGemini = p.getString(voiceKey(id, "gemini_voice"), null)?.takeIf { it.isNotBlank() }
         // Legacy Ultron/Kyraa voice stores are honoured seamlessly when unset in new store.
+        // Return null when JARVIS (or other identities) have no explicit override so legacy preferences.voice is not shadowed.
         val resolvedGemini = when {
             rawGemini != null -> rawGemini
             id == AIIdentityId.ULTRON -> PersonaMode.ultronVoice(context)
             id == AIIdentityId.KYRAA -> com.jarvis.assistant.persona.KyraaMode.voice(context)
-            else -> profile.defaultGeminiVoice
+            else -> null
         }
         val elevenId = p.getString(voiceKey(id, "elevenlabs_id"), null)?.takeIf { it.isNotBlank() }
         val speed = p.getFloat(voiceKey(id, "speed"), profile.defaultSpeed)
@@ -267,25 +268,38 @@ object AIIdentityManager {
     fun updateVoiceSettings(context: Context, id: AIIdentityId, settings: IdentityVoiceSettings) {
         val clean = settings.clamped()
         val profile = AIIdentityRegistry.voiceProfile(id)
-        val safeGemini = clean.selectedGeminiVoice?.takeIf { candidate ->
-            VoiceCatalog.male.any { it.name == candidate } || VoiceCatalog.female.any { it.name == candidate }
-        } ?: profile.defaultGeminiVoice
+        val candidate = clean.selectedGeminiVoice?.trim()?.takeIf { it.isNotEmpty() }
+        val safeGemini = if (candidate != null) {
+            VoiceCatalog.male.firstOrNull { it.name.equals(candidate, ignoreCase = true) }?.name
+                ?: VoiceCatalog.female.firstOrNull { it.name.equals(candidate, ignoreCase = true) }?.name
+                ?: profile.defaultGeminiVoice
+        } else {
+            null
+        }
 
-        prefs(context).edit()
+        val editor = prefs(context).edit()
             .putBoolean(voiceKey(id, "enabled"), clean.enabled)
-            .putString(voiceKey(id, "gemini_voice"), safeGemini)
             .putString(voiceKey(id, "elevenlabs_id"), clean.customElevenLabsVoiceId.orEmpty())
             .putFloat(voiceKey(id, "speed"), clean.speed)
             .putFloat(voiceKey(id, "volume"), clean.volume)
             .putString(voiceKey(id, "language"), clean.language)
             .putString(voiceKey(id, "engine"), clean.preferredEngine)
-            .apply()
 
-        // Keep legacy Ultron / Kyraa voice preference mirrors synchronized cleanly
-        if (id == AIIdentityId.ULTRON) {
-            PersonaMode.setUltronVoice(context, safeGemini)
-        } else if (id == AIIdentityId.KYRAA) {
-            com.jarvis.assistant.persona.KyraaMode.setVoice(context, safeGemini)
+        if (safeGemini != null) {
+            editor.putString(voiceKey(id, "gemini_voice"), safeGemini)
+        }
+        editor.apply()
+
+        // Keep legacy voice preference mirrors synchronized cleanly when an explicit voice was written.
+        if (safeGemini != null) {
+            when (id) {
+                AIIdentityId.ULTRON -> PersonaMode.setUltronVoice(context, safeGemini)
+                AIIdentityId.KYRAA -> com.jarvis.assistant.persona.KyraaMode.setVoice(context, safeGemini)
+                AIIdentityId.JARVIS -> runCatching {
+                    (context.applicationContext as? com.jarvis.assistant.JarvisApp)?.preferences?.voice = safeGemini
+                }
+                else -> Unit
+            }
         }
     }
 

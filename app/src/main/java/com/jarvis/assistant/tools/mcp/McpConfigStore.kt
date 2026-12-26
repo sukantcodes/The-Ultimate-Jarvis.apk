@@ -1,9 +1,12 @@
 package com.jarvis.assistant.tools.mcp
 
 import android.content.Context
+import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import java.io.File
+import java.net.URI
+import java.security.MessageDigest
 
 /**
  * One configured MCP server, stored locally in files (no secrets in source, nothing in the repo).
@@ -14,7 +17,8 @@ data class McpServerConfig(
     val label: String,
     val url: String,
     val headers: Map<String, String> = emptyMap(),
-    val enabled: Boolean = true
+    val enabled: Boolean = true,
+    val disabledTools: Set<String> = emptySet()
 ) {
     fun toJson(): JsonObject = JsonObject().apply {
         addProperty("key", key)
@@ -22,6 +26,9 @@ data class McpServerConfig(
         addProperty("url", url)
         addProperty("enabled", enabled)
         add("headers", JsonObject().apply { headers.forEach { (k, v) -> addProperty(k, v) } })
+        if (disabledTools.isNotEmpty()) {
+            add("disabledTools", JsonArray().apply { disabledTools.sorted().forEach { add(it) } })
+        }
     }
 
     companion object {
@@ -31,20 +38,28 @@ data class McpServerConfig(
             if (key.isBlank() || url.isBlank()) return null
             val headers = o.getAsJsonObject("headers")?.entrySet()
                 ?.associate { (k, v) -> k to (v.takeIf { it.isJsonPrimitive }?.asString.orEmpty()) } ?: emptyMap()
+            val disabledTools = o.getAsJsonArray("disabledTools")
+                ?.mapNotNull { el -> el.takeIf { it.isJsonPrimitive }?.asString?.trim()?.takeIf { it.isNotEmpty() } }
+                ?.toSet()
+                .orEmpty()
             return McpServerConfig(
-                key = key.lowercase().replace(Regex("[^a-z0-9_]"), "_").take(24),
+                key = sanitizeKey(key),
                 label = o.get("label")?.takeIf { it.isJsonPrimitive }?.asString?.ifBlank { key } ?: key,
                 url = url,
                 headers = headers,
-                enabled = o.get("enabled")?.takeIf { it.isJsonPrimitive }?.asBoolean ?: true
+                enabled = o.get("enabled")?.takeIf { it.isJsonPrimitive }?.asBoolean ?: true,
+                disabledTools = disabledTools
             )
         }
+
+        internal fun sanitizeKey(raw: String): String =
+            raw.lowercase().replace(Regex("[^a-z0-9_]"), "_").trim('_').take(24).ifBlank { "mcp" }
     }
 }
 
 /**
  * Stores the person's MCP servers in `filesDir/mcp/servers.json`.
- * A couple of well-known local endpoints are offered as one-tap templates; nothing is added silently.
+ * A couple of well-known endpoints are offered as one-tap templates; nothing is added silently.
  */
 class McpConfigStore private constructor(private val context: Context) {
 
@@ -60,6 +75,8 @@ class McpConfigStore private constructor(private val context: Context) {
         }
     } catch (_: Exception) { emptyList() }
 
+    @Synchronized fun find(key: String): McpServerConfig? = all().firstOrNull { it.key == key }
+
     @Synchronized fun save(config: McpServerConfig) {
         val list = all().filterNot { it.key == config.key } + config
         write(list)
@@ -70,9 +87,33 @@ class McpConfigStore private constructor(private val context: Context) {
     @Synchronized fun setEnabled(key: String, enabled: Boolean) =
         write(all().map { if (it.key == key) it.copy(enabled = enabled) else it })
 
+    @Synchronized fun setToolEnabled(serverKey: String, remoteToolName: String, enabled: Boolean) {
+        val trimmed = remoteToolName.trim()
+        if (trimmed.isEmpty()) return
+        write(
+            all().map { cfg ->
+                if (cfg.key != serverKey) cfg
+                else {
+                    val updated = if (enabled) cfg.disabledTools - trimmed else cfg.disabledTools + trimmed
+                    cfg.copy(disabledTools = updated)
+                }
+            }
+        )
+    }
+
+    @Synchronized fun setDisabledTools(serverKey: String, disabled: Set<String>) =
+        write(all().map { if (it.key == serverKey) it.copy(disabledTools = disabled) else it })
+
+    /**
+     * Generates a collision-free key for a custom MCP server, keeping it within the 24-character limit.
+     * Collisions append a short deterministic hash of the URL (with a numeric fallback if needed).
+     */
+    @Synchronized fun uniqueCustomKey(label: String, url: String): String =
+        uniqueCustomKey(label, url, all().map { it.key }.toSet())
+
     private fun write(list: List<McpServerConfig>) {
         dir.mkdirs()
-        val arr = com.google.gson.JsonArray().apply { list.forEach { add(it.toJson()) } }
+        val arr = JsonArray().apply { list.forEach { add(it.toJson()) } }
         file.writeText(arr.toString())
     }
 
@@ -81,6 +122,41 @@ class McpConfigStore private constructor(private val context: Context) {
 
         fun get(context: Context): McpConfigStore =
             instance ?: synchronized(this) { instance ?: McpConfigStore(context.applicationContext).also { instance = it } }
+
+        /** Validates remote endpoints require HTTPS while loopback hosts allow HTTP for local dev MCP servers. */
+        fun isValidEndpointUrl(raw: String): Boolean {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return false
+            val uri = try { URI(trimmed) } catch (_: Exception) { return false }
+            val scheme = uri.scheme?.lowercase() ?: return false
+            val host = uri.host?.lowercase()?.takeIf { it.isNotBlank() } ?: return false
+            return when (scheme) {
+                "https" -> true
+                "http" -> isLoopbackHost(host)
+                else -> false
+            }
+        }
+
+        fun isLoopbackHost(host: String): Boolean =
+            host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]"
+
+        fun uniqueCustomKey(label: String, url: String, existingKeys: Set<String>): String {
+            val slug = label.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').take(12).ifBlank { "server" }
+            val base = ("custom_$slug").take(24)
+            if (base !in existingKeys) return base
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest(url.trim().lowercase().toByteArray(Charsets.UTF_8))
+            val shortHash = digest.take(3).joinToString("") { "%02x".format(it) }.take(4)
+            val hashed = ("custom_${slug.take(12)}_$shortHash").take(24)
+            if (hashed !in existingKeys) return hashed
+            var index = 2
+            while (true) {
+                val suffix = "_$index"
+                val candidate = base.take(24 - suffix.length) + suffix
+                if (candidate !in existingKeys) return candidate
+                index++
+            }
+        }
 
         /** Ready-to-use presets; the person still has to add one explicitly. */
         val TEMPLATES = listOf(

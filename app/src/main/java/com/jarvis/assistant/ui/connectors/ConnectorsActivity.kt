@@ -1,64 +1,107 @@
 package com.jarvis.assistant.ui.connectors
 
-import android.content.Intent
 import android.content.ClipData
 import android.content.ClipboardManager
-import com.jarvis.assistant.BuildConfig
-import com.jarvis.assistant.provider.ProviderRuntime
-import com.jarvis.assistant.skills.SkillParser
-import com.jarvis.assistant.tools.github.GitHubDeviceLogin
-import com.jarvis.assistant.tools.mcp.McpCatalog
-import com.jarvis.assistant.tools.mcp.McpRegistry
-import com.jarvis.assistant.tools.mcp.McpOAuth
-import com.jarvis.assistant.tools.mcp.McpSignIn
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
+import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.VectorDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.text.Editable
+import android.text.InputType
+import android.text.TextUtils
+import android.text.TextWatcher
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.SwitchCompat
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.jarvis.assistant.BuildConfig
 import com.jarvis.assistant.JarvisApp
 import com.jarvis.assistant.R
-import com.jarvis.assistant.provider.HttpRequestSpec
 import com.jarvis.assistant.gmail.GmailAuthManager
 import com.jarvis.assistant.gmail.GmailConnectionStatus
 import com.jarvis.assistant.gmail.SkillHubStorage
+import com.jarvis.assistant.provider.HttpRequestSpec
+import com.jarvis.assistant.provider.ProviderRuntime
+import com.jarvis.assistant.skills.SkillParser
 import com.jarvis.assistant.tools.ToolRuntime
+import com.jarvis.assistant.tools.github.GitHubDeviceLogin
 import com.jarvis.assistant.tools.image.CloudflareFluxStore
+import com.jarvis.assistant.tools.mcp.McpCatalog
 import com.jarvis.assistant.tools.mcp.McpConfigStore
+import com.jarvis.assistant.tools.mcp.McpOAuth
+import com.jarvis.assistant.tools.mcp.McpRegistry
 import com.jarvis.assistant.tools.mcp.McpRuntime
 import com.jarvis.assistant.tools.mcp.McpServerConfig
+import com.jarvis.assistant.tools.mcp.McpSignIn
 import com.jarvis.assistant.tools.mcp.McpState
+import com.jarvis.assistant.ui.Debouncer
+import com.jarvis.assistant.ui.chat.ChatThemeColors
+import com.jarvis.assistant.ui.chat.liquid.LiquidMotion
+import com.jarvis.assistant.ui.glass.GlassMode
+import com.jarvis.assistant.ui.glass.LiquidGlass
+import com.jarvis.assistant.ui.glass.SettingsGlassKit
 import com.jarvis.assistant.ui.settings.ApiSkillHubActivity
 import com.jarvis.assistant.ui.settings.CloudflareFluxActivity
 import com.jarvis.assistant.ui.settings.UiKit
+import com.jarvis.assistant.util.JarvisFonts
 import com.jarvis.assistant.util.ThemeManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * Every app Jarvis can connect to, in one list: real logo, live status and one button. Opened from the navigation
- * drawer and from the typing box's "+" menu.
+ * Every app and skill Jarvis can connect to, in one screen: real logos, search, category filters,
+ * live status, per-connector enable/disable toggles, tool-level controls, and quick skill management.
  */
 class ConnectorsActivity : AppCompatActivity() {
     private companion object {
         const val PREFS = "connectors"
         const val KEY_SKILLS = "skills_tab"
         const val KEY_GITHUB_CLIENT = "github_client_id"
+        const val CHIP_ALL = "All"
+        const val CHIP_CONNECTED = "Connected"
+        const val BUILT_IN_COUNT = 6
     }
 
-    private lateinit var body: LinearLayout
     private lateinit var tabs: LinearLayout
+    private lateinit var connectorChrome: LinearLayout
+    private lateinit var statsText: TextView
+    private lateinit var chipRow: LinearLayout
+    private lateinit var searchInput: EditText
+    private lateinit var searchDebouncer: Debouncer
+    private lateinit var body: LinearLayout
+
     private var showingSkills = false
-    private val skills: SkillsTab by lazy { SkillsTab(this) { skillFile.launch(arrayOf("text/*", "application/octet-stream")) } }
+    private var query = ""
+    private var selectedCategory = CHIP_ALL
+    private var updatingUi = false
+
+    private val skills: SkillsTab by lazy {
+        SkillsTab(this) { skillFile.launch(arrayOf("text/*", "application/octet-stream")) }
+    }
 
     private val skillFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
@@ -75,34 +118,114 @@ class ConnectorsActivity : AppCompatActivity() {
             }
         }.getOrNull()
         if (text.isNullOrBlank()) {
-            toast("File padhi nahi gayi")
+            toast("File could not be read")
         } else {
-            // The person sees and confirms what an imported file will tell Jarvis to do.
             val parsed = SkillParser.parse(text)
-            skills.editor(parsed?.name.orEmpty(), parsed?.description.orEmpty(), parsed?.body ?: text.take(SkillParser.MAX_BODY))
+            skills.editor(
+                parsed?.name.orEmpty(),
+                parsed?.description.orEmpty(),
+                parsed?.body ?: text.take(SkillParser.MAX_BODY)
+            )
         }
     }
-    private val storage by lazy { SkillHubStorage(applicationContext, redactor = ToolRuntime.redactorIfBuilt()) }
+
+    private val storage by lazy {
+        SkillHubStorage(applicationContext, redactor = ToolRuntime.redactorIfBuilt())
+    }
+
+    private val filterChips: List<String> = listOf(CHIP_ALL, CHIP_CONNECTED) + McpCatalog.CATEGORIES
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.applyTheme(this)
         super.onCreate(savedInstanceState)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; fitsSystemWindows = true }
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            fitsSystemWindows = true
+        }
         ThemeManager.applyDynamicBackground(root)
-        com.jarvis.assistant.ui.glass.LiquidGlass.installBackdrop(root, withBase = true)
-        com.jarvis.assistant.ui.glass.LiquidGlass.glassify(root)
-        val bar = UiKit.row(this).apply { setPadding(dp(8), dp(12), dp(16), dp(8)) }
-        bar.addView(UiKit.button(this, "‹ Back") { finish() })
-        bar.addView(UiKit.text(this, "  Connectors & Skills", 20f, bold = true))
+        LiquidGlass.installBackdrop(root, withBase = true)
+        LiquidGlass.glassify(root)
+
+        // Header bar
+        val bar = UiKit.row(this).apply {
+            setPadding(dp(12), dp(12), dp(16), dp(6))
+        }
+        val backBtn = makePillButton("‹ Back", outlined = true) { finish() }
+        bar.addView(backBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)))
+        val titleCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), 0, 0, 0)
+        }
+        titleCol.addView(label("Connectors & Skills", 20f, bold = true))
+        statsText = label("Loading status…", 12f, muted = true)
+        titleCol.addView(statsText)
+        bar.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(bar)
+
         showingSkills = savedInstanceState?.getBoolean(KEY_SKILLS) ?: false
-        tabs = UiKit.row(this).apply { setPadding(dp(16), 0, dp(16), dp(4)) }
+
+        // Segmented tabs
+        tabs = UiKit.row(this).apply { setPadding(dp(16), dp(6), dp(16), dp(8)) }
         root.addView(tabs)
-        body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), 0, dp(16), dp(24)) }
-        root.addView(ScrollView(this).apply { addView(body) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        // Persistent search + category chips for Connectors tab (never destroyed on background updates)
+        connectorChrome = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), 0, dp(16), dp(6))
+        }
+        searchInput = UiKit.input(this, "Search apps, MCP servers, or URLs…", query).apply {
+            typeface = JarvisFonts.regular
+            textSize = 14f
+            minHeight = dp(48)
+            contentDescription = "Search connectors"
+        }
+        searchDebouncer = Debouncer(searchInput, 200L)
+        searchInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                val next = s?.toString().orEmpty().trim()
+                searchDebouncer.submit {
+                    if (!isDestroyed && query != next) {
+                        query = next
+                        renderConnectors()
+                    }
+                }
+            }
+        })
+        connectorChrome.addView(searchInput, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(8)
+        })
+
+        chipRow = UiKit.row(this)
+        val chipScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(chipRow)
+        }
+        connectorChrome.addView(chipScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        root.addView(connectorChrome)
+
+        // Main scrollable content
+        body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(4), dp(16), dp(28))
+        }
+        root.addView(
+            ScrollView(this).apply {
+                isVerticalScrollBarEnabled = false
+                addView(body)
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        )
         setContentView(root)
-        // MCP servers answer in the background; redraw as soon as they do.
-        lifecycleScope.launch { McpState.flow.collect { if (!showingSkills) render() } }
+
+        lifecycleScope.launch {
+            McpState.flow.collect {
+                updateStats()
+                if (!showingSkills && !updatingUi) renderConnectors()
+            }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -110,91 +233,710 @@ class ConnectorsActivity : AppCompatActivity() {
         outState.putBoolean(KEY_SKILLS, showingSkills)
     }
 
-    private fun renderTabs() {
-        tabs.removeAllViews()
-        listOf(false to "Connectors", true to "Skills").forEach { (isSkills, label) ->
-            tabs.addView(UiKit.button(this, label, outlined = showingSkills != isSkills) {
-                if (showingSkills != isSkills) { showingSkills = isSkills; render(force = true) }
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
-        }
-    }
-
     override fun onResume() {
         super.onResume()
         McpRuntime.start(applicationContext)
-        render()
+        render(force = true)
+    }
+
+    private fun renderTabs() {
+        tabs.removeAllViews()
+        listOf(false to "Connectors", true to "Skills").forEachIndexed { idx, (isSkills, text) ->
+            val selected = showingSkills == isSkills
+            val btn = makePillButton(text, outlined = !selected) {
+                if (showingSkills != isSkills) {
+                    showingSkills = isSkills
+                    render(force = true)
+                }
+            }
+            tabs.addView(
+                btn,
+                LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+                    if (idx == 0) marginEnd = dp(8)
+                }
+            )
+        }
+    }
+
+    private fun renderChips() {
+        chipRow.removeAllViews()
+        val accent = ChatThemeColors.accent(this)
+        val muted = ChatThemeColors.textSecondary(this)
+        val chipBg = ChatThemeColors.chipBg(this)
+        val border = ChatThemeColors.cardBorder(this)
+        filterChips.forEach { cat ->
+            val active = selectedCategory == cat
+            val chip = TextView(this).apply {
+                text = cat
+                textSize = 12.5f
+                typeface = if (active) JarvisFonts.semibold else JarvisFonts.medium
+                setTextColor(if (active) ChatThemeColors.onAccent(this@ConnectorsActivity, accent) else muted)
+                gravity = Gravity.CENTER
+                minHeight = dp(44)
+                setPadding(dp(14), dp(8), dp(14), dp(8))
+                background = ChatThemeColors.cardDrawable(
+                    this@ConnectorsActivity,
+                    fillColor = if (active) accent else chipBg,
+                    strokeColor = if (active) accent else ColorUtils.setAlphaComponent(border, 90),
+                    cornerRadiusDp = 22f,
+                    strokeWidthDp = 1f
+                )
+                isClickable = true
+                isFocusable = true
+                contentDescription = "Filter by $cat"
+                LiquidMotion.pressFeel(this)
+                setOnClickListener {
+                    if (selectedCategory != cat) {
+                        selectedCategory = cat
+                        renderChips()
+                        renderConnectors()
+                    }
+                }
+            }
+            chipRow.addView(
+                chip,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)).apply {
+                    marginEnd = dp(8)
+                }
+            )
+        }
+    }
+
+    private fun updateStats() {
+        val snap = McpRuntime.state
+        val savedMcp = McpConfigStore.get(this).all()
+        val builtInConnected = countBuiltInConnected()
+        val mcpConnected = snap.servers.count { it.connected }
+        val totalConnected = builtInConnected + mcpConnected
+        val paused = savedMcp.count { !it.enabled }
+        val totalCatalog = McpCatalog.APPS.size + BUILT_IN_COUNT
+        val parts = ArrayList<String>()
+        parts.add("$totalConnected connected")
+        if (snap.toolCount > 0) parts.add("${snap.toolCount} MCP tools live")
+        if (paused > 0) parts.add("$paused paused")
+        parts.add("$totalCatalog apps")
+        statsText.text = parts.joinToString(" · ")
     }
 
     private fun render(force: Boolean = false) {
         renderTabs()
-        // Connector status updates must not rebuild the skills list while the person is typing in its search box.
-        if (showingSkills && !force && body.tag == KEY_SKILLS) { skills.render(); return }
-        body.removeAllViews()
-        body.tag = if (showingSkills) KEY_SKILLS else null
-        if (showingSkills) { skills.attach(body); return }
-        body.addView(UiKit.text(this, "Apps jodo, phir Jarvis se chat mein seedha unka kaam karwao.", 13f, muted = true))
-        heading("Account se login")
-        github()
-        gmail()
-        accountApps()
-        heading("API key wale")
-        cloudflare()
-        search()
-        webhook()
-        elevenLabs()
-        heading("Universal connector")
-        body.addView(UiKit.button(this, "Saare apps dhundo (MCP registry)") { searchRegistryDialog() })
-        customServers()
+        updateStats()
+        connectorChrome.visibility = if (showingSkills) View.GONE else View.VISIBLE
+        if (showingSkills) {
+            if (!force && body.tag == KEY_SKILLS) {
+                skills.render()
+                return
+            }
+            body.removeAllViews()
+            body.tag = KEY_SKILLS
+            skills.attach(body)
+            return
+        }
+        body.tag = null
+        renderChips()
+        renderConnectors()
+    }
+
+    private fun matchesQuery(vararg fields: String): Boolean {
+        if (query.isEmpty()) return true
+        return fields.any { it.contains(query, ignoreCase = true) }
+    }
+
+    private fun matchesCategory(category: String, isConnected: Boolean): Boolean = when (selectedCategory) {
+        CHIP_ALL -> true
+        CHIP_CONNECTED -> isConnected
+        else -> category == selectedCategory
+    }
+
+    private fun countBuiltInConnected(): Int {
+        var count = 0
+        if (ToolRuntime.githubTokenStore(applicationContext).isSaved) count++
+        if (storage.getGmailStatus() == GmailConnectionStatus.CONNECTED) count++
+        val flux = CloudflareFluxStore(applicationContext)
+        if (flux.getApiToken().isNotBlank() || flux.proxyUrl.isNotBlank()) count++
+        val cs = storage.getCustomSearchConfig()
+        if (cs.enabled && cs.isConfigured) count++
+        val wh = storage.getWebhookConfig()
+        if (wh.enabled && wh.url.isNotBlank()) count++
+        if (JarvisApp.instance.preferences.elevenLabsApiKey.isNotBlank()) count++
+        return count
+    }
+
+    private fun renderConnectors() {
+        if (showingSkills) return
+        updatingUi = true
+        try {
+            body.removeAllViews()
+            val savedAll = McpConfigStore.get(this).all()
+            val savedByKey = savedAll.associateBy { it.key }
+            val catalogByKey = McpCatalog.APPS.associateBy { it.key }
+
+            // 1) Built-in connectors
+            val builtIns = ArrayList<() -> Unit>()
+            val ghStore = ToolRuntime.githubTokenStore(applicationContext)
+            if (matchesCategory(McpCatalog.CAT_DEV, ghStore.isSaved) &&
+                matchesQuery("GitHub", "Repos, issues, pull requests, Actions", McpCatalog.CAT_DEV)
+            ) {
+                builtIns.add { renderGitHub(ghStore) }
+            }
+            val gmailStatus = storage.getGmailStatus()
+            val gmailConnected = gmailStatus == GmailConnectionStatus.CONNECTED
+            if (matchesCategory(McpCatalog.CAT_WORKSPACE, gmailConnected) &&
+                matchesQuery("Gmail", "Email, drafts, weekly report", McpCatalog.CAT_WORKSPACE)
+            ) {
+                builtIns.add { renderGmail(gmailStatus, gmailConnected) }
+            }
+            val fluxStore = CloudflareFluxStore(applicationContext)
+            val fluxConnected = fluxStore.getApiToken().isNotBlank() || fluxStore.proxyUrl.isNotBlank()
+            if (matchesCategory(McpCatalog.CAT_AI, fluxConnected) &&
+                matchesQuery("Cloudflare FLUX", "Image generation", McpCatalog.CAT_AI)
+            ) {
+                builtIns.add { renderCloudflareFlux(fluxStore, fluxConnected) }
+            }
+            val searchCfg = storage.getCustomSearchConfig()
+            val searchConnected = searchCfg.enabled && searchCfg.isConfigured
+            if (matchesCategory(McpCatalog.CAT_AI, searchConnected) &&
+                matchesQuery("Google Search", "Custom Search API", McpCatalog.CAT_AI)
+            ) {
+                builtIns.add { renderGoogleSearch(searchConnected) }
+            }
+            val webhookCfg = storage.getWebhookConfig()
+            val webhookConnected = webhookCfg.enabled && webhookCfg.url.isNotBlank()
+            if (matchesCategory(McpCatalog.CAT_CRM, webhookConnected) &&
+                matchesQuery("Webhook", "Automation webhook", McpCatalog.CAT_CRM)
+            ) {
+                builtIns.add { renderWebhook(webhookConnected) }
+            }
+            val elevenConnected = JarvisApp.instance.preferences.elevenLabsApiKey.isNotBlank()
+            if (matchesCategory(McpCatalog.CAT_AI, elevenConnected) &&
+                matchesQuery("ElevenLabs", "Premium voices", McpCatalog.CAT_AI)
+            ) {
+                builtIns.add { renderElevenLabs(elevenConnected) }
+            }
+
+            if (builtIns.isNotEmpty()) {
+                heading("Built-in Connectors (${builtIns.size})")
+                builtIns.forEach { it() }
+            }
+
+            // 2) Configured custom MCP servers
+            val customList = savedAll
+                .filter { catalogByKey[it.key]?.url != it.url }
+                .filter { matchesCategory(McpCatalog.CAT_DEV, isConnected = true) || selectedCategory == CHIP_ALL || selectedCategory == CHIP_CONNECTED }
+                .filter { matchesQuery(it.label, it.url, it.key, "custom mcp") }
+
+            if (customList.isNotEmpty()) {
+                heading("Custom MCP Servers (${customList.size})")
+                customList.forEach { cfg ->
+                    renderMcpCard(R.drawable.ic_brand_mcp, cfg, isCustom = true, category = "Custom MCP", site = cfg.url)
+                }
+            }
+
+            // 3) Connected catalog MCP apps pinned at top when browsing All / Connected
+            val connectedCatalog = McpCatalog.APPS.filter { app ->
+                val cfg = savedByKey[app.key]?.takeIf { it.url == app.url } ?: return@filter false
+                matchesCategory(app.category, isConnected = true) &&
+                    matchesQuery(app.name, app.about, app.url, app.category, cfg.label)
+            }
+            if (connectedCatalog.isNotEmpty()) {
+                heading("Connected MCP Apps (${connectedCatalog.size})")
+                connectedCatalog.forEach { app ->
+                    val cfg = savedByKey[app.key]!!
+                    renderMcpCard(app.logo, cfg, isCustom = false, category = app.category, site = app.url)
+                }
+            }
+
+            // 4) Available catalog MCP apps (grouped by category when viewing All)
+            val availableCatalog = if (selectedCategory == CHIP_CONNECTED) emptyList() else {
+                McpCatalog.APPS.filter { app ->
+                    val isSaved = savedByKey[app.key]?.url == app.url
+                    !isSaved &&
+                        matchesCategory(app.category, isConnected = false) &&
+                        matchesQuery(app.name, app.about, app.url, app.category)
+                }
+            }
+
+            if (availableCatalog.isNotEmpty()) {
+                if (selectedCategory == CHIP_ALL && query.isEmpty()) {
+                    availableCatalog.groupBy { it.category }.forEach { (cat, apps) ->
+                        heading("$cat (${apps.size})")
+                        apps.forEach { app ->
+                            renderAvailableApp(app)
+                        }
+                    }
+                } else {
+                    heading("Remote MCP Catalog (${availableCatalog.size})")
+                    availableCatalog.forEach { app -> renderAvailableApp(app) }
+                }
+            }
+
+            if (builtIns.isEmpty() && customList.isEmpty() && connectedCatalog.isEmpty() && availableCatalog.isEmpty()) {
+                val emptyCard = themedCard()
+                emptyCard.addView(label(if (selectedCategory == CHIP_CONNECTED) "No connectors connected here yet" else "No matching connectors", 15f, bold = true))
+                emptyCard.addView(label("Try another category, clear search, or add any remote MCP server URL below.", 12.5f, muted = true))
+                body.addView(emptyCard)
+            }
+
+            // 5) Universal custom connector CTA + live MCP registry search
+            heading("Universal Connector")
+            val registryBtn = makePillButton("Search MCP Registry (All Apps)", outlined = true) { searchRegistryDialog() }
+            body.addView(registryBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply {
+                bottomMargin = dp(8)
+            })
+            val addBtn = makePillButton("+ Add any MCP server (URL)", outlined = false) { addServerDialog() }
+            body.addView(addBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply {
+                bottomMargin = dp(8)
+            })
+            val localHint = label("Supports remote HTTPS MCP servers (OAuth or Bearer token) and local dev endpoints (http://127.0.0.1 / localhost).", 11.5f, muted = true)
+            body.addView(localHint)
+        } finally {
+            updatingUi = false
+        }
+    }
+
+    // ---- Shared card & theming primitives -----------------------------------------------------------------------
+
+    private fun themedCard(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        tag = SettingsGlassKit.CARD_TAG
+        background = GlassMode.plainCardBackground(this@ConnectorsActivity, dp(20).toFloat())
+        val p = dp(14)
+        setPadding(p, p, p, p)
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { bottomMargin = dp(10) }
     }
 
     private fun heading(title: String) {
-        body.addView(UiKit.text(this, title, 13f, muted = true, bold = true).apply { setPadding(dp(4), dp(18), 0, dp(4)) })
+        body.addView(
+            TextView(this).apply {
+                text = title.uppercase()
+                textSize = 11f
+                letterSpacing = 0.08f
+                typeface = JarvisFonts.bold
+                setTextColor(ChatThemeColors.textMuted(this@ConnectorsActivity))
+                setPadding(dp(4), dp(14), 0, dp(6))
+            }
+        )
     }
 
-    /** One connector: logo, name, what it is for (or who is signed in) and a single action. */
-    private fun connector(@DrawableRes logo: Int, name: String, detail: String, connected: Boolean, onClick: () -> Unit, site: String? = null) {
-        val card = UiKit.card(this)
-        val row = UiKit.row(this).apply { minimumHeight = dp(56) }
-        row.addView(ImageView(this).apply {
-            setImageResource(logo)
-            if (logo == R.drawable.ic_brand_mcp && site != null) loadLogo(this, site)
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            // Account apps ship full-colour logos (some black), so they sit on a white brand tile.
-            if (McpCatalog.APPS.any { it.logo == logo && it.logo != R.drawable.ic_brand_mcp }) {
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(android.graphics.Color.WHITE)
-                    cornerRadius = dp(10).toFloat()
-                }
-                setPadding(dp(5), dp(5), dp(5), dp(5))
+    private fun label(text: String, sizeSp: Float, muted: Boolean = false, bold: Boolean = false, mono: Boolean = false): TextView =
+        TextView(this).apply {
+            this.text = text
+            textSize = sizeSp
+            typeface = when {
+                mono -> JarvisFonts.mono
+                bold -> JarvisFonts.semibold
+                else -> JarvisFonts.regular
             }
-        }, LinearLayout.LayoutParams(dp(36), dp(36)))
-        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        texts.addView(UiKit.text(this, name, 16f, bold = true))
-        texts.addView(UiKit.text(this, detail, 12f, muted = true))
-        row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-            marginStart = dp(14)
+            setTextColor(if (muted) ChatThemeColors.textMuted(this@ConnectorsActivity) else ChatThemeColors.textPrimary(this@ConnectorsActivity))
+        }
+
+    private fun makePillButton(text: String, outlined: Boolean, onClick: () -> Unit): TextView {
+        val accent = ChatThemeColors.accent(this)
+        val primary = ChatThemeColors.textPrimary(this)
+        val border = ChatThemeColors.cardBorder(this)
+        return TextView(this).apply {
+            this.text = text
+            textSize = 13f
+            typeface = JarvisFonts.semibold
+            gravity = Gravity.CENTER
+            minHeight = dp(48)
+            minWidth = dp(48)
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            setTextColor(if (outlined) primary else ChatThemeColors.onAccent(this@ConnectorsActivity, accent))
+            background = ChatThemeColors.cardDrawable(
+                this@ConnectorsActivity,
+                fillColor = if (outlined) ColorUtils.setAlphaComponent(primary, 14) else accent,
+                strokeColor = if (outlined) ColorUtils.setAlphaComponent(border, 130) else accent,
+                cornerRadiusDp = 16f,
+                strokeWidthDp = 1f
+            )
+            isClickable = true
+            isFocusable = true
+            LiquidMotion.pressFeel(this)
+            setOnClickListener { onClick() }
+        }
+    }
+
+    private fun makeDangerButton(text: String, onClick: () -> Unit): TextView {
+        val err = ChatThemeColors.error(this)
+        return TextView(this).apply {
+            this.text = text
+            textSize = 13f
+            typeface = JarvisFonts.semibold
+            gravity = Gravity.CENTER
+            minHeight = dp(48)
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            setTextColor(err)
+            background = ChatThemeColors.cardDrawable(
+                this@ConnectorsActivity,
+                fillColor = ColorUtils.setAlphaComponent(err, 20),
+                strokeColor = ColorUtils.setAlphaComponent(err, 110),
+                cornerRadiusDp = 16f,
+                strokeWidthDp = 1f
+            )
+            isClickable = true
+            isFocusable = true
+            LiquidMotion.pressFeel(this)
+            setOnClickListener { onClick() }
+        }
+    }
+
+    private fun statusBadge(text: String, color: Int): LinearLayout {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(3), dp(8), dp(3))
+            background = ChatThemeColors.cardDrawable(
+                this@ConnectorsActivity,
+                fillColor = ColorUtils.setAlphaComponent(color, 26),
+                strokeColor = ColorUtils.setAlphaComponent(color, 90),
+                cornerRadiusDp = 10f,
+                strokeWidthDp = 1f
+            )
+            addView(View(this@ConnectorsActivity).apply {
+                background = ChatThemeColors.circleDrawable(this@ConnectorsActivity, color)
+            }, LinearLayout.LayoutParams(dp(6), dp(6)).apply { marginEnd = dp(5) })
+            addView(TextView(this@ConnectorsActivity).apply {
+                this.text = text
+                textSize = 10.5f
+                typeface = JarvisFonts.semibold
+                setTextColor(ChatThemeColors.readableInkOverTint(this@ConnectorsActivity, color, 0.14f))
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            })
+        }
+    }
+
+    private fun styleSwitch(switch: SwitchCompat) {
+        val accent = ChatThemeColors.accent(this)
+        val muted = ChatThemeColors.textMuted(this)
+        val subtle = ChatThemeColors.sheetSubtleFillColor(this)
+        val states = arrayOf(
+            intArrayOf(android.R.attr.state_checked),
+            intArrayOf(-android.R.attr.state_checked)
+        )
+        switch.trackTintList = ColorStateList(
+            states,
+            intArrayOf(
+                ColorUtils.setAlphaComponent(accent, 130),
+                ColorUtils.blendARGB(subtle, muted, 0.35f)
+            )
+        )
+        switch.thumbTintList = ColorStateList(
+            states,
+            intArrayOf(accent, ChatThemeColors.textSecondary(this))
+        )
+        switch.minHeight = dp(48)
+        switch.minWidth = dp(48)
+    }
+
+    private val logos = HashMap<String, Bitmap>()
+
+    private fun logoDomainFor(url: String): String? {
+        val host = Uri.parse(url).host?.lowercase() ?: return null
+        if (host == "127.0.0.1" || host == "localhost" || host == "10.0.2.2") return null
+        return when (host) {
+            "drivemcp.googleapis.com" -> "drive.google.com"
+            "calendarmcp.googleapis.com" -> "calendar.google.com"
+            else -> host.replace(Regex("^(mcp|api|setup|drivemcp|calendarmcp)\\.(?=.+\\.)"), "")
+        }
+    }
+
+    private fun applyLoadedLogoTile(frame: FrameLayout, img: ImageView, bitmap: Bitmap) {
+        val isLight = ChatThemeColors.isLight(this)
+        val accent = ChatThemeColors.accent(this)
+        val liftFill = if (isLight) {
+            ChatThemeColors.sheetCardFillColor(this)
+        } else {
+            ColorUtils.setAlphaComponent(ChatThemeColors.textPrimary(this), 232)
+        }
+        frame.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(12).toFloat()
+            setColor(liftFill)
+            setStroke(dp(1).coerceAtLeast(1), ColorUtils.setAlphaComponent(accent, if (isLight) 42 else 58))
+        }
+        img.setImageBitmap(bitmap)
+    }
+
+    /** Loads the app's own site icon for apps without a bundled logo. Only the domain is sent to the icon service. */
+    private fun loadLogo(frame: FrameLayout, view: ImageView, url: String) {
+        val domain = logoDomainFor(url) ?: return
+        view.tag = domain
+        logos[domain]?.let {
+            applyLoadedLogoTile(frame, view, it)
+            return
+        }
+        lifecycleScope.launch {
+            val bytes = try {
+                ProviderRuntime.transport().execute(
+                    HttpRequestSpec("GET", "https://www.google.com/s2/favicons?sz=128&domain=$domain")
+                ).takeIf { it.isSuccessful }?.bodyBytes
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null // Offline: keep the generic bundled icon.
+            } ?: return@launch
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@launch
+            logos[domain] = bitmap
+            if (!isDestroyed && view.tag == domain) {
+                applyLoadedLogoTile(frame, view, bitmap)
+            }
+        }
+    }
+
+    private fun logoTile(@DrawableRes logo: Int, sizeDp: Int = 40, site: String? = null): FrameLayout {
+        val isVector = runCatching { ContextCompat.getDrawable(this, logo) is VectorDrawable }.getOrDefault(false)
+        val isLight = ChatThemeColors.isLight(this)
+        val accent = ChatThemeColors.accent(this)
+        val tileFill = when {
+            isVector -> ChatThemeColors.sheetSubtleFillColor(this)
+            isLight -> ChatThemeColors.sheetCardFillColor(this)
+            // Existing full-color PNG marks can contain dark ink; lift the tile dynamically from the theme's light text token.
+            else -> ColorUtils.setAlphaComponent(ChatThemeColors.textPrimary(this), 232)
+        }
+        val tileStroke = ColorUtils.setAlphaComponent(accent, if (isLight) 42 else 58)
+        val frame = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(12).toFloat()
+                setColor(tileFill)
+                setStroke(dp(1).coerceAtLeast(1), tileStroke)
+            }
+            val pad = dp(7)
+            setPadding(pad, pad, pad, pad)
+        }
+        val image = ImageView(this).apply {
+            setImageResource(logo)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        frame.addView(
+            image,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        )
+        if (logo == R.drawable.ic_brand_mcp && site != null) {
+            loadLogo(frame, image, site)
+        }
+        frame.layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+        return frame
+    }
+
+    private fun renderAvailableApp(app: McpCatalog.App) {
+        val card = themedCard()
+        val row = UiKit.row(this).apply { minimumHeight = dp(56) }
+        row.addView(logoTile(app.logo, site = app.url))
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(label(app.name, 15.5f, bold = true).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        col.addView(label(app.about, 12f, muted = true).apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginStart = dp(12)
             marginEnd = dp(8)
         })
-        row.addView(UiKit.button(this, if (connected) "✓ Manage" else "Connect", outlined = connected) { onClick() })
+        val connectBtn = makePillButton("Connect", outlined = true) {
+            connect(McpServerConfig(app.key, app.name, app.url))
+        }
+        row.addView(connectBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)))
         card.addView(row)
         body.addView(card)
     }
 
-    // ---- GitHub ---------------------------------------------------------------------------------------------------
+    private fun renderBuiltInCard(
+        @DrawableRes logo: Int,
+        name: String,
+        detail: String,
+        badgeLabel: String?,
+        badgeColor: Int,
+        connected: Boolean,
+        actionText: String = if (connected) "Manage" else "Connect",
+        onClick: () -> Unit
+    ) {
+        val card = themedCard()
+        card.isClickable = true
+        card.isFocusable = true
+        LiquidMotion.pressFeel(card)
+        card.setOnClickListener { onClick() }
 
-    private fun github() {
-        val store = ToolRuntime.githubTokenStore(applicationContext)
-        connector(
-            R.drawable.ic_brand_github, "GitHub",
-            if (store.isSaved) "Connected (${store.masked()})" else "Repos, issues, pull requests aur Actions",
-            store.isSaved
+        val row = UiKit.row(this).apply { minimumHeight = dp(56) }
+        row.addView(logoTile(logo))
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(label(name, 15.5f, bold = true).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        col.addView(label(detail, 12f, muted = true).apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        if (!badgeLabel.isNullOrBlank()) {
+            col.addView(statusBadge(badgeLabel, badgeColor), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(5)
+            })
+        }
+        row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginStart = dp(12)
+            marginEnd = dp(8)
+        })
+        val btn = makePillButton(actionText, outlined = connected) { onClick() }
+        row.addView(btn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)))
+        card.addView(row)
+        body.addView(card)
+    }
+
+    private fun renderMcpCard(
+        @DrawableRes logo: Int,
+        config: McpServerConfig,
+        isCustom: Boolean,
+        category: String,
+        site: String? = null
+    ) {
+        val status = McpRuntime.state.servers.firstOrNull { it.key == config.key }
+        val discovered = McpRuntime.state.toolsByServer[config.key].orEmpty()
+        val (badgeText, badgeColor, subText) = mcpStatusPresentation(config, status, discovered.size)
+
+        val card = themedCard()
+        card.isClickable = true
+        card.isFocusable = true
+        LiquidMotion.pressFeel(card)
+        card.setOnClickListener { openMcpManageSheet(logo, config, isCustom, category) }
+
+        val topRow = UiKit.row(this).apply { minimumHeight = dp(56) }
+        topRow.addView(logoTile(logo, site = site ?: config.url))
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(label(config.label, 15.5f, bold = true).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        col.addView(label(subText, 12f, muted = true).apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        topRow.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginStart = dp(12)
+            marginEnd = dp(6)
+        })
+
+        val toggle = SwitchCompat(this).apply {
+            isChecked = config.enabled
+            contentDescription = "Enable or pause ${config.label}"
+            styleSwitch(this)
+            setOnCheckedChangeListener { _, on ->
+                McpConfigStore.get(applicationContext).setEnabled(config.key, on)
+                lifecycleScope.launch {
+                    val result = McpRuntime.refreshServer(applicationContext, config.key)
+                    if (!isDestroyed) {
+                        val msg = if (!on) "${config.label} paused (login saved)"
+                        else if (result.connected) "${config.label} live · ${result.toolCount} tools"
+                        else "${config.label}: ${result.error ?: "Could not connect"}"
+                        toast(msg)
+                        renderConnectors()
+                    }
+                }
+            }
+        }
+        topRow.addView(toggle)
+        card.addView(topRow)
+
+        val bottomRow = UiKit.row(this).apply {
+            setPadding(0, dp(8), 0, 0)
+        }
+        bottomRow.addView(statusBadge(badgeText, badgeColor))
+        bottomRow.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        val manageBtn = makePillButton("Manage", outlined = true) {
+            openMcpManageSheet(logo, config, isCustom, category)
+        }
+        bottomRow.addView(manageBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)))
+        card.addView(bottomRow)
+        body.addView(card)
+    }
+
+    private fun mcpStatusPresentation(
+        config: McpServerConfig,
+        status: McpRuntime.ServerStatus?,
+        discoveredTotal: Int
+    ): Triple<String, Int, String> {
+        val okColor = ChatThemeColors.success(this)
+        val warnColor = ChatThemeColors.warning(this)
+        val errColor = ChatThemeColors.error(this)
+        val mutedColor = ChatThemeColors.textMuted(this)
+        if (!config.enabled) {
+            return Triple("Paused", mutedColor, "Login saved · switch ON to resume")
+        }
+        if (status == null) {
+            return Triple("Connecting…", warnColor, config.url)
+        }
+        if (status.connected) {
+            val toolSummary = if (discoveredTotal > status.toolCount && discoveredTotal > 0) {
+                "${status.toolCount}/$discoveredTotal tools"
+            } else {
+                "${status.toolCount} tools"
+            }
+            val ms = status.latencyMs?.let { " · ${it}ms" }.orEmpty()
+            return Triple("LIVE · $toolSummary", okColor, "${config.url}$ms")
+        }
+        val err = status.error.orEmpty()
+        val needsAuth = err.contains("401") || err.contains("403") || err.contains("auth", ignoreCase = true) || err.contains("login", ignoreCase = true)
+        return if (needsAuth) {
+            Triple("Needs login", warnColor, err.ifBlank { "Sign in again to restore access" })
+        } else {
+            Triple("Error", errColor, err.ifBlank { "Could not reach server" })
+        }
+    }
+
+    // ---- Built-in connectors ------------------------------------------------------------------------------------
+
+    private fun renderGitHub(store: ToolRuntime.GitHubTokenStore) {
+        renderBuiltInCard(
+            logo = R.drawable.ic_brand_github,
+            name = "GitHub",
+            detail = if (store.isSaved) "Token ${store.masked()} · repos, PRs & Actions" else "Repos, issues, pull requests & Actions",
+            badgeLabel = if (store.isSaved) "Connected" else null,
+            badgeColor = ChatThemeColors.success(this),
+            connected = store.isSaved
         ) {
             when {
-                store.isSaved -> manage("GitHub", "Connected (${store.masked()})", onSettings = null, onDisconnect = { store.remove(); render() })
+                store.isSaved -> openGitHubManageSheet(store)
                 githubClientId().isBlank() -> githubSetupDialog(store)
                 else -> githubLogin(store, githubClientId())
             }
         }
+    }
+
+    private fun openGitHubManageSheet(store: ToolRuntime.GitHubTokenStore) {
+        val sheet = BottomSheetDialog(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
+        val root = sheetRoot()
+        sheet.setContentView(root)
+        ChatThemeColors.applyBottomSheetSurface(sheet, root)
+
+        addSheetGrabber(root)
+        addSheetHeader(root, R.drawable.ic_brand_github, "GitHub", "Saved token: ${store.masked()}")
+        root.addView(statusBadge("Connected", ChatThemeColors.success(this)), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(14)
+        })
+        root.addView(makePillButton("Re-authenticate (Browser / Device Flow)", outlined = true) {
+            sheet.dismiss()
+            if (githubClientId().isBlank()) githubSetupDialog(store) else githubLogin(store, githubClientId())
+        }, fullWidthGap(8))
+        root.addView(makePillButton("Update Personal Access Token", outlined = true) {
+            sheet.dismiss()
+            githubTokenDialog(store)
+        }, fullWidthGap(8))
+        root.addView(makeDangerButton("Disconnect GitHub") {
+            confirmDisconnect("GitHub", "Remove your saved GitHub token from encrypted storage?") {
+                store.remove()
+                sheet.dismiss()
+                toast("GitHub disconnected")
+                renderConnectors()
+            }
+        }, fullWidthGap(4))
+        sheet.show()
     }
 
     private fun githubClientId(): String =
@@ -207,24 +949,26 @@ class ConnectorsActivity : AppCompatActivity() {
             var dialog: androidx.appcompat.app.AlertDialog? = null
             try {
                 val code = login.requestCode()
-                (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("GitHub code", code.userCode))
+                (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
+                    .setPrimaryClip(ClipData.newPlainText("GitHub code", code.userCode))
                 val waiting = coroutineContext[Job]
                 dialog = MaterialAlertDialogBuilder(this@ConnectorsActivity, R.style.ThemeOverlay_Jarvis_MaterialDialog)
                     .setTitle(code.userCode)
-                    .setMessage("Code copy ho gaya hai. GitHub par paste karke Authorize dabao, phir yahan wapas aao.")
-                    .setPositiveButton("GitHub kholo", null)
+                    .setMessage("Code copied. Paste it on GitHub, approve access, then come back here.")
+                    .setPositiveButton("Open GitHub", null)
                     .setNegativeButton("Cancel") { _, _ -> waiting?.cancel() }
                     .setCancelable(false)
                     .show()
-                dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener { open(code.verificationUri) }
+                dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)
+                    .setOnClickListener { open(code.verificationUri) }
                 open(code.verificationUri)
                 val token = login.awaitToken(code)
-                toast(if (store.save(token)) "GitHub connected" else "Is phone par secure storage available nahi hai")
-                render()
+                toast(if (store.save(token)) "GitHub connected" else "Secure storage is unavailable on this device")
+                renderConnectors()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                toast(e.message ?: "GitHub login fail ho gaya")
+                toast(e.message ?: "GitHub login failed")
                 if (dialog == null) getSharedPreferences(PREFS, MODE_PRIVATE).edit().remove(KEY_GITHUB_CLIENT).apply()
             } finally {
                 dialog?.dismiss()
@@ -232,25 +976,31 @@ class ConnectorsActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * GitHub only lets a registered OAuth app ask people to authorise, so the app's owner adds its public client id
-     * once (or ships it in the build). After that, Connect goes straight to GitHub's authorise page.
-     */
     private fun githubSetupDialog(store: ToolRuntime.GitHubTokenStore) {
-        val hint = UiKit.text(this, "Sirf ek baar (app owner ke liye): GitHub par OAuth app banao, \"Enable Device Flow\" tick karo, aur uski Client ID yahan daalo. Uske baad Connect dabate hi seedha Authorize page khulega.", 13f, muted = true)
-        val create = UiKit.button(this, "GitHub par app banao") { open("https://github.com/settings/applications/new") }
+        val hint = UiKit.text(
+            this,
+            "One-time setup: create a GitHub OAuth app, enable Device Flow, and paste its public Client ID below.",
+            13f,
+            muted = true
+        )
+        val create = makePillButton("Create OAuth app on GitHub", outlined = true) {
+            open("https://github.com/settings/applications/new")
+        }
         val client = UiKit.input(this, "Client ID")
         val dialog = MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
             .setTitle("GitHub login setup")
-            .setView(UiKit.form(this, hint, create, client))
+            .setView(UiKit.form(this, hint, UiKit.gap(this, 8), create, UiKit.gap(this, 8), client))
             .setPositiveButton("Connect", null)
             .setNegativeButton("Cancel", null)
-            .setNeutralButton("Token use karo") { _, _ -> githubTokenDialog(store) }
+            .setNeutralButton("Use token") { _, _ -> githubTokenDialog(store) }
             .create()
         dialog.setOnShowListener {
             dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
                 val id = client.text.toString().trim()
-                if (id.length < 10) { client.error = "Client ID daalo"; return@setOnClickListener }
+                if (id.length < 10) {
+                    client.error = "Enter a valid Client ID"
+                    return@setOnClickListener
+                }
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_GITHUB_CLIENT, id).apply()
                 dialog.dismiss()
                 githubLogin(store, id)
@@ -260,76 +1010,139 @@ class ConnectorsActivity : AppCompatActivity() {
     }
 
     private fun githubTokenDialog(store: ToolRuntime.GitHubTokenStore) {
-        val token = UiKit.input(this, "GitHub token", secret = true)
+        val token = maskedSecretInput("GitHub Personal Access Token")
         MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
             .setTitle("GitHub token")
             .setView(UiKit.form(this, token))
             .setPositiveButton("Save") { _, _ ->
                 val value = token.text.toString().trim()
-                toast(if (value.length >= 20 && store.save(value)) "GitHub connected" else "Token save nahi hua")
-                render()
+                toast(if (value.length >= 20 && store.save(value)) "GitHub token updated" else "Invalid token (at least 20 characters)")
+                renderConnectors()
             }
             .setNegativeButton("Cancel", null)
             .show()
     }
 
-    // ---- Apps with their own sign-in screen -----------------------------------------------------------------------
-
-    private fun gmail() {
-        val status = storage.getGmailStatus()
-        val connected = status == GmailConnectionStatus.CONNECTED
+    private fun renderGmail(status: GmailConnectionStatus, connected: Boolean) {
         val detail = when (status) {
-            GmailConnectionStatus.CONNECTED -> storage.getConnectedGmailEmail()
-            GmailConnectionStatus.REAUTH_REQUIRED -> "Dobara sign in karna hoga"
-            else -> "Email padhna, draft aur weekly report"
+            GmailConnectionStatus.CONNECTED -> storage.getConnectedGmailEmail().ifBlank { "Connected" }
+            GmailConnectionStatus.REAUTH_REQUIRED -> "Sign in again to resume"
+            else -> "Read email, drafts & weekly report"
         }
-        connector(R.drawable.ic_brand_gmail, "Gmail", detail, connected) {
-            if (!connected) openHub(ApiSkillHubActivity.SECTION_GMAIL, connectNow = true) else manage(
-                "Gmail", detail,
-                onSettings = { openHub(ApiSkillHubActivity.SECTION_GMAIL) },
-                onDisconnect = {
-                    lifecycleScope.launch {
-                        GmailAuthManager(applicationContext, storage = storage).disconnectAndRevoke()
-                        toast("Gmail disconnected")
-                        render()
-                    }
+        val (badge, color) = when (status) {
+            GmailConnectionStatus.CONNECTED -> "Connected" to ChatThemeColors.success(this)
+            GmailConnectionStatus.REAUTH_REQUIRED -> "Needs login" to ChatThemeColors.warning(this)
+            else -> null to ChatThemeColors.textMuted(this)
+        }
+        renderBuiltInCard(R.drawable.ic_brand_gmail, "Gmail", detail, badge, color, connected) {
+            if (!connected) openHub(ApiSkillHubActivity.SECTION_GMAIL, connectNow = true)
+            else openGmailManageSheet(detail)
+        }
+    }
+
+    private fun openGmailManageSheet(email: String) {
+        val sheet = BottomSheetDialog(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
+        val root = sheetRoot()
+        sheet.setContentView(root)
+        ChatThemeColors.applyBottomSheetSurface(sheet, root)
+
+        addSheetGrabber(root)
+        addSheetHeader(root, R.drawable.ic_brand_gmail, "Gmail", email)
+        root.addView(statusBadge("Connected", ChatThemeColors.success(this)), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(14)
+        })
+        root.addView(makePillButton("Gmail Settings", outlined = true) {
+            sheet.dismiss()
+            openHub(ApiSkillHubActivity.SECTION_GMAIL)
+        }, fullWidthGap(8))
+        root.addView(makeDangerButton("Disconnect Gmail") {
+            confirmDisconnect("Gmail", "Disconnect and revoke access for $email?") {
+                lifecycleScope.launch {
+                    GmailAuthManager(applicationContext, storage = storage).disconnectAndRevoke()
+                    sheet.dismiss()
+                    toast("Gmail disconnected")
+                    renderConnectors()
                 }
-            )
+            }
+        }, fullWidthGap(4))
+        sheet.show()
+    }
+
+    private fun renderCloudflareFlux(store: CloudflareFluxStore, connected: Boolean) {
+        val detail = if (connected) "Image generation ready · ${store.maskedToken()}" else "Generate images with Cloudflare FLUX"
+        renderBuiltInCard(
+            R.drawable.ic_brand_cloudflare,
+            "Cloudflare FLUX",
+            detail,
+            if (connected) "Ready" else null,
+            ChatThemeColors.success(this),
+            connected
+        ) {
+            if (!connected) startActivity(Intent(this, CloudflareFluxActivity::class.java))
+            else openFluxManageSheet(store)
         }
     }
 
-    private fun cloudflare() {
-        val store = CloudflareFluxStore(applicationContext)
-        val connected = store.getApiToken().isNotBlank() || store.proxyUrl.isNotBlank()
-        connector(
-            R.drawable.ic_brand_cloudflare, "Cloudflare FLUX",
-            if (connected) "Image generation ready" else "Images banane ke liye", connected
-        ) { startActivity(Intent(this, CloudflareFluxActivity::class.java)) }
+    private fun openFluxManageSheet(store: CloudflareFluxStore) {
+        val sheet = BottomSheetDialog(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
+        val root = sheetRoot()
+        sheet.setContentView(root)
+        ChatThemeColors.applyBottomSheetSurface(sheet, root)
+
+        addSheetGrabber(root)
+        addSheetHeader(root, R.drawable.ic_brand_cloudflare, "Cloudflare FLUX", "Token: ${store.maskedToken()}")
+        root.addView(statusBadge("Ready", ChatThemeColors.success(this)), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(14)
+        })
+        root.addView(makePillButton("Configure FLUX & Proxy", outlined = true) {
+            sheet.dismiss()
+            startActivity(Intent(this, CloudflareFluxActivity::class.java))
+        }, fullWidthGap(8))
+        root.addView(makeDangerButton("Clear Credentials & Disconnect") {
+            confirmDisconnect("Cloudflare FLUX", "Clear your saved Cloudflare Account ID, API token, and proxy URL?") {
+                store.clearCredentials()
+                store.proxyUrl = ""
+                sheet.dismiss()
+                toast("Cloudflare FLUX cleared")
+                renderConnectors()
+            }
+        }, fullWidthGap(4))
+        sheet.show()
     }
 
-    private fun search() {
-        val config = storage.getCustomSearchConfig()
-        val connected = config.enabled && config.isConfigured
-        connector(
-            R.drawable.ic_brand_google, "Google Search",
-            if (connected) "Custom Search active" else "Apni Custom Search API jodo", connected
+    private fun renderGoogleSearch(connected: Boolean) {
+        renderBuiltInCard(
+            R.drawable.ic_brand_google,
+            "Google Search",
+            if (connected) "Custom Search API active" else "Connect your Custom Search API",
+            if (connected) "Active" else null,
+            ChatThemeColors.success(this),
+            connected,
+            actionText = if (connected) "Configure" else "Connect"
         ) { openHub(ApiSkillHubActivity.SECTION_APIS) }
     }
 
-    private fun webhook() {
-        val config = storage.getWebhookConfig()
-        val connected = config.enabled && config.url.isNotBlank()
-        connector(
-            R.drawable.ic_brand_webhooks, "Webhook",
-            if (connected) "Automation webhook active" else "Apne automation se jodo", connected
+    private fun renderWebhook(connected: Boolean) {
+        renderBuiltInCard(
+            R.drawable.ic_brand_webhooks,
+            "Webhook",
+            if (connected) "Automation webhook active" else "Connect an automation webhook",
+            if (connected) "Active" else null,
+            ChatThemeColors.success(this),
+            connected,
+            actionText = if (connected) "Configure" else "Connect"
         ) { openHub(ApiSkillHubActivity.SECTION_APIS) }
     }
 
-    private fun elevenLabs() {
-        val connected = JarvisApp.instance.preferences.elevenLabsApiKey.isNotBlank()
-        connector(
-            R.drawable.ic_brand_elevenlabs, "ElevenLabs",
-            if (connected) "Voice key saved" else "Premium voices", connected
+    private fun renderElevenLabs(connected: Boolean) {
+        renderBuiltInCard(
+            R.drawable.ic_brand_elevenlabs,
+            "ElevenLabs",
+            if (connected) "Voice API key saved" else "Premium natural voices",
+            if (connected) "Active" else null,
+            ChatThemeColors.success(this),
+            connected,
+            actionText = if (connected) "Configure" else "Connect"
         ) { openHub(ApiSkillHubActivity.SECTION_APIS) }
     }
 
@@ -341,82 +1154,254 @@ class ConnectorsActivity : AppCompatActivity() {
         )
     }
 
-    // ---- account apps and MCP -------------------------------------------------------------------------------------
+    // ---- MCP Manage Bottom Sheet --------------------------------------------------------------------------------
 
-    private fun accountApps() {
-        val saved = McpConfigStore.get(this).all().associateBy { it.key }
-        // Connected apps come first; the rest stay in most-used order.
-        McpCatalog.APPS.sortedByDescending { saved[it.key]?.url == it.url }.forEach { app ->
-            val config = saved[app.key]?.takeIf { it.url == app.url }
-            if (config != null) connected(app.logo, config)
-            else connector(app.logo, app.name, app.about, false, { connect(McpServerConfig(app.key, app.name, app.url)) }, app.url)
+    private fun openMcpManageSheet(@DrawableRes logo: Int, initialConfig: McpServerConfig, isCustom: Boolean, category: String) {
+        val sheet = BottomSheetDialog(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
+        val scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false }
+        val root = sheetRoot()
+        scroll.addView(root)
+        sheet.setContentView(scroll)
+        ChatThemeColors.applyBottomSheetSurface(sheet, scroll)
+
+        val liveStatusText = label("", 12.5f, muted = true)
+        val toolsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val toolsHeader = makePillButton("Inspect & Control Tools", outlined = true) {}
+        var toolsExpanded = false
+
+        fun currentConfig(): McpServerConfig = McpConfigStore.get(applicationContext).find(initialConfig.key) ?: initialConfig
+
+        fun renderToolsList() {
+            toolsContainer.removeAllViews()
+            if (!toolsExpanded) {
+                toolsContainer.visibility = View.GONE
+                return
+            }
+            toolsContainer.visibility = View.VISIBLE
+            val cfg = currentConfig()
+            val discovered = McpRuntime.state.toolsByServer[cfg.key].orEmpty()
+            toolsHeader.text = "Hide Tools (${discovered.size})"
+            if (discovered.isEmpty()) {
+                toolsContainer.addView(
+                    label(
+                        if (!cfg.enabled) "Server is paused. Resume it to inspect tools."
+                        else "No discovered tools yet. Tap Refresh Tools or Test Connection.",
+                        12f, muted = true
+                    ).apply { setPadding(dp(4), dp(8), dp(4), dp(8)) }
+                )
+                return
+            }
+            discovered.forEach { tool ->
+                val enabled = tool.name !in cfg.disabledTools
+                val item = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(12), dp(8), dp(10), dp(8))
+                    background = ChatThemeColors.cardDrawable(
+                        this@ConnectorsActivity,
+                        fillColor = ChatThemeColors.sheetCardFillColor(this@ConnectorsActivity),
+                        strokeColor = ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(this@ConnectorsActivity), 80),
+                        cornerRadiusDp = 14f,
+                        strokeWidthDp = 1f
+                    )
+                }
+                val textCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                textCol.addView(label(tool.name, 12.5f, bold = true, mono = true).apply {
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                })
+                if (tool.description.isNotBlank()) {
+                    textCol.addView(label(tool.description, 11.5f, muted = true).apply {
+                        maxLines = 2
+                        ellipsize = TextUtils.TruncateAt.END
+                    })
+                }
+                item.addView(textCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(8)
+                })
+                val sw = SwitchCompat(this).apply {
+                    isChecked = enabled
+                    contentDescription = "Toggle tool ${tool.name}"
+                    styleSwitch(this)
+                    setOnCheckedChangeListener { _, on ->
+                        McpConfigStore.get(applicationContext).setToolEnabled(cfg.key, tool.name, on)
+                        lifecycleScope.launch {
+                            McpRuntime.applyLocalToolFilter(applicationContext, cfg.key)
+                            if (!isDestroyed) {
+                                val updated = McpRuntime.state.servers.firstOrNull { it.key == cfg.key }
+                                liveStatusText.text = if (updated != null && updated.connected) {
+                                    "Live · ${updated.toolCount}/${discovered.size} tools enabled"
+                                } else {
+                                    "Saved tool filter"
+                                }
+                            }
+                        }
+                    }
+                }
+                item.addView(sw)
+                toolsContainer.addView(item, fullWidthGap(6))
+            }
         }
-    }
 
-    private fun customServers() {
-        val catalog = McpCatalog.APPS.associateBy { it.key }
-        McpConfigStore.get(this).all()
-            .filter { catalog[it.key]?.url != it.url }
-            .forEach { connected(R.drawable.ic_brand_mcp, it) }
-        body.addView(UiKit.button(this, "+ Koi bhi app jodo (URL)") { addServerDialog() })
-    }
+        val cfgNow = currentConfig()
+        val statusNow = McpRuntime.state.servers.firstOrNull { it.key == cfgNow.key }
+        val discoveredNow = McpRuntime.state.toolsByServer[cfgNow.key].orEmpty()
+        val (badgeLabel, badgeColor, detailLine) = mcpStatusPresentation(cfgNow, statusNow, discoveredNow.size)
 
-    private fun connected(@DrawableRes logo: Int, config: McpServerConfig) {
-        val status = McpRuntime.state.servers.firstOrNull { it.key == config.key }
-        val detail = when {
-            status == null -> "Connecting…"
-            status.connected -> "${status.toolCount} tools ready"
-            else -> status.error ?: "Server tak pahunch nahi paaye"
+        addSheetGrabber(root)
+        addSheetHeader(root, logo, cfgNow.label, cfgNow.url, monoSub = true, site = cfgNow.url)
+
+        val metaRow = UiKit.row(this).apply { setPadding(0, 0, 0, dp(10)) }
+        metaRow.addView(statusBadge(badgeLabel, badgeColor))
+        metaRow.addView(label("  ·  $category", 11.5f, muted = true))
+        root.addView(metaRow)
+
+        liveStatusText.text = detailLine
+        liveStatusText.setPadding(dp(2), 0, dp(2), dp(12))
+        root.addView(liveStatusText)
+
+        // Enable / Pause switch inside manage sheet too
+        val pauseRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(6), dp(10), dp(6))
+            background = ChatThemeColors.cardDrawable(
+                this@ConnectorsActivity,
+                fillColor = ChatThemeColors.sheetCardFillColor(this@ConnectorsActivity),
+                strokeColor = ColorUtils.setAlphaComponent(ChatThemeColors.cardBorder(this@ConnectorsActivity), 90),
+                cornerRadiusDp = 16f
+            )
         }
-        connector(logo, config.label, detail, true, site = config.url, onClick = {
-            manage(config.label, config.url, onSettings = { connect(config) }, onDisconnect = {
-                McpConfigStore.get(this).remove(config.key)
-                McpSignIn.oauth(applicationContext).signOut(config.key)
-                McpRuntime.refresh(applicationContext)
-                render()
-            }, settingsLabel = "Dobara login")
+        pauseRow.addView(label("Server enabled", 14f, bold = true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        pauseRow.addView(SwitchCompat(this).apply {
+            isChecked = cfgNow.enabled
+            styleSwitch(this)
+            setOnCheckedChangeListener { _, on ->
+                McpConfigStore.get(applicationContext).setEnabled(cfgNow.key, on)
+                liveStatusText.text = if (on) "Reconnecting…" else "Paused (login kept saved)"
+                lifecycleScope.launch {
+                    val res = McpRuntime.refreshServer(applicationContext, cfgNow.key)
+                    if (!isDestroyed) {
+                        liveStatusText.text = when {
+                            !on -> "Paused (login saved)"
+                            res.connected -> "Live · ${res.latencyMs ?: 0} ms · ${res.toolCount} tools active"
+                            else -> res.error ?: "Failed to connect"
+                        }
+                        renderToolsList()
+                        renderConnectors()
+                    }
+                }
+            }
         })
-    }
+        root.addView(pauseRow, fullWidthGap(10))
 
-    /** The app's own site icon, for apps without a bundled logo. Only the domain is sent to the icon service. */
-    private fun loadLogo(view: ImageView, url: String) {
-        val host = android.net.Uri.parse(url).host ?: return
-        val domain = host.replace(Regex("^(mcp|api|setup|drivemcp|calendarmcp)\\.(?=.+\\.)"), "")
-        logos[domain]?.let { view.setImageBitmap(it); return }
-        lifecycleScope.launch {
-            val bytes = try {
-                ProviderRuntime.transport().execute(
-                    HttpRequestSpec("GET", "https://www.google.com/s2/favicons?sz=128&domain=$domain")
-                ).takeIf { it.isSuccessful }?.bodyBytes
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                null // Offline: the generic icon stays.
-            } ?: return@launch
-            val bitmap = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@launch
-            logos[domain] = bitmap
-            view.setImageBitmap(bitmap)
+        // Ping + Refresh row
+        val actionRow = UiKit.row(this)
+        val pingBtn = makePillButton("Test / Ping", outlined = false) {}
+        val refreshBtn = makePillButton("Refresh Tools", outlined = true) {}
+        pingBtn.setOnClickListener {
+            liveStatusText.text = "Testing connection…"
+            pingBtn.isEnabled = false
+            lifecycleScope.launch {
+                val res = McpRuntime.pingServer(applicationContext, cfgNow.key)
+                if (!isDestroyed) {
+                    pingBtn.isEnabled = true
+                    res.onSuccess { msg -> liveStatusText.text = msg }
+                        .onFailure { err -> liveStatusText.text = "Ping failed: ${err.message ?: "Unreachable"}" }
+                    renderToolsList()
+                    renderConnectors()
+                }
+            }
         }
+        refreshBtn.setOnClickListener {
+            liveStatusText.text = "Refreshing tools…"
+            refreshBtn.isEnabled = false
+            lifecycleScope.launch {
+                val res = McpRuntime.refreshServer(applicationContext, cfgNow.key)
+                if (!isDestroyed) {
+                    refreshBtn.isEnabled = true
+                    liveStatusText.text = if (res.connected) {
+                        "Refreshed · ${res.latencyMs ?: 0} ms · ${res.toolCount} tools active"
+                    } else {
+                        res.error ?: "Refresh failed"
+                    }
+                    renderToolsList()
+                    renderConnectors()
+                }
+            }
+        }
+        actionRow.addView(pingBtn, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(8) })
+        actionRow.addView(refreshBtn, LinearLayout.LayoutParams(0, dp(48), 1f))
+        root.addView(actionRow, fullWidthGap(10))
+
+        // Expandable tool inspector
+        toolsHeader.text = "Inspect & Control Tools (${discoveredNow.size})"
+        toolsHeader.setOnClickListener {
+            toolsExpanded = !toolsExpanded
+            toolsHeader.text = if (toolsExpanded) "Hide Tools (${McpRuntime.state.toolsByServer[cfgNow.key]?.size ?: 0})"
+            else "Inspect & Control Tools (${McpRuntime.state.toolsByServer[cfgNow.key]?.size ?: 0})"
+            renderToolsList()
+        }
+        root.addView(toolsHeader, fullWidthGap(8))
+        toolsContainer.visibility = View.GONE
+        root.addView(toolsContainer, fullWidthGap(6))
+
+        // Reconnect / Re-auth
+        root.addView(makePillButton("Reconnect / Re-authenticate", outlined = true) {
+            sheet.dismiss()
+            connect(currentConfig())
+        }, fullWidthGap(8))
+
+        // Rotate bearer token directly
+        root.addView(makePillButton("Set / Rotate Bearer Token", outlined = true) {
+            sheet.dismiss()
+            tokenDialog(currentConfig())
+        }, fullWidthGap(8))
+
+        // Edit custom server details
+        if (isCustom) {
+            root.addView(makePillButton("Edit URL / Label / Headers", outlined = true) {
+                sheet.dismiss()
+                editCustomServerDialog(currentConfig())
+            }, fullWidthGap(8))
+        }
+
+        // Disconnect with confirmation
+        root.addView(makeDangerButton("Disconnect & Remove") {
+            confirmDisconnect(cfgNow.label, "Disconnect ${cfgNow.label}, clear its login token, and remove its tools?") {
+                McpConfigStore.get(applicationContext).remove(cfgNow.key)
+                McpSignIn.oauth(applicationContext).signOut(cfgNow.key)
+                sheet.dismiss()
+                lifecycleScope.launch {
+                    McpRuntime.refreshServer(applicationContext, cfgNow.key)
+                    if (!isDestroyed) {
+                        toast("${cfgNow.label} disconnected")
+                        renderConnectors()
+                    }
+                }
+            }
+        }, fullWidthGap(4))
+
+        sheet.show()
     }
 
-    private val logos = HashMap<String, android.graphics.Bitmap>()
+    // ---- OAuth & server dialogs ---------------------------------------------------------------------------------
 
-    /** One tap: ask the server how it wants to be joined, then do exactly that. */
     private fun connect(config: McpServerConfig) {
-        toast("${config.label} se connect ho raha hai…")
+        toast("Connecting to ${config.label}…")
         lifecycleScope.launch {
             val probe = try {
                 McpSignIn.oauth(applicationContext).probe(config.url)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                McpOAuth.Probe.Failed(e.message ?: "Server tak pahunch nahi paaye")
+                McpOAuth.Probe.Failed(e.message ?: "Could not reach server")
             }
             when (probe) {
                 is McpOAuth.Probe.Open -> addServer(config)
                 is McpOAuth.Probe.SignIn -> McpSignIn.start(applicationContext, config, probe.server) { problem ->
                     toast(problem ?: "${config.label} connected")
-                    if (!isDestroyed) render()
+                    if (!isDestroyed) renderConnectors()
                 }
                 is McpOAuth.Probe.TokenOnly -> tokenDialog(config)
                 is McpOAuth.Probe.Failed -> toast("${config.label}: ${probe.reason}")
@@ -425,52 +1410,66 @@ class ConnectorsActivity : AppCompatActivity() {
     }
 
     private fun tokenDialog(config: McpServerConfig) {
-        val hint = UiKit.text(this, "${config.label} naye apps ko account login nahi deta. Iska access token paste karo.", 13f, muted = true)
-        val token = UiKit.input(this, "Access token", secret = true)
+        val hint = UiKit.text(
+            this,
+            "${config.label} uses a Bearer access token. Paste it below to store locally and connect.",
+            13f,
+            muted = true
+        )
+        val token = maskedSecretInput("Access token (Bearer)")
         MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
             .setTitle(config.label)
-            .setView(UiKit.form(this, hint, token))
+            .setView(UiKit.form(this, hint, UiKit.gap(this, 8), token))
             .setPositiveButton("Connect") { _, _ ->
-                val secret = token.text.toString().trim().removePrefix("Bearer ")
-                if (secret.isNotBlank()) addServer(config.copy(headers = mapOf("Authorization" to "Bearer $secret")))
+                val secret = token.text.toString().trim().removePrefix("Bearer ").trim()
+                if (secret.isNotBlank()) {
+                    val updatedHeaders = config.headers.toMutableMap().apply { put("Authorization", "Bearer $secret") }
+                    addServer(config.copy(headers = updatedHeaders, enabled = true))
+                }
             }
             .setNegativeButton("Cancel", null)
             .show()
     }
 
     private fun addServer(config: McpServerConfig) {
-        McpConfigStore.get(this).save(config)
-        McpRuntime.refresh(applicationContext)
-        render()
+        McpConfigStore.get(applicationContext).save(config)
+        lifecycleScope.launch {
+            val res = McpRuntime.refreshServer(applicationContext, config.key)
+            if (!isDestroyed) {
+                toast(if (res.connected) "${config.label} live · ${res.toolCount} tools" else "${config.label}: ${res.error ?: "Failed"}")
+                renderConnectors()
+            }
+        }
+        renderConnectors()
     }
 
     private fun searchRegistryDialog() {
-        val query = UiKit.input(this, "App ka naam (e.g. trello)")
+        val queryInput = UiKit.input(this, "App or service name (e.g. trello)")
         MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
-            .setTitle("Saare apps dhundo")
-            .setView(UiKit.form(this, query))
-            .setPositiveButton("Search") { _, _ -> searchRegistry(query.text.toString().trim()) }
+            .setTitle("Search MCP Registry")
+            .setView(UiKit.form(this, queryInput))
+            .setPositiveButton("Search") { _, _ -> searchRegistry(queryInput.text.toString().trim()) }
             .setNegativeButton("Cancel", null)
             .show()
     }
 
-    private fun searchRegistry(query: String) {
-        if (query.isBlank()) return
-        toast("Dhund rahe hain…")
+    private fun searchRegistry(registryQuery: String) {
+        if (registryQuery.isBlank()) return
+        toast("Searching registry…")
         lifecycleScope.launch {
             val found = try {
-                McpRegistry.search(ProviderRuntime.transport(), query)
+                McpRegistry.search(ProviderRuntime.transport(), registryQuery)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                toast(e.message ?: "Registry tak pahunch nahi paaye")
+                toast(e.message ?: "Could not reach MCP registry")
                 return@launch
             }
             if (isDestroyed) return@launch
-            if (found.isEmpty()) return@launch toast("Koi hosted app nahi mila")
+            if (found.isEmpty()) return@launch toast("No hosted MCP servers found")
             MaterialAlertDialogBuilder(this@ConnectorsActivity, R.style.ThemeOverlay_Jarvis_MaterialDialog)
-                .setTitle("${found.size} apps")
-                .setItems(found.map { "${it.label}\n${android.net.Uri.parse(it.url).host}" }.toTypedArray()) { _, i -> confirmRegistryApp(found[i]) }
+                .setTitle("${found.size} apps found")
+                .setItems(found.map { "${it.label}\n${Uri.parse(it.url).host}" }.toTypedArray()) { _, i -> confirmRegistryApp(found[i]) }
                 .setNegativeButton("Close", null)
                 .show()
         }
@@ -481,51 +1480,228 @@ class ConnectorsActivity : AppCompatActivity() {
         val key = "reg_" + app.url.hashCode().toUInt().toString(16)
         MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
             .setTitle(app.label)
-            .setMessage("${app.about}\n\n${app.url}\n\nYe registry entry verified nahi hai. Bharosa ho tabhi jodo.")
+            .setMessage("${app.about}\n\n${app.url}\n\nThis registry entry is unverified. Connect only if you trust this server.")
             .setPositiveButton("Connect") { _, _ -> connect(McpServerConfig(key, app.label, app.url)) }
             .setNegativeButton("Cancel", null)
             .show()
     }
 
     private fun addServerDialog() {
-        val name = UiKit.input(this, "Naam (e.g. My tools)")
-        val url = UiKit.input(this, "MCP server URL (https://…/mcp)")
+        val name = UiKit.input(this, "Name (e.g. My Dev MCP)")
+        val url = UiKit.input(this, "URL (https://…/mcp or http://127.0.0.1:3000/mcp)").apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+        }
+        val auth = maskedSecretInput("Authorization header (optional, e.g. Bearer …)")
+        val headerName = UiKit.input(this, "Extra header name (optional)")
+        val headerVal = maskedSecretInput("Extra header value (optional)")
+
+        val templatesRow = UiKit.row(this)
+        McpConfigStore.TEMPLATES.forEachIndexed { idx, tpl ->
+            templatesRow.addView(
+                makePillButton(tpl.label, outlined = true) {
+                    name.setText(tpl.label)
+                    url.setText(tpl.url)
+                },
+                LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                    if (idx == 0) marginEnd = dp(6)
+                }
+            )
+        }
+
+        val form = ScrollView(this).apply {
+            addView(
+                UiKit.form(
+                    this@ConnectorsActivity,
+                    label("Quick templates", 12f, muted = true, bold = true),
+                    UiKit.gap(this@ConnectorsActivity, 6),
+                    templatesRow,
+                    UiKit.gap(this@ConnectorsActivity, 10),
+                    name, UiKit.gap(this@ConnectorsActivity, 6),
+                    url, UiKit.gap(this@ConnectorsActivity, 6),
+                    auth, UiKit.gap(this@ConnectorsActivity, 6),
+                    headerName, UiKit.gap(this@ConnectorsActivity, 6),
+                    headerVal
+                )
+            )
+        }
+
         val dialog = MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
-            .setTitle("Koi bhi app jodo")
-            .setView(UiKit.form(this, name, url))
+            .setTitle("Add MCP Server")
+            .setView(form)
             .setPositiveButton("Connect", null)
             .setNegativeButton("Cancel", null)
             .create()
         dialog.setOnShowListener {
             dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
-                val label = name.text.toString().trim().ifBlank { "Custom" }
+                val labelStr = name.text.toString().trim().ifBlank { "Custom MCP" }
                 val address = url.text.toString().trim()
-                if (!address.startsWith("https://")) {
-                    url.error = "URL https:// se shuru hona chahiye"
+                if (!McpConfigStore.isValidEndpointUrl(address)) {
+                    url.error = "Use https:// for remote servers, or http://127.0.0.1 / localhost for local dev"
                     return@setOnClickListener
                 }
-                val key = "custom_" + label.lowercase().replace(Regex("[^a-z0-9_]"), "_").take(16)
+                val headers = buildHeaders(auth.text.toString(), headerName.text.toString(), headerVal.text.toString())
+                val key = McpConfigStore.get(applicationContext).uniqueCustomKey(labelStr, address)
+                val cfg = McpServerConfig(key, labelStr, address, headers = headers, enabled = true)
                 dialog.dismiss()
-                connect(McpServerConfig(key, label, address))
+                if (headers.isNotEmpty()) addServer(cfg) else connect(cfg)
             }
         }
         dialog.show()
     }
 
-    // ---- shared ---------------------------------------------------------------------------------------------------
+    private fun editCustomServerDialog(existing: McpServerConfig) {
+        val name = UiKit.input(this, "Name", existing.label)
+        val url = UiKit.input(this, "Server URL", existing.url).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+        }
+        val extraEntry = existing.headers.entries.firstOrNull { !it.key.equals("Authorization", ignoreCase = true) }
+        val auth = maskedSecretInput("Authorization header (blank keeps current)").apply {
+            hint = if (existing.headers.keys.any { it.equals("Authorization", ignoreCase = true) }) {
+                "Authorization saved (enter to replace)"
+            } else {
+                "Authorization header (optional)"
+            }
+        }
+        val headerName = UiKit.input(this, "Extra header name (optional)", extraEntry?.key.orEmpty())
+        val headerVal = maskedSecretInput("Extra header value (blank keeps current)").apply {
+            if (extraEntry != null) hint = "${extraEntry.key} saved (enter to replace)"
+        }
 
-    private fun manage(title: String, message: String, onSettings: (() -> Unit)?, onDisconnect: () -> Unit, settingsLabel: String = "Settings") {
-        val builder = MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
-            .setTitle(title)
-            .setMessage(message)
-            .setNegativeButton("Close", null)
-            .setNeutralButton("Disconnect") { _, _ -> onDisconnect() }
-        if (onSettings != null) builder.setPositiveButton(settingsLabel) { _, _ -> onSettings() }
-        builder.show()
+        val form = ScrollView(this).apply {
+            addView(
+                UiKit.form(
+                    this@ConnectorsActivity,
+                    name, UiKit.gap(this@ConnectorsActivity, 6),
+                    url, UiKit.gap(this@ConnectorsActivity, 6),
+                    auth, UiKit.gap(this@ConnectorsActivity, 6),
+                    headerName, UiKit.gap(this@ConnectorsActivity, 6),
+                    headerVal
+                )
+            )
+        }
+
+        val dialog = MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
+            .setTitle("Edit ${existing.label}")
+            .setView(form)
+            .setPositiveButton("Save", null)
+            .setNegativeButton("Cancel", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+                val labelStr = name.text.toString().trim().ifBlank { existing.label }
+                val address = url.text.toString().trim()
+                if (!McpConfigStore.isValidEndpointUrl(address)) {
+                    url.error = "Use https:// for remote servers, or http://127.0.0.1 / localhost for local dev"
+                    return@setOnClickListener
+                }
+                val merged = LinkedHashMap<String, String>()
+                existing.headers.forEach { (k, v) -> merged[k] = v }
+                val newAuth = auth.text.toString().trim()
+                if (newAuth.isNotBlank()) {
+                    merged.keys.removeAll { it.equals("Authorization", ignoreCase = true) }
+                    merged["Authorization"] = if (newAuth.contains(' ')) newAuth else "Bearer $newAuth"
+                }
+                val hn = headerName.text.toString().trim()
+                val hv = headerVal.text.toString().trim()
+                if (hn.isNotBlank() && hv.isNotBlank()) {
+                    merged[hn] = hv
+                } else if (hn.isBlank() && extraEntry != null) {
+                    merged.remove(extraEntry.key)
+                }
+                val updated = existing.copy(label = labelStr, url = address, headers = merged)
+                dialog.dismiss()
+                addServer(updated)
+            }
+        }
+        dialog.show()
     }
 
+    private fun buildHeaders(authRaw: String, extraNameRaw: String, extraValRaw: String): Map<String, String> {
+        val headers = LinkedHashMap<String, String>()
+        val auth = authRaw.trim()
+        if (auth.isNotBlank()) {
+            headers["Authorization"] = if (auth.contains(' ')) auth else "Bearer $auth"
+        }
+        val hn = extraNameRaw.trim()
+        val hv = extraValRaw.trim()
+        if (hn.isNotBlank() && hv.isNotBlank()) headers[hn] = hv
+        return headers
+    }
+
+    private fun maskedSecretInput(hint: String): EditText = UiKit.input(this, hint, secret = true).apply {
+        inputType = InputType.TYPE_CLASS_TEXT or
+            InputType.TYPE_TEXT_VARIATION_PASSWORD or
+            InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            imeOptions = imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        }
+    }
+
+    private fun confirmDisconnect(title: String, message: String, onConfirm: () -> Unit) {
+        MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
+            .setTitle("Disconnect $title?")
+            .setMessage(message)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Disconnect") { _, _ -> onConfirm() }
+            .show()
+    }
+
+    private fun sheetRoot(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(18), dp(12), dp(18), dp(24))
+    }
+
+    private fun addSheetGrabber(root: LinearLayout) {
+        val grabber = View(this).apply {
+            background = ChatThemeColors.cardDrawable(
+                this@ConnectorsActivity,
+                fillColor = ColorUtils.setAlphaComponent(ChatThemeColors.textPrimary(this@ConnectorsActivity), 64),
+                strokeColor = Color.TRANSPARENT,
+                cornerRadiusDp = 2f,
+                strokeWidthDp = 0f
+            )
+        }
+        root.addView(grabber, LinearLayout.LayoutParams(dp(42), dp(4)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            bottomMargin = dp(14)
+        })
+    }
+
+    private fun addSheetHeader(
+        root: LinearLayout,
+        @DrawableRes logo: Int,
+        title: String,
+        subtitle: String,
+        monoSub: Boolean = false,
+        site: String? = null
+    ) {
+        val row = UiKit.row(this).apply { setPadding(0, 0, 0, dp(10)) }
+        row.addView(logoTile(logo, sizeDp = 44, site = site))
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), 0, 0, 0)
+        }
+        col.addView(label(title, 18f, bold = true).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        col.addView(label(subtitle, 12f, muted = true, mono = monoSub).apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        root.addView(row)
+    }
+
+    private fun fullWidthGap(bottomDp: Int): LinearLayout.LayoutParams =
+        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(bottomDp)
+        }
+
     private fun open(url: String) {
-        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.onFailure { toast("Browser nahi khula") }
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            .onFailure { toast("Could not open browser") }
     }
 
     private fun dp(value: Int) = UiKit.dp(this, value)
