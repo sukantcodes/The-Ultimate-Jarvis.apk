@@ -91,6 +91,18 @@ data class JarvisLiveError(
  */
 class JarvisConversationService : Service() {
 
+    sealed class LiveCallUiCommand {
+        data class StartVideo(val useFront: Boolean? = null) : LiveCallUiCommand()
+        object StopVideo : LiveCallUiCommand()
+        object FlipCamera : LiveCallUiCommand()
+        data class SetCameraFacing(val useFront: Boolean) : LiveCallUiCommand()
+        data class SetCaptions(val enabled: Boolean) : LiveCallUiCommand()
+        object SwapPip : LiveCallUiCommand()
+        object RequestScreenShare : LiveCallUiCommand()
+        object SaveTranscript : LiveCallUiCommand()
+        object CloseCallUi : LiveCallUiCommand()
+    }
+
     companion object {
         const val ACTION_START_CONVERSATION = "com.jarvis.assistant.START_CONVERSATION"
         const val ACTION_STOP_ALL = "com.jarvis.assistant.STOP_ALL"
@@ -173,18 +185,6 @@ class JarvisConversationService : Service() {
         fun setAudioRoute(route: com.jarvis.assistant.audio.HeadsetAudioRouter.AudioRoute) {
             _audioRoute.value = route
             activeInstance?.headsetAudioRouter?.setPreferredRoute(route)
-        }
-
-        sealed class LiveCallUiCommand {
-            data class StartVideo(val useFront: Boolean? = null) : LiveCallUiCommand()
-            object StopVideo : LiveCallUiCommand()
-            object FlipCamera : LiveCallUiCommand()
-            data class SetCameraFacing(val useFront: Boolean) : LiveCallUiCommand()
-            data class SetCaptions(val enabled: Boolean) : LiveCallUiCommand()
-            object SwapPip : LiveCallUiCommand()
-            object RequestScreenShare : LiveCallUiCommand()
-            object SaveTranscript : LiveCallUiCommand()
-            object CloseCallUi : LiveCallUiCommand()
         }
 
         private val _liveCallUiCommands = MutableSharedFlow<LiveCallUiCommand>(extraBufferCapacity = 16)
