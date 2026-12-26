@@ -25,6 +25,7 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.core.view.doOnPreDraw
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.jarvis.assistant.JarvisApp
@@ -110,6 +111,11 @@ class ChatFragment : Fragment() {
     private var lastAutoSpokenTurnId: String = ""
     /** True while the chat should follow the newest words; a drag upwards turns it off, reaching the bottom turns it on. */
     private var stickToBottom = true
+
+    /** Id of the last turn before a send ("" when the chat was empty); null when no send is waiting to animate. */
+    private var riseAfterId: String? = null
+    private var riseAskedAt = 0L
+    private var risingUntil = 0L
     private var autoVoiceReplyEnabled: Boolean = false
     private var currentStatusTone = ChatStatusTone.READY
     private var composerBarColor: Int = 0
@@ -1691,6 +1697,8 @@ class ChatFragment : Fragment() {
     private var sendingInFlight: Boolean = false
 
     private fun sendViaProvider(text: String) {
+        riseAfterId = chatAdapter.currentList.lastOrNull()?.id.orEmpty()
+        riseAskedAt = android.os.SystemClock.uptimeMillis()
         val document = selectedDocument
         if (document == null && text.isBlank()) return
         if (sendingInFlight) return // D45: prevent double-send during attachment prepare
@@ -3078,12 +3086,14 @@ class ChatFragment : Fragment() {
         val busy = providerEngine.isBusy
         // #5: Busy me sirf Stop dikhe. #11: Idle me Send hamesha dikhe (khaali par dim, zero layout shift).
         if (busy) {
+            popIn(b.btnStopChat)
             b.btnStopChat.visibility = View.VISIBLE
             b.btnSendMessage.visibility = View.GONE
             b.btnVoiceInput.visibility = View.GONE
         } else {
             b.btnStopChat.visibility = View.GONE
             b.btnVoiceInput.visibility = View.VISIBLE
+            popIn(b.btnSendMessage)
             b.btnSendMessage.visibility = View.VISIBLE
             b.btnSendMessage.alpha = if (hasContent) 1f else 0.45f
             b.btnSendMessage.isEnabled = hasContent
@@ -3342,7 +3352,7 @@ class ChatFragment : Fragment() {
                                 pendingScrollTurnId = null
                                 stickToBottom = targetIdx == workTurns.lastIndex
                                 binding.rvChatMessages.scrollToPosition(targetIdx)
-                            } else {
+                            } else if (!riseSentTurn(workTurns.last().id) && android.os.SystemClock.uptimeMillis() >= risingUntil) {
                                 val lm = binding.rvChatMessages.layoutManager as? LinearLayoutManager
                                 if (lm != null) {
                                     val lastVisible = lm.findLastVisibleItemPosition()
@@ -3439,7 +3449,8 @@ class ChatFragment : Fragment() {
         super.onHiddenChanged(hidden)
         if (!hidden && _binding != null) {
             binding.root.visibility = View.VISIBLE
-            refreshThemeAppearance()
+            // Restyling is heavy: let the tab and dock finish moving first.
+            binding.root.postDelayed({ if (_binding != null && !isHidden) refreshThemeAppearance() }, 430L)
         } else if (hidden && _binding != null) {
             binding.root.visibility = View.GONE
         }
@@ -3915,6 +3926,54 @@ class ChatFragment : Fragment() {
         context?.applicationContext?.let { com.jarvis.assistant.util.MicTrail.clear(it) }
     }
 
+    /** The sent message lifts off the composer and glides to the top, leaving the screen below for the reply. */
+    private fun riseSentTurn(lastId: String): Boolean {
+        val after = riseAfterId ?: return false
+        if (lastId == after) return false
+        riseAfterId = null
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - riseAskedAt > 3_000L) return false
+        val rv = _binding?.rvChatMessages ?: return false
+        val lm = rv.layoutManager as? LinearLayoutManager ?: return false
+        val position = chatAdapter.itemCount - 1
+        val room = rv.height - rv.paddingTop - rv.paddingBottom
+        if (position < 0 || room <= 0) return false
+        risingUntil = now + 520L
+        chatAdapter.anchorId = lastId
+        chatAdapter.anchorHeight = room
+        rv.stopScroll()
+        rv.scrollToPosition(position)
+        rv.doOnPreDraw {
+            val view = rv.findViewHolderForAdapterPosition(position)?.itemView ?: return@doOnPreDraw
+            val natural = view.height
+            view.minimumHeight = room
+            lm.scrollToPositionWithOffset(position, 0)
+            rv.doOnPreDraw draw@{
+                if (!GlassMotion.animationsOn(rv)) return@draw
+                val distance = (room - natural).coerceAtLeast(0)
+                val start = view.top
+                rv.scrollBy(0, -distance)
+                val moved = view.top - start
+                val ease = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+                // What older messages could not scroll (a new chat) is covered by moving the row itself.
+                view.translationY = (distance - moved).toFloat()
+                view.alpha = 0.4f
+                view.animate().translationY(0f).alpha(1f).setDuration(420L).setInterpolator(ease).start()
+                if (moved > 0) rv.smoothScrollBy(0, moved, ease, 420)
+            }
+        }
+        return true
+    }
+
+    /** Stop grows into the place Send just left. */
+    private fun popIn(view: View) {
+        if (view.visibility == View.VISIBLE || !GlassMotion.animationsOn(view)) return
+        view.scaleX = 0.6f
+        view.scaleY = 0.6f
+        view.animate().scaleX(1f).scaleY(1f).setDuration(220L)
+            .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)).start()
+    }
+
     private fun glideToBottom() {
         val b = _binding ?: return
         val rv = b.rvChatMessages
@@ -4005,7 +4064,7 @@ class ChatFragment : Fragment() {
             val anyRunning = now.values.any { it.running }
             if (anyRunning) pulseAuroraOnSend()
             if (touchedLast && atBottom && chatAdapter.itemCount > 0) {
-                rv.post { if (_binding != null) rv.scrollToPosition(chatAdapter.itemCount - 1) }
+                rv.post { if (_binding != null && android.os.SystemClock.uptimeMillis() >= risingUntil) rv.scrollToPosition(chatAdapter.itemCount - 1) }
             }
         }
     }

@@ -189,6 +189,10 @@ class JarvisChatAdapter(
         return MessageViewHolder(binding)
     }
 
+    /** The turn just sent: while it is newest it fills the screen, so it sits at the top with the reply under it. */
+    var anchorId: String? = null
+    var anchorHeight = 0
+
     override fun onBindViewHolder(holder: MessageViewHolder, position: Int) {
         holder.bind(getItem(position))
     }
@@ -941,6 +945,8 @@ class JarvisChatAdapter(
 
         fun bind(turn: ChatTurn) {
             boundTurn = turn
+            itemView.minimumHeight = if (turn.id == anchorId && turn.id == currentList.lastOrNull()?.id) anchorHeight else 0
+            itemView.translationY = 0f
             val context = binding.root.context
             applyMessageTheme()
             applyResponsiveWindowSizing()

@@ -678,13 +678,13 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
                 mic.translationY = hiddenY; mic.alpha = 0f
                 dock.visibility = View.GONE; mic.visibility = View.GONE
             } else {
-                val interp = DecelerateInterpolator(1.6f)
+                val interp = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
                 dock.animate().cancel(); mic.animate().cancel()
-                dock.animate().translationY(hiddenY).alpha(0f).setDuration(260L).setInterpolator(interp)
-                    .withEndAction { if (dockTucked) dock.visibility = View.GONE }
+                dock.animate().translationY(hiddenY).alpha(0f).setDuration(360L).setInterpolator(interp)
+                    .withLayer().withEndAction { if (dockTucked) dock.visibility = View.GONE }
                     .start()
-                mic.animate().translationY(hiddenY).alpha(0f).setDuration(260L).setInterpolator(interp)
-                    .withEndAction { if (dockTucked) mic.visibility = View.GONE }
+                mic.animate().translationY(hiddenY).alpha(0f).setDuration(360L).setInterpolator(interp)
+                    .withLayer().withEndAction { if (dockTucked) mic.visibility = View.GONE }
                     .start()
             }
         } else {
@@ -696,10 +696,10 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
                 dock.translationY = 0f; dock.alpha = 1f
                 mic.translationY = 0f; mic.alpha = 1f
             } else {
-                val interp = DecelerateInterpolator(1.6f)
+                val interp = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
                 dock.animate().cancel(); mic.animate().cancel()
-                dock.animate().translationY(0f).alpha(1f).setDuration(260L).setInterpolator(interp).start()
-                mic.animate().translationY(0f).alpha(1f).setDuration(260L).setInterpolator(interp).start()
+                dock.animate().translationY(0f).alpha(1f).setDuration(360L).setInterpolator(interp).start()
+                mic.animate().translationY(0f).alpha(1f).setDuration(360L).setInterpolator(interp).start()
             }
         }
     }
@@ -894,7 +894,7 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
                 .setReorderingAllowed(true)
                 .add(R.id.fragmentContainer, fragment, "TAB_$tab")
                 .hide(fragment)
-                .setMaxLifecycle(fragment, Lifecycle.State.CREATED)
+                .setMaxLifecycle(fragment, Lifecycle.State.STARTED)
                 .commitAllowingStateLoss()
         } catch (_: IllegalStateException) {
             // The fragment manager changed under us; the tab simply gets built on first visit as before.
@@ -948,8 +948,8 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
                 trans.setMaxLifecycle(fragment, Lifecycle.State.RESUMED)
             } else {
                 trans.hide(fragment)
-                // Hidden tabs keep their view for fast return, but suspend STARTED collectors.
-                trans.setMaxLifecycle(fragment, Lifecycle.State.CREATED)
+                // STARTED, not CREATED: CREATED destroys the view, so the next visit would inflate the screen again.
+                trans.setMaxLifecycle(fragment, Lifecycle.State.STARTED)
             }
         }
         if (!targetFragment.isAdded) {
