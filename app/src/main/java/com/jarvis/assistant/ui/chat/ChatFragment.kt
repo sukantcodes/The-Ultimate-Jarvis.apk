@@ -3607,13 +3607,8 @@ class ChatFragment : Fragment() {
             // Cancelled, or replaced, while we were writing.
             if (inAppDictation !== session) return@launch
             releaseDictationMic()
-            val polished = if (heard.isBlank()) "" else try {
-                com.jarvis.assistant.util.VoiceTextPolisher.polish(app, heard)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                com.jarvis.assistant.util.VoiceTextPolisher.local(heard)
-            }
+            // Put down exactly what was said: a rewrite pass could change words or translate them.
+            val polished = heard.trim()
             if (inAppDictation !== session) return@launch
             inAppDictation = null
             voicePolishing = false
@@ -3621,7 +3616,12 @@ class ChatFragment : Fragment() {
             hideVoiceListening()
             resetVoiceState()
             if (polished.isBlank()) {
-                Toast.makeText(app, "I couldn't catch that. Tap the mic and try again.", Toast.LENGTH_SHORT).show()
+                val why = session.lastError
+                Toast.makeText(
+                    app,
+                    if (why != null) "Couldn't write it: $why" else "I couldn't catch that. Tap the mic and try again.",
+                    Toast.LENGTH_LONG
+                ).show()
             } else {
                 // #1 & #34: Put dictated text into the composer (append to existing draft!) — NEVER auto-send without user review.
                 val existing = binding.etMessageInput.text?.toString().orEmpty()

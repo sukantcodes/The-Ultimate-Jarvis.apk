@@ -98,6 +98,9 @@ class ProviderConfigManager(
 
     fun hasKey(id: String): Boolean = repository.hasKey(id)
 
+    /** The saved key of a profile, for features that call that provider directly (speech-to-text). */
+    fun savedKey(id: String): String? = repository.loadKey(id)?.takeIf { !it.isBlank }?.reveal()
+
     fun loadKey(id: String): ApiKeySecret? = repository.loadKey(id)
 
     fun saveKey(id: String, key: String): Boolean = repository.saveKey(id, key)

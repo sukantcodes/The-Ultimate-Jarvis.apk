@@ -87,12 +87,12 @@ class InAppDictation(private val context: Context, private val listener: Listene
                 post { listener.onFailed("The microphone is busy. Close other apps that record and tap the mic again.") }
                 return
             }
-            vosk = if (MicTrail.offlineWordsDisabled(context)) null else VoskModelManager.model?.let {
+            vosk = if (DictationCloud.engines(context).isNotEmpty() || MicTrail.offlineWordsDisabled(context)) null else VoskModelManager.model?.let {
                 MicTrail.mark(context, "offline-words")
                 runCatching { Recognizer(it, RATE.toFloat()) }.getOrNull()
             }
             MicTrail.mark(context, "listening")
-            val endpointer = DictationEndpointer()
+            val endpointer = DictationEndpointer(endSilenceMs = 3500)
             val chunk = ByteArray(CHUNK_BYTES)
             val committed = StringBuilder()
             var lastShown = ""
@@ -169,10 +169,20 @@ class InAppDictation(private val context: Context, private val listener: Listene
         if (!heardSpeech && !tappedSend) return offlineText
         if (!heardSpeech && peak(audio) < 250) return offlineText
         val wav = StudyVoiceCodec.pcm16ToWav(amplify(audio), RATE, 1)
-        val cloud = runCatching { groq(wav) }.getOrNull()?.takeIf { it.isNotBlank() }
-            ?: runCatching { gemini(wav) }.getOrNull()?.takeIf { it.isNotBlank() }
-        return (cloud ?: offlineText).trim()
+        lastError = null
+        for (engine in DictationCloud.engines(context)) {
+            val result = runCatching { DictationCloud.transcribe(engine, wav) }
+            val text = result.getOrNull()
+            if (text != null) return text.ifBlank { offlineText }.trim()
+            lastError = result.exceptionOrNull()?.message ?: "${engine.label} failed"
+        }
+        return offlineText.trim()
     }
+
+    /** Why the online writers failed on the last [finish], if they did. */
+    @Volatile
+    var lastError: String? = null
+        private set
 
     fun cancel() {
         closed = true
@@ -184,59 +194,20 @@ class InAppDictation(private val context: Context, private val listener: Listene
         runCatching { thread?.join(1500) }
     }
 
-    private fun groq(wav: ByteArray): String? {
-        val key = AiEngineStore(context).groqKey().trim()
-        if (key.isBlank()) return null
-        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
-            .addFormDataPart("model", "whisper-large-v3-turbo")
-            .addFormDataPart("response_format", "json")
-            .addFormDataPart("file", "speech.wav", wav.toRequestBody("audio/wav".toMediaType()))
-            .build()
-        val request = Request.Builder().url("https://api.groq.com/openai/v1/audio/transcriptions")
-            .header("Authorization", "Bearer $key").post(body).build()
-        http.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return null
-            return JSONObject(response.body?.string().orEmpty()).optString("text").trim()
-        }
-    }
-
-    private fun gemini(wav: ByteArray): String? {
-        val key = geminiKey()
-        if (key.isBlank()) return null
-        val parts = JSONArray()
-            .put(JSONObject().put("text", "Write down exactly what is said in this recording, in its original language (English, Hindi or Hinglish). Return only the spoken words. Return nothing if there is no speech."))
-            .put(JSONObject().put("inline_data", JSONObject().put("mime_type", "audio/wav").put("data", Base64.encodeToString(wav, Base64.NO_WRAP))))
-        val payload = JSONObject()
-            .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
-            .put("generationConfig", JSONObject().put("temperature", 0.0))
-        val request = Request.Builder()
-            .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent")
-            .header("x-goog-api-key", key)
-            .post(payload.toString().toRequestBody("application/json".toMediaType()))
-            .build()
-        http.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return null
-            val out = JSONObject(response.body?.string().orEmpty()).optJSONArray("candidates")?.optJSONObject(0)
-                ?.optJSONObject("content")?.optJSONArray("parts") ?: return null
-            return (0 until out.length()).joinToString("") { out.optJSONObject(it)?.optString("text").orEmpty() }.trim()
-        }
-    }
-
     companion object {
         private const val RATE = 16_000
         private const val BYTES_PER_MS = 32
         private const val CHUNK_BYTES = 3_200
         private val SOURCES = intArrayOf(MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC)
 
-        private val http by lazy {
-            OkHttpClient.Builder().connectTimeout(6, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS).build()
-        }
-
-        private fun geminiKey(): String = runCatching { JarvisApp.instance.preferences.apiKey.trim() }.getOrDefault("")
-
-        /** True when this phone can turn our own recording into words. */
+        /**
+         * True when our own recording should be used: an online writer is available, or (only when the
+         * phone has no speech recognizer of its own) the offline English engine.
+         */
         fun canTranscribe(context: Context): Boolean =
-            (VoskModelManager.model != null && !MicTrail.offlineWordsDisabled(context)) || geminiKey().isNotBlank() || AiEngineStore(context).groqKey().isNotBlank()
+            DictationCloud.engines(context).isNotEmpty() ||
+                (!android.speech.SpeechRecognizer.isRecognitionAvailable(context) &&
+                    VoskModelManager.model != null && !MicTrail.offlineWordsDisabled(context))
 
         private fun sample(b: ByteArray, i: Int): Int = (b[i].toInt() and 0xFF) or (b[i + 1].toInt() shl 8)
 
