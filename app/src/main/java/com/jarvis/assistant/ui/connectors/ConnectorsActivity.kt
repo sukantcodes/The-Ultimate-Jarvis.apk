@@ -28,6 +28,7 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.jarvis.assistant.JarvisApp
 import com.jarvis.assistant.R
+import com.jarvis.assistant.provider.HttpRequestSpec
 import com.jarvis.assistant.gmail.GmailAuthManager
 import com.jarvis.assistant.gmail.GmailConnectionStatus
 import com.jarvis.assistant.gmail.SkillHubStorage
@@ -151,11 +152,12 @@ class ConnectorsActivity : AppCompatActivity() {
     }
 
     /** One connector: logo, name, what it is for (or who is signed in) and a single action. */
-    private fun connector(@DrawableRes logo: Int, name: String, detail: String, connected: Boolean, onClick: () -> Unit) {
+    private fun connector(@DrawableRes logo: Int, name: String, detail: String, connected: Boolean, onClick: () -> Unit, site: String? = null) {
         val card = UiKit.card(this)
         val row = UiKit.row(this).apply { minimumHeight = dp(56) }
         row.addView(ImageView(this).apply {
             setImageResource(logo)
+            if (logo == R.drawable.ic_brand_mcp && site != null) loadLogo(this, site)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             // Account apps ship full-colour logos (some black), so they sit on a white brand tile.
             if (McpCatalog.APPS.any { it.logo == logo && it.logo != R.drawable.ic_brand_mcp }) {
@@ -347,7 +349,7 @@ class ConnectorsActivity : AppCompatActivity() {
         McpCatalog.APPS.sortedByDescending { saved[it.key]?.url == it.url }.forEach { app ->
             val config = saved[app.key]?.takeIf { it.url == app.url }
             if (config != null) connected(app.logo, config)
-            else connector(app.logo, app.name, app.about, false) { connect(McpServerConfig(app.key, app.name, app.url)) }
+            else connector(app.logo, app.name, app.about, false, { connect(McpServerConfig(app.key, app.name, app.url)) }, app.url)
         }
     }
 
@@ -366,15 +368,38 @@ class ConnectorsActivity : AppCompatActivity() {
             status.connected -> "${status.toolCount} tools ready"
             else -> status.error ?: "Server tak pahunch nahi paaye"
         }
-        connector(logo, config.label, detail, true) {
+        connector(logo, config.label, detail, true, site = config.url, onClick = {
             manage(config.label, config.url, onSettings = { connect(config) }, onDisconnect = {
                 McpConfigStore.get(this).remove(config.key)
                 McpSignIn.oauth(applicationContext).signOut(config.key)
                 McpRuntime.refresh(applicationContext)
                 render()
             }, settingsLabel = "Dobara login")
+        })
+    }
+
+    /** The app's own site icon, for apps without a bundled logo. Only the domain is sent to the icon service. */
+    private fun loadLogo(view: ImageView, url: String) {
+        val host = android.net.Uri.parse(url).host ?: return
+        val domain = host.replace(Regex("^(mcp|api|setup|drivemcp|calendarmcp)\\.(?=.+\\.)"), "")
+        logos[domain]?.let { view.setImageBitmap(it); return }
+        lifecycleScope.launch {
+            val bytes = try {
+                ProviderRuntime.transport().execute(
+                    HttpRequestSpec("GET", "https://www.google.com/s2/favicons?sz=128&domain=$domain")
+                ).takeIf { it.isSuccessful }?.bodyBytes
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null // Offline: the generic icon stays.
+            } ?: return@launch
+            val bitmap = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@launch
+            logos[domain] = bitmap
+            view.setImageBitmap(bitmap)
         }
     }
+
+    private val logos = HashMap<String, android.graphics.Bitmap>()
 
     /** One tap: ask the server how it wants to be joined, then do exactly that. */
     private fun connect(config: McpServerConfig) {
