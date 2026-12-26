@@ -970,7 +970,6 @@ class UniversalChromiumEngine(
                 }
         })();
         """.trimIndent()
-    }
 
     private suspend fun runHttpFallbackInspection(
         tab: BrowserTabState,

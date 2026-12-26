@@ -16,9 +16,12 @@ data class TodoItem(val text: String, val status: TodoStatus)
 /**
  * The live checklist the model keeps while it works (Claude Code's TodoWrite). The model sends the WHOLE list every
  * time, so the list can never drift from what really happened. Rules enforced here, not left to the model:
- * at most one item in progress, and a list is never silently emptied while work is unfinished.
+ * at most MAX_ACTIVE items in progress (work that really runs in parallel), and a list is never silently emptied while work is unfinished.
  */
 object TodoBoard {
+    /** Matches the number of helper agents that can run side by side. */
+    const val MAX_ACTIVE = 4
+
     fun parse(lines: List<String>): List<TodoItem> = lines.map { raw ->
         val t = raw.trim()
         when {
@@ -32,7 +35,7 @@ object TodoBoard {
     fun validate(items: List<TodoItem>): String? {
         if (items.isEmpty()) return "The todo list is empty. Send every step, marking finished ones [x]."
         val active = items.count { it.status == TodoStatus.IN_PROGRESS }
-        if (active > 1) return "Only one step may be in progress ([~]) at a time; you marked $active."
+        if (active > MAX_ACTIVE) return "At most $MAX_ACTIVE steps may be in progress ([~]) at once; you marked $active."
         return null
     }
 
@@ -58,7 +61,7 @@ class TodoTools {
         override val spec = ToolSpec(
             "todo_write",
             "Plan and track a multi-step task. Send the COMPLETE list every call. Prefix each item with its status: " +
-                "\"[ ] step\" pending, \"[~] step\" in progress (only one at a time), \"[x] step\" done. " +
+                "\"[ ] step\" pending, \"[~] step\" in progress (mark several only when they really run in parallel), \"[x] step\" done. " +
                 "Use it for any task with 3 or more steps; skip it for a single simple action. " +
                 "Mark a step [x] only after it really worked.",
             listOf(ToolParam("todos", "array", "Every step with its [ ] / [~] / [x] prefix, in order.", required = true)),

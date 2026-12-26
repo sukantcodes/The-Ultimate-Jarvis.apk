@@ -488,7 +488,13 @@ class ProviderChatEngine(
     }
 
     /** Stops the answer in progress. What already arrived is kept. */
+    @Volatile private var steeringBox: SteeringBox? = null
+
+    /** Hands a message to the running tool task. False when nothing can take it, so the caller keeps the draft. */
+    fun steer(text: String): Boolean = isBusy && steeringBox?.offer(text) == true
+
     fun cancel() {
+        steeringBox?.close()
         synchronized(lock) {
             // D40/D6: Clear pending resume offer and cancel job under lock; let CancellationException
             // finalize "(stopped)" before setting Idle, with a watchdog fallback if a blocking tool stalls.
@@ -737,6 +743,7 @@ class ProviderChatEngine(
                                 } else {
                                     OpenAiToolLoop(transport, backend, maxToolCalls = taskProfile.maxToolCalls)
                                 }
+                                loop.steering = SteeringBox().also { steeringBox = it }
                                 val taskStartedMs = System.currentTimeMillis()
                                 val taskTitle = text.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(64).orEmpty().ifBlank { "JARVIS Task" }
                                 val budgetMs = budgetMin?.let { it * 60_000L }

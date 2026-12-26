@@ -16,10 +16,10 @@ class AgentCoreTest {
         assertEquals("Build", items[1].text)
     }
 
-    @Test fun todo_allows_only_one_step_in_progress() {
-        val items = TodoBoard.parse(listOf("[~] A", "[~] B"))
-        assertNotNull(TodoBoard.validate(items))
-        assertNull(TodoBoard.validate(TodoBoard.parse(listOf("[x] A", "[~] B", "[ ] C"))))
+    @Test fun todo_allows_parallel_steps_up_to_the_limit() {
+        assertNull(TodoBoard.validate(TodoBoard.parse(listOf("[~] A", "[~] B"))))
+        val tooMany = (1..TodoBoard.MAX_ACTIVE + 1).map { "[~] $it" }
+        assertNotNull(TodoBoard.validate(TodoBoard.parse(tooMany)))
     }
 
     @Test fun todo_empty_list_is_rejected() {

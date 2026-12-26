@@ -97,3 +97,17 @@ class WorkActivityStoreTest {
         assertNotNull(small.get("t5"))
     }
 }
+
+class WorkActivityPlanTest {
+    @Test fun todo_write_result_becomes_the_shared_plan_with_measured_time() {
+        var now = 100L
+        val store = WorkActivityStore(clock = { now })
+        store.begin("t")
+        store.onStep("t", LiveToolStep("todo_write", "Plan", "todo", "", true, 1, 5))
+        now = 350L
+        store.onStep("t", LiveToolStep("todo_write", "Plan", "todo", "Todo list (0/2 done)\n[~] A\n[~] B\n\nContinue.", false, 1, 5))
+        val turn = store.get("t")!!
+        assertEquals(listOf("A", "B"), turn.plan.map { it.text })
+        assertEquals(250L, turn.steps.single().endedAt - turn.steps.single().startedAt)
+    }
+}

@@ -77,6 +77,13 @@ abstract class ToolChatLoop @JvmOverloads constructor(
     /** Adds a reminder as a user message for the next round. Returns false when this protocol can not. */
     protected open fun injectNudge(state: Any?, text: String): Boolean = false
 
+    /** Set by the engine so the user can steer a running task. */
+    var steering: SteeringBox? = null
+
+    protected fun applySteering(state: Any?) {
+        steering?.drain()?.forEach { injectNudge(state, "Message from the user while you work: $it") }
+    }
+
     /** Receives the provider's own token count for every answer it sends back, including answers that are then retried. */
     var onUsage: ((TokenUsage) -> Unit)? = null
 
@@ -170,6 +177,11 @@ abstract class ToolChatLoop @JvmOverloads constructor(
                     "The model's answer was cut off by the provider's output limit, so the work is not finished.",
                     producedArtifacts.values.toList(), ledger
                 )
+            }
+            // A message that arrived during the last round still gets an answer.
+            if (r.calls.isEmpty() && n < maxRounds && steering?.closeIfEmpty() == false) {
+                results = emptyList()
+                continue
             }
             if (r.calls.isEmpty()) {
                 return ToolChatResult(withPictures(collected.toString(), pictures), total, n, null, producedArtifacts.values.toList(), ledger)
@@ -585,6 +597,7 @@ class OpenAiToolLoop @JvmOverloads constructor(
             addProperty("name", c.name)
             addProperty("content", text)
         })
+        applySteering(st)
         compactOldToolResultsIfNeeded(st.messages)
         val p = request.provider
         val base = (ProviderUrl.validateBase(p.baseUrl) as? ProviderUrl.Check.Ok)?.url ?: throw ProviderException(ProviderError(ProviderErrorKind.INVALID_ENDPOINT, "The provider's endpoint URL is not valid."))
@@ -746,6 +759,7 @@ class GeminiToolLoop @JvmOverloads constructor(
                 }
             })
         })
+        applySteering(st)
         compactOldResults(st.contents)
         val p = request.provider
         val base = (ProviderUrl.validateBase(p.baseUrl) as? ProviderUrl.Check.Ok)?.url ?: throw ProviderException(ProviderError(ProviderErrorKind.INVALID_ENDPOINT, "The provider's endpoint URL is not valid."))
