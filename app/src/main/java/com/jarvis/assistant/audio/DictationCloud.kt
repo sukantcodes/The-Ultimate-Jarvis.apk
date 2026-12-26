@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Base64
 import com.jarvis.assistant.JarvisApp
 import com.jarvis.assistant.provider.ProviderRuntime
+import com.jarvis.assistant.security.AiEngineStore
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
