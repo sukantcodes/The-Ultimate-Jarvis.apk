@@ -184,6 +184,25 @@ class AccountSwitcherActivity : AppCompatActivity() {
             }
             hero.addView(chip, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = dp(12) })
+            val ent = com.jarvis.assistant.subscription.SubscriptionManager.entitlement.value
+            val planTone = if (ent.isPermanent) ThemeManager.getThemeWarningColor() else if (ent.isProActive) accent else textSecondary
+            val planChip = label("PLAN · ${ent.badgeText()}", 11f, planTone, bold = true).apply {
+                gravity = Gravity.CENTER
+                minHeight = dp(44)
+                setPadding(dp(14), dp(6), dp(14), dp(6))
+                background = ThemeManager.createDynamicCardDrawable(
+                    strokeColor = ColorUtils.setAlphaComponent(planTone, 110),
+                    fillColor = ColorUtils.setAlphaComponent(planTone, 28),
+                    cornerRadiusDp = 20f,
+                    strokeWidthDp = 1f,
+                    context = this@AccountSwitcherActivity
+                )
+                setOnClickListener {
+                    startActivity(Intent(this@AccountSwitcherActivity, com.jarvis.assistant.ui.subscription.ProSubscriptionActivity::class.java))
+                }
+            }
+            hero.addView(planChip, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(8) })
             Depth3D.raise(hero, cardFace, depthDp = 9f, radiusDp = 26f, interactive = false)
             column.addView(hero, spaced(bottom = 26))
             rising += hero

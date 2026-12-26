@@ -124,6 +124,13 @@
                     android:host="pro-callback" />
             </intent-filter>
         </activity>
+        <activity android:name=".ui.subscription.ProPlansActivity" android:exported="false" />
+        <activity android:name=".ui.subscription.ProRedeemActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.subscription.ProUsageLimitsActivity" android:exported="false" />
+        <activity android:name=".ui.subscription.ProBillingHistoryActivity" android:exported="false" />
+        <activity android:name=".ui.subscription.ProPreferencesActivity" android:exported="false" />
+        <activity android:name=".ui.subscription.ProPerksShowcaseActivity" android:exported="false" />
+        <activity android:name=".ui.subscription.ProSupportActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.connectors.ConnectorsActivity" android:exported="true" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize">
             <!-- The browser returns here after signing in to a connector. -->
             <intent-filter>

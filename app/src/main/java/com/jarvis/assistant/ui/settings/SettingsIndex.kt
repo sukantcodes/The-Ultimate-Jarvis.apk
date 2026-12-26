@@ -12,7 +12,13 @@ object SettingsIndex {
 
     val entries: List<Entry> = listOf(
         Entry("Jarvis Pro & Subscription", "Manage Prepaid Pass, activate license key, trial, currency & quotas", "Settings", com.jarvis.assistant.ui.subscription.ProSubscriptionActivity::class.java, null, "pro subscription billing plan upgrade key license activate promo trial prepaid inr usd founder"),
-        Entry("Activate License Key", "Redeem a JRV-PRO key from the website admin panel", "Jarvis Pro", com.jarvis.assistant.ui.subscription.ProSubscriptionActivity::class.java, null, "activate key license jrv-pro redeem code"),
+        Entry("Plans & Pricing", "Compare Free Forever vs Pro (30d / 365d, INR / USD) & FAQ", "Jarvis Pro", com.jarvis.assistant.ui.subscription.ProPlansActivity::class.java, null, "plans pricing compare monthly yearly 30 365 inr usd discount faq checkout"),
+        Entry("Activate License Key", "Redeem a JRV-PRO key or promo code", "Jarvis Pro", com.jarvis.assistant.ui.subscription.ProRedeemActivity::class.java, null, "activate key license jrv-pro redeem promo code gift"),
+        Entry("Usage & Limits", "View daily/monthly quotas, reset timers & zero-data-loss guarantee", "Jarvis Pro", com.jarvis.assistant.ui.subscription.ProUsageLimitsActivity::class.java, null, "usage quota limits daily monthly reset downgrade"),
+        Entry("Devices & Billing", "Orders, sample receipts, key history & signed-in device seats", "Jarvis Pro", com.jarvis.assistant.ui.subscription.ProBillingHistoryActivity::class.java, null, "orders invoices receipts devices seats billing history"),
+        Entry("Pro Preferences & Alerts", "Currency, renewal reminders, low-quota alert & offline security", "Jarvis Pro", com.jarvis.assistant.ui.subscription.ProPreferencesActivity::class.java, null, "currency inr usd reminder alert threshold badge beta offline grace"),
+        Entry("Exclusive Pro Perks", "30 voices, Pro orbs, 4K scenes, Team Mode & templates showcase", "Jarvis Pro", com.jarvis.assistant.ui.subscription.ProPerksShowcaseActivity::class.java, null, "perks showcase orbs scenes voices team mode templates"),
+        Entry("Billing Help & Support", "Submit a billing or key ticket & view Terms / Refund policy", "Jarvis Pro", com.jarvis.assistant.ui.subscription.ProSupportActivity::class.java, null, "support help ticket refund policy terms privacy"),
         Entry("Agent Core", "System prompt, connector guides, built-in tools aur memory", "AI & Models", com.jarvis.assistant.agentcore.AgentCoreActivity::class.java, null, "agent core system prompt guides tools memory approval"),
         Entry("Gemini Skill Hub", "Gemini API key and Flash/Pro intelligence model", "AI & Models", ApiSkillHubActivity::class.java, null, "api skill hub gemini model key"),
         Entry("AI & Models", "Open AI & Models settings", "Settings", AiSettingsActivity::class.java, null, "ai model gemini groq engine key language persona"),
