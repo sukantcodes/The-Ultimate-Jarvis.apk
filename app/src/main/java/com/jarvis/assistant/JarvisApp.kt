@@ -72,6 +72,7 @@ class JarvisApp : Application() {
         instance = this
         com.jarvis.assistant.lifememory.LifeReminders.reschedule(this)
         preferences = AppPreferences(this)
+        runCatching { com.jarvis.assistant.subscription.SubscriptionManager.init(this) }
         com.jarvis.assistant.ui.glass.LiquidTouch.install(this)
         com.jarvis.assistant.ui.glass.AppFonts.install(this)
         com.jarvis.assistant.util.ImmersiveStatusBar.install(this)

@@ -119,12 +119,35 @@ export function createHandler(d: Deps) {
         .order("created_at", { ascending: false }).limit(10),
     ]);
     const total = Number(counts?.total_accounts ?? 0);
+    // Read real synced entitlements from the Neon mirror table (`public.user_entitlements`).
+    let proCount: number | null = null;
+    let freeCount = total;
+    let entitlementBackend = false;
+    try {
+      const { data: entRows, error: entErr } = await d.admin
+        .from("user_entitlements")
+        .select("plan_code,status,is_permanent,current_period_end");
+      if (!entErr && Array.isArray(entRows)) {
+        entitlementBackend = true;
+        const nowMs = d.now().getTime();
+        const activePro = entRows.filter((e: Record<string, unknown>) =>
+          e.plan_code === "pro" &&
+          (e.is_permanent === true || (typeof e.current_period_end === "string" && Date.parse(e.current_period_end) > nowMs))
+        ).length;
+        proCount = activePro;
+        freeCount = Math.max(0, total - activePro);
+      }
+    } catch {
+      entitlementBackend = false;
+    }
     return {
       counts,
-      // JARVIS has no Pro entitlement backend yet, so Pro usage and conversion cannot be measured.
-      // Every account is reported as Free until a real entitlement source exists.
-      modes: { entitlement_backend: false, free: total, pro: null, conversion_rate: null,
-        note: "No Pro entitlement backend exists; Pro analytics are not tracked." },
+      modes: entitlementBackend
+        ? { entitlement_backend: true, free: freeCount, pro: proCount,
+            conversion_rate: total > 0 && proCount !== null ? Number(((proCount / total) * 100).toFixed(2)) : 0,
+            note: "Synced from Neon JARVIS Pro backend (user_entitlements mirror)." }
+        : { entitlement_backend: false, free: total, pro: null, conversion_rate: null,
+            note: "Apply user_entitlements mirror migration and configure NEON_BRIDGE_URL to enable live Pro analytics." },
       presence: { currently_connected_available: false,
         note: "No heartbeat/presence mechanism; only last-seen times are available." },
       retention: { ip_days: s.ipRetentionDays, event_days: s.eventRetentionDays },

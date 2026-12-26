@@ -405,6 +405,31 @@
                             android:layout_marginStart="5dp" />
                     </LinearLayout>
 
+                    <!-- Live Plan Status Pill (FREE / TRIAL / PRO / PRO · LIFE) -->
+                    <LinearLayout
+                        android:id="@+id/chipProfilePlan"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="5dp">
+
+                        <TextView
+                            android:id="@+id/tvProfilePlan"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/jarvis_sans_medium"
+                            android:letterSpacing="0.06"
+                            android:text="FREE"
+                            android:textColor="?attr/themeAccent"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
                     <!-- Device Network role chip -->
                     <LinearLayout
                         android:id="@+id/chipProfileNetwork"
@@ -435,6 +460,96 @@
                     </LinearLayout>
                 </LinearLayout>
                 </HorizontalScrollView>
+            </LinearLayout>
+            </com.jarvis.assistant.ui.glass.LiquidGlassLayout>
+
+            <com.jarvis.assistant.ui.glass.LiquidGlassLayout
+                android:id="@+id/glassCatPro"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                app:lgCornerRadius="28dp"
+                app:lgBezel="22"
+                app:lgRefraction="16"
+                app:lgVeil="0.08"
+                app:lgSource="@id/glassBackdrop"
+                app:lgPlainBackground="@drawable/bg_lg_card"
+                app:lgPlainElevation="0dp">
+            <LinearLayout
+                android:id="@+id/rowCatPro"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackground"
+                android:gravity="center_vertical"
+                android:minHeight="68dp"
+                android:orientation="horizontal"
+                android:paddingStart="16dp"
+                android:paddingTop="12dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="12dp">
+
+                <FrameLayout
+                    android:layout_width="40dp"
+                    android:layout_height="40dp">
+
+                    <ImageView
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:layout_gravity="center"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_sparkle"
+                        app:tint="?attr/themeAccent" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="14dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/jarvis_sans_medium"
+                        android:text="@string/pro_settings_title"
+                        android:textColor="?attr/themeTextPrimary"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvCatProSubtitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:fontFamily="@font/jarvis_sans"
+                        android:text="@string/pro_settings_subtitle"
+                        android:textColor="?attr/themeTextSecondary"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvCatProBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp"
+                    android:fontFamily="@font/jarvis_sans_medium"
+                    android:letterSpacing="0.06"
+                    android:paddingHorizontal="9dp"
+                    android:paddingVertical="3dp"
+                    android:text="FREE"
+                    android:textColor="?attr/themeAccent"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_arrow_right"
+                    app:tint="?attr/themeTextMuted" />
             </LinearLayout>
             </com.jarvis.assistant.ui.glass.LiquidGlassLayout>
 

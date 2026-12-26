@@ -88,6 +88,40 @@ class SettingsFragment : Fragment() {
                 if (_binding != null && isAdded) loadUserData()
             }
         }
+        com.jarvis.assistant.subscription.SubscriptionManager.init(requireContext().applicationContext)
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                com.jarvis.assistant.subscription.SubscriptionManager.entitlement.collect { ent ->
+                    if (_binding == null || !isAdded) return@collect
+                    val tone = when {
+                        ent.isPermanent -> ThemeManager.getThemeWarningColor()
+                        ent.isProActive -> ThemeManager.getThemeAccentColor()
+                        else -> ThemeManager.getThemeSuccessColor()
+                    }
+                    val badge = ent.badgeText()
+                    binding.tvProfilePlan.text = if (ent.isFounder && !ent.isPermanent) "$badge ★" else badge
+                    binding.tvProfilePlan.setTextColor(tone)
+                    SettingsDeck.styleChip(binding.chipProfilePlan, tone)
+                    binding.tvCatProBadge.text = badge
+                    binding.tvCatProBadge.setTextColor(tone)
+                    binding.tvCatProBadge.background = ThemeManager.createDynamicCardDrawable(
+                        strokeColor = androidx.core.graphics.ColorUtils.setAlphaComponent(tone, 120),
+                        fillColor = androidx.core.graphics.ColorUtils.setAlphaComponent(tone, 28),
+                        cornerRadiusDp = 99f,
+                        strokeWidthDp = 1f,
+                        context = requireContext()
+                    )
+                    binding.tvCatProSubtitle.text = when {
+                        ent.isPermanent -> "Permanent Owner Pro active · Never expires"
+                        ent.isProActive -> {
+                            val d = ent.daysRemaining(System.currentTimeMillis())
+                            if (d != null) "Pro active · $d days left • Manage & keys" else "Pro active • Manage & keys"
+                        }
+                        else -> getString(R.string.pro_settings_subtitle)
+                    }
+                }
+            }
+        }
         applyStyle()
         loadUserData()
     }
@@ -101,6 +135,8 @@ class SettingsFragment : Fragment() {
                 }
             }
         }
+        go(binding.rowCatPro, com.jarvis.assistant.ui.subscription.ProSubscriptionActivity::class.java)
+        go(binding.chipProfilePlan, com.jarvis.assistant.ui.subscription.ProSubscriptionActivity::class.java)
         go(binding.rowCatSkillHub, ApiSkillHubActivity::class.java)
         go(binding.rowCatAi, AiSettingsActivity::class.java)
         go(binding.rowCatVoice, VoiceSettingsActivity::class.java)

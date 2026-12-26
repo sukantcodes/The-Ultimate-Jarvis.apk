@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pro_settings_title">Jarvis Pro &amp; Subscription</string>
+    <string name="pro_settings_subtitle">Manage Prepaid Pass, activate keys, trial &amp; quotas</string>
+    <string name="pro_screen_eyebrow">MEMBERSHIP &amp; KEYS</string>
+    <string name="pro_screen_title">Jarvis Pro</string>
+    <string name="pro_free_promise">Every basic voice, ChatBox, BYOK &amp; phone control feature stays free forever.</string>
+    <string name="pro_activate_key_title">Activate License Key</string>
+    <string name="pro_activate_key_hint">JRV-PRO-XXXX-XXXX-XXXX</string>
+    <string name="pro_activate_key_cta">Activate Key</string>
+    <string name="pro_start_trial_cta">Start 7-Day Free Trial</string>
+    <string name="pro_refresh_cta">Refresh Status</string>
+    <string name="pro_promo_title">Redeem Promo Code</string>
+    <string name="pro_web_portal_cta">Open Web Portal</string>
+    <string name="pro_refund_notice">Prepaid passes have zero auto-debit and are non-refundable after activation. Try Pro free with the 7-day trial first.</string>
+</resources>

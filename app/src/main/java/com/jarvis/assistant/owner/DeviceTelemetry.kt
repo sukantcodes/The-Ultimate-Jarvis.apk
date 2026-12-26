@@ -41,12 +41,14 @@ object DeviceTelemetry {
     fun init(context: Context) { appContext = context.applicationContext }
 
     /** Random ID created on first use. Not hardware-derived; cleared when app data is cleared. */
-    private fun installId(): String {
-        val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    fun getOrCreateInstallId(context: Context): String {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         return prefs.getString(KEY_INSTALL_ID, null) ?: UUID.randomUUID().toString().also {
             prefs.edit().putString(KEY_INSTALL_ID, it).apply()
         }
     }
+
+    private fun installId(): String = getOrCreateInstallId(appContext)
 
     /** Called when an account session is established. */
     fun onSignedIn() = report("sign_in")

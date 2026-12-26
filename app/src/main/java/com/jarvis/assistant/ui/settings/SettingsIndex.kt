@@ -11,6 +11,8 @@ object SettingsIndex {
     }
 
     val entries: List<Entry> = listOf(
+        Entry("Jarvis Pro & Subscription", "Manage Prepaid Pass, activate license key, trial, currency & quotas", "Settings", com.jarvis.assistant.ui.subscription.ProSubscriptionActivity::class.java, null, "pro subscription billing plan upgrade key license activate promo trial prepaid inr usd founder"),
+        Entry("Activate License Key", "Redeem a JRV-PRO key from the website admin panel", "Jarvis Pro", com.jarvis.assistant.ui.subscription.ProSubscriptionActivity::class.java, null, "activate key license jrv-pro redeem code"),
         Entry("Agent Core", "System prompt, connector guides, built-in tools aur memory", "AI & Models", com.jarvis.assistant.agentcore.AgentCoreActivity::class.java, null, "agent core system prompt guides tools memory approval"),
         Entry("Gemini Skill Hub", "Gemini API key and Flash/Pro intelligence model", "AI & Models", ApiSkillHubActivity::class.java, null, "api skill hub gemini model key"),
         Entry("AI & Models", "Open AI & Models settings", "Settings", AiSettingsActivity::class.java, null, "ai model gemini groq engine key language persona"),
