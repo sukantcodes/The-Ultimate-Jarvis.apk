@@ -18,6 +18,7 @@ import androidx.core.graphics.ColorUtils
 import com.jarvis.assistant.R
 import com.jarvis.assistant.ui.call.lipsync.CallAnimationSpec
 import com.jarvis.assistant.ui.call.lipsync.CallState
+import com.jarvis.assistant.ui.call.lipsync.MouthGeometry
 import com.jarvis.assistant.ui.call.lipsync.Viseme
 import com.jarvis.assistant.ui.chat.ChatThemeColors
 import com.jarvis.assistant.ui.chat.GlassMotion
@@ -440,9 +441,9 @@ class CallPetStageView @JvmOverloads constructor(
         var wantedY = breath * 2.2f * density
 
         if (speaking) {
-            wantedTilt += sin(animPhase * 1.35f) * (1.2f + smoothLevel * 2.8f)
-            wantedY -= smoothLevel * 4.5f * density * (0.45f + 0.55f * sin(animPhase * 2.0f))
-            wantedScale += smoothLevel * 0.022f
+            wantedTilt += sin(animPhase * 0.8f) * (0.6f + smoothLevel * 0.8f)
+            wantedY -= smoothLevel * 1.4f * density * (0.45f + 0.55f * sin(animPhase * 1.2f))
+            wantedScale += smoothLevel * 0.006f
         } else if (callState == CallState.ERROR) {
             wantedY += 3.5f * density
             wantedScale *= 0.985f
@@ -761,69 +762,58 @@ class CallPetStageView @JvmOverloads constructor(
         val mx = rect.left + MOUTH_X * petSize
         val my = rect.top + MOUTH_Y * petSize
         val eyeDistPx = EYE_DIST_NORM * petSize
-        val baseW = eyeDistPx * 0.31f
-        val baseH = eyeDistPx * 0.38f
-
         val ink = if (faceInkColor != 0) faceInkColor else ChatThemeColors.textPrimary(context)
         // The happy grin must never replace a mouth shape while Jarvis is talking.
         val grin = happy && callState != CallState.SPEAKING && mouthOpen < 0.25f
-        val openVal = if (grin) 0.56f else mouthOpen
-        val widthVal = if (grin) 0.85f else mouthWidth
-        val roundVal = if (grin) 0.05f else mouthRound
-
-        if (openVal < 0.085f) {
-            // Crisp closed smile matching original Jolly illustration stroke cleanly.
-            val smileW = baseW * (0.74f + 0.22f * widthVal)
-            val curveDrop = baseH * (0.28f - 0.19f * roundVal).coerceAtLeast(0.05f)
-            mouthPath.reset()
-            mouthPath.moveTo(mx - smileW, my - curveDrop * 0.20f)
-            mouthPath.quadTo(mx, my + curveDrop * 1.15f, mx + smileW, my - curveDrop * 0.20f)
-
-            mouthStrokePaint.color = ink
-            mouthStrokePaint.strokeWidth = (eyeDistPx * 0.044f).coerceIn(1.5f * density, 3.4f * density)
-            mouthStrokePaint.alpha = 242
-            canvas.drawPath(mouthPath, mouthStrokePaint)
-            return
-        }
-
-        // Expressive organic D-shape (wide/open/EE/happy) smoothly morphing to round O (OO/U).
-        val w = baseW * (0.50f + 0.56f * widthVal) * (1f - 0.38f * roundVal)
-        val h = baseH * openVal
-        val topCurve = h * (0.14f + 0.34f * roundVal)
-        val bottomDrop = h * (1.06f - 0.12f * roundVal)
+        val shape = MouthGeometry.shape(
+            open = if (grin) 0.56f else mouthOpen,
+            width = if (grin) 0.85f else mouthWidth,
+            round = if (grin) 0.05f else mouthRound,
+            teeth = if (grin) 0f else mouthTeeth
+        )
+        val w = shape.halfWidth * eyeDistPx
+        val h = shape.height * eyeDistPx
+        val sag = shape.sag * eyeDistPx
+        val midY = my + sag * 0.5f
+        // Corners sit high for a smile and drop to the middle for a round "O".
+        val cornerY = (my - sag * 0.5f) * (1f - shape.round) + (midY + h * 0.2f) * shape.round
+        val controlDx = w * (0.34f + 0.66f * shape.round)
+        val topY = cornerY + (midY - h * 0.3f - cornerY) * 4f / 3f
+        val bottomY = cornerY + (midY + h * 0.7f - cornerY) * 4f / 3f
 
         mouthPath.reset()
-        mouthPath.moveTo(mx - w, my - topCurve * 0.18f)
-        mouthPath.quadTo(mx, my + bottomDrop, mx + w, my - topCurve * 0.18f)
-        mouthPath.quadTo(mx, my - topCurve * 1.15f, mx - w, my - topCurve * 0.18f)
+        mouthPath.moveTo(mx - w, cornerY)
+        mouthPath.cubicTo(mx - controlDx, bottomY, mx + controlDx, bottomY, mx + w, cornerY)
+        mouthPath.cubicTo(mx + controlDx, topY, mx - controlDx, topY, mx - w, cornerY)
         mouthPath.close()
 
-        mouthFillPaint.color = cavityColor
-        mouthFillPaint.alpha = 248
-        canvas.drawPath(mouthPath, mouthFillPaint)
+        val openness = (shape.height / 0.02f).coerceIn(0f, 1f)
+        if (openness > 0f) {
+            mouthFillPaint.color = cavityColor
+            mouthFillPaint.alpha = (openness * 248f).toInt()
+            canvas.drawPath(mouthPath, mouthFillPaint)
 
-        // Inner clipped tongue & crisp upper teeth row.
-        val clipSave = canvas.save()
-        canvas.clipPath(mouthPath)
-        if (mouthTongue > 0.16f || openVal > 0.36f || happy) {
-            val tStrength = maxOf(mouthTongue, if (happy) 0.72f else ((openVal - 0.34f) / 0.60f).coerceIn(0f, 0.88f))
-            tonguePaint.color = tongueColor
-            tonguePaint.alpha = (tStrength * 238f).toInt().coerceIn(0, 240)
-            detailRect.set(mx - w * 0.72f, my + h * 0.10f, mx + w * 0.72f, my + bottomDrop * 1.18f)
-            canvas.drawOval(detailRect, tonguePaint)
+            val clipSave = canvas.save()
+            canvas.clipPath(mouthPath)
+            val tongue = if (grin) 0.7f else maxOf(mouthTongue, (shape.height - 0.07f) / 0.04f).coerceIn(0f, 1f)
+            if (tongue > 0.16f && shape.height > 0.05f) {
+                tonguePaint.color = tongueColor
+                tonguePaint.alpha = (tongue * 238f).toInt()
+                detailRect.set(mx - w * 0.6f, midY + h * 0.3f, mx + w * 0.6f, midY + h * 1.2f)
+                canvas.drawOval(detailRect, tonguePaint)
+            }
+            if (!grin && mouthTeeth > 0.2f) {
+                teethPaint.color = teethColor
+                teethPaint.alpha = (mouthTeeth.coerceAtMost(1f) * 240f).toInt()
+                detailRect.set(mx - w, midY - h, mx + w, midY + h * 0.25f)
+                canvas.drawRect(detailRect, teethPaint)
+            }
+            canvas.restoreToCount(clipSave)
         }
-        if (mouthTeeth > 0.20f || (happy && openVal > 0.35f)) {
-            val tAlpha = if (happy && mouthTeeth < 0.2f) 0.55f else mouthTeeth
-            teethPaint.color = teethColor
-            teethPaint.alpha = (tAlpha * 240f).toInt().coerceIn(0, 245)
-            detailRect.set(mx - w * 0.78f, my - topCurve * 1.1f, mx + w * 0.78f, my + h * 0.08f)
-            canvas.drawRoundRect(detailRect, 2.2f * density, 2.2f * density, teethPaint)
-        }
-        canvas.restoreToCount(clipSave)
 
         mouthStrokePaint.color = ink
-        mouthStrokePaint.strokeWidth = (eyeDistPx * 0.036f).coerceIn(1.2f * density, 2.6f * density)
-        mouthStrokePaint.alpha = 232
+        mouthStrokePaint.strokeWidth = (eyeDistPx * 0.04f).coerceAtLeast(1.2f * density)
+        mouthStrokePaint.alpha = 236
         canvas.drawPath(mouthPath, mouthStrokePaint)
     }
 }

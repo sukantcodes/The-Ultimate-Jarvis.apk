@@ -47,6 +47,7 @@ class LipSyncEngine(
     private var lastTargetViseme: Viseme = Viseme.SILENCE
     private var lastCueAtMs = 0L
     private var lastAcousticTickMs = 0L
+    private var lastPlayheadMs = -1L
 
     /** Current active target viseme (diagnostics & JVM unit tests). */
     val activeViseme: Viseme get() = lastTargetViseme
@@ -119,6 +120,7 @@ class LipSyncEngine(
     fun resetTranscript() {
         lastQueuedPhrase = ""
         lastAcousticTickMs = 0L
+        lastPlayheadMs = -1L
         lastVoicedMs = 0L
         aligner.endReply()
     }
@@ -131,6 +133,7 @@ class LipSyncEngine(
         smoothedAmplitude = 0f
         lastVoicedMs = 0L
         lastAcousticTickMs = 0L
+        lastPlayheadMs = -1L
         setTargetParams(Viseme.SILENCE, nowMs, CallAnimationSpec.BARGE_IN_CLOSE_MS)
     }
 
@@ -237,11 +240,15 @@ class LipSyncEngine(
         val dtMs = if (lastAcousticTickMs > 0L) (nowMs - lastAcousticTickMs).coerceIn(1L, 120L) else 20L
         lastAcousticTickMs = nowMs
 
-        val word = if (playheadMs >= 0L) {
-            aligner.seekToPlayheadMs(playheadMs, voiced)
-        } else {
-            aligner.advance(dtMs, voiced)
+        // The shape cursor runs on the speaker's clock: it moves by what the hardware playhead
+        // moved since the last frame. A playhead that goes back means a new utterance began.
+        val spokenMs = when {
+            playheadMs < 0L -> dtMs
+            lastPlayheadMs < 0L || playheadMs < lastPlayheadMs -> minOf(playheadMs, dtMs)
+            else -> playheadMs - lastPlayheadMs
         }
+        lastPlayheadMs = playheadMs
+        val word = aligner.advance(spokenMs, voiced)
 
         if (!isSpeaking || inPause) {
             targetOpen = Viseme.SILENCE.open
@@ -251,17 +258,9 @@ class LipSyncEngine(
             targetTongue = 0f
             lastTargetViseme = Viseme.SILENCE
         } else if (voiced) {
-            targetOpen = frame.open
-            targetWidth = frame.width
-            targetRound = frame.round
-            targetTeeth = frame.teeth
-            targetTongue = frame.tongue
-            lastTargetViseme = frame.viseme
-            // The words choose the shape and the voice sets how far the jaw moves. Only override
-            // when the audio is unmistakably loud open vowel and the target isn't rounded/bilabial.
-            val clearOpenVowel = frame.viseme == Viseme.AA && frame.amplitude >= 0.85f &&
-                word != Viseme.OO && word != Viseme.MBP && word != Viseme.FV
-            if (word != null && !clearOpenVowel) {
+            // One rule: the words choose the shape, the voice sets how far the jaw moves.
+            // Audio formants pick the shape only while no transcript covers this moment.
+            if (word != null) {
                 closingLips = word == Viseme.MBP
                 targetOpen = word.open * (0.42f + 0.58f * frame.amplitude.coerceIn(0f, 1f))
                 targetWidth = word.width
@@ -269,6 +268,13 @@ class LipSyncEngine(
                 targetTeeth = word.teeth
                 targetTongue = word.tongue
                 lastTargetViseme = word
+            } else {
+                targetOpen = frame.open
+                targetWidth = frame.width
+                targetRound = frame.round
+                targetTeeth = frame.teeth
+                targetTongue = frame.tongue
+                lastTargetViseme = frame.viseme
             }
             lastVisemeSwitchMs = nowMs
         }

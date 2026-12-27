@@ -14,7 +14,7 @@ object CallAnimationSpec {
     const val LIVE_BLEND_RELEASE_MS = 44L
     const val LIVE_BARGE_IN_CLOSE_MS = 65L
     const val LIVE_MIN_VISEME_INTERVAL_MS = 40L // ~25Hz real-time formant tracking
-    const val LIVE_PAUSE_HOLD_MS = 38L
+    const val LIVE_PAUSE_HOLD_MS = 60L // longer than a stop consonant, closed by ~100ms
     const val PHONEME_STEP_MS = 110L
     const val SPACE_PAUSE_MS = 95L
     const val PUNCTUATION_PAUSE_MS = 220L

@@ -63,7 +63,7 @@ class ChatCallAndLipSyncTest {
     }
 
     @Test
-    fun phonemeMapperAndAlignerSupportHindiHinglishEnglishAndPlayheadSeek() {
+    fun phonemeMapperAndAlignerSupportHindiHinglishEnglishAndPlayheadAdvance() {
         // Bilabial closure in Hindi/Hinglish/English
         assertTrue(PhonemeMapper.wordToVisemes("bhaai").contains(Viseme.MBP))
         assertTrue(PhonemeMapper.wordToVisemes("पानी").contains(Viseme.MBP))
@@ -73,12 +73,9 @@ class ChatCallAndLipSyncTest {
 
         val aligner = SpeechTextAligner()
         aligner.setText("Namaste Sukant, aapka website ready hai!")
-        val first = aligner.seekToPlayheadMs(20L, voiced = true)
-        val mid = aligner.seekToPlayheadMs(600L, voiced = true)
-        assertNotNull(first)
-        assertNotNull(mid)
-        // Re-seeking backward works deterministically with zero cumulative drift
-        assertEquals(first, aligner.seekToPlayheadMs(20L, voiced = true))
-        assertNull(aligner.seekToPlayheadMs(200L, voiced = false))
+        // The cursor moves by audible speaker time only.
+        assertNotNull(aligner.advance(20L, voiced = true))
+        assertNull(aligner.advance(200L, voiced = false))
+        assertNotNull(aligner.advance(580L, voiced = true))
     }
 }

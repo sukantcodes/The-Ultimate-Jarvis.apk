@@ -158,7 +158,8 @@ object PhonemeMapper {
         'अ', 'आ', 'ा', 'ऐ', 'ै', 'ऑ', 'ॉ' -> Viseme.AA
         'इ', 'ई', 'ि', 'ी', 'ए', 'े', 'य', 'ऍ', 'ॅ' -> Viseme.EE
         'उ', 'ऊ', 'ु', 'ू', 'ओ', 'औ', 'ो', 'ौ', 'व', 'ऋ', 'ृ' -> Viseme.OO
-        'ं', 'ँ', 'ः' -> Viseme.MBP // brief nasal/glottal closure
+        // Anusvara/chandrabindu nasalise the vowel with the lips open (हूँ, में, नहीं).
+        'ं', 'ँ', 'ः' -> Viseme.SILENCE
         // Devanagari consonants (aspirated, retroflex, dental, labial, velar)
         'म', 'ब', 'भ', 'प', 'फ' -> Viseme.MBP
         'स', 'श', 'ष', 'च', 'छ', 'ज', 'झ' -> Viseme.SZ

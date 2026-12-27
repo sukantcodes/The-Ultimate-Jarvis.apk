@@ -17,12 +17,16 @@ class SpeechTextAligner {
     private var cursorMs = 0L
     private var silentMs = 0L
     private var newReply = false
+    /** Text-timeline milliseconds per audible millisecond, learned at pauses and kept across replies. */
+    private var rate = 1f
+    private var segmentStartMs = 0L
 
     fun setText(full: String) {
         if (full == text) return
         if (newReply || !full.startsWith(text)) {
             cursorMs = 0L
             silentMs = 0L
+            segmentStartMs = 0L
         }
         newReply = false
         text = full
@@ -41,6 +45,7 @@ class SpeechTextAligner {
         breaks = LongArray(0)
         cursorMs = 0L
         silentMs = 0L
+        segmentStartMs = 0L
         newReply = false
     }
 
@@ -56,21 +61,8 @@ class SpeechTextAligner {
         silentMs = 0L
         val total = ends.last()
         if (cursorMs >= total) return null
-        cursorMs = minOf(cursorMs + dtMs, total)
+        cursorMs = minOf(cursorMs + (dtMs * rate).toLong(), total)
         return visemeAt(cursorMs)
-    }
-
-    /**
-     * Locks alignment directly onto a monotonic hardware playhead offset relative to utterance start,
-     * eliminating cumulative drift on long replies and turns 2..N.
-     */
-    fun seekToPlayheadMs(utterancePlayheadMs: Long, voiced: Boolean): Viseme? {
-        if (ends.isEmpty()) return null
-        if (!voiced) return null
-        val total = ends.last()
-        val target = utterancePlayheadMs.coerceIn(0L, total)
-        cursorMs = target
-        return visemeAt(target)
     }
 
     private fun visemeAt(timeMs: Long): Viseme? {
@@ -81,7 +73,15 @@ class SpeechTextAligner {
 
     private fun snapToBreak() {
         val nearest = breaks.minByOrNull { kotlin.math.abs(it - cursorMs) } ?: return
-        if (kotlin.math.abs(nearest - cursorMs) <= SNAP_WINDOW_MS) cursorMs = nearest
+        // Silence before anything was spoken must not skip the first phrase.
+        if (cursorMs <= segmentStartMs || kotlin.math.abs(nearest - cursorMs) > SNAP_WINDOW_MS) return
+        val moved = cursorMs - segmentStartMs
+        val wanted = nearest - segmentStartMs
+        if (moved > 300L && wanted > 300L) {
+            rate = (rate * (0.5f + 0.5f * wanted / moved)).coerceIn(0.7f, 1.4f)
+        }
+        cursorMs = nearest
+        segmentStartMs = nearest
     }
 
     private fun build(source: String) {
@@ -130,7 +130,8 @@ class SpeechTextAligner {
         val hasDevanagari = word.any { it in '\u0915'..'\u0939' }
         if (!hasDevanagari) return PhonemeMapper.wordToVisemes(word)
         val out = ArrayList<Viseme>()
-        val chars = word.toCharArray()
+        // फ़ is a lip-teeth "f"; every other nukta only changes the tongue, so drop it.
+        val chars = word.replace("\u092B\u093C", "f").replace("\u093C", "").toCharArray()
         for (i in chars.indices) {
             val ch = chars[i]
             val vis = PhonemeMapper.wordToVisemes(ch.toString()).filter { it != Viseme.SILENCE }

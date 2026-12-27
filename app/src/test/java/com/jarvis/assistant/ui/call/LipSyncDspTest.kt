@@ -123,7 +123,8 @@ class LipSyncDspTest {
         )
         engine.tick(nowMs = 120L, isSpeaking = true, mouthFrame = loudAa)
         engine.tick(nowMs = 160L, isSpeaking = true, mouthFrame = loudAa)
-        assertTrue("Expected real AA audio to open mouth immediately despite queued pauses, got $lastOpen", lastOpen > 0.75f)
+        // The words ("hmm") choose the shape; queued punctuation must not hold the lips shut.
+        assertTrue("Expected the mouth to open despite queued pauses, got $lastOpen", lastOpen > 0.35f)
         assertTrue("Expected low rounding on AA, got $lastRound", lastRound < 0.3f)
 
         // Real speaker immediately pauses -> mouth shuts quickly (< 90ms)!
