@@ -591,6 +591,33 @@ object ThemeManager {
         view.background = createThemeBackgroundDrawable(themeKey)
     }
 
+    fun getThemeBackgroundColor(context: Context): Int =
+        com.jarvis.assistant.ui.chat.ChatThemeColors.opaqueThemeBase(context)
+
+    fun getThemeCardColor(context: Context): Int =
+        com.jarvis.assistant.ui.chat.ChatThemeColors.sheetCardFillColor(context)
+
+    fun getThemeTextPrimaryColor(context: Context): Int =
+        com.jarvis.assistant.ui.chat.ChatThemeColors.textPrimary(context)
+
+    fun getThemeTextSecondaryColor(context: Context): Int =
+        com.jarvis.assistant.ui.chat.ChatThemeColors.textSecondary(context)
+
+    /**
+     * Convenience card drawable bound strictly to dynamic theme stroke and fill attributes.
+     */
+    fun createDynamicCardDrawable(
+        context: Context,
+        cornerRadiusDp: Float = 14f,
+        strokeWidthDp: Float = 1f
+    ): Drawable = createDynamicCardDrawable(
+        strokeColor = com.jarvis.assistant.ui.chat.ChatThemeColors.cardBorder(context),
+        fillColor = com.jarvis.assistant.ui.chat.ChatThemeColors.sheetCardFillColor(context),
+        cornerRadiusDp = cornerRadiusDp,
+        strokeWidthDp = strokeWidthDp,
+        context = context
+    )
+
     /**
      * Programmatically creates a card background with dynamic theme stroke and fill,
      * ensuring that changing the theme immediately updates all card containers.

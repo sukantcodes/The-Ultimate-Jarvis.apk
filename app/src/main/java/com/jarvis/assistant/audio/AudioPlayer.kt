@@ -66,6 +66,7 @@ class AudioPlayer(
     @Volatile private var publishedSamplePos = 0L
     @Volatile private var publishedSampleNanos = 0L
     @Volatile private var publishedTotalWritten = 0L
+    @Volatile private var publishedUtteranceStartSample = 0L
     @Volatile private var lastUiEmitNanos = 0L
     @Volatile private var lastUiEmitAmp = -1f
 
@@ -110,6 +111,7 @@ class AudioPlayer(
             publishedSamplePos = 0L
             publishedSampleNanos = 0L
             publishedTotalWritten = 0L
+            publishedUtteranceStartSample = 0L
             lastUiEmitNanos = 0L
             lastUiEmitAmp = -1f
         }
@@ -153,6 +155,14 @@ class AudioPlayer(
         val extraNanos = (System.nanoTime() - baseNanos).coerceIn(0L, MAX_UI_EXTRAPOLATION_NANOS)
         val extraSamples = (extraNanos * SAMPLE_RATE) / 1_000_000_000L
         return (basePos + extraSamples).coerceIn(0L, maxWritten)
+    }
+
+    /** Elapsed milliseconds heard by the user in the current reply, locked to the speaker playhead. Returns -1 when silent. */
+    fun currentUtterancePlayheadMs(): Long {
+        if (!isPlayingState.get()) return -1L
+        val pos = estimatedSamplePosNonBlocking() + MOUTH_LEAD_SAMPLES
+        val start = publishedUtteranceStartSample
+        return if (pos >= start) ((pos - start) * 1000L) / SAMPLE_RATE else -1L
     }
 
     /**
@@ -293,6 +303,7 @@ class AudioPlayer(
 
                             synchronized(trackLock) {
                                 synchronized(frameLock) {
+                                    publishedUtteranceStartSample = totalSamplesWritten
                                     playhead.onUtteranceStart(totalSamplesWritten, System.nanoTime())
                                 }
                                 audioTrack?.let { track ->

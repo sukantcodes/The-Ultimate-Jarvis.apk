@@ -161,11 +161,11 @@ object PhonemeMapper {
         'ं', 'ँ', 'ः' -> Viseme.MBP // brief nasal/glottal closure
         // Devanagari consonants (aspirated, retroflex, dental, labial, velar)
         'म', 'ब', 'भ', 'प', 'फ' -> Viseme.MBP
-        'स', 'श', 'ष', 'च', 'छ', 'ज', 'झ', 'ज़' -> Viseme.SZ
+        'स', 'श', 'ष', 'च', 'छ', 'ज', 'झ' -> Viseme.SZ
         '\u093C', '\u094D' -> Viseme.SILENCE // nukta / virama modifiers
         'त', 'थ', 'द', 'ध', 'न', 'ट', 'ठ', 'ड', 'ढ', 'ण', 'ञ' -> Viseme.TH
-        'र', 'ल', 'ळ', 'ड़', 'ढ़' -> Viseme.RL
-        'क', 'ख', 'ग', 'घ', 'ङ', 'ह', 'क़', 'ख़', 'ग़' -> Viseme.KG
+        'र', 'ल', 'ळ' -> Viseme.RL
+        'क', 'ख', 'ग', 'घ', 'ङ', 'ह' -> Viseme.KG
         else -> Viseme.SILENCE
     }
 }

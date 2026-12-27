@@ -192,13 +192,113 @@ class VoiceSettingsActivity : SettingsScreenActivity() {
         binding.rowNoiseCancel.setOnClickListener { showNoiseCancelDialog() }
         binding.rowAutoSleep.setOnClickListener { showAutoSleepDialog() }
         binding.rowDefaultAssistant.setOnClickListener { requestDefaultAssistant() }
+
+        val wakeSettings = com.jarvis.assistant.audio.wake.WakeSettings(this)
+        listOf(
+            binding.switchAlwaysListening,
+            binding.switchChargingOnly,
+            binding.switchBareJarvis,
+            binding.switchAmbientMemory,
+            binding.switchProactiveCallTalk
+        ).forEach { com.jarvis.assistant.util.ThemeManager.tintSwitch(it) }
+
+        bindSwitchRow(binding.rowAlwaysListening, binding.switchAlwaysListening) { checked ->
+            wakeSettings.alwaysListeningEnabled = checked
+            com.jarvis.assistant.background.WakeKeepAlive.setEnabled(this, checked)
+            com.jarvis.assistant.background.JarvisConversationService.refreshWakePipeline()
+            updateWakeEngineStatusSubtitle()
+        }
+        bindSwitchRow(binding.rowChargingOnly, binding.switchChargingOnly) { checked ->
+            wakeSettings.chargingOnlyStandby = checked
+            com.jarvis.assistant.background.JarvisConversationService.refreshWakePipeline()
+            updateWakeEngineStatusSubtitle()
+        }
+        bindSwitchRow(binding.rowBareJarvis, binding.switchBareJarvis) { checked ->
+            wakeSettings.bareJarvisEnabled = checked
+            com.jarvis.assistant.background.JarvisConversationService.refreshWakePipeline()
+        }
+        bindSwitchRow(binding.rowAmbientMemory, binding.switchAmbientMemory) { checked ->
+            if (!checked) {
+                wakeSettings.ambientMemoryOptIn = false
+                com.jarvis.assistant.JarvisApp.instance.preferences.isAmbientContextEnabled = false
+                com.jarvis.assistant.background.JarvisConversationService.refreshAmbientContextMode()
+            } else {
+                // Keep OFF unless the user explicitly confirms the privacy warning.
+                syncingUi = true
+                binding.switchAmbientMemory.isChecked = false
+                syncingUi = false
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                    .setTitle("Enable local ambient memory?")
+                    .setMessage("By default Jarvis only keeps a 3s RAM ring buffer around wake words and discards everything else.\n\nIf you turn this ON, offline recognized speech segments before the wake word may be stored locally in temporary context. No ambient audio is sent online.")
+                    .setPositiveButton("Enable opt-in") { _, _ ->
+                        wakeSettings.ambientMemoryOptIn = true
+                        com.jarvis.assistant.JarvisApp.instance.preferences.isAmbientContextEnabled = true
+                        syncingUi = true
+                        binding.switchAmbientMemory.isChecked = true
+                        syncingUi = false
+                        com.jarvis.assistant.background.JarvisConversationService.refreshAmbientContextMode()
+                    }
+                    .setNegativeButton("Keep OFF", null)
+                    .show()
+            }
+        }
+        bindSwitchRow(binding.rowProactiveCallTalk, binding.switchProactiveCallTalk) { checked ->
+            wakeSettings.callProactiveTalkEnabled = checked
+        }
+        binding.rowWakeEngineStatus.setOnClickListener {
+            showWakeEngineStatusDialog()
+        }
     }
 
     override fun onResume() {
         super.onResume()
+        val wakeSettings = com.jarvis.assistant.audio.wake.WakeSettings(this)
+        syncingUi = true
+        try {
+            binding.switchAlwaysListening.isChecked = wakeSettings.alwaysListeningEnabled
+            binding.switchChargingOnly.isChecked = wakeSettings.chargingOnlyStandby
+            binding.switchBareJarvis.isChecked = wakeSettings.bareJarvisEnabled
+            binding.switchAmbientMemory.isChecked =
+                wakeSettings.ambientMemoryOptIn && com.jarvis.assistant.JarvisApp.instance.preferences.isAmbientContextEnabled
+            binding.switchProactiveCallTalk.isChecked = wakeSettings.callProactiveTalkEnabled
+        } finally {
+            syncingUi = false
+        }
         updateVoiceGenderSubtitle()
         updateNoiseCancelSubtitle()
         updateAutoSleepSubtitle()
+        updateWakeEngineStatusSubtitle()
+    }
+
+    private fun updateWakeEngineStatusSubtitle() {
+        binding.tvWakeEngineStatusSubtitle.text =
+            com.jarvis.assistant.background.JarvisConversationService.currentWakeEngineStatus()
+    }
+
+    private fun showWakeEngineStatusDialog() {
+        val wakeSettings = com.jarvis.assistant.audio.wake.WakeSettings(this)
+        val stats = wakeSettings.readVerificationStats()
+        val sherpaInstalled = com.jarvis.assistant.audio.wake.SherpaKwsSpotter.isModelInstalled(this)
+        val status = com.jarvis.assistant.background.JarvisConversationService.currentWakeEngineStatus()
+        val msg = buildString {
+            append("Active pipeline: WakeAudioPipeline (single AudioRecord, 3s RAM ring buffer)\n")
+            append("Engine status: ").append(status).append("\n\n")
+            append("sherpa-onnx neural KWS:\n")
+            append(if (sherpaInstalled) "Model files detected in filesDir/models/sherpa-kws/ (requires native sherpa-onnx AAR).\n\n"
+            else "Native sherpa-onnx AAR is not bundled in this APK (keeps APK lean). Instant partial-result Vosk single-mic detection is active instead.\nOptional future pack: Apache-2.0 k2-fsa/sherpa-onnx Zipformer int8.\n\n")
+            append("Owner voice gate telemetry:\n")
+            append("Accepted: ").append(stats.acceptCount)
+            if (stats.lastAcceptDistance >= 0f) append(" (last dist ${String.format(java.util.Locale.US, "%.2f", stats.lastAcceptDistance)})")
+            append("\nRejected: ").append(stats.rejectCount)
+            if (stats.lastRejectDistance >= 0f) append(" (last dist ${String.format(java.util.Locale.US, "%.2f", stats.lastRejectDistance)})")
+            append("\n\nNote: Speaker verification is never 100% immune to spoofing or noise.")
+        }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle("Wake engine & voice stats")
+            .setMessage(msg)
+            .setPositiveButton("Reset stats") { _, _ -> wakeSettings.resetVerificationStats() }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     private fun updateVoiceGenderSubtitle() {
@@ -469,6 +569,24 @@ class AlertsSettingsActivity : SettingsScreenActivity() {
         binding.rowExactAlarmHealth.setOnClickListener {
             openTimingPermissionSettings()
         }
+        binding.rowIncomingCalls.setOnClickListener {
+            showIncomingCallsDialog()
+        }
+        binding.switchProactiveHeartbeat.setOnCheckedChangeListener { _, checked ->
+            if (syncingUi) return@setOnCheckedChangeListener
+            com.jarvis.assistant.notifications.ProactiveHeartbeat.setEnabled(this, checked)
+            updateHeartbeatSummary()
+        }
+        binding.rowProactiveHeartbeat.setOnClickListener {
+            showHeartbeatCadenceDialog()
+        }
+        binding.rowGoalsTracking.setOnClickListener {
+            open(com.jarvis.assistant.ui.goals.GoalsActivity::class.java)
+        }
+        binding.rowTokenUsage.setOnClickListener {
+            open(com.jarvis.assistant.ui.usage.UsageDashboardActivity::class.java)
+        }
+        com.jarvis.assistant.util.ThemeManager.tintSwitch(binding.switchProactiveHeartbeat)
     }
 
     override fun onResume() {
@@ -484,12 +602,117 @@ class AlertsSettingsActivity : SettingsScreenActivity() {
             binding.switchAutoBatterySaver.isChecked = alertSettings.autoBatterySaver
             binding.switchScheduledTone.isChecked = notifSettings.scheduledToneEnabled
             binding.switchScheduledVoice.isChecked = notifSettings.scheduledVoiceEnabled
+            binding.switchProactiveHeartbeat.isChecked = com.jarvis.assistant.notifications.ProactiveHeartbeat.isEnabled(this)
         } finally {
             syncingUi = false
         }
         updateNotificationAccessSubtitle()
         updateWorkNotifSummary()
         updateAlarmAndTimingHealth()
+        updateIncomingCallsSummary()
+        updateHeartbeatSummary()
+    }
+
+    private fun updateIncomingCallsSummary() {
+        val cs = com.jarvis.assistant.call.incoming.CallSettings(this)
+        val fsiOk = com.jarvis.assistant.call.incoming.JarvisCallManager.canUseFullScreenIntent(this)
+        val fsiNote = if (fsiOk) "Lock-screen allowed" else "Heads-up fallback (grant full-screen intent)"
+        binding.tvIncomingCallsSubtitle.text =
+            "${cs.mode.label} · Urgent ${if (cs.allowUrgentCalls) "ON" else "OFF"} · Quiet ${cs.quietStartHour}:00–${cs.quietEndHour}:00 · $fsiNote"
+    }
+
+    private fun showIncomingCallsDialog() {
+        val cs = com.jarvis.assistant.call.incoming.CallSettings(this)
+        val modes = com.jarvis.assistant.call.incoming.CallDecision.CallMode.entries
+        val historyCount = com.jarvis.assistant.call.incoming.CallHistoryStore(this).readAll().size
+        val items = modes.map { m -> (if (m == cs.mode) "● " else "○ ") + m.label } +
+            listOf(
+                "Urgent override: ${if (cs.allowUrgentCalls) "ON" else "OFF"}",
+                "Quiet hours: ${cs.quietStartHour}:00–${cs.quietEndHour}:00",
+                "Call history ($historyCount)"
+            )
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle("Incoming Jarvis calls")
+            .setItems(items.toTypedArray()) { _, which ->
+                when (which) {
+                    in modes.indices -> cs.mode = modes[which]
+                    modes.size -> cs.allowUrgentCalls = !cs.allowUrgentCalls
+                    modes.size + 1 -> showQuietHoursDialog(cs)
+                    else -> showCallHistoryDialog()
+                }
+                updateIncomingCallsSummary()
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun showQuietHoursDialog(cs: com.jarvis.assistant.call.incoming.CallSettings) {
+        val presets = arrayOf(
+            "23:00 – 07:00 (default)" to (23 to 7),
+            "22:00 – 08:00" to (22 to 8),
+            "00:00 – 07:00" to (0 to 7),
+            "Off (same start/end)" to (0 to 0)
+        )
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle("Quiet hours")
+            .setItems(presets.map { it.first }.toTypedArray()) { _, idx ->
+                val (start, end) = presets[idx].second
+                cs.quietStartHour = start
+                cs.quietEndHour = end
+                updateIncomingCallsSummary()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showCallHistoryDialog() {
+        val store = com.jarvis.assistant.call.incoming.CallHistoryStore(this)
+        val entries = store.readAll()
+        val msg = if (entries.isEmpty()) {
+            "No incoming Jarvis calls recorded yet."
+        } else {
+            val fmt = java.text.SimpleDateFormat("dd MMM HH:mm", java.util.Locale.getDefault())
+            entries.take(20).joinToString("\n\n") { e ->
+                val whenStr = fmt.format(java.util.Date(e.timestampMs))
+                val reply = e.userReply?.let { "\nReply: $it" }.orEmpty()
+                "[$whenStr] ${e.outcome.name}\n${e.summary}$reply"
+            }
+        }
+        val dlg = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle("Incoming call history")
+            .setMessage(msg)
+            .setNegativeButton("Close", null)
+        if (entries.isNotEmpty()) {
+            dlg.setPositiveButton("Clear") { _, _ ->
+                store.clear()
+                updateIncomingCallsSummary()
+            }
+        }
+        dlg.show()
+    }
+
+    private fun updateHeartbeatSummary() {
+        val enabled = com.jarvis.assistant.notifications.ProactiveHeartbeat.isEnabled(this)
+        val hours = com.jarvis.assistant.notifications.ProactiveHeartbeat.intervalHours(this)
+        val cadence = if (hours >= 24L) "Daily" else "Every ${hours}h"
+        binding.tvProactiveHeartbeatSubtitle.text =
+            if (enabled) "ON · $cadence (honors quiet hours)" else "OFF · Tap to set cadence (2h / 4h / 8h / Daily)"
+    }
+
+    private fun showHeartbeatCadenceDialog() {
+        val options = longArrayOf(2L, 4L, 8L, 24L)
+        val labels = arrayOf("Every 2 hours", "Every 4 hours", "Every 8 hours", "Daily (24 hours)")
+        val current = com.jarvis.assistant.notifications.ProactiveHeartbeat.intervalHours(this)
+        val checked = options.indexOfFirst { it == current }.coerceAtLeast(1)
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle("Proactive heartbeat cadence")
+            .setSingleChoiceItems(labels, checked) { dlg, which ->
+                com.jarvis.assistant.notifications.ProactiveHeartbeat.setIntervalHours(this, options[which])
+                updateHeartbeatSummary()
+                dlg.dismiss()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun updateWorkNotifSummary() {

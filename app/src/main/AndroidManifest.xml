@@ -586,6 +586,7 @@
             android:foregroundServiceType="phoneCall" />
 
         <receiver android:name=".call.incoming.CallActionReceiver" android:exported="false" />
+        <receiver android:name=".notifications.NotificationDismissReceiver" android:exported="false" />
 
         <activity android:name=".ui.goals.GoalsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.usage.UsageDashboardActivity" android:exported="false" />

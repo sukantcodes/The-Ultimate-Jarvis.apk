@@ -75,6 +75,39 @@ object TwoStageSpeakerVerifier {
         )
     }
 
+    /** Verifies a pre-extracted speaker embedding vector (e.g. Vosk `spk`) using stage-scaled thresholds. */
+    fun verifyVector(
+        context: Context,
+        speakerVector: FloatArray,
+        prefs: AppPreferences,
+        stage: Stage
+    ): Decision {
+        val wakeSettings = WakeSettings(context)
+        if (!prefs.isOwnerVoiceEnabled || !prefs.hasOwnerVoiceProfile()) {
+            return Decision(
+                accepted = true,
+                distance = 0f,
+                threshold = prefs.ownerVoiceThreshold,
+                similarityPercent = 100,
+                hasVector = true,
+                stage = stage
+            )
+        }
+        val raw = OwnerVoiceManager.verifySpeakerVector(speakerVector, prefs)
+        val stageThreshold = thresholdForStage(prefs.ownerVoiceThreshold, stage)
+        val accepted = raw.distance <= stageThreshold
+        if (accepted) wakeSettings.recordSpeakerAccept(raw.distance)
+        else wakeSettings.recordSpeakerReject(raw.distance)
+        return Decision(
+            accepted = accepted,
+            distance = raw.distance,
+            threshold = stageThreshold,
+            similarityPercent = raw.similarityPercent,
+            hasVector = true,
+            stage = stage
+        )
+    }
+
     /** Pure-JVM threshold scaling per verification stage. */
     fun thresholdForStage(baseThreshold: Float, stage: Stage): Float = when (stage) {
         Stage.WAKE_PHRASE -> (baseThreshold + 0.04f).coerceAtMost(0.92f)

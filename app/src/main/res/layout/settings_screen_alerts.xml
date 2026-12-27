@@ -650,6 +650,185 @@
                     </LinearLayout>
                 </LinearLayout>
             </com.jarvis.assistant.ui.glass.LiquidGlassLayout>
+
+            <com.jarvis.assistant.ui.glass.LiquidGlassLayout
+                android:id="@+id/glassCardCallsHeartbeatGoals"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="22dp"
+                app:lgCornerRadius="28dp"
+                app:lgBezel="22"
+                app:lgRefraction="16"
+                app:lgVeil="0.08"
+                app:lgSource="@id/glassBackdrop"
+                app:lgPlainBackground="@drawable/bg_lg_card"
+                app:lgPlainElevation="0dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp">
+
+                    <LinearLayout
+                        android:id="@+id/rowIncomingCalls"
+                        style="@style/Widget.JarvisSettings.Row"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/Widget.JarvisSettings.RowTitle.Alerts"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Incoming Jarvis calls" />
+
+                            <TextView
+                                android:id="@+id/tvIncomingCallsSubtitle"
+                                style="@style/Widget.JarvisSettings.RowSubtitle.Alerts"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Bade kaam par · Quiet hours · Call history" />
+                        </LinearLayout>
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_arrow_right"
+                            app:tint="?attr/themeTextMuted" />
+                    </LinearLayout>
+
+                    <View
+                        style="@style/Widget.JarvisSettings.Divider.Alerts"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp" />
+
+                    <LinearLayout
+                        android:id="@+id/rowProactiveHeartbeat"
+                        style="@style/Widget.JarvisSettings.Row"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/Widget.JarvisSettings.RowTitle.Alerts"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Proactive heartbeat" />
+
+                            <TextView
+                                android:id="@+id/tvProactiveHeartbeatSubtitle"
+                                style="@style/Widget.JarvisSettings.RowSubtitle.Alerts"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="OFF · Tap to set cadence (2h / 4h / 8h / Daily)" />
+                        </LinearLayout>
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchProactiveHeartbeat"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:minWidth="48dp"
+                            android:minHeight="48dp" />
+                    </LinearLayout>
+
+                    <View
+                        style="@style/Widget.JarvisSettings.Divider.Alerts"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp" />
+
+                    <LinearLayout
+                        android:id="@+id/rowGoalsTracking"
+                        style="@style/Widget.JarvisSettings.Row"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/Widget.JarvisSettings.RowTitle.Alerts"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Goals &amp; tracking" />
+
+                            <TextView
+                                style="@style/Widget.JarvisSettings.RowSubtitle.Alerts"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="View progress, milestones, and active reminders" />
+                        </LinearLayout>
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_arrow_right"
+                            app:tint="?attr/themeTextMuted" />
+                    </LinearLayout>
+
+                    <View
+                        style="@style/Widget.JarvisSettings.Divider.Alerts"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp" />
+
+                    <LinearLayout
+                        android:id="@+id/rowTokenUsage"
+                        style="@style/Widget.JarvisSettings.Row"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/Widget.JarvisSettings.RowTitle.Alerts"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Token usage &amp; quotas" />
+
+                            <TextView
+                                style="@style/Widget.JarvisSettings.RowSubtitle.Alerts"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Daily/monthly AI token logs and provider breakdown" />
+                        </LinearLayout>
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_arrow_right"
+                            app:tint="?attr/themeTextMuted" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.jarvis.assistant.ui.glass.LiquidGlassLayout>
         </LinearLayout>
     </ScrollView>
     </LinearLayout>

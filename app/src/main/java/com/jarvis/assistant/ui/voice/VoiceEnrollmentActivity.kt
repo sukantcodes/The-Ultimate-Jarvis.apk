@@ -277,8 +277,9 @@ class VoiceEnrollmentActivity : AppCompatActivity() {
         theme.resolveAttribute(R.attr.themeTextMuted, tvMuted, true)
         val mutedColor = if (tvMuted.data != 0) tvMuted.data else ContextCompat.getColor(this, R.color.text_muted)
 
-        if (currentSampleIndex < samplePrompts.size) {
-            binding.tvStepIndicator.text = "TRAIN STEP ${currentSampleIndex + 1} OF 3"
+        val totalSteps = samplePrompts.size
+        if (currentSampleIndex < totalSteps) {
+            binding.tvStepIndicator.text = "TRAIN STEP ${currentSampleIndex + 1} OF $totalSteps"
             binding.tvStepIndicator.background = ThemeManager.createDynamicBadgeDrawable(
                 themeAccent, themeSecondary, 10f, this
             )
@@ -288,49 +289,39 @@ class VoiceEnrollmentActivity : AppCompatActivity() {
             binding.btnRecordSample.background = ThemeManager.createDynamicBadgeDrawable(
                 themeAccent, themeSecondary, 28f, this
             )
-            binding.tvRecordFeedback.text = "Tap to start recording sample ${currentSampleIndex + 1}"
+            binding.tvRecordFeedback.text = "Tap to start recording sample ${currentSampleIndex + 1} of $totalSteps"
         } else {
-            binding.tvStepIndicator.text = "OWNER VOICE ENROLLED & PROTECTED (3 Samples Stored)"
+            val stored = recordedVectors.size.coerceAtLeast(totalSteps)
+            binding.tvStepIndicator.text = "OWNER VOICE ENROLLED & PROTECTED ($stored Samples Stored)"
             binding.tvStepIndicator.background = ThemeManager.createDynamicBadgeDrawable(
                 themeSuccess, themeAccent, 10f, this
             )
             binding.tvPromptInstruction.text = "Voice biometrics secured:"
-            binding.tvPromptPhrase.text = "✓ OWNER VOICE ENROLLED & PROTECTED (3 Samples Stored)"
+            binding.tvPromptPhrase.text = "✓ OWNER VOICE ENROLLED & PROTECTED ($stored Samples Stored)"
             binding.btnRecordSample.text = "RE-RECORD SAMPLES"
             binding.btnRecordSample.background = ThemeManager.createDynamicBadgeDrawable(
                 themeAccent, themeSecondary, 28f, this
             )
-            binding.tvRecordFeedback.text = "Owner voice profile is active and secured (3 Samples Stored)."
+            binding.tvRecordFeedback.text = "Owner voice profile is active and secured ($stored Samples Stored)."
         }
 
-        // Step Dots
-        binding.tvStep1Dot.apply {
-            if (recordedVectors.size >= 1) {
-                text = "✓ Sample 1"
-                setTextColor(ink(themeSuccess))
-            } else {
-                text = "① Sample 1"
-                setTextColor(ink(if (currentSampleIndex == 0) themeAccent else mutedColor))
-            }
-        }
-
-        binding.tvStep2Dot.apply {
-            if (recordedVectors.size >= 2) {
-                text = "✓ Sample 2"
-                setTextColor(ink(themeSuccess))
-            } else {
-                text = "② Sample 2"
-                setTextColor(ink(if (currentSampleIndex == 1) themeAccent else mutedColor))
-            }
-        }
-
-        binding.tvStep3Dot.apply {
-            if (recordedVectors.size >= 3) {
-                text = "✓ Sample 3"
-                setTextColor(ink(themeSuccess))
-            } else {
-                text = "③ Sample 3"
-                setTextColor(ink(if (currentSampleIndex == 2) themeAccent else mutedColor))
+        // All 5 Step Dots
+        val dotViews = listOf(
+            binding.tvStep1Dot to "①",
+            binding.tvStep2Dot to "②",
+            binding.tvStep3Dot to "③",
+            binding.tvStep4Dot to "④",
+            binding.tvStep5Dot to "⑤"
+        )
+        dotViews.forEachIndexed { idx, (view, badge) ->
+            view.apply {
+                if (recordedVectors.size >= idx + 1) {
+                    text = "✓ Sample ${idx + 1}"
+                    setTextColor(ink(themeSuccess))
+                } else {
+                    text = "$badge Sample ${idx + 1}"
+                    setTextColor(ink(if (currentSampleIndex == idx) themeAccent else mutedColor))
+                }
             }
         }
     }

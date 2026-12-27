@@ -145,6 +145,8 @@ class LiveVoiceCallActivity : AppCompatActivity() {
 
     private lateinit var callSoundEngine: com.jarvis.assistant.ui.call.CallSoundEngine
     private val proactiveCoach = com.jarvis.assistant.ui.call.ProactiveCallCoach()
+    private val cameraSceneDetector = com.jarvis.assistant.ui.call.CameraSceneDetector()
+    private var transcriptAutoSaved = false
     private var isIncomingJarvisCall = false
     private var incomingReasonSummary: String? = null
     private var incomingGreetingSent = false
@@ -256,9 +258,9 @@ class LiveVoiceCallActivity : AppCompatActivity() {
             JarvisConversationService.sendCameraFrame(jpeg)
             val proactiveOn = com.jarvis.assistant.audio.wake.WakeSettings(this).callProactiveTalkEnabled
             val userSpeaking = currentCallState == CallState.LISTENING && JarvisConversationService.audioLevel.value > 0.14f
-            if (proactiveCoach.allowCameraReaction(System.currentTimeMillis(), proactiveOn, userSpeaking)) {
+            if (proactiveOn && !userSpeaking && cameraSceneDetector.hasMeaningfulChange(jpeg, System.currentTimeMillis())) {
                 JarvisConversationService.sendTextMessage(
-                    "Camera shows a new view. Briefly comment on what you see and ask one friendly question in their language (Hinglish/English)."
+                    "Camera view just changed meaningfully. Briefly comment on what you newly see and ask one friendly question in their language (Hinglish/English)."
                 )
             }
         }
@@ -281,10 +283,10 @@ class LiveVoiceCallActivity : AppCompatActivity() {
         callStartLocalMs = JarvisConversationService.callStartedAtMs.value ?: System.currentTimeMillis()
         consumeLaunchIntent(intent)
 
-        // Single unified 60/120fps tick driving lock-free audio-first lip-sync + voice halo!
+        // Single unified 60/120fps tick driving lock-free audio-first lip-sync + playhead-locked viseme cursor!
         binding.callPetStage.onAnimationTick = { nowMs ->
-            // The speaker decides: audible speech moves the mouth even if the state label lags.
             val mouthFrame = JarvisConversationService.currentMouthFrame()
+            val playheadMs = JarvisConversationService.currentUtterancePlayheadMs()
             val speaking = mouthFrame.voiced || currentCallState == CallState.SPEAKING
             val rawAmp = if (speaking) mouthFrame.amplitude else JarvisConversationService.audioLevel.value
             binding.callPetStage.setVoiceLevel(rawAmp)
@@ -292,7 +294,8 @@ class LiveVoiceCallActivity : AppCompatActivity() {
                 nowMs = nowMs,
                 isSpeaking = speaking,
                 acoustic = mouthFrame.frequencyData,
-                mouthFrame = mouthFrame
+                mouthFrame = mouthFrame,
+                playheadMs = playheadMs
             )
         }
 
@@ -919,6 +922,7 @@ class LiveVoiceCallActivity : AppCompatActivity() {
         if (endedByUser) return
         endedByUser = true
         connectingRequested = false
+        autoSaveTranscriptOnce()
         stopStatusDotPulse()
         stopCameraVideoCall()
         if (::callSoundEngine.isInitialized) {
@@ -1998,22 +2002,48 @@ class LiveVoiceCallActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun saveTranscriptToChatbox(): Boolean {
+    private fun saveTranscriptToChatbox(showToast: Boolean = true): Boolean {
         val dur = LiveCallController.formatDuration(
             System.currentTimeMillis() - (JarvisConversationService.callStartedAtMs.value ?: callStartLocalMs)
         )
         val name = PetNamePrefs.displayName(this)
         val body = transcript.formatPlain(dur, name)
         if (body.isBlank()) {
-            Toast.makeText(this, "Save karne ke liye abhi transcript khaali hai.", Toast.LENGTH_SHORT).show()
+            if (showToast) {
+                Toast.makeText(this, "Save karne ke liye abhi transcript khaali hai.", Toast.LENGTH_SHORT).show()
+            }
             return false
         }
         JarvisApp.instance.chatRepository.addCompletedTurn(
             userText = "Live Call ($dur)",
             jarvisText = body
         )
-        Toast.makeText(this, "ChatBox me save ho gaya!", Toast.LENGTH_SHORT).show()
+        if (showToast) {
+            Toast.makeText(this, "ChatBox me save ho gaya!", Toast.LENGTH_SHORT).show()
+        }
         return true
+    }
+
+    private fun autoSaveTranscriptOnce() {
+        if (transcriptAutoSaved || transcript.isEmpty()) return
+        transcriptAutoSaved = true
+        val entries = transcript.snapshot()
+        saveTranscriptToChatbox(showToast = false)
+        val userLines = entries
+            .filter { it.speaker == CallTranscriptStore.Speaker.USER }
+            .map { it.text }
+            .filter { it.isNotBlank() }
+        if (userLines.isNotEmpty()) {
+            val appCtx = applicationContext
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                runCatching {
+                    val memoryStore = com.jarvis.assistant.tools.ToolRuntime.get(appCtx).memory
+                    userLines.forEach { line ->
+                        com.jarvis.assistant.tools.memory.MemoryAutoExtractor.extractAndSave(line, memoryStore)
+                    }
+                }
+            }
+        }
     }
 
     private fun acquireProximity() {
@@ -2051,6 +2081,7 @@ class LiveVoiceCallActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        autoSaveTranscriptOnce()
         stopStatusDotPulse()
         if (::callSoundEngine.isInitialized) {
             callSoundEngine.release()

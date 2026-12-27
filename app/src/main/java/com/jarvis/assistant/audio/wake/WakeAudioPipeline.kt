@@ -90,6 +90,11 @@ class WakeAudioPipeline(
     private var lastSpeechAtMs = 0L
     private var bargeInConsecutiveSpeechFrames = 0
     private var bargeInCooldownUntilMs = 0L
+    @Volatile private var isMuted = false
+
+    fun setMuted(muted: Boolean) {
+        isMuted = muted
+    }
 
     /** Transitions the pipeline state without ever tearing down or reopening the AudioRecord. */
     fun transitionTo(newState: WakePipelineState) {
@@ -279,10 +284,13 @@ class WakeAudioPipeline(
             }
 
             WakePipelineState.AWAKE, WakePipelineState.WORKING -> {
-                callbacks.onLiveAudioChunk(pcmChunk, freq.amplitude, isSpeech)
+                if (!isMuted) {
+                    callbacks.onLiveAudioChunk(pcmChunk, freq.amplitude, isSpeech)
+                }
             }
 
             WakePipelineState.SPEAKING -> {
+                if (isMuted) return
                 // Keep mic live with hardware AEC; KWS stays OFF; VAD watches for real barge-in.
                 if (now < bargeInCooldownUntilMs) return
                 if (isSpeech && freq.amplitude > voiceThresholdProvider() * 1.45f) {

@@ -158,7 +158,7 @@ internal class PremiumDialog private constructor(private val ctx: Context) {
                 gradientText(this, intArrayOf(DialogInk.primary(ctx), DialogInk.accent(ctx, a1, 0.55f), DialogInk.accent(ctx, a2, 0.45f)))
             }
             messageViewRef?.apply {
-                text = message.orEmpty()
+                text = message ?: ""
                 visibility = if (message.isNullOrBlank()) View.GONE else View.VISIBLE
             }
             bodyContainerRef?.let { container ->
@@ -424,7 +424,7 @@ internal class PremiumDialog private constructor(private val ctx: Context) {
         cardView.addView(titleView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         val msgView = TextView(ctx).apply {
-            text = messageText.orEmpty()
+            text = messageText ?: ""
             gravity = Gravity.CENTER
             setTextColor(DialogInk.muted(ctx))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)

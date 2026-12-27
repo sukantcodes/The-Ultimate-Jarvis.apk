@@ -116,22 +116,38 @@ class JarvisAndroidIntegrationTest {
     }
 
     @Test
-    fun notificationHubRendersDynamicThemeBitmapsAndHandlesProgressSafely() {
-        val palette = JarvisNotificationHub.resolvePalette(ctx)
-        val card = JarvisNotificationHub.renderGlassCardBitmap(320, 120, 18f, palette, Color.CYAN)
-        assertEquals(320, card.width)
-        assertEquals(120, card.height)
-
-        val ring = JarvisNotificationHub.renderAnimatedRingBitmap(64, 72, 3, Color.CYAN, Color.MAGENTA, Color.WHITE)
-        assertEquals(64, ring.width)
-        assertEquals(64, ring.height)
-
-        val bar = JarvisNotificationHub.renderAnimatedProgressBarBitmap(280, 12, 72, 3, Color.CYAN, Color.MAGENTA, Color.WHITE)
-        assertEquals(280, bar.width)
-        assertEquals(12, bar.height)
-
-        JarvisNotificationHub.onEngineProgress(ctx, LiveWorkProgress(true, 45, "write_file", "index.html", "Portfolio Site"))
-        JarvisNotificationHub.onEngineProgress(ctx, LiveWorkProgress(false, 100, "Done", "index.html", "Portfolio Site"))
+    fun notificationHubHandlesProgressOutcomeCallSummaryAndAlertsSafely() {
+        JarvisNotificationHub.onAppForegroundChanged(ctx, false)
+        JarvisNotificationHub.onChatVisibleChanged(ctx, false)
+        JarvisNotificationHub.onEngineProgress(
+            ctx,
+            LiveWorkProgress(
+                isWorking = true,
+                percent = 45,
+                actionText = "write_file",
+                target = "index.html",
+                taskTitle = "Portfolio Site",
+                startedAtMs = System.currentTimeMillis() - 90_000L,
+                explicitBackground = true
+            )
+        )
+        JarvisNotificationHub.onEngineProgress(
+            ctx,
+            LiveWorkProgress(
+                isWorking = false,
+                percent = 100,
+                actionText = "Done",
+                target = "index.html",
+                taskTitle = "Portfolio Site",
+                startedAtMs = System.currentTimeMillis() - 95_000L,
+                producedDeliverable = true,
+                explicitBackground = true,
+                explicitlyRequestedCall = false
+            )
+        )
+        JarvisNotificationHub.postIncomingCallSummary(ctx, "evt-test", "Jarvis call", "Completed portfolio build")
         JarvisNotificationHub.postIntelligentAlert(ctx, title = "Update Ready", subtitle = "v2.5 verified", kind = JarvisNotifKind.UPDATE_READY)
+        assertFalse(JarvisNotificationHub.isAppInForeground())
+        assertFalse(JarvisNotificationHub.isChatVisible())
     }
 }

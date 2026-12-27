@@ -81,7 +81,8 @@ data class LiveWorkProgress(
     val explicitBackground: Boolean = false,
     val requiresUserAction: Boolean = false,
     val autoRetrying: Boolean = false,
-    val paused: Boolean = false
+    val paused: Boolean = false,
+    val explicitlyRequestedCall: Boolean = false
 )
 
 /**
@@ -826,6 +827,7 @@ class ProviderChatEngine(
                 com.jarvis.assistant.gmail.EmailActionCoordinator.activeUserInstructionText = text
                 com.jarvis.assistant.tools.phone.PhoneActionTools.lastUserText = text
                 var toolsRan = 0
+                val taskStartedMs = System.currentTimeMillis()
 
                 while (true) {
                     var lease: KeyLease? = null
@@ -859,7 +861,6 @@ class ProviderChatEngine(
                                 }
                                 loop.steering = SteeringBox().also { steeringBox = it }
                                 steeringTurn = id
-                                val taskStartedMs = System.currentTimeMillis()
                                 val taskTitle = text.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(64).orEmpty().ifBlank { "JARVIS Task" }
                                 val budgetMs = budgetMin?.let { it * 60_000L }
                                 if (budgetMin != null && budgetMs != null) {
@@ -890,13 +891,15 @@ class ProviderChatEngine(
                                 }
                                 val lastProgressAt = AtomicLong(taskStartedMs)
                                 val softStopReason = AtomicReference<String?>(null)
+                                val wantsCallTurn = com.jarvis.assistant.call.incoming.CallRequestDetector.requestsCallWhenDone(text)
                                 publishProgress(LiveWorkProgress(
                                     isWorking = true,
                                     percent = 0,
                                     actionText = "Planning",
                                     target = taskTitle,
                                     taskTitle = taskTitle,
-                                    startedAtMs = taskStartedMs
+                                    startedAtMs = taskStartedMs,
+                                    explicitlyRequestedCall = wantsCallTurn
                                 ))
                                 loop.onUsage = { used ->
                                     lastProgressAt.set(System.currentTimeMillis())
@@ -924,7 +927,8 @@ class ProviderChatEngine(
                                             ChatRequest(active, fullToolSystem, messages, maxTokens = active.maxTokens),
                                             "chat-task-$id",
                                             onActivity = { line ->
-                                                lastProgressAt.set(System.currentTimeMillis())
+                                                val nowAct = System.currentTimeMillis()
+                                                lastProgressAt.set(nowAct)
                                                 _activity.tryEmit(line)
                                                 val videoPct = Regex("Creating video\\.{0,3}\\s*(\\d{1,3})%").find(line)
                                                     ?.groupValues?.getOrNull(1)?.toIntOrNull()?.coerceIn(1, 100)
@@ -934,7 +938,10 @@ class ProviderChatEngine(
                                                         percent = videoPct,
                                                         actionText = line,
                                                         target = taskTitle,
-                                                        taskTitle = taskTitle
+                                                        taskTitle = taskTitle,
+                                                        startedAtMs = taskStartedMs,
+                                                        explicitBackground = (nowAct - taskStartedMs) >= com.jarvis.assistant.notifications.NotificationPolicy.BIG_WORK_MIN_MS,
+                                                        explicitlyRequestedCall = wantsCallTurn
                                                     ))
                                                     turnWork.setProgress(id, videoPct)
                                                 }
@@ -966,7 +973,11 @@ class ProviderChatEngine(
                                                     percent = 0,
                                                     actionText = "$stepLabel · ${step.toolName}",
                                                     target = step.target,
-                                                    taskTitle = taskTitle
+                                                    taskTitle = taskTitle,
+                                                    startedAtMs = taskStartedMs,
+                                                    producedDeliverable = collectedToolArtifacts.isNotEmpty() || touchedFiles.isNotEmpty(),
+                                                    explicitBackground = (nowMs - taskStartedMs) >= com.jarvis.assistant.notifications.NotificationPolicy.BIG_WORK_MIN_MS,
+                                                    explicitlyRequestedCall = wantsCallTurn
                                                 ))
                                                 if (!step.failed && step.codeOrOutput.isNotBlank() && (step.toolName in STREAM_CODE_BLOCK_TOOLS)) {
                                                     val fence = "```${step.language}:${step.target}\n${step.codeOrOutput}\n```"
@@ -1063,9 +1074,32 @@ class ProviderChatEngine(
                                 openFinishedDocument(collectedToolArtifacts)
                                 lease?.let { pool?.reportSuccess(it.keyId) }
                                 val titleDone = text.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(64).orEmpty().ifBlank { "JARVIS Task" }
+                                val wantsCallTool = com.jarvis.assistant.call.incoming.CallRequestDetector.requestsCallWhenDone(text)
+                                val hasDeliverableTool = collectedToolArtifacts.isNotEmpty() || touchedFiles.isNotEmpty()
+                                val elapsedToolMs = (System.currentTimeMillis() - taskStartedMs).coerceAtLeast(0L)
                                 publishProgress(
-                                    if (effectiveStop == null) LiveWorkProgress(isWorking = false, percent = 100, actionText = "Done", target = collectedToolArtifacts.firstOrNull()?.name ?: "", taskTitle = titleDone)
-                                    else LiveWorkProgress(isWorking = false, percent = 0, actionText = "Paused", taskTitle = titleDone)
+                                    if (effectiveStop == null) LiveWorkProgress(
+                                        isWorking = false,
+                                        percent = 100,
+                                        actionText = "Done",
+                                        target = collectedToolArtifacts.firstOrNull()?.name ?: "",
+                                        taskTitle = titleDone,
+                                        startedAtMs = taskStartedMs,
+                                        producedDeliverable = hasDeliverableTool,
+                                        explicitBackground = elapsedToolMs >= com.jarvis.assistant.notifications.NotificationPolicy.BIG_WORK_MIN_MS,
+                                        explicitlyRequestedCall = wantsCallTool
+                                    )
+                                    else LiveWorkProgress(
+                                        isWorking = false,
+                                        percent = 0,
+                                        actionText = "Paused",
+                                        taskTitle = titleDone,
+                                        startedAtMs = taskStartedMs,
+                                        producedDeliverable = hasDeliverableTool,
+                                        requiresUserAction = true,
+                                        paused = true,
+                                        explicitlyRequestedCall = wantsCallTool
+                                    )
                                 )
                                 if (effectiveStop == null) journal?.finished(id)
                                 break
@@ -1313,11 +1347,34 @@ class ProviderChatEngine(
                             openFinishedDocument(collectedToolArtifacts)
                             lease?.let { pool?.reportSuccess(it.keyId) }
                             val titleDone = text.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(64).orEmpty().ifBlank { "JARVIS Task" }
+                            val wantsCall = com.jarvis.assistant.call.incoming.CallRequestDetector.requestsCallWhenDone(text)
+                            val hasDeliverable = collectedToolArtifacts.isNotEmpty() || touchedFiles.isNotEmpty()
+                            val elapsedMs = (System.currentTimeMillis() - taskStartedMs).coerceAtLeast(0L)
                             if (pausedReason == null) {
-                                publishProgress(LiveWorkProgress(isWorking = false, percent = 100, actionText = "Done", target = collectedToolArtifacts.firstOrNull()?.name ?: "", taskTitle = titleDone))
+                                publishProgress(LiveWorkProgress(
+                                    isWorking = false,
+                                    percent = 100,
+                                    actionText = "Done",
+                                    target = collectedToolArtifacts.firstOrNull()?.name ?: "",
+                                    taskTitle = titleDone,
+                                    startedAtMs = taskStartedMs,
+                                    producedDeliverable = hasDeliverable,
+                                    explicitBackground = elapsedMs >= com.jarvis.assistant.notifications.NotificationPolicy.BIG_WORK_MIN_MS,
+                                    explicitlyRequestedCall = wantsCall
+                                ))
                                 journal?.finished(id)
                             } else {
-                                publishProgress(LiveWorkProgress(isWorking = false, percent = 0, actionText = "Paused", taskTitle = titleDone))
+                                publishProgress(LiveWorkProgress(
+                                    isWorking = false,
+                                    percent = 0,
+                                    actionText = "Paused",
+                                    taskTitle = titleDone,
+                                    startedAtMs = taskStartedMs,
+                                    producedDeliverable = hasDeliverable,
+                                    requiresUserAction = true,
+                                    paused = true,
+                                    explicitlyRequestedCall = wantsCall
+                                ))
                             }
                             break
                         }
@@ -1364,11 +1421,32 @@ class ProviderChatEngine(
                     if (pausedEarly) build.stopped() else build.done()
                     turnWork.finish(id, failed = false, interrupted = pausedEarly)
                     _state.value = EngineState.Idle
+                    val wantsCallFinal = com.jarvis.assistant.call.incoming.CallRequestDetector.requestsCallWhenDone(text)
+                    val hasDeliverableFinal = collectedToolArtifacts.isNotEmpty() || touchedFiles.isNotEmpty()
+                    val elapsedFinalMs = (System.currentTimeMillis() - taskStartedMs).coerceAtLeast(0L)
                     if (pausedEarly) {
-                        publishProgress(LiveWorkProgress(isWorking = false, percent = 0, actionText = "Paused"))
+                        publishProgress(LiveWorkProgress(
+                            isWorking = false,
+                            percent = 0,
+                            actionText = "Paused",
+                            startedAtMs = taskStartedMs,
+                            producedDeliverable = hasDeliverableFinal,
+                            requiresUserAction = true,
+                            paused = true,
+                            explicitlyRequestedCall = wantsCallFinal
+                        ))
                     } else if (_workProgress.value.isWorking) {
                         val titleDone = text.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(64).orEmpty().ifBlank { "JARVIS Task" }
-                        publishProgress(LiveWorkProgress(isWorking = false, percent = 100, actionText = "Done", taskTitle = titleDone))
+                        publishProgress(LiveWorkProgress(
+                            isWorking = false,
+                            percent = 100,
+                            actionText = "Done",
+                            taskTitle = titleDone,
+                            startedAtMs = taskStartedMs,
+                            producedDeliverable = hasDeliverableFinal,
+                            explicitBackground = elapsedFinalMs >= com.jarvis.assistant.notifications.NotificationPolicy.BIG_WORK_MIN_MS,
+                            explicitlyRequestedCall = wantsCallFinal
+                        ))
                     }
                 }
             } catch (e: CancellationException) {
@@ -1544,7 +1622,11 @@ class ProviderChatEngine(
         journal?.interrupted(id, error.message)
         build.failed(error.message)
         turnWork.finish(id, failed = true)
-        val title = store.userText(id)?.lineSequence()?.firstOrNull { it.isNotBlank() }?.trim()?.take(64).orEmpty()
+        val userText = store.userText(id).orEmpty()
+        val title = userText.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(64).orEmpty()
+        val needsAction = com.jarvis.assistant.notifications.NotificationPolicy.looksLikeActionRequired(error.message) ||
+            error.isAuth || error.kind == ProviderErrorKind.RATE_LIMITED
+        val wantsCall = com.jarvis.assistant.call.incoming.CallRequestDetector.requestsCallWhenDone(userText)
         publishProgress(
             LiveWorkProgress(
                 isWorking = false,
@@ -1552,7 +1634,10 @@ class ProviderChatEngine(
                 actionText = "Failed",
                 target = error.message.take(80),
                 taskTitle = title,
-                failed = true
+                failed = true,
+                requiresUserAction = needsAction,
+                autoRetrying = error.isTransient,
+                explicitlyRequestedCall = wantsCall
             )
         )
         failedTurns.add(id)

@@ -142,10 +142,11 @@ class LipSyncEngine(
         nowMs: Long,
         isSpeaking: Boolean,
         acoustic: AudioFrequencyData? = null,
-        mouthFrame: AcousticMouthFrame? = null
+        mouthFrame: AcousticMouthFrame? = null,
+        playheadMs: Long = -1L
     ) {
         if (mouthFrame != null) {
-            tickAcousticFirst(nowMs, isSpeaking, mouthFrame)
+            tickAcousticFirst(nowMs, isSpeaking, mouthFrame, playheadMs)
             return
         }
 
@@ -221,9 +222,9 @@ class LipSyncEngine(
     /**
      * Real-time audio-first pipeline used on live calls:
      * Speaker-aligned F1/F2/sibilant acoustics own timing, openness, and silence closure completely.
-     * [SpeechTextAligner] picks mouth shapes from the spoken words.
+     * [SpeechTextAligner] picks mouth shapes locked directly to [playheadMs] when available.
      */
-    private fun tickAcousticFirst(nowMs: Long, isSpeaking: Boolean, frame: AcousticMouthFrame) {
+    private fun tickAcousticFirst(nowMs: Long, isSpeaking: Boolean, frame: AcousticMouthFrame, playheadMs: Long = -1L) {
         setAmplitude(frame.amplitude)
         val voiced = isSpeaking && frame.voiced
         if (voiced) lastVoicedMs = nowMs
@@ -236,7 +237,11 @@ class LipSyncEngine(
         val dtMs = if (lastAcousticTickMs > 0L) (nowMs - lastAcousticTickMs).coerceIn(1L, 120L) else 20L
         lastAcousticTickMs = nowMs
 
-        val word = aligner.advance(dtMs, voiced)
+        val word = if (playheadMs >= 0L) {
+            aligner.seekToPlayheadMs(playheadMs, voiced)
+        } else {
+            aligner.advance(dtMs, voiced)
+        }
 
         if (!isSpeaking || inPause) {
             targetOpen = Viseme.SILENCE.open

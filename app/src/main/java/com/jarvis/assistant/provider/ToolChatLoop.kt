@@ -168,10 +168,10 @@ abstract class ToolChatLoop @JvmOverloads constructor(
                 )
             }
             // Drain mid-work user steering messages and inject before the next model round.
-            val steering = runCatching { pendingSteeringProvider?.invoke().orEmpty() }.getOrDefault(emptyList())
-            if (steering.isNotEmpty()) {
+            val pendingSteering = runCatching { pendingSteeringProvider?.invoke().orEmpty() }.getOrDefault(emptyList())
+            if (pendingSteering.isNotEmpty()) {
                 val steerBlock = "[USER STEERING UPDATE — ADJUST YOUR PLAN IMMEDIATELY]\n" +
-                    steering.joinToString("\n") { "- $it" }
+                    pendingSteering.joinToString("\n") { "- $it" }
                 if (injectNudge(state, steerBlock)) {
                     onActivity("Applying your mid-work update…")
                 }

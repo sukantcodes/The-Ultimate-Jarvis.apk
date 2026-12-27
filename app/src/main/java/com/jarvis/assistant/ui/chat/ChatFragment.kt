@@ -3166,28 +3166,26 @@ class ChatFragment : Fragment() {
         keyboard.showSoftInput(binding.etMessageInput, InputMethodManager.SHOW_IMPLICIT)
     }
 
+    /** Single canonical Send-button visibility rule: always visible when idle; visible when busy only for typed text steering. */
+    private fun shouldShowSendButton(busy: Boolean, hasText: Boolean, hasDoc: Boolean): Boolean =
+        if (busy) hasText && !hasDoc else true
+
     /** Premium composer ring: bright while typing or a document is attached. */
     private fun refreshComposerRing() {
         val b = _binding ?: return
-        val hasContent = !b.etMessageInput.text.isNullOrBlank() || selectedDocument != null
+        val hasText = !b.etMessageInput.text.isNullOrBlank()
+        val hasDoc = selectedDocument != null
+        val hasContent = hasText || hasDoc
         val busy = providerEngine.isBusy
-        // #5: Busy me sirf Stop dikhe. #11: Idle me Send hamesha dikhe (khaali par dim, zero layout shift).
-        if (busy) {
-            popIn(b.btnStopChat)
-            b.btnStopChat.visibility = View.VISIBLE
-            val canSendSteer = hasContent && selectedDocument == null && !b.etMessageInput.text.isNullOrBlank()
-            b.btnSendMessage.visibility = if (canSendSteer) View.VISIBLE else View.GONE
-            b.btnSendMessage.alpha = 1f
-            b.btnSendMessage.isEnabled = canSendSteer
-            b.btnVoiceInput.visibility = View.GONE
-        } else {
-            b.btnStopChat.visibility = View.GONE
-            b.btnVoiceInput.visibility = View.VISIBLE
-            popIn(b.btnSendMessage)
-            b.btnSendMessage.visibility = View.VISIBLE
-            b.btnSendMessage.alpha = if (hasContent) 1f else 0.45f
-            b.btnSendMessage.isEnabled = hasContent
-        }
+        val showSend = shouldShowSendButton(busy, hasText, hasDoc)
+
+        b.btnStopChat.visibility = if (busy) View.VISIBLE else View.GONE
+        b.btnVoiceInput.visibility = if (busy) View.GONE else View.VISIBLE
+        if (busy) popIn(b.btnStopChat) else popIn(b.btnSendMessage)
+
+        b.btnSendMessage.visibility = if (showSend) View.VISIBLE else View.GONE
+        b.btnSendMessage.alpha = if (hasContent) 1f else 0.45f
+        b.btnSendMessage.isEnabled = if (busy) showSend else hasContent
         applyMuseComposerSurface()
     }
 

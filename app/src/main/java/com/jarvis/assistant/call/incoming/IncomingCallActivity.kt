@@ -18,7 +18,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.jarvis.assistant.ui.call.CallPetStageView
 import com.jarvis.assistant.ui.call.lipsync.CallState
-import com.jarvis.assistant.util.PetNamePrefs
+import com.jarvis.assistant.ui.chat.PetNamePrefs
 import com.jarvis.assistant.util.ThemeManager
 
 /**

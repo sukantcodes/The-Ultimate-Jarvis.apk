@@ -24,6 +24,8 @@ data class KwsHit(
     val score: Float,
     val isBareName: Boolean,
     val engineName: String,
+    val isPartial: Boolean = false,
+    val speakerVector: FloatArray? = null,
     val timestampMs: Long = System.currentTimeMillis()
 )
 

@@ -64,6 +64,8 @@ data class WorkNotificationDecision(
  * Shared extension point for Section J proactive incoming-call decisions (Rule 22).
  */
 object NotificationPolicy {
+    enum class WorkSize { SMALL, BIG }
+
     /** Background work running at least 60s qualifies as big work. */
     const val BIG_WORK_MIN_MS = 60_000L
 

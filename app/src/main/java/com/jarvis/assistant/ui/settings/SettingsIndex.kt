@@ -92,7 +92,12 @@ object SettingsIndex {
         Entry("Ultron Mode", "The machine that replaced Jarvis: cold, furious and unimpressed", "Appearance", com.jarvis.assistant.ui.ultron.UltronModeActivity::class.java, null, "ultron mode angry rude dark villain machine"),
         Entry("Settings background", "Animated scenes or see-through glass", "Appearance", AppearanceSettingsActivity::class.java, "rowSettingsScene", "animation animated scene wallpaper aurora nebula waves silk prism constellation mesh bokeh ripples fireflies dusk arc core reactor neural pulse quantum orbit hud cyber matrix solar corona holo helix see-through transparent 4k"),
         Entry("Voice enrollment", "Teach Jarvis your voice", "Security", VoiceEnrollmentActivity::class.java, null, "voice enroll profile owner"),
-        Entry("Device network", "Parent and child devices", "Owner", UdnActivity::class.java, null, "network devices udn parent child join")
+        Entry("Device network", "Parent and child devices", "Owner", UdnActivity::class.java, null, "network devices udn parent child join"),
+        Entry("Goals & tracking", "Active goals, milestones and progress", "Alerts", com.jarvis.assistant.ui.goals.GoalsActivity::class.java, null, "goals tracking milestones habits reminders"),
+        Entry("Token usage & quotas", "Daily AI token consumption and provider breakdown", "Alerts", com.jarvis.assistant.ui.usage.UsageDashboardActivity::class.java, null, "usage token quota dashboard spend tokens"),
+        Entry("Proactive heartbeat", "Periodic background check cadence (2h/4h/8h/Daily)", "Alerts", AlertsSettingsActivity::class.java, "rowProactiveHeartbeat", "heartbeat proactive periodic check"),
+        Entry("Incoming Jarvis calls", "Mode, urgent override, quiet hours and call history", "Alerts", AlertsSettingsActivity::class.java, "rowIncomingCalls", "incoming call ringtone quiet hours call history telecom"),
+        Entry("Always-listening wake", "Single-mic standby wake, bare Jarvis, charging-only and engine stats", "Voice", VoiceSettingsActivity::class.java, "rowAlwaysListening", "wake word always listening charging bare jarvis sherpa vosk ambient")
     )
 
     /** Entries whose text contains every word typed, best matches (title starts with the query) first. */

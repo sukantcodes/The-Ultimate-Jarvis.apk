@@ -214,15 +214,19 @@ class SherpaKwsSpotter(
  * [HybridKeywordSpotter] routes strictly to [SherpaKwsSpotter] and retires this fallback.
  */
 class VoskFrameFallbackSpotter(
-    initialConfig: KwsConfig = KwsConfig()
+    initialConfig: KwsConfig = KwsConfig(),
+    private val ambientEnabled: Boolean = false,
+    private val onAmbientSegment: ((String) -> Unit)? = null
 ) : KeywordSpotter {
 
     @Volatile private var config: KwsConfig = initialConfig
     private var recognizer: Recognizer? = null
     private var readyState = false
     private var reason = "Waiting for offline voice model"
+    private val partialPatience = PatienceGate(initialConfig.patienceFrames)
+    private var lastTriggerAtMs = 0L
 
-    override val engineName: String = "vosk-single-mic-fallback"
+    override val engineName: String = "vosk-partial-single-mic"
     override val isReady: Boolean get() = readyState
     override val statusReason: String get() = reason
 
@@ -235,13 +239,20 @@ class VoskFrameFallbackSpotter(
         recognizer?.let { return it }
         val model = VoskModelManager.model ?: return null
         return try {
-            val grammarJson = buildGrammarJson(config.allowBareJarvis)
-            val rec = Recognizer(model, PcmRingBuffer.SAMPLE_RATE_HZ.toFloat(), grammarJson)
+            val rec = if (ambientEnabled) {
+                Recognizer(model, PcmRingBuffer.SAMPLE_RATE_HZ.toFloat())
+            } else {
+                Recognizer(model, PcmRingBuffer.SAMPLE_RATE_HZ.toFloat(), buildGrammarJson(config.allowBareJarvis))
+            }
             rec.setWords(true)
             VoskModelManager.speakerModel?.let { rec.setSpeakerModel(it) }
             recognizer = rec
             readyState = true
-            reason = "Fallback wake listener active (install sherpa-onnx KWS pack for lower CPU & instant frame spotting)"
+            reason = if (ambientEnabled) {
+                "Instant partial-result wake + opt-in local ambient active on single mic (sherpa-onnx AAR not bundled)"
+            } else {
+                "Instant partial-result wake active on single mic (sherpa-onnx AAR not bundled)"
+            }
             rec
         } catch (t: Throwable) {
             readyState = false
@@ -251,12 +262,17 @@ class VoskFrameFallbackSpotter(
     }
 
     private fun buildGrammarJson(allowBareJarvis: Boolean): String {
+        val callPhrases = listOf(
+            "hey jarvis call karo", "jarvis call karo", "hey jarvis call lagao",
+            "hey jarvis video call karo", "jarvis video call karo", "hey jarvis start call",
+            "hey jarvis start video call"
+        )
         val phrases = if (allowBareJarvis) {
-            JarvisWakeWordGrammar.phrases + JarvisWakeWordGrammar.jarvisNames
+            JarvisWakeWordGrammar.phrases + JarvisWakeWordGrammar.jarvisNames + callPhrases
         } else {
-            JarvisWakeWordGrammar.phrases
+            JarvisWakeWordGrammar.phrases + callPhrases.filter { it.startsWith("hey ") }
         }
-        return (phrases + JarvisWakeWordGrammar.UNKNOWN_TOKEN)
+        return (phrases.distinct() + JarvisWakeWordGrammar.UNKNOWN_TOKEN)
             .joinToString(prefix = "[", postfix = "]", separator = ",") { "\"$it\"" }
     }
 
@@ -264,6 +280,7 @@ class VoskFrameFallbackSpotter(
     override fun updateConfig(config: KwsConfig) {
         val bareChanged = this.config.allowBareJarvis != config.allowBareJarvis
         this.config = config
+        partialPatience.updatePatience(config.patienceFrames)
         if (bareChanged && recognizer != null) {
             close()
             ensureRecognizer()
@@ -274,16 +291,76 @@ class VoskFrameFallbackSpotter(
     override fun feedChunk(pcm16Mono: ByteArray, length: Int, mediaPlaying: Boolean): KwsHit? {
         val rec = ensureRecognizer() ?: return null
         if (length <= 0) return null
+        val now = System.currentTimeMillis()
+        if (now - lastTriggerAtMs < TRIGGER_COOLDOWN_MS) return null
         return try {
             val isFinal = rec.acceptWaveForm(if (length == pcm16Mono.size) pcm16Mono else pcm16Mono.copyOf(length), length)
-            if (!isFinal) return null
-            val jsonStr = rec.result
-            if (jsonStr.isNullOrBlank()) return null
-            parseResultJson(jsonStr, mediaPlaying)
+            if (isFinal) {
+                val jsonStr = rec.result
+                if (jsonStr.isNullOrBlank()) return null
+                parseResultJson(jsonStr, mediaPlaying)?.also {
+                    lastTriggerAtMs = now
+                    partialPatience.reset()
+                }
+            } else {
+                // Instant frame-level detection on partial hypothesis (zero wait for silence/finalResult!).
+                val partialStr = rec.partialResult ?: return null
+                parsePartialJson(partialStr, mediaPlaying, now)?.also {
+                    lastTriggerAtMs = now
+                    partialPatience.reset()
+                    runCatching { rec.reset() }
+                }
+            }
         } catch (t: Throwable) {
-            Log.w(TAG, "Fallback spotter chunk error: ${t.message}")
+            Log.w(TAG, "Partial spotter chunk error: ${t.message}")
             null
         }
+    }
+
+    private fun parsePartialJson(jsonStr: String, mediaPlaying: Boolean, nowMs: Long): KwsHit? {
+        val raw = runCatching { JSONObject(jsonStr).optString("partial", "") }.getOrNull().orEmpty()
+            .trim().lowercase(Locale.ROOT)
+        if (raw.isEmpty() || raw == JarvisWakeWordGrammar.UNKNOWN_TOKEN) {
+            partialPatience.reset()
+            return null
+        }
+        val clean = raw.replace(Regex("\\s+"), " ").replace(JarvisWakeWordGrammar.UNKNOWN_TOKEN, "").trim()
+        if (clean.isEmpty()) return null
+        val words = clean.split(" ")
+        // Never wake on leading unknown or long unrelated sentences.
+        if (raw.startsWith(JarvisWakeWordGrammar.UNKNOWN_TOKEN) || words.size > 5) return null
+
+        val isBareJarvis = words.size == 1 && words[0] in JarvisWakeWordGrammar.jarvisNames
+        // While media plays, require greeting + name on partial (bare Jarvis waits for cleaner confirmation).
+        if (isBareJarvis && (!config.allowBareJarvis || mediaPlaying)) return null
+        val hasWakeCallIntent = isWakeCallPhrase(clean)
+        val validPhrase = JarvisWakeWordGrammar.isValidFinalPhrase(clean) ||
+            (config.allowBareJarvis && isBareJarvis) ||
+            hasWakeCallIntent
+        if (!validPhrase) return null
+
+        if (!partialPatience.offer(clean, nowMs, maxGapMs = 650L)) return null
+        val entry = KwsKeywordCatalog.matchPhrase(clean)
+        val target = entry?.target ?: VoiceIntentGate.WakeTarget.JARVIS
+        return KwsHit(
+            keyword = clean,
+            target = target,
+            score = if (isBareJarvis) 0.90f else 0.88f,
+            isBareName = isBareJarvis,
+            engineName = engineName,
+            isPartial = true,
+            speakerVector = null,
+            timestampMs = nowMs
+        )
+    }
+
+    private fun isWakeCallPhrase(clean: String): Boolean {
+        val hasPrefix = VoiceIntentGate.hasStandbyWakePrefix(clean) ||
+            (config.allowBareJarvis && clean.startsWith("jarvis "))
+        if (!hasPrefix) return false
+        val stripped = VoiceIntentGate.stripWakePrefix(clean).removePrefix("jarvis ").trim()
+        return stripped.isNotEmpty() &&
+            com.jarvis.assistant.ui.call.ChatCallIntent.parse(stripped) != com.jarvis.assistant.ui.call.ChatCallIntent.Action.NONE
     }
 
     private fun parseResultJson(jsonStr: String, mediaPlaying: Boolean): KwsHit? {
@@ -314,9 +391,22 @@ class VoskFrameFallbackSpotter(
         if (words.isEmpty()) return null
         val transcript = words.joinToString(" ")
         val isBareJarvis = words.size == 1 && words[0] in JarvisWakeWordGrammar.jarvisNames
+        val isCallIntent = isWakeCallPhrase(transcript)
+        val addressed = VoiceIntentGate.hasStandbyWakePrefix(transcript)
         val strictMatch = JarvisWakeWordGrammar.isValidFinalPhrase(transcript) ||
-            (config.allowBareJarvis && isBareJarvis)
-        if (!strictMatch) return null
+            (config.allowBareJarvis && isBareJarvis) ||
+            isCallIntent
+
+        if (!strictMatch) {
+            if (ambientEnabled && !addressed) {
+                val avgConf = confs.average()
+                val duration = (ends.last() - starts.first()).coerceAtLeast(0.0)
+                if (avgConf >= 0.62 && words.size >= 2 && duration in 0.45..15.0 && transcript.length in 8..280) {
+                    onAmbientSegment?.invoke(transcript)
+                }
+            }
+            return null
+        }
 
         val nameIdx = words.indexOfFirst { it in JarvisWakeWordGrammar.nameWords }
         if (nameIdx < 0) return null
@@ -336,13 +426,18 @@ class VoskFrameFallbackSpotter(
                 durationSeconds = duration,
                 leadingUnknownCount = leadingUnk,
                 totalUnknownCount = totalUnk,
-                strictWakePhrase = strictMatch,
+                strictWakePhrase = strictMatch || (ambientEnabled && addressed),
                 kyraa = kyraaOrUltron
             ),
             mediaPlaying = mediaPlaying,
             allowBareJarvis = config.allowBareJarvis
         )
         if (verdict != WakeGuardPolicy.Verdict.ACCEPT) return null
+
+        val spkArr = json.optJSONArray("spk")
+        val spkVec = if (spkArr != null && spkArr.length() > 0) {
+            FloatArray(spkArr.length()) { idx -> spkArr.getDouble(idx).toFloat() }
+        } else null
 
         val entry = KwsKeywordCatalog.matchPhrase(transcript)
         val target = entry?.target ?: VoiceIntentGate.WakeTarget.JARVIS
@@ -351,35 +446,44 @@ class VoskFrameFallbackSpotter(
             target = target,
             score = nameConf.toFloat(),
             isBareName = isBareJarvis,
-            engineName = engineName
+            engineName = engineName,
+            isPartial = false,
+            speakerVector = spkVec
         )
     }
 
     @Synchronized
     override fun reset() {
+        partialPatience.reset()
         runCatching { recognizer?.reset() }
     }
 
     @Synchronized
     override fun close() {
         readyState = false
+        partialPatience.reset()
         val rec = recognizer
         recognizer = null
         runCatching { rec?.close() }
     }
 
     companion object {
-        private const val TAG = "VoskFallbackSpotter"
+        private const val TAG = "VoskPartialSpotter"
+        private const val TRIGGER_COOLDOWN_MS = 1_200L
     }
 }
 
 /** Selects [SherpaKwsSpotter] when available, otherwise falls back cleanly inside the single mic pipeline. */
 class HybridKeywordSpotter(
     context: Context,
-    initialConfig: KwsConfig = KwsConfig()
+    initialConfig: KwsConfig = KwsConfig(),
+    ambientEnabled: Boolean = false,
+    onAmbientSegment: ((String) -> Unit)? = null
 ) : KeywordSpotter {
     private val primary = SherpaKwsSpotter(context, initialConfig)
-    private val fallback = if (!primary.isReady) VoskFrameFallbackSpotter(initialConfig) else null
+    private val fallback = if (!primary.isReady) {
+        VoskFrameFallbackSpotter(initialConfig, ambientEnabled = ambientEnabled, onAmbientSegment = onAmbientSegment)
+    } else null
 
     private fun active(): KeywordSpotter = if (primary.isReady) primary else (fallback ?: primary)
 

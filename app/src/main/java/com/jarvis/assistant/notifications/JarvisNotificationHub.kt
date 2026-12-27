@@ -197,7 +197,7 @@ object JarvisNotificationHub {
                 },
                 isSuccess = eventType == WorkEventType.COMPLETE,
                 requiresUserAction = inferredAction,
-                explicitlyRequestedCall = false,
+                explicitlyRequestedCall = progress.explicitlyRequestedCall,
                 mode = callSettings.mode,
                 allowUrgentCalls = callSettings.allowUrgentCalls,
                 hourOfDay24 = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY),
@@ -242,6 +242,7 @@ object JarvisNotificationHub {
         val app = context.applicationContext
         if (!canPost(app)) return
         ensureChannels(app)
+        val notifId = ID_INTELLIGENCE_BASE + (kotlin.math.abs(eventId.hashCode()) % 50)
         val openIntent = Intent(app, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_CHAT)
@@ -249,6 +250,7 @@ object JarvisNotificationHub {
             app, eventId.hashCode() and 0x7FFF, openIntent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
+        val dismissPending = buildDismissPendingIntent(app, notifId)
         val publicVer = NotificationCompat.Builder(app, CHANNEL_BIG_WORK_DONE)
             .setSmallIcon(R.drawable.ic_stat_jarvis)
             .setContentTitle("Jarvis update")
@@ -266,8 +268,21 @@ object JarvisNotificationHub {
             .setOnlyAlertOnce(true)
             .setContentIntent(pending)
             .addAction(0, "Open", pending)
+            .addAction(0, "Dismiss", dismissPending)
             .build()
-        safeNotify(app, ID_INTELLIGENCE_BASE + (kotlin.math.abs(eventId.hashCode()) % 50), notif)
+        safeNotify(app, notifId, notif)
+    }
+
+    private fun buildDismissPendingIntent(context: Context, notificationId: Int): PendingIntent {
+        val dismissIntent = Intent(context, NotificationDismissReceiver::class.java)
+            .setAction(NotificationDismissReceiver.ACTION_DISMISS)
+            .putExtra(NotificationDismissReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+        return PendingIntent.getBroadcast(
+            context,
+            notificationId + 10_000,
+            dismissIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
     }
 
     /** Routes image generation/edit jobs through the exact same intelligent notification rules. */
@@ -450,6 +465,7 @@ object JarvisNotificationHub {
             .setPublicVersion(publicVersion)
             .setContentIntent(pending)
             .addAction(0, "Open", pending)
+            .addAction(0, "Dismiss", buildDismissPendingIntent(context, id))
         if (cleanBody.length > 60) {
             builder.setStyle(NotificationCompat.BigTextStyle().bigText(cleanBody))
         }

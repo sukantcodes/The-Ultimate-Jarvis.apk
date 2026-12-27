@@ -300,10 +300,19 @@ class JarvisConversationService : Service() {
             _isMicMuted.value = muted
             runCatching { com.jarvis.assistant.JarvisApp.instance.preferences.isMicMuted = muted }
             activeInstance?.audioRecorder?.setMuted(muted)
+            activeInstance?.wakePipeline?.setMuted(muted)
         }
 
         fun refreshAmbientContextMode() { activeInstance?.refreshAmbientContextModeInternal() }
+        fun refreshWakePipeline() { activeInstance?.refreshWakePipelineInternal() }
+        fun currentWakeEngineStatus(): String =
+            activeInstance?.wakeEngineStatusText
+                ?: "Instant partial-result Vosk single-mic ready (sherpa-onnx AAR not bundled in this build)"
         fun clearAmbientContext() { activeInstance?.ambientContextStore?.clear() }
+
+        /** Exact speaker playhead ms for current utterance lip-sync cursor locking. */
+        fun currentUtterancePlayheadMs(): Long =
+            activeInstance?.audioPlayer?.currentUtterancePlayheadMs() ?: -1L
 
         /** Exact DAC-aligned 20ms formant mouth frame leaving the speaker right now (±10ms accuracy). */
         fun currentMouthFrame(): com.jarvis.assistant.ui.call.lipsync.AcousticMouthFrame =
@@ -507,7 +516,7 @@ class JarvisConversationService : Service() {
             if (!wakeSettings.alwaysListeningEnabled) return
             val instance = activeInstance
             if (instance != null) {
-                if (!instance._isSessionOn.value && !instance._isStandby.value) {
+                if (!_isSessionOn.value && !_isStandby.value) {
                     instance.enterStandby(announce = false)
                 }
             } else {
@@ -517,7 +526,7 @@ class JarvisConversationService : Service() {
 
         fun stopWakeWordMonitoring(context: Context) {
             val instance = activeInstance
-            if (instance != null && instance._isStandby.value) {
+            if (instance != null && _isStandby.value) {
                 instance.releaseWakeEngine()
             }
         }
@@ -806,9 +815,10 @@ class JarvisConversationService : Service() {
         return com.jarvis.assistant.vision.ScreenCaptureManager.getInstance().isSharing.value && ws.isSessionReady()
     }
 
-    // --- Standby / wake-word components (Pure Vosk) ---
-    private var voskSpeechService: SpeechService? = null
-    private var voskRecognizer: Recognizer? = null
+    // --- Standby / wake-word components (Unified single-mic WakeAudioPipeline) ---
+    private var wakePipeline: com.jarvis.assistant.audio.wake.WakeAudioPipeline? = null
+    private val selfEchoGuard = com.jarvis.assistant.audio.wake.SelfEchoGuard()
+    @Volatile private var wakeEngineStatusText: String = "Standby idle (instant partial-result Vosk single-mic ready; sherpa-onnx AAR not bundled)"
     private var heartbeatJob: Job? = null
     private var lastWakeRecycleAt = 0L
     private val ambientContextStore = com.jarvis.assistant.memory.AmbientConversationContextStore()
@@ -1429,7 +1439,7 @@ class JarvisConversationService : Service() {
             autonomousSpokenFingerprints.clear()
             autonomousSpokenUpdateCount = 0
         }
-        exitStandbyListening()
+        exitStandbyListening(keepPipelineForActive = !textOnlySession && !chatDictationActive)
         isPendingWakeGreeting = wakeTriggered
         currentTurnWakeAuthorized = true
         wakeAuthorizationArmed = true
@@ -1534,9 +1544,13 @@ class JarvisConversationService : Service() {
             onPlaybackStateChanged = { isPlaying ->
                 if (activeVoiceSessionGeneration != sessionGen) return@AudioPlayer
                 if (isPlaying) {
+                    wakePipeline?.transitionTo(com.jarvis.assistant.audio.wake.WakePipelineState.SPEAKING)
                     setConversationState(ConversationState.SPEAKING)
                 } else {
                     lastPlaybackEndTime = System.currentTimeMillis()
+                    if (_isSessionOn.value) {
+                        wakePipeline?.transitionTo(com.jarvis.assistant.audio.wake.WakePipelineState.AWAKE)
+                    }
                     finalizeTurn()
                     com.jarvis.assistant.identity.AIIdentityManager.clearAudioSignal()
                     if (_isSessionOn.value) {
@@ -1596,192 +1610,219 @@ class JarvisConversationService : Service() {
             customVoice = customVoice
         )
 
-        audioRecorder = AudioRecorder { chunk, amplitude, frequencyData ->
-            if (_isSessionOn.value) {
-                val now = System.currentTimeMillis()
+        if (isWakePipelineActive()) {
+            // Single-mic mode: WakeAudioPipeline stays open with zero AudioRecord handoff latency.
+            audioRecorder?.stop()
+            audioRecorder = null
+            wakePipeline?.setMuted(preferences.isMicMuted)
+            wakePipeline?.transitionTo(com.jarvis.assistant.audio.wake.WakePipelineState.AWAKE)
+            Log.i("JarvisService", "Active session reusing single-mic WakeAudioPipeline (zero mic reopen)")
+        } else {
+            audioRecorder = AudioRecorder { chunk, amplitude, frequencyData ->
+                processActiveMicChunk(chunk, amplitude, frequencyData)
+            }.apply {
+                setMuted(preferences.isMicMuted)
+                // Typed ChatBox sessions never open the microphone on their own (see enableVoiceCapture()).
+                if (!textOnlySession && !chatDictationActive) start(serviceScope)
+                else Log.i("JarvisService", "Text-only chat session: microphone left closed")
+            }
+        }
+    }
 
-                // Acoustic Echo Decay Protection (AEDP):
-                // For 200ms after speaker audio stops, discard mic chunks so room reverberation
-                // does not bounce into Gemini Live/STT and cause false self-interruption or echo loops.
-                if (now - lastPlaybackEndTime < 200L) {
+    private fun processActiveMicChunk(
+        chunk: ByteArray,
+        amplitude: Float,
+        frequencyData: com.jarvis.assistant.audio.AudioFrequencyData
+    ) {
+        if (!_isSessionOn.value) return
+        val now = System.currentTimeMillis()
+
+        // Acoustic Echo Decay Protection (AEDP):
+        // For 200ms after speaker audio stops, discard mic chunks so room reverberation
+        // does not bounce into Gemini Live/STT and cause false self-interruption or echo loops.
+        if (now - lastPlaybackEndTime < 200L) {
+            consecutiveVoicedFrames = 0
+            return
+        }
+
+        val externalSuppression =
+            micTakenElsewhere() ||
+                com.jarvis.assistant.audio.wake.MicOwnershipCoordinator.isMicTakenOutsideWake()
+
+        if (externalSuppression) {
+            consecutiveVoicedFrames = 0
+            preConnectAudioQueue.clear()
+            return
+        }
+
+        // Maintain pre-speech buffer even during speaker playback so barge-in never cuts opening syllables.
+        synchronized(preSpeechRingBuffer) {
+            if (preSpeechRingBuffer.size >= 15) {
+                preSpeechRingBuffer.pollFirst()
+            }
+            preSpeechRingBuffer.addLast(chunk.copyOf())
+        }
+
+        val isSpeakerActive = (audioPlayer?.isPlaying() == true) ||
+                clashDirector.isSpeaking || (System.currentTimeMillis() - clashDirector.lastSpeechEndMs < 450L) ||
+                com.jarvis.assistant.ui.ultron.TakeoverSfx.isPlaying() ||
+                (_conversationState.value == ConversationState.SPEAKING) ||
+                com.jarvis.assistant.voice.JarvisVoiceController.isSpeaking()
+
+        val cleanedChunk = cleanForModel(chunk)
+        if (isSpeakerActive) {
+            // Keep mic alive with hardware AEC; sustained loud speech interrupts cleanly without cutting first words.
+            val bargeThreshold = maxOf(VAD_MIN_THRESHOLD, ambientNoiseFloor * VAD_NOISE_MULTIPLIER) * 1.45f
+            if (amplitude > bargeThreshold && onDeviceVad.isSpeech(chunk, amplitude, bargeThreshold)) {
+                consecutiveVoicedFrames++
+                if (consecutiveVoicedFrames >= 5) {
                     consecutiveVoicedFrames = 0
-                    return@AudioRecorder
-                }
-
-                val externalSuppression =
-                    micTakenElsewhere() ||
-                        com.jarvis.assistant.audio.wake.MicOwnershipCoordinator.isMicTakenOutsideWake()
-
-                if (externalSuppression) {
-                    consecutiveVoicedFrames = 0
-                    preConnectAudioQueue.clear()
-                    return@AudioRecorder
-                }
-
-                // Assistant is speaking / AudioTrack or voice engine is actively rendering sound:
-                val isSpeakerActive = (audioPlayer?.isPlaying() == true) ||
-                        clashDirector.isSpeaking || (System.currentTimeMillis() - clashDirector.lastSpeechEndMs < 450L) ||
-                        com.jarvis.assistant.ui.ultron.TakeoverSfx.isPlaying() ||
-                        (_conversationState.value == ConversationState.SPEAKING) ||
-                        com.jarvis.assistant.voice.JarvisVoiceController.isSpeaking()
-
-                // Stream the cleaned microphone audio to the live voice session.
-                val cleanedChunk = cleanForModel(chunk)
-                if (isSpeakerActive) {
-                    // Keep mic alive with hardware AEC; sustained loud speech interrupts cleanly (barge-in).
-                    val bargeThreshold = maxOf(VAD_MIN_THRESHOLD, ambientNoiseFloor * VAD_NOISE_MULTIPLIER) * 1.45f
-                    if (amplitude > bargeThreshold && onDeviceVad.isSpeech(chunk, amplitude, bargeThreshold)) {
-                        consecutiveVoicedFrames++
-                        if (consecutiveVoicedFrames >= 5) {
-                            consecutiveVoicedFrames = 0
-                            audioPlayer?.flush()
-                            com.jarvis.assistant.voice.JarvisVoiceController.stopSpeaking()
-                            if (cleanedChunk.isNotEmpty() && preConnectAudioQueue.size < 1_000) {
-                                preConnectAudioQueue.offer(cleanedChunk.copyOf())
-                            }
-                            lastUserSpeechDetectedTime = now
-                            serviceScope.launch(Dispatchers.Main) {
-                                setConversationState(ConversationState.LISTENING)
-                            }
+                    val preChunks = synchronized(preSpeechRingBuffer) { preSpeechRingBuffer.toList() }
+                    for (pre in preChunks) {
+                        val cleanedPre = cleanForModel(pre)
+                        if (cleanedPre.isNotEmpty() && preConnectAudioQueue.size < 1_000) {
+                            preConnectAudioQueue.offer(cleanedPre)
                         }
-                    } else {
-                        consecutiveVoicedFrames = (consecutiveVoicedFrames - 1).coerceAtLeast(0)
                     }
-                    return@AudioRecorder
-                }
-
-                if (!suppressMicUploadUntilVoiceCommandComplete && liveWebSocket?.isSessionReady() == true) {
-                    while (!preConnectAudioQueue.isEmpty()) {
-                        val queued = preConnectAudioQueue.poll() ?: break
-                        liveWebSocket?.sendAudioChunk(queued)
-                    }
-                    if (cleanedChunk.isNotEmpty()) liveWebSocket?.sendAudioChunk(cleanedChunk)
-                } else if (!suppressMicUploadUntilVoiceCommandComplete) {
-                    // Connection warming up: buffer up to 1,000 chunks (~20s of audio) so zero words are lost
-                    if (preConnectAudioQueue.size < 1_000 && cleanedChunk.isNotEmpty()) {
-                        preConnectAudioQueue.offer(cleanedChunk.copyOf())
-                    }
-                }
-
-                // Track ambient noise floor adaptively when quiet
-                if (amplitude < 0.10f) {
-                    ambientNoiseFloor = (ambientNoiseFloor * 0.97f + amplitude * 0.03f).coerceIn(0.015f, 0.10f)
-                }
-
-                // Maintain pre-speech buffer of recent chunks (for smooth onset capture)
-                synchronized(preSpeechRingBuffer) {
-                    if (preSpeechRingBuffer.size >= 10) {
-                        preSpeechRingBuffer.pollFirst()
-                    }
-                    preSpeechRingBuffer.addLast(chunk.copyOf())
-                }
-
-                // Dynamic voice threshold: responsive to normal conversational volume (0.035f)
-                val voiceThreshold = maxOf(VAD_MIN_THRESHOLD, ambientNoiseFloor * VAD_NOISE_MULTIPLIER)
-
-                if (onDeviceVad.isSpeech(chunk, amplitude, voiceThreshold)) {
-                    consecutiveVoicedFrames++
+                    audioPlayer?.flush()
+                    com.jarvis.assistant.voice.JarvisVoiceController.stopSpeaking()
                     lastUserSpeechDetectedTime = now
-                    _audioLevel.value = amplitude
-                    _audioFrequency.value = frequencyData
-                    com.jarvis.assistant.identity.AIIdentityManager.publishAudioSignal(
-                        com.jarvis.assistant.identity.AudioSignalFrame(
-                            amplitude = amplitude,
-                            bass = frequencyData.bass,
-                            mid = frequencyData.mid,
-                            high = frequencyData.high,
-                            pitchHz = frequencyData.pitchHz,
-                            source = com.jarvis.assistant.identity.AudioSignalFrame.Source.MICROPHONE,
-                            identityId = activeSessionIdentity,
-                            sessionGeneration = 0L,
-                            timestampMs = now
-                        )
+                    wakePipeline?.transitionTo(com.jarvis.assistant.audio.wake.WakePipelineState.AWAKE)
+                    serviceScope.launch(Dispatchers.Main) {
+                        setConversationState(ConversationState.LISTENING)
+                    }
+                }
+            } else {
+                consecutiveVoicedFrames = (consecutiveVoicedFrames - 1).coerceAtLeast(0)
+            }
+            return
+        }
+
+        if (!suppressMicUploadUntilVoiceCommandComplete && liveWebSocket?.isSessionReady() == true) {
+            while (!preConnectAudioQueue.isEmpty()) {
+                val queued = preConnectAudioQueue.poll() ?: break
+                liveWebSocket?.sendAudioChunk(queued)
+            }
+            if (cleanedChunk.isNotEmpty()) liveWebSocket?.sendAudioChunk(cleanedChunk)
+        } else if (!suppressMicUploadUntilVoiceCommandComplete) {
+            // Connection warming up: buffer up to 1,000 chunks (~20s of audio) so zero words are lost
+            if (preConnectAudioQueue.size < 1_000 && cleanedChunk.isNotEmpty()) {
+                preConnectAudioQueue.offer(cleanedChunk.copyOf())
+            }
+        }
+
+        // Track ambient noise floor adaptively when quiet
+        if (amplitude < 0.10f) {
+            ambientNoiseFloor = (ambientNoiseFloor * 0.97f + amplitude * 0.03f).coerceIn(0.015f, 0.10f)
+        }
+
+        val voiceThreshold = maxOf(VAD_MIN_THRESHOLD, ambientNoiseFloor * VAD_NOISE_MULTIPLIER)
+
+        if (onDeviceVad.isSpeech(chunk, amplitude, voiceThreshold)) {
+            consecutiveVoicedFrames++
+            lastUserSpeechDetectedTime = now
+            _audioLevel.value = amplitude
+            _audioFrequency.value = frequencyData
+            com.jarvis.assistant.identity.AIIdentityManager.publishAudioSignal(
+                com.jarvis.assistant.identity.AudioSignalFrame(
+                    amplitude = amplitude,
+                    bass = frequencyData.bass,
+                    mid = frequencyData.mid,
+                    high = frequencyData.high,
+                    pitchHz = frequencyData.pitchHz,
+                    source = com.jarvis.assistant.identity.AudioSignalFrame.Source.MICROPHONE,
+                    identityId = activeSessionIdentity,
+                    sessionGeneration = 0L,
+                    timestampMs = now
+                )
+            )
+
+            // Declare speech start only after several consecutive voiced frames (not a short noise blip)
+            if (consecutiveVoicedFrames >= VAD_START_FRAMES) {
+                if (_conversationState.value == ConversationState.SPEAKING) {
+                    Log.i("JarvisService", "User speech detected during playback; stopping speech output")
+                    audioPlayer?.flush()
+                    wakePipeline?.transitionTo(com.jarvis.assistant.audio.wake.WakePipelineState.AWAKE)
+                    setConversationState(ConversationState.LISTENING)
+                }
+                if (!hasSpeechInCurrentUtterance) {
+                    currentTurnUserText.clear()
+                    currentTurnAssistantText.clear()
+                    _liveUserTranscript.value = ""
+                    _liveAssistantResponse.value = ""
+                    hasExecutedCommandInCurrentTurn = false
+                    totalVoicedFramesInCurrentUtterance = 0
+                    synchronized(currentUtteranceAudioStream) {
+                        currentUtteranceAudioStream.reset()
+                        synchronized(preSpeechRingBuffer) {
+                            for (preChunk in preSpeechRingBuffer) {
+                                currentUtteranceAudioStream.write(preChunk)
+                            }
+                        }
+                    }
+                    isCurrentTurnOwnerVoiceVerified = !ownerVoiceGateOn()
+                    strictOwnerMatchedThisTurn = false
+                }
+                hasSpeechInCurrentUtterance = true
+                hasSignalledUtteranceEnd = false
+                totalVoicedFramesInCurrentUtterance++
+                synchronized(currentUtteranceAudioStream) {
+                    if (currentUtteranceAudioStream.size() < 480000) {
+                        currentUtteranceAudioStream.write(chunk)
+                    }
+                }
+                if (_conversationState.value != ConversationState.LISTENING) {
+                    setConversationState(ConversationState.LISTENING)
+                }
+            }
+        } else {
+            if (consecutiveVoicedFrames > 0) consecutiveVoicedFrames--
+            val silentDuration = now - lastUserSpeechDetectedTime
+
+            if (hasSpeechInCurrentUtterance && silentDuration < 450) {
+                synchronized(currentUtteranceAudioStream) {
+                    if (currentUtteranceAudioStream.size() < 480000) {
+                        currentUtteranceAudioStream.write(chunk)
+                    }
+                }
+            }
+
+            if (_conversationState.value == ConversationState.LISTENING) {
+                _audioLevel.value = amplitude
+                _audioFrequency.value = frequencyData
+                com.jarvis.assistant.identity.AIIdentityManager.publishAudioSignal(
+                    com.jarvis.assistant.identity.AudioSignalFrame(
+                        amplitude = amplitude,
+                        bass = frequencyData.bass,
+                        mid = frequencyData.mid,
+                        high = frequencyData.high,
+                        pitchHz = frequencyData.pitchHz,
+                        source = com.jarvis.assistant.identity.AudioSignalFrame.Source.MICROPHONE,
+                        identityId = activeSessionIdentity,
+                        sessionGeneration = 0L,
+                        timestampMs = now
                     )
+                )
 
-                    // Declare speech start only after several consecutive voiced frames (not a short noise blip)
-                    if (consecutiveVoicedFrames >= VAD_START_FRAMES) {
-                        // Barge-in: stop Jarvis's spoken output when a real user utterance begins,
-                        // without cancelling the task executor or live session.
-                        if (_conversationState.value == ConversationState.SPEAKING) {
-                            Log.i("JarvisService", "User speech detected during playback; stopping speech output")
-                            audioPlayer?.flush()
-                            setConversationState(ConversationState.LISTENING)
-                        }
-                        if (!hasSpeechInCurrentUtterance) {
-                            currentTurnUserText.clear()
-                            currentTurnAssistantText.clear()
-                            _liveUserTranscript.value = ""
-                            _liveAssistantResponse.value = ""
-                            hasExecutedCommandInCurrentTurn = false
-                            totalVoicedFramesInCurrentUtterance = 0
-                            synchronized(currentUtteranceAudioStream) {
-                                currentUtteranceAudioStream.reset()
-                                synchronized(preSpeechRingBuffer) {
-                                    for (preChunk in preSpeechRingBuffer) {
-                                        currentUtteranceAudioStream.write(preChunk)
-                                    }
-                                }
+                // Conversational pause reached (~450ms — safe for natural Hinglish speech with inter-word pauses)
+                if (silentDuration > 450) {
+                    if (totalVoicedFramesInCurrentUtterance >= VAD_MIN_UTTERANCE_FRAMES || currentTurnUserText.trim().isNotEmpty()) {
+                        if (ownerVoiceGateOn() && !hasSignalledUtteranceEnd) {
+                            hasSignalledUtteranceEnd = true
+                            val pcmSnapshot = synchronized(currentUtteranceAudioStream) {
+                                currentUtteranceAudioStream.toByteArray()
                             }
-                            isCurrentTurnOwnerVoiceVerified = true
-                            strictOwnerMatchedThisTurn = false
-                        }
-                        hasSpeechInCurrentUtterance = true
-                        hasSignalledUtteranceEnd = false
-                        totalVoicedFramesInCurrentUtterance++
-                        // Voice verification is restricted to Wake Word and Screen Unlock ONLY.
-                        // Active conversational turns are never interrupted or silenced due to speaker distance.
-                        synchronized(currentUtteranceAudioStream) {
-                            if (currentUtteranceAudioStream.size() < 480000) {
-                                currentUtteranceAudioStream.write(chunk)
-                            }
-                        }
-                        if (_conversationState.value != ConversationState.LISTENING) {
-                            setConversationState(ConversationState.LISTENING)
-                        }
-                    }
-                } else {
-                    // Gradual decrement instead of instant reset: one quiet 20ms frame won't kill voiced speech tracking
-                    if (consecutiveVoicedFrames > 0) consecutiveVoicedFrames--
-                    val silentDuration = now - lastUserSpeechDetectedTime
-
-                    if (hasSpeechInCurrentUtterance && silentDuration < 450) {
-                        // Keep buffering inter-word pauses so Vosk receives natural continuous audio
-                        synchronized(currentUtteranceAudioStream) {
-                            if (currentUtteranceAudioStream.size() < 480000) {
-                                currentUtteranceAudioStream.write(chunk)
-                            }
-                        }
-                    }
-
-                    if (_conversationState.value == ConversationState.LISTENING) {
-                        _audioLevel.value = amplitude
-                        _audioFrequency.value = frequencyData
-                        com.jarvis.assistant.identity.AIIdentityManager.publishAudioSignal(
-                            com.jarvis.assistant.identity.AudioSignalFrame(
-                                amplitude = amplitude,
-                                bass = frequencyData.bass,
-                                mid = frequencyData.mid,
-                                high = frequencyData.high,
-                                pitchHz = frequencyData.pitchHz,
-                                source = com.jarvis.assistant.identity.AudioSignalFrame.Source.MICROPHONE,
-                                identityId = activeSessionIdentity,
-                                sessionGeneration = 0L,
-                                timestampMs = now
-                            )
-                        )
-
-                        // Conversational pause reached (~450ms — safe for natural Hinglish speech with inter-word pauses)
-                        if (silentDuration > 450) {
-                            // Voice verification is restricted to Wake Word & Screen Unlock ONLY per user specification.
-                            // Normal active conversation is never discarded, flushed, or silenced due to speaker distance.
-                            isCurrentTurnOwnerVoiceVerified = true
-                            lastOwnerVerifiedTimestamp = now
-                            processPendingToolCalls(verified = true)
-
-                            if (totalVoicedFramesInCurrentUtterance >= VAD_MIN_UTTERANCE_FRAMES || currentTurnUserText.trim().isNotEmpty()) {
-                                if (ownerVoiceGateOn() && !isCurrentTurnOwnerVoiceVerified) {
-                                    val nonOwnerQuery = currentTurnUserText.toString().trim()
-                                    Log.w("JarvisService", "Non-owner speech ended: '$nonOwnerQuery'; IGNORING utterance, suppressing reply.")
+                            serviceScope.launch(Dispatchers.IO) {
+                                val decision = com.jarvis.assistant.audio.wake.TwoStageSpeakerVerifier.verify(
+                                    applicationContext,
+                                    pcmSnapshot,
+                                    preferences,
+                                    com.jarvis.assistant.audio.wake.TwoStageSpeakerVerifier.Stage.ACTIVE_UTTERANCE
+                                )
+                                if (!decision.accepted) {
+                                    Log.w("JarvisService", "Active talk silently rejected (dist=${decision.distance}, thr=${decision.threshold})")
+                                    isCurrentTurnOwnerVoiceVerified = false
+                                    strictOwnerMatchedThisTurn = false
                                     audioPlayer?.flush()
                                     currentTurnAssistantText.clear()
                                     currentTurnUserText.clear()
@@ -1792,52 +1833,59 @@ class JarvisConversationService : Service() {
                                     consecutiveVoicedFrames = 0
                                     totalVoicedFramesInCurrentUtterance = 0
                                     synchronized(currentUtteranceAudioStream) { currentUtteranceAudioStream.reset() }
-                                    setConversationState(ConversationState.IDLE)
                                     processPendingToolCalls(verified = false)
+                                    serviceScope.launch(Dispatchers.Main) { setConversationState(ConversationState.IDLE) }
                                 } else {
-                                    if (!hasSignalledUtteranceEnd) {
-                                        hasSignalledUtteranceEnd = true
-                                        // If screen capture is active, send one fresh snapshot right with the question
-                                        if (com.jarvis.assistant.vision.ScreenCaptureManager.getInstance().isSharing.value) {
-                                            val snapshot = com.jarvis.assistant.vision.ScreenCaptureManager.getInstance().captureSnapshotJpeg(60)
-                                            if (snapshot != null && snapshot.isNotEmpty()) {
-                                                liveWebSocket?.sendMediaChunk(snapshot)
-                                            }
-                                        }
-                                    }
-                                    setConversationState(ConversationState.THINKING)
-                                    thinkingTimeoutJob?.cancel()
-                                    thinkingTimeoutJob = serviceScope.launch {
-                                        delay(15000)
-                                        val taskStillRunning = isAutonomousTaskRunning ||
-                                            com.jarvis.assistant.automation.agent.AgentTaskEngine.taskState.value != null ||
-                                            activeToolJobs.any { it.isActive } || isExecutingTool || macroJob?.isActive == true
-                                        if (!taskStillRunning && _conversationState.value == ConversationState.THINKING &&
-                                            (audioPlayer == null || !audioPlayer!!.isPlaying())) {
-                                            Log.i("JarvisService", "Thinking timeout safety; returning to IDLE (no task is active)")
-                                            setConversationState(ConversationState.IDLE)
-                                            lastResponseTimedOut = true
-                                            updateNotification()
-                                            serviceScope.launch { _events.emit("Jarvis did not receive a reply. Check the connection and repeat your request.") }
-                                        }
-                                    }
+                                    isCurrentTurnOwnerVoiceVerified = true
+                                    strictOwnerMatchedThisTurn = decision.hasVector
+                                    lastOwnerVerifiedTimestamp = System.currentTimeMillis()
+                                    processPendingToolCalls(verified = true)
+                                    sendPostSpeechSnapshotAndThink()
                                 }
-                            } else {
-                                // Short acoustic pop / ambient noise - return cleanly to IDLE
-                                hasSpeechInCurrentUtterance = false
-                                hasSignalledUtteranceEnd = false
-                                setConversationState(ConversationState.IDLE)
+                            }
+                        } else if (!ownerVoiceGateOn()) {
+                            isCurrentTurnOwnerVoiceVerified = true
+                            lastOwnerVerifiedTimestamp = now
+                            processPendingToolCalls(verified = true)
+                            if (!hasSignalledUtteranceEnd) {
+                                hasSignalledUtteranceEnd = true
+                                sendPostSpeechSnapshotAndThink()
                             }
                         }
-                    } else if (_conversationState.value == ConversationState.IDLE) {
-                        _audioLevel.value = 0f
+                    } else {
+                        hasSpeechInCurrentUtterance = false
+                        hasSignalledUtteranceEnd = false
+                        setConversationState(ConversationState.IDLE)
                     }
                 }
+            } else if (_conversationState.value == ConversationState.IDLE) {
+                _audioLevel.value = 0f
             }
-        }.apply {
-            setMuted(preferences.isMicMuted)
-            // Typed ChatBox sessions never open the microphone on their own (see enableVoiceCapture()).
-            if (!textOnlySession && !chatDictationActive) start(serviceScope) else Log.i("JarvisService", "Text-only chat session: microphone left closed")
+        }
+    }
+
+    private fun sendPostSpeechSnapshotAndThink() {
+        if (com.jarvis.assistant.vision.ScreenCaptureManager.getInstance().isSharing.value) {
+            val snapshot = com.jarvis.assistant.vision.ScreenCaptureManager.getInstance().captureSnapshotJpeg(60)
+            if (snapshot != null && snapshot.isNotEmpty()) {
+                liveWebSocket?.sendMediaChunk(snapshot)
+            }
+        }
+        setConversationState(ConversationState.THINKING)
+        thinkingTimeoutJob?.cancel()
+        thinkingTimeoutJob = serviceScope.launch {
+            delay(15000)
+            val taskStillRunning = isAutonomousTaskRunning ||
+                com.jarvis.assistant.automation.agent.AgentTaskEngine.taskState.value != null ||
+                activeToolJobs.any { it.isActive } || isExecutingTool || macroJob?.isActive == true
+            if (!taskStillRunning && _conversationState.value == ConversationState.THINKING &&
+                (audioPlayer == null || !audioPlayer!!.isPlaying())) {
+                Log.i("JarvisService", "Thinking timeout safety; returning to IDLE (no task is active)")
+                setConversationState(ConversationState.IDLE)
+                lastResponseTimedOut = true
+                updateNotification()
+                serviceScope.launch { _events.emit("Jarvis did not receive a reply. Check the connection and repeat your request.") }
+            }
         }
     }
 
@@ -2003,6 +2051,7 @@ class JarvisConversationService : Service() {
                                         }
                                     }
                                     currentTurnAssistantText.append(chunkToAppend)
+                                    selfEchoGuard.recordAssistantSpeech(chunkToAppend)
                                 }
                             }
                             _liveAssistantResponse.value = currentTurnAssistantText.toString().trim()
@@ -2012,10 +2061,17 @@ class JarvisConversationService : Service() {
 
                         override fun onUserTextReceived(textChunk: String) {
                             if (activeVoiceSessionGeneration != sessionGen || activeWsGeneration != wsGen) return
+                            val trimmed = textChunk.trim()
+                            val speakerOrTailActive = (audioPlayer?.isPlaying() == true) ||
+                                (System.currentTimeMillis() - lastPlaybackEndTime < 1_800L) ||
+                                (_conversationState.value == ConversationState.SPEAKING)
+                            if (trimmed.isNotEmpty() && speakerOrTailActive && selfEchoGuard.isLikelySelfEcho(trimmed)) {
+                                Log.d("JarvisService", "SelfEchoGuard suppressed echoed transcript: '$trimmed'")
+                                return
+                            }
                             lastUserSpeechDetectedTime = System.currentTimeMillis()
                             lastRealInteractionTime = lastUserSpeechDetectedTime
                             announcementOnlySession = false
-                            val trimmed = textChunk.trim()
                             if (trimmed.isNotEmpty()) {
                                 val startsNewUserTurn = currentTurnUserText.isEmpty()
                                 if (startsNewUserTurn) {
@@ -2551,6 +2607,11 @@ class JarvisConversationService : Service() {
 
     private fun startCaptureNow() {
         if (chatDictationActive) return
+        if (isWakePipelineActive()) {
+            wakePipeline?.setMuted(preferences.isMicMuted)
+            wakePipeline?.transitionTo(com.jarvis.assistant.audio.wake.WakePipelineState.AWAKE)
+            return
+        }
         val rec = audioRecorder ?: return
         rec.setMuted(preferences.isMicMuted)
         rec.start(serviceScope)
@@ -4823,7 +4884,7 @@ class JarvisConversationService : Service() {
         synchronized(currentUtteranceAudioStream) { currentUtteranceAudioStream.reset() }
     }
 
-    private fun stopActiveConversation(preserveDelegation: Boolean = false) {
+    private fun stopActiveConversation(preserveDelegation: Boolean = false, keepPipelineForStandby: Boolean = false) {
         if (!preserveDelegation) {
             activeDelegationReturnIdentity = null
             delegationTurnCompletedPendingRestore = false
@@ -4838,9 +4899,9 @@ class JarvisConversationService : Service() {
         finalizeTurn()
         com.jarvis.assistant.lifememory.LifeMemory.endOfConversation(applicationContext)
 
-
         currentTurnAssistantText.clear()
         currentTurnUserText.clear()
+        selfEchoGuard.clear()
         pendingAuthorizedVoicePrompt = null
         pendingAuthorizedVoiceUserText = null
         suppressMicUploadUntilVoiceCommandComplete = false
@@ -4851,6 +4912,11 @@ class JarvisConversationService : Service() {
 
         audioRecorder?.stop()
         audioRecorder = null
+        if (!keepPipelineForStandby) {
+            releaseWakeEngine()
+        } else {
+            wakePipeline?.setMuted(false)
+        }
 
         audioPlayer?.flush()
         audioPlayer?.release()
@@ -4913,12 +4979,15 @@ class JarvisConversationService : Service() {
     // Standby / wake-word listening (Pure Vosk - Continuous Streaming)
     // ---------------------------------------------------------------------
 
+    private fun isWakePipelineActive(): Boolean = wakePipeline?.isRunning?.value == true
+
     private fun enterStandby(announce: Boolean = false) {
         val studySuppress = micTakenElsewhere()
         if (_isStandby.value) {
             // Already in standby: ensure wake listener stays paused if Study Board is narrating, otherwise alive.
             if (studySuppress) releaseWakeEngine()
-            else if (voskSpeechService == null) startWakeListening()
+            else if (!isWakePipelineActive()) startWakeListening()
+            else wakePipeline?.transitionTo(com.jarvis.assistant.audio.wake.WakePipelineState.SLEEP_LISTENING)
             return
         }
         WakeKeepAlive.setEnabled(this, true)
@@ -4928,7 +4997,7 @@ class JarvisConversationService : Service() {
             com.jarvis.assistant.audio.JarvisSoundEffects.playStandbySound()
         }
         isPendingBackgroundTransition = false
-        stopActiveConversation()
+        stopActiveConversation(keepPipelineForStandby = !studySuppress)
         currentTurnAssistantText.clear()
         currentTurnUserText.clear()
         hasSpeechInCurrentUtterance = false
@@ -4937,9 +5006,14 @@ class JarvisConversationService : Service() {
         standbyActivatedTime = System.currentTimeMillis()
         updateNotification()
 
+        if (!studySuppress && isWakePipelineActive()) {
+            wakePipeline?.transitionTo(com.jarvis.assistant.audio.wake.WakePipelineState.SLEEP_LISTENING)
+            return
+        }
+
         serviceScope.launch(Dispatchers.Main) {
             delay(500)
-            if (_isStandby.value && voskSpeechService == null &&
+            if (_isStandby.value && !isWakePipelineActive() &&
                 !micTakenElsewhere()
             ) {
                 startWakeListening()
@@ -4961,7 +5035,7 @@ class JarvisConversationService : Service() {
             if (micTakenElsewhere()) return@launch
             if (_isSessionOn.value) {
                 if (!textOnlySession) startCaptureNow()
-            } else if (_isStandby.value && voskSpeechService == null && !isPhoneCallActive()) {
+            } else if (_isStandby.value && !isWakePipelineActive() && !isPhoneCallActive()) {
                 startWakeListening()
             }
         }
@@ -4973,7 +5047,7 @@ class JarvisConversationService : Service() {
                 releaseWakeEngine()
                 consecutiveVoicedFrames = 0
                 preConnectAudioQueue.clear()
-            } else if (_isStandby.value && voskSpeechService == null && !isPhoneCallActive() &&
+            } else if (_isStandby.value && !isWakePipelineActive() && !isPhoneCallActive() &&
                 !micTakenElsewhere()
             ) {
                 startWakeListening()
@@ -4985,7 +5059,7 @@ class JarvisConversationService : Service() {
     private fun suspendForExternalMicOwner() {
         serviceScope.launch(Dispatchers.Main) {
             if (_isStandby.value) releaseWakeEngine()
-            MicOwnershipCoordinator.release(com.jarvis.assistant.audio.wake.MicOwner.WAKE_PIPELINE)
+            com.jarvis.assistant.audio.wake.MicOwnershipCoordinator.release(com.jarvis.assistant.audio.wake.MicOwner.WAKE_PIPELINE)
             consecutiveVoicedFrames = 0
             preConnectAudioQueue.clear()
         }
@@ -4996,7 +5070,7 @@ class JarvisConversationService : Service() {
         serviceScope.launch(Dispatchers.Main) {
             delay(300L)
             if (com.jarvis.assistant.audio.wake.MicOwnershipCoordinator.isMicTakenOutsideWake() || micTakenElsewhere()) return@launch
-            if (!_isSessionOn.value && _isStandby.value && voskSpeechService == null && !isPhoneCallActive()) {
+            if (!_isSessionOn.value && _isStandby.value && !isWakePipelineActive() && !isPhoneCallActive()) {
                 startWakeListening()
             }
         }
@@ -5020,36 +5094,37 @@ class JarvisConversationService : Service() {
         }
     }
 
-    private fun exitStandbyListening() {
+    private fun exitStandbyListening(keepPipelineForActive: Boolean = false) {
         _isStandby.value = false
-        releaseWakeEngine()
+        if (keepPipelineForActive && isWakePipelineActive()) {
+            wakePipeline?.setMuted(preferences.isMicMuted)
+            wakePipeline?.transitionTo(com.jarvis.assistant.audio.wake.WakePipelineState.AWAKE)
+        } else {
+            releaseWakeEngine()
+        }
     }
 
-    /** Stops the wake listener and frees its microphone stream and recognizer, so repeated restarts never leak. */
+    /** Stops and releases the single-mic wake pipeline cleanly so repeated restarts never leak. */
     private fun releaseWakeEngine() {
-        val service = voskSpeechService
-        val recognizer = voskRecognizer
-        voskSpeechService = null
-        voskRecognizer = null
-        try { service?.stop() } catch (e: Exception) { Log.w("JarvisService", "Stopping the wake listener: ${e.message}") }
-        try { service?.shutdown() } catch (_: Exception) { }
-        try { recognizer?.close() } catch (_: Exception) { }
+        val pipeline = wakePipeline
+        wakePipeline = null
+        try { pipeline?.release() } catch (e: Exception) { Log.w("JarvisService", "Stopping wake pipeline: ${e.message}") }
     }
 
-    /** Rebuilds the wake listener after a short pause (after an audio error, or as a scheduled refresh). */
+    /** Rebuilds the wake pipeline after a short pause (audio error or scheduled refresh). */
     private fun recycleWakeListening(reason: String, delayMs: Long = 400L) {
-        Log.i("JarvisService", "Restarting the wake listener: $reason")
+        Log.i("JarvisService", "Restarting wake pipeline: $reason")
         releaseWakeEngine()
         lastWakeRecycleAt = System.currentTimeMillis()
         serviceScope.launch(Dispatchers.Main) {
             delay(delayMs)
-            if (_isStandby.value && voskSpeechService == null &&
-                !micTakenElsewhere()
-            ) startWakeListening()
+            if (_isStandby.value && !isWakePipelineActive() && !micTakenElsewhere()) {
+                startWakeListening()
+            }
         }
     }
 
-    /** Every minute: renew the CPU lock, make sure standby is on, and make sure the wake listener is alive and fresh. */
+    /** Every minute: renew the CPU lock, make sure standby is on, and make sure the wake pipeline is alive. */
     private fun startHeartbeat() {
         if (heartbeatJob?.isActive == true) return
         heartbeatJob = serviceScope.launch(Dispatchers.Main) {
@@ -5070,11 +5145,11 @@ class JarvisConversationService : Service() {
         }
         if (_isStandby.value) {
             if (micTakenElsewhere()) {
-                if (voskSpeechService != null) releaseWakeEngine()
+                if (isWakePipelineActive()) releaseWakeEngine()
                 return
             }
-            if (voskSpeechService == null) {
-                Log.w("JarvisService", "Heartbeat: the wake listener was not running; starting it")
+            if (!isWakePipelineActive()) {
+                Log.w("JarvisService", "Heartbeat: wake pipeline was not running; starting it")
                 startWakeListening()
             } else if (System.currentTimeMillis() - lastWakeRecycleAt > WAKE_RECYCLE_MS) {
                 recycleWakeListening("scheduled refresh")
@@ -5085,25 +5160,31 @@ class JarvisConversationService : Service() {
     private fun startWakeListening() {
         if (!_isStandby.value) return
         if (micTakenElsewhere() || com.jarvis.assistant.audio.wake.MicOwnershipCoordinator.isMicTakenOutsideWake()) return
-        if (voskSpeechService != null) return
+        if (isWakePipelineActive()) {
+            wakePipeline?.transitionTo(com.jarvis.assistant.audio.wake.WakePipelineState.SLEEP_LISTENING)
+            return
+        }
 
         val wakeSettings = com.jarvis.assistant.audio.wake.WakeSettings(applicationContext)
         if (!wakeSettings.alwaysListeningEnabled) {
-            Log.i("JarvisService", "Standby wake paused: always-listening disabled in Settings")
+            wakeEngineStatusText = "Standby wake paused (Always-listening OFF)"
+            Log.i("JarvisService", wakeEngineStatusText)
             return
         }
         if (wakeSettings.chargingOnlyStandby && !isDeviceCharging()) {
-            Log.i("JarvisService", "Standby wake paused: charging-only option enabled and device is on battery")
+            wakeEngineStatusText = "Standby wake paused (Charging-only mode on battery)"
+            Log.i("JarvisService", wakeEngineStatusText)
             return
         }
 
-        val model = VoskModelManager.model
-        if (model == null) {
+        val sherpaInstalled = com.jarvis.assistant.audio.wake.SherpaKwsSpotter.isModelInstalled(applicationContext)
+        if (!sherpaInstalled && VoskModelManager.model == null) {
+            wakeEngineStatusText = "Loading offline voice model..."
             Log.i("JarvisService", "Vosk model still loading; triggering init and will start once ready")
             VoskModelManager.init(applicationContext, serviceScope)
             serviceScope.launch {
                 VoskModelManager.isModelReady.collect { ready ->
-                    if (ready && _isStandby.value && voskSpeechService == null) {
+                    if (ready && _isStandby.value && !isWakePipelineActive()) {
                         startWakeListening()
                     }
                 }
@@ -5113,205 +5194,186 @@ class JarvisConversationService : Service() {
 
         try {
             standbyActivatedTime = System.currentTimeMillis()
-            // Firm user decision: ambient memory stays OFF by default (only pre-wake buffer around wake enters context).
+            // Firm user decision: ambient memory stays OFF by default (only pre-wake RAM ring buffer enters context).
             val ambientEnabled = wakeSettings.ambientMemoryOptIn && preferences.isAmbientContextEnabled
-            val grammarJson = if (wakeSettings.bareJarvisEnabled) {
-                (com.jarvis.assistant.audio.JarvisWakeWordGrammar.phrases +
-                    com.jarvis.assistant.audio.JarvisWakeWordGrammar.jarvisNames +
-                    com.jarvis.assistant.audio.JarvisWakeWordGrammar.UNKNOWN_TOKEN)
-                    .joinToString(prefix = "[", postfix = "]", separator = ",") { "\"$it\"" }
-            } else {
-                com.jarvis.assistant.audio.JarvisWakeWordGrammar.VOSK_JSON
-            }
-            val rec = if (ambientEnabled) Recognizer(model, 16000.0f)
-                else Recognizer(model, 16000.0f, grammarJson)
-            voskRecognizer = rec
-            rec.setWords(true)
-            val spkModel = VoskModelManager.speakerModel
-            if (spkModel != null) {
-                rec.setSpeakerModel(spkModel)
-                Log.i("JarvisService", "Attached SpeakerModel to wake recognizer for owner voice gating")
-            }
-            val service = SpeechService(rec, 16000.0f)
-            service.startListening(voskListener)
-            voskSpeechService = service
-            lastWakeRecycleAt = System.currentTimeMillis()
-            com.jarvis.assistant.audio.wake.MicOwnershipCoordinator.acquire(com.jarvis.assistant.audio.wake.MicOwner.WAKE_PIPELINE)
-            Log.i(
-                "JarvisService",
-                if (ambientEnabled) "Opt-in local ambient listening active; provider closed"
-                else "Strict standby wake active (bareJarvis=${wakeSettings.bareJarvisEnabled}, sherpaInstalled=${com.jarvis.assistant.audio.wake.SherpaKwsSpotter.isModelInstalled(applicationContext)})"
-            )
-        } catch (e: Exception) {
-            Log.e("JarvisService", "Failed to start Vosk SpeechService: ${e.message}", e)
-            releaseWakeEngine()
-            serviceScope.launch { _events.emit("Mic error: ${e.message}") }
-            // Do not give up: the microphone may be busy for a moment (a call, another recorder). Try again soon.
-            serviceScope.launch(Dispatchers.Main) {
-                delay(5_000)
-                if (_isStandby.value && voskSpeechService == null) startWakeListening()
-            }
-        }
-    }
-
-    private val voskListener = object : VoskRecognitionListener {
-        override fun onPartialResult(hypothesis: String?) {
-            // Partial transcripts are unstable and were waking the active session on
-            // incidental audio. Wake only after final word-level/confidence checks.
-        }
-
-        override fun onResult(hypothesis: String?) {
-            checkVoskHypothesis(hypothesis)
-        }
-
-        override fun onFinalResult(hypothesis: String?) {
-            checkVoskHypothesis(hypothesis)
-        }
-
-        override fun onError(exception: Exception?) {
-            Log.e("JarvisService", "Vosk error: ${exception?.message}")
-            // The failed listener object is dead; it must be released before a new one can start.
-            if (_isStandby.value) recycleWakeListening("recognizer error", 1_500L) else releaseWakeEngine()
-        }
-
-        override fun onTimeout() {
-            if (_isStandby.value) recycleWakeListening("recognizer timeout", 300L)
-        }
-    }
-
-    private val VALID_WAKE_PHRASES = com.jarvis.assistant.audio.JarvisWakeWordGrammar.phrases
-
-    private fun checkVoskHypothesis(hypothesisJson: String?) {
-        if (hypothesisJson.isNullOrBlank() || !_isStandby.value || isPhoneCallActive()) return
-        if (micTakenElsewhere()) return
-        if (System.currentTimeMillis() - standbyActivatedTime < 800L) return
-        try {
-            val json = JSONObject(hypothesisJson)
-            val resultArr = json.optJSONArray("result") ?: return
-            if (resultArr.length() == 0) return
-            val grammar = com.jarvis.assistant.audio.JarvisWakeWordGrammar
-            val words = mutableListOf<String>()
-            val wordConfidences = mutableListOf<Double>()
-            val wordStarts = mutableListOf<Double>()
-            val wordEnds = mutableListOf<Double>()
-            var leadingUnknownCount = 0
-            var totalUnknownCount = 0
-            for (i in 0 until resultArr.length()) {
-                val item = resultArr.getJSONObject(i)
-                val word = item.optString("word", "").trim().lowercase(Locale.ROOT)
-                if (word == grammar.UNKNOWN_TOKEN) {
-                    totalUnknownCount++
-                    if (words.isEmpty()) leadingUnknownCount++
-                } else if (word.isNotBlank()) {
-                    words += word
-                    wordConfidences += item.optDouble("conf", 0.0)
-                    wordStarts += item.optDouble("start", 0.0)
-                    wordEnds += item.optDouble("end", 0.0)
-                }
-            }
-            if (words.isEmpty()) return
-            val transcript = words.joinToString(" ")
-            // Whole-segment figures are used only for the opt-in ambient context below.
-            val averageConfidence = wordConfidences.average()
-            val duration = wordEnds.last() - wordStarts.first()
-            val ambientEnabled = preferences.isAmbientContextEnabled
-            // Only "hey / hello / suno" + a name addresses a sleeping assistant. "ok", "hi", a bare name etc. do not.
-            val addressed = com.jarvis.assistant.audio.VoiceIntentGate.hasStandbyWakePrefix(transcript)
-            val strictWake = grammar.isValidFinalPhrase(transcript)
-
-            if (!addressed && ambientEnabled) {
-                if (averageConfidence >= 0.62 && words.size >= 2 && duration in 0.45..15.0 && transcript.length in 8..280) {
+            val spotter = com.jarvis.assistant.audio.wake.HybridKeywordSpotter(
+                context = applicationContext,
+                initialConfig = wakeSettings.toKwsConfig(),
+                ambientEnabled = ambientEnabled,
+                onAmbientSegment = { transcript ->
                     val now = System.currentTimeMillis()
                     if (transcript.hashCode() != lastAmbientTranscriptHash || now - lastAmbientTranscriptAt > 1_800L) {
                         if (ambientContextStore.add(transcript)) {
                             lastAmbientTranscriptHash = transcript.hashCode()
                             lastAmbientTranscriptAt = now
-                            Log.d("JarvisService", "Stored local ambient context segment; no network or action.")
                         }
                     }
                 }
-                return
-            }
-
-            if (!addressed && !( !ambientEnabled && strictWake)) return
-            // Judge the wake phrase itself: every word up to and including the name that was called.
-            val nameStart = words.indexOfFirst { it in grammar.nameWords }
-            if (nameStart < 0) return
-            var nameEnd = nameStart
-            while (nameEnd + 1 < words.size && words[nameEnd + 1] in grammar.kyraaSpacedTokens) nameEnd++
-            val wakeConfidences = wordConfidences.subList(0, nameEnd + 1)
-            val nameConfidence = wordConfidences.subList(nameStart, nameEnd + 1).minOrNull() ?: 0.0
-            val kyraaCalled = grammar.isKyraaWord(words[nameStart])
-            val ultronCalled = grammar.isUltronWord(words[nameStart])
-            val mediaPlaying = com.jarvis.assistant.audio.WakeMediaState.isOtherAudioPlaying(applicationContext)
-            val verdict = com.jarvis.assistant.audio.WakeGuardPolicy.evaluate(
-                com.jarvis.assistant.audio.WakeGuardPolicy.Heard(
-                    words = words,
-                    nameConfidence = nameConfidence,
-                    averageConfidence = wakeConfidences.average(),
-                    minWordConfidence = wakeConfidences.minOrNull() ?: 0.0,
-                    durationSeconds = wordEnds[nameEnd] - wordStarts.first(),
-                    leadingUnknownCount = leadingUnknownCount,
-                    totalUnknownCount = totalUnknownCount,
-                    // In opt-in ambient mode a spoken request may follow the call, so "hey jarvis <request>" is allowed.
-                    strictWakePhrase = strictWake || (ambientEnabled && addressed),
-                    kyraa = kyraaCalled || ultronCalled
-                ),
-                mediaPlaying = mediaPlaying
             )
-            if (verdict != com.jarvis.assistant.audio.WakeGuardPolicy.Verdict.ACCEPT) {
-                Log.d("JarvisService", "Wake candidate '$transcript' rejected: $verdict (media=$mediaPlaying)")
-                return
+            val pipeline = com.jarvis.assistant.audio.wake.WakeAudioPipeline(
+                spotter = spotter,
+                mediaPlayingProvider = { com.jarvis.assistant.audio.WakeMediaState.isOtherAudioPlaying(applicationContext) },
+                preWakeMsProvider = { wakeSettings.preWakeContextMs },
+                voiceThresholdProvider = { maxOf(VAD_MIN_THRESHOLD, ambientNoiseFloor * VAD_NOISE_MULTIPLIER) },
+                callbacks = wakePipelineCallbacks
+            )
+            val started = pipeline.start(serviceScope, com.jarvis.assistant.audio.wake.WakePipelineState.SLEEP_LISTENING)
+            if (started) {
+                wakePipeline = pipeline
+                lastWakeRecycleAt = System.currentTimeMillis()
+                wakeEngineStatusText = "${spotter.engineName}: ${spotter.statusReason}"
+                Log.i(
+                    "JarvisService",
+                    "WakeAudioPipeline active ($wakeEngineStatusText, bareJarvis=${wakeSettings.bareJarvisEnabled}, ambient=$ambientEnabled)"
+                )
+            } else {
+                pipeline.release()
+                wakeEngineStatusText = "Wake mic deferred (owned by another audio stream)"
             }
-
-            if (standbyOwnerGateOn()) {
-                val speaker = json.optJSONArray("spk")
-                if (speaker == null || speaker.length() == 0) return
-                val vector = FloatArray(speaker.length()) { i -> speaker.getDouble(i).toFloat() }
-                val match = com.jarvis.assistant.audio.OwnerVoiceManager.verifySpeakerVector(vector, preferences)
-                val wakeSettings = com.jarvis.assistant.audio.wake.WakeSettings(applicationContext)
-                if (!match.isMatch) {
-                    wakeSettings.recordSpeakerReject(match.distance)
-                    Log.w("JarvisService", "Standby wake word silently rejected: Stranger voice (distance=${match.distance}, thr=${match.threshold})")
-                    return
-                }
-                wakeSettings.recordSpeakerAccept(match.distance)
-                Log.i("JarvisService", "Standby wake word accepted: Owner confirmed (distance=${match.distance}, sim=${match.similarityPercent}%)")
-                lastOwnerVerifiedTimestamp = System.currentTimeMillis()
-                strictOwnerMatchedThisTurn = true
-                isCurrentTurnOwnerVoiceVerified = true
+        } catch (e: Exception) {
+            Log.e("JarvisService", "Failed to start WakeAudioPipeline: ${e.message}", e)
+            wakeEngineStatusText = "Wake pipeline error: ${e.message}"
+            releaseWakeEngine()
+            serviceScope.launch { _events.emit("Mic error: ${e.message}") }
+            serviceScope.launch(Dispatchers.Main) {
+                delay(5_000)
+                if (_isStandby.value && !isWakePipelineActive()) startWakeListening()
             }
-
-            val command = if (addressed) com.jarvis.assistant.audio.VoiceIntentGate.stripWakePrefix(transcript) else ""
-            // Whoever was called wakes up: "Hey Kyraa" starts Kyraa, "Hey Jarvis" starts Jarvis.
-            val called = com.jarvis.assistant.persona.WakePersona.applyFor(applicationContext, transcript) ?: wakeTargetFromNames(words)
-            Log.i("JarvisService", "Verified explicit wake for $called; requestPresent=${command.isNotBlank()}.")
-            onWakeWordDetected(command.takeIf { it.isNotBlank() })
-        } catch (error: Exception) {
-            Log.e("JarvisService", "Error processing local standby recognition.", error)
         }
     }
 
-    /** A strict grammar phrase has no regex prefix when the name was heard as a sound-alike; the name in it still says who was called. */
-    private fun wakeTargetFromNames(words: List<String>): com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget? {
-        val grammar = com.jarvis.assistant.audio.JarvisWakeWordGrammar
-        val name = words.firstOrNull { it in grammar.nameWords } ?: return null
-        val target = when {
-            grammar.isUltronWord(name) -> com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.ULTRON
-            grammar.isKyraaWord(name) -> com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.KYRAA
-            grammar.isVisionWord(name) -> com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.VISION
-            grammar.isEdithWord(name) -> com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.EDITH
-            grammar.isAresWord(name) -> com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.ARES
-            grammar.isFridayWord(name) -> com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.FRIDAY
-            grammar.isK2Word(name) -> com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.K2
-            grammar.isHalWord(name) -> com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.HAL
-            grammar.isVenomWord(name) -> com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.VENOM
-            else -> com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.JARVIS
+    private val wakePipelineCallbacks = object : com.jarvis.assistant.audio.wake.WakeAudioPipeline.Callbacks {
+        override fun onLocalWakeAck(event: com.jarvis.assistant.audio.wake.WakeEvent) {
+            handleWakeEvent(event)
         }
+
+        override fun onLiveAudioChunk(chunk: ByteArray, amplitude: Float, isSpeech: Boolean) {
+            if (!_isSessionOn.value || textOnlySession) return
+            val freq = com.jarvis.assistant.audio.AudioUtils.analyzeFrequency(
+                chunk, chunk.size, com.jarvis.assistant.audio.wake.PcmRingBuffer.SAMPLE_RATE_HZ
+            )
+            processActiveMicChunk(chunk, amplitude, freq)
+        }
+
+        override fun onBargeInCandidate(chunk: ByteArray, preSpeechPcm: ByteArray, amplitude: Float) {
+            if (!_isSessionOn.value || textOnlySession) return
+            val externalSuppression = micTakenElsewhere() ||
+                com.jarvis.assistant.audio.wake.MicOwnershipCoordinator.isMicTakenOutsideWake()
+            if (externalSuppression) return
+            val now = System.currentTimeMillis()
+            if (now - lastPlaybackEndTime < 200L) return
+            // Preserve the user's opening barge-in syllables from the 1s RAM ring buffer BEFORE flushing audio!
+            enqueuePcmFrames(preSpeechPcm)
+            val cleaned = cleanForModel(chunk)
+            if (cleaned.isNotEmpty() && preConnectAudioQueue.size < 1_000) {
+                preConnectAudioQueue.offer(cleaned.copyOf())
+            }
+            audioPlayer?.flush()
+            com.jarvis.assistant.voice.JarvisVoiceController.stopSpeaking()
+            lastUserSpeechDetectedTime = now
+            wakePipeline?.transitionTo(com.jarvis.assistant.audio.wake.WakePipelineState.AWAKE)
+            serviceScope.launch(Dispatchers.Main) {
+                setConversationState(ConversationState.LISTENING)
+            }
+        }
+
+        override fun onPipelineError(message: String) {
+            wakeEngineStatusText = message
+            Log.e("JarvisService", "WakeAudioPipeline error: $message")
+            if (_isStandby.value) recycleWakeListening("pipeline error", 1_500L)
+        }
+    }
+
+    private fun enqueuePcmFrames(pcm: ByteArray?) {
+        if (pcm == null || pcm.isEmpty()) return
+        val frameSize = com.jarvis.assistant.audio.wake.PcmRingBuffer.CHUNK_BYTES_20MS
+        var offset = 0
+        while (offset < pcm.size && preConnectAudioQueue.size < 1_000) {
+            val end = minOf(offset + frameSize, pcm.size)
+            val frame = pcm.copyOfRange(offset, end)
+            val cleaned = cleanForModel(frame)
+            if (cleaned.isNotEmpty()) preConnectAudioQueue.offer(cleaned)
+            offset = end
+        }
+    }
+
+    private fun handleWakeEvent(event: com.jarvis.assistant.audio.wake.WakeEvent) {
+        if (!_isStandby.value || isPhoneCallActive() || micTakenElsewhere()) {
+            wakePipeline?.transitionTo(com.jarvis.assistant.audio.wake.WakePipelineState.SLEEP_LISTENING)
+            return
+        }
+        if (System.currentTimeMillis() - standbyActivatedTime < 800L) {
+            wakePipeline?.transitionTo(com.jarvis.assistant.audio.wake.WakePipelineState.SLEEP_LISTENING)
+            return
+        }
+        serviceScope.launch(Dispatchers.IO) {
+            val hit = event.hit
+            if (standbyOwnerGateOn()) {
+                val decision = if (hit.speakerVector != null && hit.speakerVector.isNotEmpty()) {
+                    com.jarvis.assistant.audio.wake.TwoStageSpeakerVerifier.verifyVector(
+                        applicationContext, hit.speakerVector, preferences,
+                        com.jarvis.assistant.audio.wake.TwoStageSpeakerVerifier.Stage.WAKE_PHRASE
+                    )
+                } else {
+                    com.jarvis.assistant.audio.wake.TwoStageSpeakerVerifier.verify(
+                        applicationContext, event.preWakePcm, preferences,
+                        com.jarvis.assistant.audio.wake.TwoStageSpeakerVerifier.Stage.WAKE_PHRASE
+                    )
+                }
+                if (!decision.accepted) {
+                    // Complete silence on stranger voice — never reply or say "voice not recognized".
+                    Log.w("JarvisService", "Wake silently rejected (dist=${decision.distance}, thr=${decision.threshold}, hasVec=${decision.hasVector})")
+                    wakePipeline?.transitionTo(com.jarvis.assistant.audio.wake.WakePipelineState.SLEEP_LISTENING)
+                    return@launch
+                }
+                lastOwnerVerifiedTimestamp = System.currentTimeMillis()
+                strictOwnerMatchedThisTurn = decision.hasVector
+                isCurrentTurnOwnerVoiceVerified = true
+            }
+
+            val transcript = hit.keyword.trim()
+            val wakeSettings = com.jarvis.assistant.audio.wake.WakeSettings(applicationContext)
+            val addressed = com.jarvis.assistant.audio.VoiceIntentGate.hasStandbyWakePrefix(transcript) ||
+                (wakeSettings.bareJarvisEnabled && transcript.startsWith("jarvis "))
+            val command = if (addressed) {
+                com.jarvis.assistant.audio.VoiceIntentGate.stripWakePrefix(transcript)
+                    .removePrefix("jarvis ")
+                    .trim()
+            } else {
+                ""
+            }
+            val called = com.jarvis.assistant.persona.WakePersona.applyFor(applicationContext, transcript)
+                ?: applyWakeTarget(hit.target)
+            Log.i(
+                "JarvisService",
+                "Verified wake via ${hit.engineName} (partial=${hit.isPartial}, bare=${hit.isBareName}, target=$called, cmd='${command.take(32)}')"
+            )
+            serviceScope.launch(Dispatchers.Main) {
+                onWakeWordDetected(
+                    commandText = command.takeIf { it.isNotBlank() },
+                    preWakePcm = event.preWakePcm
+                )
+            }
+        }
+    }
+
+    private fun applyWakeTarget(target: com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget): com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget {
         val targetId = com.jarvis.assistant.identity.AIIdentityId.fromKey(target.name.lowercase(Locale.ROOT))
         com.jarvis.assistant.identity.AIIdentityManager.switchIdentity(applicationContext, targetId, announce = true)
         com.jarvis.assistant.persona.PersonaSync.applyThemeFor(applicationContext)
         return target
+    }
+
+    private fun refreshWakePipelineInternal() {
+        val wakeSettings = com.jarvis.assistant.audio.wake.WakeSettings(applicationContext)
+        wakePipeline?.updateKwsConfig(wakeSettings.toKwsConfig())
+        if (_isStandby.value) {
+            releaseWakeEngine()
+            if (!micTakenElsewhere() && wakeSettings.alwaysListeningEnabled) {
+                startWakeListening()
+            }
+        }
+        updateNotification()
     }
 
     private var currentFocusRequest: Any? = null
@@ -5354,7 +5416,7 @@ class JarvisConversationService : Service() {
         } catch (_: Exception) {}
     }
 
-    private fun onWakeWordDetected(commandText: String? = null) {
+    private fun onWakeWordDetected(commandText: String? = null, preWakePcm: ByteArray? = null) {
         if (!_isStandby.value) return
         if (micTakenElsewhere()) return
         wakeAuthorizationArmed = true
@@ -5362,11 +5424,32 @@ class JarvisConversationService : Service() {
         vibrateBriefly()
         com.jarvis.assistant.ui.overlay.GlowOverlay.show(applicationContext)
         com.jarvis.assistant.audio.JarvisSoundEffects.playWakeSound()
-        exitStandbyListening()
+
+        // Route explicit wake-word call intents ("Hey Jarvis, call karo" / "video call karo") straight to Live Call.
+        val callAction = commandText?.let {
+            com.jarvis.assistant.ui.call.ChatCallIntent.parse(it, isCallCurrentlyActive = false)
+        } ?: com.jarvis.assistant.ui.call.ChatCallIntent.Action.NONE
+        if (callAction == com.jarvis.assistant.ui.call.ChatCallIntent.Action.START_AUDIO_CALL ||
+            callAction == com.jarvis.assistant.ui.call.ChatCallIntent.Action.START_VIDEO_CALL
+        ) {
+            exitStandbyListening(keepPipelineForActive = true)
+            enqueuePcmFrames(preWakePcm)
+            serviceScope.launch { _wakeEvents.emit(Unit) }
+            if (callAction == com.jarvis.assistant.ui.call.ChatCallIntent.Action.START_VIDEO_CALL) {
+                com.jarvis.assistant.ui.call.LiveVoiceCallActivity.launchVideo(applicationContext)
+            } else {
+                com.jarvis.assistant.ui.call.LiveVoiceCallActivity.launch(applicationContext)
+            }
+            return
+        }
+
+        exitStandbyListening(keepPipelineForActive = true)
         currentTurnAssistantText.clear()
         currentTurnUserText.clear()
         hasSpeechInCurrentUtterance = false
         hasSignalledUtteranceEnd = false
+        // Seed the 1.5s pre-wake RAM ring buffer into preConnectAudioQueue so opening words are never cut.
+        enqueuePcmFrames(preWakePcm)
         serviceScope.launch { _wakeEvents.emit(Unit) }
         // A full wake-prefixed request is already present; do not send an extra wake greeting.
         if (!commandText.isNullOrBlank()) {
@@ -5390,18 +5473,13 @@ class JarvisConversationService : Service() {
     }
 
     private fun refreshAmbientContextModeInternal() {
-        if (!preferences.isAmbientContextEnabled) {
+        val wakeSettings = com.jarvis.assistant.audio.wake.WakeSettings(applicationContext)
+        if (!preferences.isAmbientContextEnabled || !wakeSettings.ambientMemoryOptIn) {
             ambientContextStore.clear()
             lastAmbientTranscriptHash = 0
             lastAmbientTranscriptAt = 0L
         }
-        if (_isStandby.value) {
-            releaseWakeEngine()
-            if (!micTakenElsewhere()) {
-                startWakeListening()
-            }
-        }
-        updateNotification()
+        refreshWakePipelineInternal()
     }
 
     private fun vibrateBriefly() {

@@ -8,6 +8,7 @@ import com.jarvis.assistant.tools.ExecutorBackend
 import com.jarvis.assistant.tools.MapSettings
 import com.jarvis.assistant.tools.PermissionPolicy
 import com.jarvis.assistant.tools.Risk
+import com.jarvis.assistant.tools.ScriptedConfirmer
 import com.jarvis.assistant.tools.SecretRedactor
 import com.jarvis.assistant.tools.Tool
 import com.jarvis.assistant.tools.ToolBackend
@@ -185,6 +186,8 @@ class SectionDContextAndMemoryTest {
                 "",
                 "data: [DONE]"
             )
+            override suspend fun probeWebSocket(request: HttpRequestSpec, firstMessage: String, timeoutMs: Long): WsProbe =
+                WsProbe(ok = false, detail = "not used")
         }
         val deltas = mutableListOf<String>()
         val loop = OpenAiToolLoop(streamTransport, backend).apply {

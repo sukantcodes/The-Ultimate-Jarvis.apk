@@ -78,4 +78,17 @@ class CallDecisionTest {
         assertEquals("Jarvis ko kuch batana hai", CallDecision.buildOneLineSummary("Doctor OTP 1234", isSensitive = true, unlocked = false))
         assertFalse(CallDecision.buildOneLineSummary("Website 100% ready hai", isSensitive = false, unlocked = false).contains("100%"))
     }
+
+    @Test
+    fun callRequestDetectorHandlesHinglishAndNegations() {
+        assertTrue(CallRequestDetector.requestsCallWhenDone("kaam ho jaye to call karna"))
+        assertTrue(CallRequestDetector.requestsCallWhenDone("website ban jaye to mujhe call kar dena"))
+        assertTrue(CallRequestDetector.requestsCallWhenDone("build complete par call karke batana"))
+        assertTrue(CallRequestDetector.requestsCallWhenDone("Please call me when done"))
+        assertTrue(CallRequestDetector.requestsCallWhenDone("काम हो जाए तो कॉल करना"))
+
+        assertFalse(CallRequestDetector.requestsCallWhenDone("kaam ho jaye to call mat karna"))
+        assertFalse(CallRequestDetector.requestsCallWhenDone("don't call me when it's ready"))
+        assertFalse(CallRequestDetector.requestsCallWhenDone("build a calculator app"))
+    }
 }
