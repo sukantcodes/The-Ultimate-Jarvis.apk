@@ -131,6 +131,7 @@ class ChatFragment : Fragment() {
     }
     /** Pet header steps: which turn/agent task they currently narrate, and the pending graceful collapse. */
     private var petStepsSourceId: String? = null
+    private var agentDock: AgentDockView? = null
     private var petStepsFinishingId: String? = null
     private var petStepsCollapseJob: Job? = null
     /**
@@ -850,7 +851,8 @@ class ChatFragment : Fragment() {
         val b = _binding ?: return
         // #5: Busy shows ONLY Stop; idle restores mic + always-visible Send.
         if (visible) {
-            b.btnSendMessage.visibility = View.GONE
+            val canSteer = providerEngine.canSteer && !b.etMessageInput.text.isNullOrBlank() && selectedDocument == null
+            b.btnSendMessage.visibility = if (canSteer) View.VISIBLE else View.GONE
             b.btnVoiceInput.visibility = View.GONE
         } else {
             val hasContent = !b.etMessageInput.text.isNullOrBlank() || selectedDocument != null
@@ -2916,6 +2918,14 @@ class ChatFragment : Fragment() {
 
     private fun sendMessage() {
         val text = binding.etMessageInput.text?.toString()?.trim().orEmpty()
+        // A message typed mid-task steers that task instead of starting a new turn.
+        if (selectedDocument == null && !text.startsWith("/") && providerEngine.steer(text)) {
+            binding.etMessageInput.text?.clear()
+            context?.getSharedPreferences("jarvis_chat_draft", Context.MODE_PRIVATE)?.edit()?.remove("active_draft")?.apply()
+            agentDock?.addSteer(text)
+            refreshComposerRing()
+            return
+        }
         // Instant local pet-colour command (no LLM wait); syncs with Settings.
         if (selectedDocument == null) {
             val petReply = PetAnimationManager.tryHandleCommand(requireContext(), text)
@@ -3089,7 +3099,10 @@ class ChatFragment : Fragment() {
         if (busy) {
             popIn(b.btnStopChat)
             b.btnStopChat.visibility = View.VISIBLE
-            b.btnSendMessage.visibility = View.GONE
+            val canSteer = hasContent && selectedDocument == null && providerEngine.canSteer
+            b.btnSendMessage.visibility = if (canSteer) View.VISIBLE else View.GONE
+            b.btnSendMessage.alpha = 1f
+            b.btnSendMessage.isEnabled = canSteer
             b.btnVoiceInput.visibility = View.GONE
         } else {
             b.btnStopChat.visibility = View.GONE
@@ -4035,6 +4048,13 @@ class ChatFragment : Fragment() {
         ?: try { ThemeManager.getThemeAccentColor() } catch (_: Exception) { 0xFF2F6BFF.toInt() }
 
     private fun setupInlineActivity() {
+        val dock = AgentDockView(requireContext()).also { agentDock = it }
+        binding.composerContent.addView(dock, 0)
+        val appContext = requireContext().applicationContext
+        viewLifecycleOwner.lifecycleScope.launch {
+            val agents = withContext(Dispatchers.IO) { com.jarvis.assistant.tools.ToolRuntime.get(appContext).agents }
+            agents.changes.collect { dock.showAgents(agents) }
+        }
         chatAdapter.activityLookup = { turnId -> providerEngine.turnWork.get(turnId) }
         chatAdapter.activityAccent = { activityAccent() }
         chatAdapter.isImeOpen = { imeCurrentlyVisible }
@@ -4059,6 +4079,7 @@ class ChatFragment : Fragment() {
                 }
             }
             previous = now
+            agentDock?.showTurns(now)
             // Written steps under the pet narrate the same live work.
             updatePetSteps(now)
             // Task execution ignites the aurora bloom just like thinking/streaming does.

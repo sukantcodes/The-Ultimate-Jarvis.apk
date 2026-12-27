@@ -489,9 +489,14 @@ class ProviderChatEngine(
 
     /** Stops the answer in progress. What already arrived is kept. */
     @Volatile private var steeringBox: SteeringBox? = null
+    @Volatile private var steeringTurn: String? = null
+
+    /** True only while the tool task that owns the steering box is the one streaming. */
+    val canSteer: Boolean
+        get() = steeringTurn != null && (state.value as? EngineState.Streaming)?.turnId == steeringTurn
 
     /** Hands a message to the running tool task. False when nothing can take it, so the caller keeps the draft. */
-    fun steer(text: String): Boolean = isBusy && steeringBox?.offer(text) == true
+    fun steer(text: String): Boolean = canSteer && steeringBox?.offer(text) == true
 
     fun cancel() {
         steeringBox?.close()
@@ -744,6 +749,7 @@ class ProviderChatEngine(
                                     OpenAiToolLoop(transport, backend, maxToolCalls = taskProfile.maxToolCalls)
                                 }
                                 loop.steering = SteeringBox().also { steeringBox = it }
+                                steeringTurn = id
                                 val taskStartedMs = System.currentTimeMillis()
                                 val taskTitle = text.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(64).orEmpty().ifBlank { "JARVIS Task" }
                                 val budgetMs = budgetMin?.let { it * 60_000L }
@@ -849,7 +855,12 @@ class ProviderChatEngine(
                                                 }
                                             },
                                             ledger = turnLedger
-                                        )
+                                        ).also {
+                                            val unread = loop.steering?.close().orEmpty()
+                                            if (unread.isNotEmpty()) {
+                                                _keyNotices.tryEmit("Jarvis finished before reading: " + unread.joinToString("; "))
+                                            }
+                                        }
                                     }
                                     val watchdog = launch {
                                         val started = taskStartedMs
