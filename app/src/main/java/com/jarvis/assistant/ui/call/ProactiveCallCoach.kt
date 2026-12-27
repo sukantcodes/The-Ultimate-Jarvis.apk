@@ -13,7 +13,7 @@ class ProactiveCallCoach(
     private val maxSilencePrompts: Int = 2,
     private val cameraCooldownMs: Long = 10_000L
 ) {
-    private var lastActivityMs = 0L
+    private var lastActivityMs = -1L // -1 = no call yet; 0 is a valid time
     private var silencePromptsSent = 0
     private var lastCameraPromptMs = 0L
     private var lastPromptIndex = -1
@@ -44,7 +44,7 @@ class ProactiveCallCoach(
         proactiveEnabled: Boolean,
         isSpeakingOrBusy: Boolean
     ): String? {
-        if (!proactiveEnabled || isSpeakingOrBusy || sleeping || lastActivityMs <= 0L) return null
+        if (!proactiveEnabled || isSpeakingOrBusy || sleeping || lastActivityMs < 0L) return null
         if (silencePromptsSent >= maxSilencePrompts) {
             sleeping = true
             return null

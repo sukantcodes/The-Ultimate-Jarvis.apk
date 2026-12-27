@@ -10,7 +10,7 @@ class ChatOutputWindowSizerTest {
     @Test
     fun compactPhoneUsesTightOuterMarginsAndWiderUserBubbleAllowance() {
         val m = ChatOutputWindowSizer.compute(screenWidthDp = 320, screenHeightDp = 568, imeVisible = false)
-        assertEquals(4, m.outerPadHDp)
+        assertEquals(8, m.outerPadHDp)
         // Answers are borderless/full-width: the pane contributes zero fixed padding.
         assertEquals(0, m.assistantPanePadHDp)
         assertEquals(0, m.assistantPanePadTopDp)
@@ -23,9 +23,9 @@ class ChatOutputWindowSizerTest {
     fun standardPhoneReclaimsBottomSpaceWhenKeyboardOpens() {
         val closed = ChatOutputWindowSizer.compute(screenWidthDp = 393, screenHeightDp = 852, imeVisible = false)
         val open = ChatOutputWindowSizer.compute(screenWidthDp = 393, screenHeightDp = 852, imeVisible = true)
-        assertEquals(6, closed.outerPadBottomDp) // dock tucks in ChatBox: no dead gap
+        assertEquals(8, closed.outerPadBottomDp) // dock tucks in ChatBox: no dead gap
         assertEquals(86, closed.dockClearanceDp)
-        assertEquals(6, open.outerPadBottomDp)
+        assertEquals(8, open.outerPadBottomDp)
         assertTrue(open.stepsDefaultHeightDp < closed.stepsDefaultHeightDp)
         assertTrue(open.liveStreamHeightDp < closed.liveStreamHeightDp)
         assertFalse(closed.compactWelcome)
@@ -35,7 +35,7 @@ class ChatOutputWindowSizerTest {
     @Test
     fun tabletUsesBalancedColumnPaddingAndReaderFriendlyUserWidth() {
         val m = ChatOutputWindowSizer.compute(screenWidthDp = 960, screenHeightDp = 1280, imeVisible = false)
-        assertEquals(18, m.outerPadHDp)
+        assertEquals(24, m.outerPadHDp)
         // Borderless answers: zero pane padding at every width.
         assertEquals(0, m.assistantPanePadHDp)
         assertTrue(m.userBubbleMaxWidthFraction <= 0.70f)

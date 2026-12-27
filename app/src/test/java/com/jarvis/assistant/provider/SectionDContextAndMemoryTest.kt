@@ -75,7 +75,7 @@ class SectionDContextAndMemoryTest {
         val turns = listOf(
             StoredTurn("1", "my name is Sukant and remember I prefer Kotlin", "Noted."),
             StoredTurn("2", "tiny middle", "ok"),
-            StoredTurn("3", "HUGE ".repeat(1_200), "BIG ".repeat(1_200)),
+            StoredTurn("3", "HUGE ".repeat(3_000), "BIG ".repeat(3_000)),
             StoredTurn("4", "latest small question", "latest small answer")
         )
         val fit = PromptContextManager.buildContextSafely(

@@ -88,11 +88,6 @@ class IncrementalMarkdown {
     ): CharSequence {
         if (prefix.isEmpty()) return MarkdownRenderer.render(tail, density, palette)
         if (tail.isEmpty()) return prefixOut
-        // Reuse the cached settled prefix so long streaming replies stay O(tail) per update instead of O(total).
-        val ssb = android.text.SpannableStringBuilder(prefixOut)
-        if (ssb.isNotEmpty() && ssb[ssb.length - 1] != '\n') ssb.append('\n')
-        ssb.append('\n')
-        ssb.append(MarkdownRenderer.render(tail, density, palette))
-        return ssb
+        return MarkdownRenderer.render("$prefix\n\n$tail", density, palette)
     }
 }

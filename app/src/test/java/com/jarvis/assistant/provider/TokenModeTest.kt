@@ -17,10 +17,9 @@ class TokenModeTest {
     @Test
     fun systemPrompt_contains_adaptive_thinking_and_work_priority() {
         val prompt = ChatContext.systemPrompt("Boss", TokenMode.HIGH)
-        assertTrue(prompt.contains("ADAPTIVE THINKING & REASONING COMPLEXITY"))
-        assertTrue(prompt.contains("SIMPLE & CASUAL QUESTIONS"))
-        assertTrue(prompt.contains("COMPLEX TASKS & CODING"))
-        assertTrue(prompt.contains("TOKEN EFFICIENCY — WORK OVER CHATTING"))
+        assertTrue(prompt.contains("Simple questions: answer directly"))
+        assertTrue(prompt.contains("Complex/coding tasks: think systematically"))
+        assertTrue(prompt.contains("[WORK REPLY]"))
         assertTrue(prompt.contains("TOKEN BUDGET: HIGH"))
     }
 

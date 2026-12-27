@@ -668,12 +668,17 @@ class ProviderChatEngine(
                 val tokenMode = tokenModeProvider?.invoke() ?: TokenMode.HIGH
                 val effectivePromptText = sentText[id] ?: text
                 val taskSpec = PromptContextManager.extractSpecification(effectivePromptText)
-                // Stop resending full extracted document text from older turns; keep a compact reference instead.
-                val history = store.completedTurns(excludingId = id).map { turn ->
+                // Follow-ups need what was really sent. Only long document text from turns older than the
+                // newest one is replaced by a short reference, to avoid resending it forever.
+                val completed = store.completedTurns(excludingId = id)
+                val newestSentId = completed.lastOrNull { sentText.containsKey(it.id) }?.id
+                val history = completed.map { turn ->
                     val rawSent = sentText[turn.id]
-                    if (rawSent != null && rawSent != turn.user && rawSent.length > 600) {
-                        turn.copy(user = "${turn.user}\n[Attached document text was already read in that earlier turn; ask to re-read if exact lines are needed.]")
-                    } else turn
+                    when {
+                        rawSent == null -> turn
+                        rawSent.length <= 600 || turn.id == newestSentId -> turn.copy(user = rawSent)
+                        else -> turn.copy(user = "${turn.user}\n[Attached document text was already read in that earlier turn; ask to re-read if exact lines are needed.]")
+                    }
                 }
                 val skillContext = runCatching {
                     if (mode != ChatWorkMode.ASK && text.isNotBlank()) {

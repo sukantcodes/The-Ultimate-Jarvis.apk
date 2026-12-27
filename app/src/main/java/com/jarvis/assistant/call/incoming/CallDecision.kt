@@ -107,9 +107,10 @@ object CallDecision {
     /** Produces a clean one-line lock-screen-safe summary (never "100% complete" dressing). */
     fun buildOneLineSummary(rawSummary: String, isSensitive: Boolean, unlocked: Boolean): String {
         if (isSensitive && !unlocked) return "Jarvis ko kuch batana hai"
+        // No \b after "%": there is no word boundary between "%" and a space.
         val clean = rawSummary
+            .replace(Regex("(?<![\\d.])100%"), "")
             .replace(Regex("\\s+"), " ")
-            .replace(Regex("\\b100%\\b", RegexOption.IGNORE_CASE), "")
             .trim()
         return if (clean.isEmpty()) "Aapka kaam pura ho gaya hai"
         else if (clean.length > 96) clean.take(93).trimEnd() + "…"
