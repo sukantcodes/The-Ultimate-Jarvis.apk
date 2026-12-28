@@ -1,0 +1,11 @@
+# Supabase CLI function deployment configuration for JARVIS JCIE.
+# All client-facing JCIE functions enforce JWT verification at the gateway AND in handler code.
+
+[functions.jcie-api]
+verify_jwt = true
+
+[functions.gemini-live-token]
+verify_jwt = true
+
+[functions.owner-dashboard]
+verify_jwt = true

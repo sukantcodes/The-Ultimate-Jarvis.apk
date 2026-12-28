@@ -42,7 +42,11 @@ data class OwnerRow(
     /** ARGB colour for the badge and the row's accent; 0 keeps the theme accent. */
     val tone: Int = 0,
     /** Full values (complete IDs, timestamps) shown when the row is tapped. */
-    val detail: String = ""
+    val detail: String = "",
+    val actionKind: String = "",
+    val actionTargetId: String = "",
+    val actionTargetLabel: String = "",
+    val actionFlag: Boolean = false
 )
 
 /** Palette shared by the dashboard so every card, badge and chart series has a stable colour. */

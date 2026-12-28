@@ -250,6 +250,8 @@ dependencies {
     implementation("org.nanohttpd:nanohttpd:2.3.1")
     implementation("com.hierynomus:sshj:0.38.0")
     implementation("org.bouncycastle:bcprov-jdk18on:1.78")
+    // Real scannable QR code generation for WhatsApp-MCP guided pairing (Apache-2.0, pure Java).
+    implementation("com.google.zxing:core:3.5.3")
 
     testImplementation("junit:junit:4.13.2")
     // Runs Android text classes (Spannable) on the JVM, so the streaming renderer can be checked against the full one.

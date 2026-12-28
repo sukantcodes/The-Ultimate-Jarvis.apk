@@ -26,7 +26,11 @@ open class GeminiLiveWebSocket(
     /** Per-session temperature override (eliminates cross-identity race from the global companion var). */
     private val sessionTemperature: Double? = null,
     /** Per-session interruption mode override (eliminates cross-session race from the global companion var). */
-    private val sessionNoInterruption: Boolean? = null
+    private val sessionNoInterruption: Boolean? = null,
+    /** Optional short-lived ephemeral token minted by gemini-live-token Edge Function (preferred over raw key). */
+    private val ephemeralToken: String? = null,
+    private val ephemeralWsUrl: String? = null,
+    private val ephemeralAuthScheme: String = "Token"
 ) {
     interface Listener {
         fun onConnectionStateChanged(status: String)
@@ -78,6 +82,7 @@ open class GeminiLiveWebSocket(
 
     private var sessionRenewalJob: Job? = null
     private var reconnectJob: Job? = null
+    @Volatile private var reconnectAttempt: Int = 0
     var promptProvider: (() -> String)? = null
 
     /**
@@ -91,12 +96,14 @@ open class GeminiLiveWebSocket(
     open fun connect(scope: CoroutineScope) {
         coroutineScope = scope
         isManuallyStopped.set(false)
+        reconnectAttempt = 0
         initiateConnection()
     }
 
     private val providerName: String get() = custom?.name ?: "Google"
 
     private fun initiateConnection() {
+        val usingEphemeral = !ephemeralToken.isNullOrBlank()
         if (custom != null) {
             val needsKey = custom.auth.method != com.jarvis.assistant.provider.AuthMethod.NONE
             if (needsKey && (custom.auth.secret == null || custom.auth.secret.isBlank)) {
@@ -104,7 +111,7 @@ open class GeminiLiveWebSocket(
                 listener.onConnectionStateChanged("OFFLINE")
                 return
             }
-        } else if (apiKey.isBlank()) {
+        } else if (!usingEphemeral && apiKey.isBlank()) {
             Log.e(TAG, "Gemini API Key is empty. Aborting connection.")
             listener.onError("Gemini API Key is missing. Please configure it in Settings.", isFatal = true, errorCode = "API_KEY_MISSING")
             listener.onConnectionStateChanged("OFFLINE")
@@ -114,14 +121,22 @@ open class GeminiLiveWebSocket(
         listener.onConnectionStateChanged("CONNECTING...")
 
         try {
-            val request = if (custom != null) buildCustomRequest(custom) else Request.Builder()
-                .url(GeminiConstants.WS_BASE_URL)
-                .header("x-goog-api-key", apiKey)
-                .build()
+            val request = when {
+                custom != null -> buildCustomRequest(custom)
+                usingEphemeral -> Request.Builder()
+                    .url(ephemeralWsUrl?.takeIf { it.startsWith("wss://") } ?: GeminiConstants.WS_BASE_URL)
+                    .header("Authorization", "${ephemeralAuthScheme.ifBlank { "Token" }} ${ephemeralToken!!.trim()}")
+                    .build()
+                else -> Request.Builder()
+                    .url(GeminiConstants.WS_BASE_URL)
+                    .header("x-goog-api-key", apiKey)
+                    .build()
+            }
 
             webSocket = client.newWebSocket(request, object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
-                    Log.d(TAG, "WebSocket connected to Gemini Live. Sending BidiSetup...")
+                    Log.d(TAG, "WebSocket connected to Gemini Live (ephemeral=$usingEphemeral). Sending BidiSetup...")
+                    reconnectAttempt = 0
                     isConnected.set(true)
                     isSetupComplete.set(false)
                     listener.onConnectionStateChanged("CONFIGURING...")
@@ -199,7 +214,7 @@ open class GeminiLiveWebSocket(
                     val code = response?.code ?: 0
                     val responseBody = try { response?.body?.string() } catch (_: Exception) { null }
                     val errorMsg = t.message ?: "WebSocket connection failure"
-                    if (custom == null) Log.e(TAG, "WebSocket failure: code=$code, errorMsg=$errorMsg, body=$responseBody", t)
+                    if (custom == null) Log.e(TAG, "WebSocket failure: code=$code, errorMsg=$errorMsg (ephemeral=$usingEphemeral)")
                     else Log.e(TAG, "WebSocket failure for custom provider: code=$code")
                     isConnected.set(false)
                     isSetupComplete.set(false)
@@ -219,9 +234,15 @@ open class GeminiLiveWebSocket(
                             (responseBody?.contains("RESOURCE_EXHAUSTED", ignoreCase = true) == true)
 
                     if (isApiKeyError) {
-                        Log.e(TAG, "Fatal failure: Invalid API Key (HTTP $code)")
-                        listener.onError("Invalid API Key: $providerName rejected the key. Please verify the key for $providerName in Settings.", isFatal = true, errorCode = "API_KEY_INVALID")
-                        listener.onConnectionStateChanged("ERROR • INVALID KEY")
+                        if (usingEphemeral) {
+                            Log.w(TAG, "Ephemeral Live token rejected or expired (HTTP $code)")
+                            listener.onError("Live voice session token expired. Reconnecting requires a fresh token.", isFatal = true, errorCode = "EPHEMERAL_TOKEN_EXPIRED")
+                            listener.onConnectionStateChanged("ERROR • TOKEN EXPIRED")
+                        } else {
+                            Log.e(TAG, "Fatal failure: Invalid API Key (HTTP $code)")
+                            listener.onError("Invalid API Key: $providerName rejected the key. Please verify the key for $providerName in Settings.", isFatal = true, errorCode = "API_KEY_INVALID")
+                            listener.onConnectionStateChanged("ERROR • INVALID KEY")
+                        }
                         return
                     }
 
@@ -1462,10 +1483,18 @@ open class GeminiLiveWebSocket(
 
     private fun scheduleReconnect() {
         reconnectJob?.cancel()
+        val attempt = ++reconnectAttempt
+        if (attempt > 5) {
+            Log.e(TAG, "Reconnect budget exhausted after 5 attempts.")
+            listener.onError("Connection lost after 5 retries. Please reconnect.", isFatal = true, errorCode = "RECONNECT_EXHAUSTED")
+            listener.onConnectionStateChanged("OFFLINE")
+            return
+        }
+        val delayMs = com.jarvis.assistant.comm.voice.GeminiLiveSessionController.computeBackoffMs(attempt)
         reconnectJob = coroutineScope?.launch(Dispatchers.IO) {
-            delay(500)
+            Log.d(TAG, "Scheduling reconnect attempt $attempt/5 in ${delayMs}ms...")
+            delay(delayMs)
             if (!isManuallyStopped.get()) {
-                Log.d(TAG, "Attempting auto-reconnect...")
                 initiateConnection()
             }
         }

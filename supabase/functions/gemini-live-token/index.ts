@@ -1,39 +1,48 @@
 // Short-lived Gemini Live ephemeral token minter.
 // Never exposes the long-lived GEMINI_API_KEY to Android APKs, logs, or UI responses.
-// Requires authenticated Supabase user JWT + server-side GEMINI_API_KEY secret.
+// Follows Google AI Studio Live API docs: POST /v1beta/auth_tokens -> BidiGenerateContentConstrained
+// authenticated via `Authorization: Token <ephemeral>` or `?access_token=<ephemeral>`.
 
-import { adminClient, authenticate, json, sanitizeText } from "../jcie-api/common.ts";
+import { adminClient, authenticate, isAccessBlocked, json, sanitizeText } from "./common.ts";
 
 const ALLOWED_MODELS = new Set([
   "models/gemini-3.1-flash-live-preview",
   "models/gemini-3.8-live",
   "models/gemini-live-1",
+  "models/gemini-4-live",
 ]);
 
-const DEFAULT_MODEL = "models/gemini-3.1-flash-live-preview";
+const DEFAULT_MODEL = "models/gemini-live-1";
 const AUTH_TOKENS_URL = "https://generativelanguage.googleapis.com/v1beta/auth_tokens";
+const WS_CONSTRAINED_URL =
+  "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
 
 Deno.serve(async (req: Request) => {
-  if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+  if (req.method !== "POST") return json({ ok: false, error: "method_not_allowed", message: "POST required." }, 405);
 
   try {
     const admin = adminClient();
     const user = await authenticate(req, admin);
-    if (!user) return json({ error: "unauthorized" }, 401);
+    if (!user) return json({ ok: false, error: "unauthorized", message: "Valid account session required." }, 401);
 
-    const { data: allowed } = await admin.rpc("jcie_rate_check", {
+    if (await isAccessBlocked(admin, user.id, req)) {
+      return json({ ok: false, error: "access_blocked", message: "Access is restricted for this account." }, 403);
+    }
+
+    const { data: allowed, error: rateErr } = await admin.rpc("jcie_rate_check", {
       p_bucket: `gemini_live_token:${user.id}`,
       p_limit: 20,
       p_window_seconds: 300,
     });
-    if (allowed === false) {
-      return json({ error: "rate_limited", message: "Too many live session token requests." }, 429);
+    if (rateErr || allowed !== true) {
+      return json({ ok: false, error: "rate_limited", message: "Too many live session token requests." }, 429);
     }
 
     const apiKey = Deno.env.get("GEMINI_API_KEY")?.trim();
     if (!apiKey) {
       return json(
         {
+          ok: false,
           error: "gemini_not_configured",
           configured: false,
           message: "Server-side GEMINI_API_KEY secret is not configured.",
@@ -44,7 +53,10 @@ Deno.serve(async (req: Request) => {
 
     let body: Record<string, unknown> = {};
     try {
-      body = (await req.json()) as Record<string, unknown>;
+      const parsed = await req.json();
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        body = parsed as Record<string, unknown>;
+      }
     } catch {
       body = {};
     }
@@ -52,9 +64,10 @@ Deno.serve(async (req: Request) => {
     const requestedModel = sanitizeText(body.model, 80);
     const model = ALLOWED_MODELS.has(requestedModel) ? requestedModel : DEFAULT_MODEL;
 
-    // 10-minute session lifetime, 2-minute window to initiate the WebSocket handshake.
+    // 15-minute session window (with sessionResumption enabled for reconnects),
+    // 2-minute window to initiate the initial WebSocket handshake.
     const now = Date.now();
-    const expireTime = new Date(now + 10 * 60 * 1000).toISOString();
+    const expireTime = new Date(now + 15 * 60 * 1000).toISOString();
     const newSessionExpireTime = new Date(now + 2 * 60 * 1000).toISOString();
 
     const upstreamResp = await fetch(AUTH_TOKENS_URL, {
@@ -63,12 +76,17 @@ Deno.serve(async (req: Request) => {
         "Content-Type": "application/json",
         "x-goog-api-key": apiKey,
       },
+      signal: AbortSignal.timeout(10_000),
       body: JSON.stringify({
         uses: 1,
         expireTime,
         newSessionExpireTime,
         bidiGenerateContentSetup: {
           model,
+          sessionResumption: {},
+          generationConfig: {
+            responseModalities: ["AUDIO"],
+          },
         },
       }),
     });
@@ -84,14 +102,14 @@ Deno.serve(async (req: Request) => {
         details: { status: upstreamResp.status, model },
       });
       return json(
-        { error: "upstream_error", message: `Token minting failed (HTTP ${upstreamResp.status}).` },
+        { ok: false, error: "upstream_error", message: `Token minting failed (HTTP ${upstreamResp.status}).` },
         502,
       );
     }
 
     const payload = (await upstreamResp.json()) as { name?: string; expireTime?: string };
     if (!payload.name) {
-      return json({ error: "upstream_invalid", message: "No ephemeral token returned." }, 502);
+      return json({ ok: false, error: "upstream_invalid", message: "No ephemeral token returned." }, 502);
     }
 
     await admin.from("jcie_audit_logs").insert({
@@ -105,15 +123,16 @@ Deno.serve(async (req: Request) => {
     });
 
     return json({
+      ok: true,
       token: payload.name,
       model,
       expires_at: payload.expireTime ?? expireTime,
       new_session_expires_at: newSessionExpireTime,
       auth_header: "Authorization",
-      ws_url:
-        "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained",
+      auth_scheme: "Token",
+      ws_url: WS_CONSTRAINED_URL,
     });
   } catch (_err) {
-    return json({ error: "server_error" }, 500);
+    return json({ ok: false, error: "server_error", message: "Internal error minting live token." }, 500);
   }
 });

@@ -757,53 +757,36 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
                 return
             }
         }
-        if (row.detail.startsWith("JCIE_PAUSE|")) {
-            val targetPaused = row.detail.removePrefix("JCIE_PAUSE|").toBooleanStrictOrNull() ?: true
-            PremiumDialog.create(this)
-                .eyebrow("COMMUNICATION INTELLIGENCE")
-                .title(if (targetPaused) "Pause All Automation?" else "Resume Automation?")
-                .message(
-                    if (targetPaused) {
-                        "Immediately pauses all autonomous WhatsApp replies across connected accounts. Incoming messages will still be queued for human review."
-                    } else {
-                        "Resumes autonomous messaging only for accounts and contacts that have explicitly authorized it."
-                    }
-                )
-                .negative(getString(R.string.owner_close))
-                .positive(if (targetPaused) "Pause Now" else "Resume") {
-                    lifecycleScope.launch {
-                        when (val r = OwnerDashboardClient.jcieSetPaused(targetPaused, if (targetPaused) "owner_dashboard_pause" else "owner_dashboard_resume")) {
-                            is OwnerResult.Ok -> {
-                                Toast.makeText(
-                                    this@OwnerDashboardActivity,
-                                    if (targetPaused) "Automation paused." else "Automation resumed.",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                                load()
-                            }
-                            else -> handleFailure(r)
-                        }
-                    }
-                    true
-                }
-                .show()
-            return
-        }
-        if (row.detail.startsWith("JCIE_REVOKE|")) {
-            val parts = row.detail.split("|", limit = 3)
-            if (parts.size == 3) {
-                val connId = parts[1]
-                val connName = parts[2]
+        when (row.actionKind) {
+            "jcie_pause" -> {
+                val targetPaused = row.actionFlag
                 PremiumDialog.create(this)
-                    .eyebrow("SECURITY REVOCATION")
-                    .title("Revoke $connName?")
-                    .message("Deletes encrypted provider credentials from the backend and immediately marks this connector revoked.")
+                    .eyebrow("COMMUNICATION INTELLIGENCE")
+                    .title(if (targetPaused) "Pause All Automation?" else "Clear Owner Global Pause?")
+                    .message(
+                        if (targetPaused) {
+                            "Immediately pauses autonomous WhatsApp replies across all JCIE accounts. Incoming events remain queued for human review."
+                        } else {
+                            "Clears owner-initiated global pauses only. Accounts paused individually by users or still in initial setup stay paused."
+                        }
+                    )
                     .negative(getString(R.string.owner_close))
-                    .positive("Revoke") {
+                    .positive(if (targetPaused) "Pause Globally" else "Clear Owner Pause") {
                         lifecycleScope.launch {
-                            when (val r = OwnerDashboardClient.jcieDisconnectConnector(connId)) {
+                            when (
+                                val r = OwnerDashboardClient.jcieSetPaused(
+                                    paused = targetPaused,
+                                    reason = if (targetPaused) "owner_dashboard_pause" else "owner_dashboard_resume",
+                                    scope = "global",
+                                    confirmGlobal = true
+                                )
+                            ) {
                                 is OwnerResult.Ok -> {
-                                    Toast.makeText(this@OwnerDashboardActivity, "Connector revoked.", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(
+                                        this@OwnerDashboardActivity,
+                                        if (targetPaused) "Global automation pause active." else "Owner global pause cleared.",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
                                     load()
                                 }
                                 else -> handleFailure(r)
@@ -813,6 +796,31 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
                     }
                     .show()
                 return
+            }
+            "jcie_revoke" -> {
+                val connId = row.actionTargetId
+                val connName = row.actionTargetLabel.ifBlank { row.title }
+                if (connId.isNotBlank()) {
+                    PremiumDialog.create(this)
+                        .eyebrow("SECURITY REVOCATION")
+                        .title("Revoke $connName?")
+                        .message("Deletes encrypted provider credentials from the backend, cancels pending queued events, and immediately marks this connector revoked.")
+                        .negative(getString(R.string.owner_close))
+                        .positive("Revoke") {
+                            lifecycleScope.launch {
+                                when (val r = OwnerDashboardClient.jcieDisconnectConnector(connId)) {
+                                    is OwnerResult.Ok -> {
+                                        Toast.makeText(this@OwnerDashboardActivity, "Connector revoked.", Toast.LENGTH_SHORT).show()
+                                        load()
+                                    }
+                                    else -> handleFailure(r)
+                                }
+                            }
+                            true
+                        }
+                        .show()
+                    return
+                }
             }
         }
 

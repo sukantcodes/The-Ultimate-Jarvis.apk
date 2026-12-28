@@ -205,22 +205,28 @@ object OwnerDashboardClient {
             val available = b.get("available")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true
             val geminiCfg = b.get("gemini_live_configured")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true
             val encCfg = b.get("secrets_encryption_configured")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true
+            val voipCfg = b.get("voip_signaling_configured")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true
+            val errorKind = b.str("error_kind").orEmpty()
             if (!available) {
+                val isMigrationMissing = errorKind == "migration_missing"
+                val title = if (isMigrationMissing) "JCIE Schema Not Applied" else "JCIE Status Unavailable"
+                val badge = if (isMigrationMissing) "SETUP" else "ERROR"
+                val tone = if (isMigrationMissing) OwnerPalette.AMBER else OwnerPalette.RED
                 return@call OwnerPage(
                     rows = listOf(
                         OwnerRow(
-                            title = "JCIE Schema Not Applied",
+                            title = title,
                             line2 = b.str("note") ?: "Apply 20261228000000_jcie_core.sql to enable live stats.",
-                            line3 = "Gemini Live backend key: ${if (geminiCfg) "Configured" else "Missing"} · Encryption key: ${if (encCfg) "Configured" else "Missing"}",
-                            badge = "SETUP",
-                            tone = OwnerPalette.AMBER,
-                            detail = "Run the additive JCIE migration (supabase/migrations/20261228000000_jcie_core.sql) and deploy the jcie-api, gemini-live-token, and whatsapp-webhook Edge Functions."
+                            line3 = "Gemini key: ${if (geminiCfg) "Set" else "Missing"} · Vault key: ${if (encCfg) "Set" else "Missing"} · VoIP signaling: ${if (voipCfg) "Set" else "Missing"}",
+                            badge = badge,
+                            tone = tone,
+                            detail = "Error kind: ${errorKind.ifBlank { "unknown" }}\n\nApply supabase/migrations/20261228000000_jcie_core.sql, deploy jcie-api, gemini-live-token, and owner-dashboard Edge Functions, and run the cloud-worker docker-compose stack (lharries/whatsapp-mcp bridge + jcie-worker)."
                         )
                     ),
                     total = 1,
                     page = 0,
                     pageSize = PAGE_SIZE,
-                    note = "Communication Intelligence requires the additive JCIE migration."
+                    note = b.str("note") ?: "Communication Intelligence status could not be loaded."
                 )
             }
 
@@ -232,8 +238,9 @@ object OwnerDashboardClient {
             val connectors = b.arr("connectors") ?: JsonArray()
             val recent = b.arr("recent_actions") ?: JsonArray()
             val security = b.arr("security_logs") ?: JsonArray()
+            val activeMcpTokens = b.long("active_mcp_tokens_count")
 
-            // 1) Emergency automation pause action row
+            // 1) Emergency automation pause action row (global scope with explicit confirmation)
             val pausedCount = accounts?.long("paused") ?: 0L
             val totalAccounts = accounts?.long("total") ?: 0L
             val allPaused = totalAccounts > 0L && pausedCount == totalAccounts
@@ -241,22 +248,28 @@ object OwnerDashboardClient {
                 OwnerRow(
                     title = if (allPaused) "Emergency Pause ACTIVE" else "Emergency Automation Pause",
                     line2 = "$pausedCount / $totalAccounts account(s) paused · Autonomous authorized: ${accounts?.long("autonomous_authorized") ?: 0}",
-                    line3 = if (allPaused) "Tap to resume automation globally" else "Tap to immediately pause all autonomous replies",
+                    line3 = if (allPaused) "Tap to clear owner global pause (keeps user pauses)" else "Tap to immediately pause all autonomous replies",
                     badge = if (allPaused) "PAUSED" else "CONTROL",
                     tone = if (allPaused) OwnerPalette.AMBER else OwnerPalette.RED,
-                    detail = if (allPaused) "JCIE_PAUSE|false" else "JCIE_PAUSE|true"
+                    detail = if (allPaused) {
+                        "Clears owner-initiated global pauses across JCIE accounts. User-specific pauses and initial_setup remain protected."
+                    } else {
+                        "Sets automation_paused=true across all JCIE accounts."
+                    },
+                    actionKind = "jcie_pause",
+                    actionFlag = !allPaused
                 )
             )
 
-            // 2) Gemini Live & secrets encryption status
+            // 2) Gemini Live, Vault, VoIP signaling & active MCP tokens
             rows.add(
                 OwnerRow(
-                    title = "Gemini Live & Secret Vault",
-                    line2 = "Ephemeral token API: ${if (geminiCfg) "Configured" else "Not configured"}",
-                    line3 = "AES-256-GCM master key: ${if (encCfg) "Configured" else "Not configured"}",
+                    title = "Gemini Live, Vault & VoIP",
+                    line2 = "Gemini key: ${if (geminiCfg) "Configured" else "Missing"} · Vault key: ${if (encCfg) "Configured" else "Missing"} · MCP tokens: $activeMcpTokens",
+                    line3 = "VoIP signaling: ${if (voipCfg) "URL configured (TURN/native WebRTC SDK required)" else "Not configured"}",
                     badge = if (geminiCfg && encCfg) "READY" else "CONFIG",
                     tone = if (geminiCfg && encCfg) OwnerPalette.GREEN else OwnerPalette.AMBER,
-                    detail = "Server-side status\nGEMINI_API_KEY: ${if (geminiCfg) "set" else "unset"}\nJCIE_MASTER_KEY: ${if (encCfg) "set" else "unset"}\n\nPermanent API keys are never embedded in the Android APK."
+                    detail = "Server-side status\nGEMINI_API_KEY: ${if (geminiCfg) "set" else "unset"}\nJCIE_MASTER_KEY: ${if (encCfg) "set" else "unset"}\nVOIP_SIGNALING_URL: ${if (voipCfg) "set" else "unset"}\nActive per-user MCP tokens: $activeMcpTokens\n\nPermanent API keys are never embedded in the Android APK. VoIP calling is NOT production-ready until TURN servers and native WebRTC media transport are attached."
                 )
             )
 
@@ -289,8 +302,8 @@ object OwnerDashboardClient {
                     title = "Device Compatibility Fleet",
                     line2 = "$activeDevs active device(s) · $fcmDevs with FCM token · Policies: ${b.long("contact_policies_count")}",
                     line3 = mfgSummary,
-                    badge = "DEVICES",
-                    tone = OwnerPalette.BLUE,
+                    badge = if (fcmDevs > 0L) "DEVICES" else "NO FCM",
+                    tone = if (fcmDevs > 0L) OwnerPalette.BLUE else OwnerPalette.AMBER,
                     detail = "Active JCIE devices: $activeDevs\nFCM token registered: $fcmDevs\nContact policies: ${b.long("contact_policies_count")}\n\nBy manufacturer\n$mfgSummary"
                 )
             )
@@ -301,7 +314,7 @@ object OwnerDashboardClient {
                     OwnerRow(
                         title = "Cloud Worker Heartbeat",
                         line2 = "No persistent worker heartbeat recorded yet",
-                        line3 = "Deploy cloud-worker/jcie-worker to keep processing independent of phones",
+                        line3 = "Deploy cloud-worker docker-compose stack (lharries/whatsapp-mcp bridge + jcie-worker)",
                         badge = "OFFLINE",
                         tone = OwnerPalette.GREY,
                         detail = "No rows in jcie_worker_heartbeats yet."
@@ -330,13 +343,20 @@ object OwnerDashboardClient {
                 val c = el.asJsonObject
                 val id = c.str("id").orEmpty()
                 val name = c.str("display_name") ?: c.str("provider_type") ?: "Connector"
+                val providerType = c.str("provider_type").orEmpty()
                 val st = c.str("status") ?: "unknown"
                 val official = c.get("provider_official")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true
+                val providerLabel = when {
+                    providerType == "whatsapp_mcp_bridge" -> "lharries/whatsapp-mcp (unofficial)"
+                    official -> "Official"
+                    else -> "Unofficial"
+                }
+                val canRevoke = id.isNotBlank() && st != "revoked"
                 rows.add(
                     OwnerRow(
                         title = name,
-                        line2 = "${if (official) "Official" else "Unofficial"} · Account: ${c.str("account_identifier") ?: "—"} · Health: ${c.str("health_status") ?: "unknown"}",
-                        line3 = "Last sync: ${fmt(c.str("last_sync_at"))} · Tap to inspect or revoke",
+                        line2 = "$providerLabel · Account: ${c.str("account_identifier") ?: "—"} · Health: ${c.str("health_status") ?: "unknown"}",
+                        line3 = "Last sync: ${fmt(c.str("last_sync_at"))} · ${if (canRevoke) "Tap to revoke" else "Revoked"}",
                         badge = st.uppercase(),
                         tone = when (st) {
                             "connected" -> OwnerPalette.GREEN
@@ -344,7 +364,10 @@ object OwnerDashboardClient {
                             "revoked" -> OwnerPalette.GREY
                             else -> OwnerPalette.AMBER
                         },
-                        detail = if (id.isNotBlank() && st != "revoked") "JCIE_REVOKE|$id|$name" else "Status: $st\nError: ${c.str("last_error_summary") ?: "none"}"
+                        detail = "Connector: $name\nProvider: $providerLabel\nStatus: $st\nAccount: ${c.str("account_identifier") ?: "—"}\nError: ${c.str("last_error_summary") ?: "none"}",
+                        actionKind = if (canRevoke) "jcie_revoke" else "",
+                        actionTargetId = if (canRevoke) id else "",
+                        actionTargetLabel = if (canRevoke) name else ""
                     )
                 )
             }
@@ -393,11 +416,20 @@ object OwnerDashboardClient {
             )
         }
 
-    suspend fun jcieSetPaused(paused: Boolean, reason: String): OwnerResult<Boolean> =
+    suspend fun jcieSetPaused(
+        paused: Boolean,
+        reason: String,
+        scope: String? = null,
+        confirmGlobal: Boolean = false,
+        userId: String? = null
+    ): OwnerResult<Boolean> =
         call(JsonObject().apply {
             addProperty("action", "jcie_pause")
             addProperty("paused", paused)
             addProperty("reason", reason)
+            if (!userId.isNullOrBlank()) addProperty("user_id", userId)
+            if (!scope.isNullOrBlank()) addProperty("scope", scope)
+            if (confirmGlobal) addProperty("confirm_global", true)
         }) { true }
 
     suspend fun jcieDisconnectConnector(connectorId: String): OwnerResult<Boolean> =

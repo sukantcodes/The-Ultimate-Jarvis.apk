@@ -139,13 +139,20 @@ object DeviceCompatibilityProfile {
             "USE_FULL_SCREEN_INTENT not granted; incoming VoIP falls back to heads-up CallStyle notification."
         )
 
-        // Self-managed Telecom VoIP (standard API 26+)
+        // Self-managed Telecom VoIP (standard API 26+ + MANAGE_OWN_CALLS)
         val telecomMgr = app.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
-        val selfManagedVoip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && telecomMgr != null
+        val hasOwnCallsPerm = ContextCompat.checkSelfPermission(
+            app,
+            Manifest.permission.MANAGE_OWN_CALLS
+        ) == PackageManager.PERMISSION_GRANTED
+        val selfManagedVoip = telecomMgr != null && hasOwnCallsPerm
         record(
             "voip_self_managed_telecom",
             selfManagedVoip,
-            "TelecomManager unavailable on this device."
+            when {
+                telecomMgr == null -> "TelecomManager unavailable on this device."
+                else -> "MANAGE_OWN_CALLS permission not granted."
+            }
         )
 
         // SIM telephony audit (honest SDK limitations)
@@ -172,7 +179,7 @@ object DeviceCompatibilityProfile {
             "Firebase Messaging SDK/google-services.json not bundled in this build; sync uses pull/Realtime fallback."
         )
 
-        // Gemini Live support indicator (runtime token check handled separately via backend)
+        // Gemini Live protocol support (ephemeral token backend check is reported live via jcie-api)
         record(
             "gemini_live_protocol",
             GeminiConstants.WS_BASE_URL.startsWith("wss://"),
@@ -186,7 +193,6 @@ object DeviceCompatibilityProfile {
                 "$mfg devices may apply extra battery/autostart management; cloud worker keeps WhatsApp processing independent."
         }
 
-        // Suppress unused RoleManager import warning cleanly by referencing in SimCallCapabilityAudit
         val roleAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
             app.getSystemService(RoleManager::class.java) != null
         record("android_role_manager", roleAvailable, "RoleManager requires Android 10 (API 29)+.")

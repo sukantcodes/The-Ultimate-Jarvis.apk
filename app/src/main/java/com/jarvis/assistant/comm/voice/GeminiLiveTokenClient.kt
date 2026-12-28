@@ -18,7 +18,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Fetches short-lived Gemini Live ephemeral auth tokens from the `gemini-live-token`
- * Supabase Edge Function. No permanent Gemini API key is ever embedded in the APK.
+ * Supabase Edge Function. Follows Google AI Studio Live API docs:
+ * `BidiGenerateContentConstrained` with `Authorization: Token <token>` (or `?access_token=`).
  */
 object GeminiLiveTokenClient {
     private val jsonType = "application/json; charset=utf-8".toMediaType()
@@ -33,7 +34,10 @@ object GeminiLiveTokenClient {
         val token: String,
         val model: String,
         val wsUrl: String,
-        val expiresAtIso: String
+        val authHeader: String,
+        val authScheme: String,
+        val expiresAtIso: String,
+        val newSessionExpiresAtIso: String
     )
 
     sealed class Outcome {
@@ -67,7 +71,7 @@ object GeminiLiveTokenClient {
                             obj?.safeStr("message") ?: "Server-side Gemini Live key is not configured."
                         )
                     }
-                    if (!resp.isSuccessful || obj == null) {
+                    if (!resp.isSuccessful || obj == null || obj.safeBool("ok") == false) {
                         return@withContext Outcome.Failed(
                             obj?.safeStr("message") ?: "Token request failed (HTTP ${resp.code})."
                         )
@@ -81,7 +85,10 @@ object GeminiLiveTokenClient {
                             token = token,
                             model = obj.safeStr("model") ?: model,
                             wsUrl = obj.safeStr("ws_url") ?: GeminiConstants.WS_BASE_URL,
-                            expiresAtIso = obj.safeStr("expires_at").orEmpty()
+                            authHeader = obj.safeStr("auth_header") ?: "Authorization",
+                            authScheme = obj.safeStr("auth_scheme") ?: "Token",
+                            expiresAtIso = obj.safeStr("expires_at").orEmpty(),
+                            newSessionExpiresAtIso = obj.safeStr("new_session_expires_at").orEmpty()
                         )
                     )
                 }
@@ -95,4 +102,7 @@ object GeminiLiveTokenClient {
 
     private fun JsonObject.safeStr(key: String): String? =
         get(key)?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString
+
+    private fun JsonObject.safeBool(key: String): Boolean? =
+        get(key)?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.let { runCatching { it.asBoolean }.getOrNull() }
 }

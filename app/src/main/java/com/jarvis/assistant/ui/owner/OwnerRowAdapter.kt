@@ -50,12 +50,15 @@ class OwnerRowAdapter(private val onClick: (OwnerRow) -> Unit) :
             val warning = ThemeManager.getThemeWarningColor()
             val tv = TypedValue()
             val error = if (context.theme.resolveAttribute(R.attr.themeError, tv, true)) tv.data else warning
+            val tvMuted = TypedValue()
+            val muted = if (context.theme.resolveAttribute(R.attr.themeTextMuted, tvMuted, true)) tvMuted.data else accent
             return when (rawTone) {
                 OwnerPalette.CYAN, OwnerPalette.BLUE -> accent
                 OwnerPalette.VIOLET, OwnerPalette.PINK -> secondary
                 OwnerPalette.GREEN -> success
                 OwnerPalette.AMBER, OwnerPalette.ORANGE -> warning
                 OwnerPalette.RED -> error
+                OwnerPalette.GREY -> muted
                 0 -> accent
                 else -> rawTone
             }

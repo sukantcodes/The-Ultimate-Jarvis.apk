@@ -57,6 +57,7 @@ import com.jarvis.assistant.tools.mcp.McpRuntime
 import com.jarvis.assistant.tools.mcp.McpServerConfig
 import com.jarvis.assistant.tools.mcp.McpSignIn
 import com.jarvis.assistant.tools.mcp.McpState
+import com.jarvis.assistant.auth.AuthManager
 import com.jarvis.assistant.comm.client.JcieApiClient
 import com.jarvis.assistant.comm.compat.CapabilityReporter
 import com.jarvis.assistant.ui.Debouncer
@@ -101,6 +102,8 @@ class ConnectorsActivity : AppCompatActivity() {
     private var selectedCategory = CHIP_ALL
     private var updatingUi = false
     private var jcieStatus: JcieApiClient.StatusSnapshot? = null
+    private var jcieError: String? = null
+    private var jcieUserId: String? = null
     private var jcieLoadJob: Job? = null
 
     private val skills: SkillsTab by lazy {
@@ -258,15 +261,36 @@ class ConnectorsActivity : AppCompatActivity() {
 
     private fun refreshJcieStatus() {
         jcieLoadJob?.cancel()
+        val currentUser = if (AuthManager.isSignedIn) AuthManager.session.value?.userId else null
+        if (currentUser == null) {
+            jcieUserId = null
+            jcieStatus = null
+            jcieError = null
+            updateStats()
+            if (!showingSkills && !updatingUi) renderConnectors()
+            return
+        }
+        if (jcieUserId != currentUser) {
+            jcieUserId = currentUser
+            jcieStatus = null
+            jcieError = null
+        }
         jcieLoadJob = lifecycleScope.launch {
             runCatching { CapabilityReporter.syncIfDue(applicationContext) }
             when (val res = JcieApiClient.fetchStatus()) {
                 is JcieApiClient.Result.Ok -> {
+                    if (AuthManager.session.value?.userId != currentUser) return@launch
                     jcieStatus = res.data
+                    jcieError = null
                     updateStats()
                     if (!showingSkills && !updatingUi) renderConnectors()
                 }
-                is JcieApiClient.Result.Error -> Unit
+                is JcieApiClient.Result.Error -> {
+                    if (AuthManager.session.value?.userId != currentUser) return@launch
+                    jcieError = res.message
+                    updateStats()
+                    if (!showingSkills && !updatingUi) renderConnectors()
+                }
             }
         }
     }
@@ -401,23 +425,36 @@ class ConnectorsActivity : AppCompatActivity() {
         val status = conn?.status ?: "disconnected"
         val isConnected = status == "connected"
         val isPaused = snap?.automationPaused == true
+        val errMsg = jcieError
         val (badgeLabel, badgeColor) = when {
             isConnected && isPaused -> "Connected · Paused" to ChatThemeColors.warning(this)
             isConnected -> "Connected" to ChatThemeColors.success(this)
-            status == "pairing_required" -> "Pairing Required" to ChatThemeColors.warning(this)
+            status == "pairing" || status == "pairing_required" -> "Pairing" to ChatThemeColors.warning(this)
             status == "connecting" -> "Connecting" to ChatThemeColors.accent(this)
+            status == "reconnecting" -> "Reconnecting" to ChatThemeColors.warning(this)
+            status == "paused" -> "Paused" to ChatThemeColors.warning(this)
             status == "error" -> "Error" to ChatThemeColors.error(this)
+            snap == null && !errMsg.isNullOrBlank() -> "Unavailable" to ChatThemeColors.warning(this)
             else -> "Disconnected" to ChatThemeColors.textMuted(this)
         }
         val subtitle = when {
             isConnected -> {
-                val mode = if (conn?.official == true) "Official Cloud API" else "Unofficial Bridge"
-                val sync = conn?.lastSyncAt?.take(16)?.replace('T', ' ') ?: "just now"
-                "$mode · Health: ${conn?.healthStatus ?: "unknown"} · Sync: $sync"
+                val sync = conn?.lastSyncAt?.take(16)?.replace('T', ' ') ?: "pending"
+                "lharries/whatsapp-mcp (unofficial) · Health: ${conn?.healthStatus ?: "unknown"} · Sync: $sync"
             }
-            status == "pairing_required" -> "Cloud worker awaiting QR pairing"
-            status == "error" -> conn?.lastErrorSummary ?: "Connection verification failed"
-            else -> "Cloud-first WhatsApp intelligence & MCP"
+            status == "pairing" || status == "pairing_required" -> "Scan QR code in sheet to finish pairing"
+            status == "connecting" -> "Verifying bridge session with cloud worker…"
+            status == "reconnecting" -> "Bridge reconnecting to WhatsApp Web session…"
+            status == "paused" -> "Connector paused · Resume or manage in sheet"
+            status == "error" -> conn?.lastErrorSummary ?: "Bridge connection verification failed"
+            snap == null && !errMsg.isNullOrBlank() -> errMsg
+            else -> "Open-source WhatsApp MCP (lharries/whatsapp-mcp, unofficial)"
+        }
+        val actionText = when {
+            isConnected -> "Manage"
+            status == "pairing" || status == "pairing_required" -> "Pair QR"
+            status == "error" -> "Reconnect"
+            else -> "Connect"
         }
         renderBuiltInCard(
             logo = R.drawable.ic_conn_whatsapp,
@@ -426,7 +463,7 @@ class ConnectorsActivity : AppCompatActivity() {
             badgeLabel = badgeLabel,
             badgeColor = badgeColor,
             connected = isConnected,
-            actionText = if (isConnected) "Manage" else "Connect"
+            actionText = actionText
         ) {
             WhatsAppMcpSheet.show(this, jcieStatus) { refreshJcieStatus() }
         }

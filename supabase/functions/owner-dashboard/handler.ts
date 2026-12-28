@@ -295,19 +295,36 @@ export function createHandler(d: Deps) {
   }
 
   async function commIntelligence() {
+    const baseFlags = {
+      gemini_live_configured: Boolean(d.env("GEMINI_API_KEY")?.trim()),
+      secrets_encryption_configured: Boolean(d.env("JCIE_MASTER_KEY")?.trim()),
+      voip_signaling_configured: Boolean(d.env("VOIP_SIGNALING_URL")?.trim()),
+    };
     const { data, error } = await d.admin.rpc("jcie_dashboard_summary");
-    if (error || !data) {
+    if (error) {
+      const code = String((error as { code?: string }).code ?? "");
+      const msg = String((error as { message?: string }).message ?? "");
+      const missingRpc = code === "PGRST202" || code === "42883" || msg.includes("jcie_dashboard_summary");
       return {
         available: false,
-        note: "JCIE migration (20261228000000_jcie_core.sql) is not applied yet.",
-        gemini_live_configured: Boolean(d.env("GEMINI_API_KEY")?.trim()),
-        secrets_encryption_configured: Boolean(d.env("JCIE_MASTER_KEY")?.trim()),
+        error_kind: missingRpc ? "migration_missing" : "db_error",
+        note: missingRpc
+          ? "JCIE migration (20261228000000_jcie_core.sql) is not applied yet."
+          : "Unable to query JCIE summary from database.",
+        ...baseFlags,
+      };
+    }
+    if (!data) {
+      return {
+        available: false,
+        error_kind: "empty_response",
+        note: "JCIE summary returned no data.",
+        ...baseFlags,
       };
     }
     return {
       available: true,
-      gemini_live_configured: Boolean(d.env("GEMINI_API_KEY")?.trim()),
-      secrets_encryption_configured: Boolean(d.env("JCIE_MASTER_KEY")?.trim()),
+      ...baseFlags,
       ...data,
     };
   }
@@ -317,52 +334,97 @@ export function createHandler(d: Deps) {
     const reason = typeof body.reason === "string" && body.reason.trim()
       ? body.reason.trim().slice(0, 120)
       : (paused ? "owner_emergency_pause" : "owner_resumed");
-    const targetUserId = typeof body.user_id === "string" && UUID.test(body.user_id.trim())
-      ? body.user_id.trim()
-      : null;
+    const rawUserId = typeof body.user_id === "string" ? body.user_id.trim() : "";
+    const isGlobal = body.scope === "global";
 
+    if (rawUserId && !UUID.test(rawUserId)) {
+      return json({ error: "bad_request", message: "Invalid user_id UUID." }, 400);
+    }
+    if (!rawUserId && !isGlobal) {
+      return json({ error: "bad_request", message: "Specify a valid user_id or explicit scope: \"global\"." }, 400);
+    }
+    if (!rawUserId && isGlobal && body.confirm_global !== true) {
+      return json({ error: "confirmation_required", message: "Global action requires confirm_global: true." }, 400);
+    }
+
+    if (rawUserId) {
+      const { data: updated, error } = await d.admin.from("jcie_accounts")
+        .update({ automation_paused: paused, pause_reason: reason, updated_at: d.now().toISOString() })
+        .eq("user_id", rawUserId)
+        .select("user_id");
+      if (error) return json({ error: "server_error" }, 500);
+      await d.admin.from("jcie_audit_logs").insert({
+        user_id: rawUserId,
+        actor_type: "owner",
+        action: paused ? "owner_emergency_pause" : "owner_resume",
+        outcome: "ok",
+        severity: paused ? "warning" : "info",
+        summary: paused ? `Owner paused automation (${reason})` : "Owner resumed automation",
+      });
+      return json({ ok: true, paused, affected_accounts: Array.isArray(updated) ? updated.length : 0 });
+    }
+
+    // Global pause affects all existing accounts.
+    // Global resume only clears accounts that were paused by owner_emergency_pause (never overrides user pauses or initial_setup).
     let q = d.admin.from("jcie_accounts").update({
       automation_paused: paused,
       pause_reason: reason,
       updated_at: d.now().toISOString(),
     });
-    if (targetUserId) {
-      q = q.eq("user_id", targetUserId);
-    } else {
+    if (paused) {
       q = q.neq("user_id", "00000000-0000-0000-0000-000000000000");
+    } else {
+      q = q.eq("automation_paused", true).like("pause_reason", "owner_%");
     }
-    const { error } = await q;
+    const { data: affected, error } = await q.select("user_id");
     if (error) return json({ error: "server_error" }, 500);
 
-    await d.admin.from("jcie_audit_logs").insert({
-      user_id: targetUserId ?? actor.id,
-      actor_type: "owner",
-      action: paused ? "owner_emergency_pause" : "owner_resume",
-      outcome: "ok",
-      severity: paused ? "warning" : "info",
-      summary: paused ? `Owner paused automation (${reason})` : "Owner resumed automation",
-    });
-    return json({ ok: true, paused });
+    const rows = Array.isArray(affected) ? affected : [];
+    const auditEntries = rows.length > 0
+      ? rows.slice(0, 100).map((r: { user_id: string }) => ({
+          user_id: r.user_id,
+          actor_type: "owner",
+          action: paused ? "owner_global_emergency_pause" : "owner_global_resume",
+          outcome: "ok",
+          severity: paused ? "warning" : "info",
+          summary: paused ? `Owner globally paused automation (${reason})` : "Owner cleared owner-initiated global pause",
+        }))
+      : [{
+          user_id: actor.id,
+          actor_type: "owner",
+          action: paused ? "owner_global_emergency_pause" : "owner_global_resume",
+          outcome: "ok",
+          severity: "warning",
+          summary: "Owner global pause/resume ran (0 matching accounts)",
+        }];
+    await d.admin.from("jcie_audit_logs").insert(auditEntries);
+    return json({ ok: true, paused, scope: "global", affected_accounts: rows.length });
   }
 
   async function jcieDisconnect(body: Record<string, unknown>, actor: AuthedUser) {
     const connectorId = typeof body.connector_id === "string" ? body.connector_id.trim() : "";
     if (!UUID.test(connectorId)) return json({ error: "bad_request" }, 400);
-    const { data: conn } = await d.admin.from("jcie_connectors")
+    const { data: conn, error: findErr } = await d.admin.from("jcie_connectors")
       .select("id, user_id, provider_type")
       .eq("id", connectorId)
       .maybeSingle();
+    if (findErr) return json({ error: "server_error" }, 500);
     if (!conn) return json({ error: "not_found" }, 404);
 
-    await d.admin.from("jcie_encrypted_secrets").delete().eq("connector_id", connectorId);
-    await d.admin.from("jcie_connectors").update({
+    const { error: delErr } = await d.admin.from("jcie_encrypted_secrets").delete().eq("connector_id", connectorId);
+    if (delErr) return json({ error: "server_error" }, 500);
+    const { error: updErr } = await d.admin.from("jcie_connectors").update({
       status: "revoked",
       health_status: "unknown",
       revoked_at: d.now().toISOString(),
-      webhook_verify_hash: null,
       metadata: {},
       updated_at: d.now().toISOString(),
     }).eq("id", connectorId);
+    if (updErr) return json({ error: "server_error" }, 500);
+    await d.admin.from("jcie_events")
+      .update({ status: "skipped", note: "owner_revoked", transient_payload: null, processed_at: d.now().toISOString() })
+      .eq("connector_id", connectorId)
+      .in("status", ["pending", "retry_scheduled"]);
     await d.admin.from("jcie_audit_logs").insert({
       user_id: conn.user_id ?? actor.id,
       connector_id: connectorId,

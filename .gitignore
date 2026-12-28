@@ -57,3 +57,11 @@ __pycache__/
 
 # Local Supabase CLI cache
 supabase/.temp/
+
+# Cloud worker dependencies, builds, and local WhatsApp session state
+cloud-worker/**/node_modules/
+cloud-worker/**/dist/
+cloud-worker/**/store/
+cloud-worker/**/media/
+cloud-worker/whatsapp-mcp-bridge/whatsapp-mcp-bridge
+

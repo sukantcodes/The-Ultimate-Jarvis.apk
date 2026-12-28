@@ -1902,19 +1902,28 @@ class JarvisConversationService : Service() {
         val app = application as JarvisApp
         serviceScope.launch(Dispatchers.IO) {
             val systemPrompt = generateCurrentSystemPrompt(targetIdentity = boundIdentity)
+            val ephemeral = if (!useGroq && customVoice == null && apiKey.isBlank()) {
+                when (val tok = com.jarvis.assistant.comm.voice.GeminiLiveTokenClient.requestEphemeralToken(preferences.aiModel)) {
+                    is com.jarvis.assistant.comm.voice.GeminiLiveTokenClient.Outcome.Issued -> tok.session
+                    else -> null
+                }
+            } else {
+                null
+            }
 
             withContext(Dispatchers.Main) {
                 if (!_isSessionOn.value || activeVoiceSessionGeneration != sessionGen || activeWsGeneration != wsGen) return@withContext
-                Log.i("JarvisService", "Opening isolated live session gen=$sessionGen identity=${boundIdentity.key} voice=$boundVoice")
+                Log.i("JarvisService", "Opening isolated live session gen=$sessionGen identity=${boundIdentity.key} voice=$boundVoice ephemeral=${ephemeral != null}")
                 liveWebSocket = createLiveSession(
                     useGroq = useGroq,
                     apiKey = apiKey,
                     custom = customVoice,
-                    model = preferences.aiModel,
+                    model = ephemeral?.model ?: preferences.aiModel,
                     voiceName = boundVoice,
                     systemPrompt = systemPrompt,
                     boundIdentity = boundIdentity,
                     sessionTemperature = boundProfile.voiceProfile.liveTemperature,
+                    ephemeralSession = ephemeral,
                     listener = object : GeminiLiveWebSocket.Listener {
                         override fun onConnectionStateChanged(status: String) {
                             if (activeVoiceSessionGeneration != sessionGen || activeWsGeneration != wsGen) return
@@ -5695,7 +5704,8 @@ class JarvisConversationService : Service() {
         custom: com.jarvis.assistant.provider.VoiceResolution.Ready? = null,
         boundIdentity: com.jarvis.assistant.identity.AIIdentityId =
             com.jarvis.assistant.identity.AIIdentityManager.currentId(applicationContext),
-        sessionTemperature: Double? = null
+        sessionTemperature: Double? = null,
+        ephemeralSession: com.jarvis.assistant.comm.voice.GeminiLiveTokenClient.EphemeralSession? = null
     ): GeminiLiveWebSocket {
         val temp = sessionTemperature ?: com.jarvis.assistant.identity.AIIdentityRegistry.voiceProfile(boundIdentity).liveTemperature
         if (custom != null) {
@@ -5734,7 +5744,10 @@ class JarvisConversationService : Service() {
                 voiceName = voiceName,
                 systemPrompt = systemPrompt,
                 listener = listener,
-                sessionTemperature = temp
+                sessionTemperature = temp,
+                ephemeralToken = ephemeralSession?.token,
+                ephemeralWsUrl = ephemeralSession?.wsUrl,
+                ephemeralAuthScheme = ephemeralSession?.authScheme ?: "Token"
             )
         }
         val store = com.jarvis.assistant.security.AiEngineStore(applicationContext)

@@ -9,6 +9,7 @@ import com.jarvis.assistant.auth.AuthResult
 import com.jarvis.assistant.auth.SupabaseConfig
 import com.jarvis.assistant.comm.compat.DeviceCompatibilityProfile
 import com.jarvis.assistant.network.NetworkGuard
+import com.jarvis.assistant.owner.DeviceTelemetry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -19,8 +20,9 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /**
- * Authenticated HTTP client for the `jcie-api` Supabase Edge Function.
- * Never logs or persists plaintext provider tokens, session blobs, or API keys.
+ * Authenticated HTTP client for the `jcie-api` Supabase Edge Function (v2).
+ * Primary WhatsApp backend: hardened open-source lharries/whatsapp-mcp bridge.
+ * Never logs or persists plaintext provider tokens, QR payloads, or API keys.
  */
 object JcieApiClient {
 
@@ -45,19 +47,10 @@ object JcieApiClient {
         val status: String,
         val healthStatus: String,
         val accountIdentifier: String?,
+        val mcpUrl: String?,
         val lastSyncAt: String?,
         val lastErrorSummary: String?,
         val verifiedAt: String?
-    )
-
-    data class WorkerHealth(
-        val workerId: String,
-        val status: String,
-        val version: String,
-        val healthy: Boolean,
-        val lastHeartbeatAt: String?,
-        val lastEventAt: String?,
-        val queueLagMs: Long
     )
 
     data class StatusSnapshot(
@@ -67,20 +60,30 @@ object JcieApiClient {
         val autonomousAuthorized: Boolean,
         val geminiLiveBackendConfigured: Boolean,
         val secretsEncryptionConfigured: Boolean,
+        val voipSignalingConfigured: Boolean,
+        val workerOnline: Boolean,
+        val workerLastHeartbeatAt: String?,
+        val mcpTokensActive: Int,
         val connectors: List<ConnectorSummary>,
         val activeDevicesCount: Int,
         val policiesCount: Int,
         val pendingEvents: Int,
-        val deadLetters: Int,
-        val workers: List<WorkerHealth>
+        val deadLetters: Int
     ) {
         fun whatsAppConnector(): ConnectorSummary? =
             connectors.firstOrNull {
-                it.providerType == "whatsapp_cloud_api" && it.status != "revoked"
-            } ?: connectors.firstOrNull {
                 it.providerType == "whatsapp_mcp_bridge" && it.status != "revoked"
             }
     }
+
+    data class PairingInfo(
+        val status: String,
+        val qrAvailable: Boolean,
+        val qrCode: String?,
+        val expiresInSeconds: Int,
+        val pairedJidMasked: String?,
+        val instructions: String
+    )
 
     data class ContactPolicy(
         val id: String,
@@ -94,13 +97,18 @@ object JcieApiClient {
         val preferredLanguage: String
     )
 
-    data class PairingStatus(
-        val status: String,
-        val healthStatus: String,
-        val qrAvailable: Boolean,
-        val lastSyncAt: String?,
-        val lastErrorSummary: String?,
-        val instructions: String
+    data class IssuedMcpToken(
+        val token: String,
+        val tokenId: String,
+        val label: String,
+        val expiresAt: String
+    )
+
+    data class VoipConfig(
+        val configured: Boolean,
+        val signalingUrl: String?,
+        val turnConfigured: Boolean,
+        val message: String?
     )
 
     private suspend fun post(payload: JsonObject): Result<JsonObject> {
@@ -109,7 +117,7 @@ object JcieApiClient {
         }
         val token = when (val auth = AuthManager.validAccessToken()) {
             is AuthResult.Success -> auth.value
-            is AuthResult.Failure -> return Result.Error("not_signed_in", "Sign in to your JARVIS account first.")
+            is AuthResult.Failure -> return Result.Error("not_signed_in", auth.message.ifBlank { "Sign in to your JARVIS account first." })
         }
         return withContext(Dispatchers.IO) {
             try {
@@ -122,7 +130,8 @@ object JcieApiClient {
                 http.newCall(req).execute().use { resp ->
                     val raw = resp.body?.string().orEmpty()
                     val obj = runCatching { JsonParser.parseString(raw).asJsonObject }.getOrNull()
-                    if (resp.isSuccessful && obj != null) {
+                    val bodyOk = obj?.get("ok")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.let { runCatching { it.asBoolean }.getOrNull() }
+                    if (resp.isSuccessful && obj != null && bodyOk != false) {
                         Result.Ok(obj)
                     } else {
                         val code = obj?.str("error") ?: "http_${resp.code}"
@@ -155,21 +164,10 @@ object JcieApiClient {
                         status = c.str("status") ?: "disconnected",
                         healthStatus = c.str("health_status") ?: "unknown",
                         accountIdentifier = c.str("account_identifier"),
+                        mcpUrl = c.str("mcp_url"),
                         lastSyncAt = c.str("last_sync_at"),
                         lastErrorSummary = c.str("last_error_summary"),
                         verifiedAt = c.str("verified_at")
-                    )
-                }
-                val workers = obj.arr("workers").toListOrEmpty().mapNotNull { el ->
-                    val w = el.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
-                    WorkerHealth(
-                        workerId = w.str("worker_id") ?: "worker",
-                        status = w.str("status") ?: "unknown",
-                        version = w.str("version") ?: "",
-                        healthy = w.bool("healthy"),
-                        lastHeartbeatAt = w.str("last_heartbeat_at"),
-                        lastEventAt = w.str("last_event_at"),
-                        queueLagMs = w.long("queue_lag_ms")
                     )
                 }
                 Result.Ok(
@@ -180,15 +178,33 @@ object JcieApiClient {
                         autonomousAuthorized = acc?.bool("autonomous_messaging_authorized") ?: false,
                         geminiLiveBackendConfigured = obj.bool("gemini_live_backend_configured"),
                         secretsEncryptionConfigured = obj.bool("secrets_encryption_configured"),
+                        voipSignalingConfigured = obj.bool("voip_signaling_configured"),
+                        workerOnline = obj.bool("worker_online"),
+                        workerLastHeartbeatAt = obj.str("worker_last_heartbeat_at"),
+                        mcpTokensActive = obj.int("mcp_tokens_active"),
                         connectors = connectors,
                         activeDevicesCount = obj.arr("devices")?.size() ?: 0,
                         policiesCount = obj.int("policies_count"),
                         pendingEvents = obj.int("pending_events"),
-                        deadLetters = obj.int("dead_letters"),
-                        workers = workers
+                        deadLetters = obj.int("dead_letters")
                     )
                 )
             }
+        }
+    }
+
+    suspend fun voipConfig(): Result<VoipConfig> {
+        val body = JsonObject().apply { addProperty("action", "voip_config") }
+        return when (val r = post(body)) {
+            is Result.Error -> r
+            is Result.Ok -> Result.Ok(
+                VoipConfig(
+                    configured = r.data.bool("configured"),
+                    signalingUrl = r.data.str("signaling_url"),
+                    turnConfigured = r.data.bool("turn_configured"),
+                    message = r.data.str("message")
+                )
+            )
         }
     }
 
@@ -233,79 +249,113 @@ object JcieApiClient {
         }
     }
 
-    suspend fun setupCloudApi(
-        phoneNumberId: String,
-        accessToken: String,
-        webhookVerifyToken: String
-    ): Result<String> {
-        val body = JsonObject().apply {
-            addProperty("action", "connector_setup_cloud_api")
-            addProperty("phone_number_id", phoneNumberId.trim())
-            addProperty("access_token", accessToken.trim())
-            if (webhookVerifyToken.isNotBlank()) {
-                addProperty("webhook_verify_token", webhookVerifyToken.trim())
-            }
-        }
-        return when (val r = post(body)) {
-            is Result.Error -> r
-            is Result.Ok -> Result.Ok(r.data.str("verified_label") ?: phoneNumberId)
-        }
-    }
+    suspend fun revokeDevice(installId: String): Result<Boolean> =
+        post(JsonObject().apply {
+            addProperty("action", "revoke_device")
+            addProperty("install_id", installId)
+        }).let { if (it is Result.Ok) Result.Ok(true) else it as Result.Error }
 
     suspend fun setupMcpBridge(
         bridgeUrl: String,
         bearerToken: String,
+        mcpUrl: String?,
         acknowledgeUnofficialRisk: Boolean
     ): Result<String> {
         val body = JsonObject().apply {
             addProperty("action", "connector_setup_mcp_bridge")
             addProperty("bridge_url", bridgeUrl.trim())
             addProperty("bearer_token", bearerToken.trim())
+            if (!mcpUrl.isNullOrBlank()) addProperty("mcp_url", mcpUrl.trim())
             addProperty("acknowledge_unofficial_risk", acknowledgeUnofficialRisk)
         }
         return when (val r = post(body)) {
             is Result.Error -> r
-            is Result.Ok -> Result.Ok(r.data.str("status") ?: "pairing_required")
+            is Result.Ok -> Result.Ok(r.data.str("status") ?: "disconnected")
         }
     }
 
-    suspend fun pairingStatus(): Result<PairingStatus> {
-        val body = JsonObject().apply { addProperty("action", "connector_pairing_status") }
+    suspend fun pairingStart(): Result<PairingInfo> {
+        val body = JsonObject().apply { addProperty("action", "connector_pairing_start") }
         return when (val r = post(body)) {
             is Result.Error -> r
             is Result.Ok -> Result.Ok(
-                PairingStatus(
+                PairingInfo(
+                    status = r.data.str("status") ?: "pairing",
+                    qrAvailable = !r.data.str("qr_code").isNullOrBlank(),
+                    qrCode = r.data.str("qr_code"),
+                    expiresInSeconds = r.data.int("expires_in_seconds", 60),
+                    pairedJidMasked = null,
+                    instructions = "Open WhatsApp → Linked Devices → Link a Device, and scan this QR code."
+                )
+            )
+        }
+    }
+
+    suspend fun pairingQr(): Result<PairingInfo> {
+        val body = JsonObject().apply { addProperty("action", "connector_pairing_qr") }
+        return when (val r = post(body)) {
+            is Result.Error -> r
+            is Result.Ok -> Result.Ok(
+                PairingInfo(
                     status = r.data.str("status") ?: "disconnected",
-                    healthStatus = r.data.str("health_status") ?: "unknown",
                     qrAvailable = r.data.bool("qr_available"),
-                    lastSyncAt = r.data.str("last_sync_at"),
-                    lastErrorSummary = r.data.str("last_error_summary"),
+                    qrCode = r.data.str("qr_code"),
+                    expiresInSeconds = r.data.int("expires_in_seconds", 0),
+                    pairedJidMasked = r.data.str("paired_jid"),
                     instructions = r.data.str("instructions").orEmpty()
                 )
             )
         }
     }
 
-    suspend fun verifyConnector(providerType: String): Result<Boolean> {
-        val body = JsonObject().apply {
-            addProperty("action", "connector_verify")
-            addProperty("provider_type", providerType)
-        }
+    suspend fun verifyConnector(): Result<String> {
+        val body = JsonObject().apply { addProperty("action", "connector_verify") }
         return when (val r = post(body)) {
             is Result.Error -> r
-            is Result.Ok -> Result.Ok(r.data.bool("connected"))
+            is Result.Ok -> Result.Ok(r.data.str("status") ?: "disconnected")
         }
     }
 
-    suspend fun disconnectConnector(providerType: String? = null): Result<Int> {
-        val body = JsonObject().apply {
-            addProperty("action", "connector_disconnect")
-            if (!providerType.isNullOrBlank()) addProperty("provider_type", providerType)
+    suspend fun reconnectConnector(): Result<String> {
+        val body = JsonObject().apply { addProperty("action", "connector_reconnect") }
+        return when (val r = post(body)) {
+            is Result.Error -> r
+            is Result.Ok -> Result.Ok(r.data.str("status") ?: "reconnecting")
         }
+    }
+
+    suspend fun disconnectConnector(): Result<Int> {
+        val body = JsonObject().apply { addProperty("action", "connector_disconnect") }
         return when (val r = post(body)) {
             is Result.Error -> r
             is Result.Ok -> Result.Ok(r.data.int("revoked_count"))
         }
+    }
+
+    suspend fun issueMcpToken(label: String = "Android Chatbox MCP"): Result<IssuedMcpToken> {
+        val body = JsonObject().apply {
+            addProperty("action", "issue_mcp_token")
+            addProperty("label", label.take(64))
+        }
+        return when (val r = post(body)) {
+            is Result.Error -> r
+            is Result.Ok -> Result.Ok(
+                IssuedMcpToken(
+                    token = r.data.str("token").orEmpty(),
+                    tokenId = r.data.str("token_id").orEmpty(),
+                    label = r.data.str("label") ?: label,
+                    expiresAt = r.data.str("expires_at").orEmpty()
+                )
+            )
+        }
+    }
+
+    suspend fun revokeMcpToken(tokenId: String? = null): Result<Boolean> {
+        val body = JsonObject().apply {
+            addProperty("action", "revoke_mcp_token")
+            if (!tokenId.isNullOrBlank()) addProperty("token_id", tokenId)
+        }
+        return post(body).let { if (it is Result.Ok) Result.Ok(true) else it as Result.Error }
     }
 
     suspend fun setPause(paused: Boolean, reason: String): Result<Boolean> {
@@ -346,7 +396,7 @@ object JcieApiClient {
                         displayLabel = o.str("display_label").orEmpty(),
                         automationMode = o.str("automation_mode") ?: "human_review",
                         allowAutonomousSend = o.bool("allow_autonomous_send"),
-                        replyDelayMs = o.get("reply_delay_ms")?.takeIf { !it.isJsonNull }?.let { runCatching { it.asInt }.getOrNull() },
+                        replyDelayMs = o.get("reply_delay_ms")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.let { runCatching { it.asInt }.getOrNull() },
                         maxRepliesPerHour = o.int("max_replies_per_hour", 6),
                         preferredLanguage = o.str("preferred_language") ?: "auto"
                     )
@@ -362,7 +412,8 @@ object JcieApiClient {
         automationMode: String,
         allowAutonomousSend: Boolean,
         replyDelayMs: Int?,
-        preferredLanguage: String = "auto"
+        preferredLanguage: String = "auto",
+        maxRepliesPerHour: Int = 6
     ): Result<Boolean> {
         val body = JsonObject().apply {
             addProperty("action", "upsert_policy")
@@ -372,12 +423,26 @@ object JcieApiClient {
             addProperty("automation_mode", automationMode)
             addProperty("allow_autonomous_send", allowAutonomousSend)
             if (replyDelayMs != null) addProperty("reply_delay_ms", replyDelayMs.coerceIn(0, 60_000))
+            addProperty("max_replies_per_hour", maxRepliesPerHour.coerceIn(0, 60))
             addProperty("preferred_language", preferredLanguage)
         }
-        return when (val r = post(body)) {
-            is Result.Error -> r
-            is Result.Ok -> Result.Ok(r.data.bool("ok"))
+        return post(body).let { if (it is Result.Ok) Result.Ok(true) else it as Result.Error }
+    }
+
+    suspend fun deletePolicy(policyId: String): Result<Boolean> {
+        val body = JsonObject().apply {
+            addProperty("action", "delete_policy")
+            addProperty("id", policyId)
         }
+        return post(body).let { if (it is Result.Ok) Result.Ok(true) else it as Result.Error }
+    }
+
+    suspend fun replayDeadLetter(deadLetterId: String): Result<Boolean> {
+        val body = JsonObject().apply {
+            addProperty("action", "replay_dead_letter")
+            addProperty("dead_letter_id", deadLetterId)
+        }
+        return post(body).let { if (it is Result.Ok) Result.Ok(true) else it as Result.Error }
     }
 
     suspend fun recordCall(
@@ -392,7 +457,7 @@ object JcieApiClient {
         summaryText: String,
         failureReason: String? = null
     ): Result<String> {
-        val installId = com.jarvis.assistant.owner.DeviceTelemetry.getOrCreateInstallId(context)
+        val installId = DeviceTelemetry.getOrCreateInstallId(context)
         val body = JsonObject().apply {
             addProperty("action", "record_call")
             addProperty("device_install_id", installId)

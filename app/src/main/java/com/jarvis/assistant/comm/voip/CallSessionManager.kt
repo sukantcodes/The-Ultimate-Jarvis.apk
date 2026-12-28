@@ -10,8 +10,7 @@ import java.util.UUID
 
 /**
  * Dedicated VoIP call session coordinator integrated with Gemini Live, caller disclosure/consent,
- * human takeover, failure recovery, and cloud audit persistence via `jcie-api`.
- * Complements existing `JarvisCallManager` (self-managed `core-telecom` incoming rings).
+ * human takeover, audio routing, and cloud audit persistence via `jcie-api`.
  */
 class CallSessionManager(
     context: Context,
@@ -19,7 +18,15 @@ class CallSessionManager(
     val liveController: GeminiLiveSessionController = GeminiLiveSessionController()
 ) {
     private val appContext = context.applicationContext
-    private val audio = AudioSessionManager(appContext)
+    private val audio = AudioSessionManager(
+        context = appContext,
+        onFocusLost = { audioSetMuted(true) },
+        onFocusGained = { audioSetMuted(false) }
+    )
+
+    private fun audioSetMuted(muted: Boolean) {
+        audio.setMuted(muted)
+    }
 
     enum class Direction(val wireValue: String) { INCOMING("inbound"), OUTGOING("outbound") }
 
@@ -60,20 +67,34 @@ class CallSessionManager(
                 humanTakeover = false,
                 durationSeconds = 0,
                 status = "failed",
-                summaryText = "WebRTC transport not configured.",
+                summaryText = "WebRTC peer-connection/TURN transport not configured.",
                 failureReason = "webrtc_not_configured"
             )
             return Result.failure(IllegalStateException("WebRTC signaling/TURN backend is not configured."))
         }
-        val startResult = when (direction) {
-            Direction.INCOMING -> transport.startIncoming(callId)
-            Direction.OUTGOING -> transport.startOutgoing(callId, remotePartyLabel)
-        }
-        if (startResult.isFailure) {
-            return Result.failure(startResult.exceptionOrNull() ?: IllegalStateException("VoIP start failed"))
+        liveController.beginTokenFetch()
+        liveController.onConnecting(usingEphemeralToken = true)
+        if (!audio.acquire(speakerOn = speakerOn)) {
+            liveController.fail("audio_focus_denied", "Unable to acquire voice communication audio focus.")
+            return Result.failure(IllegalStateException("Audio focus denied; another call may be active."))
         }
 
-        audio.acquire(speakerOn = speakerOn)
+        val startResult = try {
+            when (direction) {
+                Direction.INCOMING -> transport.startIncoming(callId)
+                Direction.OUTGOING -> transport.startOutgoing(callId, remotePartyLabel)
+            }
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
+        if (startResult.isFailure) {
+            audio.release()
+            val errMsg = startResult.exceptionOrNull()?.message ?: "VoIP start failed"
+            liveController.fail("voip_start_failed", errMsg)
+            return Result.failure(startResult.exceptionOrNull() ?: IllegalStateException(errMsg))
+        }
+
+        liveController.onSessionActive("voip_webrtc")
         val call = ActiveCall(
             callId = callId,
             direction = direction,
@@ -96,13 +117,16 @@ class CallSessionManager(
 
     suspend fun endCall(reason: String = "completed", summaryOverride: String? = null) {
         val current = _activeCall.value ?: return
-        transport.end(current.callId, reason)
-        audio.release()
+        _activeCall.value = null
+        try {
+            transport.end(current.callId, reason)
+        } finally {
+            audio.release()
+        }
         val ended = liveController.endSession(summaryOverride)
         val durationSec = ((System.currentTimeMillis() - current.startedAtMs) / 1000L)
             .toInt()
             .coerceAtLeast(0)
-        _activeCall.value = null
         JcieApiClient.recordCall(
             context = appContext,
             callKind = "voip_gemini_live",

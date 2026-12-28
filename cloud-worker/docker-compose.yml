@@ -1,0 +1,45 @@
+# Co-deploys the hardened lharries/whatsapp-mcp Go bridge and the JCIE cloud worker.
+# Deploy on any managed container host supporting persistent volumes (Fly.io, Railway, Render, VPS).
+# Requires zero physical server ownership. Always-on cloud hosting typically costs ~$5-$12/month.
+
+services:
+  whatsapp-mcp-bridge:
+    build: ./whatsapp-mcp-bridge
+    restart: unless-stopped
+    environment:
+      PORT: "8080"
+      STORE_DIR: /data/store
+      MEDIA_ROOT: /data/media
+      BRIDGE_BEARER_TOKEN: ${BRIDGE_BEARER_TOKEN:?Set min 24 char BRIDGE_BEARER_TOKEN}
+      JCIE_WORKER_INGEST_URL: http://jcie-worker:8081/internal/whatsapp-event
+      JCIE_BRIDGE_HMAC_SECRET: ${JCIE_BRIDGE_HMAC_SECRET:?Set min 24 char JCIE_BRIDGE_HMAC_SECRET}
+      JCIE_BRIDGE_USER_ID: ${JCIE_BRIDGE_USER_ID:?Set owning Supabase user UUID}
+    volumes:
+      - whatsapp_store:/data/store
+      - whatsapp_media:/data/media
+    ports:
+      - "8080:8080"
+
+  jcie-worker:
+    build: ./jcie-worker
+    restart: unless-stopped
+    depends_on:
+      - whatsapp-mcp-bridge
+    environment:
+      PORT: "8081"
+      WORKER_ID: jcie-worker-1
+      SUPABASE_URL: ${SUPABASE_URL:?Set SUPABASE_URL}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:?Set SUPABASE_SERVICE_ROLE_KEY}
+      JCIE_MASTER_KEY: ${JCIE_MASTER_KEY:?Set 32-byte base64 JCIE_MASTER_KEY}
+      JCIE_BRIDGE_HMAC_SECRET: ${JCIE_BRIDGE_HMAC_SECRET:?Set matching JCIE_BRIDGE_HMAC_SECRET}
+      ALLOW_INTERNAL_BRIDGE_URL: "true"
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_CHAT_MODEL: ${GEMINI_CHAT_MODEL:-gemini-2.5-flash}
+      FCM_PROJECT_ID: ${FCM_PROJECT_ID:-}
+      FCM_SERVICE_ACCOUNT_JSON: ${FCM_SERVICE_ACCOUNT_JSON:-}
+    ports:
+      - "8081:8081"
+
+volumes:
+  whatsapp_store:
+  whatsapp_media:

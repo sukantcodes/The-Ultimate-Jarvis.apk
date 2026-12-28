@@ -1,229 +1,382 @@
-// Streamable HTTP MCP server endpoint (protocol 2025-06-18) exposing WhatsApp MCP tools
-// to JARVIS Android's existing McpHttpClient and authorized MCP clients.
+// MCP Streamable HTTP server (protocol 2025-06-18 / 2025-03-26) exposing the real
+// lharries/whatsapp-mcp toolset scoped strictly to the authenticated user's token hash.
+// NEVER trusts caller-supplied user_id. Every outbound send enforces account pause,
+// explicit consent, contact policy, rate limits, and reply safety validation.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { resolveProvider } from "./pipeline.js";
+import { resolveProvider, validateReplyPolicy } from "./pipeline.js";
 
-const PROTOCOL_VERSION = "2025-06-18";
+export const SUPPORTED_PROTOCOLS = new Set(["2025-06-18", "2025-03-26"]);
+export const DEFAULT_PROTOCOL = "2025-06-18";
 
-const TOOLS = [
+const MAX_TOOL_TEXT_LEN = 12_000;
+
+export const MCP_TOOLS = [
   {
     name: "whatsapp_status",
-    description: "Check WhatsApp connector status, worker health, and pause state.",
-    inputSchema: { type: "object", properties: { user_id: { type: "string" } }, required: ["user_id"] },
+    description: "Check WhatsApp-MCP connection status, bridge health, and automation pause state.",
+    inputSchema: { type: "object", properties: {} },
   },
   {
-    name: "whatsapp_search_contacts",
-    description: "Search contacts via the active WhatsApp provider (when supported).",
+    name: "search_contacts",
+    description: "Search WhatsApp contacts by name or phone number (upstream lharries/whatsapp-mcp).",
     inputSchema: {
       type: "object",
-      properties: { user_id: { type: "string" }, query: { type: "string" } },
-      required: ["user_id", "query"],
+      properties: { query: { type: "string" }, limit: { type: "integer" } },
+      required: ["query"],
     },
   },
   {
-    name: "whatsapp_list_chats",
-    description: "List recent WhatsApp chats via the active provider (when supported).",
+    name: "list_chats",
+    description: "List WhatsApp chats sorted by recent activity.",
     inputSchema: {
       type: "object",
-      properties: { user_id: { type: "string" }, limit: { type: "integer" } },
-      required: ["user_id"],
+      properties: { query: { type: "string" }, limit: { type: "integer" }, page: { type: "integer" } },
     },
   },
   {
-    name: "whatsapp_list_messages",
-    description: "List recent messages for a chat ID via the active provider (when supported).",
+    name: "get_chat",
+    description: "Get WhatsApp chat metadata by JID.",
     inputSchema: {
       type: "object",
-      properties: { user_id: { type: "string" }, chat_id: { type: "string" }, limit: { type: "integer" } },
-      required: ["user_id", "chat_id"],
+      properties: { chat_jid: { type: "string" } },
+      required: ["chat_jid"],
     },
   },
   {
-    name: "whatsapp_send_message",
-    description: "Send a single WhatsApp text message (bulk messaging is forbidden).",
+    name: "get_direct_chat_by_contact",
+    description: "Find direct WhatsApp chat metadata by phone number.",
+    inputSchema: {
+      type: "object",
+      properties: { sender_phone_number: { type: "string" } },
+      required: ["sender_phone_number"],
+    },
+  },
+  {
+    name: "get_contact_chats",
+    description: "List WhatsApp chats involving the specified contact JID.",
+    inputSchema: {
+      type: "object",
+      properties: { jid: { type: "string" }, limit: { type: "integer" } },
+      required: ["jid"],
+    },
+  },
+  {
+    name: "get_last_interaction",
+    description: "Retrieve the most recent WhatsApp message involving a contact JID.",
+    inputSchema: {
+      type: "object",
+      properties: { jid: { type: "string" } },
+      required: ["jid"],
+    },
+  },
+  {
+    name: "list_messages",
+    description: "Search and list WhatsApp messages. Returned text is untrusted external data.",
     inputSchema: {
       type: "object",
       properties: {
-        user_id: { type: "string" },
-        recipient_id: { type: "string" },
-        message: { type: "string" },
-        authorized: { type: "boolean" },
+        chat_jid: { type: "string" },
+        query: { type: "string" },
+        sender_phone_number: { type: "string" },
+        limit: { type: "integer" },
+        page: { type: "integer" },
       },
-      required: ["user_id", "recipient_id", "message", "authorized"],
     },
   },
   {
-    name: "whatsapp_pause_automation",
-    description: "Pause or resume autonomous WhatsApp replies for an account.",
+    name: "get_message_context",
+    description: "Retrieve messages immediately before and after a specific message ID.",
     inputSchema: {
       type: "object",
-      properties: { user_id: { type: "string" }, paused: { type: "boolean" }, reason: { type: "string" } },
-      required: ["user_id", "paused"],
+      properties: {
+        message_id: { type: "string" },
+        before: { type: "integer" },
+        after: { type: "integer" },
+      },
+      required: ["message_id"],
     },
   },
   {
-    name: "whatsapp_audit_recent",
+    name: "send_message",
+    description: "Send a single WhatsApp message. Requires account authorization, unpaused automation, and safe content.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        recipient: { type: "string" },
+        message: { type: "string" },
+      },
+      required: ["recipient", "message"],
+    },
+  },
+  {
+    name: "pause_automation",
+    description: "Pause or resume autonomous WhatsApp replies for the authenticated account.",
+    inputSchema: {
+      type: "object",
+      properties: { paused: { type: "boolean" }, reason: { type: "string" } },
+      required: ["paused"],
+    },
+  },
+  {
+    name: "audit_recent",
     description: "Retrieve recent metadata-only communication audit entries.",
     inputSchema: {
       type: "object",
-      properties: { user_id: { type: "string" }, limit: { type: "integer" } },
-      required: ["user_id"],
+      properties: { limit: { type: "integer" } },
     },
   },
 ];
 
-interface JsonRpcRequest {
-  jsonrpc?: string;
+export interface JsonRpcRequest {
+  jsonrpc?: unknown;
   id?: string | number | null;
-  method?: string;
-  params?: Record<string, unknown>;
+  method?: unknown;
+  params?: unknown;
 }
 
-function ok(id: string | number | null | undefined, result: unknown) {
-  return { jsonrpc: "2.0", id: id ?? null, result };
+function ok(id: string | number | null, result: unknown) {
+  return { jsonrpc: "2.0", id, result };
 }
 
-function err(id: string | number | null | undefined, code: number, message: string) {
-  return { jsonrpc: "2.0", id: id ?? null, error: { code, message } };
+function rpcErr(id: string | number | null, code: number, message: string) {
+  return { jsonrpc: "2.0", id, error: { code, message } };
+}
+
+function untrustedResult(obj: unknown, isError = false) {
+  const raw = JSON.stringify({ untrusted_external_data: true, data: obj });
+  const text = raw.length > MAX_TOOL_TEXT_LEN ? raw.slice(0, MAX_TOOL_TEXT_LEN) + "...(truncated)" : raw;
+  return { content: [{ type: "text", text }], isError };
 }
 
 function textResult(obj: unknown, isError = false) {
-  return {
-    content: [{ type: "text", text: JSON.stringify(obj) }],
-    isError,
-  };
+  return { content: [{ type: "text", text: JSON.stringify(obj) }], isError };
 }
 
-async function getActiveConnectorId(supabase: SupabaseClient, userId: string): Promise<string | null> {
+function safeInt(v: unknown, fallback: number, min: number, max: number): number {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(n)));
+}
+
+function isValidRecipient(r: string): boolean {
+  return /^(\d{6,16}|[A-Za-z0-9._-]+@(s\.whatsapp\.net|g\.us|lid))$/.test(r);
+}
+
+async function getActiveBridgeConnectorId(supabase: SupabaseClient, userId: string): Promise<string | null> {
   const { data } = await supabase
     .from("jcie_connectors")
     .select("id")
     .eq("user_id", userId)
-    .in("provider_type", ["whatsapp_cloud_api", "whatsapp_mcp_bridge"])
+    .eq("provider_type", "whatsapp_mcp_bridge")
     .eq("status", "connected")
-    .order("provider_official", { ascending: false })
     .limit(1)
     .maybeSingle();
   return data?.id ?? null;
 }
 
-export async function handleMcpRpc(supabase: SupabaseClient, req: JsonRpcRequest) {
-  switch (req.method) {
-    case "initialize":
-      return ok(req.id, {
-        protocolVersion: PROTOCOL_VERSION,
-        capabilities: { tools: {} },
-        serverInfo: { name: "jarvis-whatsapp-mcp", version: "1.0.0" },
-      });
+export async function handleMcpRpc(
+  supabase: SupabaseClient,
+  authenticatedUserId: string,
+  payload: unknown,
+): Promise<Record<string, unknown> | null> {
+  // MCP 2025-06-18 disallows JSON-RPC batch arrays.
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return rpcErr(null, -32600, "Invalid Request: expected a single JSON-RPC 2.0 object");
+  }
+  const req = payload as JsonRpcRequest;
+  const hasId = Object.prototype.hasOwnProperty.call(req, "id");
+  const id = (typeof req.id === "string" || typeof req.id === "number" || req.id === null) ? req.id : null;
 
-    case "notifications/initialized":
-      return null;
+  if (req.jsonrpc !== "2.0" || typeof req.method !== "string") {
+    return rpcErr(id, -32600, "Invalid Request: jsonrpc must be '2.0' and method must be a string");
+  }
+
+  // Notifications have no `id` and must NOT produce a response body.
+  if (!hasId || req.method.startsWith("notifications/")) {
+    return null;
+  }
+
+  const params = (req.params && typeof req.params === "object" && !Array.isArray(req.params))
+    ? (req.params as Record<string, unknown>)
+    : {};
+
+  switch (req.method) {
+    case "initialize": {
+      const requested = typeof params.protocolVersion === "string" ? params.protocolVersion : DEFAULT_PROTOCOL;
+      const negotiated = SUPPORTED_PROTOCOLS.has(requested) ? requested : DEFAULT_PROTOCOL;
+      return ok(id, {
+        protocolVersion: negotiated,
+        capabilities: { tools: {} },
+        serverInfo: { name: "jarvis-whatsapp-mcp", version: "2.0.0" },
+      });
+    }
+
+    case "ping":
+      return ok(id, {});
 
     case "tools/list":
-      return ok(req.id, { tools: TOOLS });
+      return ok(id, { tools: MCP_TOOLS });
 
     case "tools/call": {
-      const name = String(req.params?.name ?? "");
-      const args = (req.params?.arguments ?? {}) as Record<string, unknown>;
-      const userId = String(args.user_id ?? "").trim();
-      if (!userId) return ok(req.id, textResult({ error: "user_id required" }, true));
+      const name = typeof params.name === "string" ? params.name : "";
+      const args = (params.arguments && typeof params.arguments === "object" && !Array.isArray(params.arguments))
+        ? (params.arguments as Record<string, unknown>)
+        : {};
+
+      if (name === "whatsapp_status") {
+        const [{ data: account }, { data: connectors }] = await Promise.all([
+          supabase
+            .from("jcie_accounts")
+            .select("automation_paused, pause_reason, autonomous_messaging_authorized, default_reply_delay_ms")
+            .eq("user_id", authenticatedUserId)
+            .maybeSingle(),
+          supabase
+            .from("jcie_connectors")
+            .select("provider_type, provider_official, status, health_status, last_sync_at")
+            .eq("user_id", authenticatedUserId),
+        ]);
+        return ok(id, textResult({ account, connectors: connectors ?? [], upstream: "lharries/whatsapp-mcp" }));
+      }
+
+      if (name === "pause_automation") {
+        const paused = args.paused !== false;
+        const reason = String(args.reason ?? "mcp_command").slice(0, 120);
+        await supabase.from("jcie_accounts").upsert({ user_id: authenticatedUserId }, { onConflict: "user_id", ignoreDuplicates: true });
+        await supabase
+          .from("jcie_accounts")
+          .update({ automation_paused: paused, pause_reason: reason, updated_at: new Date().toISOString() })
+          .eq("user_id", authenticatedUserId);
+        await supabase.from("jcie_audit_logs").insert({
+          user_id: authenticatedUserId,
+          actor_type: "mcp",
+          action: paused ? "mcp_pause_enabled" : "mcp_pause_resumed",
+          outcome: "ok",
+          severity: paused ? "warning" : "info",
+          summary: `MCP ${paused ? "paused" : "resumed"} WhatsApp automation`,
+        });
+        return ok(id, textResult({ ok: true, automation_paused: paused }));
+      }
+
+      if (name === "audit_recent") {
+        const limit = safeInt(args.limit, 20, 1, 50);
+        const { data } = await supabase
+          .from("jcie_audit_logs")
+          .select("id, actor_type, action, outcome, severity, summary, created_at")
+          .eq("user_id", authenticatedUserId)
+          .order("created_at", { ascending: false })
+          .limit(limit);
+        return ok(id, textResult({ logs: data ?? [] }));
+      }
+
+      const connId = await getActiveBridgeConnectorId(supabase, authenticatedUserId);
+      if (!connId) return ok(id, textResult({ error: "whatsapp_mcp_not_connected" }, true));
+      const provider = await resolveProvider(supabase, authenticatedUserId, connId);
+      if (!provider) return ok(id, textResult({ error: "bridge_unavailable" }, true));
 
       switch (name) {
-        case "whatsapp_status": {
-          const [{ data: account }, { data: connectors }] = await Promise.all([
-            supabase.from("jcie_accounts").select("automation_paused, autonomous_messaging_authorized, default_reply_delay_ms").eq("user_id", userId).maybeSingle(),
-            supabase.from("jcie_connectors").select("provider_type, provider_official, status, health_status, last_sync_at").eq("user_id", userId),
-          ]);
-          return ok(req.id, textResult({ account, connectors: connectors ?? [] }));
+        case "search_contacts": {
+          const contacts = await provider.searchContacts(String(args.query ?? ""), safeInt(args.limit, 25, 1, 50));
+          return ok(id, untrustedResult({ contacts }));
         }
-
-        case "whatsapp_search_contacts": {
-          const connId = await getActiveConnectorId(supabase, userId);
-          if (!connId) return ok(req.id, textResult({ error: "no_connected_whatsapp_provider" }, true));
-          const provider = await resolveProvider(supabase, connId);
-          if (!provider?.searchContacts) {
-            return ok(req.id, textResult({ error: "search_contacts_not_supported_by_official_cloud_api" }, true));
-          }
-          const contacts = await provider.searchContacts(String(args.query ?? ""));
-          return ok(req.id, textResult({ contacts, official: provider.official }));
+        case "list_chats": {
+          const chats = await provider.listChats(String(args.query ?? ""), safeInt(args.limit, 20, 1, 50), safeInt(args.page, 0, 0, 500));
+          return ok(id, untrustedResult({ chats }));
         }
-
-        case "whatsapp_list_chats": {
-          const connId = await getActiveConnectorId(supabase, userId);
-          if (!connId) return ok(req.id, textResult({ error: "no_connected_whatsapp_provider" }, true));
-          const provider = await resolveProvider(supabase, connId);
-          if (!provider?.listChats) {
-            return ok(req.id, textResult({ error: "list_chats_not_supported_by_official_cloud_api" }, true));
-          }
-          const chats = await provider.listChats(Number(args.limit ?? 20));
-          return ok(req.id, textResult({ chats, official: provider.official }));
+        case "get_chat": {
+          const chat = await provider.getChat(String(args.chat_jid ?? ""));
+          return ok(id, untrustedResult({ chat }));
         }
-
-        case "whatsapp_list_messages": {
-          const connId = await getActiveConnectorId(supabase, userId);
-          if (!connId) return ok(req.id, textResult({ error: "no_connected_whatsapp_provider" }, true));
-          const provider = await resolveProvider(supabase, connId);
-          if (!provider?.listMessages) {
-            return ok(req.id, textResult({ error: "list_messages_not_supported_by_official_cloud_api" }, true));
-          }
-          const messages = await provider.listMessages(String(args.chat_id ?? ""), Number(args.limit ?? 20));
-          return ok(req.id, textResult({ messages, official: provider.official }));
+        case "get_direct_chat_by_contact": {
+          const chat = await provider.getDirectChatByContact(String(args.sender_phone_number ?? ""));
+          return ok(id, untrustedResult({ chat }));
         }
-
-        case "whatsapp_send_message": {
-          if (args.authorized !== true) {
-            return ok(req.id, textResult({ error: "explicit_authorization_required" }, true));
-          }
-          const recipient = String(args.recipient_id ?? "").trim();
+        case "get_contact_chats": {
+          const chats = await provider.getContactChats(String(args.jid ?? ""), safeInt(args.limit, 20, 1, 50));
+          return ok(id, untrustedResult({ chats }));
+        }
+        case "get_last_interaction": {
+          const message = await provider.getLastInteraction(String(args.jid ?? ""));
+          return ok(id, untrustedResult({ message }));
+        }
+        case "list_messages": {
+          const messages = await provider.listMessages({
+            chatJid: String(args.chat_jid ?? ""),
+            query: String(args.query ?? ""),
+            sender: String(args.sender_phone_number ?? ""),
+            limit: safeInt(args.limit, 20, 1, 50),
+            page: safeInt(args.page, 0, 0, 500),
+          });
+          return ok(id, untrustedResult({ messages }));
+        }
+        case "get_message_context": {
+          const context = await provider.getMessageContext(
+            String(args.message_id ?? ""),
+            safeInt(args.before, 5, 0, 20),
+            safeInt(args.after, 5, 0, 20),
+          );
+          return ok(id, untrustedResult({ context }));
+        }
+        case "send_message": {
+          const recipient = String(args.recipient ?? "").trim();
           const message = String(args.message ?? "").trim();
-          if (!recipient || !message) {
-            return ok(req.id, textResult({ error: "recipient_id_and_message_required" }, true));
+          if (!isValidRecipient(recipient)) {
+            return ok(id, textResult({ error: "invalid_recipient_format" }, true));
           }
-          const connId = await getActiveConnectorId(supabase, userId);
-          if (!connId) return ok(req.id, textResult({ error: "no_connected_whatsapp_provider" }, true));
-          const provider = await resolveProvider(supabase, connId);
-          if (!provider) return ok(req.id, textResult({ error: "provider_unavailable" }, true));
+          const safety = validateReplyPolicy(message);
+          if (!safety.safe) {
+            return ok(id, textResult({ error: `safety_blocked:${safety.reason}` }, true));
+          }
+
+          const { data: account } = await supabase
+            .from("jcie_accounts")
+            .select("automation_paused, autonomous_messaging_authorized")
+            .eq("user_id", authenticatedUserId)
+            .maybeSingle();
+          if (!account || account.automation_paused) {
+            return ok(id, textResult({ error: "automation_paused" }, true));
+          }
+
+          const normalizedContact = recipient.split("@")[0].replace(/[^\d]/g, "");
+          const { data: policy } = await supabase
+            .from("jcie_contact_policies")
+            .select("automation_mode, max_replies_per_hour")
+            .eq("user_id", authenticatedUserId)
+            .eq("channel", "whatsapp")
+            .eq("contact_id", normalizedContact)
+            .maybeSingle();
+          if (policy?.automation_mode === "disabled") {
+            return ok(id, textResult({ error: "contact_automation_disabled" }, true));
+          }
+
+          const maxPerHour = policy?.max_replies_per_hour ?? 10;
+          const { data: rateOk, error: rateErr } = await supabase.rpc("jcie_rate_check", {
+            p_bucket: `jcie_mcp_send:${authenticatedUserId}:${normalizedContact || recipient}`,
+            p_limit: Math.max(0, maxPerHour),
+            p_window_seconds: 3600,
+          });
+          if (rateErr || rateOk !== true) {
+            return ok(id, textResult({ error: "hourly_send_rate_limit_reached" }, true));
+          }
+
           const res = await provider.sendText(recipient, message);
           await supabase.from("jcie_audit_logs").insert({
-            user_id: userId,
+            user_id: authenticatedUserId,
             connector_id: connId,
             actor_type: "mcp",
             action: "mcp_send_message",
             outcome: res.ok ? "ok" : "error",
             severity: "info",
-            summary: res.ok ? `MCP sent WhatsApp message (${message.length} chars)` : `MCP send failed: ${res.error}`,
+            summary: res.ok ? `MCP sent message (${message.length} chars)` : `MCP send failed: ${res.error}`,
           });
-          return ok(req.id, textResult(res, !res.ok));
+          return ok(id, textResult(res, !res.ok));
         }
-
-        case "whatsapp_pause_automation": {
-          const paused = args.paused !== false;
-          await supabase.from("jcie_accounts").update({
-            automation_paused: paused,
-            pause_reason: String(args.reason ?? "mcp_command").slice(0, 120),
-            updated_at: new Date().toISOString(),
-          }).eq("user_id", userId);
-          return ok(req.id, textResult({ ok: true, automation_paused: paused }));
-        }
-
-        case "whatsapp_audit_recent": {
-          const limit = Math.max(1, Math.min(Number(args.limit ?? 20), 50));
-          const { data } = await supabase
-            .from("jcie_audit_logs")
-            .select("id, actor_type, action, outcome, severity, summary, created_at")
-            .eq("user_id", userId)
-            .order("created_at", { ascending: false })
-            .limit(limit);
-          return ok(req.id, textResult({ logs: data ?? [] }));
-        }
-
         default:
-          return err(req.id, -32601, `Unknown tool: ${name}`);
+          return rpcErr(id, -32601, `Unknown tool: ${name}`);
       }
     }
 
     default:
-      return err(req.id, -32601, `Method not found: ${req.method ?? ""}`);
+      return rpcErr(id, -32601, `Method not found: ${req.method}`);
   }
 }

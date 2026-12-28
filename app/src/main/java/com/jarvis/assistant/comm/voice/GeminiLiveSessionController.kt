@@ -8,7 +8,7 @@ import kotlin.math.pow
 import kotlin.random.Random
 
 /**
- * Pure-Kotlin state machine and recovery policy for modular Gemini Live voice sessions.
+ * Thread-safe pure-Kotlin state machine and recovery policy for Gemini Live voice sessions.
  * Handles session transitions, interruption tracking, turn detection counters,
  * human takeover handoff, and bounded exponential-backoff reconnect delays.
  */
@@ -28,6 +28,7 @@ class GeminiLiveSessionController(
         data class Failed(val code: String, val message: String) : SessionState()
     }
 
+    private val lock = Any()
     private val _state = MutableStateFlow<SessionState>(SessionState.Idle)
     val state: StateFlow<SessionState> = _state.asStateFlow()
 
@@ -39,7 +40,9 @@ class GeminiLiveSessionController(
     private var humanTakeoverActive: Boolean = false
     private val toolCallsExecuted = mutableListOf<String>()
 
-    fun beginTokenFetch() {
+    fun beginTokenFetch() = synchronized(lock) {
+        startedAtMs = 0L
+        activeModel = ""
         reconnectAttempts = 0
         turnCount = 0
         interruptions = 0
@@ -48,11 +51,11 @@ class GeminiLiveSessionController(
         _state.value = SessionState.FetchingToken
     }
 
-    fun onConnecting(usingEphemeralToken: Boolean) {
+    fun onConnecting(usingEphemeralToken: Boolean) = synchronized(lock) {
         _state.value = SessionState.Connecting(reconnectAttempts + 1, usingEphemeralToken)
     }
 
-    fun onSessionActive(model: String) {
+    fun onSessionActive(model: String) = synchronized(lock) {
         if (startedAtMs == 0L) startedAtMs = System.currentTimeMillis()
         activeModel = model
         reconnectAttempts = 0
@@ -60,54 +63,54 @@ class GeminiLiveSessionController(
         _state.value = SessionState.Active(model = model, turnCount = turnCount, userSpeaking = false)
     }
 
-    fun onUserSpeechDetected(speaking: Boolean) {
-        if (humanTakeoverActive) return
+    fun onUserSpeechDetected(speaking: Boolean) = synchronized(lock) {
+        if (humanTakeoverActive) return@synchronized
         if (_state.value is SessionState.Active) {
             _state.value = SessionState.Active(activeModel, turnCount, speaking)
         }
     }
 
-    fun onInterrupted() {
+    fun onInterrupted() = synchronized(lock) {
         interruptions++
         if (!humanTakeoverActive && _state.value is SessionState.Active) {
             _state.value = SessionState.Active(activeModel, turnCount, userSpeaking = true)
         }
     }
 
-    fun onTurnCompleted() {
+    fun onTurnCompleted() = synchronized(lock) {
         turnCount++
         if (!humanTakeoverActive && _state.value is SessionState.Active) {
             _state.value = SessionState.Active(activeModel, turnCount, userSpeaking = false)
         }
     }
 
-    fun onToolCall(toolName: String) {
+    fun onToolCall(toolName: String) = synchronized(lock) {
         if (toolCallsExecuted.size < 40) toolCallsExecuted.add(toolName.take(64))
     }
 
-    fun requestHumanTakeover(reason: String = "user_requested") {
+    fun requestHumanTakeover(reason: String = "user_requested") = synchronized(lock) {
         humanTakeoverActive = true
         _state.value = SessionState.HumanTakeover(reason)
     }
 
     /** Returns delay in ms for the next retry, or null when retry budget is exhausted. */
-    fun scheduleReconnectOrFail(reason: String): Long? {
-        if (humanTakeoverActive) return null
+    fun scheduleReconnectOrFail(reason: String): Long? = synchronized(lock) {
+        if (humanTakeoverActive) return@synchronized null
         if (reconnectAttempts >= maxReconnectAttempts) {
             _state.value = SessionState.Failed("reconnect_exhausted", reason)
-            return null
+            return@synchronized null
         }
         val attempt = ++reconnectAttempts
         val delay = computeBackoffMs(attempt, baseBackoffMs, maxBackoffMs)
         _state.value = SessionState.Reconnecting(attempt, delay, reason)
-        return delay
+        return@synchronized delay
     }
 
-    fun fail(code: String, message: String) {
+    fun fail(code: String, message: String) = synchronized(lock) {
         _state.value = SessionState.Failed(code, message)
     }
 
-    fun endSession(summaryOverride: String? = null): SessionState.Ended {
+    fun endSession(summaryOverride: String? = null): SessionState.Ended = synchronized(lock) {
         val elapsedSec = if (startedAtMs > 0L) {
             ((System.currentTimeMillis() - startedAtMs) / 1000L).toInt().coerceAtLeast(0)
         } else {
@@ -123,10 +126,10 @@ class GeminiLiveSessionController(
             if (humanTakeoverActive) append(" · Human takeover occurred")
         }
         startedAtMs = 0L
-        return SessionState.Ended(summary, elapsedSec).also { _state.value = it }
+        return@synchronized SessionState.Ended(summary, elapsedSec).also { _state.value = it }
     }
 
-    fun isHumanTakeover(): Boolean = humanTakeoverActive
+    fun isHumanTakeover(): Boolean = synchronized(lock) { humanTakeoverActive }
 
     companion object {
         fun computeBackoffMs(
