@@ -57,6 +57,8 @@ import com.jarvis.assistant.tools.mcp.McpRuntime
 import com.jarvis.assistant.tools.mcp.McpServerConfig
 import com.jarvis.assistant.tools.mcp.McpSignIn
 import com.jarvis.assistant.tools.mcp.McpState
+import com.jarvis.assistant.comm.client.JcieApiClient
+import com.jarvis.assistant.comm.compat.CapabilityReporter
 import com.jarvis.assistant.ui.Debouncer
 import com.jarvis.assistant.ui.chat.ChatThemeColors
 import com.jarvis.assistant.ui.chat.liquid.LiquidMotion
@@ -83,7 +85,7 @@ class ConnectorsActivity : AppCompatActivity() {
         const val KEY_GITHUB_CLIENT = "github_client_id"
         const val CHIP_ALL = "All"
         const val CHIP_CONNECTED = "Connected"
-        const val BUILT_IN_COUNT = 6
+        const val BUILT_IN_COUNT = 7
     }
 
     private lateinit var tabs: LinearLayout
@@ -98,6 +100,8 @@ class ConnectorsActivity : AppCompatActivity() {
     private var query = ""
     private var selectedCategory = CHIP_ALL
     private var updatingUi = false
+    private var jcieStatus: JcieApiClient.StatusSnapshot? = null
+    private var jcieLoadJob: Job? = null
 
     private val skills: SkillsTab by lazy {
         SkillsTab(this) { skillFile.launch(arrayOf("text/*", "application/octet-stream")) }
@@ -238,13 +242,33 @@ class ConnectorsActivity : AppCompatActivity() {
         super.onPostCreate(savedInstanceState)
         if (savedInstanceState != null) return
         val key = intent.getStringExtra("connect_app") ?: return
+        if (key == "whatsapp_mcp") {
+            WhatsAppMcpSheet.show(this, jcieStatus) { refreshJcieStatus() }
+            return
+        }
         McpCatalog.APPS.firstOrNull { it.key == key }?.let { connect(McpServerConfig(it.key, it.name, it.url)) }
     }
 
     override fun onResume() {
         super.onResume()
         McpRuntime.start(applicationContext)
+        refreshJcieStatus()
         render(force = true)
+    }
+
+    private fun refreshJcieStatus() {
+        jcieLoadJob?.cancel()
+        jcieLoadJob = lifecycleScope.launch {
+            runCatching { CapabilityReporter.syncIfDue(applicationContext) }
+            when (val res = JcieApiClient.fetchStatus()) {
+                is JcieApiClient.Result.Ok -> {
+                    jcieStatus = res.data
+                    updateStats()
+                    if (!showingSkills && !updatingUi) renderConnectors()
+                }
+                is JcieApiClient.Result.Error -> Unit
+            }
+        }
     }
 
     private fun renderTabs() {
@@ -367,7 +391,45 @@ class ConnectorsActivity : AppCompatActivity() {
         val wh = storage.getWebhookConfig()
         if (wh.enabled && wh.url.isNotBlank()) count++
         if (JarvisApp.instance.preferences.elevenLabsApiKey.isNotBlank()) count++
+        if (jcieStatus?.whatsAppConnector()?.status == "connected") count++
         return count
+    }
+
+    private fun renderWhatsAppMcp() {
+        val snap = jcieStatus
+        val conn = snap?.whatsAppConnector()
+        val status = conn?.status ?: "disconnected"
+        val isConnected = status == "connected"
+        val isPaused = snap?.automationPaused == true
+        val (badgeLabel, badgeColor) = when {
+            isConnected && isPaused -> "Connected · Paused" to ChatThemeColors.warning(this)
+            isConnected -> "Connected" to ChatThemeColors.success(this)
+            status == "pairing_required" -> "Pairing Required" to ChatThemeColors.warning(this)
+            status == "connecting" -> "Connecting" to ChatThemeColors.accent(this)
+            status == "error" -> "Error" to ChatThemeColors.error(this)
+            else -> "Disconnected" to ChatThemeColors.textMuted(this)
+        }
+        val subtitle = when {
+            isConnected -> {
+                val mode = if (conn?.official == true) "Official Cloud API" else "Unofficial Bridge"
+                val sync = conn?.lastSyncAt?.take(16)?.replace('T', ' ') ?: "just now"
+                "$mode · Health: ${conn?.healthStatus ?: "unknown"} · Sync: $sync"
+            }
+            status == "pairing_required" -> "Cloud worker awaiting QR pairing"
+            status == "error" -> conn?.lastErrorSummary ?: "Connection verification failed"
+            else -> "Cloud-first WhatsApp intelligence & MCP"
+        }
+        renderBuiltInCard(
+            logo = R.drawable.ic_conn_whatsapp,
+            name = "WhatsApp MCP",
+            detail = subtitle,
+            badgeLabel = badgeLabel,
+            badgeColor = badgeColor,
+            connected = isConnected,
+            actionText = if (isConnected) "Manage" else "Connect"
+        ) {
+            WhatsAppMcpSheet.show(this, jcieStatus) { refreshJcieStatus() }
+        }
     }
 
     private fun renderConnectors() {
@@ -381,6 +443,12 @@ class ConnectorsActivity : AppCompatActivity() {
 
             // 1) Built-in connectors
             val builtIns = ArrayList<() -> Unit>()
+            val waConnected = jcieStatus?.whatsAppConnector()?.status == "connected"
+            if (matchesCategory(McpCatalog.CAT_WORKSPACE, waConnected) &&
+                matchesQuery("WhatsApp MCP", "Cloud-first messaging automation communication", McpCatalog.CAT_WORKSPACE)
+            ) {
+                builtIns.add { renderWhatsAppMcp() }
+            }
             val ghStore = ToolRuntime.githubTokenStore(applicationContext)
             if (matchesCategory(McpCatalog.CAT_DEV, ghStore.isSaved) &&
                 matchesQuery("GitHub", "Repos, issues, pull requests, Actions", McpCatalog.CAT_DEV)

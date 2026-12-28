@@ -73,7 +73,7 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
     private var expiryJob: Job? = null
     private var countdownJob: Job? = null
 
-    private enum class Tab { OVERVIEW, INSIGHTS, DEVICES, IPS, ACTIVITY, USER_CONTROL, USERS }
+    private enum class Tab { OVERVIEW, INSIGHTS, DEVICES, IPS, ACTIVITY, USER_CONTROL, USERS, COMM_INTEL }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.applyTheme(this)
@@ -263,6 +263,7 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
         Tab.ACTIVITY -> R.string.owner_tab_activity
         Tab.USER_CONTROL -> R.string.owner_tab_user_control
         Tab.USERS -> R.string.owner_tab_users
+        Tab.COMM_INTEL -> R.string.owner_tab_comm_intel
     }
 
     private fun selectTab(t: Tab) {
@@ -432,6 +433,7 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
                 Tab.ACTIVITY -> OwnerDashboardClient.events(page, eventType).also { if (it is OwnerResult.Ok) renderPage(it.value) }
                 Tab.USER_CONTROL -> OwnerDashboardClient.blocks().also { if (it is OwnerResult.Ok) renderPage(it.value) }
                 Tab.USERS -> OwnerDashboardClient.users(page, search).also { if (it is OwnerResult.Ok) renderPage(it.value) }
+                Tab.COMM_INTEL -> OwnerDashboardClient.commIntelligence().also { if (it is OwnerResult.Ok) renderPage(it.value) }
             }
             if (res !is OwnerResult.Ok) handleFailure(res)
         }
@@ -752,6 +754,64 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
                         }
                     }
                 }
+                return
+            }
+        }
+        if (row.detail.startsWith("JCIE_PAUSE|")) {
+            val targetPaused = row.detail.removePrefix("JCIE_PAUSE|").toBooleanStrictOrNull() ?: true
+            PremiumDialog.create(this)
+                .eyebrow("COMMUNICATION INTELLIGENCE")
+                .title(if (targetPaused) "Pause All Automation?" else "Resume Automation?")
+                .message(
+                    if (targetPaused) {
+                        "Immediately pauses all autonomous WhatsApp replies across connected accounts. Incoming messages will still be queued for human review."
+                    } else {
+                        "Resumes autonomous messaging only for accounts and contacts that have explicitly authorized it."
+                    }
+                )
+                .negative(getString(R.string.owner_close))
+                .positive(if (targetPaused) "Pause Now" else "Resume") {
+                    lifecycleScope.launch {
+                        when (val r = OwnerDashboardClient.jcieSetPaused(targetPaused, if (targetPaused) "owner_dashboard_pause" else "owner_dashboard_resume")) {
+                            is OwnerResult.Ok -> {
+                                Toast.makeText(
+                                    this@OwnerDashboardActivity,
+                                    if (targetPaused) "Automation paused." else "Automation resumed.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                load()
+                            }
+                            else -> handleFailure(r)
+                        }
+                    }
+                    true
+                }
+                .show()
+            return
+        }
+        if (row.detail.startsWith("JCIE_REVOKE|")) {
+            val parts = row.detail.split("|", limit = 3)
+            if (parts.size == 3) {
+                val connId = parts[1]
+                val connName = parts[2]
+                PremiumDialog.create(this)
+                    .eyebrow("SECURITY REVOCATION")
+                    .title("Revoke $connName?")
+                    .message("Deletes encrypted provider credentials from the backend and immediately marks this connector revoked.")
+                    .negative(getString(R.string.owner_close))
+                    .positive("Revoke") {
+                        lifecycleScope.launch {
+                            when (val r = OwnerDashboardClient.jcieDisconnectConnector(connId)) {
+                                is OwnerResult.Ok -> {
+                                    Toast.makeText(this@OwnerDashboardActivity, "Connector revoked.", Toast.LENGTH_SHORT).show()
+                                    load()
+                                }
+                                else -> handleFailure(r)
+                            }
+                        }
+                        true
+                    }
+                    .show()
                 return
             }
         }

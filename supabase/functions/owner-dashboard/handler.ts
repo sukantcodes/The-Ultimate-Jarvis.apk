@@ -294,6 +294,87 @@ export function createHandler(d: Deps) {
     return { items: data ?? [], total: count ?? 0, page, page_size: size };
   }
 
+  async function commIntelligence() {
+    const { data, error } = await d.admin.rpc("jcie_dashboard_summary");
+    if (error || !data) {
+      return {
+        available: false,
+        note: "JCIE migration (20261228000000_jcie_core.sql) is not applied yet.",
+        gemini_live_configured: Boolean(d.env("GEMINI_API_KEY")?.trim()),
+        secrets_encryption_configured: Boolean(d.env("JCIE_MASTER_KEY")?.trim()),
+      };
+    }
+    return {
+      available: true,
+      gemini_live_configured: Boolean(d.env("GEMINI_API_KEY")?.trim()),
+      secrets_encryption_configured: Boolean(d.env("JCIE_MASTER_KEY")?.trim()),
+      ...data,
+    };
+  }
+
+  async function jciePause(body: Record<string, unknown>, actor: AuthedUser) {
+    const paused = body.paused !== false;
+    const reason = typeof body.reason === "string" && body.reason.trim()
+      ? body.reason.trim().slice(0, 120)
+      : (paused ? "owner_emergency_pause" : "owner_resumed");
+    const targetUserId = typeof body.user_id === "string" && UUID.test(body.user_id.trim())
+      ? body.user_id.trim()
+      : null;
+
+    let q = d.admin.from("jcie_accounts").update({
+      automation_paused: paused,
+      pause_reason: reason,
+      updated_at: d.now().toISOString(),
+    });
+    if (targetUserId) {
+      q = q.eq("user_id", targetUserId);
+    } else {
+      q = q.neq("user_id", "00000000-0000-0000-0000-000000000000");
+    }
+    const { error } = await q;
+    if (error) return json({ error: "server_error" }, 500);
+
+    await d.admin.from("jcie_audit_logs").insert({
+      user_id: targetUserId ?? actor.id,
+      actor_type: "owner",
+      action: paused ? "owner_emergency_pause" : "owner_resume",
+      outcome: "ok",
+      severity: paused ? "warning" : "info",
+      summary: paused ? `Owner paused automation (${reason})` : "Owner resumed automation",
+    });
+    return json({ ok: true, paused });
+  }
+
+  async function jcieDisconnect(body: Record<string, unknown>, actor: AuthedUser) {
+    const connectorId = typeof body.connector_id === "string" ? body.connector_id.trim() : "";
+    if (!UUID.test(connectorId)) return json({ error: "bad_request" }, 400);
+    const { data: conn } = await d.admin.from("jcie_connectors")
+      .select("id, user_id, provider_type")
+      .eq("id", connectorId)
+      .maybeSingle();
+    if (!conn) return json({ error: "not_found" }, 404);
+
+    await d.admin.from("jcie_encrypted_secrets").delete().eq("connector_id", connectorId);
+    await d.admin.from("jcie_connectors").update({
+      status: "revoked",
+      health_status: "unknown",
+      revoked_at: d.now().toISOString(),
+      webhook_verify_hash: null,
+      metadata: {},
+      updated_at: d.now().toISOString(),
+    }).eq("id", connectorId);
+    await d.admin.from("jcie_audit_logs").insert({
+      user_id: conn.user_id ?? actor.id,
+      connector_id: connectorId,
+      actor_type: "owner",
+      action: "owner_connector_revoke",
+      outcome: "ok",
+      severity: "security",
+      summary: `Owner revoked connector ${conn.provider_type}`,
+    });
+    return json({ ok: true, revoked: connectorId });
+  }
+
   return async (req: Request): Promise<Response> => {
     if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
     try {
@@ -318,6 +399,9 @@ export function createHandler(d: Deps) {
         case "unblock": return await mutateBlock(body, user, true);
         case "users": return json(await users(body));
         case "trends": return json(await trends(body));
+        case "comm_intelligence": return json(await commIntelligence());
+        case "jcie_pause": return await jciePause(body, user);
+        case "jcie_disconnect": return await jcieDisconnect(body, user);
         case "logout":
           await d.admin.from("dashboard_sessions").update({ revoked_at: d.now().toISOString() }).eq("id", session.id);
           return json({ ok: true });

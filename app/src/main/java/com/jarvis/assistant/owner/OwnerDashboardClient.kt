@@ -199,6 +199,212 @@ object OwnerDashboardClient {
             addProperty("block_type", type); addProperty("target_value", target)
             if (reason.isNotBlank()) addProperty("reason", reason)
         }) { true }
+
+    suspend fun commIntelligence(): OwnerResult<OwnerPage> =
+        call(JsonObject().apply { addProperty("action", "comm_intelligence") }) { b ->
+            val available = b.get("available")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true
+            val geminiCfg = b.get("gemini_live_configured")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true
+            val encCfg = b.get("secrets_encryption_configured")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true
+            if (!available) {
+                return@call OwnerPage(
+                    rows = listOf(
+                        OwnerRow(
+                            title = "JCIE Schema Not Applied",
+                            line2 = b.str("note") ?: "Apply 20261228000000_jcie_core.sql to enable live stats.",
+                            line3 = "Gemini Live backend key: ${if (geminiCfg) "Configured" else "Missing"} · Encryption key: ${if (encCfg) "Configured" else "Missing"}",
+                            badge = "SETUP",
+                            tone = OwnerPalette.AMBER,
+                            detail = "Run the additive JCIE migration (supabase/migrations/20261228000000_jcie_core.sql) and deploy the jcie-api, gemini-live-token, and whatsapp-webhook Edge Functions."
+                        )
+                    ),
+                    total = 1,
+                    page = 0,
+                    pageSize = PAGE_SIZE,
+                    note = "Communication Intelligence requires the additive JCIE migration."
+                )
+            }
+
+            val rows = mutableListOf<OwnerRow>()
+            val queue = b.obj("queue")
+            val accounts = b.obj("accounts")
+            val devices = b.obj("devices")
+            val workers = b.arr("workers") ?: JsonArray()
+            val connectors = b.arr("connectors") ?: JsonArray()
+            val recent = b.arr("recent_actions") ?: JsonArray()
+            val security = b.arr("security_logs") ?: JsonArray()
+
+            // 1) Emergency automation pause action row
+            val pausedCount = accounts?.long("paused") ?: 0L
+            val totalAccounts = accounts?.long("total") ?: 0L
+            val allPaused = totalAccounts > 0L && pausedCount == totalAccounts
+            rows.add(
+                OwnerRow(
+                    title = if (allPaused) "Emergency Pause ACTIVE" else "Emergency Automation Pause",
+                    line2 = "$pausedCount / $totalAccounts account(s) paused · Autonomous authorized: ${accounts?.long("autonomous_authorized") ?: 0}",
+                    line3 = if (allPaused) "Tap to resume automation globally" else "Tap to immediately pause all autonomous replies",
+                    badge = if (allPaused) "PAUSED" else "CONTROL",
+                    tone = if (allPaused) OwnerPalette.AMBER else OwnerPalette.RED,
+                    detail = if (allPaused) "JCIE_PAUSE|false" else "JCIE_PAUSE|true"
+                )
+            )
+
+            // 2) Gemini Live & secrets encryption status
+            rows.add(
+                OwnerRow(
+                    title = "Gemini Live & Secret Vault",
+                    line2 = "Ephemeral token API: ${if (geminiCfg) "Configured" else "Not configured"}",
+                    line3 = "AES-256-GCM master key: ${if (encCfg) "Configured" else "Not configured"}",
+                    badge = if (geminiCfg && encCfg) "READY" else "CONFIG",
+                    tone = if (geminiCfg && encCfg) OwnerPalette.GREEN else OwnerPalette.AMBER,
+                    detail = "Server-side status\nGEMINI_API_KEY: ${if (geminiCfg) "set" else "unset"}\nJCIE_MASTER_KEY: ${if (encCfg) "set" else "unset"}\n\nPermanent API keys are never embedded in the Android APK."
+                )
+            )
+
+            // 3) Queue & dead-letter health
+            val pending = queue?.long("pending") ?: 0L
+            val processing = queue?.long("processing") ?: 0L
+            val retrying = queue?.long("retry_scheduled") ?: 0L
+            val deadLetters = queue?.long("dead_letter") ?: 0L
+            val completed24h = queue?.long("completed_24h") ?: 0L
+            rows.add(
+                OwnerRow(
+                    title = "Event Queue & Dead Letters",
+                    line2 = "Pending: $pending · Processing: $processing · Retry: $retrying · Dead letters: $deadLetters",
+                    line3 = "Completed 24h: $completed24h · Last processed: ${fmt(queue?.str("last_processed_at"))}",
+                    badge = if (deadLetters > 0L) "ALERT" else "QUEUE",
+                    tone = if (deadLetters > 0L) OwnerPalette.RED else OwnerPalette.CYAN,
+                    detail = "Pending: $pending\nProcessing: $processing\nRetry scheduled: $retrying\nDead letters (unreplayed): $deadLetters\nCompleted (24h): $completed24h\nEscalated (24h): ${queue?.long("escalated_24h") ?: 0}\nLast processed: ${fmt(queue?.str("last_processed_at"))}"
+                )
+            )
+
+            // 4) Device compatibility overview
+            val activeDevs = devices?.long("total_active") ?: 0L
+            val fcmDevs = devices?.long("fcm_registered") ?: 0L
+            val mfgSummary = (devices?.arr("by_manufacturer") ?: JsonArray())
+                .mapNotNull { it.takeIf { e -> e.isJsonObject }?.asJsonObject }
+                .joinToString(", ") { "${it.str("label") ?: "?"}: ${it.long("count")}" }
+                .ifBlank { "No devices registered yet" }
+            rows.add(
+                OwnerRow(
+                    title = "Device Compatibility Fleet",
+                    line2 = "$activeDevs active device(s) · $fcmDevs with FCM token · Policies: ${b.long("contact_policies_count")}",
+                    line3 = mfgSummary,
+                    badge = "DEVICES",
+                    tone = OwnerPalette.BLUE,
+                    detail = "Active JCIE devices: $activeDevs\nFCM token registered: $fcmDevs\nContact policies: ${b.long("contact_policies_count")}\n\nBy manufacturer\n$mfgSummary"
+                )
+            )
+
+            // 5) Cloud worker heartbeats
+            if (workers.size() == 0) {
+                rows.add(
+                    OwnerRow(
+                        title = "Cloud Worker Heartbeat",
+                        line2 = "No persistent worker heartbeat recorded yet",
+                        line3 = "Deploy cloud-worker/jcie-worker to keep processing independent of phones",
+                        badge = "OFFLINE",
+                        tone = OwnerPalette.GREY,
+                        detail = "No rows in jcie_worker_heartbeats yet."
+                    )
+                )
+            } else {
+                workers.forEach { el ->
+                    val w = el.asJsonObject
+                    val st = w.str("status") ?: "unknown"
+                    val healthy = st == "healthy"
+                    rows.add(
+                        OwnerRow(
+                            title = "Worker · ${w.str("worker_id") ?: "worker"}",
+                            line2 = "Status: $st · Lag: ${w.long("queue_lag_ms")} ms · v${w.str("version") ?: "?"}",
+                            line3 = "Heartbeat: ${fmt(w.str("last_heartbeat_at"))} · Last event: ${fmt(w.str("last_event_at"))}",
+                            badge = st.uppercase(),
+                            tone = if (healthy) OwnerPalette.GREEN else OwnerPalette.RED,
+                            detail = "Worker ID\n${w.str("worker_id") ?: "—"}\n\nRole\n${w.str("role") ?: "—"}\n\nHeartbeat\n${fmt(w.str("last_heartbeat_at"))}\n\nLast event\n${fmt(w.str("last_event_at"))}"
+                        )
+                    )
+                }
+            }
+
+            // 6) Connected accounts & revoke controls
+            connectors.forEach { el ->
+                val c = el.asJsonObject
+                val id = c.str("id").orEmpty()
+                val name = c.str("display_name") ?: c.str("provider_type") ?: "Connector"
+                val st = c.str("status") ?: "unknown"
+                val official = c.get("provider_official")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true
+                rows.add(
+                    OwnerRow(
+                        title = name,
+                        line2 = "${if (official) "Official" else "Unofficial"} · Account: ${c.str("account_identifier") ?: "—"} · Health: ${c.str("health_status") ?: "unknown"}",
+                        line3 = "Last sync: ${fmt(c.str("last_sync_at"))} · Tap to inspect or revoke",
+                        badge = st.uppercase(),
+                        tone = when (st) {
+                            "connected" -> OwnerPalette.GREEN
+                            "error" -> OwnerPalette.RED
+                            "revoked" -> OwnerPalette.GREY
+                            else -> OwnerPalette.AMBER
+                        },
+                        detail = if (id.isNotBlank() && st != "revoked") "JCIE_REVOKE|$id|$name" else "Status: $st\nError: ${c.str("last_error_summary") ?: "none"}"
+                    )
+                )
+            }
+
+            // 7) Recent communication actions
+            recent.take(10).forEach { el ->
+                val a = el.asJsonObject
+                val sev = a.str("severity") ?: "info"
+                rows.add(
+                    OwnerRow(
+                        title = "Action · ${a.str("action") ?: "event"}",
+                        line2 = a.str("summary") ?: "—",
+                        line3 = "${a.str("actor_type") ?: "system"} · ${fmt(a.str("created_at"))}",
+                        badge = (a.str("outcome") ?: "ok").uppercase(),
+                        tone = when (sev) {
+                            "error" -> OwnerPalette.RED
+                            "security", "warning" -> OwnerPalette.AMBER
+                            else -> OwnerPalette.VIOLET
+                        },
+                        detail = "Action: ${a.str("action") ?: "—"}\nActor: ${a.str("actor_type") ?: "—"}\nOutcome: ${a.str("outcome") ?: "—"}\nSeverity: $sev\nSummary: ${a.str("summary") ?: "—"}\nTime: ${fmt(a.str("created_at"))}"
+                    )
+                )
+            }
+
+            // 8) Security & error logs
+            security.take(10).forEach { el ->
+                val s = el.asJsonObject
+                rows.add(
+                    OwnerRow(
+                        title = "Security · ${s.str("action") ?: "alert"}",
+                        line2 = s.str("summary") ?: "—",
+                        line3 = "Severity: ${s.str("severity") ?: "warning"} · ${fmt(s.str("created_at"))}",
+                        badge = (s.str("severity") ?: "SEC").uppercase(),
+                        tone = if (s.str("severity") == "error") OwnerPalette.RED else OwnerPalette.ORANGE,
+                        detail = "Action: ${s.str("action") ?: "—"}\nOutcome: ${s.str("outcome") ?: "—"}\nSummary: ${s.str("summary") ?: "—"}\nTime: ${fmt(s.str("created_at"))}"
+                    )
+                )
+            }
+
+            OwnerPage(
+                rows = rows,
+                total = rows.size,
+                page = 0,
+                pageSize = rows.size.coerceAtLeast(1),
+                note = "Live JCIE backend telemetry — metadata only, zero message bodies or secrets."
+            )
+        }
+
+    suspend fun jcieSetPaused(paused: Boolean, reason: String): OwnerResult<Boolean> =
+        call(JsonObject().apply {
+            addProperty("action", "jcie_pause")
+            addProperty("paused", paused)
+            addProperty("reason", reason)
+        }) { true }
+
+    suspend fun jcieDisconnectConnector(connectorId: String): OwnerResult<Boolean> =
+        call(JsonObject().apply {
+            addProperty("action", "jcie_disconnect")
+            addProperty("connector_id", connectorId)
+        }) { true }
     // ── Plumbing ────────────────────────────────────────────────────────────────────────────────
 
     const val PAGE_SIZE = 20
