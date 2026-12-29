@@ -127,8 +127,10 @@ jobs:
           git -C "$SRC" apply "$PATCH"
           echo "Patch applied cleanly."
 
-      - name: Build Go wa-bridge binaries (pure Go, CGO_ENABLED=0)
+      - name: Build Go wa-bridge binaries (arm64 pure Go, armv7 NDK external link)
         if: steps.check.outputs.skip != 'true'
+        env:
+          NDK_BIN: ${{ steps.ndk.outputs.ndk_bin }}
         shell: bash
         run: |
           set -euo pipefail
@@ -140,7 +142,10 @@ jobs:
           GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -v -trimpath -ldflags "-s -w" -o "$OUT/wa-bridge-android-arm64" .
           echo "::endgroup::"
           echo "::group::wa-bridge android/armv7"
-          GOOS=android GOARCH=arm GOARM=7 CGO_ENABLED=0 go build -v -trimpath -ldflags "-s -w" -o "$OUT/wa-bridge-android-armv7" .
+          # Go requires external (cgo) linking on android/arm; modernc.org/sqlite itself remains pure Go.
+          GOOS=android GOARCH=arm GOARM=7 CGO_ENABLED=1 \
+            CC="${NDK_BIN}/armv7a-linux-androideabi${ANDROID_API}-clang" \
+            go build -v -trimpath -ldflags "-s -w" -o "$OUT/wa-bridge-android-armv7" .
           echo "::endgroup::"
 
       - name: Cross-compile Rust wa-mcp binaries for Android Bionic
@@ -197,8 +202,8 @@ jobs:
           file -b wa-mcp-android-arm64 | grep -qi "aarch64"
           file -b wa-bridge-android-armv7 | grep -qi "ARM"
           file -b wa-mcp-android-armv7 | grep -qi "ARM"
-          # Ensure Rust wa-mcp binaries link only against standard Android Bionic/system libs.
-          for bin in wa-mcp-android-arm64 wa-mcp-android-armv7; do
+          # Ensure all dynamically linked binaries need only standard Android Bionic/system libs.
+          for bin in wa-bridge-android-arm64 wa-bridge-android-armv7 wa-mcp-android-arm64 wa-mcp-android-armv7; do
             BAD_LIBS="$("${NDK_BIN}/llvm-readelf" -d "$bin" | grep NEEDED | grep -vE 'libc\.so|libdl\.so|libm\.so|liblog\.so' || true)"
             if [[ -n "$BAD_LIBS" ]]; then
               echo "ERROR: Unexpected non-Bionic NEEDED library in $bin:"

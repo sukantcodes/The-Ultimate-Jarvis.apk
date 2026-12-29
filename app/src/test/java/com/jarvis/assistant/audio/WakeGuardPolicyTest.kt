@@ -121,7 +121,7 @@ class WakeGuardPolicyTest {
         assertTrue(WakeGuardPolicy.acceptRecognizerFinalText("hey jarvis open youtube", false))
         assertTrue(WakeGuardPolicy.acceptRecognizerFinalText("Hello Jarvis", false))
         assertTrue(WakeGuardPolicy.acceptRecognizerFinalText("suno jarvis", false))
-        assertTrue(WakeGuardPolicy.acceptRecognizerFinalText("hey kai-raa", false))
+        assertFalse(WakeGuardPolicy.acceptRecognizerFinalText("hey kai-raa", false))
         assertFalse(WakeGuardPolicy.acceptRecognizerFinalText("jarvis open youtube", false))
         assertFalse(WakeGuardPolicy.acceptRecognizerFinalText("okay jarvis", false))
         assertFalse(WakeGuardPolicy.acceptRecognizerFinalText("hi jarvis", false))
