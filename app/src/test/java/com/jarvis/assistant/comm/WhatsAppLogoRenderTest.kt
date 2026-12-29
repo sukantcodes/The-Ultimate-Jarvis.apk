@@ -19,14 +19,17 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 
 /**
  * Verifies the rendered WhatsApp connector logo produces visible, non-transparent #25D366 green
  * and #FFFFFF glyph pixels in both light and dark themes with zero tint or color filter applied.
+ * Uses Robolectric NATIVE (Skia) graphics mode so VectorDrawable paths rasterize identically to Android.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WhatsAppLogoRenderTest {
 
     @Test
