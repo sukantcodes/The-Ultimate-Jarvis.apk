@@ -1136,7 +1136,8 @@ class JarvisConversationService : Service() {
                     id = targetIdentity,
                     ultronMood = com.jarvis.assistant.persona.PersonaMode.ultronMood(applicationContext),
                     ultronTemperament = com.jarvis.assistant.persona.PersonaMode.ultronTemperament(applicationContext),
-                    kyraaMood = com.jarvis.assistant.persona.KyraaMode.mood(applicationContext)
+                    kyraaMood = com.jarvis.assistant.persona.KyraaMode.mood(applicationContext),
+                    language = preferences.language
                 )
         }
     }
@@ -5359,10 +5360,14 @@ class JarvisConversationService : Service() {
     }
 
     private fun applyWakeTarget(target: com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget): com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget {
-        val targetId = com.jarvis.assistant.identity.AIIdentityId.fromKey(target.name.lowercase(Locale.ROOT))
-        com.jarvis.assistant.identity.AIIdentityManager.switchIdentity(applicationContext, targetId, announce = true)
-        com.jarvis.assistant.persona.PersonaSync.applyThemeFor(applicationContext)
-        return target
+        if (target != com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.JARVIS) {
+            return com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.JARVIS
+        }
+        if (com.jarvis.assistant.identity.AIIdentityManager.currentId(applicationContext) != com.jarvis.assistant.identity.AIIdentityId.JARVIS) {
+            com.jarvis.assistant.identity.AIIdentityManager.switchIdentity(applicationContext, com.jarvis.assistant.identity.AIIdentityId.JARVIS, announce = true)
+            com.jarvis.assistant.persona.PersonaSync.applyThemeFor(applicationContext)
+        }
+        return com.jarvis.assistant.audio.VoiceIntentGate.WakeTarget.JARVIS
     }
 
     private fun refreshWakePipelineInternal() {

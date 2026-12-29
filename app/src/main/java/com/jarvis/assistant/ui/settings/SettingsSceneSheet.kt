@@ -54,7 +54,7 @@ object SettingsSceneSheet {
         val prefs = JarvisApp.instance.preferences
         val light = ThemeManager.isCurrentThemeLight()
         val accent = ThemeManager.getThemeAccentColor()
-        val baseBg = ThemeManager.getThemeBgColor(prefs.appTheme, prefs.customThemeColor)
+        val baseBg = ThemeManager.getThemeBgColor(ThemeManager.liveThemeKey(), prefs.customThemeColor)
         val surface = GlassMode.attrColor(activity, R.attr.themeSurface, baseBg)
         val border = GlassMode.attrColor(activity, R.attr.themeCardBorder, ColorUtils.setAlphaComponent(accent, 90))
         val sheetBg = ColorUtils.compositeColors(
@@ -241,7 +241,7 @@ object SettingsSceneSheet {
             val secondary = try { ThemeManager.getThemeSecondaryColor() } catch (_: Throwable) { Color.MAGENTA }
             val bg = try {
                 val p = JarvisApp.instance.preferences
-                ThemeManager.getThemeBgColor(p.appTheme, p.customThemeColor)
+                ThemeManager.getThemeBgColor(ThemeManager.liveThemeKey(), p.customThemeColor)
             } catch (_: Throwable) {
                 GlassMode.attrColor(context, R.attr.themeBg, if (light) Color.WHITE else Color.BLACK)
             }

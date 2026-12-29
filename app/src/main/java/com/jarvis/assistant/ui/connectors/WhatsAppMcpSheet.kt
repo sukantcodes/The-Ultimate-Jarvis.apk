@@ -342,7 +342,7 @@ object WhatsAppMcpSheet {
             }
             !snap.binariesInstalled -> {
                 card.addView(makeActionButton(ui, "Connect (Install & Pair QR)") {
-                    TermuxWhatsAppRuntimeManager.launchInstallPersistent(ui.activity)
+                    TermuxWhatsAppRuntimeManager.launchInstallPersistent(ui.activity, autoPairQr = true)
                 }, matchWrapParams(gap))
                 card.addView(makeActionButton(ui, "Recheck Runtime", outlined = true) {
                     ui.launchAction { TermuxWhatsAppRuntimeManager.checkRuntime(ui.activity) }

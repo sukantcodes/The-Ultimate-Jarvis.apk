@@ -6,29 +6,18 @@ import com.jarvis.assistant.identity.AIIdentityId
 import com.jarvis.assistant.identity.AIIdentityManager
 
 /**
- * Whoever is called wakes up: "Hey Vision", "Hey Edith", "Hey Ares", "Hey Friday", "Hey K2",
- * "Hey HAL", "Hey Venom", "Hey Kyraa", "Hey Ultron", or "Hey Jarvis" activates that identity cleanly before
- * the voice session begins.
+ * Standby wake words wake JARVIS only. Alternate AI modes (Kyraa, Ultron, Vision, Edith, Ares,
+ * Friday, K2, HAL, Venom) are activated only when the user explicitly asks JARVIS to call/switch
+ * to them or chooses them in the UI.
  */
 object WakePersona {
     fun applyFor(ctx: Context, heard: String): VoiceIntentGate.WakeTarget? {
         val target = VoiceIntentGate.wakeTarget(heard) ?: return null
-        val id = when (target) {
-            VoiceIntentGate.WakeTarget.JARVIS -> AIIdentityId.JARVIS
-            VoiceIntentGate.WakeTarget.KYRAA -> AIIdentityId.KYRAA
-            VoiceIntentGate.WakeTarget.ULTRON -> AIIdentityId.ULTRON
-            VoiceIntentGate.WakeTarget.VISION -> AIIdentityId.VISION
-            VoiceIntentGate.WakeTarget.EDITH -> AIIdentityId.EDITH
-            VoiceIntentGate.WakeTarget.ARES -> AIIdentityId.ARES
-            VoiceIntentGate.WakeTarget.FRIDAY -> AIIdentityId.FRIDAY
-            VoiceIntentGate.WakeTarget.K2 -> AIIdentityId.K2
-            VoiceIntentGate.WakeTarget.HAL -> AIIdentityId.HAL
-            VoiceIntentGate.WakeTarget.VENOM -> AIIdentityId.VENOM
-        }
-        if (AIIdentityManager.currentId(ctx) != id) {
-            AIIdentityManager.switchIdentity(ctx, id, announce = true)
+        if (target != VoiceIntentGate.WakeTarget.JARVIS) return null
+        if (AIIdentityManager.currentId(ctx) != AIIdentityId.JARVIS) {
+            AIIdentityManager.switchIdentity(ctx, AIIdentityId.JARVIS, announce = true)
             PersonaSync.applyThemeFor(ctx)
         }
-        return target
+        return VoiceIntentGate.WakeTarget.JARVIS
     }
 }

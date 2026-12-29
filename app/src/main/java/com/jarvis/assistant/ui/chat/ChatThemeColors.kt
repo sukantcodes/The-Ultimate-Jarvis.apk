@@ -122,7 +122,11 @@ internal object ChatThemeColors {
     @ColorInt
     fun opaqueThemeBase(context: Context): Int {
         val prefs = try { JarvisApp.instance.preferences } catch (_: Throwable) { null }
-        val key = prefs?.appTheme ?: if (isLight(context)) "light" else "dark"
+        val key = try {
+            ThemeManager.liveThemeKey()
+        } catch (_: Throwable) {
+            prefs?.appTheme ?: if (isLight(context)) "light" else "dark"
+        }
         return try {
             ThemeManager.getThemeBgColor(key, prefs?.customThemeColor)
         } catch (_: Throwable) {
@@ -316,7 +320,7 @@ internal object ChatThemeColors {
     /** Returns a snapshot key of the active appearance settings for reactive UI refreshes. */
     fun signature(): String = try {
         val p = JarvisApp.instance.preferences
-        "${p.appTheme}|${p.customThemeSignature}|${p.liquidGlassEnabled}|${p.liquidGlassStrength}"
+        "${ThemeManager.liveThemeKey()}|${p.customThemeSignature}|${p.liquidGlassEnabled}|${p.liquidGlassStrength}"
     } catch (_: Throwable) {
         "default"
     }

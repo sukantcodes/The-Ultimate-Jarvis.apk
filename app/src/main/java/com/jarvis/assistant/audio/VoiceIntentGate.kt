@@ -82,26 +82,19 @@ object VoiceIntentGate {
         Regex("^(?:$STANDBY_GREETINGS)\\s+(?:$VENOM_NAMES)(?:[,.!?;:।]|\\s|$)", RegexOption.IGNORE_CASE)
     )
 
-    /** True only for "hey / hello / suno" followed by a known AI identity at the start of the utterance. */
+    /** True only for "hey / hello / suno" followed by JARVIS at the start of the utterance. */
     fun hasStandbyWakePrefix(text: String): Boolean {
         val t = normalize(text)
-        return standbyJarvisPrefix.containsMatchIn(t) ||
-            standbyKyraaPrefix.containsMatchIn(t) ||
-            standbyUltronPrefix.containsMatchIn(t) ||
-            identityStandbyPrefixes.any { it.containsMatchIn(t) }
+        return standbyJarvisPrefix.containsMatchIn(t)
     }
 
-    /** Who is being called at the start of an utterance. */
+    /** Who is being called at the start of an utterance. Kept intact for API compatibility. */
     enum class WakeTarget { JARVIS, KYRAA, ULTRON, VISION, EDITH, ARES, FRIDAY, K2, HAL, VENOM }
 
+    /** Only JARVIS wakes on a wake word; alternate AI modes activate only via explicit call/switch commands. */
     fun wakeTarget(text: String): WakeTarget? {
         val t = normalize(text)
-        return when {
-            wakePrefix.containsMatchIn(t) -> WakeTarget.JARVIS
-            kyraaPrefix.containsMatchIn(t) -> WakeTarget.KYRAA
-            ultronPrefix.containsMatchIn(t) -> WakeTarget.ULTRON
-            else -> identityCmdPrefixes.firstOrNull { it.second.containsMatchIn(t) }?.first
-        }
+        return if (wakePrefix.containsMatchIn(t)) WakeTarget.JARVIS else null
     }
 
     fun normalize(text: String): String = text
@@ -114,13 +107,11 @@ object VoiceIntentGate {
 
     fun stripWakePrefix(text: String): String {
         val t = normalize(text)
-        val regex = when {
-            wakePrefix.containsMatchIn(t) -> wakePrefix
-            ultronPrefix.containsMatchIn(t) -> ultronPrefix
-            kyraaPrefix.containsMatchIn(t) -> kyraaPrefix
-            else -> identityCmdPrefixes.firstOrNull { it.second.containsMatchIn(t) }?.second ?: kyraaPrefix
+        return if (wakePrefix.containsMatchIn(t)) {
+            t.replaceFirst(wakePrefix, "").trim().trimStart(',', ':', ';', '-', ' ')
+        } else {
+            t
         }
-        return t.replaceFirst(regex, "").trim().trimStart(',', ':', ';', '-', ' ')
     }
 
     fun isWakeOnly(text: String): Boolean = hasWakePrefix(text) && stripWakePrefix(text).isBlank()

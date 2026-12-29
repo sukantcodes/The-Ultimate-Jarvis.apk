@@ -142,12 +142,14 @@ object WhatsAppRuntimeParser {
         )
     }
 
+    private val VALID_CACHE_VALUES = setOf("hit", "miss", "prebuilt", "prebuilt_hit")
+
     fun parseInstallMeta(output: String): InstallMeta? {
         val line = output.lineSequence().lastOrNull { it.startsWith("JARVIS_META:") } ?: return null
         val kv = parseKv(line.removePrefix("JARVIS_META:"))
         return InstallMeta(
-            bridgeCache = kv["bridge_cache"]?.takeIf { it == "hit" || it == "miss" } ?: "unknown",
-            mcpCache = kv["mcp_cache"]?.takeIf { it == "hit" || it == "miss" } ?: "unknown",
+            bridgeCache = kv["bridge_cache"]?.takeIf { it in VALID_CACHE_VALUES } ?: "unknown",
+            mcpCache = kv["mcp_cache"]?.takeIf { it in VALID_CACHE_VALUES } ?: "unknown",
             bridgeMs = kv["bridge_ms"]?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L,
             mcpMs = kv["mcp_ms"]?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L,
             doctorOk = kv["doctor"] == "ok",

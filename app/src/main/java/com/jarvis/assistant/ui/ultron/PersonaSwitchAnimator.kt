@@ -34,9 +34,9 @@ object PersonaSwitchAnimator {
             target == PersonaMode.Persona.ULTRON && from != PersonaMode.Persona.ULTRON ->
                 UltronTakeoverOverlay.show(activity, from)
             target == PersonaMode.Persona.JARVIS || target == PersonaMode.Persona.KYRAA ->
-                KyraaSwitchOverlay.show(activity, target)
+                KyraaSwitchOverlay.show(activity, target, fromOverride = from)
             target == PersonaMode.Persona.ULTRON ->
-                KyraaSwitchOverlay.show(activity, target)
+                KyraaSwitchOverlay.show(activity, target, fromOverride = from)
             else ->
                 IdentitySwitchOverlay.show(activity, fromId, toId)
         }

@@ -63,31 +63,14 @@ object KwsKeywordCatalog {
     private val greetings = listOf("hey", "hello", "suno")
 
     val allEntries: List<Entry> = buildList {
-        // Primary Jarvis phrases + Hinglish accent spellings
+        // Standby wake words are strictly JARVIS-only (plus Hinglish accent spellings).
+        // Alternate AI modes (Venom, Kyraa, K2, Ultron, etc.) activate only when explicitly
+        // called/switched through JARVIS or selected in the UI.
         val jarvisVariants = listOf("jarvis", "jervis", "jarvish", "jarwis")
         for (v in jarvisVariants) {
             add(Entry(v, VoiceIntentGate.WakeTarget.JARVIS, isBareName = true))
             for (g in greetings) {
                 add(Entry("$g $v", VoiceIntentGate.WakeTarget.JARVIS, isBareName = false))
-            }
-        }
-        // Remaining 9 identities require greeting prefix so everyday names never false-wake
-        val prefixedIdentities = listOf(
-            VoiceIntentGate.WakeTarget.KYRAA to listOf("kyraa", "kyra", "kira", "kiara", "kaira", "kai ra", "kay ra"),
-            VoiceIntentGate.WakeTarget.ULTRON to listOf("ultron", "altron", "ultran"),
-            VoiceIntentGate.WakeTarget.VISION to listOf("vision"),
-            VoiceIntentGate.WakeTarget.EDITH to listOf("edith"),
-            VoiceIntentGate.WakeTarget.ARES to listOf("ares", "aries"),
-            VoiceIntentGate.WakeTarget.FRIDAY to listOf("friday"),
-            VoiceIntentGate.WakeTarget.K2 to listOf("k2", "k two", "kay two"),
-            VoiceIntentGate.WakeTarget.HAL to listOf("hal"),
-            VoiceIntentGate.WakeTarget.VENOM to listOf("venom")
-        )
-        for ((target, names) in prefixedIdentities) {
-            for (n in names) {
-                for (g in greetings) {
-                    add(Entry("$g $n", target, isBareName = false))
-                }
             }
         }
     }
@@ -108,19 +91,15 @@ object KwsKeywordCatalog {
     }
 
     /**
-     * Pure-JVM threshold gate shared across KWS backends so bare "Jarvis",
-     * media strictness, and Kyraa/Ultron stricter margins behave identically everywhere.
+     * Pure-JVM threshold gate shared across KWS backends so bare "Jarvis" and media strictness
+     * behave identically everywhere. Non-JARVIS wake hits are rejected defensively.
      */
     fun requiredScore(entry: Entry, config: KwsConfig, mediaPlaying: Boolean): Float? {
-        if (entry.isBareName) {
-            if (!config.allowBareJarvis || entry.target != VoiceIntentGate.WakeTarget.JARVIS) return null
-        }
+        if (entry.target != VoiceIntentGate.WakeTarget.JARVIS) return null
+        if (entry.isBareName && !config.allowBareJarvis) return null
         var bar = config.scoreThreshold
         if (entry.isBareName) {
             bar = maxOf(bar, config.bareJarvisMinScore)
-        }
-        if (entry.target == VoiceIntentGate.WakeTarget.KYRAA || entry.target == VoiceIntentGate.WakeTarget.ULTRON) {
-            bar += 0.08f
         }
         if (mediaPlaying) {
             bar += config.mediaStrictnessBoost

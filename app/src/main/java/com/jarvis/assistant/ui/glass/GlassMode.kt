@@ -24,7 +24,8 @@ object GlassMode {
         val p = JarvisApp.instance.preferences
         // The Clean themes (Gemini / ChatGPT / Claude style) are flat by design: no blur, shaders or liquid physics,
         // which is also what keeps them light on the GPU.
-        p.liquidGlassEnabled && !p.appTheme.startsWith("clean_") && p.appTheme != "venom"
+        val live = try { com.jarvis.assistant.util.ThemeManager.liveThemeKey() } catch (_: Throwable) { p.appTheme }
+        p.liquidGlassEnabled && !live.startsWith("clean_") && live != "venom"
     } catch (_: Throwable) { true }
 
     /** Opposite of [enabled]; reads better at the call sites that skip glass. */

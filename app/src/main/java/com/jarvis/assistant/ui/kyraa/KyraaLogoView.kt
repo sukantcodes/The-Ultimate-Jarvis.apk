@@ -48,12 +48,37 @@ class KyraaLogoView @JvmOverloads constructor(
     private val heartPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     private val petal = Path()
+    private val shard = Path()
     private val spark = Path()
     private val heart = Path()
     private val arc = RectF()
+    private var petalShaderEven: Shader? = null
+    private var petalShaderOdd: Shader? = null
+    private var ringShader: Shader? = null
 
     private var phase = 0f
+    private var externalDriven = false
     private var animator: ValueAnimator? = null
+
+    init {
+        setLayerType(LAYER_TYPE_HARDWARE, null)
+    }
+
+    /** When true, an enclosing overlay drives [setPhase] from its single ValueAnimator. */
+    fun setExternalPhaseDriven(enabled: Boolean) {
+        externalDriven = enabled
+        if (enabled) {
+            animator?.cancel()
+            animator = null
+        } else if (isAttachedToWindow && visibility == VISIBLE) {
+            startAnimation()
+        }
+    }
+
+    fun setPhase(p: Float) {
+        phase = p
+        invalidate()
+    }
 
     /** Draws the Kyraa mark ([kyraa] true) or the Jarvis mark. */
     fun setKyraa(kyraa: Boolean) {
@@ -62,7 +87,7 @@ class KyraaLogoView @JvmOverloads constructor(
         invalidate()
     }
 
-    /** Draws a monogram mark for any of the nine AI identities. */
+    /** Draws a monogram mark for any of the ten AI identities. */
     fun setPersona(persona: com.jarvis.assistant.persona.PersonaMode.Persona) {
         palette = when (persona) {
             com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA -> kyraaPalette
@@ -98,16 +123,27 @@ class KyraaLogoView @JvmOverloads constructor(
         glowPaint.shader = RadialGradient(cx, cy, r, intArrayOf(withAlpha(palette.a, 0.55f), withAlpha(palette.c, 0.18f), Color.TRANSPARENT), floatArrayOf(0.25f, 0.65f, 1f), Shader.TileMode.CLAMP)
         discPaint.shader = LinearGradient(cx - r * 0.5f, cy - r * 0.5f, cx + r * 0.5f, cy + r * 0.55f,
             intArrayOf(blend(palette.deep, palette.a, 0.55f), blend(palette.deep, palette.c, 0.25f), palette.deep), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+        petalShaderEven = LinearGradient(0f, -r * 0.3f, 0f, -r * 0.9f, withAlpha(palette.a, 0.12f), withAlpha(palette.b, 0.80f), Shader.TileMode.CLAMP)
+        petalShaderOdd = LinearGradient(0f, -r * 0.3f, 0f, -r * 0.9f, withAlpha(palette.a, 0.20f), withAlpha(palette.c, 0.80f), Shader.TileMode.CLAMP)
+        ringShader = SweepGradient(cx, cy, intArrayOf(palette.a, palette.b, palette.c, palette.a), null)
+        ringPaint.shader = ringShader
         ringPaint.strokeWidth = r * 0.028f
         shinePaint.strokeWidth = r * 0.03f
         letterPaint.typeface = JarvisFonts.displayBold
         letterPaint.textSize = r * 0.62f
         petal.reset()
-        // one petal pointing up from the centre; drawn eight times rotated
         petal.moveTo(0f, -r * 0.30f)
         petal.cubicTo(r * 0.20f, -r * 0.52f, r * 0.17f, -r * 0.80f, 0f, -r * 0.90f)
         petal.cubicTo(-r * 0.17f, -r * 0.80f, -r * 0.20f, -r * 0.52f, 0f, -r * 0.30f)
         petal.close()
+        shard.reset()
+        shard.moveTo(0f, -r * 0.30f)
+        shard.lineTo(r * 0.16f, -r * 0.62f)
+        shard.lineTo(r * 0.05f, -r * 0.78f)
+        shard.lineTo(r * 0.20f, -r * 0.92f)
+        shard.lineTo(-r * 0.05f, -r * 0.88f)
+        shard.lineTo(-r * 0.18f, -r * 0.60f)
+        shard.close()
         spark.reset()
         val s = r * 0.075f
         spark.moveTo(0f, -s * 2f); spark.quadTo(s * 0.25f, -s * 0.25f, s * 2f, 0f)
@@ -134,37 +170,21 @@ class KyraaLogoView @JvmOverloads constructor(
         // soft glow
         canvas.drawCircle(cx, cy, r, glowPaint)
 
-        // petals, slowly turning
+        // petals or jagged iron shards, slowly turning (zero per-frame allocations)
         canvas.save()
         canvas.translate(cx, cy)
         canvas.rotate(phase * 360f * 0.25f)
+        val drawPath = if (palette.jagged) shard else petal
         for (i in 0 until 8) {
-            val t = i / 8f
-            petalPaint.shader = LinearGradient(0f, -r * 0.3f, 0f, -r * 0.9f, withAlpha(palette.a, 0.10f + 0.08f * (i % 2)),
-                withAlpha(if (i % 2 == 0) palette.b else palette.c, 0.80f), Shader.TileMode.CLAMP)
+            petalPaint.shader = if (i % 2 == 0) petalShaderEven else petalShaderOdd
             canvas.save()
-            canvas.rotate(t * 360f)
-            if (palette.jagged) {
-                // Ultron's crown: sharp iron shards instead of petals.
-                val shard = Path().apply {
-                    moveTo(0f, -r * 0.30f)
-                    lineTo(r * 0.16f, -r * 0.62f)
-                    lineTo(r * 0.05f, -r * 0.78f)
-                    lineTo(r * 0.20f, -r * 0.92f)
-                    lineTo(-r * 0.05f, -r * 0.88f)
-                    lineTo(-r * 0.18f, -r * 0.60f)
-                    close()
-                }
-                canvas.drawPath(shard, petalPaint)
-            } else {
-                canvas.drawPath(petal, petalPaint)
-            }
+            canvas.rotate(i * 45f)
+            canvas.drawPath(drawPath, petalPaint)
             canvas.restore()
         }
         canvas.restore()
 
-        // turning ring
-        ringPaint.shader = SweepGradient(cx, cy, intArrayOf(palette.a, palette.b, palette.c, palette.a), null)
+        // turning ring (cached SweepGradient)
         canvas.save()
         canvas.rotate(-phase * 360f, cx, cy)
         canvas.drawCircle(cx, cy, r * 0.62f, ringPaint)
@@ -178,11 +198,9 @@ class KyraaLogoView @JvmOverloads constructor(
         shinePaint.color = withAlpha(Color.WHITE, 0.18f)
         canvas.drawArc(arc, 20f, 50f, false, shinePaint)
 
-        // letter
+        // crisp hardware-friendly monogram letter (no software shadow blur)
         val baseline = cy - (letterPaint.descent() + letterPaint.ascent()) / 2f
-        letterPaint.setShadowLayer(r * 0.06f, 0f, 0f, withAlpha(palette.a, 0.9f))
         canvas.drawText(palette.letter, cx, baseline, letterPaint)
-        letterPaint.clearShadowLayer()
 
         // orbiting sparkles
         for (i in 0 until 4) {
@@ -198,22 +216,18 @@ class KyraaLogoView @JvmOverloads constructor(
             canvas.restore()
         }
 
-        // Ultron wears no heart. A reactor shard sits where Kyraa's heart floats.
-        if (palette.jagged) {
-            heartPaint.color = withAlpha(palette.b, 0.95f)
-            canvas.save()
-            canvas.translate(cx + r * 0.30f, cy - r * 0.50f)
-            canvas.rotate(45f)
-            val s2 = r * 0.09f
-            canvas.drawRect(-s2, -s2, s2, s2, heartPaint)
-            canvas.restore()
-        }
-        // a little heart above the disc
+        // Jagged personas (Ultron/Ares/Venom) wear a reactor diamond shard — never a heart.
         heartPaint.color = withAlpha(palette.b, 0.95f)
         canvas.save()
         canvas.translate(cx + r * 0.30f, cy - r * 0.50f)
-        canvas.rotate(14f)
-        canvas.drawPath(heart, heartPaint)
+        if (palette.jagged) {
+            canvas.rotate(45f)
+            val s2 = r * 0.09f
+            canvas.drawRect(-s2, -s2, s2, s2, heartPaint)
+        } else {
+            canvas.rotate(14f)
+            canvas.drawPath(heart, heartPaint)
+        }
         canvas.restore()
 
         canvas.restore()
@@ -221,7 +235,7 @@ class KyraaLogoView @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        startAnimation()
+        if (!externalDriven) startAnimation()
     }
 
     override fun onDetachedFromWindow() {
@@ -232,11 +246,11 @@ class KyraaLogoView @JvmOverloads constructor(
 
     override fun onVisibilityAggregated(isVisible: Boolean) {
         super.onVisibilityAggregated(isVisible)
-        if (isVisible) startAnimation() else { animator?.cancel(); animator = null }
+        if (isVisible && !externalDriven) startAnimation() else { animator?.cancel(); animator = null }
     }
 
     private fun startAnimation() {
-        if (animator != null || !isAttachedToWindow) return
+        if (externalDriven || animator != null || !isAttachedToWindow) return
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 12_000L
             repeatCount = ValueAnimator.INFINITE

@@ -536,7 +536,7 @@ class CustomProviderEditorActivity : AppCompatActivity() {
         val secondary = ThemeManager.getThemeSecondaryColor()
         val success = ThemeManager.getThemeSuccessColor()
         val warning = ThemeManager.getThemeWarningColor()
-        val baseBg = ThemeManager.getThemeBgColor(prefs.appTheme, prefs.customThemeColor)
+        val baseBg = ThemeManager.getThemeBgColor(ThemeManager.liveThemeKey(), prefs.customThemeColor)
         val surface = GlassMode.attrColor(this, R.attr.themeSurface, baseBg)
         val border = GlassMode.attrColor(this, R.attr.themeCardBorder, ColorUtils.setAlphaComponent(accent, 90))
         val textPrimary = themeColor(R.attr.themeTextPrimary)

@@ -100,7 +100,14 @@ class UltronBreachView(context: Context) : TakeoverBackdropView(context) {
             }
         }
         strands = list
+        crackGlowShader = RadialGradient(
+            cx, cy, 130f * d,
+            intArrayOf(withAlpha(amber, 0.55f), withAlpha(ember, 0.2f), Color.TRANSPARENT),
+            floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
+        )
     }
+
+    private var crackGlowShader: RadialGradient? = null
 
     override fun shakeAt(p: Float): Float {
         var s = 0.10f * segAt(p, 0.08f, 0.40f)
@@ -158,13 +165,13 @@ class UltronBreachView(context: Context) : TakeoverBackdropView(context) {
             drawFlash(canvas, w, h, alarm, 0.16f * alarmK * strobe * (1f - seg(0.50f, 0.60f)))
         }
 
-        // 6) glass cracks with a molten core
+        // 6) glass cracks with a molten core (cached shader)
         if (crack > 0f) {
-            fill.shader = RadialGradient(cx, cy, 130f * d,
-                intArrayOf(withAlpha(amber, 0.55f * crack), withAlpha(ember, 0.2f * crack), Color.TRANSPARENT),
-                floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+            fill.shader = crackGlowShader
+            fill.alpha = (crack * 255f).toInt().coerceIn(0, 255)
             canvas.drawCircle(cx, cy, 130f * d, fill)
             fill.shader = null
+            fill.alpha = 255
             paint.style = Paint.Style.STROKE
             paint.strokeCap = Paint.Cap.ROUND
             paint.strokeJoin = Paint.Join.ROUND

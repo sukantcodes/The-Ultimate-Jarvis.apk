@@ -42,7 +42,7 @@ object TermuxSetupGuide {
     const val CMD_SWITCH_ENGINE = "jpkg engine termux"
 
     const val CMD_WHATSAPP_DEPS =
-        "pkg install -y git golang rust protobuf curl util-linux coreutils"
+        "pkg install -y git golang rust protobuf clang make pkg-config curl util-linux coreutils"
 
     val CMD_WHATSAPP_HEALTH =
         "curl -fsS http://127.0.0.1:${WhatsAppRuntimeSnapshot.DEFAULT_PORT}/health"
@@ -113,8 +113,8 @@ object TermuxSetupGuide {
             // Step 5: Mode-specific commands
             when (mode) {
                 Mode.WHATSAPP_MCP -> {
-                    addView(stepHeader(context, "5. Optional: Install build tools manually", primary))
-                    addView(stepBody(context, "Tapping 'Connect (Install & Pair QR)' installs these automatically, or pre-install them in Termux:", muted))
+                    addView(stepHeader(context, "5. Connect & auto-download pre-built binaries (~15–45s)", primary))
+                    addView(stepBody(context, "Tapping 'Connect (Install & Pair QR)' downloads SHA-256 verified Android binaries and launches the WhatsApp QR code automatically — Go & Rust are NOT required. Only run this optional command if you want a local source-build fallback:", muted))
                     addView(copyableCommandBox(context, CMD_WHATSAPP_DEPS, primary, accent, border))
                     addView(stepHeader(context, "6. Verify WhatsApp MCP health & reboot persistence", primary))
                     addView(copyableCommandBox(context, CMD_WHATSAPP_HEALTH, primary, accent, border))

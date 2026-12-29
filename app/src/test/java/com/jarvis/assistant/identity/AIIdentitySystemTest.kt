@@ -158,17 +158,17 @@ class AIIdentitySystemTest {
             "I want to speak with K2." to AIIdentityId.K2,
             "Switch to HAL." to AIIdentityId.HAL,
             "Vision se baat karao" to AIIdentityId.VISION,
-            "Hey Edith" to AIIdentityId.EDITH,
-            "Hey K2" to AIIdentityId.K2,
+            "Jarvis, call Edith." to AIIdentityId.EDITH,
+            "Call K2." to AIIdentityId.K2,
             "Ultron ko bulao" to AIIdentityId.ULTRON,
             "Kyraa se baat karna hai" to AIIdentityId.KYRAA,
             "Switch back to Jarvis" to AIIdentityId.JARVIS,
             "Jarvis, call Venom." to AIIdentityId.VENOM,
             "Activate Venom." to AIIdentityId.VENOM,
             "Switch back to Venom." to AIIdentityId.VENOM,
-            "Venom" to AIIdentityId.VENOM,
+            "Switch to Venom" to AIIdentityId.VENOM,
             "विज़न को बुलाओ" to AIIdentityId.VISION,
-            "K2" to AIIdentityId.K2
+            "Bring K2 online" to AIIdentityId.K2
         )
         for ((phrase, expected) in cases) {
             val startId = if (expected == AIIdentityId.JARVIS) AIIdentityId.ARES else AIIdentityId.JARVIS
@@ -249,18 +249,58 @@ class AIIdentitySystemTest {
     }
 
     @Test
-    fun wakeGrammarAndIntentGateSupportAllNewIdentitiesWithoutBreakingLegacyRules() {
-        listOf("hey vision", "hello edith", "suno ares", "hey friday", "hey k2", "hey hal", "hello kay two", "hey venom").forEach {
-            assertTrue("Expected valid Vosk wake phrase: $it", JarvisWakeWordGrammar.isValidFinalPhrase(it))
-            assertTrue("Expected valid standby wake prefix: $it", VoiceIntentGate.hasStandbyWakePrefix(it))
-            assertNotNull("Expected WakeTarget for: $it", VoiceIntentGate.wakeTarget(it))
+    fun wakeGrammarAndIntentGateWakeJarvisOnlyWhileExplicitCallsStillRoute() {
+        listOf("hey vision", "hello edith", "suno ares", "hey friday", "hey k2", "hey hal", "hello kay two", "hey venom", "hey kyraa", "hey ultron").forEach {
+            assertFalse("Alternate mode must not be valid Vosk wake phrase: $it", JarvisWakeWordGrammar.isValidFinalPhrase(it))
+            assertFalse("Alternate mode must not pass standby wake prefix: $it", VoiceIntentGate.hasStandbyWakePrefix(it))
+            assertEquals("Alternate mode must not return WakeTarget: $it", null, VoiceIntentGate.wakeTarget(it))
+            assertEquals("Alternate greeting must not auto-switch: $it", null, AIIdentityCommandRouter.detectWakeIdentity(it))
+            assertEquals("Alternate greeting must not switch without call command: $it",
+                AIIdentityCommandRouter.RouteDecision.None, AIIdentityCommandRouter.route(it, AIIdentityId.JARVIS))
         }
-        assertFalse(VoiceIntentGate.hasStandbyWakePrefix("I had a vision"))
-        assertFalse(VoiceIntentGate.hasStandbyWakePrefix("on friday"))
-        assertFalse(VoiceIntentGate.hasStandbyWakePrefix("vision"))
-        assertEquals(VoiceIntentGate.WakeTarget.VISION, VoiceIntentGate.wakeTarget("Hey Vision explain gravity"))
-        assertEquals("explain gravity", VoiceIntentGate.stripWakePrefix("Hey Vision explain gravity"))
-        assertEquals(VoiceIntentGate.WakeTarget.VENOM, VoiceIntentGate.wakeTarget("Hey Venom analyze this"))
+        // Bare alternate names must never switch either
+        listOf("venom", "k2", "ultron", "kyraa").forEach {
+            assertEquals("Bare alternate name must not switch: $it",
+                AIIdentityCommandRouter.RouteDecision.None, AIIdentityCommandRouter.route(it, AIIdentityId.JARVIS))
+        }
+        // JARVIS wake word remains active
+        assertTrue(JarvisWakeWordGrammar.isValidFinalPhrase("hey jarvis"))
+        assertTrue(VoiceIntentGate.hasStandbyWakePrefix("hey jarvis"))
+        assertEquals(VoiceIntentGate.WakeTarget.JARVIS, VoiceIntentGate.wakeTarget("Hey Jarvis explain gravity"))
+        assertEquals("explain gravity", VoiceIntentGate.stripWakePrefix("Hey Jarvis explain gravity"))
+        assertEquals(AIIdentityId.JARVIS, AIIdentityCommandRouter.detectWakeIdentity("Hey Jarvis"))
+        // Explicit call commands through JARVIS continue to work
+        assertEquals(
+            AIIdentityCommandRouter.RouteDecision.SwitchIdentity(AIIdentityId.VENOM, "Jarvis, call Venom", "explicit_switch"),
+            AIIdentityCommandRouter.route("Jarvis, call Venom", AIIdentityId.JARVIS)
+        )
+        assertEquals(
+            AIIdentityCommandRouter.RouteDecision.SwitchIdentity(AIIdentityId.K2, "switch to K2", "explicit_switch"),
+            AIIdentityCommandRouter.route("switch to K2", AIIdentityId.JARVIS)
+        )
+        assertEquals(
+            AIIdentityCommandRouter.RouteDecision.SwitchIdentity(AIIdentityId.KYRAA, "Kyraa ko bulao", "explicit_switch"),
+            AIIdentityCommandRouter.route("Kyraa ko bulao", AIIdentityId.JARVIS)
+        )
+    }
+
+    @Test
+    fun allAlternateIdentityPromptsStrictlyFollowConfiguredAppLanguage() {
+        for (id in AIIdentityId.ALL.filter { it != AIIdentityId.JARVIS }) {
+            val block = AIPersonalityManager.personalityBlock(id, "Sukant", language = "English")
+            assertTrue("${id.name} personalityBlock must enforce English ONLY", block.contains("English ONLY"))
+            assertFalse("${id.name} personalityBlock must not force Hinglish", block.contains("use warm Hinglish", ignoreCase = true))
+
+            val compact = AIPersonalityManager.compactInstructions(id, language = "English")
+            assertTrue("${id.name} compactInstructions must enforce English ONLY", compact.contains("English ONLY"))
+
+            val reminder = AIPersonalityManager.closingReminder(id, language = "English")
+            assertTrue("${id.name} closingReminder must enforce English ONLY", reminder.contains("English ONLY"))
+
+            val event = AIPersonalityManager.activationEvent(id, AIIdentityId.JARVIS, userLanguageHint = "English")
+            assertTrue("${id.name} activationEvent must enforce English ONLY", event.contains("English ONLY"))
+            assertFalse("${id.name} activationEvent must not fall back to Hinglish", event.contains("or Hinglish", ignoreCase = true))
+        }
     }
 
     // -------------------------------------------------------------------------

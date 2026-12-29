@@ -48,21 +48,16 @@ class VoiceIntentGateTest {
     }
 
     @Test
-    fun heyAndHelloKyraaCallKyraaAndHeyJarvisCallsJarvis() {
-        assertEquals(VoiceIntentGate.WakeTarget.KYRAA, VoiceIntentGate.wakeTarget("Hey Kyraa"))
-        assertEquals(VoiceIntentGate.WakeTarget.KYRAA, VoiceIntentGate.wakeTarget("hello kyra, how are you"))
-        assertEquals(VoiceIntentGate.WakeTarget.KYRAA, VoiceIntentGate.wakeTarget("हेलो कियारा"))
-        assertEquals(VoiceIntentGate.WakeTarget.JARVIS, VoiceIntentGate.wakeTarget("Hey Jarvis"))
-        assertTrue(VoiceIntentGate.isWakeOnly("Hello Kyraa"))
-        assertTrue(VoiceIntentGate.stripWakePrefix("Hey Kyraa, play some music").contains("play some music"))
-    }
-
-    @Test
-    fun kaiRaaInEveryWrittenFormWakesKyraaAfterAGreeting() {
-        listOf("Hey Kai-raa", "hello kai raa", "Suno Kairaa", "suno kai-ra, play music", "Hey Kaira", "hi kay rah", "सुनो काइरा").forEach {
-            assertEquals(it, VoiceIntentGate.WakeTarget.KYRAA, VoiceIntentGate.wakeTarget(it))
+    fun alternatePersonaGreetingsDoNotWakeStandbyOrOverrideJarvis() {
+        listOf(
+            "Hey Kyraa", "hello kyra, how are you", "हेलो कियारा",
+            "Hey Kai-raa", "hello kai raa", "Suno Kairaa", "suno kai-ra, play music",
+            "Hey Kaira", "hi kay rah", "सुनो काइरा",
+            "Hey Venom", "Hey K2", "Hey Ultron", "Hello Vision", "Suno Friday"
+        ).forEach {
+            assertEquals("Alternate persona must not wake directly: $it", null, VoiceIntentGate.wakeTarget(it))
+            assertFalse("Alternate persona must not pass standby gate: $it", VoiceIntentGate.hasStandbyWakePrefix(it))
         }
-        assertTrue(VoiceIntentGate.stripWakePrefix("Suno Kai-raa, play some music").contains("play some music"))
         assertEquals(VoiceIntentGate.WakeTarget.JARVIS, VoiceIntentGate.wakeTarget("Hey Jarvis"))
         assertEquals(VoiceIntentGate.WakeTarget.JARVIS, VoiceIntentGate.wakeTarget("Jarvis"))
     }
@@ -76,11 +71,14 @@ class VoiceIntentGateTest {
     }
 
     @Test
-    fun onlyHeyHelloOrSunoPlusANameWakesASleepingAssistant() {
-        listOf("Hey Jarvis", "hello jarvis", "Suno Jarvis", "सुनो जार्विस", "Hey Kai-raa", "hello kyraa", "Suno Kai ra").forEach {
+    fun onlyHeyHelloOrSunoPlusJarvisWakesASleepingAssistant() {
+        listOf("Hey Jarvis", "hello jarvis", "Suno Jarvis", "सुनो जार्विस").forEach {
             assertTrue(it, VoiceIntentGate.hasStandbyWakePrefix(it))
         }
-        listOf("Jarvis", "okay jarvis", "ok jarvis", "hi jarvis", "sun jarvis", "wake up jarvis", "Kyraa", "ok kyraa", "hi kyraa", "what is force").forEach {
+        listOf(
+            "Jarvis", "okay jarvis", "ok jarvis", "hi jarvis", "sun jarvis", "wake up jarvis",
+            "Hey Kai-raa", "hello kyraa", "Suno Kai ra", "Kyraa", "ok kyraa", "hi kyraa", "what is force"
+        ).forEach {
             assertFalse(it, VoiceIntentGate.hasStandbyWakePrefix(it))
         }
     }

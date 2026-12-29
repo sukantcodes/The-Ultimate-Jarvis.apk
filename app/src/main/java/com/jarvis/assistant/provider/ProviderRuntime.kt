@@ -264,7 +264,8 @@ object ProviderRuntime {
                     .getOrDefault(com.jarvis.assistant.persona.KyraaMode.Mood.DRAMATIC),
                 modeTraitDirective = runCatching {
                     com.jarvis.assistant.identity.AIIdentityManager.modeTraitDirective(appCtx, activeIdentity)
-                }.getOrNull()
+                }.getOrNull(),
+                language = prefs.language
             )
         )
         val persona = prefs.personality.trim()

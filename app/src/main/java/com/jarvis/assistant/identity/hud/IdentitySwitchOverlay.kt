@@ -59,7 +59,7 @@ object IdentitySwitchOverlay {
         val density = activity.resources.displayMetrics.density
         val hudSize = (220 * density).toInt()
         val durationMs = (targetProfile.animationConfig.transitionDurationMs / hudCfg.intensity.scale.coerceAtLeast(0.7f))
-            .toLong().coerceIn(850L, 2100L)
+            .toLong().coerceIn(2200L, 3400L)
 
         val root = FrameLayout(activity).apply {
             tag = TAG
@@ -67,7 +67,9 @@ object IdentitySwitchOverlay {
             alpha = 0f
         }
 
-        val wipe = TransitionCanvasView(activity, fromPalette, toPalette, to)
+        val wipe = TransitionCanvasView(activity, fromPalette, toPalette, to).apply {
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        }
         root.addView(wipe, FrameLayout.LayoutParams(-1, -1))
 
         val hudView = IdentityHudView(activity).apply {
@@ -99,6 +101,7 @@ object IdentitySwitchOverlay {
         val column = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
             addView(hudView, LinearLayout.LayoutParams(hudSize, hudSize))
             addView(nameLabel, LinearLayout.LayoutParams(-2, -2).apply { topMargin = (18 * density).toInt() })
             addView(roleLabel, LinearLayout.LayoutParams(-2, -2).apply { topMargin = (6 * density).toInt() })
@@ -115,30 +118,36 @@ object IdentitySwitchOverlay {
                 val p = va.animatedValue as Float
                 wipe.progress = p
 
-                val fadeIn = (p / 0.14f).coerceIn(0f, 1f)
-                val fadeOut = (1f - ((p - 0.80f) / 0.20f)).coerceIn(0f, 1f)
+                val fadeIn = HudMath.easeOutCubic((p / 0.14f).coerceIn(0f, 1f))
+                val fadeOut = (1f - HudMath.easeInOutCubic(((p - 0.82f) / 0.18f).coerceIn(0f, 1f)))
                 root.alpha = fadeIn * fadeOut
 
-                val hudIn = HudMath.easeOutCubic(((p - 0.18f) / 0.36f).coerceIn(0f, 1f))
+                val hudIn = HudMath.easeOutCubic(((p - 0.14f) / 0.34f).coerceIn(0f, 1f))
                 hudView.alpha = hudIn
-                hudView.scaleX = 0.72f + 0.28f * hudIn
-                hudView.scaleY = hudView.scaleX
+                val scale = 0.78f + 0.22f * hudIn
+                hudView.scaleX = scale
+                hudView.scaleY = scale
 
-                val textIn = HudMath.easeOutCubic(((p - 0.36f) / 0.28f).coerceIn(0f, 1f))
+                val textIn = HudMath.easeOutCubic(((p - 0.32f) / 0.26f).coerceIn(0f, 1f))
                 nameLabel.alpha = textIn
-                nameLabel.letterSpacing = 0.42f - 0.22f * textIn
-                roleLabel.alpha = HudMath.easeOutCubic(((p - 0.46f) / 0.26f).coerceIn(0f, 1f))
+                nameLabel.letterSpacing = 0.42f - 0.20f * textIn
+                roleLabel.alpha = HudMath.easeOutCubic(((p - 0.44f) / 0.24f).coerceIn(0f, 1f))
                 roleLabel.translationY = (1f - roleLabel.alpha) * 10f * density
             }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
                     hudView.pauseRendering()
+                    wipe.setLayerType(View.LAYER_TYPE_NONE, null)
+                    column.setLayerType(View.LAYER_TYPE_NONE, null)
                     (root.parent as? ViewGroup)?.removeView(root)
                     if (running === this@apply) running = null
                 }
                 override fun onAnimationCancel(animation: Animator) {
                     hudView.pauseRendering()
+                    wipe.setLayerType(View.LAYER_TYPE_NONE, null)
+                    column.setLayerType(View.LAYER_TYPE_NONE, null)
                     (root.parent as? ViewGroup)?.removeView(root)
+                    if (running === this@apply) running = null
                 }
             })
             start()

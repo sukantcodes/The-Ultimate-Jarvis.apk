@@ -516,10 +516,11 @@ object TermuxWhatsAppRuntimeManager {
      * sheet or rotating the screen never interrupts a valid first compilation.
      * Cancelled only via [cancelInstall].
      */
-    fun launchInstallPersistent(context: Context) {
+    fun launchInstallPersistent(context: Context, autoPairQr: Boolean = false) {
         val app = context.applicationContext
         if (activeInstallCmd?.isAlive == true) return
-        scope.launch { installOrRepair(app) }
+        runCatching { WhatsAppMcpKeepAliveService.start(app) }
+        scope.launch { installOrRepair(app, autoPairQr = autoPairQr) }
     }
 
     fun cancelInstall() {
@@ -530,25 +531,30 @@ object TermuxWhatsAppRuntimeManager {
 
     /**
      * Runs the single canonical `assets/whatsapp_mcp/install-termux.sh` through JARVIS's active
-     * [TerminalManager]. Has NO arbitrary 20-minute kill timeout, enforces strict `doctor` exit 0,
-     * and additionally verifies `/health` + real MCP `initialize`/`tools/list` discovery.
+     * [TerminalManager]. Downloads SHA-256 verified pre-built Android binaries first (~15-45s),
+     * falling back to a capped on-device build if needed, enforces strict `doctor` exit 0, and
+     * verifies `/health` + real MCP `initialize`/`tools/list` discovery.
+     * When [autoPairQr] is true and no WhatsApp session exists yet, automatically launches QR
+     * pairing immediately after verification completes.
      */
-    suspend fun installOrRepair(context: Context): Result<Unit> = opMutex.withLock {
+    suspend fun installOrRepair(context: Context, autoPairQr: Boolean = false): Result<Unit> {
         val app = context.applicationContext
-        val (mgr, err) = requireActiveTermuxManager(app)
-        if (mgr == null || err != null) {
-            return@withLock Result.failure(IllegalStateException(err ?: "Terminal backend unavailable."))
-        }
-        installCancelledByUser = false
-        persistInstallMeta(app, "env_detect")
-        publishState(
-            app,
-            WhatsAppRuntimeState.INSTALLING_DEPENDENCIES,
-            detail = "Preparing canonical WhatsApp MCP installer in ${mgr.backend.name}…",
-            error = null,
-            installStage = "env_detect",
-            installActive = true
-        )
+        val verifyRes = opMutex.withLock {
+            val (mgr, err) = requireActiveTermuxManager(app)
+            if (mgr == null || err != null) {
+                return@withLock Result.failure(IllegalStateException(err ?: "Terminal backend unavailable."))
+            }
+            runCatching { WhatsAppMcpKeepAliveService.start(app) }
+            installCancelledByUser = false
+            persistInstallMeta(app, "env_detect")
+            publishState(
+                app,
+                WhatsAppRuntimeState.INSTALLING_DEPENDENCIES,
+                detail = "Preparing WhatsApp MCP installer in ${mgr.backend.name}…",
+                error = null,
+                installStage = "env_detect",
+                installActive = true
+            )
 
         val script = try {
             WhatsAppTermuxScripts.canonicalInstallCommand(app, UPSTREAM_COMMIT)
@@ -613,8 +619,12 @@ object TermuxWhatsAppRuntimeManager {
 
         persistInstallMeta(app, "verifying_mcp", meta)
         // Strict end-to-end verification: start service, check /health, and run real MCP tool discovery.
-        val verifyRes = verifyInstalledServiceAndTools(app, mgr, meta)
-        return@withLock verifyRes
+        return@withLock verifyInstalledServiceAndTools(app, mgr, meta)
+        }
+        if (verifyRes.isSuccess && autoPairQr && !_state.value.sessionDbExists) {
+            return startPairingQr(app)
+        }
+        return verifyRes
     }
 
     private suspend fun verifyInstalledServiceAndTools(
@@ -626,7 +636,7 @@ object TermuxWhatsAppRuntimeManager {
         publishState(app, WhatsAppRuntimeState.STARTING_MCP_SERVER, detail = "Doctor passed · starting wa-mcp service for live tool discovery check…", binariesInstalled = true, installStage = "verifying_mcp", installActive = false)
         val (started, startOut) = runInTerminal(mgr, WhatsAppTermuxScripts.startScript(port), timeoutMs = 40_000L)
         if (!started) {
-            publishState(app, WhatsAppRuntimeState.RUNTIME_ERROR, detail = "Binaries built and doctor passed, but supervisor failed to start.", error = "supervisor_start_failed", binariesInstalled = true, installStage = "failed")
+            publishState(app, WhatsAppRuntimeState.RUNTIME_ERROR, detail = "Binaries installed and doctor passed, but supervisor failed to start.", error = "supervisor_start_failed", binariesInstalled = true, installStage = "failed")
             return Result.failure(IllegalStateException("Supervisor failed to start after install."))
         }
         WhatsAppRuntimeParser.extractToken(startOut)?.let { saveMcpConfig(app, port, it) }
@@ -651,7 +661,7 @@ object TermuxWhatsAppRuntimeManager {
         publishState(
             app,
             WhatsAppRuntimeState.DISCONNECTED,
-            detail = "Installed & verified (${status.toolCount} tools discovered · bridge cache=${meta.bridgeCache}, mcp cache=${meta.mcpCache}). Scan QR to link WhatsApp.",
+            detail = "Installed & verified (${status.toolCount} tools discovered · bridge=${meta.bridgeCache}, mcp=${meta.mcpCache}). Scan QR to link WhatsApp.",
             error = null,
             binariesInstalled = true,
             supervisorRunning = true,
@@ -666,9 +676,10 @@ object TermuxWhatsAppRuntimeManager {
     private fun stagePresentation(stage: String): Pair<WhatsAppRuntimeState, String> = when {
         stage.startsWith("env_detect") -> WhatsAppRuntimeState.CHECKING_RUNTIME to "Detecting terminal architecture and environment…"
         stage.startsWith("deps") -> WhatsAppRuntimeState.INSTALLING_DEPENDENCIES to "Installing missing Termux packages (${stage.removePrefix("deps:")})…"
+        stage.startsWith("downloading_prebuilt") -> WhatsAppRuntimeState.INSTALLING_DEPENDENCIES to "Downloading verified pre-built Android binaries (no compilation needed)…"
         stage.startsWith("source_verify") -> WhatsAppRuntimeState.INSTALLING_DEPENDENCIES to "Verifying pinned edouard-claude/whatsapp-mcp source & patch…"
-        stage.startsWith("building_bridge") -> WhatsAppRuntimeState.STARTING_BRIDGE to "Compiling Go wa-bridge (whatsmeow, pure Go)…"
-        stage.startsWith("building_mcp") -> WhatsAppRuntimeState.STARTING_MCP_SERVER to "Compiling Rust wa-mcp server (persistent cargo cache)…"
+        stage.startsWith("building_bridge") -> WhatsAppRuntimeState.INSTALLING_DEPENDENCIES to "Compiling Go wa-bridge (fallback source build, capped at 2 cores)…"
+        stage.startsWith("building_mcp") -> WhatsAppRuntimeState.INSTALLING_DEPENDENCIES to "Compiling Rust wa-mcp server (fallback source build, capped at 2 cores)…"
         stage.startsWith("validating_binaries") -> WhatsAppRuntimeState.STARTING_MCP_SERVER to "Validating binary architecture and executability…"
         stage.startsWith("doctor") -> WhatsAppRuntimeState.STARTING_MCP_SERVER to "Running strict wa-mcp doctor check…"
         stage.startsWith("supervisor") -> WhatsAppRuntimeState.STARTING_MCP_SERVER to "Installing supervisor and Termux:Boot scripts…"

@@ -68,4 +68,23 @@ class WhatsAppTermuxInstallerParityTest {
         assertTrue(meta.doctorOk)
         assertEquals("aarch64", meta.arch)
     }
+
+    @Test
+    fun canonicalInstallerUsesPrebuiltAndroidBinariesWithChecksumAndCappedFallback() {
+        val root = repoRoot()
+        val script = File(root, "cloud-worker/edouard-whatsapp-mcp/install-termux.sh").readText()
+        assertTrue("Must download prebuilt release binaries first", script.contains("JARVIS_STAGE:downloading_prebuilt"))
+        assertTrue("Must verify SHA256SUMS strictly", script.contains("SHA256SUMS") && script.contains("prebuilt_sha256_mismatch"))
+        assertTrue("Must cap Go parallelism in fallback build", script.contains("GOMAXPROCS="))
+        assertTrue("Must cap Cargo parallelism in fallback build", script.contains("CARGO_BUILD_JOBS="))
+        assertTrue("Must install clang/make/pkg-config in fallback build", script.contains("\"clang\"") && script.contains("\"make\"") && script.contains("\"pkg-config\""))
+
+        val out = "JARVIS_META:bridge_cache=prebuilt mcp_cache=prebuilt_hit bridge_ms=3200 mcp_ms=0 doctor=ok arch=aarch64\nJARVIS_INSTALL:ok"
+        val meta = WhatsAppRuntimeParser.parseInstallMeta(out)
+        assertNotNull(meta)
+        assertEquals("prebuilt", meta!!.bridgeCache)
+        assertEquals("prebuilt_hit", meta.mcpCache)
+        assertEquals(3200L, meta.bridgeMs)
+        assertTrue(meta.doctorOk)
+    }
 }

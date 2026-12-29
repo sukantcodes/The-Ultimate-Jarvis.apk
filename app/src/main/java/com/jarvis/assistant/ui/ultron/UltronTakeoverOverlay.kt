@@ -84,15 +84,21 @@ object UltronTakeoverOverlay {
             typeface = JarvisFonts.hudBold
             letterSpacing = 0.42f
             gravity = Gravity.CENTER
-            setShadowLayer(10f * density, 0f, 0f, 0xFFFF3D00.toInt())
         }
         root.addView(status, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply {
             topMargin = (54 * density).toInt()
         })
 
         val stage = FrameLayout(activity)
-        val oldLogo = KyraaLogoView(activity).apply { setPersona(from) }
-        val newLogo = KyraaLogoView(activity).apply { setPersona(PersonaMode.Persona.ULTRON); alpha = 0f }
+        val oldLogo = KyraaLogoView(activity).apply {
+            setPersona(from)
+            setExternalPhaseDriven(true)
+        }
+        val newLogo = KyraaLogoView(activity).apply {
+            setPersona(PersonaMode.Persona.ULTRON)
+            setExternalPhaseDriven(true)
+            alpha = 0f
+        }
         stage.addView(oldLogo, FrameLayout.LayoutParams(logoSize, logoSize, Gravity.CENTER))
         stage.addView(newLogo, FrameLayout.LayoutParams(logoSize, logoSize, Gravity.CENTER))
 
@@ -104,11 +110,10 @@ object UltronTakeoverOverlay {
             letterSpacing = 0.62f
             gravity = Gravity.CENTER
             alpha = 0f
-            setShadowLayer(16f * density, 0f, 0f, 0xFFFFB000.toInt())
         }
         val subtitle = TextView(activity).apply {
             text = if (corruption) "Sweetness was never going to save you." else "There is no rest for the weak."
-            setTextColor(0xFFFFCC80.toInt())
+            setTextColor(0xFFD2C5B4.toInt())
             textSize = 15f
             typeface = JarvisFonts.displayMedium
             gravity = Gravity.CENTER
@@ -117,6 +122,7 @@ object UltronTakeoverOverlay {
         val column = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
         }
         column.addView(stage, LinearLayout.LayoutParams(logoSize, logoSize))
         column.addView(title, LinearLayout.LayoutParams(-2, -2).apply { topMargin = (24 * density).toInt() })
@@ -138,6 +144,9 @@ object UltronTakeoverOverlay {
             addUpdateListener { va ->
                 val p = va.animatedValue as Float
                 backdrop.render(p)
+                val sharedPhase = (p * 0.45f) % 1f
+                if (oldLogo.alpha > 0.01f) oldLogo.setPhase(sharedPhase)
+                if (newLogo.alpha > 0.01f) newLogo.setPhase(sharedPhase)
 
                 root.alpha = seg(p, 0f, 0.04f) * (1f - seg(p, 0.94f, 1f))
 
@@ -250,15 +259,18 @@ object UltronTakeoverOverlay {
         animator.addListener(object : android.animation.AnimatorListenerAdapter() {
             override fun onAnimationEnd(a: android.animation.Animator) {
                 oldLogo.setLayerType(View.LAYER_TYPE_NONE, null)
+                column.setLayerType(View.LAYER_TYPE_NONE, null)
                 (root.parent as? ViewGroup)?.removeView(root)
                 if (running === animator) running = null
             }
 
             override fun onAnimationCancel(a: android.animation.Animator) {
                 oldLogo.setLayerType(View.LAYER_TYPE_NONE, null)
+                column.setLayerType(View.LAYER_TYPE_NONE, null)
                 (root.parent as? ViewGroup)?.removeView(root)
                 TakeoverSfx.stop()
                 try { vibrator?.cancel() } catch (_: Exception) {}
+                if (running === animator) running = null
             }
         })
     }

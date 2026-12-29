@@ -232,13 +232,11 @@ object PersonaMode {
         "बोल", "பேச", "మాట్లాడ", "কথা", "ಮಾತ", "സംസാര", "ਗੱਲ", "વાત", "କଥା"
     )
 
-    /** True when [text] (what the user just said) is a request to move the conversation to Ultron. */
+    /** True only when [text] explicitly asks to call/switch/talk to Ultron (never bare or wake-word greeting). */
     fun wantsUltron(text: String): Boolean {
         val t = text.trim().lowercase()
         if (t.length < 4 || t.length > 160) return false
         if (!nameRegex.containsMatchIn(t)) return false
-        val words = t.split(Regex("\\s+")).filter { it.isNotBlank() }
-        if (words.size <= 4) return true
         return intentWords.any { t.contains(it) }
     }
 }

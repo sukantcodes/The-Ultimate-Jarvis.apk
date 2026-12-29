@@ -1,0 +1,251 @@
+name: Build WhatsApp MCP Android Binaries
+
+# Cross-compiles pinned edouard-claude/whatsapp-mcp (commit 27b6aa5 + JARVIS QR patch)
+# into native Android Bionic binaries (arm64-v8a + armeabi-v7a) and publishes them as a
+# non-latest GitHub Release with SHA256SUMS so Termux installs in ~15-45s with zero on-phone
+# Go/Rust compilation or OOM kills.
+#
+# Upstream licenses:
+# - edouard-claude/whatsapp-mcp: MIT License
+# - go.mau.fi/whatsmeow: MPL-2.0 License
+on:
+  push:
+    branches: [Antigravity]
+    paths:
+      - ".github/workflows/build-whatsapp-mcp.yml"
+      - "cloud-worker/edouard-whatsapp-mcp/patches/**"
+  workflow_dispatch:
+    inputs:
+      force_rebuild:
+        description: "Replace release assets even if the release tag already exists"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: wa-mcp-v0.2.0-jarvis-1
+      UPSTREAM_URL: https://github.com/edouard-claude/whatsapp-mcp.git
+      UPSTREAM_COMMIT: 27b6aa5
+      ANDROID_API: "24"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check if release already exists
+        id: check
+        shell: bash
+        run: |
+          set -euo pipefail
+          FORCE="${{ inputs.force_rebuild || 'false' }}"
+          if [[ "$FORCE" != "true" ]] && gh release view "$TAG" >/dev/null 2>&1; then
+            if gh release view "$TAG" --json assets -q '.assets[].name' | grep -qx 'SHA256SUMS'; then
+              echo "Release $TAG already exists with SHA256SUMS; skipping rebuild."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Go 1.26
+        if: steps.check.outputs.skip != 'true'
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+          cache: false
+
+      - name: Set up Rust toolchain with Android targets
+        if: steps.check.outputs.skip != 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - name: Install host build tools
+        if: steps.check.outputs.skip != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends protobuf-compiler file binutils
+          rustc --version
+          cargo --version
+          go version
+          protoc --version
+
+      - name: Locate Android NDK toolchain
+        if: steps.check.outputs.skip != 'true'
+        id: ndk
+        shell: bash
+        run: |
+          set -euo pipefail
+          NDK_DIR=""
+          for candidate in "${ANDROID_NDK_LATEST_HOME:-}" "${ANDROID_NDK_HOME:-}" "${ANDROID_NDK_ROOT:-}"; do
+            if [[ -n "$candidate" && -d "$candidate/toolchains/llvm/prebuilt/linux-x86_64/bin" ]]; then
+              NDK_DIR="$candidate"
+              break
+            fi
+          done
+          if [[ -z "$NDK_DIR" && -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}/ndk" ]]; then
+            LATEST="$(ls -1 "${ANDROID_HOME:-/usr/local/lib/android/sdk}/ndk" | sort -V | tail -n 1)"
+            if [[ -n "$LATEST" ]]; then
+              NDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}/ndk/${LATEST}"
+            fi
+          fi
+          if [[ -z "$NDK_DIR" || ! -d "$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin" ]]; then
+            echo "ERROR: Android NDK not found on runner."
+            exit 1
+          fi
+          NDK_BIN="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          echo "Using NDK: $NDK_DIR"
+          test -x "$NDK_BIN/aarch64-linux-android${ANDROID_API}-clang"
+          test -x "$NDK_BIN/armv7a-linux-androideabi${ANDROID_API}-clang"
+          test -x "$NDK_BIN/llvm-ar"
+          echo "ndk_dir=$NDK_DIR" >> "$GITHUB_OUTPUT"
+          echo "ndk_bin=$NDK_BIN" >> "$GITHUB_OUTPUT"
+
+      - name: Clone pinned upstream source and apply JARVIS QR patch
+        if: steps.check.outputs.skip != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC="$RUNNER_TEMP/whatsapp-mcp-src"
+          rm -rf "$SRC"
+          git clone --depth=50 "$UPSTREAM_URL" "$SRC"
+          if ! git -C "$SRC" cat-file -e "${UPSTREAM_COMMIT}^{commit}" 2>/dev/null; then
+            git -C "$SRC" fetch --unshallow origin
+          fi
+          git -C "$SRC" checkout -f "$UPSTREAM_COMMIT"
+          FULL_SHA="$(git -C "$SRC" rev-parse HEAD)"
+          echo "Pinned upstream commit: $FULL_SHA"
+          PATCH="$GITHUB_WORKSPACE/cloud-worker/edouard-whatsapp-mcp/patches/0001-jarvis-qr-output.patch"
+          git -C "$SRC" apply --check "$PATCH"
+          git -C "$SRC" apply "$PATCH"
+          echo "Patch applied cleanly."
+
+      - name: Build Go wa-bridge binaries (pure Go, CGO_ENABLED=0)
+        if: steps.check.outputs.skip != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC="$RUNNER_TEMP/whatsapp-mcp-src"
+          OUT="$RUNNER_TEMP/wa-out"
+          mkdir -p "$OUT"
+          cd "$SRC/bridge"
+          echo "::group::wa-bridge android/arm64"
+          GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -v -trimpath -ldflags "-s -w" -o "$OUT/wa-bridge-android-arm64" .
+          echo "::endgroup::"
+          echo "::group::wa-bridge android/armv7"
+          GOOS=android GOARCH=arm GOARM=7 CGO_ENABLED=0 go build -v -trimpath -ldflags "-s -w" -o "$OUT/wa-bridge-android-armv7" .
+          echo "::endgroup::"
+
+      - name: Cross-compile Rust wa-mcp binaries for Android Bionic
+        if: steps.check.outputs.skip != 'true'
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk_dir }}
+          NDK_BIN: ${{ steps.ndk.outputs.ndk_bin }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC="$RUNNER_TEMP/whatsapp-mcp-src"
+          OUT="$RUNNER_TEMP/wa-out"
+          mkdir -p "$OUT"
+
+          export CC_aarch64_linux_android="${NDK_BIN}/aarch64-linux-android${ANDROID_API}-clang"
+          export AR_aarch64_linux_android="${NDK_BIN}/llvm-ar"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="${CC_aarch64_linux_android}"
+
+          export CC_armv7_linux_androideabi="${NDK_BIN}/armv7a-linux-androideabi${ANDROID_API}-clang"
+          export AR_armv7_linux_androideabi="${NDK_BIN}/llvm-ar"
+          export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="${CC_armv7_linux_androideabi}"
+
+          cd "$SRC"
+          echo "::group::wa-mcp aarch64-linux-android"
+          cargo build --release --locked --target aarch64-linux-android --bin wa-mcp
+          cp "target/aarch64-linux-android/release/wa-mcp" "$OUT/wa-mcp-android-arm64"
+          echo "::endgroup::"
+
+          echo "::group::wa-mcp armv7-linux-androideabi"
+          cargo build --release --locked --target armv7-linux-androideabi --bin wa-mcp
+          cp "target/armv7-linux-androideabi/release/wa-mcp" "$OUT/wa-mcp-android-armv7"
+          echo "::endgroup::"
+
+      - name: Validate binary formats, dynamic deps, and generate SHA256SUMS
+        if: steps.check.outputs.skip != 'true'
+        env:
+          NDK_BIN: ${{ steps.ndk.outputs.ndk_bin }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/wa-out"
+          SRC="$RUNNER_TEMP/whatsapp-mcp-src"
+          cd "$OUT"
+          for bin in wa-bridge-android-arm64 wa-mcp-android-arm64 wa-bridge-android-armv7 wa-mcp-android-armv7; do
+            test -s "$bin"
+            chmod +x "$bin"
+            echo "=== $bin ==="
+            ls -lh "$bin"
+            file -b "$bin"
+            "${NDK_BIN}/llvm-readelf" -d "$bin" | grep NEEDED || echo "(static / no DT_NEEDED)"
+          done
+          # Ensure Android arm64 and armv7 targets are genuinely ELF ARM binaries (never x86_64 glibc).
+          file -b wa-bridge-android-arm64 | grep -qi "aarch64"
+          file -b wa-mcp-android-arm64 | grep -qi "aarch64"
+          file -b wa-bridge-android-armv7 | grep -qi "ARM"
+          file -b wa-mcp-android-armv7 | grep -qi "ARM"
+          # Ensure Rust wa-mcp binaries link only against standard Android Bionic/system libs.
+          for bin in wa-mcp-android-arm64 wa-mcp-android-armv7; do
+            BAD_LIBS="$("${NDK_BIN}/llvm-readelf" -d "$bin" | grep NEEDED | grep -vE 'libc\.so|libdl\.so|libm\.so|liblog\.so' || true)"
+            if [[ -n "$BAD_LIBS" ]]; then
+              echo "ERROR: Unexpected non-Bionic NEEDED library in $bin:"
+              echo "$BAD_LIBS"
+              exit 1
+            fi
+          done
+          sha256sum wa-bridge-android-arm64 wa-mcp-android-arm64 wa-bridge-android-armv7 wa-mcp-android-armv7 > SHA256SUMS
+          cat SHA256SUMS
+          FULL_SHA="$(git -C "$SRC" rev-parse HEAD)"
+          {
+            echo "Pre-built native Android Bionic binaries for JARVIS WhatsApp MCP."
+            echo
+            echo "- Upstream repository: https://github.com/edouard-claude/whatsapp-mcp"
+            echo "- Pinned commit: \`${FULL_SHA}\` (v0.2.0)"
+            echo "- Patch applied: \`cloud-worker/edouard-whatsapp-mcp/patches/0001-jarvis-qr-output.patch\`"
+            echo "- Minimum Android API: ${ANDROID_API} (arm64-v8a & armeabi-v7a)"
+            echo "- Licenses: MIT (\`edouard-claude/whatsapp-mcp\`) + MPL-2.0 (\`go.mau.fi/whatsmeow\`)"
+            echo "- Notice: Unofficial WhatsApp Web linked-device client; not an official Meta API."
+            echo
+            echo "### SHA256SUMS"
+            echo '```'
+            cat SHA256SUMS
+            echo '```'
+          } > "$RUNNER_TEMP/wa-notes.txt"
+
+      - name: Publish GitHub Release assets
+        if: steps.check.outputs.skip != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/wa-out"
+          NOTES="$RUNNER_TEMP/wa-notes.txt"
+          FILES=(
+            "$OUT/wa-bridge-android-arm64"
+            "$OUT/wa-mcp-android-arm64"
+            "$OUT/wa-bridge-android-armv7"
+            "$OUT/wa-mcp-android-armv7"
+            "$OUT/SHA256SUMS"
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${FILES[@]}" --clobber
+            gh release edit "$TAG" --notes-file "$NOTES" --latest=false
+          else
+            gh release create "$TAG" "${FILES[@]}" \
+              --title "WhatsApp MCP v0.2.0 Android Binaries (JARVIS)" \
+              --notes-file "$NOTES" \
+              --latest=false
+          fi
+          gh release view "$TAG" --json tagName,assets -q '{tag: .tagName, assets: [.assets[] | {name, size}]}'

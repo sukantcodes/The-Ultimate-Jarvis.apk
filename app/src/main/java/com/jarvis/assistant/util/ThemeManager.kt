@@ -106,8 +106,8 @@ object ThemeManager {
             "clean_light" -> Color.parseColor("#FAF9F5")
             "venom" -> Color.BLACK
             "dark" -> Color.parseColor("#070914")
-            "red" -> Color.parseColor("#0E0307")
-            "ultron" -> Color.parseColor("#080604")
+            "red" -> Color.parseColor("#11080E")
+            "ultron" -> Color.parseColor("#0B0A09")
             "sunset" -> Color.parseColor("#FFF0EA")
             "crystal" -> Color.parseColor("#0A1220")
             "custom" -> {
@@ -227,8 +227,8 @@ object ThemeManager {
             "clean_light" -> Triple(R.style.Theme_JarvisAssistant_CleanLight, true, Color.parseColor("#FAF9F5"))
             "venom" -> Triple(R.style.Theme_JarvisAssistant_Venom, false, Color.BLACK)
             "dark" -> Triple(R.style.Theme_JarvisAssistant_Dark, false, Color.parseColor("#070914"))
-            "red" -> Triple(R.style.Theme_JarvisAssistant_Red, false, Color.parseColor("#0E0307"))
-            "ultron" -> Triple(R.style.Theme_JarvisAssistant_Ultron, false, Color.parseColor("#080604"))
+            "red" -> Triple(R.style.Theme_JarvisAssistant_Red, false, Color.parseColor("#11080E"))
+            "ultron" -> Triple(R.style.Theme_JarvisAssistant_Ultron, false, Color.parseColor("#0B0A09"))
             "vision", "edith", "ares", "friday", "k2", "hal", "venom_ai" -> {
                 val pal = com.jarvis.assistant.identity.AIIdentityRegistry.getByThemeKey(themeKey)?.palette
                     ?: paletteForIdentity(com.jarvis.assistant.identity.AIIdentityId.fromKey(themeKey))
@@ -390,8 +390,8 @@ object ThemeManager {
             "clean_light" -> Color.parseColor("#C96442")
             "venom" -> Color.WHITE
             "dark" -> Color.parseColor("#5B8CFF")
-            "red" -> Color.parseColor("#FF4D5E")
-            "ultron" -> Color.parseColor("#FFB000")
+            "red" -> Color.parseColor("#FF5C8A")
+            "ultron" -> Color.parseColor("#FFB020")
             "sunset" -> Color.parseColor("#FF6A3D")
             "crystal" -> Color.parseColor("#7FD4FF")
             "custom" -> {
@@ -424,8 +424,8 @@ object ThemeManager {
             "clean_light" -> Color.parseColor("#6A9BCC")
             "venom" -> Color.parseColor("#BDBDBD")
             "dark" -> Color.parseColor("#A78BFA")
-            "red" -> Color.parseColor("#FB7185")
-            "ultron" -> Color.parseColor("#FF3D00")
+            "red" -> Color.parseColor("#C084FC")
+            "ultron" -> Color.parseColor("#FF5C33")
             "sunset" -> Color.parseColor("#E879A8")
             "crystal" -> Color.parseColor("#C4B5FD")
             "custom" -> {
@@ -476,8 +476,8 @@ object ThemeManager {
             "clean_light" -> Color.parseColor("#C96442") to Color.parseColor("#6A9BCC")
             "venom" -> Color.BLACK to Color.BLACK
             "dark" -> Color.parseColor("#5B8CFF") to Color.parseColor("#A78BFA")
-            "red" -> Color.parseColor("#FF4D5E") to Color.parseColor("#FB7185")
-            "ultron" -> Color.parseColor("#FFB000") to Color.parseColor("#FF3D00")
+            "red" -> Color.parseColor("#FF5C8A") to Color.parseColor("#C084FC")
+            "ultron" -> Color.parseColor("#FFB020") to Color.parseColor("#FF5C33")
             "sunset" -> Color.parseColor("#FF6A3D") to Color.parseColor("#E879A8")
             "crystal" -> Color.parseColor("#8FD9FF") to Color.parseColor("#C9B8FF")
             "custom" -> customColors()
@@ -660,13 +660,16 @@ object ThemeManager {
      * Tints an Android switch thumb and track dynamically using the active theme accent.
      */
     fun tintSwitch(switch: android.widget.CompoundButton, accentColor: Int = getThemeAccentColor()) {
+        val ctx = switch.context
+        val muted = com.jarvis.assistant.ui.chat.ChatThemeColors.textMuted(ctx)
+        val secondary = com.jarvis.assistant.ui.chat.ChatThemeColors.textSecondary(ctx)
         val trackStates = arrayOf(
             intArrayOf(android.R.attr.state_checked),
             intArrayOf(-android.R.attr.state_checked)
         )
         val trackColors = intArrayOf(
-            ColorUtils.setAlphaComponent(accentColor, 120),
-            Color.parseColor("#424A60")
+            ColorUtils.setAlphaComponent(accentColor, 130),
+            ColorUtils.setAlphaComponent(muted, 95)
         )
         val trackColorList = android.content.res.ColorStateList(trackStates, trackColors)
 
@@ -676,7 +679,7 @@ object ThemeManager {
         )
         val thumbColors = intArrayOf(
             accentColor,
-            Color.parseColor("#90A4AE")
+            ColorUtils.setAlphaComponent(secondary, 235)
         )
         val thumbColorList = android.content.res.ColorStateList(thumbStates, thumbColors)
 

@@ -79,6 +79,11 @@ object AIIdentityCommandRouter {
      */
     private val switchPatterns: List<Pair<AIIdentityId, Regex>> = compiledNames.map { (id, _) ->
         val name = aliasPatterns.getValue(id)
+        val jarvisGreetingBranch = if (id == AIIdentityId.JARVIS) {
+            "|^(?:hey|hi|hello|suno|sunno|ok|okay|हे|हेलो|हैलो|सुनो)\\s+$name(?:\\s+online)?[\\s.!?।]*$"
+        } else {
+            ""
+        }
         val pattern = Regex(
             "(?:^|\\b)(?:" +
                 "(?:call|summon|activate|enable|wake(?:\\s+up)?|start|launch|boot(?:\\s+up)?|engage|connect(?:\\s+me)?(?:\\s+to|\\s+with)?|bring|switch\\s+(?:me\\s+)?(?:back\\s+)?to|change\\s+(?:back\\s+)?to|go\\s+back\\s+to|return\\s+to|revert\\s+to|back\\s+to|transfer\\s+(?:me\\s+)?to|hand\\s+over\\s+to|put\\s+on|get\\s+me|let\\s+me\\s+(?:talk|speak)\\s+(?:to|with)|i\\s+want\\s+to\\s+(?:talk|speak|chat)\\s+(?:to|with)|can\\s+i\\s+(?:talk|speak)\\s+(?:to|with)|talk\\s+(?:to|with)|speak\\s+(?:to|with))\\s+$name(?:\\s+online|\\s+up|\\s+now|\\s+please|\\s+back)?\\b" +
@@ -86,17 +91,15 @@ object AIIdentityCommandRouter {
                 "|put\\s+$name\\s+(?:on|online|in)" +
                 "|get\\s+$name\\s+(?:online|here|on)" +
                 "|$name\\s+(?:online|activate|bulao|ko\\s+bulao|se\\s+baat\\s+(?:karao|karwao|karna|karni|karo)|ko\\s+lao|aa\\s+jao|aao|बुलाओ|आओ|से\\s+बात\\s+कराओ|को\\s+बुलाओ)" +
-                "|^(?:hey|hi|hello|suno|sunno|ok|okay|हे|हेलो|हैलो|सुनो)\\s+$name(?:\\s+online)?[\\s.!?।]*$" +
+                jarvisGreetingBranch +
                 ")",
             RegexOption.IGNORE_CASE
         )
         id to pattern
     }
 
-    /** Unambiguous names that may switch even when spoken bare (e.g., "K2", "Ultron"). Common words like vision/friday/hal/edith are excluded. */
-    private val bareSwitchAllowed = setOf(
-        AIIdentityId.JARVIS, AIIdentityId.ULTRON, AIIdentityId.KYRAA, AIIdentityId.K2, AIIdentityId.VENOM
-    )
+    /** Only JARVIS may switch on a bare name utterance; alternate modes require an explicit call/switch request. */
+    private val bareSwitchAllowed = setOf(AIIdentityId.JARVIS)
 
     /** Guardrail phrases indicating an identity name is used as an ordinary noun/day/verb/time phrase. */
     private val falsePositiveContext = mapOf(
@@ -172,7 +175,7 @@ object AIIdentityCommandRouter {
             }
         }
 
-        // 3. Check exact bare unambiguous name utterances (e.g. just "K2" or "Ultron")
+        // 3. Check exact bare JARVIS utterance only (never alternate modes)
         val cleanedBare = normalized.trimEnd('.', '!', '?', '।', ',').trim()
         val bareWords = cleanedBare.split(Regex("\\s+")).filter { it.isNotBlank() }
         if (bareWords.size <= 2) {
@@ -188,20 +191,14 @@ object AIIdentityCommandRouter {
         return RouteDecision.None
     }
 
-    /** Returns true if [rawText] explicitly mentions a wake prefix for any of the 9 identities. */
+    /** Returns [AIIdentityId.JARVIS] only when JARVIS is explicitly greeted; alternate modes have no wake word. */
     fun detectWakeIdentity(rawText: String): AIIdentityId? {
         val clean = rawText.replace('’', '\'').trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
         if (clean.isEmpty()) return null
         val greetings = "(?:hey|hi|hello|ok|okay|wake up|suno|sunno|sunao|sun|हे|हेलो|हैलो|सुनो|सुन)"
-        for ((id, pat) in aliasPatterns) {
-            val regex = if (id == AIIdentityId.JARVIS) {
-                Regex("^(?:$greetings\\s+)?$pat(?:[,.!?;:।]|\\s|$)", RegexOption.IGNORE_CASE)
-            } else {
-                Regex("^$greetings\\s+$pat(?:[,.!?;:।]|\\s|$)", RegexOption.IGNORE_CASE)
-            }
-            if (regex.containsMatchIn(clean)) return id
-        }
-        return null
+        val pat = aliasPatterns.getValue(AIIdentityId.JARVIS)
+        val regex = Regex("^(?:$greetings\\s+)?$pat(?:[,.!?;:।]|\\s|$)", RegexOption.IGNORE_CASE)
+        return if (regex.containsMatchIn(clean)) AIIdentityId.JARVIS else null
     }
 
     /** Strips a leading identity name addressed before a command, e.g., "Jarvis, call Vision" -> "call Vision". */

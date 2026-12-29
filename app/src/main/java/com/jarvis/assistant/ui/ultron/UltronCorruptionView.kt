@@ -95,7 +95,14 @@ class UltronCorruptionView(context: Context) : TakeoverBackdropView(context) {
             list += Strand(bp, 0.4f + rnd.nextFloat() * 0.3f, 1.4f * d)
         }
         veins = list
+        roseGlowShader = RadialGradient(
+            cx, cy, min(w, h) * 0.9f,
+            intArrayOf(withAlpha(rose, 0.45f), Color.TRANSPARENT),
+            null, Shader.TileMode.CLAMP
+        )
     }
+
+    private var roseGlowShader: RadialGradient? = null
 
     override fun shakeAt(p: Float): Float {
         var s = 0.05f * segAt(p, 0.30f, 0.64f)
@@ -111,14 +118,15 @@ class UltronCorruptionView(context: Context) : TakeoverBackdropView(context) {
         val wilt = seg(0.12f, 0.34f)
         val ignite = seg(0.66f, 0.97f)
 
-        // 1) plum light that is slowly drained to black
+        // 1) plum light that is slowly drained to black (cached shader)
         canvas.drawColor(lerpColor(plum, 0xFF040104.toInt(), drain))
-        val glowA = 0.45f * (1f - drain)
+        val glowA = 1f - drain
         if (glowA > 0.01f) {
-            fill.shader = RadialGradient(cx, cy, min(w, h) * 0.9f, intArrayOf(withAlpha(rose, glowA), Color.TRANSPARENT),
-                null, Shader.TileMode.CLAMP)
+            fill.shader = roseGlowShader
+            fill.alpha = (glowA * 255f).toInt().coerceIn(0, 255)
             canvas.drawCircle(cx, cy, min(w, h) * 0.9f, fill)
             fill.shader = null
+            fill.alpha = 255
         }
 
         // 2) hearts and petals: drift up sweetly, then rot and fall

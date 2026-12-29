@@ -68,10 +68,13 @@ class WakeAudioPipelineTest {
     }
 
     @Test
-    fun keywordCatalogCoversAllTenIdentitiesAndStrictBareJarvis() {
+    fun keywordCatalogCoversJarvisOnlyAndStrictBareJarvis() {
         val text = KwsKeywordCatalog.toSherpaKeywordsText()
+        assertTrue("Expected JARVIS entries in keywords", text.contains("@JARVIS_"))
         for (target in VoiceIntentGate.WakeTarget.entries) {
-            assertTrue("Missing identity ${target.name}", text.contains("@${target.name}_"))
+            if (target != VoiceIntentGate.WakeTarget.JARVIS) {
+                assertFalse("Alternate mode ${target.name} must not appear in wake catalog", text.contains("@${target.name}_"))
+            }
         }
 
         val bareJarvis = KwsKeywordCatalog.matchPhrase("jarvis")
@@ -79,11 +82,12 @@ class WakeAudioPipelineTest {
         assertTrue(bareJarvis!!.isBareName)
         assertEquals(VoiceIntentGate.WakeTarget.JARVIS, bareJarvis.target)
 
-        // Bare Kyraa must NOT exist
+        // Alternate AI modes must never appear in standby KWS
         assertNull(KwsKeywordCatalog.matchPhrase("kyraa"))
-        val heyKyraa = KwsKeywordCatalog.matchPhrase("hey kyraa")
-        assertNotNull(heyKyraa)
-        assertFalse(heyKyraa!!.isBareName)
+        assertNull(KwsKeywordCatalog.matchPhrase("hey kyraa"))
+        assertNull(KwsKeywordCatalog.matchPhrase("hey venom"))
+        assertNull(KwsKeywordCatalog.matchPhrase("hey k2"))
+        assertNull(KwsKeywordCatalog.matchPhrase("hey ultron"))
 
         // Bare Jarvis threshold respects toggle and media strictness
         assertNull(KwsKeywordCatalog.requiredScore(bareJarvis, KwsConfig(allowBareJarvis = false), mediaPlaying = false))

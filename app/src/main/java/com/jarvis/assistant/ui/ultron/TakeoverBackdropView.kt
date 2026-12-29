@@ -39,6 +39,13 @@ abstract class TakeoverBackdropView(context: Context) : View(context) {
         private set
     private var embers = FloatArray(0)
     private var built = false
+    private var cachedEyeHw = -1f
+    private var eyeGlowShader: RadialGradient? = null
+    private var eyeCoreShader: RadialGradient? = null
+
+    init {
+        setLayerType(LAYER_TYPE_HARDWARE, null)
+    }
 
     /** Called once before the animation starts. */
     fun prepare() {
@@ -46,6 +53,7 @@ abstract class TakeoverBackdropView(context: Context) : View(context) {
         embers = FloatArray(60 * 3) { rnd.nextFloat() }
         progress = 0f
         built = false
+        cachedEyeHw = -1f
         onPrepare(rnd)
         invalidate()
     }
@@ -114,24 +122,37 @@ abstract class TakeoverBackdropView(context: Context) : View(context) {
         if (open <= 0.01f || power <= 0.01f) return
         val hw = eyeW / 2f
         val eh = eyeW * 0.20f * open
+        if (kotlin.math.abs(cachedEyeHw - hw) > 0.5f || eyeGlowShader == null || eyeCoreShader == null) {
+            cachedEyeHw = hw
+            eyeGlowShader = RadialGradient(
+                0f, 0f, hw * 1.6f,
+                intArrayOf(withAlpha(ember, 0.6f), withAlpha(ember, 0.18f), Color.TRANSPARENT),
+                floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
+            )
+            eyeCoreShader = RadialGradient(
+                0f, 0f, hw,
+                intArrayOf(Color.WHITE, amber, ember),
+                floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP
+            )
+        }
+        val powerAlpha = (power * 255f).toInt().coerceIn(0, 255)
         for (side in intArrayOf(-1, 1)) {
             canvas.save()
             canvas.translate(cx + side * spread, y)
             canvas.rotate(-side * 16f)
-            fill.shader = RadialGradient(0f, 0f, hw * 1.6f,
-                intArrayOf(withAlpha(ember, 0.6f * power), withAlpha(ember, 0.18f * power), Color.TRANSPARENT),
-                floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+            fill.shader = eyeGlowShader
+            fill.alpha = powerAlpha
             canvas.drawCircle(0f, 0f, hw * 1.6f, fill)
             path.reset()
             path.moveTo(-hw, 0f)
             path.quadTo(0f, -eh * 1.15f, hw, 0f)
             path.quadTo(0f, eh * 0.6f, -hw, 0f)
             path.close()
-            fill.shader = RadialGradient(0f, 0f, hw,
-                intArrayOf(withAlpha(Color.WHITE, power), withAlpha(amber, power), withAlpha(ember, power)),
-                floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
+            fill.shader = eyeCoreShader
+            fill.alpha = powerAlpha
             canvas.drawPath(path, fill)
             fill.shader = null
+            fill.alpha = 255
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 2f * d
             paint.color = withAlpha(Color.WHITE, 0.9f * power * open)

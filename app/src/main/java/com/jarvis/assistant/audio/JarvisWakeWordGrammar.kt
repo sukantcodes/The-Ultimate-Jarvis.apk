@@ -64,11 +64,15 @@ object JarvisWakeWordGrammar {
         (visionNames + edithNames + aresNames + fridayNames + k2Names + k2SpacedNames + halNames + venomNames).map { "$g $it" }
     }.toCollection(linkedSetOf())
 
-    val phrases: Set<String> = (jarvisPhrases + kyraaPhrases + ultronPhrases + identityPhrases).toCollection(linkedSetOf())
+    /**
+     * Standby wake grammar contains ONLY JARVIS phrases. Alternate AI modes (Kyraa, Ultron, Vision,
+     * Edith, Ares, Friday, K2, HAL, Venom) are summoned only when the user explicitly asks JARVIS
+     * to call/switch to them or selects them in the UI — never by wake word.
+     */
+    val phrases: Set<String> = jarvisPhrases.toCollection(linkedSetOf())
 
-    /** Every word that is a name being called across all ten AI identities. */
-    val nameWords: Set<String> = jarvisNames + kyraaNames + kyraaSpacedTokens + ultronNames +
-        visionNames + edithNames + aresNames + fridayNames + k2Names + k2SpacedTokens + halNames + venomNames
+    /** Every word that is a standby wake name (JARVIS only). */
+    val nameWords: Set<String> = jarvisNames
 
     /**
      * JSON grammar consumed by Vosk's Recognizer constructor.

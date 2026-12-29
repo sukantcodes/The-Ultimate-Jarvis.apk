@@ -49,6 +49,18 @@ class PersonaTransitionView @JvmOverloads constructor(
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
     private val heart = Path()
     private val petal = Path()
+    private val triPath = Path()
+    private val shaderMatrix = android.graphics.Matrix()
+    private var revealShader: RadialGradient? = null
+    private var glowShader: RadialGradient? = null
+    private var cachedW = 0f
+    private var cachedH = 0f
+    private var cachedToMid = 0
+    private var cachedToC1 = 0
+
+    init {
+        setLayerType(LAYER_TYPE_HARDWARE, null)
+    }
 
     /** Sets which way the switch goes and prepares a fresh burst. */
     fun prepare(toKyraa: Boolean) {
@@ -56,8 +68,9 @@ class PersonaTransitionView @JvmOverloads constructor(
         this.toUltron = false
         to = if (toKyraa) kyraaLook else jarvisLook
         from = if (toKyraa) jarvisLook else kyraaLook
+        cachedW = 0f
         val rnd = Random(System.nanoTime())
-        particles = List(if (toKyraa) 46 else 54) {
+        particles = List(if (toKyraa) 36 else 42) {
             Particle(
                 angle = rnd.nextFloat() * 2f * PI.toFloat(),
                 speed = 0.35f + rnd.nextFloat() * 0.75f,
@@ -94,17 +107,18 @@ class PersonaTransitionView @JvmOverloads constructor(
         }
         to = look(toP)
         this.from = look(from)
+        cachedW = 0f
         val rnd = Random(System.nanoTime())
-        particles = List(if (toP == com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA) 46 else if (toP == com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON) 64 else 54) {
+        particles = List(if (toP == com.jarvis.assistant.persona.PersonaMode.Persona.KYRAA) 36 else if (toP == com.jarvis.assistant.persona.PersonaMode.Persona.ULTRON) 46 else 42) {
             Particle(
                 angle = rnd.nextFloat() * 2f * PI.toFloat(),
                 speed = 0.35f + rnd.nextFloat() * 0.9f,
-                size = 0.6f + rnd.nextFloat() * (if (toUltron) 1.4f else 1.1f),
+                size = 0.6f + rnd.nextFloat() * (if (toUltron) 1.3f else 1.1f),
                 delay = rnd.nextFloat() * 0.22f,
                 sway = rnd.nextFloat() * 2f * PI.toFloat(),
                 colorIndex = rnd.nextInt(3),
                 shape = rnd.nextInt(3),
-                spin = (rnd.nextFloat() - 0.5f) * (if (toUltron) 900f else 540f)
+                spin = (rnd.nextFloat() - 0.5f) * (if (toUltron) 720f else 540f)
             )
         }
         progress = 0f
@@ -122,6 +136,24 @@ class PersonaTransitionView @JvmOverloads constructor(
 
     private fun withAlpha(c: Int, a: Float) = Color.argb((a.coerceIn(0f, 1f) * 255f).toInt(), Color.red(c), Color.green(c), Color.blue(c))
 
+    private fun ensureShaders(w: Float, h: Float, cx: Float, cy: Float, maxR: Float) {
+        if (cachedW == w && cachedH == h && cachedToMid == to.mid && cachedToC1 == to.c1 && revealShader != null && glowShader != null) return
+        cachedW = w; cachedH = h; cachedToMid = to.mid; cachedToC1 = to.c1
+        revealShader = RadialGradient(
+            cx, cy, max(1f, maxR),
+            intArrayOf(to.mid, to.mid, to.deep, to.deep),
+            floatArrayOf(0f, 0.35f, 0.8f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        val gr = max(1f, min(w, h) * 0.55f)
+        glowShader = RadialGradient(
+            cx, cy, gr,
+            intArrayOf(withAlpha(to.c1, 0.55f), withAlpha(to.c3, 0.2f), Color.TRANSPARENT),
+            floatArrayOf(0f, 0.6f, 1f),
+            Shader.TileMode.CLAMP
+        )
+    }
+
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
@@ -130,24 +162,30 @@ class PersonaTransitionView @JvmOverloads constructor(
         val cy = h * 0.42f
         val maxR = hypot(w, h)
         val density = resources.displayMetrics.density
+        ensureShaders(w, h, cx, cy, maxR)
 
-        // the old persona's colour, then the new one flooding out from the centre
+        // the old persona's colour, then the new one flooding out from the centre (cached shader + matrix scale)
         canvas.drawColor(from.old)
         val reveal = easeOut(progress / 0.5f)
         if (reveal > 0f) {
-            val r = max(1f, maxR * reveal)
-            fill.shader = RadialGradient(cx, cy, r, intArrayOf(to.mid, to.mid, to.deep, to.deep), floatArrayOf(0f, 0.35f, 0.8f, 1f), Shader.TileMode.CLAMP)
-            canvas.drawCircle(cx, cy, r, fill)
+            val s = reveal.coerceAtLeast(0.01f)
+            shaderMatrix.setScale(s, s, cx, cy)
+            revealShader?.setLocalMatrix(shaderMatrix)
+            fill.shader = revealShader
+            fill.alpha = 255
+            canvas.drawCircle(cx, cy, max(1f, maxR * reveal), fill)
             fill.shader = null
         }
 
-        // soft glow behind the logo
+        // soft glow behind the logo (cached shader modulated by paint alpha)
         val glow = sin(PI.toFloat() * ((progress - 0.1f) / 0.8f).coerceIn(0f, 1f))
         if (glow > 0f) {
             val gr = min(w, h) * 0.55f
-            fill.shader = RadialGradient(cx, cy, gr, intArrayOf(withAlpha(to.c1, 0.55f * glow), withAlpha(to.c3, 0.2f * glow), Color.TRANSPARENT), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
+            fill.shader = glowShader
+            fill.alpha = (glow * 255f).toInt().coerceIn(0, 255)
             canvas.drawCircle(cx, cy, gr, fill)
             fill.shader = null
+            fill.alpha = 255
         }
 
         // shock-wave rings
@@ -159,7 +197,7 @@ class PersonaTransitionView @JvmOverloads constructor(
             canvas.drawCircle(cx, cy, maxR * 0.6f * easeOut(t), ring)
         }
 
-        // particles
+        // particles (zero per-frame allocations)
         val unit = min(w, h) / 360f
         for (pt in particles) {
             val t = ((progress - 0.12f - pt.delay) / 0.78f)
@@ -169,7 +207,6 @@ class PersonaTransitionView @JvmOverloads constructor(
             var x = cx + cos(pt.angle) * dist
             var y = cy + sin(pt.angle) * dist
             if (toKyraa) {
-                // hearts and petals drift upward and sway
                 y -= t * t * h * 0.22f
                 x += sin(pt.sway + t * 6f) * 14f * unit
             }
@@ -184,10 +221,12 @@ class PersonaTransitionView @JvmOverloads constructor(
                 if (pt.shape == 0) drawHeart(canvas, size) else drawPetal(canvas, size)
             } else if (toUltron) {
                 if (pt.shape == 0) {
-                    val tri = Path().apply {
-                        moveTo(0f, -size * 0.9f); lineTo(size * 0.7f, size * 0.6f); lineTo(-size * 0.7f, size * 0.6f); close()
-                    }
-                    canvas.drawPath(tri, dot)
+                    triPath.reset()
+                    triPath.moveTo(0f, -size * 0.9f)
+                    triPath.lineTo(size * 0.7f, size * 0.6f)
+                    triPath.lineTo(-size * 0.7f, size * 0.6f)
+                    triPath.close()
+                    canvas.drawPath(triPath, dot)
                 } else if (pt.shape == 1) canvas.drawRect(-size * 1.6f, -size * 0.14f, size * 1.6f, size * 0.14f, dot)
                 else canvas.drawRect(-size * 0.5f, -size * 0.5f, size * 0.5f, size * 0.5f, dot)
             } else {

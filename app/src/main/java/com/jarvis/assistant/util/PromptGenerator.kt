@@ -73,18 +73,21 @@ object PromptGenerator {
                 com.jarvis.assistant.persona.UltronPrompt.personality(
                     ultronMood ?: com.jarvis.assistant.persona.PersonaMode.UltronMood.CONTEMPTUOUS,
                     ultronTemperament,
-                    userName
+                    userName,
+                    language = language
                 )
             identityId == com.jarvis.assistant.identity.AIIdentityId.KYRAA || kyraaMood != null ->
                 com.jarvis.assistant.persona.KyraaPrompt.personality(
                     kyraaMood ?: com.jarvis.assistant.persona.KyraaMode.Mood.DRAMATIC,
-                    userName
+                    userName,
+                    language = language
                 )
             identityId != com.jarvis.assistant.identity.AIIdentityId.JARVIS ->
                 com.jarvis.assistant.identity.AIPersonalityManager.personalityBlock(
                     id = identityId,
                     userName = userName,
-                    modeTraitDirective = modeTraitDirective
+                    modeTraitDirective = modeTraitDirective,
+                    language = language
                 )
             else -> when (personality) {
             GeminiConstants.PERSONALITY_GIRLFRIEND, GeminiConstants.PERSONALITY_COMPANION -> """
