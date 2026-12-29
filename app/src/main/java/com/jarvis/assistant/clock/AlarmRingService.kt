@@ -18,7 +18,6 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.Log
 import android.widget.Toast
-import androidx.core.content.ContextCompat
 import com.jarvis.assistant.R
 
 /**
@@ -60,7 +59,10 @@ class AlarmRingService : Service() {
             }
         } catch (e: Exception) {
             Log.e(TAG, "Ring service failed: ${e.message}", e)
-            if (currentId < 0L) finishService()
+            if (currentId < 0L) {
+                runCatching { enterForeground(AlarmNotifications.idle(this)) }
+                finishService()
+            }
         }
         return START_REDELIVER_INTENT
     }
@@ -282,7 +284,7 @@ class AlarmRingService : Service() {
             val intent = Intent(context, AlarmRingService::class.java)
                 .setAction(ACTION_RING)
                 .putExtra(AlarmScheduler.EXTRA_ID, alarmId)
-            ContextCompat.startForegroundService(context, intent)
+            com.jarvis.assistant.background.ForegroundStartGuard.start(context, intent)
         }
 
         /** Sends Stop or Snooze for whatever is ringing. Works from the ring screen, the AI and the notification. */
@@ -290,7 +292,7 @@ class AlarmRingService : Service() {
             val intent = Intent(context, AlarmRingService::class.java)
                 .setAction(action)
                 .putExtra(AlarmScheduler.EXTRA_ID, alarmId)
-            ContextCompat.startForegroundService(context, intent)
+            com.jarvis.assistant.background.ForegroundStartGuard.start(context, intent)
         }
     }
 }

@@ -10,7 +10,6 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
 import fi.iki.elonen.NanoHTTPD
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -416,13 +415,9 @@ class PublicLinkService : Service() {
             .addAction(0, "Band karo", stopIntent)
             .setOngoing(true)
             .build()
-        try {
-            if (Build.VERSION.SDK_INT >= 29) {
-                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-            } else {
-                startForeground(NOTIFICATION_ID, notification)
-            }
-        } catch (_: Exception) {
+        val inForeground = com.jarvis.assistant.background.ForegroundStartGuard.promote(this, NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        if (com.jarvis.assistant.background.ForegroundStartGuard.promoted(this) || !inForeground) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
         return START_NOT_STICKY
@@ -437,7 +432,7 @@ class PublicLinkService : Service() {
 
         fun start(context: Context, link: String, expiresAt: Long) {
             runCatching {
-                ContextCompat.startForegroundService(
+                com.jarvis.assistant.background.ForegroundStartGuard.start(
                     context,
                     Intent(context, PublicLinkService::class.java)
                         .putExtra(EXTRA_LINK, link)
@@ -447,7 +442,7 @@ class PublicLinkService : Service() {
         }
 
         fun stop(context: Context) {
-            runCatching { context.stopService(Intent(context, PublicLinkService::class.java)) }
+            runCatching { com.jarvis.assistant.background.ForegroundStartGuard.stop(context, Intent(context, PublicLinkService::class.java)) }
         }
     }
 }

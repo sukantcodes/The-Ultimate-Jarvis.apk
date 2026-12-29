@@ -12,7 +12,6 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
 import com.jarvis.assistant.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,13 +32,10 @@ class UdnLinkService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val settings = UdnSettings.get(this)
         val manager = UdnManager.get(this)
-        if (!settings.linkEnabled || settings.deviceId == null) { stopSelf(); return START_NOT_STICKY }
-        try {
-            val n = buildNotification()
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) startForeground(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-            else startForeground(NOTIFICATION_ID, n)
-        } catch (e: Exception) {
-            Log.w(TAG, "Foreground start refused: ${e.javaClass.simpleName}")
+        val inForeground = com.jarvis.assistant.background.ForegroundStartGuard.promote(this, NOTIFICATION_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        val stopRequested = com.jarvis.assistant.background.ForegroundStartGuard.promoted(this)
+        if (!inForeground || stopRequested || !settings.linkEnabled || settings.deviceId == null) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf(); return START_NOT_STICKY
         }
         if (scope == null) scope = CoroutineScope(SupervisorJob() + Dispatchers.Default).also { manager.startLink(it) }
@@ -75,10 +71,10 @@ class UdnLinkService : Service() {
         fun start(context: Context) {
             val s = UdnSettings.get(context)
             if (!s.linkEnabled || s.deviceId == null) return
-            runCatching { ContextCompat.startForegroundService(context, Intent(context, UdnLinkService::class.java)) }
+            runCatching { com.jarvis.assistant.background.ForegroundStartGuard.start(context, Intent(context, UdnLinkService::class.java)) }
                 .onFailure { Log.w(TAG, "Android didn't allow starting the network link from the background") }
         }
 
-        fun stop(context: Context) { runCatching { context.stopService(Intent(context, UdnLinkService::class.java)) } }
+        fun stop(context: Context) { runCatching { com.jarvis.assistant.background.ForegroundStartGuard.stop(context, Intent(context, UdnLinkService::class.java)) } }
     }
 }

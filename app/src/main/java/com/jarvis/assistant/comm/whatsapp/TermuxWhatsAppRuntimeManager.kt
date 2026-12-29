@@ -69,6 +69,10 @@ object TermuxWhatsAppRuntimeManager {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val opMutex = Mutex()
+    private var installJob: kotlinx.coroutines.Job? = null
+
+    /** True while an install, pairing or connect is running. */
+    val isBusy: Boolean get() = opMutex.isLocked || installJob?.isActive == true
     private val _state = MutableStateFlow(WhatsAppRuntimeSnapshot())
     val state: StateFlow<WhatsAppRuntimeSnapshot> = _state.asStateFlow()
 
@@ -186,7 +190,7 @@ object TermuxWhatsAppRuntimeManager {
             val snap = checkRuntime(app)
             if (snap.termuxInstalled && snap.runCommandGranted && snap.binariesInstalled && snap.sessionDbExists) {
                 if (!snap.mcpHealthy) {
-                    startServiceAndConnect(app)
+                    resumeIfStillEnabled(app)
                 }
             }
         }
@@ -518,9 +522,9 @@ object TermuxWhatsAppRuntimeManager {
      */
     fun launchInstallPersistent(context: Context, autoPairQr: Boolean = false) {
         val app = context.applicationContext
-        if (activeInstallCmd?.isAlive == true) return
+        if (activeInstallCmd?.isAlive == true || installJob?.isActive == true) return
         runCatching { WhatsAppMcpKeepAliveService.start(app) }
-        scope.launch { installOrRepair(app, autoPairQr = autoPairQr) }
+        installJob = scope.launch { installOrRepair(app, autoPairQr = autoPairQr) }
     }
 
     fun cancelInstall() {
@@ -908,7 +912,14 @@ object TermuxWhatsAppRuntimeManager {
     }
 
     /** Stops the runtime cleanly; optionally invokes upstream `session_logout` to unlink WhatsApp. */
-    suspend fun disconnect(context: Context, logoutAccount: Boolean = false): Result<Unit> = opMutex.withLock {
+    suspend fun disconnect(context: Context, logoutAccount: Boolean = false): Result<Unit> {
+        // Stop a running install or QR pairing first; both hold the lock for minutes.
+        cancelInstall()
+        cancelActivePairing()
+        return disconnectLocked(context, logoutAccount)
+    }
+
+    private suspend fun disconnectLocked(context: Context, logoutAccount: Boolean): Result<Unit> = opMutex.withLock {
         val app = context.applicationContext
         cancelPairingLocked()
         setEnabledByUser(app, false)
@@ -962,8 +973,15 @@ object TermuxWhatsAppRuntimeManager {
         val mgr = terminalManager(app)
         if (mgr != null && mgr.backend.isRemote && TermuxBackend.hasRunCommandPermission(app) && _state.value.binariesInstalled) {
             appendLog("Watchdog: wa-mcp health check failed; attempting automatic recovery.")
-            startServiceAndConnect(app)
+            resumeIfStillEnabled(app)
         }
+    }
+
+    /** Automatic restarts must never switch WhatsApp back on after the user disconnected it. */
+    private suspend fun resumeIfStillEnabled(app: Context) = opMutex.withLock {
+        if (!isEnabledByUser(app)) return@withLock
+        val (mgr, err) = requireActiveTermuxManager(app)
+        if (mgr != null && err == null) startServiceAndConnectLocked(app, mgr)
     }
 
     private suspend fun stopSupervisor(mgr: TerminalManager) {

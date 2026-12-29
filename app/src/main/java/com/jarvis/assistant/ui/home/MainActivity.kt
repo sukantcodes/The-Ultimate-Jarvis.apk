@@ -610,7 +610,7 @@ class MainActivity : AppCompatActivity(), com.jarvis.assistant.util.JarvisStatus
                 } else {
                     binding.rootMainLayout.visibility = View.INVISIBLE
                     com.jarvis.assistant.background.WakeKeepAlive.setEnabled(this@MainActivity, false)
-                    stopService(Intent(this@MainActivity, JarvisConversationService::class.java))
+                    com.jarvis.assistant.background.ForegroundStartGuard.stop(this@MainActivity, Intent(this@MainActivity, JarvisConversationService::class.java))
                     MaterialAlertDialogBuilder(this@MainActivity, com.jarvis.assistant.R.style.ThemeOverlay_Jarvis_MaterialDialog)
                         .setTitle("JARVIS access restricted")
                         .setMessage("This account, device, or network address has been blocked by the app owner. Contact the owner if you believe this is a mistake.")

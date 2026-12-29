@@ -10,7 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
-import androidx.core.content.ContextCompat
+import com.jarvis.assistant.background.ForegroundStartGuard
 import com.jarvis.assistant.ui.connectors.ConnectorsActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,39 +30,42 @@ class WhatsAppMcpKeepAliveService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var watchdogJob: Job? = null
+    @Volatile private var lastStartId = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!TermuxWhatsAppRuntimeManager.isEnabledByUser(this)) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
+        lastStartId = startId
         ensureChannel(this)
         val notification = buildNotification(this, TermuxWhatsAppRuntimeManager.state.value)
-        try {
-            when {
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ->
-                    startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING)
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ->
-                    startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-                else ->
-                    startForeground(NOTIFICATION_ID, notification)
-            }
-        } catch (_: Exception) {
-            stopSelf()
+        val types = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            intArrayOf(ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            intArrayOf(ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        }
+        // Foreground first, always: deciding to stop before this is what crashed the app.
+        val inForeground = ForegroundStartGuard.promote(this, NOTIFICATION_ID, notification, *types)
+        val stopRequested = ForegroundStartGuard.promoted(this)
+        val enabled = TermuxWhatsAppRuntimeManager.isEnabledByUser(this)
+        // Not enabled yet is normal during a first install or pairing; only a system restart has nothing to do.
+        if (!inForeground || stopRequested || (!enabled && intent == null)) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
             return START_NOT_STICKY
         }
 
         if (watchdogJob?.isActive != true) {
             watchdogJob = scope.launch {
-                while (isActive && TermuxWhatsAppRuntimeManager.isEnabledByUser(this@WhatsAppMcpKeepAliveService)) {
+                while (isActive) {
                     delay(WATCHDOG_INTERVAL_MS)
+                    val on = TermuxWhatsAppRuntimeManager.isEnabledByUser(this@WhatsAppMcpKeepAliveService)
+                    if (!on && !TermuxWhatsAppRuntimeManager.isBusy) break
                     runCatching { TermuxWhatsAppRuntimeManager.watchdogTick(this@WhatsAppMcpKeepAliveService) }
                 }
+                if (isActive) stopSelf(lastStartId)
             }
         }
-        return START_STICKY
+        return if (enabled) START_STICKY else START_NOT_STICKY
     }
 
     override fun onDestroy() {
@@ -78,7 +81,7 @@ class WhatsAppMcpKeepAliveService : Service() {
 
         fun start(context: Context) {
             try {
-                ContextCompat.startForegroundService(context, Intent(context, WhatsAppMcpKeepAliveService::class.java))
+                ForegroundStartGuard.start(context, Intent(context, WhatsAppMcpKeepAliveService::class.java))
             } catch (_: Exception) {
                 // Android 12+ may restrict FGS start from background; JarvisApp restores on next foreground open.
             }
@@ -86,7 +89,7 @@ class WhatsAppMcpKeepAliveService : Service() {
 
         fun stop(context: Context) {
             try {
-                context.stopService(Intent(context, WhatsAppMcpKeepAliveService::class.java))
+                ForegroundStartGuard.stop(context, Intent(context, WhatsAppMcpKeepAliveService::class.java))
             } catch (_: Exception) {
             }
         }

@@ -174,7 +174,7 @@ class LiveCallControlTool(private val appContext: Context) : Tool {
         } else if (!JarvisConversationService.isSessionOn.value) {
             val intent = Intent(app, JarvisConversationService::class.java)
                 .setAction(JarvisConversationService.ACTION_START_CONVERSATION)
-            runCatching { androidx.core.content.ContextCompat.startForegroundService(app, intent) }
+            runCatching { com.jarvis.assistant.background.ForegroundStartGuard.start(app, intent) }
         }
         launchCallActivity(autoStartVideo = false, useFrontCamera = null)
         return ToolResult.Ok("Live voice call started and call screen opened.")

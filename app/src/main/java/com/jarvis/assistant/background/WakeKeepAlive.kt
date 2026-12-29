@@ -83,7 +83,7 @@ object WakeKeepAlive {
     fun startStandby(context: Context, reason: String): Boolean {
         val app = context.applicationContext
         return try {
-            ContextCompat.startForegroundService(app, standbyIntent(app))
+            com.jarvis.assistant.background.ForegroundStartGuard.start(app, standbyIntent(app))
             Log.i(TAG, "Standby start requested ($reason)")
             true
         } catch (e: Exception) {

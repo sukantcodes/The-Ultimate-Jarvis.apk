@@ -287,7 +287,7 @@ class JarvisConversationService : Service() {
         fun startTextChatSession(context: android.content.Context) {
             textOnlySession = true
             val i = Intent(context, JarvisConversationService::class.java).setAction(ACTION_START_TEXT_CHAT)
-            androidx.core.content.ContextCompat.startForegroundService(context, i)
+            com.jarvis.assistant.background.ForegroundStartGuard.start(context, i)
         }
 
         /** The user pressed the voice button or said the activation phrase: open the microphone now. */
@@ -959,6 +959,16 @@ class JarvisConversationService : Service() {
     }
 
     /** Puts the service in the foreground with the microphone type. Returns false when Android refused. */
+    /** A start that will not run still has to reach the foreground once, or Android kills the app. */
+    private fun leaveForegroundStart() {
+        val type = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+        } else 0
+        ForegroundStartGuard.promote(this, NOTIFICATION_ID, ForegroundStartGuard.placeholder(this), type)
+        ForegroundStartGuard.promoted(this)
+        stopForeground(STOP_FOREGROUND_REMOVE)
+    }
+
     private fun ensureMicrophoneForegroundService(): Boolean {
         val notification = buildNotification()
         var combinedTypes = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
@@ -1030,6 +1040,7 @@ class JarvisConversationService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (!com.jarvis.assistant.security.AppIdentityVerifier.isTrustedRelease(this)) {
             Log.e("JarvisService", "Blocked service start: release signing certificate did not match the configured pin")
+            leaveForegroundStart()
             stopSelf(startId)
             return START_NOT_STICKY
         }
@@ -1038,7 +1049,12 @@ class JarvisConversationService : Service() {
             // Android would not let the service use the microphone from the background. Do not crash: leave a tap-to-resume note.
             Log.e("JarvisService", "Could not enter the foreground with the microphone; asking the user to tap to resume")
             WakeKeepAlive.postResumeNotification(this)
+            leaveForegroundStart()
             stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        if (ForegroundStartGuard.promoted(this) && intent?.action != ACTION_STOP_ALL) {
+            stopSelf()
             return START_NOT_STICKY
         }
         acquireWakeLock()

@@ -13,23 +13,13 @@ class JarvisIncomingCallService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val state = JarvisCallManager.activeRing.value
-        if (state == null) {
+        // The call may already be answered or declined by the time this runs; go foreground anyway.
+        val notification = if (state != null) JarvisCallManager.buildIncomingNotification(this, state)
+        else com.jarvis.assistant.background.ForegroundStartGuard.placeholder(this)
+        val id = if (state != null) JarvisCallManager.NOTIFICATION_ID else JarvisCallManager.NOTIFICATION_ID + 1
+        val inForeground = com.jarvis.assistant.background.ForegroundStartGuard.promote(this, id, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL)
+        if (com.jarvis.assistant.background.ForegroundStartGuard.promoted(this) || state == null || !inForeground) {
             stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
-            return START_NOT_STICKY
-        }
-        val notification = JarvisCallManager.buildIncomingNotification(this, state)
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(
-                    JarvisCallManager.NOTIFICATION_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
-                )
-            } else {
-                startForeground(JarvisCallManager.NOTIFICATION_ID, notification)
-            }
-        } catch (_: Throwable) {
             stopSelf()
         }
         return START_NOT_STICKY

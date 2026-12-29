@@ -19,7 +19,6 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.app.RemoteInput
-import androidx.core.content.ContextCompat
 import androidx.core.telecom.CallAttributesCompat
 import androidx.core.telecom.CallControlScope
 import androidx.core.telecom.CallEndpointCompat
@@ -138,7 +137,7 @@ object JarvisCallManager {
                 .putExtra(EXTRA_EVENT_ID, eventId)
                 .putExtra(EXTRA_SUMMARY, displaySummary)
                 .putExtra(EXTRA_SENSITIVE, isSensitive)
-            ContextCompat.startForegroundService(app, svcIntent)
+            com.jarvis.assistant.background.ForegroundStartGuard.start(app, svcIntent)
         }.onFailure { err ->
             Log.w(TAG, "Could not start phoneCall FGS: ${err.message}; posting CallStyle notification directly")
             val nm = app.getSystemService(NotificationManager::class.java)
@@ -322,7 +321,7 @@ object JarvisCallManager {
         stopRingtoneAndVibration(context)
         val nm = context.getSystemService(NotificationManager::class.java)
         nm?.cancel(NOTIFICATION_ID)
-        runCatching { context.stopService(Intent(context, JarvisIncomingCallService::class.java)) }
+        runCatching { com.jarvis.assistant.background.ForegroundStartGuard.stop(context, Intent(context, JarvisIncomingCallService::class.java)) }
     }
 
     private fun startRingtoneAndVibration(context: Context) {

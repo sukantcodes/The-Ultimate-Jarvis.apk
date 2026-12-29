@@ -375,7 +375,7 @@ object UdnHandlers {
             runCatching {
                 context.startService(Intent(context, JarvisConversationService::class.java).setAction(JarvisConversationService.ACTION_STOP_ALL))
             }.onFailure {
-                runCatching { context.stopService(Intent(context, JarvisConversationService::class.java)) }
+                runCatching { com.jarvis.assistant.background.ForegroundStartGuard.stop(context, Intent(context, JarvisConversationService::class.java)) }
             }
             delay(1500)
             val stillRunning = conversationServiceRunning(context)

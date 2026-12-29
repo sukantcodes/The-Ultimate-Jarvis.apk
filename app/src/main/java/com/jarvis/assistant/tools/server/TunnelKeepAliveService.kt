@@ -9,7 +9,6 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
-import androidx.core.content.ContextCompat
 
 /**
  * Keeps JARVIS's process alive while at least one public link is open. The preview server that a link points at runs
@@ -31,10 +30,9 @@ class TunnelKeepAliveService : Service() {
             .setContentText("JARVIS keeps it running until its time is up.")
             .setOngoing(true)
             .build()
-        try {
-            if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-            else startForeground(NOTIFICATION_ID, notification)
-        } catch (_: Exception) {
+        val inForeground = com.jarvis.assistant.background.ForegroundStartGuard.promote(this, NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        if (com.jarvis.assistant.background.ForegroundStartGuard.promoted(this) || !inForeground) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
         return START_NOT_STICKY
@@ -45,11 +43,11 @@ class TunnelKeepAliveService : Service() {
         private const val NOTIFICATION_ID = 7421
 
         fun start(context: Context) {
-            try { ContextCompat.startForegroundService(context, Intent(context, TunnelKeepAliveService::class.java)) } catch (_: Exception) { }
+            try { com.jarvis.assistant.background.ForegroundStartGuard.start(context, Intent(context, TunnelKeepAliveService::class.java)) } catch (_: Exception) { }
         }
 
         fun stop(context: Context) {
-            try { context.stopService(Intent(context, TunnelKeepAliveService::class.java)) } catch (_: Exception) { }
+            try { com.jarvis.assistant.background.ForegroundStartGuard.stop(context, Intent(context, TunnelKeepAliveService::class.java)) } catch (_: Exception) { }
         }
     }
 }

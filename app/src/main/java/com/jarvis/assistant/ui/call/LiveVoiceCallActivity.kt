@@ -41,7 +41,6 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -1082,7 +1081,7 @@ class LiveVoiceCallActivity : AppCompatActivity() {
         } else if (!JarvisConversationService.isSessionOn.value) {
             val intent = Intent(this, JarvisConversationService::class.java)
                 .setAction(JarvisConversationService.ACTION_START_CONVERSATION)
-            ContextCompat.startForegroundService(this, intent)
+            com.jarvis.assistant.background.ForegroundStartGuard.start(this, intent)
         }
     }
 

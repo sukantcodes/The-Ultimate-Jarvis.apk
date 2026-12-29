@@ -2,7 +2,6 @@ package com.jarvis.assistant.ui.home
 
 import android.app.Application
 import android.content.Intent
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.jarvis.assistant.JarvisApp
@@ -153,7 +152,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun sendServiceAction(action: String) {
         val intent = Intent(getApplication<Application>(), JarvisConversationService::class.java)
             .setAction(action)
-        ContextCompat.startForegroundService(getApplication<Application>(), intent)
+        com.jarvis.assistant.background.ForegroundStartGuard.start(getApplication<Application>(), intent)
     }
 
     override fun onCleared() {

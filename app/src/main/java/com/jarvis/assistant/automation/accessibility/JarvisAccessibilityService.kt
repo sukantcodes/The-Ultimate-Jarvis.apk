@@ -232,7 +232,7 @@ class JarvisAccessibilityService : AccessibilityService() {
                 val intent = Intent(this, com.jarvis.assistant.background.JarvisConversationService::class.java).apply {
                     action = com.jarvis.assistant.background.JarvisConversationService.ACTION_ENTER_STANDBY
                 }
-                androidx.core.content.ContextCompat.startForegroundService(this, intent)
+                com.jarvis.assistant.background.ForegroundStartGuard.start(this, intent)
                 Log.i(TAG, "JarvisAccessibilityService ensured JarvisConversationService is running in standby")
             }
         } catch (e: Exception) {
