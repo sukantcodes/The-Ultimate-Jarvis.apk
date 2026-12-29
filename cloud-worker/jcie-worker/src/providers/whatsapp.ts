@@ -1,5 +1,5 @@
 // Primary WhatsApp provider abstraction backed by the hardened open-source
-// lharries/whatsapp-mcp Go bridge (MIT License, whatsmeow MPL-2.0).
+// edouard-claude/whatsapp-mcp v0.2.0 Go bridge (MIT License, whatsmeow MPL-2.0).
 // Meta Cloud API is intentionally NOT part of the operational path.
 
 export interface SendMessageResult {
@@ -89,7 +89,7 @@ function clamp(n: unknown, fallback: number, min: number, max: number): number {
 }
 
 /**
- * Adapter for the hardened JARVIS `whatsapp-mcp-bridge` service (upstream lharries/whatsapp-mcp, MIT).
+ * Adapter for the hardened JARVIS `whatsapp-mcp-bridge` service (upstream edouard-claude/whatsapp-mcp v0.2.0, MIT).
  * NOTE: Unofficial integration via WhatsApp Web multi-device protocol (whatsmeow, MPL-2.0).
  */
 export class WhatsappMcpBridgeProvider implements WhatsAppProvider {

@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Authenticated HTTP client for the `jcie-api` Supabase Edge Function (v2).
- * Primary WhatsApp backend: hardened open-source lharries/whatsapp-mcp bridge.
+ * Primary WhatsApp backend: open-source `edouard-claude/whatsapp-mcp` v0.2.0 (Termux local runtime + optional cloud worker).
  * Never logs or persists plaintext provider tokens, QR payloads, or API keys.
  */
 object JcieApiClient {
@@ -72,6 +72,8 @@ object JcieApiClient {
     ) {
         fun whatsAppConnector(): ConnectorSummary? =
             connectors.firstOrNull {
+                it.providerType == "edouard_whatsapp_mcp_termux" && it.status != "revoked"
+            } ?: connectors.firstOrNull {
                 it.providerType == "whatsapp_mcp_bridge" && it.status != "revoked"
             }
     }
@@ -475,6 +477,36 @@ object JcieApiClient {
             is Result.Error -> r
             is Result.Ok -> Result.Ok(r.data.obj("call")?.str("id").orEmpty())
         }
+    }
+
+    suspend fun reportTermuxRuntime(
+        status: String,
+        healthStatus: String,
+        accountIdentifier: String?,
+        toolCount: Int,
+        termuxInstalled: Boolean,
+        bridgeAlive: Boolean,
+        mcpAlive: Boolean,
+        upstreamVersion: String,
+        architecture: String,
+        lastErrorCode: String? = null,
+        lastErrorSummary: String? = null
+    ): Result<Boolean> {
+        val body = JsonObject().apply {
+            addProperty("action", "termux_runtime_report")
+            addProperty("status", status)
+            addProperty("health_status", healthStatus)
+            if (!accountIdentifier.isNullOrBlank()) addProperty("account_identifier", accountIdentifier.take(80))
+            addProperty("tool_count", toolCount.coerceIn(0, 500))
+            addProperty("termux_installed", termuxInstalled)
+            addProperty("bridge_alive", bridgeAlive)
+            addProperty("mcp_alive", mcpAlive)
+            addProperty("upstream_version", upstreamVersion.take(24))
+            addProperty("architecture", architecture.take(32))
+            if (!lastErrorCode.isNullOrBlank()) addProperty("last_error_code", lastErrorCode.take(64))
+            if (!lastErrorSummary.isNullOrBlank()) addProperty("last_error_summary", lastErrorSummary.take(280))
+        }
+        return post(body).let { if (it is Result.Ok) Result.Ok(true) else it as Result.Error }
     }
 
     private fun JsonObject.str(key: String): String? =

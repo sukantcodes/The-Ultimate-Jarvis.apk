@@ -1,6 +1,6 @@
 -- JARVIS Communication Intelligence Engine (JCIE) core schema.
--- Primary WhatsApp backend: open-source lharries/whatsapp-mcp bridge (MIT License)
--- running as a persistent containerized worker. Meta Cloud API is NOT required.
+-- Primary WhatsApp backend: open-source edouard-claude/whatsapp-mcp v0.2.0 (MIT License,
+-- Rust wa-mcp + Go wa-bridge on whatsmeow MPL-2.0). Meta Cloud API is NOT required.
 --
 -- Strictly additive migration: does not alter or drop any existing JARVIS tables.
 -- Security model matches existing repo conventions (owner_analytics, udn_core, pro_entitlement_mirror):
@@ -29,17 +29,17 @@ create table if not exists public.jcie_accounts (
 );
 
 -- ---------------------------------------------------------------------------
--- 2. Connected communication providers (whatsapp_mcp_bridge primary)
+-- 2. Connected communication providers (edouard-claude/whatsapp-mcp primary)
 -- ---------------------------------------------------------------------------
 create table if not exists public.jcie_connectors (
     id uuid primary key default gen_random_uuid(),
     user_id uuid not null references auth.users(id) on delete cascade,
     provider_type text not null
-        check (provider_type in ('whatsapp_mcp_bridge', 'voip_webrtc')),
+        check (provider_type in ('edouard_whatsapp_mcp_termux', 'whatsapp_mcp_bridge', 'voip_webrtc')),
     provider_official boolean not null default false,
     display_name text not null default 'WhatsApp MCP',
     status text not null default 'disconnected'
-        check (status in ('disconnected', 'pairing', 'connecting', 'connected', 'reconnecting', 'paused', 'error', 'revoked')),
+        check (status in ('disconnected', 'pairing', 'connecting', 'connected', 'reconnecting', 'paused', 'session_expired', 'error', 'revoked')),
     account_identifier text null,
     last_sync_at timestamptz null,
     last_error_code text null,

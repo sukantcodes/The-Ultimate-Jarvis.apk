@@ -1,30 +1,24 @@
-# Co-deploys the hardened lharries/whatsapp-mcp Go bridge and the JCIE cloud worker.
-# Deploy on any managed container host supporting persistent volumes (Fly.io, Railway, Render, VPS).
+# Co-deploys edouard-claude/whatsapp-mcp v0.2.0 (wa-mcp service + wa-bridge) and jcie-worker.
+# Uses network_mode: service:wa-mcp because wa-mcp service binds 127.0.0.1:47311 by design
+# (prevents DNS rebinding and blocks unencrypted external exposure).
 # Requires zero physical server ownership. Always-on cloud hosting typically costs ~$5-$12/month.
 
 services:
-  whatsapp-mcp-bridge:
-    build: ./whatsapp-mcp-bridge
+  wa-mcp:
+    build: ./edouard-whatsapp-mcp
     restart: unless-stopped
     environment:
-      PORT: "8080"
-      STORE_DIR: /data/store
-      MEDIA_ROOT: /data/media
-      BRIDGE_BEARER_TOKEN: ${BRIDGE_BEARER_TOKEN:?Set min 24 char BRIDGE_BEARER_TOKEN}
-      JCIE_WORKER_INGEST_URL: http://jcie-worker:8081/internal/whatsapp-event
-      JCIE_BRIDGE_HMAC_SECRET: ${JCIE_BRIDGE_HMAC_SECRET:?Set min 24 char JCIE_BRIDGE_HMAC_SECRET}
-      JCIE_BRIDGE_USER_ID: ${JCIE_BRIDGE_USER_ID:?Set owning Supabase user UUID}
+      WA_DATA_DIR: /data
+      WA_SERVICE_PORT: "47311"
     volumes:
-      - whatsapp_store:/data/store
-      - whatsapp_media:/data/media
-    ports:
-      - "8080:8080"
+      - wa_mcp_data:/data
 
   jcie-worker:
     build: ./jcie-worker
     restart: unless-stopped
     depends_on:
-      - whatsapp-mcp-bridge
+      - wa-mcp
+    network_mode: "service:wa-mcp"
     environment:
       PORT: "8081"
       WORKER_ID: jcie-worker-1
@@ -37,9 +31,6 @@ services:
       GEMINI_CHAT_MODEL: ${GEMINI_CHAT_MODEL:-gemini-2.5-flash}
       FCM_PROJECT_ID: ${FCM_PROJECT_ID:-}
       FCM_SERVICE_ACCOUNT_JSON: ${FCM_SERVICE_ACCOUNT_JSON:-}
-    ports:
-      - "8081:8081"
 
 volumes:
-  whatsapp_store:
-  whatsapp_media:
+  wa_mcp_data:

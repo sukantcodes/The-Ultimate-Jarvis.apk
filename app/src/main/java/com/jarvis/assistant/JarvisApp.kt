@@ -150,6 +150,7 @@ class JarvisApp : Application() {
                     appScope.launch(Dispatchers.IO) {
                         runCatching { universalEngine.ensureCorePrivateSkillsInstalled(forceRefresh = false) }
                     }
+                    runCatching { com.jarvis.assistant.comm.whatsapp.TermuxWhatsAppRuntimeManager.startupRestoreAsync(this) }
                 }
             } catch (_: Throwable) { }
         }, "provider-prewarm").start()

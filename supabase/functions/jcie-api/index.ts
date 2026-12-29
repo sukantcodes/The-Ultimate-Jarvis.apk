@@ -1,5 +1,5 @@
 // Unified authenticated API for JARVIS Communication Intelligence Engine (JCIE).
-// Primary WhatsApp backend: open-source lharries/whatsapp-mcp bridge (MIT License).
+// Primary WhatsApp backend: open-source edouard-claude/whatsapp-mcp v0.2.0 (MIT License).
 // Meta Cloud API is NOT required and NOT used in the operational path.
 // All calls require Authorization: Bearer <Supabase user JWT> and enforce access_blocks.
 
@@ -482,7 +482,7 @@ Deno.serve(async (req: Request) => {
         if (body.acknowledge_unofficial_risk !== true) {
           return failJson(
             "consent_required",
-            "Acknowledge that lharries/whatsapp-mcp uses WhatsApp Web (unofficial) and carries account-restriction and session-invalidation risks.",
+            "Acknowledge that edouard-claude/whatsapp-mcp v0.2.0 uses WhatsApp Web (unofficial) and carries account-restriction and session-invalidation risks.",
             400,
           );
         }
@@ -569,7 +569,7 @@ Deno.serve(async (req: Request) => {
           return failJson("bridge_unreachable", errSummary ?? "Bridge health check failed.", 502);
         }
 
-        const displayName = sanitizeText(body.display_name, 80).replace(/\|/g, " ") || "WhatsApp MCP (lharries)";
+        const displayName = sanitizeText(body.display_name, 80).replace(/\|/g, " ") || "WhatsApp MCP (edouard-claude)";
         const nowIso = new Date().toISOString();
         const { data: connector, error: connErr } = await admin
           .from("jcie_connectors")
@@ -586,7 +586,7 @@ Deno.serve(async (req: Request) => {
                 bridge_url: bridgeCheck.origin,
                 mcp_url: mcpUrl,
                 paired_jid: pairedJid,
-                upstream: "lharries/whatsapp-mcp",
+                upstream: "edouard-claude/whatsapp-mcp v0.2.0",
                 unofficial_risk_acknowledged: true,
               },
               verified_at: nextStatus === "connected" ? nowIso : null,
@@ -1077,6 +1077,69 @@ Deno.serve(async (req: Request) => {
           .limit(50);
         if (error) return failJson("db_error", "Failed to load audit log.", 500);
         return json({ ok: true, logs: data ?? [] });
+      }
+
+      case "termux_runtime_report": {
+        const ALLOWED_STATUSES = new Set([
+          "disconnected",
+          "pairing",
+          "connecting",
+          "connected",
+          "reconnecting",
+          "paused",
+          "session_expired",
+          "error",
+          "revoked",
+        ]);
+        const ALLOWED_HEALTH = new Set(["healthy", "degraded", "unhealthy", "unknown"]);
+        const rawStatus = sanitizeText(body.status, 32).toLowerCase();
+        const status = ALLOWED_STATUSES.has(rawStatus) ? rawStatus : "error";
+        const rawHealth = sanitizeText(body.health_status, 24).toLowerCase();
+        const healthStatus = ALLOWED_HEALTH.has(rawHealth) ? rawHealth : "unknown";
+        const rawAcct = sanitizeText(body.account_identifier, 80);
+        const maskedAcct = rawAcct ? maskIdentifier(rawAcct) : null;
+        const errCode = sanitizeText(body.last_error_code, 64) || null;
+        const errSummary = sanitizeText(body.last_error_summary, 280) || null;
+        const toolCount = clampInt(body.tool_count, 0, 0, 500);
+        const nowIso = new Date().toISOString();
+
+        const meta = {
+          runtime: "termux",
+          upstream: "edouard-claude/whatsapp-mcp",
+          upstream_version: sanitizeText(body.upstream_version, 24) || "0.2.0",
+          tool_count: toolCount,
+          termux_installed: body.termux_installed === true,
+          bridge_alive: body.bridge_alive === true,
+          mcp_alive: body.mcp_alive === true,
+          architecture: sanitizeText(body.architecture, 32) || "unknown",
+          last_reported_at: nowIso,
+        };
+
+        const { data: conn, error: upsertErr } = await admin
+          .from("jcie_connectors")
+          .upsert(
+            {
+              user_id: user.id,
+              provider_type: "edouard_whatsapp_mcp_termux",
+              provider_official: false,
+              display_name: "WhatsApp MCP (Termux)",
+              status,
+              health_status: healthStatus,
+              account_identifier: status === "revoked" || status === "disconnected" ? null : maskedAcct,
+              last_error_code: status === "connected" ? null : errCode,
+              last_error_summary: status === "connected" ? null : errSummary,
+              last_sync_at: status === "connected" ? nowIso : undefined,
+              verified_at: status === "connected" ? nowIso : undefined,
+              revoked_at: status === "revoked" ? nowIso : null,
+              metadata: meta,
+              updated_at: nowIso,
+            },
+            { onConflict: "user_id,provider_type" },
+          )
+          .select("id, provider_type, status, health_status, account_identifier, last_sync_at, metadata")
+          .single();
+        if (upsertErr) return failJson("db_error", "Failed to save Termux runtime status.", 500);
+        return json({ ok: true, connector: conn });
       }
 
       default:

@@ -153,7 +153,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // Internal HMAC-signed incoming event webhook from the co-located lharries/whatsapp-mcp bridge.
+  // Internal HMAC-signed incoming event webhook from the co-located edouard-claude/whatsapp-mcp bridge.
   if (req.method === "POST" && path === "/internal/whatsapp-event") {
     if (BRIDGE_HMAC_SECRET.length < 24) {
       res.writeHead(503, { "Content-Type": "application/json" });

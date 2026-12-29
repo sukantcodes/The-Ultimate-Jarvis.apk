@@ -1,0 +1,47 @@
+diff --git a/crates/wa-mcp/src/main.rs b/crates/wa-mcp/src/main.rs
+index 557c801..848e9ce 100644
+--- a/crates/wa-mcp/src/main.rs
++++ b/crates/wa-mcp/src/main.rs
+@@ -558,13 +558,21 @@ async fn event_loop(
+                         eprintln!("[{}] code d'appairage : {}", p.account, p.code);
+                         eprintln!("  WhatsApp > Appareils connectés > Connecter un appareil > Connecter avec le numéro de téléphone");
+                     }
+-                    BridgeEvent::PairSuccess(p) => eprintln!("[{}] appairé : {}", p.account, p.jid),
++                    BridgeEvent::PairSuccess(p) => {
++                        if std::env::var_os("WA_EMIT_RAW_QR").is_some() {
++                            eprintln!("JARVIS_PAIR_STATE:{}:pair_success:{}", p.account, p.jid);
++                        }
++                        eprintln!("[{}] appairé : {}", p.account, p.jid);
++                    }
+                     BridgeEvent::Connection(c) => {
+                         let (account, state, detail) = (c.account.clone(), c.state(), c.detail.clone());
+                         let jid = c.jid.clone();
+                         ingest.connection(c).await?;
+                         match state {
+                             State::Connected => {
++                                if std::env::var_os("WA_EMIT_RAW_QR").is_some() {
++                                    eprintln!("JARVIS_PAIR_STATE:{account}:connected:{jid}");
++                                }
+                                 eprintln!("[{account}] connecté ({jid})");
+                                 if is_target(&account) {
+                                     match std::mem::replace(&mut mode, Mode::Run) {
+@@ -580,6 +588,9 @@ async fn event_loop(
+                                 }
+                             }
+                             State::LoggedOut | State::StreamReplaced | State::ClientOutdated => {
++                                if std::env::var_os("WA_EMIT_RAW_QR").is_some() {
++                                    eprintln!("JARVIS_PAIR_STATE:{account}:{}:{detail}", state.as_str_name().to_lowercase());
++                                }
+                                 eprintln!("[{account}] {} : {detail}", state.as_str_name());
+                                 if is_target(&account) {
+                                     bail!("compte {account} arrêté : {} {detail}", state.as_str_name());
+@@ -603,6 +614,9 @@ async fn event_loop(
+ }
+ 
+ fn print_qr(account: &str, code: &str) {
++    if std::env::var_os("WA_EMIT_RAW_QR").is_some() {
++        eprintln!("JARVIS_QR_DATA:{account}:{code}");
++    }
+     use qrcode::render::unicode::Dense1x2;
+     match qrcode::QrCode::new(code) {
+         Ok(qr) => {

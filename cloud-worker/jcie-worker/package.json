@@ -3,7 +3,7 @@
   "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Persistent cloud worker and MCP 2025-06-18 server for JARVIS Communication Intelligence (JCIE) backed by lharries/whatsapp-mcp.",
+  "description": "Persistent cloud worker and MCP 2025-06-18 server for JARVIS Communication Intelligence (JCIE) aligned with edouard-claude/whatsapp-mcp v0.2.0.",
   "license": "MIT",
   "engines": {
     "node": ">=22.6.0"

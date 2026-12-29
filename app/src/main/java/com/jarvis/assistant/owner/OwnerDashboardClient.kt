@@ -220,7 +220,7 @@ object OwnerDashboardClient {
                             line3 = "Gemini key: ${if (geminiCfg) "Set" else "Missing"} · Vault key: ${if (encCfg) "Set" else "Missing"} · VoIP signaling: ${if (voipCfg) "Set" else "Missing"}",
                             badge = badge,
                             tone = tone,
-                            detail = "Error kind: ${errorKind.ifBlank { "unknown" }}\n\nApply supabase/migrations/20261228000000_jcie_core.sql, deploy jcie-api, gemini-live-token, and owner-dashboard Edge Functions, and run the cloud-worker docker-compose stack (lharries/whatsapp-mcp bridge + jcie-worker)."
+                            detail = "Error kind: ${errorKind.ifBlank { "unknown" }}\n\nApply supabase/migrations/20261228000000_jcie_core.sql, deploy jcie-api, gemini-live-token, and owner-dashboard Edge Functions, and pair via JARVIS Termux runtime or deploy the cloud-worker docker-compose stack (edouard-claude/whatsapp-mcp v0.2.0 + jcie-worker)."
                         )
                     ),
                     total = 1,
@@ -314,7 +314,7 @@ object OwnerDashboardClient {
                     OwnerRow(
                         title = "Cloud Worker Heartbeat",
                         line2 = "No persistent worker heartbeat recorded yet",
-                        line3 = "Deploy cloud-worker docker-compose stack (lharries/whatsapp-mcp bridge + jcie-worker)",
+                        line3 = "Deploy cloud-worker docker-compose stack (edouard-claude/whatsapp-mcp v0.2.0 + jcie-worker)",
                         badge = "OFFLINE",
                         tone = OwnerPalette.GREY,
                         detail = "No rows in jcie_worker_heartbeats yet."
@@ -347,7 +347,8 @@ object OwnerDashboardClient {
                 val st = c.str("status") ?: "unknown"
                 val official = c.get("provider_official")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true
                 val providerLabel = when {
-                    providerType == "whatsapp_mcp_bridge" -> "lharries/whatsapp-mcp (unofficial)"
+                    providerType == "edouard_whatsapp_mcp_termux" -> "edouard-claude/whatsapp-mcp v0.2.0 (Termux, unofficial)"
+                    providerType == "whatsapp_mcp_bridge" -> "edouard-claude/whatsapp-mcp v0.2.0 (Cloud, unofficial)"
                     official -> "Official"
                     else -> "Unofficial"
                 }

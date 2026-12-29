@@ -389,7 +389,7 @@ export async function processEvent(supabase: SupabaseClient, ev: QueuedEvent, wo
     action: "autonomous_reply_sent",
     outcome: "ok",
     severity: "info",
-    summary: `Sent WhatsApp reply via lharries/whatsapp-mcp bridge (${draft.text.length} chars)`,
+    summary: `Sent WhatsApp reply via edouard-claude/whatsapp-mcp v0.2.0 (${draft.text.length} chars)`,
     details: { official: false, delivery_supported: false },
   });
 }

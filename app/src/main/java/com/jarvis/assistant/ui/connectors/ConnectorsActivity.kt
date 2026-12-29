@@ -60,6 +60,9 @@ import com.jarvis.assistant.tools.mcp.McpState
 import com.jarvis.assistant.auth.AuthManager
 import com.jarvis.assistant.comm.client.JcieApiClient
 import com.jarvis.assistant.comm.compat.CapabilityReporter
+import com.jarvis.assistant.comm.whatsapp.TermuxWhatsAppRuntimeManager
+import com.jarvis.assistant.comm.whatsapp.WhatsAppRuntimeSnapshot
+import com.jarvis.assistant.comm.whatsapp.WhatsAppRuntimeState
 import com.jarvis.assistant.ui.Debouncer
 import com.jarvis.assistant.ui.chat.ChatThemeColors
 import com.jarvis.assistant.ui.chat.liquid.LiquidMotion
@@ -86,12 +89,19 @@ class ConnectorsActivity : AppCompatActivity() {
         const val KEY_GITHUB_CLIENT = "github_client_id"
         const val CHIP_ALL = "All"
         const val CHIP_CONNECTED = "Connected"
+        const val CAT_MESSAGING = "Messaging"
+        const val CAT_AI = "AI & Models"
+        const val CAT_PRODUCTIVITY = "Productivity"
+        const val CAT_CLOUD = "Cloud & Storage"
+        const val CAT_DEV = "Developer Tools"
+        const val CAT_OTHER = "Other"
         const val BUILT_IN_COUNT = 7
     }
 
     private lateinit var tabs: LinearLayout
     private lateinit var connectorChrome: LinearLayout
     private lateinit var statsText: TextView
+    private lateinit var healthPillHost: FrameLayout
     private lateinit var chipRow: LinearLayout
     private lateinit var searchInput: EditText
     private lateinit var searchDebouncer: Debouncer
@@ -140,7 +150,26 @@ class ConnectorsActivity : AppCompatActivity() {
         SkillHubStorage(applicationContext, redactor = ToolRuntime.redactorIfBuilt())
     }
 
-    private val filterChips: List<String> = listOf(CHIP_ALL, CHIP_CONNECTED) + McpCatalog.CATEGORIES
+    private val filterChips: List<String> = listOf(
+        CHIP_ALL,
+        CHIP_CONNECTED,
+        CAT_MESSAGING,
+        CAT_AI,
+        CAT_PRODUCTIVITY,
+        CAT_CLOUD,
+        CAT_DEV,
+        CAT_OTHER
+    )
+
+    private fun uiCategoryForApp(app: McpCatalog.App): String = when {
+        app.key in setOf("slack", "zoom", "intercom") -> CAT_MESSAGING
+        app.key == "box" -> CAT_CLOUD
+        app.category == McpCatalog.CAT_AI -> CAT_AI
+        app.category == McpCatalog.CAT_CLOUD -> CAT_CLOUD
+        app.category == McpCatalog.CAT_DEV -> CAT_DEV
+        app.category == McpCatalog.CAT_WORKSPACE || app.category == McpCatalog.CAT_DESIGN -> CAT_PRODUCTIVITY
+        else -> CAT_OTHER
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.applyTheme(this)
@@ -154,26 +183,28 @@ class ConnectorsActivity : AppCompatActivity() {
         LiquidGlass.installBackdrop(root, withBase = true)
         LiquidGlass.glassify(root)
 
-        // Header bar
+        // Compact liquid-glass header bar
         val bar = UiKit.row(this).apply {
-            setPadding(dp(12), dp(12), dp(16), dp(6))
+            setPadding(dp(14), dp(12), dp(16), dp(8))
         }
         val backBtn = makePillButton("‹ Back", outlined = true) { finish() }
         bar.addView(backBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)))
         val titleCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), 0, 0, 0)
+            setPadding(dp(12), 0, dp(8), 0)
         }
-        titleCol.addView(label("Connectors & Skills", 20f, bold = true))
-        statsText = label("Loading status…", 12f, muted = true)
+        titleCol.addView(label("Connectors & Skills", 19f, bold = true))
+        statsText = label("Checking health…", 11.5f, muted = true)
         titleCol.addView(statsText)
         bar.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        healthPillHost = FrameLayout(this)
+        bar.addView(healthPillHost, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         root.addView(bar)
 
         showingSkills = savedInstanceState?.getBoolean(KEY_SKILLS) ?: false
 
         // Segmented tabs
-        tabs = UiKit.row(this).apply { setPadding(dp(16), dp(6), dp(16), dp(8)) }
+        tabs = UiKit.row(this).apply { setPadding(dp(16), dp(4), dp(16), dp(8)) }
         root.addView(tabs)
 
         // Persistent search + category chips for Connectors tab (never destroyed on background updates)
@@ -181,7 +212,7 @@ class ConnectorsActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), 0, dp(16), dp(6))
         }
-        searchInput = UiKit.input(this, "Search apps, MCP servers, or URLs…", query).apply {
+        searchInput = UiKit.input(this, "Search connectors or MCP tools…", query).apply {
             typeface = JarvisFonts.regular
             textSize = 14f
             minHeight = dp(48)
@@ -229,6 +260,12 @@ class ConnectorsActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             McpState.flow.collect {
+                updateStats()
+                if (!showingSkills && !updatingUi) renderConnectors()
+            }
+        }
+        lifecycleScope.launch {
+            TermuxWhatsAppRuntimeManager.state.collect {
                 updateStats()
                 if (!showingSkills && !updatingUi) renderConnectors()
             }
@@ -360,18 +397,33 @@ class ConnectorsActivity : AppCompatActivity() {
 
     private fun updateStats() {
         val snap = McpRuntime.state
-        val savedMcp = McpConfigStore.get(this).all()
+        val wa = TermuxWhatsAppRuntimeManager.state.value
+        val savedMcp = McpConfigStore.get(this).all().filter { it.key != WhatsAppRuntimeSnapshot.MCP_SERVER_KEY }
         val builtInConnected = countBuiltInConnected()
-        val mcpConnected = snap.servers.count { it.connected }
+        val mcpConnected = snap.servers.count { it.connected && it.key != WhatsAppRuntimeSnapshot.MCP_SERVER_KEY }
         val totalConnected = builtInConnected + mcpConnected
-        val paused = savedMcp.count { !it.enabled }
         val totalCatalog = McpCatalog.APPS.size + BUILT_IN_COUNT
+        val available = (totalCatalog - totalConnected).coerceAtLeast(0)
+        val hasIssue = wa.state == WhatsAppRuntimeState.RUNTIME_ERROR ||
+            wa.state == WhatsAppRuntimeState.SESSION_EXPIRED ||
+            snap.servers.any { it.enabled && !it.connected }
         val parts = ArrayList<String>()
         parts.add("$totalConnected connected")
-        if (snap.toolCount > 0) parts.add("${snap.toolCount} MCP tools live")
+        parts.add("$available available")
+        if (snap.toolCount > 0) parts.add("${snap.toolCount} tools live")
+        val paused = savedMcp.count { !it.enabled }
         if (paused > 0) parts.add("$paused paused")
-        parts.add("$totalCatalog apps")
         statsText.text = parts.joinToString(" · ")
+
+        if (::healthPillHost.isInitialized) {
+            healthPillHost.removeAllViews()
+            val (hLabel, hColor) = when {
+                hasIssue -> "Attention" to ChatThemeColors.warning(this)
+                totalConnected > 0 -> "Healthy" to ChatThemeColors.success(this)
+                else -> "Ready" to ChatThemeColors.textMuted(this)
+            }
+            healthPillHost.addView(statusBadge(hLabel, hColor))
+        }
     }
 
     private fun render(force: Boolean = false) {
@@ -415,57 +467,97 @@ class ConnectorsActivity : AppCompatActivity() {
         val wh = storage.getWebhookConfig()
         if (wh.enabled && wh.url.isNotBlank()) count++
         if (JarvisApp.instance.preferences.elevenLabsApiKey.isNotBlank()) count++
-        if (jcieStatus?.whatsAppConnector()?.status == "connected") count++
+        if (TermuxWhatsAppRuntimeManager.state.value.state == WhatsAppRuntimeState.CONNECTED) count++
         return count
     }
 
     private fun renderWhatsAppMcp() {
-        val snap = jcieStatus
-        val conn = snap?.whatsAppConnector()
-        val status = conn?.status ?: "disconnected"
-        val isConnected = status == "connected"
-        val isPaused = snap?.automationPaused == true
-        val errMsg = jcieError
-        val (badgeLabel, badgeColor) = when {
-            isConnected && isPaused -> "Connected · Paused" to ChatThemeColors.warning(this)
-            isConnected -> "Connected" to ChatThemeColors.success(this)
-            status == "pairing" || status == "pairing_required" -> "Pairing" to ChatThemeColors.warning(this)
-            status == "connecting" -> "Connecting" to ChatThemeColors.accent(this)
-            status == "reconnecting" -> "Reconnecting" to ChatThemeColors.warning(this)
-            status == "paused" -> "Paused" to ChatThemeColors.warning(this)
-            status == "error" -> "Error" to ChatThemeColors.error(this)
-            snap == null && !errMsg.isNullOrBlank() -> "Unavailable" to ChatThemeColors.warning(this)
-            else -> "Disconnected" to ChatThemeColors.textMuted(this)
+        val wa = TermuxWhatsAppRuntimeManager.state.value
+        val isConnected = wa.state == WhatsAppRuntimeState.CONNECTED
+        val badgeColor = when (wa.state) {
+            WhatsAppRuntimeState.CONNECTED -> ChatThemeColors.success(this)
+            WhatsAppRuntimeState.AWAITING_PAIRING,
+            WhatsAppRuntimeState.PAIRING,
+            WhatsAppRuntimeState.RECONNECTING,
+            WhatsAppRuntimeState.INSTALLING_DEPENDENCIES -> ChatThemeColors.warning(this)
+            WhatsAppRuntimeState.STARTING_BRIDGE,
+            WhatsAppRuntimeState.STARTING_MCP_SERVER,
+            WhatsAppRuntimeState.CHECKING_RUNTIME -> ChatThemeColors.accent(this)
+            WhatsAppRuntimeState.SESSION_EXPIRED,
+            WhatsAppRuntimeState.RUNTIME_ERROR -> ChatThemeColors.error(this)
+            WhatsAppRuntimeState.NOT_INSTALLED,
+            WhatsAppRuntimeState.DISCONNECTED -> ChatThemeColors.textMuted(this)
         }
-        val subtitle = when {
-            isConnected -> {
-                val sync = conn?.lastSyncAt?.take(16)?.replace('T', ' ') ?: "pending"
-                "lharries/whatsapp-mcp (unofficial) · Health: ${conn?.healthStatus ?: "unknown"} · Sync: $sync"
+        val subtitle = when (wa.state) {
+            WhatsAppRuntimeState.CONNECTED -> {
+                val acct = wa.accountJid?.let { " · $it" }.orEmpty()
+                "Messaging live · ${wa.discoveredToolCount} MCP tools$acct"
             }
-            status == "pairing" || status == "pairing_required" -> "Scan QR code in sheet to finish pairing"
-            status == "connecting" -> "Verifying bridge session with cloud worker…"
-            status == "reconnecting" -> "Bridge reconnecting to WhatsApp Web session…"
-            status == "paused" -> "Connector paused · Resume or manage in sheet"
-            status == "error" -> conn?.lastErrorSummary ?: "Bridge connection verification failed"
-            snap == null && !errMsg.isNullOrBlank() -> errMsg
-            else -> "Open-source WhatsApp MCP (lharries/whatsapp-mcp, unofficial)"
+            WhatsAppRuntimeState.AWAITING_PAIRING -> "Open to scan QR code or enter pairing code"
+            WhatsAppRuntimeState.NOT_INSTALLED -> "Termux runtime ready to install (edouard-claude/whatsapp-mcp)"
+            WhatsAppRuntimeState.SESSION_EXPIRED -> "Session expired · Re-pair with WhatsApp"
+            WhatsAppRuntimeState.RUNTIME_ERROR -> wa.statusDetail.take(80)
+            else -> wa.statusDetail.take(80)
         }
-        val actionText = when {
-            isConnected -> "Manage"
-            status == "pairing" || status == "pairing_required" -> "Pair QR"
-            status == "error" -> "Reconnect"
+        val actionText = when (wa.state) {
+            WhatsAppRuntimeState.CONNECTED -> "Manage"
+            WhatsAppRuntimeState.AWAITING_PAIRING -> "Pair QR"
+            WhatsAppRuntimeState.SESSION_EXPIRED,
+            WhatsAppRuntimeState.RUNTIME_ERROR -> "Fix"
+            WhatsAppRuntimeState.RECONNECTING -> "Status"
             else -> "Connect"
         }
         renderBuiltInCard(
             logo = R.drawable.ic_conn_whatsapp,
-            name = "WhatsApp MCP",
+            name = "WhatsApp",
             detail = subtitle,
-            badgeLabel = badgeLabel,
+            badgeLabel = wa.state.label,
             badgeColor = badgeColor,
             connected = isConnected,
             actionText = actionText
         ) {
             WhatsAppMcpSheet.show(this, jcieStatus) { refreshJcieStatus() }
+        }
+    }
+
+    /** Packs newly added section cards into 2 balanced columns on tablets / landscape (>= 600dp). */
+    private fun addCardsResponsive(builders: List<() -> Unit>) {
+        if (builders.isEmpty()) return
+        val twoCol = resources.configuration.screenWidthDp >= 600
+        if (!twoCol) {
+            builders.forEach { it() }
+            return
+        }
+        val startIdx = body.childCount
+        builders.forEach { it() }
+        val views = ArrayList<View>(body.childCount - startIdx)
+        while (body.childCount > startIdx) {
+            val v = body.getChildAt(startIdx)
+            body.removeViewAt(startIdx)
+            views.add(v)
+        }
+        var i = 0
+        while (i < views.size) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+            val left = views[i]
+            row.addView(left, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(6)
+                bottomMargin = dp(10)
+            })
+            if (i + 1 < views.size) {
+                val right = views[i + 1]
+                row.addView(right, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = dp(6)
+                    bottomMargin = dp(10)
+                })
+            } else {
+                row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = dp(6) })
+            }
+            body.addView(row)
+            i += 2
         }
     }
 
@@ -478,108 +570,112 @@ class ConnectorsActivity : AppCompatActivity() {
             val savedByKey = savedAll.associateBy { it.key }
             val catalogByKey = McpCatalog.APPS.associateBy { it.key }
 
-            // 1) Built-in connectors
+            // 1) Built-in connectors (ordered cleanly inside requested categories)
             val builtIns = ArrayList<() -> Unit>()
-            val waConnected = jcieStatus?.whatsAppConnector()?.status == "connected"
-            if (matchesCategory(McpCatalog.CAT_WORKSPACE, waConnected) &&
-                matchesQuery("WhatsApp MCP", "Cloud-first messaging automation communication", McpCatalog.CAT_WORKSPACE)
+            val waConnected = TermuxWhatsAppRuntimeManager.state.value.state == WhatsAppRuntimeState.CONNECTED
+            if (matchesCategory(CAT_MESSAGING, waConnected) &&
+                matchesQuery("WhatsApp", "WhatsApp MCP", "Messaging", "Termux", "edouard-claude", CAT_MESSAGING)
             ) {
                 builtIns.add { renderWhatsAppMcp() }
             }
             val ghStore = ToolRuntime.githubTokenStore(applicationContext)
-            if (matchesCategory(McpCatalog.CAT_DEV, ghStore.isSaved) &&
-                matchesQuery("GitHub", "Repos, issues, pull requests, Actions", McpCatalog.CAT_DEV)
+            if (matchesCategory(CAT_DEV, ghStore.isSaved) &&
+                matchesQuery("GitHub", "Repos, issues, pull requests, Actions", CAT_DEV)
             ) {
                 builtIns.add { renderGitHub(ghStore) }
             }
             val gmailStatus = storage.getGmailStatus()
             val gmailConnected = gmailStatus == GmailConnectionStatus.CONNECTED
-            if (matchesCategory(McpCatalog.CAT_WORKSPACE, gmailConnected) &&
-                matchesQuery("Gmail", "Email, drafts, weekly report", McpCatalog.CAT_WORKSPACE)
+            if (matchesCategory(CAT_PRODUCTIVITY, gmailConnected) &&
+                matchesQuery("Gmail", "Email, drafts, weekly report", CAT_PRODUCTIVITY)
             ) {
                 builtIns.add { renderGmail(gmailStatus, gmailConnected) }
             }
             val fluxStore = CloudflareFluxStore(applicationContext)
             val fluxConnected = fluxStore.getApiToken().isNotBlank() || fluxStore.proxyUrl.isNotBlank()
-            if (matchesCategory(McpCatalog.CAT_AI, fluxConnected) &&
-                matchesQuery("Cloudflare FLUX", "Image generation", McpCatalog.CAT_AI)
+            if (matchesCategory(CAT_AI, fluxConnected) &&
+                matchesQuery("Cloudflare FLUX", "Image generation", CAT_AI)
             ) {
                 builtIns.add { renderCloudflareFlux(fluxStore, fluxConnected) }
             }
             val searchCfg = storage.getCustomSearchConfig()
             val searchConnected = searchCfg.enabled && searchCfg.isConfigured
-            if (matchesCategory(McpCatalog.CAT_AI, searchConnected) &&
-                matchesQuery("Google Search", "Custom Search API", McpCatalog.CAT_AI)
+            if (matchesCategory(CAT_AI, searchConnected) &&
+                matchesQuery("Google Search", "Custom Search API", CAT_AI)
             ) {
                 builtIns.add { renderGoogleSearch(searchConnected) }
             }
-            val webhookCfg = storage.getWebhookConfig()
-            val webhookConnected = webhookCfg.enabled && webhookCfg.url.isNotBlank()
-            if (matchesCategory(McpCatalog.CAT_CRM, webhookConnected) &&
-                matchesQuery("Webhook", "Automation webhook", McpCatalog.CAT_CRM)
-            ) {
-                builtIns.add { renderWebhook(webhookConnected) }
-            }
             val elevenConnected = JarvisApp.instance.preferences.elevenLabsApiKey.isNotBlank()
-            if (matchesCategory(McpCatalog.CAT_AI, elevenConnected) &&
-                matchesQuery("ElevenLabs", "Premium voices", McpCatalog.CAT_AI)
+            if (matchesCategory(CAT_AI, elevenConnected) &&
+                matchesQuery("ElevenLabs", "Premium voices", CAT_AI)
             ) {
                 builtIns.add { renderElevenLabs(elevenConnected) }
+            }
+            val webhookCfg = storage.getWebhookConfig()
+            val webhookConnected = webhookCfg.enabled && webhookCfg.url.isNotBlank()
+            if (matchesCategory(CAT_OTHER, webhookConnected) &&
+                matchesQuery("Webhook", "Automation webhook", CAT_OTHER)
+            ) {
+                builtIns.add { renderWebhook(webhookConnected) }
             }
 
             if (builtIns.isNotEmpty()) {
                 heading("Built-in Connectors (${builtIns.size})")
-                builtIns.forEach { it() }
+                addCardsResponsive(builtIns)
             }
 
-            // 2) Configured custom MCP servers
+            // 2) Configured custom MCP servers (exclude whatsapp_mcp — managed by built-in WhatsApp card above)
             val customList = savedAll
+                .filter { it.key != WhatsAppRuntimeSnapshot.MCP_SERVER_KEY }
                 .filter { catalogByKey[it.key]?.url != it.url }
-                .filter { matchesCategory(McpCatalog.CAT_DEV, isConnected = true) || selectedCategory == CHIP_ALL || selectedCategory == CHIP_CONNECTED }
+                .filter { selectedCategory == CHIP_ALL || selectedCategory == CHIP_CONNECTED || selectedCategory == CAT_DEV }
                 .filter { matchesQuery(it.label, it.url, it.key, "custom mcp") }
 
             if (customList.isNotEmpty()) {
                 heading("Custom MCP Servers (${customList.size})")
-                customList.forEach { cfg ->
-                    renderMcpCard(R.drawable.ic_brand_mcp, cfg, isCustom = true, category = "Custom MCP", site = cfg.url)
-                }
+                addCardsResponsive(customList.map { cfg ->
+                    { renderMcpCard(R.drawable.ic_brand_mcp, cfg, isCustom = true, category = "Custom MCP", site = cfg.url) }
+                })
             }
 
-            // 3) Connected catalog MCP apps pinned at top when browsing All / Connected
+            // 3) Connected catalog MCP apps pinned near top
             val connectedCatalog = McpCatalog.APPS.filter { app ->
                 val cfg = savedByKey[app.key]?.takeIf { it.url == app.url } ?: return@filter false
-                matchesCategory(app.category, isConnected = true) &&
-                    matchesQuery(app.name, app.about, app.url, app.category, cfg.label)
+                matchesCategory(uiCategoryForApp(app), isConnected = true) &&
+                    matchesQuery(app.name, app.about, app.url, uiCategoryForApp(app), cfg.label)
             }
             if (connectedCatalog.isNotEmpty()) {
                 heading("Connected MCP Apps (${connectedCatalog.size})")
-                connectedCatalog.forEach { app ->
+                addCardsResponsive(connectedCatalog.map { app ->
                     val cfg = savedByKey[app.key]!!
-                    renderMcpCard(app.logo, cfg, isCustom = false, category = app.category, site = app.url)
-                }
+                    { renderMcpCard(app.logo, cfg, isCustom = false, category = uiCategoryForApp(app), site = app.url) }
+                })
             }
 
-            // 4) Available catalog MCP apps (grouped by category when viewing All)
+            // 4) Available catalog MCP apps grouped cleanly into the 6 requested categories
             val availableCatalog = if (selectedCategory == CHIP_CONNECTED) emptyList() else {
                 McpCatalog.APPS.filter { app ->
                     val isSaved = savedByKey[app.key]?.url == app.url
                     !isSaved &&
-                        matchesCategory(app.category, isConnected = false) &&
-                        matchesQuery(app.name, app.about, app.url, app.category)
+                        matchesCategory(uiCategoryForApp(app), isConnected = false) &&
+                        matchesQuery(app.name, app.about, app.url, uiCategoryForApp(app))
                 }
             }
 
             if (availableCatalog.isNotEmpty()) {
+                val categoryOrder = listOf(CAT_MESSAGING, CAT_AI, CAT_PRODUCTIVITY, CAT_CLOUD, CAT_DEV, CAT_OTHER)
                 if (selectedCategory == CHIP_ALL && query.isEmpty()) {
-                    availableCatalog.groupBy { it.category }.forEach { (cat, apps) ->
-                        heading("$cat (${apps.size})")
-                        apps.forEach { app ->
-                            renderAvailableApp(app)
+                    val grouped = availableCatalog.groupBy { uiCategoryForApp(it) }
+                    categoryOrder.forEach { cat ->
+                        val apps = grouped[cat].orEmpty()
+                        if (apps.isNotEmpty()) {
+                            heading("$cat (${apps.size})")
+                            addCardsResponsive(apps.map { app -> { renderAvailableApp(app) } })
                         }
                     }
                 } else {
-                    heading("Remote MCP Catalog (${availableCatalog.size})")
-                    availableCatalog.forEach { app -> renderAvailableApp(app) }
+                    heading("Available (${availableCatalog.size})")
+                    addCardsResponsive(availableCatalog.map { app -> { renderAvailableApp(app) } })
                 }
             }
 
@@ -600,7 +696,7 @@ class ConnectorsActivity : AppCompatActivity() {
             body.addView(addBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply {
                 bottomMargin = dp(8)
             })
-            val localHint = label("Supports remote HTTPS MCP servers (OAuth or Bearer token) and local dev endpoints (http://127.0.0.1 / localhost).", 11.5f, muted = true)
+            val localHint = label("Supports remote HTTPS MCP servers (OAuth or Bearer) and local Termux/dev endpoints on 127.0.0.1.", 11.5f, muted = true)
             body.addView(localHint)
         } finally {
             updatingUi = false

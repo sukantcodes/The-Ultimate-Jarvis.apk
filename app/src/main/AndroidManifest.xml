@@ -96,6 +96,7 @@
         <!-- Without this, Android 11+ hides Termux from the app: getPackageInfo("com.termux") fails even when Termux is installed,
              so the terminal thought Termux was missing and refused every install. -->
         <package android:name="com.termux" />
+        <package android:name="com.termux.boot" />
         <package android:name="ai.jarrvis" />
         <package android:name="com.whatsapp" />
         <package android:name="com.whatsapp.w4b" />
@@ -683,6 +684,21 @@
             android:exported="false"
             android:stopWithTask="false"
             android:foregroundServiceType="dataSync" />
+
+        <service
+            android:name=".comm.whatsapp.WhatsAppMcpKeepAliveService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="dataSync" />
+
+        <receiver
+            android:name=".comm.whatsapp.WhatsAppMcpBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Instant Temporary Public Link: notification with the live link
              and a "Band karo" action while a Pinggy link is open. -->

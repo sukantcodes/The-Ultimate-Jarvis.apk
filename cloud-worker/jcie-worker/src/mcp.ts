@@ -1,5 +1,5 @@
 // MCP Streamable HTTP server (protocol 2025-06-18 / 2025-03-26) exposing the real
-// lharries/whatsapp-mcp toolset scoped strictly to the authenticated user's token hash.
+// edouard-claude/whatsapp-mcp v0.2.0 toolset scoped strictly to the authenticated user's token hash.
 // NEVER trusts caller-supplied user_id. Every outbound send enforces account pause,
 // explicit consent, contact policy, rate limits, and reply safety validation.
 
@@ -19,7 +19,7 @@ export const MCP_TOOLS = [
   },
   {
     name: "search_contacts",
-    description: "Search WhatsApp contacts by name or phone number (upstream lharries/whatsapp-mcp).",
+    description: "Search WhatsApp contacts by name or phone number (upstream edouard-claude/whatsapp-mcp v0.2.0).",
     inputSchema: {
       type: "object",
       properties: { query: { type: "string" }, limit: { type: "integer" } },
@@ -236,7 +236,7 @@ export async function handleMcpRpc(
             .select("provider_type, provider_official, status, health_status, last_sync_at")
             .eq("user_id", authenticatedUserId),
         ]);
-        return ok(id, textResult({ account, connectors: connectors ?? [], upstream: "lharries/whatsapp-mcp" }));
+        return ok(id, textResult({ account, connectors: connectors ?? [], upstream: "edouard-claude/whatsapp-mcp v0.2.0" }));
       }
 
       if (name === "pause_automation") {

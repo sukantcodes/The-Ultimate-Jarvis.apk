@@ -1,89 +1,46 @@
 # JARVIS Communication Intelligence Engine (JCIE) — Architecture & Operations Guide
 
-## 1. Overview & Design Principles
-JCIE extends the existing JARVIS Android application (`Antigravity` branch) into a **cloud-first, device-agnostic** communication system that keeps WhatsApp event processing, policy enforcement, MCP tool serving, and audit logging operational even when the Android app is closed or every registered phone is offline.
-
-- **Additive extension, zero rewrite**: Reuses existing Supabase auth (`AuthManager`), `OwnerDashboardActivity`, `owner-dashboard` Edge Function, `ConnectorsActivity`, `McpConfigStore` / `McpRuntime`, `GeminiLiveWebSocket`, `ThemeManager`, and `LiquidGlass`.
-- **Default-deny security**: All JCIE tables (`jcie_accounts`, `jcie_connectors`, `jcie_encrypted_secrets`, `jcie_mcp_tokens`, `jcie_device_profiles`, `jcie_contact_policies`, `jcie_events`, `jcie_dead_letters`, `jcie_audit_logs`, `jcie_call_records`, `jcie_worker_heartbeats`, `jcie_rate_limits`) enable and force RLS with zero client grants (`anon`/`authenticated` revoked). Client requests flow exclusively through JWT-verified Supabase Edge Functions (`jcie-api`, `gemini-live-token`, `owner-dashboard`).
-- **Per-user MCP authentication**: Each user mints short-lived `jmcp_...` bearer tokens stored as SHA-256 hashes in `jcie_mcp_tokens`. The worker authenticates MCP requests strictly against the token's owning `user_id` (zero cross-tenant IDOR).
-- **Zero permanent secrets in APK**: No Gemini API keys, service-role keys, encryption master keys, bridge bearer tokens, or WhatsApp SQLite session blobs are bundled in the APK, plain `SharedPreferences`, logs, or UI responses.
-
----
-
-## 2. Primary WhatsApp Backend: Open-Source `lharries/whatsapp-mcp`
-
-Meta WhatsApp Cloud API is **not** required and has been removed from the normal operational path, database CHECK constraint, Edge Functions (`whatsapp-webhook` deleted), worker providers, and UI.
-
-| Aspect | Hardened `lharries/whatsapp-mcp` Go Bridge + `jcie-worker` |
-|---|---|
-| Upstream repo | `https://github.com/lharries/whatsapp-mcp` (inspected commit `7d6a06dcdce1f01dfb24f60e1030d5efba9f3b88`, 2025-07-13) |
-| Licenses | `whatsapp-mcp` MIT License; underlying `go.mau.fi/whatsmeow` MPL-2.0 (see `cloud-worker/whatsapp-mcp-bridge/UPSTREAM.md`) |
-| Status | **Unofficial** WhatsApp Web multi-device integration — NOT an official Meta API |
-| Authentication | In-memory QR pairing fetched over TLS via authenticated `GET /api/pairing` and rendered client-side with ZXing `QRCodeWriter`; no permanent token in APK |
-| Security hardening | Added constant-time `Authorization: Bearer` middleware (min 24 chars), unauthenticated minimal `/healthz`, `MEDIA_ROOT` path-traversal guard, SQLite WAL + `busy_timeout=5000`, scrubbed plaintext message body stdout logging, HMAC-SHA256 incoming event forwarding, graceful `SIGINT`/`SIGTERM` shutdown |
-| MCP protocol | Streamable HTTP MCP `2025-06-18` (with `2025-03-26` negotiation) at `POST /mcp`, rejecting batch arrays and invalid JSON-RPC (`-32600` / `-32700`), supporting `ping`, `Origin` validation, `Mcp-Session-Id`, `WWW-Authenticate: Bearer`, and all 12 upstream tools |
-| Risks & compliance | Unofficial reverse-engineered protocol: WhatsApp Web updates can break pairing, sessions require periodic re-authentication, and automated personal-account messaging may risk account restrictions or bans |
+## 1. Overview & Live Deployment Status
+JCIE extends the existing JARVIS Android application (`Antigravity` branch) using:
+1. **Local Termux Runtime (Primary on Android)**: Real open-source **`edouard-claude/whatsapp-mcp` v0.2.0** (commit `27b6aa5`, MIT License; Rust `wa-mcp` + pure Go `wa-bridge` on `whatsmeow` MPL-2.0) running inside JARVIS's existing Termux environment (`TermuxBackend`).
+2. **Deployed Supabase Backend (`JARVIS-CLOUD_CLI`, ref `yeggjbjcoaaoqntqyjdv`)**: Strictly separated from the *Jarvis WorkSpace OTA* project (`iytmispszoiueaxqbtrg`).
+   - Migration `20261228000000_jcie_core.sql` applied & recorded (12 `jcie_*` tables with forced default-deny RLS, zero `anon`/`authenticated` grants, 10 `jcie_*` RPCs).
+   - Server secret `JCIE_MASTER_KEY` provisioned server-side (never committed or printed).
+   - Deployed Edge Functions (`verify_jwt = true`, verified HTTP 401 unauthenticated): `jcie-api`, `gemini-live-token`, `owner-dashboard` (v10).
+3. **Optional Cloud Worker (`cloud-worker/`)**: Co-deployment config (`docker-compose.yml`) for always-on container hosting when phones are offline (~$5–$12/month; no unlimited free always-on tier). **Not yet deployed to a cloud container host** (no hosting account credentials/authorization available).
 
 ---
 
-## 3. Persistent Cloud Deployment & Real Hosting Costs
-
-Supabase Edge Functions are request-scoped and **cannot** maintain a permanently connected `whatsmeow` WebSocket or queue polling loop. Co-deploy the two containers defined in `cloud-worker/docker-compose.yml`:
-
-1. `whatsapp-mcp-bridge` (`cloud-worker/whatsapp-mcp-bridge/Dockerfile`, CGO + SQLite3 + ffmpeg, non-root `wa` user, persistent volumes `/data/store` and `/data/media`, port `8080`).
-2. `jcie-worker` (`cloud-worker/jcie-worker/Dockerfile`, Node 22 + `npm ci`, port `8081`, polls `jcie_events`, serves `POST /mcp` and `POST /internal/whatsapp-event`, sends FCM HTTP v1 wakeups).
-
-Place a TLS-terminating reverse proxy (e.g., Caddy, Fly.io proxy, Railway/Render HTTPS) in front of public HTTPS endpoints (`bridge_url` and `mcp_url`). Never expose unencrypted port `8080` publicly.
-
-**Typical always-on hosting cost (no unlimited free always-on tier exists):**
-- **Fly.io** (`shared-cpu-1x`, 256–512 MB RAM + 1 GB persistent volume): ~$4–$8/month.
-- **Railway** (Hobby/Starter always-on + volume): ~$5–$10/month.
-- **Render** (Starter web service + persistent disk): ~$7–$12/month (free tier sleeps and breaks WhatsApp sessions).
-- **Small VPS** (e.g., Hetzner/DigitalOcean 1 vCPU / 1 GB RAM + Caddy TLS): ~$5–$7/month.
+## 2. WhatsApp MCP Upstream & Honest Capability Audit
+- **Repository**: `https://github.com/edouard-claude/whatsapp-mcp.git` (`v0.2.0`, commit `27b6aa5`)
+- **Licenses**: MIT (`whatsapp-mcp`) + MPL-2.0 (`go.mau.fi/whatsmeow`) — see `cloud-worker/edouard-whatsapp-mcp/UPSTREAM.md` and `LICENSE`.
+- **Architecture**: `wa-mcp` (Rust, `rmcp`, SQLite FTS5) spawns `wa-bridge` (Go, `modernc.org/sqlite`, `CGO_ENABLED=0`) over length-prefixed protobuf pipes (`proto/bridge.proto`). `wa-mcp service --port 47311` serves Streamable HTTP on `127.0.0.1:47311/mcp` + `GET /health` with constant-time `Authorization: Bearer <token>` (`0600` token files).
+- **Minimal Termux Patch** (`cloud-worker/edouard-whatsapp-mcp/patches/0001-jarvis-qr-output.patch`): 14 opt-in lines gated by `WA_EMIT_RAW_QR=1` so `wa-mcp pair` emits `JARVIS_QR_DATA:<account>:<code>` and `JARVIS_PAIR_STATE:...` for JARVIS's in-app ZXing QR renderer.
+- **Capabilities (Strictly Separated in UI)**:
+  1. **WhatsApp Messaging**: **Supported** (39 real MCP tools, resources, subscriptions, 5 prompts, SQLite FTS5 search, media, reactions, edits, deletes, polls, groups, communities).
+  2. **WhatsApp Voice & Video Calling**: **Unsupported** (not exposed by `edouard-claude/whatsapp-mcp` v0.2.0; `calladd` is a privacy enum only).
+  3. **JARVIS VoIP**: **Not production-ready** (`WebRtcSignalingClient` implemented, but native `io.github.webrtc-sdk:android`, signaling server, and STUN/TURN are not provisioned).
+  4. **Normal SIM Calling**: Standard Android SDK permitted observation/screening only (no universal dual-sided cellular call audio capture).
+- **Risk Disclosure**: Unofficial WhatsApp Web multi-device client — not affiliated with or officially supported by Meta/WhatsApp. Automated/bulk messaging risks account restriction.
 
 ---
 
-## 4. Required Secrets & Environment Variables
-
-### Supabase Edge Functions (`jcie-api`, `gemini-live-token`, `owner-dashboard`)
-- `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (provided by Supabase runtime)
-- `JCIE_MASTER_KEY` — 32-byte base64 key (`openssl rand -base64 32`) for AAD-bound AES-256-GCM secret envelope encryption
-- `GEMINI_API_KEY` — server-side key for minting short-lived Gemini Live ephemeral tokens (`POST /v1beta/auth_tokens`)
-- `VOIP_SIGNALING_URL` — optional `wss://` WebRTC signaling server URL (leave unset until deployed)
-- `OWNER_PASSWORD_HASH`, `OWNER_USER_IDS` — existing Owner Dashboard secrets
-
-### Go Bridge (`cloud-worker/whatsapp-mcp-bridge`)
-- `BRIDGE_BEARER_TOKEN` — min 24 random chars (stored encrypted in `jcie_encrypted_secrets` per connector)
-- `JCIE_WORKER_INGEST_URL` — internal URL (`http://jcie-worker:8081/internal/whatsapp-event` in Docker Compose)
-- `JCIE_BRIDGE_HMAC_SECRET` — min 24 random chars matching `jcie-worker`
-- `JCIE_BRIDGE_USER_ID` — owning Supabase `auth.users` UUID
-
-### Node Cloud Worker (`cloud-worker/jcie-worker/.env.example`)
-- `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `JCIE_MASTER_KEY` (must match Edge Functions)
-- `JCIE_BRIDGE_HMAC_SECRET` (must match Go bridge)
-- `ALLOW_INTERNAL_BRIDGE_URL` — `true` only on a private Docker network
-- `GEMINI_API_KEY`, `GEMINI_CHAT_MODEL` (optional; enables multilingual/Hinglish reply drafting)
-- `FCM_PROJECT_ID`, `FCM_SERVICE_ACCOUNT_JSON` (optional; enables FCM HTTP v1 wakeups)
-- `MCP_ALLOWED_ORIGINS` (optional; browser CORS allowlist; leave empty for native Android clients)
+## 3. Termux Runtime Persistence & Zero-Terminal UX
+- Managed by [`TermuxWhatsAppRuntimeManager.kt`](../../app/src/main/java/com/jarvis/assistant/comm/whatsapp/TermuxWhatsAppRuntimeManager.kt) reusing JARVIS's existing [`TermuxBackend.kt`](../../app/src/main/java/com/jarvis/assistant/tools/terminal/TermuxBackend.kt).
+- **First-time flow**: User taps *Connect* → JARVIS checks Termux + `RUN_COMMAND` → builds native Android Bionic `wa-bridge` + `wa-mcp` inside Termux (upstream release archives are glibc Linux, not Bionic) → renders real ZXing QR code (or 8-char phone pairing code) → verifies `/health` `200` + real `session_status` MCP tool → syncs bearer token once into `McpConfigStore` (never logged) → exposes real discovered tools to Chatbox.
+- **12 Real States**: `Not Installed`, `Checking Runtime`, `Installing Dependencies`, `Starting Bridge`, `Starting MCP Server`, `Awaiting Pairing`, `Pairing`, `Connected`, `Reconnecting`, `Session Expired`, `Runtime Error`, `Disconnected`.
+- **Persistence**: `flock`-locked `supervisor.sh` with exponential backoff (2s → 120s), `termux-wake-lock`, `~/.termux/boot/jarvis-wa-mcp.sh` for `Termux:Boot`, [`WhatsAppMcpKeepAliveService.kt`](../../app/src/main/java/com/jarvis/assistant/comm/whatsapp/WhatsAppMcpKeepAliveService.kt) (`START_STICKY`, `dataSync`, 60s health watchdog), [`WhatsAppMcpBootReceiver.kt`](../../app/src/main/java/com/jarvis/assistant/comm/whatsapp/WhatsAppMcpBootReceiver.kt) (`BOOT_COMPLETED` / `MY_PACKAGE_REPLACED`), async `JarvisApp.onCreate()` restoration, and OEM battery optimization guidance.
 
 ---
 
-## 5. Voice, VoIP, FCM & Android Compatibility Reality
-
-- **Gemini Live voice**: `gemini-live-token` issues single-use constrained ephemeral tokens (`BidiGenerateContentConstrained`, `Authorization: Token <token>`, `sessionResumption: {}`). `JarvisConversationService` fetches ephemeral tokens when no custom key is configured and `GeminiLiveWebSocket` implements bounded exponential backoff with jitter (max 5 attempts) and scrubbed logs. Pre-existing `StudyVoice.kt` and `GameLiveVoice.kt` still use raw `x-goog-api-key` and were left untouched outside JCIE scope.
-- **VoIP calling (NOT production-ready yet)**: `WebRtcSignalingClient` implements authenticated `wss://` SDP/ICE signaling and `CallSessionManager` / `AudioSessionManager` handle audio focus (API 31+ `setCommunicationDevice` guarded by `BLUETOOTH_CONNECT`), disclosure, and human takeover. However, the app currently bundles `android-vad:webrtc:2.0.10` (VAD only), **not** peer-connection WebRTC (`io.github.webrtc-sdk:android`), and no live signaling/TURN servers are deployed.
-- **Normal SIM calls**: Third-party Android apps **cannot** universally answer, control, or capture both sides of cellular call audio, and cloud workers cannot answer SIM calls when a phone is offline/powered off. `SimCallCapabilityAudit` accurately reports API 33+ `FEATURE_TELEPHONY_CALLING`, API 31+ `TelephonyCallback` vs legacy `PhoneStateListener`, and Android 10+ `ROLE_CALL_SCREENING` availability.
-- **FCM push notifications**: This repository does not include `google-services.json` or the Firebase Messaging Gradle plugin (`firebase-bom` `35.3.0`). `PushTokenRegistrar` remains a decoupled adapter so builds stay green until Firebase is configured, and Owner Dashboard accurately badges `NO FCM` when zero devices have registered FCM tokens.
-- **Multi-OEM compatibility**: Manifest marks telephony, camera, microphone, GPS, and bluetooth hardware `android:required="false"` for tablets (e.g., Redmi Pad SE 4G), and declares `<queries>` for `com.whatsapp` and `com.whatsapp.w4b`. `DeviceCompatibilityProfile` covers Samsung, Xiaomi/Redmi/POCO, OPPO, Realme, Vivo/iQOO, OnePlus, Motorola, Google Pixel, tablets, and foldables using standard Android SDK APIs only.
-
----
-
-## 6. Migration & Rollback Strategy
-- **Forward migration**: Apply `supabase/migrations/20261228000000_jcie_core.sql` (strictly additive; no existing tables altered or dropped).
-- **Deploy Edge Functions**: Deploy `jcie-api`, `gemini-live-token`, and updated `owner-dashboard` (respecting `supabase/config.toml` `verify_jwt = true`).
-- **Rollback**: Pause automation via Owner Dashboard (`jcie_pause` with `scope: "global", confirm_global: true` — preserves user pauses on later clear), revoke connectors (`jcie_disconnect`), stop the Docker Compose stack, and optionally drop `jcie_*` tables and RPCs in reverse dependency order without affecting core JARVIS tables.
+## 4. Remaining External Configuration
+1. **Gemini Live ephemeral tokens**: Set `GEMINI_API_KEY` as a Supabase secret on `yeggjbjcoaaoqntqyjdv` (deployed `gemini-live-token` rejects unauth calls and fails cleanly until `GEMINI_API_KEY` is set).
+2. **Always-on cloud worker (~$5–$12/mo)**: Optionally deploy `cloud-worker/docker-compose.yml` to Fly.io/Railway/Render/VPS with persistent `/data` volume and matching `JCIE_MASTER_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and `JCIE_BRIDGE_HMAC_SECRET`. Note: `jcie-worker/src/providers/whatsapp.ts` currently speaks the REST adapter contract; wire it to `wa-mcp service` Streamable HTTP if operating cloud-only without Termux.
+3. **FCM**: Add Firebase project, `google-services.json`, Messaging Gradle plugin, and `FCM_PROJECT_ID` / `FCM_SERVICE_ACCOUNT_JSON`.
+4. **VoIP**: Add `io.github.webrtc-sdk:android`, deploy `wss://` signaling + STUN/TURN, and set `VOIP_SIGNALING_URL`.
+5. **Physical Device Verification**: Install the published APK on Redmi Pad SE 4G (and additional OEMs), grant `RUN_COMMAND` + `allow-external-apps=true` in Termux, pair via QR, and verify end-to-end tool calls.
 
 ---
 
-## 7. Brand Asset Attribution
-- `app/src/main/res/drawable/ic_conn_whatsapp.xml` uses the WhatsApp glyph path from `simple-icons/simple-icons` (`icons/whatsapp.svg`, CC0-1.0) tinted with `?attr/themeTextPrimary` per repository theme rules. The WhatsApp name and logo remain trademarks of Meta Platforms, Inc.
+## 5. Brand Asset Attribution
+- `app/src/main/res/drawable/ic_conn_whatsapp.xml` uses the WhatsApp glyph path from `simple-icons/simple-icons` (`icons/whatsapp.svg`, CC0-1.0), adapted to `?attr/themeTextPrimary`. Trademark remains property of Meta Platforms, Inc.
