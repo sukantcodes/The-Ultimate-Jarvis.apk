@@ -122,10 +122,12 @@ jobs:
           git -C "$SRC" checkout -f "$UPSTREAM_COMMIT"
           FULL_SHA="$(git -C "$SRC" rev-parse HEAD)"
           echo "Pinned upstream commit: $FULL_SHA"
-          PATCH="$GITHUB_WORKSPACE/cloud-worker/edouard-whatsapp-mcp/patches/0001-jarvis-qr-output.patch"
-          git -C "$SRC" apply --check "$PATCH"
-          git -C "$SRC" apply "$PATCH"
-          echo "Patch applied cleanly."
+          for PATCH in "$GITHUB_WORKSPACE"/cloud-worker/edouard-whatsapp-mcp/patches/*.patch; do
+            echo "Applying patch: $(basename "$PATCH")"
+            git -C "$SRC" apply --check "$PATCH"
+            git -C "$SRC" apply "$PATCH"
+          done
+          echo "All patches applied cleanly."
 
       - name: Build Go wa-bridge binaries (arm64 pure Go, armv7 NDK external link)
         if: steps.check.outputs.skip != 'true'
@@ -219,7 +221,7 @@ jobs:
             echo
             echo "- Upstream repository: https://github.com/edouard-claude/whatsapp-mcp"
             echo "- Pinned commit: \`${FULL_SHA}\` (v0.2.0)"
-            echo "- Patch applied: \`cloud-worker/edouard-whatsapp-mcp/patches/0001-jarvis-qr-output.patch\`"
+            echo "- Patches applied: \`0001-jarvis-qr-output.patch\`, \`0002-android-service-render-sig.patch\`"
             echo "- Minimum Android API: ${ANDROID_API} (arm64-v8a & armeabi-v7a)"
             echo "- Licenses: MIT (\`edouard-claude/whatsapp-mcp\`) + MPL-2.0 (\`go.mau.fi/whatsmeow\`)"
             echo "- Notice: Unofficial WhatsApp Web linked-device client; not an official Meta API."

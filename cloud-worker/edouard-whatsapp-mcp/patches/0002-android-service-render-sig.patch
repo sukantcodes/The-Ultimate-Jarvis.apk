@@ -1,0 +1,13 @@
+diff --git a/crates/wa-mcp/src/service.rs b/crates/wa-mcp/src/service.rs
+index a7c55d3..1e43d6a 100644
+--- a/crates/wa-mcp/src/service.rs
++++ b/crates/wa-mcp/src/service.rs
+@@ -583,7 +583,7 @@ mod system {
+     pub fn manager() -> &'static str {
+         "aucun"
+     }
+-    pub fn render(_launch: &Launch, _log: &Path) -> String {
++    pub fn render(_launch: &Launch, _log: Option<&Path>) -> String {
+         String::new()
+     }
+     pub fn start(_def: &Path) -> Result<()> {
