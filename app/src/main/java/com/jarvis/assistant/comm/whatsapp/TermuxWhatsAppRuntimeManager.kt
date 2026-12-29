@@ -107,7 +107,8 @@ object TermuxWhatsAppRuntimeManager {
 
     fun isBatteryOptimized(context: Context): Boolean = try {
         val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-        !pm.isIgnoringBatteryOptimizations(context.packageName)
+        val ignoring = pm.isIgnoringBatteryOptimizations(context.packageName)
+        !ignoring
     } catch (_: Exception) { false }
 
     fun batteryOptimizationIntent(context: Context): Intent =
