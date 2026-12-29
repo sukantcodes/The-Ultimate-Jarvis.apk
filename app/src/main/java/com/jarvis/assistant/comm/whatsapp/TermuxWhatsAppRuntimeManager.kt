@@ -283,16 +283,7 @@ object TermuxWhatsAppRuntimeManager {
 
         publishState(app, WhatsAppRuntimeState.CHECKING_RUNTIME, detail = "Checking Termux binaries, session, and MCP health…")
         val alias = savedAlias(app)
-        val probeScript = buildString {
-            appendLine("BASE=\"\$HOME/.local/share/jarvis-wa-mcp\"")
-            appendLine("WM=0; [ -x \"\$BASE/bin/wa-mcp\" ] && WM=1")
-            appendLine("WB=0; [ -x \"\$BASE/bin/wa-bridge\" ] && WB=1")
-            appendLine("SUP=0; [ -f \"\$BASE/supervisor.pid\" ] && kill -0 \"\$(cat \"\$BASE/supervisor.pid\" 2>/dev/null)\" 2>/dev/null && SUP=1")
-            appendLine("SES=0; [ -s \"\$BASE/data/accounts/${alias}/session.db\" ] && SES=1")
-            appendLine("PORT=${WhatsAppRuntimeSnapshot.DEFAULT_PORT}; [ -s \"\$BASE/data/service/port\" ] && PORT=\$(tr -cd '0-9' < \"\$BASE/data/service/port\")")
-            appendLine("ARCH=\$(uname -m 2>/dev/null || echo unknown)")
-            appendLine("echo \"JARVIS_PROBE:wa_mcp=\$WM wa_bridge=\$WB sup=\$SUP session=\$SES port=\$PORT arch=\$ARCH\"")
-        }
+        val probeScript = WhatsAppTermuxScripts.probeScript(alias, WhatsAppRuntimeSnapshot.DEFAULT_PORT)
 
         val (ok, output) = runTermux(app, probeScript, timeoutMs = 20_000L)
         if (!ok) {
@@ -457,51 +448,26 @@ object TermuxWhatsAppRuntimeManager {
             error = null
         )
 
-        val patchB64 = Base64.encodeToString(QR_PATCH.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-        val script = buildString {
-            appendLine("set -euo pipefail")
-            appendLine("BASE=\"\$HOME/.local/share/jarvis-wa-mcp\"")
-            appendLine("SRC=\"\$BASE/src\"")
-            appendLine("BIN=\"\$BASE/bin\"")
-            appendLine("DATA=\"\$BASE/data\"")
-            appendLine("LOG=\"\$BASE/logs\"")
-            appendLine("mkdir -p \"\$BIN\" \"\$DATA\" \"\$LOG\" \"\$HOME/.termux/boot\"")
-            appendLine("cat <<'EOF_PATCH' | base64 -d > \"\$BASE/0001-jarvis-qr-output.patch\"")
-            appendLine(patchB64)
-            appendLine("EOF_PATCH")
-            appendLine("MISSING=()")
-            appendLine("command -v git >/dev/null 2>&1 || MISSING+=(git)")
-            appendLine("command -v go >/dev/null 2>&1 || MISSING+=(golang)")
-            appendLine("command -v cargo >/dev/null 2>&1 || MISSING+=(rust)")
-            appendLine("command -v protoc >/dev/null 2>&1 || MISSING+=(protobuf)")
-            appendLine("command -v curl >/dev/null 2>&1 || MISSING+=(curl)")
-            appendLine("command -v flock >/dev/null 2>&1 || MISSING+=(util-linux)")
-            appendLine("if (( \${#MISSING[@]} > 0 )); then echo \"JARVIS_STAGE:deps:\${MISSING[*]}\"; pkg update -y && pkg install -y \"\${MISSING[@]}\"; fi")
-            appendLine("echo \"JARVIS_STAGE:toolchain:go=\$(go version | awk '{print \$3}') rustc=\$(rustc --version | awk '{print \$2}') arch=\$(uname -m)\"")
-            appendLine("if [ ! -d \"\$SRC/.git\" ]; then git clone --depth=20 ${WhatsAppRuntimeSnapshot.UPSTREAM_REPO}.git \"\$SRC\"; fi")
-            appendLine("git -C \"\$SRC\" fetch --depth=20 origin $UPSTREAM_COMMIT || true")
-            appendLine("git -C \"\$SRC\" checkout -f $UPSTREAM_COMMIT")
-            appendLine("if git -C \"\$SRC\" apply --check \"\$BASE/0001-jarvis-qr-output.patch\" 2>/dev/null; then git -C \"\$SRC\" apply \"\$BASE/0001-jarvis-qr-output.patch\"; echo \"JARVIS_PATCH:applied\"; fi")
-            appendLine("echo \"JARVIS_STAGE:building_bridge\"")
-            appendLine("(cd \"\$SRC/bridge\" && CGO_ENABLED=0 go build -trimpath -ldflags \"-s -w\" -o \"\$BIN/wa-bridge.new\" . && mv \"\$BIN/wa-bridge.new\" \"\$BIN/wa-bridge\" && chmod +x \"\$BIN/wa-bridge\")")
-            appendLine("echo \"JARVIS_STAGE:building_mcp\"")
-            appendLine("(cd \"\$SRC\" && cargo build --release --locked --bin wa-mcp && cp target/release/wa-mcp \"\$BIN/wa-mcp.new\" && mv \"\$BIN/wa-mcp.new\" \"\$BIN/wa-mcp\" && chmod +x \"\$BIN/wa-mcp\")")
-            appendLine(writeSupervisorShellBlock())
-            appendLine("\"\$BIN/wa-mcp\" --data-dir \"\$DATA\" --bridge \"\$BIN/wa-bridge\" doctor || true")
-            appendLine("echo \"JARVIS_INSTALL:ok\"")
-        }
+        val patchB64 = Base64.encodeToString(WhatsAppTermuxScripts.QR_PATCH.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        val script = WhatsAppTermuxScripts.installScript(
+            patchB64 = patchB64,
+            upstreamRepo = WhatsAppRuntimeSnapshot.UPSTREAM_REPO,
+            upstreamCommit = UPSTREAM_COMMIT
+        )
 
-        val (ok, output) = runTermux(app, script, timeoutMs = 20 * 60_000L) { chunk ->
-            chunk.lineSequence().forEach { line ->
-                appendLog(line)
-                when {
-                    line.contains("JARVIS_STAGE:building_bridge") ->
-                        publishState(app, WhatsAppRuntimeState.STARTING_BRIDGE, detail = "Compiling Go wa-bridge (whatsmeow, pure Go)…")
-                    line.contains("JARVIS_STAGE:building_mcp") ->
-                        publishState(app, WhatsAppRuntimeState.STARTING_MCP_SERVER, detail = "Compiling Rust wa-mcp server…")
-                }
+        val lines = LineAccumulator { line ->
+            appendLog(line)
+            when {
+                line.contains("JARVIS_STAGE:building_bridge") ->
+                    publishState(app, WhatsAppRuntimeState.STARTING_BRIDGE, detail = "Compiling Go wa-bridge (whatsmeow, pure Go)…")
+                line.contains("JARVIS_STAGE:building_mcp") ->
+                    publishState(app, WhatsAppRuntimeState.STARTING_MCP_SERVER, detail = "Compiling Rust wa-mcp server…")
             }
         }
+        val (ok, output) = runTermux(app, script, timeoutMs = 20 * 60_000L) { chunk ->
+            lines.accept(chunk)
+        }
+        lines.flush()
         return@withLock if (ok && output.contains("JARVIS_INSTALL:ok")) {
             publishState(
                 app,
@@ -542,62 +508,59 @@ object TermuxWhatsAppRuntimeManager {
             pairCode = null
         )
 
-        val pairScript = buildString {
-            appendLine("BASE=\"\$HOME/.local/share/jarvis-wa-mcp\"")
-            appendLine("mkdir -p \"\$BASE/data\"")
-            appendLine("export WA_EMIT_RAW_QR=1")
-            appendLine("exec \"\$BASE/bin/wa-mcp\" --data-dir \"\$BASE/data\" --bridge \"\$BASE/bin/wa-bridge\" pair $safeAlias")
-        }
+        val pairScript = WhatsAppTermuxScripts.pairQrScript(safeAlias)
 
         val backend = TermuxBackend(app)
         val paired = AtomicBoolean(false)
         val pairedJid = AtomicReference<String?>(null)
         val failedReason = AtomicReference<String?>(null)
 
-        val cmd = try {
-            backend.launch(pairScript, File(app.filesDir, "termux"), emptyMap()) { chunk ->
-                chunk.lineSequence().forEach { line ->
-                    val qr = WhatsAppRuntimeParser.parseQrPayload(line)
-                    if (qr != null) {
+        val lines = LineAccumulator { line ->
+            val qr = WhatsAppRuntimeParser.parseQrPayload(line)
+            if (qr != null) {
+                publishState(
+                    app,
+                    WhatsAppRuntimeState.AWAITING_PAIRING,
+                    detail = "Scan this QR code in WhatsApp → Linked Devices → Link a Device.",
+                    error = null,
+                    qrPayload = qr,
+                    pairCode = null,
+                    bridgeAlive = true
+                )
+                return@LineAccumulator
+            }
+            val evt = WhatsAppRuntimeParser.parsePairStateEvent(line)
+            if (evt != null) {
+                when (evt.state) {
+                    "pair_success" -> {
+                        paired.set(true)
+                        pairedJid.set(evt.detail)
                         publishState(
                             app,
-                            WhatsAppRuntimeState.AWAITING_PAIRING,
-                            detail = "Scan this QR code in WhatsApp → Linked Devices → Link a Device.",
-                            error = null,
-                            qrPayload = qr,
-                            pairCode = null,
+                            WhatsAppRuntimeState.PAIRING,
+                            detail = "Linked! Finishing handshake and starting persistent MCP service…",
+                            qrPayload = null,
                             bridgeAlive = true
                         )
-                        return@forEach
                     }
-                    val evt = WhatsAppRuntimeParser.parsePairStateEvent(line)
-                    if (evt != null) {
-                        when (evt.state) {
-                            "pair_success" -> {
-                                paired.set(true)
-                                pairedJid.set(evt.detail)
-                                publishState(
-                                    app,
-                                    WhatsAppRuntimeState.PAIRING,
-                                    detail = "Linked! Finishing handshake and starting persistent MCP service…",
-                                    qrPayload = null,
-                                    bridgeAlive = true
-                                )
-                            }
-                            "connected" -> {
-                                paired.set(true)
-                                if (evt.detail.isNotBlank()) pairedJid.set(evt.detail)
-                                activePairCmd?.kill(2000L)
-                            }
-                            "logged_out", "stream_replaced", "client_outdated" -> {
-                                failedReason.set(evt.state)
-                                activePairCmd?.kill(1000L)
-                            }
-                        }
-                        return@forEach
+                    "connected" -> {
+                        paired.set(true)
+                        if (evt.detail.isNotBlank()) pairedJid.set(evt.detail)
+                        activePairCmd?.kill(2000L)
                     }
-                    appendLog(line)
+                    "logged_out", "stream_replaced", "client_outdated" -> {
+                        failedReason.set(evt.state)
+                        activePairCmd?.kill(1000L)
+                    }
                 }
+                return@LineAccumulator
+            }
+            appendLog(line)
+        }
+
+        val cmd = try {
+            backend.launch(pairScript, File(app.filesDir, "termux"), emptyMap()) { chunk ->
+                lines.accept(chunk)
             }
         } catch (e: Exception) {
             publishState(app, WhatsAppRuntimeState.RUNTIME_ERROR, detail = e.message ?: "Failed to launch Termux pairing.", error = "pair_launch_failed")
@@ -608,6 +571,7 @@ object TermuxWhatsAppRuntimeManager {
         withContext(Dispatchers.IO) {
             cmd.waitFor(180_000L)
         }
+        lines.flush()
         activePairCmd = null
 
         if (paired.get()) {
@@ -641,41 +605,37 @@ object TermuxWhatsAppRuntimeManager {
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_ALIAS, safeAlias).apply()
         publishState(app, WhatsAppRuntimeState.PAIRING, detail = "Requesting 8-character WhatsApp pairing code…", error = null, qrPayload = null, pairCode = null)
 
-        val script = buildString {
-            appendLine("BASE=\"\$HOME/.local/share/jarvis-wa-mcp\"")
-            appendLine("mkdir -p \"\$BASE/data\"")
-            appendLine("export WA_EMIT_RAW_QR=1")
-            appendLine("exec \"\$BASE/bin/wa-mcp\" --data-dir \"\$BASE/data\" --bridge \"\$BASE/bin/wa-bridge\" pair $safeAlias --phone $phone")
-        }
+        val script = WhatsAppTermuxScripts.pairPhoneScript(safeAlias, phone)
 
         val backend = TermuxBackend(app)
         val code = AtomicReference<String?>(null)
         val paired = AtomicBoolean(false)
         val pairedJid = AtomicReference<String?>(null)
+        val lines = LineAccumulator { line ->
+            WhatsAppRuntimeParser.parsePairCode(line)?.let { parsed ->
+                code.set(parsed)
+                publishState(
+                    app,
+                    WhatsAppRuntimeState.AWAITING_PAIRING,
+                    detail = "Enter code $parsed in WhatsApp → Linked Devices → Link with phone number instead.",
+                    pairCode = parsed,
+                    bridgeAlive = true
+                )
+            }
+            WhatsAppRuntimeParser.parsePairStateEvent(line)?.let { evt ->
+                when (evt.state) {
+                    "pair_success", "connected" -> {
+                        paired.set(true)
+                        if (evt.detail.isNotBlank()) pairedJid.set(evt.detail)
+                        activePairCmd?.kill(2000L)
+                    }
+                }
+            }
+            appendLog(line)
+        }
         val cmd = try {
             backend.launch(script, File(app.filesDir, "termux"), emptyMap()) { chunk ->
-                chunk.lineSequence().forEach { line ->
-                    WhatsAppRuntimeParser.parsePairCode(line)?.let { parsed ->
-                        code.set(parsed)
-                        publishState(
-                            app,
-                            WhatsAppRuntimeState.AWAITING_PAIRING,
-                            detail = "Enter code $parsed in WhatsApp → Linked Devices → Link with phone number instead.",
-                            pairCode = parsed,
-                            bridgeAlive = true
-                        )
-                    }
-                    WhatsAppRuntimeParser.parsePairStateEvent(line)?.let { evt ->
-                        when (evt.state) {
-                            "pair_success", "connected" -> {
-                                paired.set(true)
-                                if (evt.detail.isNotBlank()) pairedJid.set(evt.detail)
-                                activePairCmd?.kill(2000L)
-                            }
-                        }
-                    }
-                    appendLog(line)
-                }
+                lines.accept(chunk)
             }
         } catch (e: Exception) {
             publishState(app, WhatsAppRuntimeState.RUNTIME_ERROR, detail = e.message ?: "Failed to start phone pairing.", error = "pair_code_launch_failed")
@@ -684,6 +644,7 @@ object TermuxWhatsAppRuntimeManager {
         activePairCmd = cmd
 
         withContext(Dispatchers.IO) { cmd.waitFor(180_000L) }
+        lines.flush()
         activePairCmd = null
 
         val gotCode = code.get()
@@ -719,19 +680,7 @@ object TermuxWhatsAppRuntimeManager {
         publishState(app, WhatsAppRuntimeState.STARTING_MCP_SERVER, detail = "Starting persistent wa-mcp service inside Termux…", error = null, qrPayload = null)
 
         val port = savedPort(app)
-        val startScript = buildString {
-            appendLine("set -euo pipefail")
-            appendLine("BASE=\"\$HOME/.local/share/jarvis-wa-mcp\"")
-            appendLine("mkdir -p \"\$BASE/data\" \"\$BASE/logs\"")
-            appendLine("touch \"\$BASE/enabled\"")
-            appendLine("rm -f \"\$BASE/stop.requested\"")
-            appendLine(writeSupervisorShellBlock())
-            appendLine("nohup \"\$BASE/supervisor.sh\" >/dev/null 2>&1 </dev/null &")
-            appendLine("sleep 2")
-            appendLine("TOK_FILE=\"\$BASE/data/service/token\"")
-            appendLine("for i in \$(seq 1 15); do [ -s \"\$TOK_FILE\" ] && break; sleep 1; done")
-            appendLine("if [ -s \"\$TOK_FILE\" ]; then echo \"JARVIS_TOKEN_BEGIN\"; cat \"\$TOK_FILE\"; echo \"JARVIS_TOKEN_END\"; fi")
-        }
+        val startScript = WhatsAppTermuxScripts.startScript(port)
 
         val (ok, output) = runTermux(app, startScript, timeoutMs = 40_000L)
         if (!ok) {
@@ -862,16 +811,7 @@ object TermuxWhatsAppRuntimeManager {
     }
 
     private suspend fun stopSupervisorInsideTermux(app: Context) {
-        val stopScript = buildString {
-            appendLine("BASE=\"\$HOME/.local/share/jarvis-wa-mcp\"")
-            appendLine("mkdir -p \"\$BASE\"")
-            appendLine("touch \"\$BASE/stop.requested\"")
-            appendLine("if [ -f \"\$BASE/wa-mcp.pid\" ]; then kill \"\$(cat \"\$BASE/wa-mcp.pid\" 2>/dev/null)\" 2>/dev/null || true; fi")
-            appendLine("if [ -f \"\$BASE/supervisor.pid\" ]; then kill \"\$(cat \"\$BASE/supervisor.pid\" 2>/dev/null)\" 2>/dev/null || true; fi")
-            appendLine("sleep 1")
-            appendLine("rm -f \"\$BASE/wa-mcp.pid\" \"\$BASE/supervisor.pid\"")
-        }
-        runTermux(app, stopScript, timeoutMs = 15_000L)
+        runTermux(app, WhatsAppTermuxScripts.stopScript(), timeoutMs = 15_000L)
     }
 
     private suspend fun probeHealthEndpoint(app: Context, port: Int): Boolean = withContext(Dispatchers.IO) {
@@ -948,104 +888,36 @@ object TermuxWhatsAppRuntimeManager {
         }
     }
 
-    private fun writeSupervisorShellBlock(): String = """
-cat > "${'$'}BASE/supervisor.sh" <<'SUPEOF'
-#!/data/data/com.termux/files/usr/bin/bash
-set -u
-BASE_DIR="${'$'}HOME/.local/share/jarvis-wa-mcp"
-BIN="${'$'}BASE_DIR/bin/wa-mcp"
-BRIDGE="${'$'}BASE_DIR/bin/wa-bridge"
-DATA="${'$'}BASE_DIR/data"
-LOG="${'$'}BASE_DIR/logs/wa-mcp.log"
-LOCK="${'$'}BASE_DIR/supervisor.lock"
-PIDFILE="${'$'}BASE_DIR/supervisor.pid"
-CHILD_PIDFILE="${'$'}BASE_DIR/wa-mcp.pid"
-STOPFILE="${'$'}BASE_DIR/stop.requested"
-PORT="${'$'}{WA_SERVICE_PORT:-47311}"
-mkdir -p "${'$'}DATA" "${'$'}BASE_DIR/logs"
-rm -f "${'$'}STOPFILE"
-exec 9>"${'$'}LOCK"
-if ! flock -n 9; then exit 0; fi
-echo "${'$'}${'$'}" > "${'$'}PIDFILE"
-command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock >/dev/null 2>&1 || true
-cleanup() {
-  [ -f "${'$'}CHILD_PIDFILE" ] && kill "${'$'}(cat "${'$'}CHILD_PIDFILE" 2>/dev/null)" 2>/dev/null || true
-  rm -f "${'$'}CHILD_PIDFILE" "${'$'}PIDFILE"
-  command -v termux-wake-unlock >/dev/null 2>&1 && termux-wake-unlock >/dev/null 2>&1 || true
-}
-trap cleanup EXIT INT TERM
-backoff=2
-while [ ! -f "${'$'}STOPFILE" ]; do
-  "${'$'}BIN" --data-dir "${'$'}DATA" --bridge "${'$'}BRIDGE" service --port "${'$'}PORT" >> "${'$'}LOG" 2>&1 &
-  child=${'$'}!
-  echo "${'$'}child" > "${'$'}CHILD_PIDFILE"
-  wait "${'$'}child"
-  rc=${'$'}?
-  rm -f "${'$'}CHILD_PIDFILE"
-  [ -f "${'$'}STOPFILE" ] && break
-  echo "${'$'}(date -Iseconds) wa-mcp exited (${'$'}rc); retry in ${'$'}backoff s" >> "${'$'}LOG"
-  sleep "${'$'}backoff"
-  backoff=${'$'}(( backoff * 2 ))
-  [ "${'$'}backoff" -gt 120 ] && backoff=120
-done
-SUPEOF
-chmod +x "${'$'}BASE/supervisor.sh"
-cat > "${'$'}HOME/.termux/boot/jarvis-wa-mcp.sh" <<'BOOTEOF'
-#!/data/data/com.termux/files/usr/bin/bash
-BASE_DIR="${'$'}HOME/.local/share/jarvis-wa-mcp"
-if [ -f "${'$'}BASE_DIR/enabled" ] && [ -x "${'$'}BASE_DIR/supervisor.sh" ]; then
-  nohup "${'$'}BASE_DIR/supervisor.sh" >/dev/null 2>&1 </dev/null &
-fi
-BOOTEOF
-chmod +x "${'$'}HOME/.termux/boot/jarvis-wa-mcp.sh"
-""".trimIndent()
+    /** Buffers arbitrary TCP chunks from TermuxBackend.LiveStream so marker lines are never split. */
+    private class LineAccumulator(private val onLine: (String) -> Unit) {
+        private val buffer = StringBuilder()
 
-    private const val QR_PATCH = """diff --git a/crates/wa-mcp/src/main.rs b/crates/wa-mcp/src/main.rs
-index 557c801..848e9ce 100644
---- a/crates/wa-mcp/src/main.rs
-+++ b/crates/wa-mcp/src/main.rs
-@@ -558,13 +558,21 @@ async fn event_loop(
-                         eprintln!("[{}] code d'appairage : {}", p.account, p.code);
-                         eprintln!("  WhatsApp > Appareils connectés > Connecter un appareil > Connecter avec le numéro de téléphone");
-                     }
--                    BridgeEvent::PairSuccess(p) => eprintln!("[{}] appairé : {}", p.account, p.jid),
-+                    BridgeEvent::PairSuccess(p) => {
-+                        if std::env::var_os("WA_EMIT_RAW_QR").is_some() {
-+                            eprintln!("JARVIS_PAIR_STATE:{}:pair_success:{}", p.account, p.jid);
-+                        }
-+                        eprintln!("[{}] appairé : {}", p.account, p.jid);
-+                    }
-                     BridgeEvent::Connection(c) => {
-                         let (account, state, detail) = (c.account.clone(), c.state(), c.detail.clone());
-                         let jid = c.jid.clone();
-                         ingest.connection(c).await?;
-                         match state {
-                             State::Connected => {
-+                                if std::env::var_os("WA_EMIT_RAW_QR").is_some() {
-+                                    eprintln!("JARVIS_PAIR_STATE:{account}:connected:{jid}");
-+                                }
-                                 eprintln!("[{account}] connecté ({jid})");
-                                 if is_target(&account) {
-                                     match std::mem::replace(&mut mode, Mode::Run) {
-@@ -580,6 +588,9 @@ async fn event_loop(
-                                 }
-                             }
-                             State::LoggedOut | State::StreamReplaced | State::ClientOutdated => {
-+                                if std::env::var_os("WA_EMIT_RAW_QR").is_some() {
-+                                    eprintln!("JARVIS_PAIR_STATE:{account}:{}:{detail}", state.as_str_name().to_lowercase());
-+                                }
-                                 eprintln!("[{account}] {} : {detail}", state.as_str_name());
-                                 if is_target(&account) {
-                                     bail!("compte {account} arrêté : {} {detail}", state.as_str_name());
-@@ -603,6 +614,9 @@ async fn event_loop(
- }
- 
- fn print_qr(account: &str, code: &str) {
-+    if std::env::var_os("WA_EMIT_RAW_QR").is_some() {
-+        eprintln!("JARVIS_QR_DATA:{account}:{code}");
-+    }
-     use qrcode::render::unicode::Dense1x2;
-     match qrcode::QrCode::new(code) {
-         Ok(qr) => {
-"""
+        fun accept(chunk: String) {
+            val complete = ArrayList<String>()
+            synchronized(buffer) {
+                if (buffer.length + chunk.length <= 16_384) {
+                    buffer.append(chunk)
+                } else {
+                    buffer.clear()
+                    buffer.append(chunk.takeLast(8_192))
+                }
+                var nl = buffer.indexOf("\n")
+                while (nl >= 0) {
+                    complete.add(buffer.substring(0, nl).trimEnd('\r'))
+                    buffer.delete(0, nl + 1)
+                    nl = buffer.indexOf("\n")
+                }
+            }
+            complete.forEach(onLine)
+        }
+
+        fun flush() {
+            val tail = synchronized(buffer) {
+                val s = buffer.toString().trimEnd('\r')
+                buffer.setLength(0)
+                s
+            }
+            if (tail.isNotEmpty()) onLine(tail)
+        }
+    }
 }
