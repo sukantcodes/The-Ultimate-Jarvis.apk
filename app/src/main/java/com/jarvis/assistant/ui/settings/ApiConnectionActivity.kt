@@ -67,7 +67,9 @@ class ApiConnectionActivity : AppCompatActivity() {
 
     private fun loadCurrentPreferences() {
         binding.etApiKey.setText(preferences.apiKey)
+        binding.etCommApiKey.setText(preferences.commGeminiApiKey)
         binding.etCustomEndpoint.setText(preferences.customEndpoint)
+        refreshCommKeyStatus(preferences.commGeminiApiKey, preferences.apiKey)
 
         if (!preferences.canStoreApiKeySecurely) {
             binding.tvLiveStatus.text = "SECURE STORAGE UNAVAILABLE • API KEY DISABLED"
@@ -96,6 +98,29 @@ class ApiConnectionActivity : AppCompatActivity() {
 
         val autoApprove = com.jarvis.assistant.tools.PermissionPreferences.isAutoApproveAll(this)
         updateAutoApproveUI(autoApprove)
+    }
+
+    private fun refreshCommKeyStatus(dedicatedKey: String, primaryKey: String) {
+        if (!preferences.canStoreApiKeySecurely) {
+            binding.tvCommKeyStatus.text = "SECURE STORAGE UNAVAILABLE"
+            binding.tvCommKeyStatus.setTextColor(ink(com.jarvis.assistant.ui.chat.ChatThemeColors.error(this)))
+            return
+        }
+        val (_, source) = com.jarvis.assistant.data.preferences.AppPreferences.resolveCommGeminiKey(dedicatedKey, primaryKey)
+        when (source) {
+            "dedicated" -> {
+                binding.tvCommKeyStatus.text = "DEDICATED KEY ACTIVE • ENCRYPTED"
+                binding.tvCommKeyStatus.setTextColor(ink(com.jarvis.assistant.ui.chat.ChatThemeColors.success(this)))
+            }
+            "voice_fallback" -> {
+                binding.tvCommKeyStatus.text = "SHARING APP VOICE KEY (ADD SEPARATE KEY TO SPLIT LOAD)"
+                binding.tvCommKeyStatus.setTextColor(ink(com.jarvis.assistant.ui.chat.ChatThemeColors.warning(this)))
+            }
+            else -> {
+                binding.tvCommKeyStatus.text = "NOT SET • OPTIONAL (OR USES SERVER FALLBACK IF CONFIGURED)"
+                binding.tvCommKeyStatus.setTextColor(com.jarvis.assistant.ui.chat.ChatThemeColors.textSecondary(this))
+            }
+        }
     }
 
     private fun updateAutoApproveUI(enabled: Boolean) {
@@ -179,7 +204,52 @@ class ApiConnectionActivity : AppCompatActivity() {
 
         binding.btnClearKey.setOnClickListener {
             binding.etApiKey.setText("")
+            refreshCommKeyStatus(binding.etCommApiKey.text?.toString().orEmpty(), "")
         }
+
+        binding.tvGetCommApiKey.setOnClickListener {
+            openGeminiApiKeyPage()
+        }
+
+        binding.btnPasteCommKey.setOnClickListener {
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val item = clipboard.primaryClip?.getItemAt(0)
+            val pasted = item?.text?.toString()?.trim() ?: ""
+            if (pasted.isNotBlank()) {
+                binding.etCommApiKey.setText(pasted)
+                refreshCommKeyStatus(pasted, binding.etApiKey.text?.toString().orEmpty())
+                Toast.makeText(this, "Communication & Live key pasted from clipboard", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        binding.btnClearCommKey.setOnClickListener {
+            binding.etCommApiKey.setText("")
+            refreshCommKeyStatus("", binding.etApiKey.text?.toString().orEmpty())
+        }
+
+        binding.btnTestCommKey.setOnClickListener {
+            val enteredKey = binding.etCommApiKey.text?.toString()?.trim() ?: ""
+            if (enteredKey.isBlank()) {
+                Snackbar.make(binding.root, "Please enter a Communication & Live Gemini key first", Snackbar.LENGTH_LONG).show()
+            } else {
+                testCommKey(enteredKey)
+            }
+        }
+
+        val liveKeyWatcher = object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) {
+                refreshCommKeyStatus(
+                    binding.etCommApiKey.text?.toString().orEmpty(),
+                    binding.etApiKey.text?.toString().orEmpty()
+                )
+            }
+        }
+        binding.etApiKey.addTextChangedListener(liveKeyWatcher)
+        binding.etCommApiKey.addTextChangedListener(liveKeyWatcher)
 
         binding.btnManageKeys.setOnClickListener { startActivity(Intent(this, KeyManagerActivity::class.java)) }
         binding.btnWorkRouting.setOnClickListener { startActivity(Intent(this, WorkRoutingActivity::class.java)) }
@@ -393,8 +463,37 @@ class ApiConnectionActivity : AppCompatActivity() {
         }
     }
 
+    private fun testCommKey(apiKey: String) {
+        binding.btnTestCommKey.isEnabled = false
+        binding.tvCommKeyStatus.text = "TESTING DEDICATED KEY…"
+        binding.tvCommKeyStatus.setTextColor(ink(com.jarvis.assistant.ui.chat.ChatThemeColors.accent(this)))
+
+        lifecycleScope.launch {
+            val check = com.jarvis.assistant.network.ApiKeyValidator.validate(apiKey)
+            binding.btnTestCommKey.isEnabled = true
+            when (check) {
+                is com.jarvis.assistant.network.ApiKeyCheck.Valid -> {
+                    binding.tvCommKeyStatus.text = "DEDICATED KEY VERIFIED • ${check.latencyMs}ms"
+                    binding.tvCommKeyStatus.setTextColor(ink(com.jarvis.assistant.ui.chat.ChatThemeColors.success(this@ApiConnectionActivity)))
+                    Snackbar.make(binding.root, "Communication & Live key verified! Ping: ${check.latencyMs}ms", Snackbar.LENGTH_LONG).show()
+                }
+                is com.jarvis.assistant.network.ApiKeyCheck.Rejected -> {
+                    binding.tvCommKeyStatus.text = "FAILED • HTTP ${check.httpCode}"
+                    binding.tvCommKeyStatus.setTextColor(ink(com.jarvis.assistant.ui.chat.ChatThemeColors.error(this@ApiConnectionActivity)))
+                    Snackbar.make(binding.root, "Key rejected (HTTP ${check.httpCode}). Check the key and try again.", Snackbar.LENGTH_LONG).show()
+                }
+                else -> {
+                    binding.tvCommKeyStatus.text = "NETWORK ERROR • RETRY"
+                    binding.tvCommKeyStatus.setTextColor(ink(com.jarvis.assistant.ui.chat.ChatThemeColors.error(this@ApiConnectionActivity)))
+                    Snackbar.make(binding.root, "Could not reach Google AI Studio to verify key.", Snackbar.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
     private fun saveAndApply() {
         val key = binding.etApiKey.text?.toString()?.trim() ?: ""
+        val commKey = binding.etCommApiKey.text?.toString()?.trim() ?: ""
         val customEp = binding.etCustomEndpoint.text?.toString()?.trim() ?: ""
 
         val selectedModel = when (binding.rgModelGroup.checkedRadioButtonId) {
@@ -405,6 +504,7 @@ class ApiConnectionActivity : AppCompatActivity() {
 
         try {
             preferences.apiKey = key
+            preferences.commGeminiApiKey = commKey
         } catch (e: IllegalStateException) {
             Snackbar.make(binding.root, e.message ?: "Secure key storage is unavailable.", Snackbar.LENGTH_LONG).show()
             return

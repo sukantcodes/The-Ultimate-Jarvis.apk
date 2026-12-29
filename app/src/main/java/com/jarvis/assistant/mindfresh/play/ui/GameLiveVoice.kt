@@ -84,8 +84,8 @@ class GameLiveVoice(context: Context, private val host: Host) {
         if (ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return "MIC_PERMISSION"
         if (AiEngineStore(app).useGroq) return "Live game voice needs the Gemini voice engine, which is switched off in settings."
         if (TaskRouter.getRouteForTask(app, TaskType.VOICE_CONVERSATION) !is TaskRouteResolution.Gemini) return "Live game voice needs the Gemini voice route."
-        if (!com.jarvis.assistant.auth.AuthManager.isSignedIn && JarvisApp.instance.preferences.apiKey.isBlank()) {
-            return "Sign in for ephemeral Gemini Live tokens or add your Gemini API key in Settings."
+        if (!com.jarvis.assistant.auth.AuthManager.isSignedIn && JarvisApp.instance.preferences.effectiveCommGeminiApiKey().isBlank()) {
+            return "Add your Gemini API key in Settings (API & Connection) or sign in for server fallback tokens."
         }
         return null
     }
@@ -117,22 +117,26 @@ class GameLiveVoice(context: Context, private val host: Host) {
             if (!rec.start(sc)) { stop(); return "The microphone could not be opened." }
 
             val voiceName = VoiceGenderStore(app).voiceFor(prefs.voice)
-            val fallbackKey = prefs.apiKey.trim()
+            val byokKey = prefs.effectiveCommGeminiApiKey()
             sc.launch {
-                val ephemeral = when (val tok = com.jarvis.assistant.comm.voice.GeminiLiveTokenClient.requestEphemeralToken(prefs.aiModel)) {
-                    is com.jarvis.assistant.comm.voice.GeminiLiveTokenClient.Outcome.Issued -> tok.session
-                    else -> null
+                val ephemeral = if (byokKey.isBlank()) {
+                    when (val tok = com.jarvis.assistant.comm.voice.GeminiLiveTokenClient.requestEphemeralToken(prefs.aiModel)) {
+                        is com.jarvis.assistant.comm.voice.GeminiLiveTokenClient.Outcome.Issued -> tok.session
+                        else -> null
+                    }
+                } else {
+                    null
                 }
                 if (!active) return@launch
-                if (ephemeral == null && fallbackKey.isBlank()) {
+                if (byokKey.isBlank() && ephemeral == null) {
                     main.post {
-                        host.onProblem("Server-side GEMINI_API_KEY is not configured yet and no personal key is saved in Settings.")
+                        host.onProblem("No personal Communication/Voice Gemini key is saved in Settings and server-side GEMINI_API_KEY is not configured.")
                         stop()
                     }
                     return@launch
                 }
                 val ws = GeminiLiveWebSocket(
-                    apiKey = if (ephemeral != null) "" else fallbackKey,
+                    apiKey = if (ephemeral != null) "" else byokKey,
                     model = ephemeral?.model ?: prefs.aiModel,
                     voiceName = voiceName,
                     systemPrompt = systemPrompt,

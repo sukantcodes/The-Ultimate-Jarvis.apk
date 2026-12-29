@@ -207,6 +207,9 @@ object OwnerDashboardClient {
             val encCfg = b.get("secrets_encryption_configured")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true
             val voipCfg = b.get("voip_signaling_configured")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true
             val errorKind = b.str("error_kind").orEmpty()
+            val byokKeyMode = runCatching {
+                com.jarvis.assistant.JarvisApp.instance.preferences.commGeminiKeySource()
+            }.getOrDefault("none")
             val localRows = context?.let { buildLocalRuntimeRows(it) }.orEmpty()
             if (!available) {
                 val isMigrationMissing = errorKind == "migration_missing"
@@ -216,7 +219,7 @@ object OwnerDashboardClient {
                 val setupRows = localRows + OwnerRow(
                     title = title,
                     line2 = b.str("note") ?: "Apply 20261228000000_jcie_core.sql to enable live stats.",
-                    line3 = "Gemini key: ${if (geminiCfg) "Set" else "Missing"} · Vault key: ${if (encCfg) "Set" else "Missing"} · VoIP signaling: ${if (voipCfg) "Set" else "Missing"}",
+                    line3 = "BYOK Comm/Live: $byokKeyMode · Server fallback key: ${if (geminiCfg) "Set" else "Unset"} · Vault: ${if (encCfg) "Set" else "Missing"} · VoIP signaling: ${if (voipCfg) "Set" else "Missing"}",
                     badge = badge,
                     tone = tone,
                     detail = "Error kind: ${errorKind.ifBlank { "unknown" }}\n\nApply supabase/migrations/20261228000000_jcie_core.sql, deploy jcie-api, gemini-live-token, and owner-dashboard Edge Functions, and pair via JARVIS Termux runtime or deploy the cloud-worker docker-compose stack (edouard-claude/whatsapp-mcp v0.2.0 + jcie-worker)."
@@ -263,14 +266,15 @@ object OwnerDashboardClient {
             )
 
             // 2) Gemini Live, Vault, VoIP signaling & active MCP tokens
+            val hasAnyGeminiKey = byokKeyMode != "none" || geminiCfg
             rows.add(
                 OwnerRow(
                     title = "Gemini Live, Vault & VoIP",
-                    line2 = "Gemini key: ${if (geminiCfg) "Configured" else "Missing"} · Vault key: ${if (encCfg) "Configured" else "Missing"} · MCP tokens: $activeMcpTokens",
-                    line3 = "VoIP signaling: ${if (voipCfg) "URL configured (TURN/native WebRTC SDK required)" else "Not configured"}",
-                    badge = if (geminiCfg && encCfg) "READY" else "CONFIG",
-                    tone = if (geminiCfg && encCfg) OwnerPalette.GREEN else OwnerPalette.AMBER,
-                    detail = "Server-side status\nGEMINI_API_KEY: ${if (geminiCfg) "set" else "unset"}\nJCIE_MASTER_KEY: ${if (encCfg) "set" else "unset"}\nVOIP_SIGNALING_URL: ${if (voipCfg) "set" else "unset"}\nActive per-user MCP tokens: $activeMcpTokens\n\nPermanent API keys are never embedded in the Android APK. VoIP calling is NOT production-ready until TURN servers and native WebRTC media transport are attached."
+                    line2 = "BYOK Comm/Live: $byokKeyMode · Server fallback key: ${if (geminiCfg) "Set" else "Unset"} · Vault: ${if (encCfg) "Set" else "Missing"}",
+                    line3 = "MCP tokens: $activeMcpTokens · VoIP signaling: ${if (voipCfg) "URL configured (TURN/WebRTC SDK required)" else "Not configured"}",
+                    badge = if (hasAnyGeminiKey && encCfg) "READY" else "CONFIG",
+                    tone = if (hasAnyGeminiKey && encCfg) OwnerPalette.GREEN else OwnerPalette.AMBER,
+                    detail = "Key routing\nLocal BYOK Comm/Live key mode: $byokKeyMode\n\nServer-side status\nGEMINI_API_KEY (server fallback): ${if (geminiCfg) "set" else "unset"}\nJCIE_MASTER_KEY: ${if (encCfg) "set" else "unset"}\nVOIP_SIGNALING_URL: ${if (voipCfg) "set" else "unset"}\nActive per-user MCP tokens: $activeMcpTokens\n\nPermanent API keys are never embedded in the Android APK. Users may add their own encrypted Communication & Live Gemini key in Settings → API & Connection. VoIP calling is NOT production-ready until TURN servers and native WebRTC media transport are attached."
                 )
             )
 
@@ -442,6 +446,7 @@ object OwnerDashboardClient {
                     "Accessibility: ${cap.accessibilityActive}\n" +
                     "Notification Listener: ${cap.notificationListenerActive}\n" +
                     "MCP servers: ${cap.mcpConnectedServers} · live tools: ${cap.mcpLiveTools}\n" +
+                    "BYOK Comm/Live key: ${cap.geminiKeyMode}\n" +
                     "FCM configured: ${cap.fcmConfigured} · VoIP ready: ${cap.voipReady}\n" +
                     "SIM dual-sided audio: ${cap.simDualAudioSupported} (Android SDK limit)\n" +
                     "Last action: ${lastAction?.let { "${it.toolName} (${it.status.wireValue}, ${it.durationMs}ms)" } ?: "none"}"

@@ -386,6 +386,7 @@ object PhoneActionTools {
                 .put("fcm_configured", cap.fcmConfigured)
                 .put("voip_ready", cap.voipReady)
                 .put("sim_dual_audio_supported", cap.simDualAudioSupported)
+                .put("gemini_key_mode", cap.geminiKeyMode)
                 .put("unavailable", JSONObject(cap.unavailableReasons))
                 .toString())
         }

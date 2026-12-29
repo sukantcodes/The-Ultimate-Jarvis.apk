@@ -73,7 +73,8 @@ object JarvisControlEngine {
         val voipReady: Boolean,
         val simCanDetectState: Boolean,
         val simDualAudioSupported: Boolean,
-        val unavailableReasons: Map<String, String>
+        val unavailableReasons: Map<String, String>,
+        val geminiKeyMode: String = "none"
     )
 
     private val lock = Any()
@@ -213,6 +214,9 @@ object JarvisControlEngine {
         if (!PushTokenRegistrar.isPushConfigured()) reasons["fcm"] = "google-services.json and Firebase Messaging plugin not configured."
         reasons["voip_webrtc"] = "Native WebRTC peer-connection SDK and STUN/TURN signaling server not configured."
 
+        val commKeyMode = runCatching {
+            com.jarvis.assistant.JarvisApp.instance.preferences.commGeminiKeySource()
+        }.getOrDefault("none")
         return UnifiedCapabilitySnapshot(
             manufacturer = device.manufacturer,
             model = device.model,
@@ -231,7 +235,8 @@ object JarvisControlEngine {
             voipReady = false,
             simCanDetectState = sim.canDetectCallState,
             simDualAudioSupported = false,
-            unavailableReasons = reasons
+            unavailableReasons = reasons,
+            geminiKeyMode = commKeyMode
         )
     }
 

@@ -42,7 +42,17 @@ class AppPreferences(context: Context) {
         private const val ENCRYPTED_API_PREF_NAME = "jarvis_secure_api_prefs"
         private const val TAG = "AppPreferences"
         private const val KEY_API_KEY = "key_api_key"
+        private const val KEY_COMM_GEMINI_API_KEY = "key_comm_gemini_api_key"
         private const val KEY_ELEVENLABS_API_KEY = "key_elevenlabs_api_key"
+
+        /** Precedence: dedicated Comm/Live key -> primary App Voice key -> empty (server fallback). */
+        fun resolveCommGeminiKey(dedicatedKey: String?, primaryVoiceKey: String?): Pair<String, String> {
+            val dedicated = dedicatedKey?.trim().orEmpty()
+            if (dedicated.isNotEmpty()) return dedicated to "dedicated"
+            val primary = primaryVoiceKey?.trim().orEmpty()
+            if (primary.isNotEmpty()) return primary to "voice_fallback"
+            return "" to "none"
+        }
         private const val KEY_CUMULATIVE_CHAT_TOKENS = "key_cumulative_chat_tokens"
         private const val KEY_CHAT_TOKENS_APPROXIMATE = "key_chat_tokens_approximate"
         private const val KEY_EMOJI_VIBRATION_ENABLED = "emoji_vibration_enabled"
@@ -228,6 +238,22 @@ class AppPreferences(context: Context) {
             else secure.edit().putString(KEY_ELEVENLABS_API_KEY, clean).commit()
             check(saved) { "Could not save ElevenLabs API key to encrypted storage." }
         }
+
+    var commGeminiApiKey: String
+        get() = secureApiPrefs?.getString(KEY_COMM_GEMINI_API_KEY, "")?.trim() ?: ""
+        set(value) {
+            val secure = checkNotNull(secureApiPrefs) { "Secure API-key storage is unavailable on this device." }
+            val clean = value.trim()
+            val saved = if (clean.isEmpty()) secure.edit().remove(KEY_COMM_GEMINI_API_KEY).commit()
+            else secure.edit().putString(KEY_COMM_GEMINI_API_KEY, clean).commit()
+            check(saved) { "Could not save Communication & Live Gemini API key to encrypted storage." }
+        }
+
+    /** Returns dedicated Communication/Live Gemini key if set, otherwise falls back to primary App Voice key. */
+    fun effectiveCommGeminiApiKey(): String = resolveCommGeminiKey(commGeminiApiKey, apiKey).first
+
+    /** Returns `"dedicated"`, `"voice_fallback"`, or `"none"` without revealing any key value. */
+    fun commGeminiKeySource(): String = resolveCommGeminiKey(commGeminiApiKey, apiKey).second
 
     val canStoreApiKeySecurely: Boolean get() = secureApiPrefs != null
 

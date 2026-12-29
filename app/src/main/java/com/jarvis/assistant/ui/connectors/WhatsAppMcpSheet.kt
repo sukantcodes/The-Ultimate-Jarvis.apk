@@ -452,6 +452,12 @@ object WhatsAppMcpSheet {
             appendLine("WhatsApp bridge alive: ${snap.bridgeAlive}")
             appendLine("Saved session DB: ${snap.sessionDbExists}")
             appendLine("Battery optimized (risk): ${snap.batteryOptimized}")
+            val keyModeLabel = when (runCatching { com.jarvis.assistant.JarvisApp.instance.preferences.commGeminiKeySource() }.getOrDefault("none")) {
+                "dedicated" -> "Dedicated BYOK (encrypted)"
+                "voice_fallback" -> "Shared App Voice BYOK"
+                else -> "None (server fallback if configured)"
+            }
+            appendLine("Gemini Live key mode: $keyModeLabel")
             append("Notice: Unofficial WhatsApp Web client (MIT + whatsmeow MPL-2.0).")
         }
         diagCard.addView(makeText(ui, summary, 11.5f, ui.muted, mono = true))
