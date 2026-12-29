@@ -124,6 +124,10 @@ class ToolExecutor(
         }
 
         if (ctx.cancelled) return deny(call, effectiveRisk, summary, "Stopped before this action ran.")
+        val actionStartMs = System.currentTimeMillis()
+        com.jarvis.assistant.comm.control.JarvisControlEngine.onActionStart(
+            call.id, spec.name, call.source, redactor.redact(summary), startedAtMs = actionStartMs
+        )
         val effectiveTimeoutMs = tool.timeoutMs ?: timeoutMs
         val result = try {
             // Tools do file/network/process work: never on the caller's (Main) thread, or the UI freezes
@@ -135,6 +139,9 @@ class ToolExecutor(
             callCancelled.set(true)
             ToolResult.Error("The tool took longer than ${effectiveTimeoutMs / 1000} seconds and was stopped.")
         } catch (e: CancellationException) {
+            com.jarvis.assistant.comm.control.JarvisControlEngine.onActionFinish(
+                call.id, spec.name, call.source, redactor.redact(summary), ToolResult.Denied("Stopped before completion."), actionStartMs
+            )
             throw e
         } catch (e: Workspace.PathRejected) {
             ToolResult.Error(e.message ?: "That path is not allowed.")
@@ -147,6 +154,9 @@ class ToolExecutor(
             is ToolResult.Error -> hooked.copy(message = redactor.redact(hooked.message).take(MAX_OUTPUT))
             is ToolResult.Denied -> hooked
         }
+        com.jarvis.assistant.comm.control.JarvisControlEngine.onActionFinish(
+            call.id, spec.name, call.source, redactor.redact(summary), safe, actionStartMs
+        )
         audit.record(spec.name, call.source, effectiveRisk, decision, summary, if (safe.isOk) "ok" else safe.text)
         if (safe is ToolResult.Error) com.jarvis.assistant.selfimprove.SelfImproveObserver.onToolError(spec.name, safe.message)
         return safe

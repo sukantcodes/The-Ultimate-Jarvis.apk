@@ -209,6 +209,185 @@ object PhoneActionTools {
                 com.jarvis.assistant.util.WhatsAppMessenger.SendResult.MissingPermission -> ToolResult.Error("The contacts permission is not granted.")
                 is com.jarvis.assistant.util.WhatsAppMessenger.SendResult.Error -> ToolResult.Error(r.reason)
             }
+        },
+        PhoneTool(
+            spec("phone_whatsapp_call_handoff", "Hands off a WhatsApp voice or video call to the official WhatsApp app (WhatsApp MCP v0.2.0 does not carry call audio).", Risk.EXECUTE,
+                req("recipient_name", "The contact's name."),
+                opt("call_type", "voice or video", "string", "voice", "video")),
+            { "WhatsApp ${it.str("call_type").ifBlank { "voice" }} call handoff to ${it.str("recipient_name")}" }
+        ) { a ->
+            val who = a.str("recipient_name")
+            val kind = a.str("call_type").ifBlank { "voice" }
+            if (who.isBlank()) ToolResult.Error("Who should be called on WhatsApp?")
+            else when (val r = com.jarvis.assistant.util.WhatsAppMessenger.placeCall(ctx, who, kind, null, true)) {
+                is com.jarvis.assistant.util.WhatsAppMessenger.CallResult.Success ->
+                    ToolResult.Ok("Handed off ${r.callType} call for ${r.contactName} to ${r.appName}.")
+                is com.jarvis.assistant.util.WhatsAppMessenger.CallResult.RequiresConfirmation ->
+                    ToolResult.Error("Confirm placing the ${r.callType} call to ${r.contactName} first.")
+                is com.jarvis.assistant.util.WhatsAppMessenger.CallResult.MultipleAppsFound ->
+                    ToolResult.Error("Multiple WhatsApp apps installed; choose one inside WhatsApp.")
+                is com.jarvis.assistant.util.WhatsAppMessenger.CallResult.ContactNotFound ->
+                    ToolResult.Error("No contact called ${r.name} was found.")
+                is com.jarvis.assistant.util.WhatsAppMessenger.CallResult.MultipleContactsFound ->
+                    ToolResult.Error("Several contacts match ${r.name}: ${r.matches.joinToString(", ")}.")
+                com.jarvis.assistant.util.WhatsAppMessenger.CallResult.MissingPermission ->
+                    ToolResult.Error("The contacts permission is not granted.")
+                is com.jarvis.assistant.util.WhatsAppMessenger.CallResult.Error ->
+                    ToolResult.Error(r.reason)
+            }
+        },
+        PhoneTool(
+            spec("phone_dnd_mode", "Reads or sets Android Do Not Disturb mode (off, priority, total_silence, alarms, status).", Risk.WRITE,
+                req("mode", "Target DND mode.", "string", "status", "off", "priority", "alarms", "total_silence")),
+            { "Do Not Disturb: ${it.str("mode")}" }
+        ) { a ->
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+                ?: return@PhoneTool ToolResult.Error("NotificationManager is unavailable.")
+            val mode = a.str("mode").lowercase(Locale.ROOT)
+            if (mode == "status") {
+                val filter = nm.currentInterruptionFilter
+                return@PhoneTool ToolResult.Ok("DND access=${nm.isNotificationPolicyAccessGranted}, filter=$filter")
+            }
+            if (!nm.isNotificationPolicyAccessGranted) {
+                ctx.startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return@PhoneTool ToolResult.Error("Do Not Disturb access is not granted. Opened the system settings page.")
+            }
+            val filter = when (mode) {
+                "off" -> android.app.NotificationManager.INTERRUPTION_FILTER_ALL
+                "priority" -> android.app.NotificationManager.INTERRUPTION_FILTER_PRIORITY
+                "alarms" -> android.app.NotificationManager.INTERRUPTION_FILTER_ALARMS
+                "total_silence" -> android.app.NotificationManager.INTERRUPTION_FILTER_NONE
+                else -> return@PhoneTool ToolResult.Error("Unknown DND mode '$mode'.")
+            }
+            nm.setInterruptionFilter(filter)
+            ToolResult.Ok("Do Not Disturb set to $mode.")
+        },
+        PhoneTool(
+            spec("phone_clipboard", "Reads or writes the device clipboard (note: Android 10+ restricts background clipboard reads).", Risk.WRITE,
+                req("action", "read or write", "string", "read", "write"),
+                opt("text", "Text to copy when action is write.")),
+            { if (it.str("action") == "write") "Copy text to clipboard" else "Read clipboard" }
+        ) { a ->
+            withContext(Dispatchers.Main) {
+                val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                    ?: return@withContext ToolResult.Error("ClipboardManager unavailable.")
+                when (a.str("action").lowercase(Locale.ROOT)) {
+                    "write" -> {
+                        val txt = a.str("text")
+                        if (txt.isEmpty()) return@withContext ToolResult.Error("Provide text to copy.")
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("JARVIS", txt))
+                        ToolResult.Ok("Copied ${txt.length} characters to clipboard.")
+                    }
+                    "read" -> {
+                        val clip = cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString()
+                        if (clip.isNullOrEmpty()) ToolResult.Ok("Clipboard is empty (or blocked while app is in background).")
+                        else ToolResult.Ok(clip.take(4_000))
+                    }
+                    else -> ToolResult.Error("Use action read or write.")
+                }
+            }
+        },
+        PhoneTool(
+            spec("phone_sms_compose", "Opens the default SMS app pre-filled with a recipient and message (never sends silently).", Risk.EXECUTE,
+                req("phone_number", "Recipient phone number."),
+                req("message", "Draft SMS text.")),
+            { "Compose SMS to ${it.str("phone_number")}: ${it.str("message").take(100)}" }
+        ) { a ->
+            val num = a.str("phone_number").filter { it.isDigit() || it == '+' }
+            val msg = a.str("message")
+            if (num.isBlank() || msg.isBlank()) ToolResult.Error("Phone number and message are both required.")
+            else {
+                val intent = Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:$num")).apply {
+                    putExtra("sms_body", msg)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                ctx.startActivity(intent)
+                ToolResult.Ok("Opened SMS composer for $num. Confirm and send in your messaging app.")
+            }
+        },
+        PhoneTool(
+            spec("phone_calendar_add", "Opens the Calendar app pre-filled with a new event.", Risk.EXECUTE,
+                req("title", "Event title."),
+                opt("description", "Event notes."),
+                opt("start_epoch_ms", "Start timestamp in epoch milliseconds.", "integer"),
+                opt("duration_minutes", "Duration in minutes (default 60).", "integer")),
+            { "Create calendar event \"${it.str("title")}\"" }
+        ) { a ->
+            val title = a.str("title")
+            if (title.isBlank()) ToolResult.Error("Event title is required.")
+            else {
+                val startMs = a.get("start_epoch_ms")?.takeIf { it.isJsonPrimitive }?.let { runCatching { it.asLong }.getOrNull() }
+                    ?: (System.currentTimeMillis() + 3_600_000L)
+                val durMin = (a.int("duration_minutes") ?: 60).coerceIn(5, 1440)
+                val intent = Intent(Intent.ACTION_INSERT, android.provider.CalendarContract.Events.CONTENT_URI).apply {
+                    putExtra(android.provider.CalendarContract.Events.TITLE, title)
+                    putExtra(android.provider.CalendarContract.Events.DESCRIPTION, a.str("description"))
+                    putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, startMs)
+                    putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, startMs + durMin * 60_000L)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                ctx.startActivity(intent)
+                ToolResult.Ok("Opened Calendar editor for \"$title\".")
+            }
+        },
+        PhoneTool(
+            spec("phone_call_state", "Reports permitted SIM call capabilities and current call state without accessing call audio.", Risk.READ),
+            { "Check SIM call capability and state" }
+        ) { _ ->
+            val audit = com.jarvis.assistant.comm.compat.SimCallCapabilityAudit.inspect(ctx)
+            val json = JSONObject()
+                .put("can_detect_state", audit.canDetectCallState)
+                .put("can_request_screening_role", audit.canRequestCallScreeningRole)
+                .put("dual_sided_audio_capture", false)
+                .put("limitation", audit.audioCaptureLimitation)
+            ToolResult.Ok(json.toString())
+        },
+        PhoneTool(
+            spec("phone_notifications_status", "Checks whether JARVIS Notification Listener access is enabled.", Risk.READ),
+            { "Check notification listener status" }
+        ) { _ ->
+            val enabled = androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)
+            ToolResult.Ok(JSONObject().put("notification_listener_enabled", enabled).toString())
+        },
+        PhoneTool(
+            spec("phone_location_last", "Reads the last known cached device location if location permission is already granted.", Risk.READ),
+            { "Read last known location" }
+        ) { _ ->
+            val fine = androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            val coarse = androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (!fine && !coarse) return@PhoneTool ToolResult.Error("Location permission is not granted.")
+            val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as? android.location.LocationManager
+                ?: return@PhoneTool ToolResult.Error("LocationManager unavailable.")
+            @Suppress("MissingPermission")
+            val loc = (if (fine) lm.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER) else null)
+                ?: lm.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER)
+                ?: lm.getLastKnownLocation(android.location.LocationManager.PASSIVE_PROVIDER)
+            if (loc == null) ToolResult.Error("No cached location available yet.")
+            else ToolResult.Ok(JSONObject().put("lat", loc.latitude).put("lon", loc.longitude).put("accuracy_m", loc.accuracy).put("provider", loc.provider).toString())
+        },
+        PhoneTool(
+            spec("phone_capabilities_report", "Returns the unified JARVIS device-control capability report across permissions, terminal, MCP, and backend.", Risk.READ),
+            { "Inspect unified capabilities" }
+        ) { _ ->
+            val cap = com.jarvis.assistant.comm.control.JarvisControlEngine.inspectCapabilities(ctx)
+            ToolResult.Ok(JSONObject()
+                .put("manufacturer", cap.manufacturer)
+                .put("model", cap.model)
+                .put("android", "${cap.androidRelease} (API ${cap.apiLevel})")
+                .put("terminal_backend", cap.activeTerminalBackend)
+                .put("termux_installed", cap.termuxInstalled)
+                .put("run_command_granted", cap.runCommandGranted)
+                .put("accessibility_active", cap.accessibilityActive)
+                .put("notification_listener_active", cap.notificationListenerActive)
+                .put("mcp_connected_servers", cap.mcpConnectedServers)
+                .put("mcp_live_tools", cap.mcpLiveTools)
+                .put("whatsapp_state", cap.whatsappState)
+                .put("supabase_configured", cap.supabaseConfigured)
+                .put("fcm_configured", cap.fcmConfigured)
+                .put("voip_ready", cap.voipReady)
+                .put("sim_dual_audio_supported", cap.simDualAudioSupported)
+                .put("unavailable", JSONObject(cap.unavailableReasons))
+                .toString())
         }
     )
 

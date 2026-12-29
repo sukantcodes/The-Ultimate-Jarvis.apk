@@ -4,12 +4,10 @@ import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -25,14 +23,12 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
-import com.jarvis.assistant.R
 import com.jarvis.assistant.comm.client.JcieApiClient
 import com.jarvis.assistant.comm.whatsapp.TermuxWhatsAppRuntimeManager
 import com.jarvis.assistant.comm.whatsapp.WhatsAppRuntimeSnapshot
 import com.jarvis.assistant.comm.whatsapp.WhatsAppRuntimeState
 import com.jarvis.assistant.ui.chat.ChatThemeColors
 import com.jarvis.assistant.ui.chat.liquid.LiquidMotion
-import com.jarvis.assistant.ui.settings.UiKit
 import com.jarvis.assistant.util.JarvisFonts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -43,14 +39,13 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Zero-terminal WhatsApp MCP connector sheet powered by the real open-source
- * `edouard-claude/whatsapp-mcp` v0.2.0 runtime (Rust `wa-mcp` + Go `wa-bridge` on `whatsmeow`)
- * inside JARVIS's existing Termux environment.
+ * QR-only WhatsApp MCP connector sheet powered by the canonical `edouard-claude/whatsapp-mcp`
+ * v0.2.0 runtime running inside JARVIS's active terminal architecture.
  *
- * Flat helper architecture avoids deeply nested local closures during Kotlin JVM codegen.
- * Strictly zero static hex colors (QR quiet zone/modules use ISO white/black only),
- * zero manual token/JSON pasting, real ZXing QR rendering, honest 12-state status,
- * and clear separation of Messaging vs Calling capabilities.
+ * - Shares [WhatsAppBrandIcon] with [ConnectorsActivity] (explicit #25D366 / #FFFFFF brand mark).
+ * - Zero manual pairing-code, API key, bearer token, JSON, or command entry.
+ * - Persistent installation survives closing this sheet or rotating the device.
+ * - Flat helper architecture keeps Kotlin JVM codegen lean.
  */
 object WhatsAppMcpSheet {
 
@@ -167,7 +162,6 @@ object WhatsAppMcpSheet {
         content.addView(buildHeader(ui, snap, stColor))
         content.addView(buildStatusCard(ui, snap, stColor))
         buildQrCard(ui, snap)?.let(content::addView)
-        buildPairCodeCard(ui, snap)?.let(content::addView)
         content.addView(buildActionsCard(ui, snap))
         content.addView(buildCapabilitiesCard(ui))
         buildBatteryCard(ui, snap)?.let(content::addView)
@@ -177,8 +171,7 @@ object WhatsAppMcpSheet {
             makeText(
                 ui,
                 "Unofficial integration powered by edouard-claude/whatsapp-mcp (MIT) & whatsmeow (MPL-2.0). " +
-                    "Not official Meta/WhatsApp API. Sessions and databases stay inside your device's Termux storage; " +
-                    "automated or bulk messaging may risk account restrictions.",
+                    "Not official Meta/WhatsApp API. Sessions, SQLite history, and build caches stay inside your device's terminal storage.",
                 10.5f,
                 ui.muted
             ).apply { setPadding(ui.dp(4), ui.dp(2), ui.dp(4), ui.dp(4)) }
@@ -191,28 +184,13 @@ object WhatsAppMcpSheet {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, ui.dp(12))
         }
-        val iconFrame = FrameLayout(ui.activity).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = ui.dp(14).toFloat()
-                setColor(ui.subtle)
-                setStroke(ui.dp(1).coerceAtLeast(1), ColorUtils.setAlphaComponent(ui.accent, 65))
-            }
-            val pad = ui.dp(9)
-            setPadding(pad, pad, pad, pad)
-            addView(ImageView(ui.activity).apply {
-                setImageResource(R.drawable.ic_conn_whatsapp)
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            })
-        }
-        header.addView(iconFrame, LinearLayout.LayoutParams(ui.dp(46), ui.dp(46)))
+        header.addView(WhatsAppBrandIcon.createTile(ui.activity, 46))
         header.addView(
             LinearLayout(ui.activity).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(ui.dp(12), 0, ui.dp(8), 0)
                 addView(makeText(ui, "WhatsApp MCP", 18f, ui.primary, bold = true))
-                addView(makeText(ui, "edouard-claude/whatsapp-mcp v${snap.upstreamVersion} · Termux", 11.5f, ui.muted))
+                addView(makeText(ui, "v${snap.upstreamVersion} · ${snap.terminalBackendName}", 11.5f, ui.muted))
             },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
@@ -226,7 +204,7 @@ object WhatsAppMcpSheet {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        if (snap.state.isBusy) {
+        if (snap.state.isBusy || snap.installActive) {
             row.addView(
                 ProgressBar(ui.activity).apply { indeterminateTintList = ColorStateList.valueOf(stColor) },
                 LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)).apply { marginEnd = ui.dp(10) }
@@ -237,6 +215,11 @@ object WhatsAppMcpSheet {
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
         card.addView(row)
+        if (snap.installStage.isNotBlank() && (snap.installActive || snap.installStage == "failed")) {
+            card.addView(makeText(ui, "Stage: ${snap.installStage}", 11.5f, ui.muted, mono = true).apply {
+                setPadding(0, ui.dp(5), 0, 0)
+            })
+        }
         if (!snap.accountJid.isNullOrBlank()) {
             card.addView(makeText(ui, "Account: ${snap.accountAlias} (${snap.accountJid})", 11.5f, ui.muted, mono = true).apply {
                 setPadding(0, ui.dp(6), 0, 0)
@@ -271,7 +254,7 @@ object WhatsAppMcpSheet {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = ui.dp(14).toFloat()
-                setColor(Color.WHITE) // Quiet zone required by QR scanners in dark themes.
+                setColor(Color.WHITE) // ISO quiet zone required for QR scanners on dark themes.
             }
         }
         card.addView(qrView, LinearLayout.LayoutParams(qrSizePx, qrSizePx).apply {
@@ -302,31 +285,31 @@ object WhatsAppMcpSheet {
         return card
     }
 
-    private fun buildPairCodeCard(ui: SheetUi, snap: WhatsAppRuntimeSnapshot): View? {
-        val pairCode = snap.pairCode?.takeIf { it.isNotBlank() } ?: return null
-        return makeCard(ui).apply {
-            addView(makeText(ui, "Enter This Pairing Code in WhatsApp", 13.5f, ui.primary, bold = true).apply {
-                gravity = Gravity.CENTER
-            })
-            addView(makeText(ui, pairCode, 28f, ui.accent, bold = true, mono = true).apply {
-                gravity = Gravity.CENTER
-                setPadding(0, ui.dp(10), 0, ui.dp(6))
-            })
-            addView(makeText(ui, "WhatsApp → Linked Devices → Link a Device → Link with phone number instead.", 11.5f, ui.muted).apply {
-                gravity = Gravity.CENTER
-            })
-        }
-    }
-
     private fun buildActionsCard(ui: SheetUi, snap: WhatsAppRuntimeSnapshot): View {
         val card = makeCard(ui)
         val gap = ui.dp(8)
         when {
-            !snap.termuxInstalled -> {
-                card.addView(makeText(ui, "JARVIS uses its Termux environment to run WhatsApp MCP locally on your device.", 12f, ui.muted).apply {
+            snap.installActive -> {
+                card.addView(makeText(ui, "Build continues safely if you close this sheet or rotate the screen. Caches are preserved.", 12f, ui.muted).apply {
                     setPadding(0, 0, 0, gap)
                 })
-                card.addView(makeActionButton(ui, "Recheck Termux") {
+                card.addView(makeActionButton(ui, "Cancel Installation", danger = true) {
+                    TermuxWhatsAppRuntimeManager.cancelInstall()
+                }, matchWrapParams(0))
+            }
+            !snap.termuxInstalled -> {
+                card.addView(makeText(ui, "JARVIS runs WhatsApp MCP through its active Termux terminal backend.", 12f, ui.muted).apply {
+                    setPadding(0, 0, 0, gap)
+                })
+                card.addView(makeActionButton(ui, "Recheck Terminal") {
+                    ui.launchAction { TermuxWhatsAppRuntimeManager.checkRuntime(ui.activity) }
+                }, matchWrapParams(0))
+            }
+            snap.lastError == "active_backend_not_termux" -> {
+                card.addView(makeText(ui, "Switch JARVIS Terminal to Termux (run: jpkg engine termux), then tap Recheck.", 12f, ui.muted).apply {
+                    setPadding(0, 0, 0, gap)
+                })
+                card.addView(makeActionButton(ui, "Recheck Terminal") {
                     ui.launchAction { TermuxWhatsAppRuntimeManager.checkRuntime(ui.activity) }
                 }, matchWrapParams(0))
             }
@@ -339,11 +322,11 @@ object WhatsAppMcpSheet {
                 }, matchWrapParams(0))
             }
             !snap.binariesInstalled -> {
-                card.addView(makeActionButton(ui, "Install & Build WhatsApp MCP") {
-                    ui.launchAction {
-                        TermuxWhatsAppRuntimeManager.installOrRepair(ui.activity)
-                            .onFailure { ui.toast(it.message ?: "Install failed") }
-                    }
+                card.addView(makeActionButton(ui, "Connect (Install & Pair QR)") {
+                    TermuxWhatsAppRuntimeManager.launchInstallPersistent(ui.activity)
+                }, matchWrapParams(gap))
+                card.addView(makeActionButton(ui, "Recheck Runtime", outlined = true) {
+                    ui.launchAction { TermuxWhatsAppRuntimeManager.checkRuntime(ui.activity) }
                 }, matchWrapParams(0))
             }
             snap.state == WhatsAppRuntimeState.CONNECTED -> {
@@ -370,20 +353,14 @@ object WhatsAppMcpSheet {
                         TermuxWhatsAppRuntimeManager.startPairingQr(ui.activity)
                             .onFailure { ui.toast(it.message ?: "QR pairing failed") }
                     }
-                }, matchWrapParams(gap))
-                card.addView(makeActionButton(ui, "Pair with Phone Number", outlined = true) {
-                    showPhonePairDialog(ui)
                 }, matchWrapParams(0))
             }
             else -> {
                 card.addView(makeActionButton(ui, "Connect with QR Code") {
                     ui.launchAction {
-                        TermuxWhatsAppRuntimeManager.startPairingQr(ui.activity)
+                        TermuxWhatsAppRuntimeManager.connectQrFlow(ui.activity)
                             .onFailure { ui.toast(it.message ?: "QR pairing failed") }
                     }
-                }, matchWrapParams(gap))
-                card.addView(makeActionButton(ui, "Pair with Phone Number", outlined = true) {
-                    showPhonePairDialog(ui)
                 }, matchWrapParams(gap))
                 card.addView(makeActionButton(ui, "Refresh Status", outlined = true) {
                     ui.launchAction { TermuxWhatsAppRuntimeManager.checkRuntime(ui.activity) }
@@ -396,7 +373,7 @@ object WhatsAppMcpSheet {
     private fun confirmUnlink(ui: SheetUi) {
         MaterialAlertDialogBuilder(ui.activity)
             .setTitle("Unlink WhatsApp?")
-            .setMessage("Removes this linked device from WhatsApp and clears local MCP access. Stored history remains in Termux.")
+            .setMessage("Removes this linked device from WhatsApp and clears local MCP access. Stored history and build cache stay in Termux.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Unlink") { _, _ ->
                 ui.launchAction { TermuxWhatsAppRuntimeManager.disconnect(ui.activity, logoutAccount = true) }
@@ -412,7 +389,7 @@ object WhatsAppMcpSheet {
         })
         val rows = listOf(
             Triple("WhatsApp Messaging", "Supported · 39 real MCP tools (read, FTS5 search, send, media, groups)", ui.success),
-            Triple("WhatsApp Voice & Video Calling", "Unsupported · Not exposed by edouard-claude/whatsapp-mcp v0.2.0", ui.muted),
+            Triple("WhatsApp Voice & Video Calling", "App handoff only · Not exposed by edouard-claude/whatsapp-mcp v0.2.0", ui.muted),
             Triple("JARVIS VoIP", "Not configured · Requires WebRTC SDK + TURN/signaling server", ui.warning),
             Triple("Normal SIM Calling", "Android SDK permitted features only (no dual-sided call audio)", ui.warning)
         )
@@ -461,26 +438,30 @@ object WhatsAppMcpSheet {
         if (!ui.showDiagnostics) return
         val diagCard = makeCard(ui)
         val summary = buildString {
+            appendLine("Active terminal backend: ${snap.terminalBackendName}")
             appendLine("Termux installed: ${snap.termuxInstalled}")
             appendLine("RUN_COMMAND permission: ${snap.runCommandGranted}")
             appendLine("Termux:Boot installed: ${snap.termuxBootInstalled}")
             appendLine("Architecture: ${snap.architecture}")
             appendLine("Binaries built: ${snap.binariesInstalled}")
+            appendLine("Build cache (bridge / mcp): ${snap.bridgeCacheStatus} / ${snap.mcpCacheStatus}")
+            appendLine("Last build ms (bridge / mcp): ${snap.lastBridgeBuildMs} / ${snap.lastMcpBuildMs}")
+            appendLine("Doctor verified: ${snap.doctorVerified}")
             appendLine("Supervisor active: ${snap.supervisorRunning}")
             appendLine("MCP /health (127.0.0.1:${snap.servicePort}): ${snap.mcpHealthy}")
             appendLine("WhatsApp bridge alive: ${snap.bridgeAlive}")
             appendLine("Saved session DB: ${snap.sessionDbExists}")
             appendLine("Battery optimized (risk): ${snap.batteryOptimized}")
-            append("Notice: Unofficial WhatsApp Web client (MIT + whatsmeow MPL-2.0). Keep primary phone online periodically.")
+            append("Notice: Unofficial WhatsApp Web client (MIT + whatsmeow MPL-2.0).")
         }
         diagCard.addView(makeText(ui, summary, 11.5f, ui.muted, mono = true))
         if (snap.diagnosticsLog.isNotBlank()) {
             diagCard.addView(makeText(ui, "\n--- Recent Output (scrubbed) ---\n${snap.diagnosticsLog}", 10.5f, ui.muted, mono = true))
         }
-        if (snap.termuxInstalled && snap.runCommandGranted) {
+        if (snap.termuxInstalled && snap.runCommandGranted && !snap.installActive) {
             diagCard.addView(
-                makeActionButton(ui, "Repair / Rebuild Binaries", outlined = true) {
-                    ui.launchAction { TermuxWhatsAppRuntimeManager.installOrRepair(ui.activity) }
+                makeActionButton(ui, "Verify / Repair Binaries (Cached)", outlined = true) {
+                    TermuxWhatsAppRuntimeManager.launchInstallPersistent(ui.activity)
                 },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     topMargin = ui.dp(8)
@@ -488,38 +469,6 @@ object WhatsAppMcpSheet {
             )
         }
         content.addView(diagCard)
-    }
-
-    private fun showPhonePairDialog(ui: SheetUi) {
-        val input = UiKit.input(ui.activity, "e.g. 919876543210").apply {
-            inputType = InputType.TYPE_CLASS_PHONE
-            minHeight = ui.dp(48)
-        }
-        val wrap = LinearLayout(ui.activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(4))
-            addView(makeText(ui, "Enter your full WhatsApp number in international digits without + or leading 0.", 12.5f, ui.muted).apply {
-                setPadding(0, 0, 0, ui.dp(10))
-            })
-            addView(input)
-        }
-        val ad = MaterialAlertDialogBuilder(ui.activity)
-            .setTitle("Pair with Phone Number")
-            .setView(wrap)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Get 8-Char Code", null)
-            .create()
-        ad.setOnShowListener {
-            ad.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val digits = input.text?.toString().orEmpty()
-                ad.dismiss()
-                ui.launchAction {
-                    TermuxWhatsAppRuntimeManager.startPairingCode(ui.activity, digits)
-                        .onFailure { ui.toast(it.message ?: "Pairing failed") }
-                }
-            }
-        }
-        ad.show()
     }
 
     private fun makeCard(ui: SheetUi): LinearLayout = LinearLayout(ui.activity).apply {

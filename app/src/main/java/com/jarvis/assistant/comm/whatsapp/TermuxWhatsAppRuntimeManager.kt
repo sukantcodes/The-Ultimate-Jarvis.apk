@@ -6,17 +6,19 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
-import android.util.Base64
 import com.google.gson.JsonObject
 import com.jarvis.assistant.auth.AuthManager
 import com.jarvis.assistant.comm.client.JcieApiClient
 import com.jarvis.assistant.provider.HttpRequestSpec
 import com.jarvis.assistant.provider.ProviderRuntime
+import com.jarvis.assistant.tools.ToolRuntime
 import com.jarvis.assistant.tools.mcp.McpConfigStore
 import com.jarvis.assistant.tools.mcp.McpHttpClient
 import com.jarvis.assistant.tools.mcp.McpRuntime
 import com.jarvis.assistant.tools.mcp.McpServerConfig
 import com.jarvis.assistant.tools.terminal.RunningCommand
+import com.jarvis.assistant.tools.terminal.SwitchingBackend
+import com.jarvis.assistant.tools.terminal.TerminalManager
 import com.jarvis.assistant.tools.terminal.TermuxBackend
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -36,15 +38,16 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Manages the real local `edouard-claude/whatsapp-mcp` v0.2.0 runtime inside JARVIS's existing
- * Termux environment ([TermuxBackend]). Zero fake PIDs, zero simulated QR codes, zero tokens in logs.
+ * Manages the real local `edouard-claude/whatsapp-mcp` v0.2.0 runtime strictly through JARVIS's
+ * existing terminal architecture ([ToolRuntime.terminal] / [TerminalManager] / [SwitchingBackend]).
  *
- * Flow:
- * 1. Verifies Termux + `RUN_COMMAND` permission + native Bionic `wa-mcp` & `wa-bridge` binaries.
- * 2. Installs/builds pinned upstream commit `27b6aa5` (with minimal opt-in `WA_EMIT_RAW_QR=1` patch) inside Termux.
- * 3. Pairs via real WhatsApp QR code (rendered with ZXing inside JARVIS) or 8-char phone pairing code.
- * 4. Runs `wa-mcp service --port 47311` under a `flock`-locked `supervisor.sh` with exponential backoff + wake-lock + `Termux:Boot`.
- * 5. Reads the `0600` loopback bearer token once into [McpConfigStore], refreshes [McpRuntime], and verifies real `session_status`.
+ * Guarantees:
+ * - Zero direct `TermuxBackend` bypass: honors the user's active JARVIS terminal backend honestly.
+ * - Single canonical installer (`assets/whatsapp_mcp/install-termux.sh`) with persistent build
+ *   caching and strict `wa-mcp doctor` exit-code checking (no `|| true`).
+ * - Persistent managed installation surviving sheet dismissal and rotation, cancelled only by user action.
+ * - QR-only onboarding (zero manual token, JSON, command, or pairing-code entry).
+ * - `Connected` is reported only after `/health == 200`, authenticated `session_status`, and tool discovery.
  */
 object TermuxWhatsAppRuntimeManager {
     private const val PREFS = "jarvis_wa_mcp_runtime"
@@ -53,8 +56,16 @@ object TermuxWhatsAppRuntimeManager {
     private const val KEY_PORT = "service_port"
     private const val KEY_LAST_CONNECTED = "last_connected_ms"
     private const val KEY_LAST_JID_MASKED = "last_jid_masked"
+    private const val KEY_INSTALL_STAGE = "install_stage"
+    private const val KEY_BRIDGE_CACHE = "bridge_cache_status"
+    private const val KEY_MCP_CACHE = "mcp_cache_status"
+    private const val KEY_BRIDGE_BUILD_MS = "last_bridge_build_ms"
+    private const val KEY_MCP_BUILD_MS = "last_mcp_build_ms"
+    private const val KEY_DOCTOR_VERIFIED = "doctor_verified"
     private const val UPSTREAM_COMMIT = "27b6aa5"
-    private const val MAX_DIAG_CHARS = 3_500
+    private const val MAX_DIAG_CHARS = 4_000
+    // Generous ceiling solely to avoid infinite zombie hang if Termux process disappears without callback.
+    private const val INSTALL_WAIT_SLICE_MS = 10_000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val opMutex = Mutex()
@@ -62,44 +73,58 @@ object TermuxWhatsAppRuntimeManager {
     val state: StateFlow<WhatsAppRuntimeSnapshot> = _state.asStateFlow()
 
     @Volatile private var activePairCmd: RunningCommand? = null
+    @Volatile private var activeInstallCmd: RunningCommand? = null
+    @Volatile private var installCancelledByUser = false
     @Volatile private var startupTriggered = false
 
     fun isEnabledByUser(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, false)
+        prefs(context).getBoolean(KEY_ENABLED, false)
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     private fun setEnabledByUser(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean(KEY_ENABLED, enabled)
-            .apply()
+        prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply()
     }
 
     private fun savedPort(context: Context): Int =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getInt(KEY_PORT, WhatsAppRuntimeSnapshot.DEFAULT_PORT)
+        prefs(context).getInt(KEY_PORT, WhatsAppRuntimeSnapshot.DEFAULT_PORT)
             .takeIf { it in 1024..65535 } ?: WhatsAppRuntimeSnapshot.DEFAULT_PORT
 
     private fun savedAlias(context: Context): String =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_ALIAS, WhatsAppRuntimeSnapshot.DEFAULT_ALIAS)
+        prefs(context).getString(KEY_ALIAS, WhatsAppRuntimeSnapshot.DEFAULT_ALIAS)
             ?.takeIf { it.matches(Regex("^[a-z0-9_-]{1,24}$")) }
             ?: WhatsAppRuntimeSnapshot.DEFAULT_ALIAS
 
     private fun saveConnected(context: Context, maskedJid: String?) {
-        val now = System.currentTimeMillis()
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putLong(KEY_LAST_CONNECTED, now)
+        prefs(context).edit()
+            .putLong(KEY_LAST_CONNECTED, System.currentTimeMillis())
             .apply { if (!maskedJid.isNullOrBlank()) putString(KEY_LAST_JID_MASKED, maskedJid) }
             .apply()
     }
 
+    private fun persistInstallMeta(
+        context: Context,
+        stage: String,
+        meta: WhatsAppRuntimeParser.InstallMeta? = null
+    ) {
+        prefs(context).edit().apply {
+            putString(KEY_INSTALL_STAGE, stage)
+            if (meta != null) {
+                putString(KEY_BRIDGE_CACHE, meta.bridgeCache)
+                putString(KEY_MCP_CACHE, meta.mcpCache)
+                putLong(KEY_BRIDGE_BUILD_MS, meta.bridgeMs)
+                putLong(KEY_MCP_BUILD_MS, meta.mcpMs)
+                putBoolean(KEY_DOCTOR_VERIFIED, meta.doctorOk)
+            }
+        }.apply()
+    }
+
     private fun lastConnectedMs(context: Context): Long? =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getLong(KEY_LAST_CONNECTED, 0L)
-            .takeIf { it > 0L }
+        prefs(context).getLong(KEY_LAST_CONNECTED, 0L).takeIf { it > 0L }
 
     private fun lastJidMasked(context: Context): String? =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_LAST_JID_MASKED, null)
+        prefs(context).getString(KEY_LAST_JID_MASKED, null)
 
     fun isTermuxBootInstalled(context: Context): Boolean = try {
         context.packageManager.getPackageInfo("com.termux.boot", 0); true
@@ -132,6 +157,20 @@ object TermuxWhatsAppRuntimeManager {
         }
     }
 
+    /** Resolves JARVIS's shared [TerminalManager] (never instantiates a parallel backend). */
+    private fun terminalManager(context: Context): TerminalManager? =
+        runCatching { ToolRuntime.get(context.applicationContext).terminal }.getOrNull()
+
+    private fun activeBackendLabel(context: Context): String {
+        val mgr = terminalManager(context)
+        if (mgr != null) return mgr.backend.name
+        return when {
+            !SwitchingBackend.wantsTermux(context) -> "App shell"
+            TermuxBackend.isInstalled(context) -> "Termux"
+            else -> "App shell"
+        }
+    }
+
     /** Called asynchronously from `JarvisApp.onCreate()`. Never blocks the UI thread. */
     fun startupRestoreAsync(context: Context) {
         if (startupTriggered) return
@@ -155,7 +194,9 @@ object TermuxWhatsAppRuntimeManager {
 
     private fun updateLocalSnapshot(context: Context) {
         val current = _state.value
+        val p = prefs(context)
         _state.value = current.copy(
+            terminalBackendName = activeBackendLabel(context),
             termuxInstalled = TermuxBackend.isInstalled(context),
             runCommandGranted = TermuxBackend.hasRunCommandPermission(context),
             termuxBootInstalled = isTermuxBootInstalled(context),
@@ -164,6 +205,13 @@ object TermuxWhatsAppRuntimeManager {
             accountAlias = savedAlias(context),
             accountJid = current.accountJid ?: lastJidMasked(context),
             lastConnectedAtMs = lastConnectedMs(context),
+            installStage = p.getString(KEY_INSTALL_STAGE, "").orEmpty(),
+            bridgeCacheStatus = p.getString(KEY_BRIDGE_CACHE, "unknown").orEmpty(),
+            mcpCacheStatus = p.getString(KEY_MCP_CACHE, "unknown").orEmpty(),
+            lastBridgeBuildMs = p.getLong(KEY_BRIDGE_BUILD_MS, 0L),
+            lastMcpBuildMs = p.getLong(KEY_MCP_BUILD_MS, 0L),
+            doctorVerified = p.getBoolean(KEY_DOCTOR_VERIFIED, false),
+            installActive = activeInstallCmd?.isAlive == true,
             batteryOptimized = isBatteryOptimized(context),
             enabledByUser = isEnabledByUser(context)
         )
@@ -183,7 +231,6 @@ object TermuxWhatsAppRuntimeManager {
         detail: String,
         error: String? = null,
         qrPayload: String? = _state.value.qrPayload,
-        pairCode: String? = _state.value.pairCode,
         mcpHealthy: Boolean = _state.value.mcpHealthy,
         bridgeAlive: Boolean = _state.value.bridgeAlive,
         supervisorRunning: Boolean = _state.value.supervisorRunning,
@@ -192,10 +239,14 @@ object TermuxWhatsAppRuntimeManager {
         accountJid: String? = _state.value.accountJid,
         toolCount: Int = _state.value.discoveredToolCount,
         arch: String = _state.value.architecture,
-        port: Int = _state.value.servicePort
+        port: Int = _state.value.servicePort,
+        installStage: String = _state.value.installStage,
+        installActive: Boolean = activeInstallCmd?.isAlive == true
     ) {
+        val p = prefs(context)
         val next = _state.value.copy(
             state = state,
+            terminalBackendName = activeBackendLabel(context),
             termuxInstalled = TermuxBackend.isInstalled(context),
             runCommandGranted = TermuxBackend.hasRunCommandPermission(context),
             termuxBootInstalled = isTermuxBootInstalled(context),
@@ -211,9 +262,16 @@ object TermuxWhatsAppRuntimeManager {
             discoveredToolCount = toolCount,
             lastConnectedAtMs = lastConnectedMs(context),
             qrPayload = qrPayload,
-            pairCode = pairCode,
+            pairCode = null,
             statusDetail = detail,
             lastError = error,
+            installStage = installStage,
+            bridgeCacheStatus = p.getString(KEY_BRIDGE_CACHE, "unknown").orEmpty(),
+            mcpCacheStatus = p.getString(KEY_MCP_CACHE, "unknown").orEmpty(),
+            lastBridgeBuildMs = p.getLong(KEY_BRIDGE_BUILD_MS, 0L),
+            lastMcpBuildMs = p.getLong(KEY_MCP_BUILD_MS, 0L),
+            doctorVerified = p.getBoolean(KEY_DOCTOR_VERIFIED, false),
+            installActive = installActive,
             batteryOptimized = isBatteryOptimized(context),
             enabledByUser = isEnabledByUser(context)
         )
@@ -243,49 +301,79 @@ object TermuxWhatsAppRuntimeManager {
         }
     }
 
-    /** Runs a real Termux probe + loopback `/health` + real MCP `session_status` verification. */
-    suspend fun checkRuntime(context: Context): WhatsAppRuntimeSnapshot = opMutex.withLock {
-        val app = context.applicationContext
-        val installed = TermuxBackend.isInstalled(app)
-        val granted = TermuxBackend.hasRunCommandPermission(app)
+    /** Validates that JARVIS's active terminal backend is Termux without silently switching it. */
+    private fun requireActiveTermuxManager(app: Context): Pair<TerminalManager?, String?> {
         val archFallback = Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"
-        if (!installed) {
+        if (!TermuxBackend.isInstalled(app)) {
             publishState(
                 app,
                 WhatsAppRuntimeState.NOT_INSTALLED,
                 detail = "Termux is not installed. Install Termux (F-Droid/GitHub) to run WhatsApp MCP locally.",
                 error = "termux_not_installed",
                 qrPayload = null,
-                pairCode = null,
                 mcpHealthy = false,
                 bridgeAlive = false,
                 supervisorRunning = false,
                 binariesInstalled = false,
                 arch = archFallback
             )
-            return@withLock _state.value
+            return null to "termux_not_installed"
         }
-        if (!granted) {
+        val mgr = terminalManager(app)
+        if (mgr == null) {
+            publishState(
+                app,
+                WhatsAppRuntimeState.RUNTIME_ERROR,
+                detail = "JARVIS TerminalManager is unavailable on this device.",
+                error = "terminal_manager_unavailable",
+                qrPayload = null,
+                mcpHealthy = false,
+                bridgeAlive = false,
+                supervisorRunning = false,
+                arch = archFallback
+            )
+            return null to "terminal_manager_unavailable"
+        }
+        if (!mgr.backend.isRemote) {
+            publishState(
+                app,
+                WhatsAppRuntimeState.RUNTIME_ERROR,
+                detail = "Active JARVIS terminal backend is '${mgr.backend.name}' (no Go/Rust/pkg). Switch JARVIS Terminal to Termux (run: jpkg engine termux) — JARVIS will not silently switch backends.",
+                error = "active_backend_not_termux",
+                qrPayload = null,
+                mcpHealthy = false,
+                bridgeAlive = false,
+                supervisorRunning = false,
+                arch = archFallback
+            )
+            return null to "active_backend_not_termux"
+        }
+        if (!TermuxBackend.hasRunCommandPermission(app)) {
             publishState(
                 app,
                 WhatsAppRuntimeState.RUNTIME_ERROR,
                 detail = "Grant JARVIS 'Run commands in Termux environment' permission and enable allow-external-apps=true in ~/.termux/termux.properties.",
                 error = "run_command_permission_missing",
                 qrPayload = null,
-                pairCode = null,
                 mcpHealthy = false,
                 bridgeAlive = false,
                 supervisorRunning = false,
                 arch = archFallback
             )
-            return@withLock _state.value
+            return null to "run_command_permission_missing"
         }
+        return mgr to null
+    }
 
-        publishState(app, WhatsAppRuntimeState.CHECKING_RUNTIME, detail = "Checking Termux binaries, session, and MCP health…")
+    /** Runs a real probe through JARVIS's [TerminalManager], checks `/health`, and verifies MCP `session_status`. */
+    suspend fun checkRuntime(context: Context): WhatsAppRuntimeSnapshot = opMutex.withLock {
+        val app = context.applicationContext
+        val (mgr, err) = requireActiveTermuxManager(app)
+        if (mgr == null || err != null) return@withLock _state.value
+
+        publishState(app, WhatsAppRuntimeState.CHECKING_RUNTIME, detail = "Checking ${mgr.backend.name} binaries, cache, session, and MCP health…")
         val alias = savedAlias(app)
-        val probeScript = WhatsAppTermuxScripts.probeScript(alias, WhatsAppRuntimeSnapshot.DEFAULT_PORT)
-
-        val (ok, output) = runTermux(app, probeScript, timeoutMs = 20_000L)
+        val (ok, output) = runInTerminal(mgr, WhatsAppTermuxScripts.probeScript(alias, WhatsAppRuntimeSnapshot.DEFAULT_PORT), timeoutMs = 20_000L)
         if (!ok) {
             publishState(
                 app,
@@ -304,7 +392,7 @@ object TermuxWhatsAppRuntimeManager {
             publishState(
                 app,
                 WhatsAppRuntimeState.RUNTIME_ERROR,
-                detail = "Could not parse Termux runtime probe output.",
+                detail = "Could not parse terminal runtime probe output.",
                 error = "probe_parse_failed",
                 mcpHealthy = false,
                 bridgeAlive = false,
@@ -318,10 +406,9 @@ object TermuxWhatsAppRuntimeManager {
             publishState(
                 app,
                 WhatsAppRuntimeState.NOT_INSTALLED,
-                detail = "edouard-claude/whatsapp-mcp v${WhatsAppRuntimeSnapshot.UPSTREAM_VERSION} is not built in Termux yet. Tap Connect to install.",
+                detail = "edouard-claude/whatsapp-mcp v${WhatsAppRuntimeSnapshot.UPSTREAM_VERSION} is not built in ${mgr.backend.name} yet. Tap Connect to install.",
                 error = null,
                 qrPayload = null,
-                pairCode = null,
                 binariesInstalled = false,
                 sessionDbExists = probe.sessionDbExists,
                 supervisorRunning = probe.supervisorAlive,
@@ -333,7 +420,7 @@ object TermuxWhatsAppRuntimeManager {
             return@withLock _state.value
         }
 
-        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_PORT, probe.port).apply()
+        prefs(app).edit().putInt(KEY_PORT, probe.port).apply()
 
         val healthOk = probeHealthEndpoint(app, probe.port)
         if (healthOk) {
@@ -348,7 +435,6 @@ object TermuxWhatsAppRuntimeManager {
                         detail = "WhatsApp MCP live · $toolCount tools active in Chatbox",
                         error = null,
                         qrPayload = null,
-                        pairCode = null,
                         binariesInstalled = true,
                         sessionDbExists = true,
                         supervisorRunning = probe.supervisorAlive,
@@ -360,63 +446,57 @@ object TermuxWhatsAppRuntimeManager {
                         port = probe.port
                     )
                 }
-                expired -> {
-                    publishState(
-                        app,
-                        WhatsAppRuntimeState.SESSION_EXPIRED,
-                        detail = "WhatsApp session expired or was unlinked. Re-pair via QR or pairing code.",
-                        error = "session_expired",
-                        binariesInstalled = true,
-                        sessionDbExists = probe.sessionDbExists,
-                        supervisorRunning = probe.supervisorAlive,
-                        mcpHealthy = true,
-                        bridgeAlive = false,
-                        toolCount = toolCount,
-                        arch = probe.arch,
-                        port = probe.port
-                    )
-                }
-                probe.sessionDbExists -> {
-                    publishState(
-                        app,
-                        WhatsAppRuntimeState.RECONNECTING,
-                        detail = "MCP server healthy ($toolCount tools); waiting for WhatsApp session reconnect…",
-                        error = null,
-                        binariesInstalled = true,
-                        sessionDbExists = true,
-                        supervisorRunning = probe.supervisorAlive,
-                        mcpHealthy = true,
-                        bridgeAlive = false,
-                        toolCount = toolCount,
-                        arch = probe.arch,
-                        port = probe.port
-                    )
-                }
-                else -> {
-                    publishState(
-                        app,
-                        WhatsAppRuntimeState.DISCONNECTED,
-                        detail = "MCP server ready ($toolCount tools), no WhatsApp account paired yet.",
-                        error = null,
-                        binariesInstalled = true,
-                        sessionDbExists = false,
-                        supervisorRunning = probe.supervisorAlive,
-                        mcpHealthy = true,
-                        bridgeAlive = false,
-                        toolCount = toolCount,
-                        arch = probe.arch,
-                        port = probe.port
-                    )
-                }
+                expired -> publishState(
+                    app,
+                    WhatsAppRuntimeState.SESSION_EXPIRED,
+                    detail = "WhatsApp session expired or was unlinked. Re-pair via QR code.",
+                    error = "session_expired",
+                    binariesInstalled = true,
+                    sessionDbExists = probe.sessionDbExists,
+                    supervisorRunning = probe.supervisorAlive,
+                    mcpHealthy = true,
+                    bridgeAlive = false,
+                    toolCount = toolCount,
+                    arch = probe.arch,
+                    port = probe.port
+                )
+                probe.sessionDbExists -> publishState(
+                    app,
+                    WhatsAppRuntimeState.RECONNECTING,
+                    detail = "MCP server healthy ($toolCount tools); waiting for WhatsApp session reconnect…",
+                    error = null,
+                    binariesInstalled = true,
+                    sessionDbExists = true,
+                    supervisorRunning = probe.supervisorAlive,
+                    mcpHealthy = true,
+                    bridgeAlive = false,
+                    toolCount = toolCount,
+                    arch = probe.arch,
+                    port = probe.port
+                )
+                else -> publishState(
+                    app,
+                    WhatsAppRuntimeState.DISCONNECTED,
+                    detail = "MCP server ready ($toolCount tools), no WhatsApp account paired yet.",
+                    error = null,
+                    binariesInstalled = true,
+                    sessionDbExists = false,
+                    supervisorRunning = probe.supervisorAlive,
+                    mcpHealthy = true,
+                    bridgeAlive = false,
+                    toolCount = toolCount,
+                    arch = probe.arch,
+                    port = probe.port
+                )
             }
         } else {
             publishState(
                 app,
                 WhatsAppRuntimeState.DISCONNECTED,
                 detail = if (probe.sessionDbExists) {
-                    "Binaries and saved session ready. Tap Connect/Reconnect to start the MCP service."
+                    "Cached binaries and saved session ready. Tap Connect to start the MCP service."
                 } else {
-                    "Binaries installed. Tap Connect to pair your WhatsApp account."
+                    "Binaries verified. Tap Connect to pair your WhatsApp account via QR code."
                 },
                 error = null,
                 binariesInstalled = true,
@@ -431,86 +511,222 @@ object TermuxWhatsAppRuntimeManager {
         return@withLock _state.value
     }
 
-    /** Builds `edouard-claude/whatsapp-mcp` natively inside Termux (`aarch64-linux-android`). */
+    /**
+     * Launches the canonical cached installer persistently on [scope] so closing the Connectors
+     * sheet or rotating the screen never interrupts a valid first compilation.
+     * Cancelled only via [cancelInstall].
+     */
+    fun launchInstallPersistent(context: Context) {
+        val app = context.applicationContext
+        if (activeInstallCmd?.isAlive == true) return
+        scope.launch { installOrRepair(app) }
+    }
+
+    fun cancelInstall() {
+        installCancelledByUser = true
+        activeInstallCmd?.kill(2_000L)
+        activeInstallCmd = null
+    }
+
+    /**
+     * Runs the single canonical `assets/whatsapp_mcp/install-termux.sh` through JARVIS's active
+     * [TerminalManager]. Has NO arbitrary 20-minute kill timeout, enforces strict `doctor` exit 0,
+     * and additionally verifies `/health` + real MCP `initialize`/`tools/list` discovery.
+     */
     suspend fun installOrRepair(context: Context): Result<Unit> = opMutex.withLock {
         val app = context.applicationContext
-        if (!TermuxBackend.isInstalled(app)) {
-            return@withLock Result.failure(IllegalStateException("Termux is not installed."))
+        val (mgr, err) = requireActiveTermuxManager(app)
+        if (mgr == null || err != null) {
+            return@withLock Result.failure(IllegalStateException(err ?: "Terminal backend unavailable."))
         }
-        if (!TermuxBackend.hasRunCommandPermission(app)) {
-            return@withLock Result.failure(IllegalStateException("RUN_COMMAND permission is not granted."))
-        }
-
+        installCancelledByUser = false
+        persistInstallMeta(app, "env_detect")
         publishState(
             app,
             WhatsAppRuntimeState.INSTALLING_DEPENDENCIES,
-            detail = "Installing Go/Rust/protobuf in Termux and compiling edouard-claude/whatsapp-mcp v0.2.0… (first build takes several minutes)",
-            error = null
+            detail = "Preparing canonical WhatsApp MCP installer in ${mgr.backend.name}…",
+            error = null,
+            installStage = "env_detect",
+            installActive = true
         )
 
-        val patchB64 = Base64.encodeToString(WhatsAppTermuxScripts.QR_PATCH.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-        val script = WhatsAppTermuxScripts.installScript(
-            patchB64 = patchB64,
-            upstreamRepo = WhatsAppRuntimeSnapshot.UPSTREAM_REPO,
-            upstreamCommit = UPSTREAM_COMMIT
-        )
+        val script = try {
+            WhatsAppTermuxScripts.canonicalInstallCommand(app, UPSTREAM_COMMIT)
+        } catch (e: Exception) {
+            publishState(app, WhatsAppRuntimeState.RUNTIME_ERROR, detail = "Could not read installer asset: ${e.message}", error = "installer_asset_missing", installActive = false)
+            return@withLock Result.failure(e)
+        }
 
+        val sb = StringBuilder()
         val lines = LineAccumulator { line ->
             appendLog(line)
-            when {
-                line.contains("JARVIS_STAGE:building_bridge") ->
-                    publishState(app, WhatsAppRuntimeState.STARTING_BRIDGE, detail = "Compiling Go wa-bridge (whatsmeow, pure Go)…")
-                line.contains("JARVIS_STAGE:building_mcp") ->
-                    publishState(app, WhatsAppRuntimeState.STARTING_MCP_SERVER, detail = "Compiling Rust wa-mcp server…")
+            if (line.startsWith("JARVIS_STAGE:")) {
+                val stage = line.removePrefix("JARVIS_STAGE:").trim()
+                persistInstallMeta(app, stage)
+                val (uiState, label) = stagePresentation(stage)
+                publishState(app, uiState, detail = label, installStage = stage, installActive = true)
+            } else if (line.startsWith("JARVIS_CACHE:")) {
+                val info = line.removePrefix("JARVIS_CACHE:").trim()
+                appendLog("Cache: $info")
             }
         }
-        val (ok, output) = runTermux(app, script, timeoutMs = 20 * 60_000L) { chunk ->
-            lines.accept(chunk)
+
+        val cmd = try {
+            mgr.backend.launch(script, mgr.workspace.root, mgr.backend.environment(mgr.workspace.root)) { chunk ->
+                synchronized(sb) {
+                    if (sb.length < 48_000) sb.append(chunk)
+                }
+                lines.accept(chunk)
+            }
+        } catch (e: Exception) {
+            publishState(app, WhatsAppRuntimeState.RUNTIME_ERROR, detail = e.message ?: "Failed to launch installer.", error = "install_launch_failed", installActive = false)
+            return@withLock Result.failure(e)
+        }
+        activeInstallCmd = cmd
+
+        // Wait until process exits naturally or user explicitly taps Cancel (no arbitrary 20-min cutoff).
+        while (cmd.isAlive && !installCancelledByUser) {
+            withContext(Dispatchers.IO) { cmd.waitFor(INSTALL_WAIT_SLICE_MS) }
         }
         lines.flush()
-        return@withLock if (ok && output.contains("JARVIS_INSTALL:ok")) {
-            publishState(
-                app,
-                WhatsAppRuntimeState.DISCONNECTED,
-                detail = "Installed edouard-claude/whatsapp-mcp v0.2.0. Ready to pair WhatsApp.",
-                error = null,
-                binariesInstalled = true
-            )
-            Result.success(Unit)
+        val exitCode = cmd.exitCode ?: if (installCancelledByUser) -1 else 1
+        activeInstallCmd = null
+
+        if (installCancelledByUser) {
+            persistInstallMeta(app, "cancelled")
+            publishState(app, WhatsAppRuntimeState.DISCONNECTED, detail = "Installation cancelled. Cached build artifacts were preserved.", error = null, installStage = "cancelled", installActive = false)
+            return@withLock Result.failure(CancellationException("Installation cancelled by user."))
+        }
+
+        val fullOutput = synchronized(sb) { sb.toString() }
+        val meta = WhatsAppRuntimeParser.parseInstallMeta(fullOutput)
+        if (exitCode != 0 || !fullOutput.contains("JARVIS_INSTALL:ok") || meta?.doctorOk != true) {
+            persistInstallMeta(app, "failed", meta)
+            val errDetail = if (fullOutput.contains("active_backend_not_termux") || fullOutput.contains("termux_prefix_missing")) {
+                "Installer must run inside Termux."
+            } else {
+                "Install/doctor check failed (exit=$exitCode). Cached artifacts preserved — inspect diagnostics log."
+            }
+            publishState(app, WhatsAppRuntimeState.RUNTIME_ERROR, detail = errDetail, error = "install_or_doctor_failed", installStage = "failed", installActive = false)
+            return@withLock Result.failure(IllegalStateException(errDetail))
+        }
+
+        persistInstallMeta(app, "verifying_mcp", meta)
+        // Strict end-to-end verification: start service, check /health, and run real MCP tool discovery.
+        val verifyRes = verifyInstalledServiceAndTools(app, mgr, meta)
+        return@withLock verifyRes
+    }
+
+    private suspend fun verifyInstalledServiceAndTools(
+        app: Context,
+        mgr: TerminalManager,
+        meta: WhatsAppRuntimeParser.InstallMeta
+    ): Result<Unit> {
+        val port = savedPort(app)
+        publishState(app, WhatsAppRuntimeState.STARTING_MCP_SERVER, detail = "Doctor passed · starting wa-mcp service for live tool discovery check…", binariesInstalled = true, installStage = "verifying_mcp", installActive = false)
+        val (started, startOut) = runInTerminal(mgr, WhatsAppTermuxScripts.startScript(port), timeoutMs = 40_000L)
+        if (!started) {
+            publishState(app, WhatsAppRuntimeState.RUNTIME_ERROR, detail = "Binaries built and doctor passed, but supervisor failed to start.", error = "supervisor_start_failed", binariesInstalled = true, installStage = "failed")
+            return Result.failure(IllegalStateException("Supervisor failed to start after install."))
+        }
+        WhatsAppRuntimeParser.extractToken(startOut)?.let { saveMcpConfig(app, port, it) }
+
+        var healthy = false
+        for (i in 0 until 10) {
+            if (probeHealthEndpoint(app, port)) { healthy = true; break }
+            delay(2_000L)
+        }
+        if (!healthy) {
+            publishState(app, WhatsAppRuntimeState.RUNTIME_ERROR, detail = "wa-mcp /health did not respond on 127.0.0.1:$port.", error = "mcp_health_timeout", binariesInstalled = true, installStage = "failed")
+            return Result.failure(IllegalStateException("wa-mcp /health check timed out."))
+        }
+
+        val status = McpRuntime.refreshServer(app, WhatsAppRuntimeSnapshot.MCP_SERVER_KEY)
+        if (!status.connected || status.toolCount <= 0) {
+            publishState(app, WhatsAppRuntimeState.RUNTIME_ERROR, detail = "wa-mcp health responded, but MCP tool discovery failed (${status.error ?: "0 tools"}).", error = "mcp_discovery_failed", binariesInstalled = true, mcpHealthy = true, installStage = "failed")
+            return Result.failure(IllegalStateException("MCP tool discovery failed."))
+        }
+
+        persistInstallMeta(app, "verified", meta)
+        publishState(
+            app,
+            WhatsAppRuntimeState.DISCONNECTED,
+            detail = "Installed & verified (${status.toolCount} tools discovered · bridge cache=${meta.bridgeCache}, mcp cache=${meta.mcpCache}). Scan QR to link WhatsApp.",
+            error = null,
+            binariesInstalled = true,
+            supervisorRunning = true,
+            mcpHealthy = true,
+            toolCount = status.toolCount,
+            arch = meta.arch,
+            installStage = "verified"
+        )
+        return Result.success(Unit)
+    }
+
+    private fun stagePresentation(stage: String): Pair<WhatsAppRuntimeState, String> = when {
+        stage.startsWith("env_detect") -> WhatsAppRuntimeState.CHECKING_RUNTIME to "Detecting terminal architecture and environment…"
+        stage.startsWith("deps") -> WhatsAppRuntimeState.INSTALLING_DEPENDENCIES to "Installing missing Termux packages (${stage.removePrefix("deps:")})…"
+        stage.startsWith("source_verify") -> WhatsAppRuntimeState.INSTALLING_DEPENDENCIES to "Verifying pinned edouard-claude/whatsapp-mcp source & patch…"
+        stage.startsWith("building_bridge") -> WhatsAppRuntimeState.STARTING_BRIDGE to "Compiling Go wa-bridge (whatsmeow, pure Go)…"
+        stage.startsWith("building_mcp") -> WhatsAppRuntimeState.STARTING_MCP_SERVER to "Compiling Rust wa-mcp server (persistent cargo cache)…"
+        stage.startsWith("validating_binaries") -> WhatsAppRuntimeState.STARTING_MCP_SERVER to "Validating binary architecture and executability…"
+        stage.startsWith("doctor") -> WhatsAppRuntimeState.STARTING_MCP_SERVER to "Running strict wa-mcp doctor check…"
+        stage.startsWith("supervisor") -> WhatsAppRuntimeState.STARTING_MCP_SERVER to "Installing supervisor and Termux:Boot scripts…"
+        else -> WhatsAppRuntimeState.INSTALLING_DEPENDENCIES to "Installing WhatsApp MCP ($stage)…"
+    }
+
+    /**
+     * One-tap QR-only onboarding: checks terminal, runs cached installer only if binaries are missing,
+     * then launches live QR pairing directly inside JARVIS.
+     */
+    suspend fun connectQrFlow(context: Context): Result<Unit> {
+        val app = context.applicationContext
+        val snap = checkRuntime(app)
+        if (!snap.termuxInstalled || !snap.runCommandGranted) {
+            return Result.failure(IllegalStateException(snap.statusDetail))
+        }
+        if (snap.state == WhatsAppRuntimeState.RUNTIME_ERROR && snap.lastError == "active_backend_not_termux") {
+            return Result.failure(IllegalStateException(snap.statusDetail))
+        }
+        if (!snap.binariesInstalled) {
+            val install = installOrRepair(app)
+            if (install.isFailure) return install
+        }
+        return if (_state.value.sessionDbExists && _state.value.state != WhatsAppRuntimeState.SESSION_EXPIRED) {
+            startServiceAndConnect(app)
         } else {
-            val msg = "Install/build failed. Check Termux storage/network and review diagnostics log."
-            publishState(app, WhatsAppRuntimeState.RUNTIME_ERROR, detail = msg, error = "install_failed")
-            Result.failure(IllegalStateException(msg))
+            startPairingQr(app)
         }
     }
 
     /**
-     * Starts real upstream QR pairing inside Termux (`WA_EMIT_RAW_QR=1 wa-mcp pair <alias>`),
-     * streaming live QR codes into `state.qrPayload`. On real pairing confirmation, switches cleanly
-     * into supervised `wa-mcp service` mode, syncs the loopback token, and verifies `session_status`.
+     * Starts real upstream QR pairing via JARVIS's [TerminalManager] (`WA_EMIT_RAW_QR=1 wa-mcp pair <alias>`),
+     * streaming live QR codes into `state.qrPayload`. On real pairing confirmation, starts persistent
+     * `wa-mcp service`, syncs the loopback token internally, and verifies `session_status`.
      */
     suspend fun startPairingQr(context: Context, alias: String = savedAlias(context)): Result<Unit> = opMutex.withLock {
         val app = context.applicationContext
+        val (mgr, err) = requireActiveTermuxManager(app)
+        if (mgr == null || err != null) {
+            return@withLock Result.failure(IllegalStateException(err ?: "Terminal backend unavailable."))
+        }
         val safeAlias = alias.lowercase(Locale.ROOT).takeIf { it.matches(Regex("^[a-z0-9_-]{1,24}$")) }
             ?: WhatsAppRuntimeSnapshot.DEFAULT_ALIAS
         if (!_state.value.binariesInstalled) {
             return@withLock Result.failure(IllegalStateException("Install WhatsApp MCP binaries first."))
         }
         cancelPairingLocked()
-        stopSupervisorInsideTermux(app)
-        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_ALIAS, safeAlias).apply()
+        stopSupervisor(mgr)
+        prefs(app).edit().putString(KEY_ALIAS, safeAlias).apply()
         publishState(
             app,
             WhatsAppRuntimeState.STARTING_BRIDGE,
             detail = "Starting WhatsApp bridge for QR pairing…",
             error = null,
-            qrPayload = null,
-            pairCode = null
+            qrPayload = null
         )
 
         val pairScript = WhatsAppTermuxScripts.pairQrScript(safeAlias)
-
-        val backend = TermuxBackend(app)
         val paired = AtomicBoolean(false)
         val pairedJid = AtomicReference<String?>(null)
         val failedReason = AtomicReference<String?>(null)
@@ -524,7 +740,6 @@ object TermuxWhatsAppRuntimeManager {
                     detail = "Scan this QR code in WhatsApp → Linked Devices → Link a Device.",
                     error = null,
                     qrPayload = qr,
-                    pairCode = null,
                     bridgeAlive = true
                 )
                 return@LineAccumulator
@@ -546,11 +761,11 @@ object TermuxWhatsAppRuntimeManager {
                     "connected" -> {
                         paired.set(true)
                         if (evt.detail.isNotBlank()) pairedJid.set(evt.detail)
-                        activePairCmd?.kill(2000L)
+                        activePairCmd?.kill(2_000L)
                     }
                     "logged_out", "stream_replaced", "client_outdated" -> {
                         failedReason.set(evt.state)
-                        activePairCmd?.kill(1000L)
+                        activePairCmd?.kill(1_000L)
                     }
                 }
                 return@LineAccumulator
@@ -559,86 +774,11 @@ object TermuxWhatsAppRuntimeManager {
         }
 
         val cmd = try {
-            backend.launch(pairScript, File(app.filesDir, "termux"), emptyMap()) { chunk ->
+            mgr.backend.launch(pairScript, mgr.workspace.root, mgr.backend.environment(mgr.workspace.root)) { chunk ->
                 lines.accept(chunk)
             }
         } catch (e: Exception) {
-            publishState(app, WhatsAppRuntimeState.RUNTIME_ERROR, detail = e.message ?: "Failed to launch Termux pairing.", error = "pair_launch_failed")
-            return@withLock Result.failure(e)
-        }
-        activePairCmd = cmd
-
-        withContext(Dispatchers.IO) {
-            cmd.waitFor(180_000L)
-        }
-        lines.flush()
-        activePairCmd = null
-
-        if (paired.get()) {
-            val masked = WhatsAppRuntimeParser.maskJid(pairedJid.get())
-            saveConnected(app, masked)
-            setEnabledByUser(app, true)
-            WhatsAppMcpKeepAliveService.start(app)
-            return@withLock startServiceAndConnectLocked(app)
-        }
-        val reason = failedReason.get()
-        if (reason != null) {
-            publishState(app, WhatsAppRuntimeState.SESSION_EXPIRED, detail = "Pairing stopped ($reason). Try again.", error = reason, qrPayload = null)
-            return@withLock Result.failure(IllegalStateException("Pairing stopped: $reason"))
-        }
-        publishState(app, WhatsAppRuntimeState.DISCONNECTED, detail = "QR pairing ended before completion.", qrPayload = null)
-        return@withLock Result.failure(IllegalStateException("Pairing timed out or was cancelled."))
-    }
-
-    /** Phone-number 8-character pairing code option (works directly on a single phone!). */
-    suspend fun startPairingCode(context: Context, rawPhone: String, alias: String = savedAlias(context)): Result<String> = opMutex.withLock {
-        val app = context.applicationContext
-        val safeAlias = alias.lowercase(Locale.ROOT).takeIf { it.matches(Regex("^[a-z0-9_-]{1,24}$")) }
-            ?: WhatsAppRuntimeSnapshot.DEFAULT_ALIAS
-        val phone = WhatsAppRuntimeParser.sanitizePhoneDigits(rawPhone)
-            ?: return@withLock Result.failure(IllegalArgumentException("Enter full international digits without + or leading 0 (e.g. 919876543210)."))
-        if (!_state.value.binariesInstalled) {
-            return@withLock Result.failure(IllegalStateException("Install WhatsApp MCP binaries first."))
-        }
-        cancelPairingLocked()
-        stopSupervisorInsideTermux(app)
-        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_ALIAS, safeAlias).apply()
-        publishState(app, WhatsAppRuntimeState.PAIRING, detail = "Requesting 8-character WhatsApp pairing code…", error = null, qrPayload = null, pairCode = null)
-
-        val script = WhatsAppTermuxScripts.pairPhoneScript(safeAlias, phone)
-
-        val backend = TermuxBackend(app)
-        val code = AtomicReference<String?>(null)
-        val paired = AtomicBoolean(false)
-        val pairedJid = AtomicReference<String?>(null)
-        val lines = LineAccumulator { line ->
-            WhatsAppRuntimeParser.parsePairCode(line)?.let { parsed ->
-                code.set(parsed)
-                publishState(
-                    app,
-                    WhatsAppRuntimeState.AWAITING_PAIRING,
-                    detail = "Enter code $parsed in WhatsApp → Linked Devices → Link with phone number instead.",
-                    pairCode = parsed,
-                    bridgeAlive = true
-                )
-            }
-            WhatsAppRuntimeParser.parsePairStateEvent(line)?.let { evt ->
-                when (evt.state) {
-                    "pair_success", "connected" -> {
-                        paired.set(true)
-                        if (evt.detail.isNotBlank()) pairedJid.set(evt.detail)
-                        activePairCmd?.kill(2000L)
-                    }
-                }
-            }
-            appendLog(line)
-        }
-        val cmd = try {
-            backend.launch(script, File(app.filesDir, "termux"), emptyMap()) { chunk ->
-                lines.accept(chunk)
-            }
-        } catch (e: Exception) {
-            publishState(app, WhatsAppRuntimeState.RUNTIME_ERROR, detail = e.message ?: "Failed to start phone pairing.", error = "pair_code_launch_failed")
+            publishState(app, WhatsAppRuntimeState.RUNTIME_ERROR, detail = e.message ?: "Failed to launch pairing.", error = "pair_launch_failed")
             return@withLock Result.failure(e)
         }
         activePairCmd = cmd
@@ -647,53 +787,54 @@ object TermuxWhatsAppRuntimeManager {
         lines.flush()
         activePairCmd = null
 
-        val gotCode = code.get()
         if (paired.get()) {
-            saveConnected(app, WhatsAppRuntimeParser.maskJid(pairedJid.get()))
+            val masked = WhatsAppRuntimeParser.maskJid(pairedJid.get())
+            saveConnected(app, masked)
             setEnabledByUser(app, true)
             WhatsAppMcpKeepAliveService.start(app)
-            startServiceAndConnectLocked(app)
-            return@withLock Result.success(gotCode.orEmpty())
+            return@withLock startServiceAndConnectLocked(app, mgr)
         }
-        return@withLock if (gotCode != null) Result.success(gotCode)
-        else Result.failure(IllegalStateException("Could not obtain pairing code from WhatsApp."))
+        val reason = failedReason.get()
+        if (reason != null) {
+            publishState(app, WhatsAppRuntimeState.SESSION_EXPIRED, detail = "Pairing stopped ($reason). Tap Connect to retry.", error = reason, qrPayload = null)
+            return@withLock Result.failure(IllegalStateException("Pairing stopped: $reason"))
+        }
+        publishState(app, WhatsAppRuntimeState.DISCONNECTED, detail = "QR pairing ended before completion.", qrPayload = null)
+        return@withLock Result.failure(IllegalStateException("Pairing timed out or was cancelled."))
     }
 
     fun cancelActivePairing() {
-        activePairCmd?.kill(1000L)
+        activePairCmd?.kill(1_000L)
         activePairCmd = null
     }
 
     private fun cancelPairingLocked() {
-        activePairCmd?.kill(1000L)
+        activePairCmd?.kill(1_000L)
         activePairCmd = null
     }
 
-    /** Starts `supervisor.sh` in Termux, verifies `/health`, syncs token, refreshes Chatbox MCP, and verifies `session_status`. */
+    /** Starts `supervisor.sh` via JARVIS's [TerminalManager], verifies `/health`, syncs token, refreshes Chatbox MCP, and verifies `session_status`. */
     suspend fun startServiceAndConnect(context: Context): Result<Unit> = opMutex.withLock {
-        startServiceAndConnectLocked(context.applicationContext)
+        val app = context.applicationContext
+        val (mgr, err) = requireActiveTermuxManager(app)
+        if (mgr == null || err != null) return@withLock Result.failure(IllegalStateException(err ?: "Terminal unavailable."))
+        startServiceAndConnectLocked(app, mgr)
     }
 
-    private suspend fun startServiceAndConnectLocked(app: Context): Result<Unit> {
+    private suspend fun startServiceAndConnectLocked(app: Context, mgr: TerminalManager): Result<Unit> {
         setEnabledByUser(app, true)
         WhatsAppMcpKeepAliveService.start(app)
-        publishState(app, WhatsAppRuntimeState.STARTING_MCP_SERVER, detail = "Starting persistent wa-mcp service inside Termux…", error = null, qrPayload = null)
+        publishState(app, WhatsAppRuntimeState.STARTING_MCP_SERVER, detail = "Starting persistent wa-mcp service in ${mgr.backend.name}…", error = null, qrPayload = null)
 
         val port = savedPort(app)
-        val startScript = WhatsAppTermuxScripts.startScript(port)
-
-        val (ok, output) = runTermux(app, startScript, timeoutMs = 40_000L)
+        val (ok, output) = runInTerminal(mgr, WhatsAppTermuxScripts.startScript(port), timeoutMs = 40_000L)
         if (!ok) {
-            publishState(app, WhatsAppRuntimeState.RUNTIME_ERROR, detail = "Could not start wa-mcp supervisor in Termux.", error = "supervisor_start_failed")
+            publishState(app, WhatsAppRuntimeState.RUNTIME_ERROR, detail = "Could not start wa-mcp supervisor. Re-run Install/Repair if supervisor.sh is missing.", error = "supervisor_start_failed")
             return Result.failure(IllegalStateException("Could not start wa-mcp supervisor."))
         }
 
-        val token = WhatsAppRuntimeParser.extractToken(output)
-        if (!token.isNullOrBlank()) {
-            saveMcpConfig(app, port, token)
-        }
+        WhatsAppRuntimeParser.extractToken(output)?.let { saveMcpConfig(app, port, it) }
 
-        // Wait up to 20s for real /health 200.
         var healthy = false
         for (attempt in 0 until 10) {
             if (probeHealthEndpoint(app, port)) { healthy = true; break }
@@ -713,6 +854,7 @@ object TermuxWhatsAppRuntimeManager {
 
         val status = McpRuntime.refreshServer(app, WhatsAppRuntimeSnapshot.MCP_SERVER_KEY)
         val (connected, jid, toolCount, expired) = verifySessionViaMcp(app, port, savedAlias(app))
+        val effectiveTools = status.toolCount.coerceAtLeast(toolCount)
         return when {
             connected -> {
                 val masked = WhatsAppRuntimeParser.maskJid(jid) ?: lastJidMasked(app)
@@ -720,26 +862,25 @@ object TermuxWhatsAppRuntimeManager {
                 publishState(
                     app,
                     WhatsAppRuntimeState.CONNECTED,
-                    detail = "Connected · ${status.toolCount.coerceAtLeast(toolCount)} real MCP tools loaded in Chatbox",
+                    detail = "Connected · $effectiveTools real MCP tools loaded in Chatbox",
                     error = null,
                     qrPayload = null,
-                    pairCode = null,
                     binariesInstalled = true,
                     sessionDbExists = true,
                     supervisorRunning = true,
                     mcpHealthy = true,
                     bridgeAlive = true,
                     accountJid = masked,
-                    toolCount = status.toolCount.coerceAtLeast(toolCount)
+                    toolCount = effectiveTools
                 )
                 Result.success(Unit)
             }
             expired -> {
-                publishState(app, WhatsAppRuntimeState.SESSION_EXPIRED, detail = "WhatsApp session expired or unlinked. Re-pair required.", error = "session_expired", mcpHealthy = true, bridgeAlive = false, toolCount = status.toolCount)
+                publishState(app, WhatsAppRuntimeState.SESSION_EXPIRED, detail = "WhatsApp session expired or unlinked. Re-pair with QR code.", error = "session_expired", mcpHealthy = true, bridgeAlive = false, toolCount = effectiveTools)
                 Result.failure(IllegalStateException("WhatsApp session expired."))
             }
             else -> {
-                publishState(app, WhatsAppRuntimeState.RECONNECTING, detail = "MCP server live (${status.toolCount} tools); waiting for WhatsApp connection…", error = null, mcpHealthy = true, bridgeAlive = false, supervisorRunning = true, toolCount = status.toolCount)
+                publishState(app, WhatsAppRuntimeState.RECONNECTING, detail = "MCP server live ($effectiveTools tools); waiting for WhatsApp connection…", error = null, mcpHealthy = true, bridgeAlive = false, supervisorRunning = true, toolCount = effectiveTools)
                 Result.success(Unit)
             }
         }
@@ -747,10 +888,12 @@ object TermuxWhatsAppRuntimeManager {
 
     suspend fun reconnect(context: Context): Result<Unit> = opMutex.withLock {
         val app = context.applicationContext
+        val (mgr, err) = requireActiveTermuxManager(app)
+        if (mgr == null || err != null) return@withLock Result.failure(IllegalStateException(err ?: "Terminal unavailable."))
         publishState(app, WhatsAppRuntimeState.RECONNECTING, detail = "Restarting wa-mcp service and verifying WhatsApp session…", error = null)
-        stopSupervisorInsideTermux(app)
+        stopSupervisor(mgr)
         delay(800L)
-        startServiceAndConnectLocked(app)
+        startServiceAndConnectLocked(app, mgr)
     }
 
     /** Stops the runtime cleanly; optionally invokes upstream `session_logout` to unlink WhatsApp. */
@@ -770,8 +913,10 @@ object TermuxWhatsAppRuntimeManager {
                 }
             }
         }
-        stopSupervisorInsideTermux(app)
-        runTermux(app, "rm -f \"\$HOME/.local/share/jarvis-wa-mcp/enabled\"", timeoutMs = 10_000L)
+        terminalManager(app)?.takeIf { it.backend.isRemote }?.let { mgr ->
+            stopSupervisor(mgr)
+            runInTerminal(mgr, "rm -f \"\$HOME/.local/share/jarvis-wa-mcp/enabled\"", timeoutMs = 10_000L)
+        }
 
         McpConfigStore.get(app).remove(WhatsAppRuntimeSnapshot.MCP_SERVER_KEY)
         McpRuntime.refreshServer(app, WhatsAppRuntimeSnapshot.MCP_SERVER_KEY)
@@ -779,10 +924,9 @@ object TermuxWhatsAppRuntimeManager {
         publishState(
             app,
             WhatsAppRuntimeState.DISCONNECTED,
-            detail = if (logoutAccount) "Disconnected and unlinked WhatsApp device." else "Runtime stopped. Saved session preserved for quick reconnect.",
+            detail = if (logoutAccount) "Disconnected and unlinked WhatsApp device." else "Runtime stopped. Saved session and build cache preserved.",
             error = null,
             qrPayload = null,
-            pairCode = null,
             supervisorRunning = false,
             mcpHealthy = false,
             bridgeAlive = false,
@@ -804,14 +948,15 @@ object TermuxWhatsAppRuntimeManager {
             }
             return
         }
-        if (TermuxBackend.isInstalled(app) && TermuxBackend.hasRunCommandPermission(app) && _state.value.binariesInstalled) {
+        val mgr = terminalManager(app)
+        if (mgr != null && mgr.backend.isRemote && TermuxBackend.hasRunCommandPermission(app) && _state.value.binariesInstalled) {
             appendLog("Watchdog: wa-mcp health check failed; attempting automatic recovery.")
             startServiceAndConnect(app)
         }
     }
 
-    private suspend fun stopSupervisorInsideTermux(app: Context) {
-        runTermux(app, WhatsAppTermuxScripts.stopScript(), timeoutMs = 15_000L)
+    private suspend fun stopSupervisor(mgr: TerminalManager) {
+        runInTerminal(mgr, WhatsAppTermuxScripts.stopScript(), timeoutMs = 15_000L)
     }
 
     private suspend fun probeHealthEndpoint(app: Context, port: Int): Boolean = withContext(Dispatchers.IO) {
@@ -860,15 +1005,15 @@ object TermuxWhatsAppRuntimeManager {
         )
     }
 
-    private suspend fun runTermux(
-        app: Context,
+    private suspend fun runInTerminal(
+        mgr: TerminalManager,
         script: String,
         timeoutMs: Long,
         onChunk: ((String) -> Unit)? = null
     ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
         val sb = StringBuilder()
         try {
-            val cmd = TermuxBackend(app).launch(script, File(app.filesDir, "termux"), emptyMap()) { chunk ->
+            val cmd = mgr.backend.launch(script, mgr.workspace.root, mgr.backend.environment(mgr.workspace.root)) { chunk ->
                 synchronized(sb) {
                     if (sb.length < 32_000) sb.append(chunk)
                 }
@@ -888,7 +1033,7 @@ object TermuxWhatsAppRuntimeManager {
         }
     }
 
-    /** Buffers arbitrary TCP chunks from TermuxBackend.LiveStream so marker lines are never split. */
+    /** Buffers arbitrary TCP chunks from streaming terminal backends so marker lines are never split. */
     private class LineAccumulator(private val onLine: (String) -> Unit) {
         private val buffer = StringBuilder()
 

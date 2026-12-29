@@ -21,6 +21,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -83,7 +84,9 @@ class GameLiveVoice(context: Context, private val host: Host) {
         if (ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return "MIC_PERMISSION"
         if (AiEngineStore(app).useGroq) return "Live game voice needs the Gemini voice engine, which is switched off in settings."
         if (TaskRouter.getRouteForTask(app, TaskType.VOICE_CONVERSATION) !is TaskRouteResolution.Gemini) return "Live game voice needs the Gemini voice route."
-        if (JarvisApp.instance.preferences.apiKey.isBlank()) return "Add your Gemini API key in JARVIS settings to talk live."
+        if (!com.jarvis.assistant.auth.AuthManager.isSignedIn && JarvisApp.instance.preferences.apiKey.isBlank()) {
+            return "Sign in for ephemeral Gemini Live tokens or add your Gemini API key in Settings."
+        }
         return null
     }
 
@@ -99,9 +102,7 @@ class GameLiveVoice(context: Context, private val host: Host) {
         savedDeclarations = GeminiLiveWebSocket.extraDeclarations
         savedTemperature = GeminiLiveWebSocket.temperatureOverride
         savedNoInterruption = GeminiLiveWebSocket.noInterruption
-        GeminiLiveWebSocket.noInterruption = true
         GeminiLiveWebSocket.extraDeclarations = { declarations() }
-        GeminiLiveWebSocket.temperatureOverride = 0.95
         pauseWake()
 
         try {
@@ -115,15 +116,36 @@ class GameLiveVoice(context: Context, private val host: Host) {
             recorder = rec
             if (!rec.start(sc)) { stop(); return "The microphone could not be opened." }
 
-            val ws = GeminiLiveWebSocket(
-                apiKey = prefs.apiKey.trim(),
-                model = prefs.aiModel,
-                voiceName = VoiceGenderStore(app).voiceFor(prefs.voice),
-                systemPrompt = systemPrompt,
-                listener = listener
-            )
-            socket = ws
-            ws.connect(sc)
+            val voiceName = VoiceGenderStore(app).voiceFor(prefs.voice)
+            val fallbackKey = prefs.apiKey.trim()
+            sc.launch {
+                val ephemeral = when (val tok = com.jarvis.assistant.comm.voice.GeminiLiveTokenClient.requestEphemeralToken(prefs.aiModel)) {
+                    is com.jarvis.assistant.comm.voice.GeminiLiveTokenClient.Outcome.Issued -> tok.session
+                    else -> null
+                }
+                if (!active) return@launch
+                if (ephemeral == null && fallbackKey.isBlank()) {
+                    main.post {
+                        host.onProblem("Server-side GEMINI_API_KEY is not configured yet and no personal key is saved in Settings.")
+                        stop()
+                    }
+                    return@launch
+                }
+                val ws = GeminiLiveWebSocket(
+                    apiKey = if (ephemeral != null) "" else fallbackKey,
+                    model = ephemeral?.model ?: prefs.aiModel,
+                    voiceName = voiceName,
+                    systemPrompt = systemPrompt,
+                    listener = listener,
+                    sessionTemperature = 0.95,
+                    sessionNoInterruption = true,
+                    ephemeralToken = ephemeral?.token,
+                    ephemeralWsUrl = ephemeral?.wsUrl,
+                    ephemeralAuthScheme = ephemeral?.authScheme ?: "Token"
+                )
+                socket = ws
+                ws.connect(sc)
+            }
         } catch (e: Exception) {
             stop()
             return "Live voice could not start (${e.javaClass.simpleName})."

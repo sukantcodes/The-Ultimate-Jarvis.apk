@@ -200,37 +200,38 @@ object OwnerDashboardClient {
             if (reason.isNotBlank()) addProperty("reason", reason)
         }) { true }
 
-    suspend fun commIntelligence(): OwnerResult<OwnerPage> =
+    suspend fun commIntelligence(context: android.content.Context? = null): OwnerResult<OwnerPage> =
         call(JsonObject().apply { addProperty("action", "comm_intelligence") }) { b ->
             val available = b.get("available")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true
             val geminiCfg = b.get("gemini_live_configured")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true
             val encCfg = b.get("secrets_encryption_configured")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true
             val voipCfg = b.get("voip_signaling_configured")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true
             val errorKind = b.str("error_kind").orEmpty()
+            val localRows = context?.let { buildLocalRuntimeRows(it) }.orEmpty()
             if (!available) {
                 val isMigrationMissing = errorKind == "migration_missing"
                 val title = if (isMigrationMissing) "JCIE Schema Not Applied" else "JCIE Status Unavailable"
                 val badge = if (isMigrationMissing) "SETUP" else "ERROR"
                 val tone = if (isMigrationMissing) OwnerPalette.AMBER else OwnerPalette.RED
+                val setupRows = localRows + OwnerRow(
+                    title = title,
+                    line2 = b.str("note") ?: "Apply 20261228000000_jcie_core.sql to enable live stats.",
+                    line3 = "Gemini key: ${if (geminiCfg) "Set" else "Missing"} · Vault key: ${if (encCfg) "Set" else "Missing"} · VoIP signaling: ${if (voipCfg) "Set" else "Missing"}",
+                    badge = badge,
+                    tone = tone,
+                    detail = "Error kind: ${errorKind.ifBlank { "unknown" }}\n\nApply supabase/migrations/20261228000000_jcie_core.sql, deploy jcie-api, gemini-live-token, and owner-dashboard Edge Functions, and pair via JARVIS Termux runtime or deploy the cloud-worker docker-compose stack (edouard-claude/whatsapp-mcp v0.2.0 + jcie-worker)."
+                )
                 return@call OwnerPage(
-                    rows = listOf(
-                        OwnerRow(
-                            title = title,
-                            line2 = b.str("note") ?: "Apply 20261228000000_jcie_core.sql to enable live stats.",
-                            line3 = "Gemini key: ${if (geminiCfg) "Set" else "Missing"} · Vault key: ${if (encCfg) "Set" else "Missing"} · VoIP signaling: ${if (voipCfg) "Set" else "Missing"}",
-                            badge = badge,
-                            tone = tone,
-                            detail = "Error kind: ${errorKind.ifBlank { "unknown" }}\n\nApply supabase/migrations/20261228000000_jcie_core.sql, deploy jcie-api, gemini-live-token, and owner-dashboard Edge Functions, and pair via JARVIS Termux runtime or deploy the cloud-worker docker-compose stack (edouard-claude/whatsapp-mcp v0.2.0 + jcie-worker)."
-                        )
-                    ),
-                    total = 1,
+                    rows = setupRows,
+                    total = setupRows.size,
                     page = 0,
-                    pageSize = PAGE_SIZE,
+                    pageSize = setupRows.size.coerceAtLeast(1),
                     note = b.str("note") ?: "Communication Intelligence status could not be loaded."
                 )
             }
 
             val rows = mutableListOf<OwnerRow>()
+            rows.addAll(localRows)
             val queue = b.obj("queue")
             val accounts = b.obj("accounts")
             val devices = b.obj("devices")
@@ -413,9 +414,62 @@ object OwnerDashboardClient {
                 total = rows.size,
                 page = 0,
                 pageSize = rows.size.coerceAtLeast(1),
-                note = "Live JCIE backend telemetry — metadata only, zero message bodies or secrets."
+                note = "Live local + JCIE backend telemetry — metadata only, zero message bodies or secrets."
             )
         }
+
+    private fun buildLocalRuntimeRows(context: android.content.Context): List<OwnerRow> {
+        val cap = runCatching {
+            com.jarvis.assistant.comm.control.JarvisControlEngine.inspectCapabilities(context)
+        }.getOrNull() ?: return emptyList()
+        val wa = com.jarvis.assistant.comm.whatsapp.TermuxWhatsAppRuntimeManager.state.value
+        val history = com.jarvis.assistant.comm.control.JarvisControlEngine.history.value
+        val completed = history.count { it.status == com.jarvis.assistant.comm.control.JarvisControlEngine.ActionStatus.COMPLETED }
+        val failed = history.count { it.status == com.jarvis.assistant.comm.control.JarvisControlEngine.ActionStatus.FAILED }
+        val cancelled = history.count { it.status == com.jarvis.assistant.comm.control.JarvisControlEngine.ActionStatus.CANCELLED }
+        val lastAction = history.lastOrNull()
+        val runtimeOk = wa.mcpHealthy && wa.bridgeAlive
+        return listOf(
+            OwnerRow(
+                title = "Device Control Engine & Terminal",
+                line2 = "Backend: ${cap.activeTerminalBackend} · Actions: $completed ok / $failed fail / $cancelled cancel",
+                line3 = "A11y: ${if (cap.accessibilityActive) "ON" else "OFF"} · Notif listener: ${if (cap.notificationListenerActive) "ON" else "OFF"} · MCP tools: ${cap.mcpLiveTools}",
+                badge = if (cap.accessibilityActive && cap.notificationListenerActive) "LIVE" else "PARTIAL",
+                tone = if (cap.accessibilityActive && cap.notificationListenerActive) OwnerPalette.GREEN else OwnerPalette.AMBER,
+                detail = "Device: ${cap.manufacturer} ${cap.model} (Android ${cap.androidRelease}, API ${cap.apiLevel})\n" +
+                    "Active terminal: ${cap.activeTerminalBackend}\n" +
+                    "Termux installed: ${cap.termuxInstalled} · RUN_COMMAND: ${cap.runCommandGranted}\n" +
+                    "Accessibility: ${cap.accessibilityActive}\n" +
+                    "Notification Listener: ${cap.notificationListenerActive}\n" +
+                    "MCP servers: ${cap.mcpConnectedServers} · live tools: ${cap.mcpLiveTools}\n" +
+                    "FCM configured: ${cap.fcmConfigured} · VoIP ready: ${cap.voipReady}\n" +
+                    "SIM dual-sided audio: ${cap.simDualAudioSupported} (Android SDK limit)\n" +
+                    "Last action: ${lastAction?.let { "${it.toolName} (${it.status.wireValue}, ${it.durationMs}ms)" } ?: "none"}"
+            ),
+            OwnerRow(
+                title = "Local WhatsApp MCP Runtime",
+                line2 = "State: ${wa.state.label} · Bridge: ${if (wa.bridgeAlive) "UP" else "DOWN"} · MCP: ${if (wa.mcpHealthy) "UP" else "DOWN"} · Doctor: ${if (wa.doctorVerified) "OK" else "UNVERIFIED"}",
+                line3 = "Cache (bridge/mcp): ${wa.bridgeCacheStatus}/${wa.mcpCacheStatus} · Build ms: ${wa.lastBridgeBuildMs}/${wa.lastMcpBuildMs} · Stage: ${wa.installStage.ifBlank { "idle" }}",
+                badge = wa.state.label.uppercase(),
+                tone = when {
+                    runtimeOk -> OwnerPalette.GREEN
+                    wa.state == com.jarvis.assistant.comm.whatsapp.WhatsAppRuntimeState.RUNTIME_ERROR -> OwnerPalette.RED
+                    wa.state == com.jarvis.assistant.comm.whatsapp.WhatsAppRuntimeState.SESSION_EXPIRED -> OwnerPalette.RED
+                    else -> OwnerPalette.AMBER
+                },
+                detail = "Upstream: edouard-claude/whatsapp-mcp v${wa.upstreamVersion} (MIT + whatsmeow MPL-2.0)\n" +
+                    "Active terminal backend: ${wa.terminalBackendName}\n" +
+                    "Architecture: ${wa.architecture}\n" +
+                    "Supervisor running: ${wa.supervisorRunning}\n" +
+                    "Install active: ${wa.installActive}\n" +
+                    "Cache status: bridge=${wa.bridgeCacheStatus}, mcp=${wa.mcpCacheStatus}\n" +
+                    "Last build duration: bridge=${wa.lastBridgeBuildMs}ms, mcp=${wa.lastMcpBuildMs}ms\n" +
+                    "Doctor verified: ${wa.doctorVerified}\n" +
+                    "Discovered tools: ${wa.discoveredToolCount}\n" +
+                    "Battery optimized (risk): ${wa.batteryOptimized}"
+            )
+        )
+    }
 
     suspend fun jcieSetPaused(
         paused: Boolean,

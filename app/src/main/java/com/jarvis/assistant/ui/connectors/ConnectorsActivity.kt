@@ -493,9 +493,9 @@ class ConnectorsActivity : AppCompatActivity() {
                 val acct = wa.accountJid?.let { " · $it" }.orEmpty()
                 "Messaging live · ${wa.discoveredToolCount} MCP tools$acct"
             }
-            WhatsAppRuntimeState.AWAITING_PAIRING -> "Open to scan QR code or enter pairing code"
-            WhatsAppRuntimeState.NOT_INSTALLED -> "Termux runtime ready to install (edouard-claude/whatsapp-mcp)"
-            WhatsAppRuntimeState.SESSION_EXPIRED -> "Session expired · Re-pair with WhatsApp"
+            WhatsAppRuntimeState.AWAITING_PAIRING -> "Open to scan QR code with WhatsApp"
+            WhatsAppRuntimeState.NOT_INSTALLED -> "Ready to install via ${wa.terminalBackendName} (cached build)"
+            WhatsAppRuntimeState.SESSION_EXPIRED -> "Session expired · Re-pair with WhatsApp QR"
             WhatsAppRuntimeState.RUNTIME_ERROR -> wa.statusDetail.take(80)
             else -> wa.statusDetail.take(80)
         }
@@ -896,6 +896,9 @@ class ConnectorsActivity : AppCompatActivity() {
     }
 
     private fun logoTile(@DrawableRes logo: Int, sizeDp: Int = 40, site: String? = null): FrameLayout {
+        if (logo == R.drawable.ic_conn_whatsapp) {
+            return WhatsAppBrandIcon.createTile(this, sizeDp)
+        }
         val isVector = runCatching { ContextCompat.getDrawable(this, logo) is VectorDrawable }.getOrDefault(false)
         val isLight = ChatThemeColors.isLight(this)
         val accent = ChatThemeColors.accent(this)

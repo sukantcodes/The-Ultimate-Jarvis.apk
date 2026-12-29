@@ -38,11 +38,12 @@ enum class WhatsAppRuntimeState(val label: String, val isBusy: Boolean = false) 
 }
 
 /**
- * Immutable snapshot of the real local `edouard-claude/whatsapp-mcp` runtime inside Termux.
- * `qrPayload` and `pairCode` live strictly in memory and are never persisted or logged.
+ * Immutable snapshot of the real local `edouard-claude/whatsapp-mcp` runtime inside JARVIS's
+ * active terminal environment. `qrPayload` lives strictly in memory and is never persisted or logged.
  */
 data class WhatsAppRuntimeSnapshot(
     val state: WhatsAppRuntimeState = WhatsAppRuntimeState.DISCONNECTED,
+    val terminalBackendName: String = "Checking…",
     val termuxInstalled: Boolean = false,
     val runCommandGranted: Boolean = false,
     val termuxBootInstalled: Boolean = false,
@@ -60,9 +61,16 @@ data class WhatsAppRuntimeSnapshot(
     val lastConnectedAtMs: Long? = null,
     val qrPayload: String? = null,
     val pairCode: String? = null,
-    val statusDetail: String = "Tap Connect to verify Termux and start WhatsApp MCP.",
+    val statusDetail: String = "Tap Connect to verify your terminal environment and start WhatsApp MCP.",
     val lastError: String? = null,
     val diagnosticsLog: String = "",
+    val installStage: String = "",
+    val bridgeCacheStatus: String = "unknown",
+    val mcpCacheStatus: String = "unknown",
+    val lastBridgeBuildMs: Long = 0L,
+    val lastMcpBuildMs: Long = 0L,
+    val doctorVerified: Boolean = false,
+    val installActive: Boolean = false,
     val batteryOptimized: Boolean = false,
     val enabledByUser: Boolean = false,
     val messagingSupported: Boolean = true,
@@ -100,6 +108,15 @@ object WhatsAppRuntimeParser {
         val detail: String
     )
 
+    data class InstallMeta(
+        val bridgeCache: String,
+        val mcpCache: String,
+        val bridgeMs: Long,
+        val mcpMs: Long,
+        val doctorOk: Boolean,
+        val arch: String
+    )
+
     fun extractToken(output: String): String? =
         TOKEN_BLOCK_RE.find(output)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.length >= 32 }
 
@@ -114,11 +131,7 @@ object WhatsAppRuntimeParser {
 
     fun parseProbe(output: String, fallbackPort: Int = WhatsAppRuntimeSnapshot.DEFAULT_PORT): ProbeResult? {
         val line = output.lineSequence().firstOrNull { it.startsWith("JARVIS_PROBE:") } ?: return null
-        val kv = line.removePrefix("JARVIS_PROBE:").split(" ")
-            .mapNotNull { part ->
-                val idx = part.indexOf('=')
-                if (idx <= 0) null else part.substring(0, idx) to part.substring(idx + 1)
-            }.toMap()
+        val kv = parseKv(line.removePrefix("JARVIS_PROBE:"))
         return ProbeResult(
             waMcpExists = kv["wa_mcp"] == "1",
             waBridgeExists = kv["wa_bridge"] == "1",
@@ -128,6 +141,25 @@ object WhatsAppRuntimeParser {
             arch = kv["arch"]?.takeIf { it.isNotBlank() } ?: "unknown"
         )
     }
+
+    fun parseInstallMeta(output: String): InstallMeta? {
+        val line = output.lineSequence().lastOrNull { it.startsWith("JARVIS_META:") } ?: return null
+        val kv = parseKv(line.removePrefix("JARVIS_META:"))
+        return InstallMeta(
+            bridgeCache = kv["bridge_cache"]?.takeIf { it == "hit" || it == "miss" } ?: "unknown",
+            mcpCache = kv["mcp_cache"]?.takeIf { it == "hit" || it == "miss" } ?: "unknown",
+            bridgeMs = kv["bridge_ms"]?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L,
+            mcpMs = kv["mcp_ms"]?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L,
+            doctorOk = kv["doctor"] == "ok",
+            arch = kv["arch"]?.takeIf { it.isNotBlank() } ?: "unknown"
+        )
+    }
+
+    private fun parseKv(raw: String): Map<String, String> =
+        raw.split(" ").mapNotNull { part ->
+            val idx = part.indexOf('=')
+            if (idx <= 0) null else part.substring(0, idx) to part.substring(idx + 1).trim()
+        }.toMap()
 
     fun parseQrPayload(line: String): String? {
         val trimmed = line.trim()

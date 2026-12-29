@@ -433,7 +433,7 @@ class OwnerDashboardActivity : AppCompatActivity(), JarvisHandlesInsets {
                 Tab.ACTIVITY -> OwnerDashboardClient.events(page, eventType).also { if (it is OwnerResult.Ok) renderPage(it.value) }
                 Tab.USER_CONTROL -> OwnerDashboardClient.blocks().also { if (it is OwnerResult.Ok) renderPage(it.value) }
                 Tab.USERS -> OwnerDashboardClient.users(page, search).also { if (it is OwnerResult.Ok) renderPage(it.value) }
-                Tab.COMM_INTEL -> OwnerDashboardClient.commIntelligence().also { if (it is OwnerResult.Ok) renderPage(it.value) }
+                Tab.COMM_INTEL -> OwnerDashboardClient.commIntelligence(applicationContext).also { if (it is OwnerResult.Ok) renderPage(it.value) }
             }
             if (res !is OwnerResult.Ok) handleFailure(res)
         }
