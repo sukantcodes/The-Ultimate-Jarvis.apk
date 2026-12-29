@@ -524,8 +524,8 @@ class ApiConnectionActivity : AppCompatActivity() {
         val sigUrl = binding.etVoipSignalingUrl.text?.toString()?.trim() ?: ""
         val customEp = binding.etCustomEndpoint.text?.toString()?.trim() ?: ""
 
-        if (turnUrl.isNotBlank() && !com.jarvis.assistant.comm.voip.VoipIceConfig.isValidTurnUrl(turnUrl)) {
-            binding.etVoipTurnUrl.error = "Use turn:, turns:, or stun: URL"
+        if (turnUrl.isNotBlank() && !com.jarvis.assistant.comm.voip.VoipIceConfig.isValidTurnUrlList(turnUrl)) {
+            binding.etVoipTurnUrl.error = "Use turn:, turns:, or stun: URL(s)"
             return
         }
         if (sigUrl.isNotBlank() && !sigUrl.startsWith("wss://")) {

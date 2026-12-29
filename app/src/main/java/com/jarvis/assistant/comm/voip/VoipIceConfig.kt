@@ -59,11 +59,14 @@ object VoipIceConfig {
         DEFAULT_STUN_URLS.forEach { stun ->
             list.add(IceServerSpec(urls = listOf(stun)))
         }
-        val cleanTurn = turnUrl?.trim().orEmpty()
-        if (cleanTurn.isNotEmpty() && isValidTurnUrl(cleanTurn)) {
+        val parsedUrls = turnUrl?.split(",")
+            ?.map { it.trim() }
+            ?.filter { isValidTurnUrl(it) }
+            .orEmpty()
+        if (parsedUrls.isNotEmpty()) {
             list.add(
                 IceServerSpec(
-                    urls = cleanTurn.split(",").map { it.trim() }.filter { isValidTurnUrl(it) },
+                    urls = parsedUrls,
                     username = turnUsername?.trim().orEmpty(),
                     credential = turnCredential?.trim().orEmpty()
                 )
@@ -76,6 +79,11 @@ object VoipIceConfig {
         val lower = url.trim().lowercase()
         return (lower.startsWith("turn:") || lower.startsWith("turns:") || lower.startsWith("stun:")) &&
             lower.length > 6 && !lower.contains(" ")
+    }
+
+    fun isValidTurnUrlList(raw: String): Boolean {
+        val parts = raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        return parts.isNotEmpty() && parts.all { isValidTurnUrl(it) }
     }
 
     /** Converts `https://proj.supabase.co` into the Supabase Realtime Phoenix WebSocket endpoint. */
