@@ -14,8 +14,11 @@ import java.util.UUID
  */
 class CallSessionManager(
     context: Context,
-    private val transport: VoipTransport = UnconfiguredWebRtcTransport,
-    val liveController: GeminiLiveSessionController = GeminiLiveSessionController()
+    private val transport: VoipTransport = WebRtcVoipTransport(context.applicationContext),
+    val liveController: GeminiLiveSessionController = GeminiLiveSessionController(),
+    private val voipKeyProvider: () -> String = {
+        runCatching { com.jarvis.assistant.JarvisApp.instance.preferences.effectiveVoipGeminiApiKey() }.getOrDefault("")
+    }
 ) {
     private val appContext = context.applicationContext
     private val audio = AudioSessionManager(
@@ -26,6 +29,10 @@ class CallSessionManager(
 
     private fun audioSetMuted(muted: Boolean) {
         audio.setMuted(muted)
+    }
+
+    fun setSpeaker(enabled: Boolean) {
+        audio.setRoute(if (enabled) AudioSessionManager.Route.SPEAKER else AudioSessionManager.Route.EARPIECE)
     }
 
     enum class Direction(val wireValue: String) { INCOMING("inbound"), OUTGOING("outbound") }
@@ -67,13 +74,14 @@ class CallSessionManager(
                 humanTakeover = false,
                 durationSeconds = 0,
                 status = "failed",
-                summaryText = "WebRTC peer-connection/TURN transport not configured.",
+                summaryText = "WebRTC signaling is not configured.",
                 failureReason = "webrtc_not_configured"
             )
-            return Result.failure(IllegalStateException("WebRTC signaling/TURN backend is not configured."))
+            return Result.failure(IllegalStateException("WebRTC signaling is not configured. Check Supabase or custom WSS URL."))
         }
+        val hasLocalVoipKey = voipKeyProvider().isNotBlank()
         liveController.beginTokenFetch()
-        liveController.onConnecting(usingEphemeralToken = true)
+        liveController.onConnecting(usingEphemeralToken = false)
         if (!audio.acquire(speakerOn = speakerOn)) {
             liveController.fail("audio_focus_denied", "Unable to acquire voice communication audio focus.")
             return Result.failure(IllegalStateException("Audio focus denied; another call may be active."))
@@ -81,7 +89,10 @@ class CallSessionManager(
 
         val startResult = try {
             when (direction) {
-                Direction.INCOMING -> transport.startIncoming(callId)
+                Direction.INCOMING -> {
+                    if (transport is WebRtcVoipTransport) transport.joinRoom(callId, remotePartyLabel)
+                    else transport.startIncoming(callId)
+                }
                 Direction.OUTGOING -> transport.startOutgoing(callId, remotePartyLabel)
             }
         } catch (t: Throwable) {
@@ -94,7 +105,7 @@ class CallSessionManager(
             return Result.failure(startResult.exceptionOrNull() ?: IllegalStateException(errMsg))
         }
 
-        liveController.onSessionActive("voip_webrtc")
+        liveController.onSessionActive(if (hasLocalVoipKey) "voip_webrtc_byok" else "voip_webrtc_p2p")
         val call = ActiveCall(
             callId = callId,
             direction = direction,

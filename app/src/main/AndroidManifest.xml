@@ -491,6 +491,11 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".comm.voip.VoipCallActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".ui.settings.ApiSkillHubActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />

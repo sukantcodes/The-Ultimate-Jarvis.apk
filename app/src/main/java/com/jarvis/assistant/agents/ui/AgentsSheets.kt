@@ -540,7 +540,28 @@ object AgentsSheets {
         renderKinds()
         body.addView(kindRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(activity, 8) })
         body.addView(etUrl, LinearLayout.LayoutParams(-1, dp(activity, 46)).apply { bottomMargin = dp(activity, 8) })
-        body.addView(etKey, LinearLayout.LayoutParams(-1, dp(activity, 46)).apply { bottomMargin = dp(activity, 10) })
+        body.addView(etKey, LinearLayout.LayoutParams(-1, dp(activity, 46)).apply { bottomMargin = dp(activity, 2) })
+        val keyLinkHolder = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        fun refreshProviderKeyLink() {
+            keyLinkHolder.removeAllViews()
+            val match = com.jarvis.assistant.ui.common.ApiKeyLinks.providerKeyUrl(
+                providerId = "",
+                name = etName.text?.toString().orEmpty(),
+                baseUrl = etUrl.text?.toString().orEmpty()
+            ) ?: ("Find OpenAI-compatible API keys ↗" to "https://openrouter.ai/keys")
+            keyLinkHolder.addView(
+                com.jarvis.assistant.ui.common.ApiKeyLinks.createLinkView(activity, match.first, match.second)
+            )
+        }
+        val linkWatcher = object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) = refreshProviderKeyLink()
+        }
+        etName.addTextChangedListener(linkWatcher)
+        etUrl.addTextChangedListener(linkWatcher)
+        refreshProviderKeyLink()
+        body.addView(keyLinkHolder, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(activity, 8) })
 
         val discovered = ArrayList<AgentCustomModel>(existing?.models.orEmpty())
         val selectedIds = HashSet<String>(existing?.models?.map { it.id }.orEmpty())
@@ -693,6 +714,7 @@ object AgentsSheets {
             setPadding(dp(activity, 2), dp(activity, 4), 0, dp(activity, 8))
         }
 
+        val termuxGuideHolder = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         fun syncModeInputs() {
             val acc = ChatThemeColors.accent(activity)
             modeButtons.forEach { (m, tv) ->
@@ -701,6 +723,7 @@ object AgentsSheets {
                 tv.setTextColor(if (on) ChatThemeColors.onColor(acc) else ChatThemeColors.textPrimary(activity))
             }
             modeNote.text = chosenMode.description
+            termuxGuideHolder.removeAllViews()
             when (chosenMode) {
                 AgentRuntimeMode.BRIDGE_HTTP -> {
                     etUrl.visibility = View.VISIBLE
@@ -719,6 +742,12 @@ object AgentsSheets {
                 AgentRuntimeMode.TERMUX_LOCAL -> {
                     etUrl.visibility = View.GONE
                     etSecret.visibility = View.GONE
+                    termuxGuideHolder.addView(
+                        com.jarvis.assistant.ui.connectors.TermuxSetupGuide.buildGuideView(
+                            activity,
+                            com.jarvis.assistant.ui.connectors.TermuxSetupGuide.Mode.OPENCODE_LOCAL
+                        )
+                    )
                 }
             }
         }
@@ -732,6 +761,7 @@ object AgentsSheets {
         }
         body.addView(modeRow)
         body.addView(modeNote)
+        body.addView(termuxGuideHolder)
         body.addView(etUrl, LinearLayout.LayoutParams(-1, dp(activity, 46)).apply { bottomMargin = dp(activity, 8) })
         body.addView(etSecret, LinearLayout.LayoutParams(-1, dp(activity, 46)).apply { bottomMargin = dp(activity, 8) })
         body.addView(etWorkDir, LinearLayout.LayoutParams(-1, dp(activity, 46)).apply { bottomMargin = dp(activity, 10) })

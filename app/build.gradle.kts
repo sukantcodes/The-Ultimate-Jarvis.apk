@@ -252,6 +252,8 @@ dependencies {
     implementation("org.bouncycastle:bcprov-jdk18on:1.78")
     // Real scannable QR code generation for WhatsApp-MCP guided pairing (Apache-2.0, pure Java).
     implementation("com.google.zxing:core:3.5.3")
+    // Maintained WebRTC Android SDK (Apache-2.0, arm64-v8a + armeabi-v7a) for real VoIP audio calls.
+    implementation("io.getstream:stream-webrtc-android:1.3.10")
 
     testImplementation("junit:junit:4.13.2")
     // Runs Android text classes (Spannable) on the JVM, so the streaming renderer can be checked against the full one.

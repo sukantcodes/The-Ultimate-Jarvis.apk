@@ -123,7 +123,28 @@ class ApiSkillHubActivity : SettingsScreenActivity() {
         setupReplyModeSection()
         setupSundaySchedulerSection()
         applyDynamicHubTheme()
+        attachApiKeyLinks()
         showSection(savedInstanceState == null)
+    }
+
+    private var githubKeyLinkView: View? = null
+
+    private fun attachApiKeyLinks() {
+        fun insertLinkAfter(anchor: View, label: String, url: String): View? {
+            val parent = anchor.parent as? android.widget.LinearLayout ?: return null
+            val idx = parent.indexOfChild(anchor)
+            if (idx < 0) return null
+            val link = com.jarvis.assistant.ui.common.ApiKeyLinks.createLinkView(this, label, url)
+            parent.addView(link, idx + 1)
+            return link
+        }
+        // Gemini key input sits inside a horizontal row; attach the link directly below that row.
+        val geminiRow = binding.etGeminiKeyInput.parent as? View ?: binding.etGeminiKeyInput
+        insertLinkAfter(geminiRow, "Get Gemini API key ↗", com.jarvis.assistant.ui.common.ApiKeyLinks.GEMINI)
+        insertLinkAfter(binding.etCseApiKey, "Get Google Search API key ↗", com.jarvis.assistant.ui.common.ApiKeyLinks.GOOGLE_CSE_KEY)
+        insertLinkAfter(binding.etCseEngineId, "Get Search Engine ID (cx) ↗", com.jarvis.assistant.ui.common.ApiKeyLinks.GOOGLE_CSE_CX)
+        githubKeyLinkView = insertLinkAfter(binding.etGithubPat, "Get GitHub Personal Access Token ↗", com.jarvis.assistant.ui.common.ApiKeyLinks.GITHUB_PAT)
+        insertLinkAfter(binding.etElevenLabsKey, "Get ElevenLabs API key ↗", com.jarvis.assistant.ui.common.ApiKeyLinks.ELEVENLABS)
     }
 
     /** Connectors opens one part of this screen; opened from Settings it shows only the Gemini hub. */
@@ -151,7 +172,7 @@ class ApiSkillHubActivity : SettingsScreenActivity() {
             // GitHub connects straight from the Connectors screen.
             val body = binding.layoutOptionalBody
             val title = body.getChildAt(body.indexOfChild(binding.tvGithubStatus) - 1)
-            listOf(title, binding.tvGithubStatus, binding.etGithubPat, binding.btnGithubSave.parent as View)
+            listOfNotNull(title, binding.tvGithubStatus, binding.etGithubPat, githubKeyLinkView, binding.btnGithubSave.parent as View)
                 .forEach { it.visibility = View.GONE }
         }
         if (section == SECTION_GMAIL && firstOpen && intent.getBooleanExtra(EXTRA_CONNECT, false)) {

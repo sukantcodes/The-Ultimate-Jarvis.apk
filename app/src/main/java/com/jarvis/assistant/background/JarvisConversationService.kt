@@ -1902,28 +1902,20 @@ class JarvisConversationService : Service() {
         val app = application as JarvisApp
         serviceScope.launch(Dispatchers.IO) {
             val systemPrompt = generateCurrentSystemPrompt(targetIdentity = boundIdentity)
-            val ephemeral = if (!useGroq && customVoice == null && apiKey.isBlank()) {
-                when (val tok = com.jarvis.assistant.comm.voice.GeminiLiveTokenClient.requestEphemeralToken(preferences.aiModel)) {
-                    is com.jarvis.assistant.comm.voice.GeminiLiveTokenClient.Outcome.Issued -> tok.session
-                    else -> null
-                }
-            } else {
-                null
-            }
-
+            // BYOK-only: every user supplies their own Gemini API key in Settings; zero server-side token fallback.
             withContext(Dispatchers.Main) {
                 if (!_isSessionOn.value || activeVoiceSessionGeneration != sessionGen || activeWsGeneration != wsGen) return@withContext
-                Log.i("JarvisService", "Opening isolated live session gen=$sessionGen identity=${boundIdentity.key} voice=$boundVoice ephemeral=${ephemeral != null}")
+                Log.i("JarvisService", "Opening isolated live session gen=$sessionGen identity=${boundIdentity.key} voice=$boundVoice")
                 liveWebSocket = createLiveSession(
                     useGroq = useGroq,
                     apiKey = apiKey,
                     custom = customVoice,
-                    model = ephemeral?.model ?: preferences.aiModel,
+                    model = preferences.aiModel,
                     voiceName = boundVoice,
                     systemPrompt = systemPrompt,
                     boundIdentity = boundIdentity,
                     sessionTemperature = boundProfile.voiceProfile.liveTemperature,
-                    ephemeralSession = ephemeral,
+                    ephemeralSession = null,
                     listener = object : GeminiLiveWebSocket.Listener {
                         override fun onConnectionStateChanged(status: String) {
                             if (activeVoiceSessionGeneration != sessionGen || activeWsGeneration != wsGen) return

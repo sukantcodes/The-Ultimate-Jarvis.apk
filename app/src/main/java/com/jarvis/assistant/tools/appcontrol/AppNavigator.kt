@@ -71,6 +71,7 @@ object AppNavigator {
         AppDestination("app_lock", "App Lock & Biometrics", "Settings", "Protect JARVIS with BiometricPrompt & fallback PIN.", P + "ui.settings.AppLockSettingsActivity"),
         AppDestination("cloudflare_flux", "Cloudflare FLUX", "Settings", "Configure Cloudflare FLUX Workers AI image engine.", P + "ui.settings.CloudflareFluxActivity"),
         AppDestination("live_call", "Live Call", "Features", "Open Jarvis live voice and video call screen.", P + "ui.call.LiveVoiceCallActivity"),
+        AppDestination("voip_call", "VoIP Call (WebRTC)", "Features", "Start or join a peer-to-peer WebRTC voice call using a room code.", P + "comm.voip.VoipCallActivity"),
         AppDestination("scheduled_tasks", "Scheduled Tasks", "Features", "Create and manage recurring AI tasks and reminders.", P + "ui.scheduled.ScheduledTasksActivity")
     )
 

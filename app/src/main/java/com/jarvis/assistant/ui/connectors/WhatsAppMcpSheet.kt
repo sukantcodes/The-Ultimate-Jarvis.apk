@@ -69,6 +69,7 @@ object WhatsAppMcpSheet {
         var collectorJob: Job? = null
         var actionJob: Job? = null
         var showDiagnostics: Boolean = false
+        var showSetupGuide: Boolean = false
         var lastQrRendered: String? = null
         var qrBitmapCache: Bitmap? = null
 
@@ -163,8 +164,26 @@ object WhatsAppMcpSheet {
         content.addView(buildStatusCard(ui, snap, stColor))
         buildQrCard(ui, snap)?.let(content::addView)
         content.addView(buildActionsCard(ui, snap))
+        val needsTermuxSetup = !snap.termuxInstalled ||
+            snap.lastError == "active_backend_not_termux" ||
+            !snap.runCommandGranted
+        if (needsTermuxSetup) {
+            content.addView(TermuxSetupGuide.buildGuideView(ui.activity, TermuxSetupGuide.Mode.WHATSAPP_MCP))
+        }
         content.addView(buildCapabilitiesCard(ui))
         buildBatteryCard(ui, snap)?.let(content::addView)
+        if (!needsTermuxSetup) {
+            content.addView(
+                makeActionButton(ui, if (ui.showDiagnostics) "Hide Termux Setup Guide ▴" else "Termux Setup Guide & Commands ▾", outlined = true) {
+                    ui.showDiagnostics = !ui.showDiagnostics
+                    render(ui, TermuxWhatsAppRuntimeManager.state.value)
+                },
+                matchWrapParams(ui.dp(6))
+            )
+            if (ui.showDiagnostics) {
+                content.addView(TermuxSetupGuide.buildGuideView(ui.activity, TermuxSetupGuide.Mode.WHATSAPP_MCP))
+            }
+        }
         addDiagnosticsSection(ui, content, snap)
 
         content.addView(
@@ -390,7 +409,7 @@ object WhatsAppMcpSheet {
         val rows = listOf(
             Triple("WhatsApp Messaging", "Supported · 39 real MCP tools (read, FTS5 search, send, media, groups)", ui.success),
             Triple("WhatsApp Voice & Video Calling", "App handoff only · Not exposed by edouard-claude/whatsapp-mcp v0.2.0", ui.muted),
-            Triple("JARVIS VoIP", "Not configured · Requires WebRTC SDK + TURN/signaling server", ui.warning),
+            Triple("JARVIS VoIP", "WebRTC ready (stream-webrtc-android 1.3.10) · Public STUN + Realtime signaling (optional TURN)", ui.success),
             Triple("Normal SIM Calling", "Android SDK permitted features only (no dual-sided call audio)", ui.warning)
         )
         rows.forEach { (title, desc, col) ->
@@ -452,12 +471,12 @@ object WhatsAppMcpSheet {
             appendLine("WhatsApp bridge alive: ${snap.bridgeAlive}")
             appendLine("Saved session DB: ${snap.sessionDbExists}")
             appendLine("Battery optimized (risk): ${snap.batteryOptimized}")
-            val keyModeLabel = when (runCatching { com.jarvis.assistant.JarvisApp.instance.preferences.commGeminiKeySource() }.getOrDefault("none")) {
-                "dedicated" -> "Dedicated BYOK (encrypted)"
+            val keyModeLabel = when (runCatching { com.jarvis.assistant.JarvisApp.instance.preferences.voipGeminiKeySource() }.getOrDefault("none")) {
+                "dedicated" -> "Dedicated VoIP BYOK (encrypted)"
                 "voice_fallback" -> "Shared App Voice BYOK"
-                else -> "None (server fallback if configured)"
+                else -> "None (add your own key in Settings)"
             }
-            appendLine("Gemini Live key mode: $keyModeLabel")
+            appendLine("VoIP Gemini key mode: $keyModeLabel")
             append("Notice: Unofficial WhatsApp Web client (MIT + whatsmeow MPL-2.0).")
         }
         diagCard.addView(makeText(ui, summary, 11.5f, ui.muted, mono = true))

@@ -306,39 +306,33 @@ Deno.serve(async (req: Request) => {
       case "gemini_status": {
         return json({
           ok: true,
-          backend_token_minting_available: Boolean(Deno.env.get("GEMINI_API_KEY")?.trim()),
-          endpoint: "gemini-live-token",
-          auth_scheme: "Token",
-          ephemeral_ttl_seconds: 900,
+          mode: "byok_only",
+          backend_token_minting_available: false,
+          note: "JARVIS does not store Gemini API keys on the server. Each user enters their own key on-device.",
         });
       }
 
       case "voip_config": {
         const signalingUrl = Deno.env.get("VOIP_SIGNALING_URL")?.trim() || "";
-        const stunUrls = (Deno.env.get("VOIP_STUN_URLS")?.trim() || "stun:stun.l.google.com:19302")
+        const defaultStuns = "stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302,stun:stun.cloudflare.com:3478";
+        const stunUrls = (Deno.env.get("VOIP_STUN_URLS")?.trim() || defaultStuns)
           .split(",")
           .map((s) => s.trim())
           .filter(Boolean);
         const turnUrl = Deno.env.get("VOIP_TURN_URL")?.trim() || "";
-        if (!signalingUrl) {
-          return json({
-            ok: true,
-            configured: false,
-            signaling_url: null,
-            ice_servers: stunUrls.map((u) => ({ urls: [u] })),
-            turn_configured: false,
-            message: "VOIP_SIGNALING_URL is not configured on the backend.",
-          });
-        }
         return json({
           ok: true,
           configured: true,
-          signaling_url: signalingUrl,
+          signaling_mode: signalingUrl ? "custom_wss" : "supabase_realtime",
+          signaling_url: signalingUrl || null,
           turn_configured: Boolean(turnUrl),
           ice_servers: [
             ...stunUrls.map((u) => ({ urls: [u] })),
             ...(turnUrl ? [{ urls: [turnUrl] }] : []),
           ],
+          message: turnUrl
+            ? "Signaling and TURN relay configured."
+            : "Public STUN + built-in Supabase Realtime signaling ready. Add a TURN relay for strict symmetric NAT / carrier firewalls.",
         });
       }
 

@@ -212,10 +212,20 @@ object JarvisControlEngine {
         if (!termuxInstalled) reasons["termux"] = "Install Termux to run local WhatsApp MCP and developer toolchains."
         if (termuxInstalled && !runCmdGranted) reasons["termux_run_command"] = "Grant RUN_COMMAND permission and set allow-external-apps=true."
         if (!PushTokenRegistrar.isPushConfigured()) reasons["fcm"] = "google-services.json and Firebase Messaging plugin not configured."
-        reasons["voip_webrtc"] = "Native WebRTC peer-connection SDK and STUN/TURN signaling server not configured."
+        val voipReady = runCatching {
+            com.jarvis.assistant.comm.voip.WebRtcVoipTransport.isConfigured(app)
+        }.getOrDefault(false)
+        val hasCustomTurn = runCatching {
+            com.jarvis.assistant.JarvisApp.instance.preferences.voipTurnUrl.isNotBlank()
+        }.getOrDefault(false)
+        if (!voipReady) {
+            reasons["voip_webrtc"] = "Configure Supabase or a custom wss:// signaling URL for WebRTC VoIP."
+        } else if (!hasCustomTurn) {
+            reasons["voip_turn"] = "Public STUN + Realtime signaling active. Optional TURN relay improves strict symmetric-NAT calls."
+        }
 
         val commKeyMode = runCatching {
-            com.jarvis.assistant.JarvisApp.instance.preferences.commGeminiKeySource()
+            com.jarvis.assistant.JarvisApp.instance.preferences.voipGeminiKeySource()
         }.getOrDefault("none")
         return UnifiedCapabilitySnapshot(
             manufacturer = device.manufacturer,
@@ -232,7 +242,7 @@ object JarvisControlEngine {
             whatsappState = wa.state.label,
             supabaseConfigured = SupabaseConfig.isConfigured,
             fcmConfigured = PushTokenRegistrar.isPushConfigured(),
-            voipReady = false,
+            voipReady = voipReady,
             simCanDetectState = sim.canDetectCallState,
             simDualAudioSupported = false,
             unavailableReasons = reasons,

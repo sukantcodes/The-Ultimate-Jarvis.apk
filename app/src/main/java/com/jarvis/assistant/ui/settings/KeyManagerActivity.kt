@@ -326,12 +326,28 @@ class KeyManagerActivity : AppCompatActivity() {
             val offset = UiKit.input(this, "Time zone offset, minutes from UTC", (if (s.type == ResetSchedule.Type.DAILY) s.utcOffsetMinutes else java.util.TimeZone.getDefault().rawOffset / 60_000).toString())
             val every = UiKit.input(this, "Reset interval, minutes", if (s.type == ResetSchedule.Type.INTERVAL) s.intervalMinutes.toString() else "", number = true)
 
-            val form = UiKit.form(
-                this,
-                label, key, priority, model, cooldown,
-                UiKit.text(this, "Quota Reset Schedule (Optional)", 12f, muted = true),
-                sched, at, offset, every
-            )
+            val keyLink = com.jarvis.assistant.ui.common.ApiKeyLinks.providerKeyUrl(
+                providerId = profile.id,
+                name = profile.displayName,
+                baseUrl = profile.baseUrl
+            )?.let { (lbl, url) ->
+                com.jarvis.assistant.ui.common.ApiKeyLinks.createLinkView(this, lbl, url)
+            }
+            val form = if (keyLink != null) {
+                UiKit.form(
+                    this,
+                    label, key, keyLink, priority, model, cooldown,
+                    UiKit.text(this, "Quota Reset Schedule (Optional)", 12f, muted = true),
+                    sched, at, offset, every
+                )
+            } else {
+                UiKit.form(
+                    this,
+                    label, key, priority, model, cooldown,
+                    UiKit.text(this, "Quota Reset Schedule (Optional)", 12f, muted = true),
+                    sched, at, offset, every
+                )
+            }
 
             fun processSave(): Boolean {
                 val schedule = when (sched.selectedItemPosition) {

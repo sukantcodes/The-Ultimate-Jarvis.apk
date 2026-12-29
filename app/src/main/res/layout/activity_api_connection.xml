@@ -262,7 +262,7 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Card 2b: Dedicated Communication & Live Features Gemini API Key -->
+            <!-- Card 2b: Dedicated JARVIS VoIP Gemini API Key & Optional STUN/TURN Relay -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -275,7 +275,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Communication &amp; Live Gemini Key"
+                    android:text="JARVIS VoIP Gemini Key"
                     android:textColor="?attr/themeTextPrimary"
                     android:textSize="16sp"
                     android:fontFamily="@font/jarvis_sans_medium"
@@ -284,7 +284,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Optional separate key for WhatsApp MCP, JCIE, Game Live Voice &amp; Live features. Splits quota load off your App Voice key (falls back to Voice key if blank)."
+                    android:text="Dedicated key for JARVIS VoIP calls (encrypted on your device only — zero server-side keys). Falls back to your own App Voice key if blank."
                     android:textColor="?attr/themeTextMuted"
                     android:textSize="12sp"
                     android:fontFamily="@font/jarvis_sans"
@@ -319,7 +319,7 @@
                         android:id="@+id/etCommApiKey"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:hint="AIzaSy... (optional dedicated key)"
+                        android:hint="AIzaSy... (optional VoIP key)"
                         android:inputType="textPassword"
                         android:textColor="?attr/themeTextPrimary"
                         android:textSize="14sp"
@@ -332,7 +332,7 @@
                     android:layout_height="48dp"
                     android:gravity="center_vertical"
                     android:paddingEnd="12dp"
-                    android:text="@string/get_gemini_api_key"
+                    android:text="Get Gemini API key ↗"
                     android:textColor="?attr/themeAccent"
                     android:textSize="14sp"
                     android:textStyle="bold"
@@ -407,6 +407,135 @@
                         android:textAllCaps="false"
                         android:fontFamily="@font/jarvis_sans_medium" />
                 </LinearLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="VoIP WebRTC Relay (STUN/TURN — Optional)"
+                    android:textColor="?attr/themeTextPrimary"
+                    android:textSize="13sp"
+                    android:fontFamily="@font/jarvis_sans_medium"
+                    android:textStyle="bold"
+                    android:layout_marginTop="16dp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Built-in defaults already work on most networks: Google &amp; Cloudflare STUN + Supabase Realtime signaling. Add a TURN relay only for calls blocked by strict mobile NAT/firewalls."
+                    android:textColor="?attr/themeTextMuted"
+                    android:textSize="11.5sp"
+                    android:fontFamily="@font/jarvis_sans"
+                    android:layout_marginTop="2dp" />
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    app:boxBackgroundMode="outline"
+                    app:boxCornerRadiusTopStart="12dp"
+                    app:boxCornerRadiusTopEnd="12dp"
+                    app:boxCornerRadiusBottomStart="12dp"
+                    app:boxCornerRadiusBottomEnd="12dp"
+                    app:boxStrokeColor="?attr/themeAccent">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/etVoipTurnUrl"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:hint="turn:turn.cloudflare.com:3478 (optional)"
+                        android:inputType="textUri"
+                        android:textColor="?attr/themeTextPrimary"
+                        android:textSize="13sp"
+                        android:fontFamily="@font/jarvis_sans" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    app:boxBackgroundMode="outline"
+                    app:boxCornerRadiusTopStart="12dp"
+                    app:boxCornerRadiusTopEnd="12dp"
+                    app:boxCornerRadiusBottomStart="12dp"
+                    app:boxCornerRadiusBottomEnd="12dp"
+                    app:boxStrokeColor="?attr/themeAccent">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/etVoipTurnUser"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:hint="TURN username (optional)"
+                        android:inputType="textNoSuggestions"
+                        android:textColor="?attr/themeTextPrimary"
+                        android:textSize="13sp"
+                        android:fontFamily="@font/jarvis_sans" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    app:boxBackgroundMode="outline"
+                    app:boxCornerRadiusTopStart="12dp"
+                    app:boxCornerRadiusTopEnd="12dp"
+                    app:boxCornerRadiusBottomStart="12dp"
+                    app:boxCornerRadiusBottomEnd="12dp"
+                    app:boxStrokeColor="?attr/themeAccent"
+                    app:passwordToggleEnabled="true">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/etVoipTurnPass"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:hint="TURN password (encrypted, optional)"
+                        android:inputType="textPassword"
+                        android:textColor="?attr/themeTextPrimary"
+                        android:textSize="13sp"
+                        android:fontFamily="@font/jarvis_sans" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    app:boxBackgroundMode="outline"
+                    app:boxCornerRadiusTopStart="12dp"
+                    app:boxCornerRadiusTopEnd="12dp"
+                    app:boxCornerRadiusBottomStart="12dp"
+                    app:boxCornerRadiusBottomEnd="12dp"
+                    app:boxStrokeColor="?attr/themeAccent">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/etVoipSignalingUrl"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:hint="Custom wss:// signaling URL (blank = Supabase Realtime)"
+                        android:inputType="textUri"
+                        android:textColor="?attr/themeTextPrimary"
+                        android:textSize="13sp"
+                        android:fontFamily="@font/jarvis_sans" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <LinearLayout
+                    android:id="@+id/llVoipTurnLinks"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:layout_marginTop="4dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnOpenVoipCall"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="8dp"
+                    app:strokeColor="?attr/themeAccent"
+                    app:strokeWidth="1dp"
+                    android:text="Open JARVIS VoIP Call (WebRTC)"
+                    android:textColor="?attr/themeAccent"
+                    android:textSize="13sp"
+                    android:textAllCaps="false"
+                    android:fontFamily="@font/jarvis_sans_medium" />
             </LinearLayout>
 
             <!-- Card 3: AI Model Engine -->

@@ -176,6 +176,11 @@ class CloudflareFluxActivity : SettingsScreenActivity() {
         credCard.addView(fieldLabel("Cloudflare Account ID", textPrimary))
         etAccountId = inputField("32-char Cloudflare Account ID", textPrimary, textSecondary, border, cardBg, secret = false)
         credCard.addView(etAccountId)
+        credCard.addView(
+            com.jarvis.assistant.ui.common.ApiKeyLinks.createLinkView(
+                this, "Find Cloudflare Account ID ↗", com.jarvis.assistant.ui.common.ApiKeyLinks.CLOUDFLARE_DASH
+            )
+        )
 
         val tokenLabelRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -213,6 +218,11 @@ class CloudflareFluxActivity : SettingsScreenActivity() {
 
         etApiToken = inputField("Workers AI API Bearer Token", textPrimary, textSecondary, border, cardBg, secret = true)
         credCard.addView(etApiToken)
+        credCard.addView(
+            com.jarvis.assistant.ui.common.ApiKeyLinks.createLinkView(
+                this, "Get Cloudflare API Token ↗", com.jarvis.assistant.ui.common.ApiKeyLinks.CLOUDFLARE_TOKENS
+            )
+        )
 
         credCard.addView(fieldLabel("Secure HTTPS Backend Proxy URL (Optional)", textPrimary).apply { setPadding(0, dp(12f), 0, dp(4f)) })
         etProxyUrl = inputField("https://<project>.supabase.co/functions/v1/flux-proxy", textPrimary, textSecondary, border, cardBg, secret = false)

@@ -63,11 +63,31 @@ class ApiConnectionActivity : AppCompatActivity() {
         binding.btnBack.setOnClickListener {
             finish()
         }
+        val blue = com.jarvis.assistant.ui.common.ApiKeyLinks.linkColor(this)
+        binding.tvGetApiKey.text = "Get Gemini API key ↗"
+        binding.tvGetApiKey.setTextColor(blue)
+        binding.tvGetCommApiKey.text = "Get Gemini API key ↗"
+        binding.tvGetCommApiKey.setTextColor(blue)
+        binding.llVoipTurnLinks.removeAllViews()
+        binding.llVoipTurnLinks.addView(
+            com.jarvis.assistant.ui.common.ApiKeyLinks.createLinkView(
+                this, "Get free TURN relay (Cloudflare 1,000 GB/mo) ↗", com.jarvis.assistant.ui.common.ApiKeyLinks.CLOUDFLARE_TURN
+            )
+        )
+        binding.llVoipTurnLinks.addView(
+            com.jarvis.assistant.ui.common.ApiKeyLinks.createLinkView(
+                this, "Open Relay TURN (Metered) ↗", com.jarvis.assistant.ui.common.ApiKeyLinks.METERED_OPEN_RELAY
+            )
+        )
     }
 
     private fun loadCurrentPreferences() {
         binding.etApiKey.setText(preferences.apiKey)
         binding.etCommApiKey.setText(preferences.commGeminiApiKey)
+        binding.etVoipTurnUrl.setText(preferences.voipTurnUrl)
+        binding.etVoipTurnUser.setText(preferences.voipTurnUsername)
+        binding.etVoipTurnPass.setText(preferences.voipTurnCredential)
+        binding.etVoipSignalingUrl.setText(preferences.voipSignalingUrl)
         binding.etCustomEndpoint.setText(preferences.customEndpoint)
         refreshCommKeyStatus(preferences.commGeminiApiKey, preferences.apiKey)
 
@@ -109,15 +129,15 @@ class ApiConnectionActivity : AppCompatActivity() {
         val (_, source) = com.jarvis.assistant.data.preferences.AppPreferences.resolveCommGeminiKey(dedicatedKey, primaryKey)
         when (source) {
             "dedicated" -> {
-                binding.tvCommKeyStatus.text = "DEDICATED KEY ACTIVE • ENCRYPTED"
+                binding.tvCommKeyStatus.text = "DEDICATED VOIP KEY ACTIVE • ENCRYPTED ON DEVICE"
                 binding.tvCommKeyStatus.setTextColor(ink(com.jarvis.assistant.ui.chat.ChatThemeColors.success(this)))
             }
             "voice_fallback" -> {
-                binding.tvCommKeyStatus.text = "SHARING APP VOICE KEY (ADD SEPARATE KEY TO SPLIT LOAD)"
+                binding.tvCommKeyStatus.text = "USING YOUR APP VOICE KEY (ADD A SEPARATE VOIP KEY ABOVE)"
                 binding.tvCommKeyStatus.setTextColor(ink(com.jarvis.assistant.ui.chat.ChatThemeColors.warning(this)))
             }
             else -> {
-                binding.tvCommKeyStatus.text = "NOT SET • OPTIONAL (OR USES SERVER FALLBACK IF CONFIGURED)"
+                binding.tvCommKeyStatus.text = "NOT SET • ADD YOUR OWN KEY (ZERO SERVER KEYS)"
                 binding.tvCommKeyStatus.setTextColor(com.jarvis.assistant.ui.chat.ChatThemeColors.textSecondary(this))
             }
         }
@@ -218,7 +238,7 @@ class ApiConnectionActivity : AppCompatActivity() {
             if (pasted.isNotBlank()) {
                 binding.etCommApiKey.setText(pasted)
                 refreshCommKeyStatus(pasted, binding.etApiKey.text?.toString().orEmpty())
-                Toast.makeText(this, "Communication & Live key pasted from clipboard", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "JARVIS VoIP key pasted from clipboard", Toast.LENGTH_SHORT).show()
             } else {
                 Toast.makeText(this, "Clipboard is empty", Toast.LENGTH_SHORT).show()
             }
@@ -232,10 +252,14 @@ class ApiConnectionActivity : AppCompatActivity() {
         binding.btnTestCommKey.setOnClickListener {
             val enteredKey = binding.etCommApiKey.text?.toString()?.trim() ?: ""
             if (enteredKey.isBlank()) {
-                Snackbar.make(binding.root, "Please enter a Communication & Live Gemini key first", Snackbar.LENGTH_LONG).show()
+                Snackbar.make(binding.root, "Please enter a JARVIS VoIP Gemini key first", Snackbar.LENGTH_LONG).show()
             } else {
                 testCommKey(enteredKey)
             }
+        }
+
+        binding.btnOpenVoipCall.setOnClickListener {
+            startActivity(Intent(this, com.jarvis.assistant.comm.voip.VoipCallActivity::class.java))
         }
 
         val liveKeyWatcher = object : android.text.TextWatcher {
@@ -494,7 +518,20 @@ class ApiConnectionActivity : AppCompatActivity() {
     private fun saveAndApply() {
         val key = binding.etApiKey.text?.toString()?.trim() ?: ""
         val commKey = binding.etCommApiKey.text?.toString()?.trim() ?: ""
+        val turnUrl = binding.etVoipTurnUrl.text?.toString()?.trim() ?: ""
+        val turnUser = binding.etVoipTurnUser.text?.toString()?.trim() ?: ""
+        val turnPass = binding.etVoipTurnPass.text?.toString()?.trim() ?: ""
+        val sigUrl = binding.etVoipSignalingUrl.text?.toString()?.trim() ?: ""
         val customEp = binding.etCustomEndpoint.text?.toString()?.trim() ?: ""
+
+        if (turnUrl.isNotBlank() && !com.jarvis.assistant.comm.voip.VoipIceConfig.isValidTurnUrl(turnUrl)) {
+            binding.etVoipTurnUrl.error = "Use turn:, turns:, or stun: URL"
+            return
+        }
+        if (sigUrl.isNotBlank() && !sigUrl.startsWith("wss://")) {
+            binding.etVoipSignalingUrl.error = "Signaling URL must start with wss://"
+            return
+        }
 
         val selectedModel = when (binding.rgModelGroup.checkedRadioButtonId) {
             binding.rbModelFlash20.id -> GeminiConstants.MODEL_3_8_LIVE
@@ -505,6 +542,10 @@ class ApiConnectionActivity : AppCompatActivity() {
         try {
             preferences.apiKey = key
             preferences.commGeminiApiKey = commKey
+            preferences.voipTurnUrl = turnUrl
+            preferences.voipTurnUsername = turnUser
+            preferences.voipTurnCredential = turnPass
+            preferences.voipSignalingUrl = sigUrl
         } catch (e: IllegalStateException) {
             Snackbar.make(binding.root, e.message ?: "Secure key storage is unavailable.", Snackbar.LENGTH_LONG).show()
             return

@@ -696,6 +696,19 @@ class ConnectorsActivity : AppCompatActivity() {
             body.addView(addBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply {
                 bottomMargin = dp(8)
             })
+            val termuxGuideBtn = makePillButton("Termux Setup Guide (Local MCPs) ↗", outlined = true) {
+                val guide = ScrollView(this).apply {
+                    addView(TermuxSetupGuide.buildGuideView(this@ConnectorsActivity, TermuxSetupGuide.Mode.GENERIC_MCP))
+                }
+                MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
+                    .setTitle("Termux Setup for Local MCPs")
+                    .setView(guide)
+                    .setPositiveButton("Close", null)
+                    .show()
+            }
+            body.addView(termuxGuideBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply {
+                bottomMargin = dp(8)
+            })
             val localHint = label("Supports remote HTTPS MCP servers (OAuth or Bearer) and local Termux/dev endpoints on 127.0.0.1.", 11.5f, muted = true)
             body.addView(localHint)
         } finally {
@@ -1629,9 +1642,11 @@ class ConnectorsActivity : AppCompatActivity() {
             muted = true
         )
         val token = maskedSecretInput("Access token (Bearer)")
+        val (linkLabel, linkUrl) = com.jarvis.assistant.ui.common.ApiKeyLinks.mcpTokenUrl(config.key, config.label, config.url)
+        val linkView = com.jarvis.assistant.ui.common.ApiKeyLinks.createLinkView(this, linkLabel, linkUrl)
         MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_Jarvis_MaterialDialog)
             .setTitle(config.label)
-            .setView(UiKit.form(this, hint, UiKit.gap(this, 8), token))
+            .setView(UiKit.form(this, hint, UiKit.gap(this, 8), token, UiKit.gap(this, 4), linkView))
             .setPositiveButton("Connect") { _, _ ->
                 val secret = token.text.toString().trim().removePrefix("Bearer ").trim()
                 if (secret.isNotBlank()) {
@@ -1720,6 +1735,11 @@ class ConnectorsActivity : AppCompatActivity() {
             )
         }
 
+        val docsLink = com.jarvis.assistant.ui.common.ApiKeyLinks.createLinkView(
+            this, "MCP Setup Docs ↗", com.jarvis.assistant.ui.common.ApiKeyLinks.MCP_DOCS
+        )
+        val termuxGuideView = TermuxSetupGuide.buildGuideView(this, TermuxSetupGuide.Mode.GENERIC_MCP)
+
         val form = ScrollView(this).apply {
             addView(
                 UiKit.form(
@@ -1732,7 +1752,10 @@ class ConnectorsActivity : AppCompatActivity() {
                     url, UiKit.gap(this@ConnectorsActivity, 6),
                     auth, UiKit.gap(this@ConnectorsActivity, 6),
                     headerName, UiKit.gap(this@ConnectorsActivity, 6),
-                    headerVal
+                    headerVal,
+                    docsLink,
+                    UiKit.gap(this@ConnectorsActivity, 8),
+                    termuxGuideView
                 )
             )
         }

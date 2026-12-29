@@ -43,9 +43,13 @@ class AppPreferences(context: Context) {
         private const val TAG = "AppPreferences"
         private const val KEY_API_KEY = "key_api_key"
         private const val KEY_COMM_GEMINI_API_KEY = "key_comm_gemini_api_key"
+        private const val KEY_VOIP_TURN_URL = "key_voip_turn_url"
+        private const val KEY_VOIP_TURN_USERNAME = "key_voip_turn_username"
+        private const val KEY_VOIP_TURN_CREDENTIAL = "key_voip_turn_credential"
+        private const val KEY_VOIP_SIGNALING_URL = "key_voip_signaling_url"
         private const val KEY_ELEVENLABS_API_KEY = "key_elevenlabs_api_key"
 
-        /** Precedence: dedicated Comm/Live key -> primary App Voice key -> empty (server fallback). */
+        /** On-device BYOK precedence: dedicated JARVIS VoIP key -> primary App Voice key -> empty (no server fallback). */
         fun resolveCommGeminiKey(dedicatedKey: String?, primaryVoiceKey: String?): Pair<String, String> {
             val dedicated = dedicatedKey?.trim().orEmpty()
             if (dedicated.isNotEmpty()) return dedicated to "dedicated"
@@ -249,11 +253,41 @@ class AppPreferences(context: Context) {
             check(saved) { "Could not save Communication & Live Gemini API key to encrypted storage." }
         }
 
-    /** Returns dedicated Communication/Live Gemini key if set, otherwise falls back to primary App Voice key. */
+    /** Returns dedicated JARVIS VoIP Gemini key if set, otherwise falls back to primary App Voice key (zero server fallback). */
     fun effectiveCommGeminiApiKey(): String = resolveCommGeminiKey(commGeminiApiKey, apiKey).first
+
+    /** Alias for [effectiveCommGeminiApiKey] reflecting that the dedicated key belongs to JARVIS VoIP. */
+    fun effectiveVoipGeminiApiKey(): String = effectiveCommGeminiApiKey()
 
     /** Returns `"dedicated"`, `"voice_fallback"`, or `"none"` without revealing any key value. */
     fun commGeminiKeySource(): String = resolveCommGeminiKey(commGeminiApiKey, apiKey).second
+
+    /** Alias for [commGeminiKeySource] reflecting that the dedicated key belongs to JARVIS VoIP. */
+    fun voipGeminiKeySource(): String = commGeminiKeySource()
+
+    var voipTurnUrl: String
+        get() = secureApiPrefs?.getString(KEY_VOIP_TURN_URL, "")?.trim() ?: ""
+        set(value) = saveSecureString(KEY_VOIP_TURN_URL, value, "Could not save TURN server URL.")
+
+    var voipTurnUsername: String
+        get() = secureApiPrefs?.getString(KEY_VOIP_TURN_USERNAME, "")?.trim() ?: ""
+        set(value) = saveSecureString(KEY_VOIP_TURN_USERNAME, value, "Could not save TURN username.")
+
+    var voipTurnCredential: String
+        get() = secureApiPrefs?.getString(KEY_VOIP_TURN_CREDENTIAL, "")?.trim() ?: ""
+        set(value) = saveSecureString(KEY_VOIP_TURN_CREDENTIAL, value, "Could not save TURN password.")
+
+    var voipSignalingUrl: String
+        get() = secureApiPrefs?.getString(KEY_VOIP_SIGNALING_URL, "")?.trim() ?: ""
+        set(value) = saveSecureString(KEY_VOIP_SIGNALING_URL, value, "Could not save VoIP signaling URL.")
+
+    private fun saveSecureString(key: String, value: String, errorMsg: String) {
+        val secure = checkNotNull(secureApiPrefs) { "Secure storage is unavailable on this device." }
+        val clean = value.trim()
+        val saved = if (clean.isEmpty()) secure.edit().remove(key).commit()
+        else secure.edit().putString(key, clean).commit()
+        check(saved) { errorMsg }
+    }
 
     val canStoreApiKeySecurely: Boolean get() = secureApiPrefs != null
 

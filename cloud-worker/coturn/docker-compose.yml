@@ -1,0 +1,12 @@
+services:
+  coturn:
+    image: coturn/coturn:4.6.3
+    container_name: jarvis-coturn
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./turnserver.conf:/etc/coturn/turnserver.conf:ro
+    # Required open ports on your VPS/firewall:
+    # - 3478/udp and 3478/tcp (STUN/TURN)
+    # - 5349/tcp (TURN over TLS, once certs are configured)
+    # - 49152-65535/udp (media relay range)

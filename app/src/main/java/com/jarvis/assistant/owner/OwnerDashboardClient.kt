@@ -208,8 +208,14 @@ object OwnerDashboardClient {
             val voipCfg = b.get("voip_signaling_configured")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true
             val errorKind = b.str("error_kind").orEmpty()
             val byokKeyMode = runCatching {
-                com.jarvis.assistant.JarvisApp.instance.preferences.commGeminiKeySource()
+                com.jarvis.assistant.JarvisApp.instance.preferences.voipGeminiKeySource()
             }.getOrDefault("none")
+            val hasTurnLocal = runCatching {
+                com.jarvis.assistant.JarvisApp.instance.preferences.voipTurnUrl.isNotBlank()
+            }.getOrDefault(false)
+            val hasCustomSigLocal = runCatching {
+                com.jarvis.assistant.JarvisApp.instance.preferences.voipSignalingUrl.isNotBlank()
+            }.getOrDefault(false)
             val localRows = context?.let { buildLocalRuntimeRows(it) }.orEmpty()
             if (!available) {
                 val isMigrationMissing = errorKind == "migration_missing"
@@ -219,10 +225,10 @@ object OwnerDashboardClient {
                 val setupRows = localRows + OwnerRow(
                     title = title,
                     line2 = b.str("note") ?: "Apply 20261228000000_jcie_core.sql to enable live stats.",
-                    line3 = "BYOK Comm/Live: $byokKeyMode · Server fallback key: ${if (geminiCfg) "Set" else "Unset"} · Vault: ${if (encCfg) "Set" else "Missing"} · VoIP signaling: ${if (voipCfg) "Set" else "Missing"}",
+                    line3 = "VoIP BYOK key: $byokKeyMode · Vault: ${if (encCfg) "Set" else "Missing"} · WebRTC: STUN${if (hasTurnLocal) "+TURN" else " built-in"}",
                     badge = badge,
                     tone = tone,
-                    detail = "Error kind: ${errorKind.ifBlank { "unknown" }}\n\nApply supabase/migrations/20261228000000_jcie_core.sql, deploy jcie-api, gemini-live-token, and owner-dashboard Edge Functions, and pair via JARVIS Termux runtime or deploy the cloud-worker docker-compose stack (edouard-claude/whatsapp-mcp v0.2.0 + jcie-worker)."
+                    detail = "Error kind: ${errorKind.ifBlank { "unknown" }}\n\nAll Gemini keys are strictly on-device BYOK (zero server-side Gemini key stored). Apply supabase/migrations/20261228000000_jcie_core.sql for backend JCIE logs, and pair WhatsApp via JARVIS Termux runtime."
                 )
                 return@call OwnerPage(
                     rows = setupRows,
@@ -265,16 +271,22 @@ object OwnerDashboardClient {
                 )
             )
 
-            // 2) Gemini Live, Vault, VoIP signaling & active MCP tokens
-            val hasAnyGeminiKey = byokKeyMode != "none" || geminiCfg
+            // 2) VoIP WebRTC, BYOK Key Policy & Vault
+            val sigMode = when {
+                hasCustomSigLocal -> "Custom WSS"
+                voipCfg -> "Backend WSS"
+                else -> "Supabase Realtime (built-in)"
+            }
+            val iceMode = if (hasTurnLocal) "STUN + Custom TURN" else "Public STUN (Google/Cloudflare)"
+            val ready = byokKeyMode != "none"
             rows.add(
                 OwnerRow(
-                    title = "Gemini Live, Vault & VoIP",
-                    line2 = "BYOK Comm/Live: $byokKeyMode · Server fallback key: ${if (geminiCfg) "Set" else "Unset"} · Vault: ${if (encCfg) "Set" else "Missing"}",
-                    line3 = "MCP tokens: $activeMcpTokens · VoIP signaling: ${if (voipCfg) "URL configured (TURN/WebRTC SDK required)" else "Not configured"}",
-                    badge = if (hasAnyGeminiKey && encCfg) "READY" else "CONFIG",
-                    tone = if (hasAnyGeminiKey && encCfg) OwnerPalette.GREEN else OwnerPalette.AMBER,
-                    detail = "Key routing\nLocal BYOK Comm/Live key mode: $byokKeyMode\n\nServer-side status\nGEMINI_API_KEY (server fallback): ${if (geminiCfg) "set" else "unset"}\nJCIE_MASTER_KEY: ${if (encCfg) "set" else "unset"}\nVOIP_SIGNALING_URL: ${if (voipCfg) "set" else "unset"}\nActive per-user MCP tokens: $activeMcpTokens\n\nPermanent API keys are never embedded in the Android APK. Users may add their own encrypted Communication & Live Gemini key in Settings → API & Connection. VoIP calling is NOT production-ready until TURN servers and native WebRTC media transport are attached."
+                    title = "JARVIS VoIP, WebRTC & BYOK Keys",
+                    line2 = "VoIP BYOK key: $byokKeyMode · Vault: ${if (encCfg) "Set" else "Missing"} · MCP tokens: $activeMcpTokens",
+                    line3 = "Signaling: $sigMode · ICE: $iceMode",
+                    badge = if (ready) "READY" else "ADD KEY",
+                    tone = if (ready) OwnerPalette.GREEN else OwnerPalette.AMBER,
+                    detail = "Key policy (BYOK-only, zero server keys)\nOn-device VoIP Gemini key mode: $byokKeyMode\nServer Gemini fallback: disabled (each user brings their own key)\n\nWebRTC transport\nSDK: io.getstream:stream-webrtc-android 1.3.10\nSignaling: $sigMode\nICE servers: $iceMode\nCustom TURN configured: $hasTurnLocal (optional; needed only behind strict symmetric NAT/carrier firewalls)\n\nBackend Vault\nJCIE_MASTER_KEY: ${if (encCfg) "set" else "unset"}\nActive per-user MCP tokens: $activeMcpTokens"
                 )
             )
 
