@@ -33,9 +33,11 @@ object JarvisBackup {
     private const val DIRECT_VAULT = "jarvis_provider_keys_direct"
     private const val ENCRYPTED_MARK = "__androidx_security_crypto_encrypted_prefs_key_keyset__"
 
-    // The device-link prefs depend on a hardware key that can never leave the phone, so linking starts fresh.
+    // The device identity depends on a hardware key that can never leave the phone, so only these values
+    // are dropped and the device is linked again. Every device-link setting is kept.
+    private val SKIP_KEYS = mapOf("jarvis_udn" to setOf("device_id", "cap_hash", "enrollment_prompted"))
     private val SKIP_PREFS = setOf(
-        STATE, DIRECT_VAULT, "jarvis_vault_state", "jarvis_udn", "jarvis_udn_dedup",
+        STATE, DIRECT_VAULT, "jarvis_vault_state",
         "__androidx_security_crypto_encrypted_prefs__", "WebViewChromiumPrefs"
     )
     private val SKIP_DIRS = setOf("Cache", "Code Cache", "GPUCache", "cache")
@@ -65,6 +67,7 @@ object JarvisBackup {
     fun export(context: Context, target: Uri, password: CharArray): List<String> {
         val c = context.applicationContext
         val problems = ArrayList<String>()
+        var media = 0
         val sink = c.contentResolver.openOutputStream(target, "wt") ?: error("Cannot write to that file.")
         ZipOutputStream(BackupCrypto.encrypting(sink.buffered(), password)).use { zip ->
             fun text(name: String, value: String) {
@@ -79,12 +82,15 @@ object JarvisBackup {
                     problems.add(source.name) // removed or unreadable while exporting
                 }
             }
-            fun tree(prefix: String, dir: File) {
-                dir.listFiles().orEmpty().forEach { f ->
+            fun tree(prefix: String, dir: File, webCache: Boolean = false) {
+                val children = dir.listFiles()
+                if (children == null) { problems.add("folder ${dir.name}"); return }
+                if (children.isEmpty()) { zip.putNextEntry(ZipEntry("$prefix/")); zip.closeEntry() }
+                children.forEach { f ->
                     when {
-                        Files.isSymbolicLink(f.toPath()) -> Unit
-                        f.isDirectory -> if (f.name !in SKIP_DIRS) tree("$prefix/${f.name}", f)
-                        f.name.endsWith(".lock") || f.name == "SingletonLock" -> Unit
+                        Files.isSymbolicLink(f.toPath()) -> problems.add("shortcut ${f.name}")
+                        f.isDirectory -> if (!webCache || f.name !in SKIP_DIRS) tree("$prefix/${f.name}", f, webCache)
+                        webCache && (f.name.endsWith(".lock") || f.name == "SingletonLock") -> Unit
                         else -> file("$prefix/${f.name}", f)
                     }
                 }
@@ -102,6 +108,16 @@ object JarvisBackup {
                     val all = (if (locked) encrypted(c, name) else c.getSharedPreferences(name, Context.MODE_PRIVATE)).all
                     val values = JSONObject()
                     for ((k, v) in all) {
+                        if (k in SKIP_KEYS[name].orEmpty()) continue
+                        // A setting that only links to a file outside the app would break on reinstall.
+                        if (v is String && v.startsWith("content://") && !v.startsWith("content://${c.packageName}")) {
+                            val entry = "media/${media++}"
+                            if (copyLinked(c, v, entry, zip)) {
+                                values.put(k, JSONArray().put("m").put(entry))
+                                continue
+                            }
+                            problems.add("$k ($name) points to a folder or file outside the app; choose it again after restoring")
+                        }
                         val (type, value) = when (v) {
                             is Boolean -> "b" to v
                             is Int -> "i" to v
@@ -133,17 +149,33 @@ object JarvisBackup {
             val databases = File(dataDir(c), "databases")
             databases.listFiles().orEmpty()
                 .filter { f -> listOf("-wal", "-shm", "-journal").none { f.name.endsWith(it) } }
-                .forEach { db -> copyDatabase(db, ::file) }
+                .forEach { db -> if (!copyDatabase(db, ::file)) problems.add("${db.name} was busy; export again") }
             tree("files", c.filesDir)
             dataDir(c).listFiles().orEmpty().filter { it.isDirectory && it.name.startsWith("app_") }
-                .forEach { tree("app/${it.name}", it) }
+                .forEach { tree("app/${it.name}", it, webCache = true) }
             c.getExternalFilesDir(null)?.let { tree("external", it) }
+            c.noBackupFilesDir.listFiles().orEmpty()
+                .filterNot { it.name == "restore_pending" || it.name.startsWith("androidx.work") }
+                .forEach { if (it.isDirectory) tree("private/${it.name}", it) else file("private/${it.name}", it) }
+        }
+        // Read the finished file back before telling anyone it is safe to uninstall.
+        val input = c.contentResolver.openInputStream(target) ?: error("Saved, but the file could not be read back.")
+        BackupCrypto.decrypting(input.buffered(), password).use { plain ->
+            val rest = ByteArray(64 * 1024)
+            while (plain.read(rest) >= 0) Unit
         }
         return problems
     }
 
+    private fun copyLinked(c: Context, uri: String, entry: String, zip: ZipOutputStream): Boolean {
+        val stream = try { c.contentResolver.openInputStream(Uri.parse(uri)) } catch (e: Exception) { null } ?: return false
+        stream.use { zip.putNextEntry(ZipEntry(entry)); it.copyTo(zip); zip.closeEntry() }
+        return true
+    }
+
     /** Holds SQLite's write lock while copying, so the database and its journal match. */
-    private fun copyDatabase(db: File, add: (String, File) -> Unit) {
+    private fun copyDatabase(db: File, add: (String, File) -> Unit): Boolean {
+        var locked = false
         val parts = listOf(db, File(db.path + "-wal"), File(db.path + "-journal"))
         var open: SQLiteDatabase? = null
         try {
@@ -152,6 +184,7 @@ object JarvisBackup {
             // The default error handler deletes a database it dislikes; never allow that during a backup.
             open = SQLiteDatabase.openDatabase(db.path, null, flags, DatabaseErrorHandler { })
             open.beginTransactionNonExclusive()
+            locked = true
         } catch (e: Exception) {
             Log.w(TAG, "Copying ${db.name} without a lock: ${e.javaClass.simpleName}")
         }
@@ -161,6 +194,7 @@ object JarvisBackup {
             runCatching { if (open?.inTransaction() == true) open.endTransaction() }
             runCatching { open?.close() }
         }
+        return locked
     }
 
     // ---- Import --------------------------------------------------------------------------------
@@ -180,6 +214,7 @@ object JarvisBackup {
                     val entry = zip.nextEntry ?: break
                     val name = entry.name
                     val target = BackupCrypto.safeFile(dir, if (name.endsWith(".json") && '/' !in name) name else "data/$name")
+                    if (entry.isDirectory) { target.mkdirs(); continue }
                     target.parentFile?.mkdirs()
                     target.outputStream().use { zip.copyTo(it) }
                 }
@@ -234,6 +269,9 @@ object JarvisBackup {
             move(File(data, "databases"), File(dataDir(c), "databases"))
             File(data, "app").listFiles().orEmpty().forEach { move(it, File(dataDir(c), it.name)) }
             c.getExternalFilesDir(null)?.let { move(File(data, "external"), it) }
+            File(data, "private").listFiles().orEmpty().forEach { move(it, File(c.noBackupFilesDir, it.name)) }
+            val mediaDir = File(c.filesDir, "restored_media")
+            File(data, "media").listFiles().orEmpty().forEach { move(it, File(mediaDir, it.name)) }
 
             val prefs = JSONObject(File(dir, "prefs.json").readText())
             prefNames(c).forEach { c.deleteSharedPreferences(it) }
@@ -252,6 +290,7 @@ object JarvisBackup {
                         "l" -> edit.putLong(k, pair.getLong(1))
                         "f" -> edit.putFloat(k, pair.getString(1).toFloat())
                         "s" -> edit.putString(k, pair.getString(1))
+                        "m" -> edit.putString(k, Uri.fromFile(File(mediaDir, pair.getString(1).substringAfterLast('/'))).toString())
                         "a" -> pair.getJSONArray(1).let { a -> edit.putStringSet(k, (0 until a.length()).map { a.getString(it) }.toSet()) }
                     }
                 }

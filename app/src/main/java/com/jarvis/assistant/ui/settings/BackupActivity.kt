@@ -118,7 +118,7 @@ class BackupActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val result = withContext(NonCancellable + Dispatchers.IO) { runCatching(job) }
             busy(false)
-            result.onSuccess(done).onFailure { message("Failed: ${it.message ?: it.javaClass.simpleName}") }
+            result.onSuccess(done).onFailure { message("Failed, do not rely on this file: ${it.message ?: it.javaClass.simpleName}") }
         }
     }
 
