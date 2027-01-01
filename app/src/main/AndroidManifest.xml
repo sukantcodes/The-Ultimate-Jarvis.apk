@@ -136,6 +136,7 @@
         <activity android:name=".ui.settings.KeyManagerActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.settings.WorkRoutingActivity" android:exported="false" />
         <activity android:name=".ui.settings.ToolSettingsActivity" android:exported="false" />
+        <activity android:name=".ui.settings.BackupActivity" android:exported="false" />
         <activity android:name=".ui.settings.AgentRunsActivity" android:exported="false" />
         <activity
             android:name=".ui.subscription.ProSubscriptionActivity"

@@ -65,6 +65,8 @@ class JarvisApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // First, before anything opens a database or settings file.
+        com.jarvis.assistant.backup.JarvisBackup.applyPendingRestore(this)
         com.jarvis.assistant.util.PredictiveBack.install(this)
         com.jarvis.assistant.ui.glass.GlassScreens.install(this)
         com.jarvis.assistant.util.CrashReporter.install(this)
@@ -72,6 +74,7 @@ class JarvisApp : Application() {
         instance = this
         com.jarvis.assistant.lifememory.LifeReminders.reschedule(this)
         preferences = AppPreferences(this)
+        com.jarvis.assistant.backup.JarvisBackup.finishRestore(this)
         runCatching { com.jarvis.assistant.subscription.SubscriptionManager.init(this) }
         com.jarvis.assistant.ui.glass.LiquidTouch.install(this)
         com.jarvis.assistant.ui.glass.AppFonts.install(this)

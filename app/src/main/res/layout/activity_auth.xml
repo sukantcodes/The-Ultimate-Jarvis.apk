@@ -318,6 +318,17 @@
             android:textColor="?attr/themeTextMuted"
             android:textSize="14sp" />
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnRestoreBackup"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="Restore from backup"
+            android:textAllCaps="false"
+            android:textColor="?attr/themeTextMuted"
+            android:textSize="14sp" />
+
         <TextView
             android:id="@+id/tvAuthFooter"
             android:layout_width="wrap_content"

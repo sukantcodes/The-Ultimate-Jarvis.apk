@@ -62,6 +62,10 @@ class AuthActivity : AppCompatActivity() {
         AuthManager.init(applicationContext)
         binding = ActivityAuthBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.btnRestoreBackup.setOnClickListener {
+            startActivity(android.content.Intent(this, com.jarvis.assistant.ui.settings.BackupActivity::class.java)
+                .putExtra(com.jarvis.assistant.ui.settings.BackupActivity.EXTRA_IMPORT_ONLY, true))
+        }
         ThemeManager.applyDynamicBackground(binding.authRoot)
         // Readable label ink on the accent fill for every theme, including Venom (white accent).
         binding.btnPrimary.setTextColor(ThemeManager.accentInk())

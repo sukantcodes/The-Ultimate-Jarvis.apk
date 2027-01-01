@@ -147,6 +147,21 @@ class SettingsFragment : Fragment() {
         go(binding.rowCatAppearance, AppearanceSettingsActivity::class.java)
         go(binding.rowCatAbout, AboutSettingsActivity::class.java)
         go(binding.rowCatOwner, OwnerSettingsActivity::class.java)
+        (binding.rowCatAbout.parent as? android.view.ViewGroup)?.let { card ->
+            val dp = resources.displayMetrics.density
+            val row = android.widget.TextView(requireContext()).apply {
+                text = "Backup & restore (export / import data)"
+                textSize = 16f
+                setTextColor(com.jarvis.assistant.ui.chat.ChatThemeColors.textPrimary(requireContext()))
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                minHeight = (68 * dp).toInt()
+                setPadding((16 * dp).toInt(), 0, (16 * dp).toInt(), 0)
+                isClickable = true
+                isFocusable = true
+            }
+            card.addView(row)
+            go(row, BackupActivity::class.java)
+        }
     }
 
     // ------------------------------------------------------------------------------------------
