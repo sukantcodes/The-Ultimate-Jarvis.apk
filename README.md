@@ -15,6 +15,8 @@
 
 <br/><br/>
 
+[![Powered by EKOAHAM Cloud](https://img.shields.io/badge/%E2%98%81%EF%B8%8F_Powered_by-EKOAHAM_Cloud-7C3AED?style=for-the-badge&logo=icloud&logoColor=white&labelColor=1E1B4B)](https://ekoaham.com)
+
 **Developed by [DeveloperSukant](https://github.com/sukantcodes)** · `@sukantcodes`
 
 </div>
@@ -30,6 +32,44 @@
 <br/>
 
 <img src="docs/assets/readme/intro-panel.svg" alt="About JARVIS" width="100%" />
+
+<br/>
+
+
+<br/>
+
+## 🚀 Antigravity Branch — Latest Features
+
+> The **Antigravity** branch is where JARVIS evolves fastest. Everything below is live on that branch — talk to it, show it, let it create and act for you. ☁️
+
+| | Feature | What it does |
+|:-:|---|---|
+| 🎙️ | **Live voice** | Real-time conversation with Gemini Live, plus on-device voice components (Vosk models) |
+| 💬 | **ChatBox** | Text chat with 67 built-in writing, formatting and AI-prompt tools |
+| 🧠 | **Multi-provider AI gateway** | OpenAI, Anthropic Claude and DeepSeek for text and document analysis, with model discovery, latency tracking and automatic fallback |
+| 📱 | **Phone control** | Accessibility automation, screen capture and visual task execution, always behind explicit Android permissions |
+| 📂 | **File previews** | In-chat previews for documents, **PowerPoint** (real slides with auto-playing animations) and **Excel** (column letters, row numbers, formula bar, sheet tabs and zoom) |
+| 🛠️ | **Skill Store** | Switch skills on or off, install more from GitHub, and let the AI load them on demand |
+| ♾️ | **Lifetime skills** | Install website, document and other skills once — saved on the phone and synced to your Google account, applied automatically on every such build |
+| 👤 | **Accounts** | Email and password, Google sign-in through Supabase, or Guest Mode with no forced login |
+| 🔮 | **3D orbs and themes** | Several WebGL orbs, adjustable glow and size, and a liquid-glass UI |
+| 📧 | **Gmail tools** | OAuth Gmail integration |
+| 💾 | **Backup & restore** | Password-protected export/import of all app data and settings |
+
+**Tech stack:** Kotlin native Android · Gemini Live, Groq, OpenAI, Anthropic, DeepSeek · Supabase backend with Row Level Security · Gradle + GitHub Actions builds · Android 8.0+ (API 26), version 1.8.7.
+
+
+<div align="center">
+
+### ☁️ Powered by [EKOAHAM Cloud](https://ekoaham.com) ✨
+
+[![Powered by EKOAHAM Cloud](https://img.shields.io/badge/%E2%98%81%EF%B8%8F_Powered_by-EKOAHAM_Cloud-7C3AED?style=for-the-badge&logo=icloud&logoColor=white&labelColor=1E1B4B)](https://ekoaham.com)
+[![EKOAHAM Cloud for Startups](https://img.shields.io/badge/EKOAHAM_Cloud_for_Startups-Grant_Approved-059669?style=for-the-badge&logo=rocket&logoColor=white&labelColor=064E3B)](https://ekoaham.com/startups)
+
+**JARVIS AI is proudly supported by the EKOAHAM Cloud for Startups program** 🚀
+AI inference for JARVIS runs with support from [EKOAHAM Cloud](https://ekoaham.com) — thank you for believing in an indie builder! 💜
+
+</div>
 
 <br/>
 
