@@ -10,7 +10,7 @@
 ![Supabase](https://img.shields.io/badge/Supabase%20Cloud-C8EBD9?style=for-the-badge&logo=supabase&logoColor=4A3F5C&labelColor=FFF6E5)
 ![Version](https://img.shields.io/badge/Version%201.8.7-F9C6D4?style=for-the-badge&labelColor=FFF6E5&color=F9C6D4)
 ![Security](https://img.shields.io/badge/Security%20Policy-E8DDF7?style=for-the-badge&logo=shield&logoColor=4A3F5C&labelColor=FFF6E5)
-[![Powered by EKOAHAM Cloud](https://img.shields.io/badge/Powered%20by-EKOAHAM%20Cloud-6C5CE7?style=for-the-badge&labelColor=FFF6E5)](https://ekoaham.com)
+[![Powered by EKOAHAM Cloud](https://img.shields.io/badge/%E2%98%81%EF%B8%8F_Powered_by-EKOAHAM_Cloud-7C3AED?style=for-the-badge&logo=icloud&logoColor=white&labelColor=1E1B4B)](https://ekoaham.com)
 
 ### ☁️ Talk to it. Show it. Let it create and act for you. ☁️
 
@@ -181,6 +181,19 @@ Theme & 3D Orb Colors in Settings has per-orb Glow and Size sliders and one slid
 - **You stay in control.** Screen capture, accessibility automation and the microphone only run after explicit Android permission.
 - **Leaked a key?** Revoke it right away and create a new one.
 - **Found a vulnerability?** Please report it privately. See [SECURITY.md](SECURITY.md).
+
+
+<div align="center">
+
+### ☁️ Powered by [EKOAHAM Cloud](https://ekoaham.com) ✨
+
+[![Powered by EKOAHAM Cloud](https://img.shields.io/badge/%E2%98%81%EF%B8%8F_Powered_by-EKOAHAM_Cloud-7C3AED?style=for-the-badge&logo=icloud&logoColor=white&labelColor=1E1B4B)](https://ekoaham.com)
+[![EKOAHAM Cloud for Startups](https://img.shields.io/badge/EKOAHAM_Cloud_for_Startups-Grant_Approved-059669?style=for-the-badge&logo=rocket&logoColor=white&labelColor=064E3B)](https://ekoaham.com/startups)
+
+**JARVIS AI is proudly supported by the EKOAHAM Cloud for Startups program** 🚀
+AI inference for JARVIS runs with support from [EKOAHAM Cloud](https://ekoaham.com) — thank you for believing in an indie builder! 💜
+
+</div>
 
 ## 👨‍💻 Developer
 
