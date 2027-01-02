@@ -10,6 +10,7 @@
 ![Supabase](https://img.shields.io/badge/Supabase%20Cloud-C8EBD9?style=for-the-badge&logo=supabase&logoColor=4A3F5C&labelColor=FFF6E5)
 ![Version](https://img.shields.io/badge/Version%201.8.7-F9C6D4?style=for-the-badge&labelColor=FFF6E5&color=F9C6D4)
 ![Security](https://img.shields.io/badge/Security%20Policy-E8DDF7?style=for-the-badge&logo=shield&logoColor=4A3F5C&labelColor=FFF6E5)
+[![Powered by EKOAHAM Cloud](https://img.shields.io/badge/Powered%20by-EKOAHAM%20Cloud-6C5CE7?style=for-the-badge&labelColor=FFF6E5)](https://ekoaham.com)
 
 ### ☁️ Talk to it. Show it. Let it create and act for you. ☁️
 
