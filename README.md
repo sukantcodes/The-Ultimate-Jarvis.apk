@@ -15,7 +15,6 @@
 
 <br/><br/>
 
-[![Powered by EKOAHAM Cloud](https://img.shields.io/badge/%E2%98%81%EF%B8%8F_Powered_by-EKOAHAM_Cloud-7C3AED?style=for-the-badge&logo=icloud&logoColor=white&labelColor=1E1B4B)](https://ekoaham.com)
 
 **Developed by [DeveloperSukant](https://github.com/sukantcodes)** · `@sukantcodes`
 
@@ -61,13 +60,7 @@
 
 <div align="center">
 
-### ☁️ Powered by [EKOAHAM Cloud](https://ekoaham.com) ✨
-
 [![Powered by EKOAHAM Cloud](https://img.shields.io/badge/%E2%98%81%EF%B8%8F_Powered_by-EKOAHAM_Cloud-7C3AED?style=for-the-badge&logo=icloud&logoColor=white&labelColor=1E1B4B)](https://ekoaham.com)
-[![EKOAHAM Cloud for Startups](https://img.shields.io/badge/EKOAHAM_Cloud_for_Startups-Grant_Approved-059669?style=for-the-badge&logo=rocket&logoColor=white&labelColor=064E3B)](https://ekoaham.com/startups)
-
-**JARVIS AI is proudly supported by the EKOAHAM Cloud for Startups program** 🚀
-AI inference for JARVIS runs with support from [EKOAHAM Cloud](https://ekoaham.com) — thank you for believing in an indie builder! 💜
 
 </div>
 
